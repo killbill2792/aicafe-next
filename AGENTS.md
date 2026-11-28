@@ -1,5 +1,7 @@
 # Engineering authority
 
+The north star is to replace the owner's day-to-day operational management, not merely assist when asked. Read the product outcome in ARCHITECTURE.md and the [approved research](docs/approved-research.md) before designing work. The prior research decisions remain valid; historical migration and legacy implementation assumptions do not. Evaluate every capability by whether Luna can proactively manage and verify outcomes without repeated owner prompts.
+
 AI Cafe is a development-stage AI-native business operating system. Read ARCHITECTURE.md before implementing or reviewing any capability. The sole target is one Luna runtime, not a migration or compatibility project. This decision supersedes historical AI architecture. The old repository is not a development authority and ordinary workers must not consult it as an implementation blueprint.
 
 Luna owns reasoning, investigation, planning and tool choice. Engineering supplies authorized data, native capabilities, reliable execution and presentation. Prefer established upstream implementations and native infrastructure. Do not hardcode question categories, analytical grammar, task workflows or answer formats. Do not recreate obsolete AI mechanisms under new names. Security, privacy, authorization, correctness, resource and spending protection are mandatory outcomes, not mandates to inherit particular implementations.
