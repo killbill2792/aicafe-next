@@ -1,5 +1,11 @@
 # AI Cafe — target architecture
 
+## North star: replace the owner's daily operational role
+
+The owner should be able to step away from day-to-day management. Luna and its management workforce should independently understand the business, observe authorized information, identify problems and opportunities before being asked, research causes and options, decide and act within delegated authority, coordinate employees who perform physical work, follow up until outcomes are verified, adapt to changes and proactively tell the owner what matters, what was done, what remains unresolved and which decisions genuinely need the owner. This is not a dashboard, reactive chatbot or collection of fixed automations. Success is sustained business management without the owner having to prompt each step. Ownership, legal responsibility and reserved decisions remain with humans.
+
+The already agreed upstream decisions and inspected revisions are retained in [approved research](docs/approved-research.md). Use them as the architectural research baseline, not historical application code. Do not restart the comparison unless a concrete new requirement or upstream change warrants it.
+
 ## Product
 A proactive AI management workforce for owner-led retail businesses, starting with cafes. Owners delegate outcomes, inspect evidence and make decisions; staff perform physical work. Luna is the default general manager. Persistent specialist roles share the same authorized capabilities and runtime, with stable identities, editable names and remits, private conversations and accountable delegation. No fixed departmental workflows or mandatory multi-agent fanout.
 
