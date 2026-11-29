@@ -16,3 +16,5 @@ Do not merge if any required item is incomplete or unverified.
 
 ## Mandatory development evidence
 Record GBrain query/source, GStack detector/review and applicable original PStack skill/decision evidence, RTK use or raw diagnostic exception, and for UI changes UI/UX Pro Max search, Apple HIG references and local Playwright interaction/screenshots. Do not substitute fixture evidence for app behavior. Explain any concrete unavailable required capability; do not merge incomplete agreed scope.
+
+Record actual native environment initialization and lifecycle evidence where applicable, PStack correction or maintenance findings, Bombadil property/trace or TLA+/Lean statechart proof when relevant. Never mark unverified host activation or app behavior as passed.

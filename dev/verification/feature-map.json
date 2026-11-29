@@ -8,7 +8,10 @@
       "status": "not-implemented",
       "paths": [],
       "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
-      "journey": "Conversation, rich result and reopen"
+      "journey": "Conversation, rich result and reopen",
+      "roots": [
+        "src/presentation/"
+      ]
     },
     {
       "id": "application.identity",
@@ -16,7 +19,12 @@
       "status": "not-implemented",
       "paths": [],
       "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
-      "journey": "Sign-in and editable employee identity"
+      "journey": "Sign-in and editable employee identity",
+      "roots": [
+        "app/",
+        "src/app/",
+        "src/application/"
+      ]
     },
     {
       "id": "ai.managed-execution",
@@ -24,7 +32,10 @@
       "status": "not-implemented",
       "paths": [],
       "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
-      "journey": "Proactive work, persistence and recovery"
+      "journey": "Proactive work, persistence and recovery",
+      "roots": [
+        "src/ai/"
+      ]
     },
     {
       "id": "integration.remote-mcp",
@@ -32,7 +43,10 @@
       "status": "not-implemented",
       "paths": [],
       "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
-      "journey": "Account linking, authorized business tools and effect receipts"
+      "journey": "Account linking, authorized business tools and effect receipts",
+      "roots": [
+        "src/integration/"
+      ]
     },
     {
       "id": "business.auth-data",
@@ -40,7 +54,10 @@
       "status": "not-implemented",
       "paths": [],
       "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
-      "journey": "Authentication, historical business data and ongoing sync"
+      "journey": "Authentication, historical business data and ongoing sync",
+      "roots": [
+        "src/business/"
+      ]
     }
   ],
   "publicInterfaces": [],

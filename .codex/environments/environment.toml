@@ -1,0 +1,20 @@
+version = 1
+name = "AI Cafe Development"
+
+[setup]
+script = "node dev/verification/kit.cjs bootstrap"
+
+[[actions]]
+name = "Verify"
+icon = "run"
+command = "node dev/verification/kit.cjs check"
+
+[[actions]]
+name = "Local browser"
+icon = "run"
+command = "node dev/verification/kit.cjs browser smoke"
+
+[[actions]]
+name = "Formal verification smoke"
+icon = "run"
+command = "node dev/verification/kit.cjs formal-smoke"

@@ -1,0 +1,11 @@
+# Verified development corrections
+Git-authoritative decisions and recurring defect classes. Update only with sanitized engineering facts, actual failure and regression evidence. The original upstream PStack correct skill is the correction method; no additional agents.
+
+| Defect class | Highest effective layer | Regression evidence |
+|---|---|---|
+| RTK false-success generic test wrapper | Remove wrapper from eligible operations, preserve canonical raw check | Five alternating paired raw/compact trials; rejected wrapper CI |
+| Git context missed mandatory development authority | Single authoritative development reference in native hook and context | Lifecycle start emits DEVELOPMENT.md, discovery and verification |
+| GBrain skipped documents, stale context | Git content-addressed index; require all imported documents | Real init/import count and recall across processes; no embedding or transcript archive |
+| Isolated GStack child selected incorrect cache | Explicit checkout cache passed to actual upstream verification gate | Upstream gate executes canonical checks and fails on red |
+| Stale verification evidence could be reused | Receipt bound to exact worktree fingerprint, check raw before completion | Lifecycle regression and development-only statechart counterexample and corrected model |
+| UI behavior invisible to unit checks | Local Playwright and Bombadil drivers with real browsers | Negative fixture property violation, corrected fixture pass; no product claim |
