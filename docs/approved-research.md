@@ -1,6 +1,6 @@
 # Current upstream references
 
-This is a reference index, not an additional implementation specification. ARCHITECTURE.md is the sole architectural specification.
+This is a reference index, not an additional implementation specification. ARCHITECTURE.md governs product architecture; DEVELOPMENT.md governs development.
 
 - OpenAI managed Agents API: https://developers.openai.com/api/docs/guides/agents-api/overview
 - Assistant UI: https://www.assistant-ui.com/docs/tools/generative-ui
@@ -14,3 +14,6 @@ Verify current official documentation, actual account access, integration compat
 Coding design references (development only):
 - UI/UX Pro Max: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
 - Apple Human Interface Guidelines: https://developer.apple.com/design/human-interface-guidelines/
+
+- Microsoft Playwright: https://playwright.dev/docs/intro
+- Lauren Tan: https://shared.btbytes.com/2026/all-code-is-slop-except-mine.html

@@ -5,13 +5,15 @@ const crypto=require('node:crypto');
 const cp=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
 const hash=crypto.createHash('sha256').update(root).digest('hex').slice(0,16);
-const cache=path.join(os.homedir(),'.cache','aicafe-dev',hash);
+const cache=process.env.AICAFE_DEV_CACHE || path.join(os.homedir(),'.cache','aicafe-dev',hash);
+if(!path.isAbsolute(cache))throw Error('Development cache path must be absolute');
 const lock=require('./tools.lock.json');
 const compiler=path.join(cache,'compiler');
 const modules=path.join(compiler,'node_modules');
 const bin=path.join(cache,'bin',process.platform==='win32'?'rtk.exe':'rtk');
 const design=path.join(cache,'design');
-const env={...process.env,NODE_PATH:modules,RTK_TELEMETRY_DISABLED:'1',RTK_TEE:'0',RTK_TRACKING:'0',XDG_DATA_HOME:path.join(cache,'data'),XDG_CONFIG_HOME:path.join(cache,'config')};
+const extended=()=>require('./extended.cjs').create(cache,modules);
+const env={...process.env,NODE_PATH:modules,RTK_TELEMETRY_DISABLED:'1',RTK_TEE:'0',RTK_TRACKING:'0',PLAYWRIGHT_BROWSERS_PATH:path.join(cache,'browsers'),XDG_DATA_HOME:path.join(cache,'data'),XDG_CONFIG_HOME:path.join(cache,'config')};
 function run(cmd,args,opts={}) {
   const r=cp.spawnSync(cmd,args,{cwd:root,env,stdio:'inherit',...opts});
   if(r.error) throw r.error;
@@ -19,7 +21,7 @@ function run(cmd,args,opts={}) {
 }
 function get(cmd,args,cwd=root) {return cp.execFileSync(cmd,args,{cwd,env,encoding:'utf8'}).trim();}
 function digest(file) {return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');}
-async function setup(coreOnly) {
+async function setup(coreOnly,portableOnly) {
   if(Number(process.versions.node.split('.')[0])<22) throw new Error('Use Node 22 or newer');
   fs.mkdirSync(compiler,{recursive:true,mode:0o700});
   const lockfile=path.join(__dirname,'package-lock.json');
@@ -33,9 +35,10 @@ async function setup(coreOnly) {
   }
   if(!coreOnly){
     if(lock.rtk.archives[process.platform+'-'+process.arch])await installRtk();
-    else console.log('RTK not available on this platform; use raw Git');
+    else console.log('RTK unsupported on this platform; use raw Git and record exception');
     await installDesign();
     designSearch(['keyboard focus','--domain','ux']);
+    if(!portableOnly)await extended().setup();
   }
   doctor();
 }
@@ -44,7 +47,7 @@ function doctor() {
   const v=require(path.join(modules,'typescript','package.json')).version;
   if(v!==require('./package.json').dependencies.typescript)throw new Error('Compiler version mismatch; rerun setup');
   console.log('Compiler '+v+'; cache '+cache);
-  console.log('RTK: '+(fs.existsSync(bin)?get(bin,['--version']):'not installed (optional)'));
+  console.log('RTK: '+(fs.existsSync(bin)?get(bin,['--version']):'not installed (required for eligible reads; core CI/unsupported host exception)'));
   console.log('Design guidance: '+(fs.existsSync(path.join(design,'scripts','search.py'))?'installed (search + guidance)':'not installed (use design command)'));
 }
 async function installRtk() {
@@ -111,9 +114,9 @@ function designSearch(args){
 function context() {
   const map=require('./feature-map.json');
   console.log('AI Cafe | '+get('git',['rev-parse','--short','HEAD'])+' | '+(get('git',['status','--porcelain'])?'dirty checkout':'clean checkout'));
-  console.log('Authority: AGENTS.md, ARCHITECTURE.md; docs/approved-research.md. Read relevant sections, not historical transfer inventory.');
+  console.log('Authority: AGENTS.md, DEVELOPMENT.md (mandatory development), ARCHITECTURE.md (product); docs/approved-research.md. Read relevant sections, not historical transfer inventory.');
   for(const f of map.features)console.log(f.id+' | '+f.block+' | '+f.status+' | '+(f.journey||'')+' | '+[...f.paths,...(f.roots||[])].join(', ')+' | '+f.evidence);
-  console.log('Workflow: setup -> check -> review <base-ref> -> real runtime evidence for implemented slice; record PR handoff. No subagents.');
+  console.log('Workflow: setup -> brain-search -> gstack-check -> applicable original skills -> check -> local browser evidence for UI -> review <base-ref>; record PR handoff. No subagents.');
 }
 function review(ref) {
   if(!ref||ref.startsWith('-'))throw new Error('Usage: kit review <base-ref>');
@@ -129,10 +132,19 @@ function review(ref) {
 async function main(){
   const [command,...args]=process.argv.slice(2);
   switch(command){
-    case 'setup':await setup(args.includes('--core'));break;
+    case 'setup':await setup(args.includes('--core'),args.includes('--portable'));break;
     case 'doctor':doctor();break;
     case 'check':doctor();run(process.execPath,[path.join(__dirname,'native.cjs')]);run(process.execPath,[path.join(__dirname,'run.cjs')]);break;
     case 'context':context();break;
+    case 'brain-search':extended().search(args.join(' '));break;
+    case 'brain-sync':extended().sync();break;
+    case 'gstack-check':extended().gstackCheck();break;
+    case 'gstack-verify':extended().gstackVerify();break;
+    case 'playwright':run(process.execPath,[path.join(modules,'playwright','cli.js'),...args]);break;
+    case 'skill':if(!['gstack','pstack'].includes(args[0]))throw Error('skill gstack|pstack <name>');extended().skill(args[0],args[1]);break;
+    case 'pstack-log':extended().pstackLog(args);break;
+    case 'verify-tools':extended().verify();run(process.execPath,[path.join(__dirname,'browser.cjs'),'smoke',path.join(cache,'evidence','browser')]);break;
+    case 'browser':run(process.execPath,[path.join(__dirname,'browser.cjs'),args[0]==='smoke'?'smoke':'inspect',path.join(cache,'evidence','browser'),args[0]]);break;
     case 'review':review(args[0]);break;
     case 'install-rtk':await installRtk();break;
     case 'rtk':
@@ -141,7 +153,7 @@ async function main(){
     case 'benchmark':run(process.execPath,[path.join(__dirname,'benchmark.cjs'),bin]);break;
     case 'design':await installDesign();break;
     case 'design-search':designSearch(args);break;
-    default:throw new Error('Commands: setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query>');
+    default:throw new Error('Commands: setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | gstack-verify | playwright <cli arguments> | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | verify-tools');
   }
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

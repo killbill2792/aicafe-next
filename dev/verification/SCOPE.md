@@ -1,18 +1,18 @@
-# PR #5 scope and acceptance reconciliation
+# PR #7 — full development architecture and kit scope
 
-Owner-directed Development Kit (PR #2 superseded and closed), architecture PR #1 at d1c42dbc41e4a51466025578c9458ea9dd3581e5. All evidence must refer to exact final head; CI logs and independent review are linked in PR description, not duplicated as mutable claims in source.
+PR #5 merged with GBrain omitted, GStack/PStack replaced by local practices, Apple HIG linked only, Playwright absent, RTK only optional, UI/UX search installed but not mandatory, runtime proof procedures not executable, and single-run token benchmark. PR #7 owner expanded the scope; these are gaps, not accepted substitutions.
 
-| Agreed requirement | Mechanism | Verification |
-| --- | --- | --- |
-| Environment-first engineering, root cause and regression | architecture checker, checker fixtures, raw RTK test failure preserved, PR template | CI positive/negative ownership, import, alias and greenfield fixtures; rejected RTK wrapper check |
-| Reproducible setup and automatic discoverability | kit setup/check/context, local .agents skill, root README pointer, locked tools | OS matrix setup, context and raw check; inspect skill and PR #1 coordination |
-| RTK | current pinned OSS archive, compact Git commands, raw tests/builds | checksum, version, actual token counts and marker/exit benchmark |
-| GBrain | Git-backed context; no redundant index service | context output at actual checkout, inspect feature map. Alternative evaluated; no present need for external store |
-| GStack / PStack | relevant single-agent review, QA, runtime evidence and feature map practices; no whole plugin | executable review/context commands, inspect skill and template; multi-agent workflows explicitly excluded |
-| UI/UX Pro Max + Apple HIG | pinned guidance/data/Python search, native design reference | verified file hashes and real UX and design-system queries; rendered UI outside kit scope |
-| Architecture, dependencies, authorization and integration checks | compiler boundary gate, actual native checks when app exists, evidence checklist | checker fixtures; no invented product tests; actual auth, data, provider and business checks with their implementing slices |
-| Independent review and correction | scope checklist, exact head CI, Codex review and findings process | real review required; no self-approval or merge if unavailable |
-| Formal verification | selective use for an implemented high-impact invariant | no concrete product concurrency model yet; no speculative suite |
-| Production separation and autonomy | isolated cache and read-only Actions, one agent, no runtime policy | inspect PR file list and execution logs; no credential use or production deployment |
+| Requirement | Implementation | Required evidence |
+|---|---|---|
+| RTK | Existing checksum-pinned OSS, mandatory eligible Git reads, raw failure paths | Five alternating actual tokenizer benchmark pairs and failure rejection |
+| GBrain | Stable release binary, local PGLite no embeddings, allowlisted Git snapshot, sync on content hash | Actual init, import, keyword recall and measured context output |
+| GStack | Actual pinned upstream source and single-agent skills; upstream check detector configured using CLAUDE.md | Run native detector and trusted upstream verify gate; load original review/design skills |
+| PStack | Actual pinned upstream source, original verification/root-cause/TDD/benchmark skills, decision log and statechart parser | Execute upstream ledger and parser; use skills where applicable |
+| UI/UX Pro Max | Existing pinned real search engine/data | Actual UX and design-system search |
+| Apple HIG | Current primary design guidance mandatory for UI | Review primary guidance and verify keyboard focus, control sizing, reflow and reduced motion against real browser fixture; apply to actual UI slices; no executable Apple package |
+| Microsoft Playwright | Locked official package and Chromium, loopback-only local inspection and executable fixture | Actual browser interaction, screenshot, trace, desktop/mobile, cleanup |
+| Development enforcement | Directory boundaries, actual contract metadata, raw checks, local acceptance, review/evidence workflow | Core and portable matrix plus integrated tool run |
+| Single agent and isolation | No model delegation, no global hooks, no customer context, cache-only development tools | inspect actual environment, scope and CI |
+| Final merge | exact-head CI and independent Codex review | clean independent findings and all scope evidence |
 
-No silent deferrals: optional overlapping tool installations were evaluated and rejected on fit; future application-specific tests and formal models are not agreed kit implementation requirements. Independent Codex review of the final head remains a mandatory merge gate.
+Application behavior, provider effects, and formal product invariants are verified with their implementing slices; the actual toolkit is in scope now. Full support is Linux x64 and Apple Silicon macOS; native Windows uses the portable subset and WSL2 for full kit. Any failed or unavailable required capability is a merge blocker. No self-approval.

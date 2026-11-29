@@ -4,6 +4,8 @@ Greenfield autonomous business management. Product architecture: [ARCHITECTURE.m
 
 ## Development
 
+[Mandatory development architecture](DEVELOPMENT.md). Initialize the kit before implementation.
+
 ```sh
 node dev/verification/kit.cjs setup
 node dev/verification/kit.cjs check

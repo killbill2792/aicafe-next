@@ -4,6 +4,7 @@
   "private": true,
   "dependencies": {
     "typescript": "5.8.3",
-    "js-tiktoken": "1.0.21"
+    "js-tiktoken": "1.0.21",
+    "playwright": "1.65.0"
   }
 }

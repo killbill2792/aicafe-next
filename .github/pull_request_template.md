@@ -13,3 +13,6 @@ Review the actual diff for unnecessary infrastructure or dependencies, authoriza
 - [ ] Independent Codex review confirms scope completeness and correctness; all findings resolved and final head reviewed.
 - [ ] Required checks pass on the exact final head. Any scope reduction has explicit owner approval.
 Do not merge if any required item is incomplete or unverified.
+
+## Mandatory development evidence
+Record GBrain query/source, GStack detector/review and applicable original PStack skill/decision evidence, RTK use or raw diagnostic exception, and for UI changes UI/UX Pro Max search, Apple HIG references and local Playwright interaction/screenshots. Do not substitute fixture evidence for app behavior. Explain any concrete unavailable required capability; do not merge incomplete agreed scope.
