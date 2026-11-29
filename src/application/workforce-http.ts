@@ -116,8 +116,8 @@ export async function workforceRequest(request: Request, path: string[]) {
       return json(employeeSummary(await workforce.changeState(owner, id, state)));
     }
     if (operation === "conversations" && !child && request.method === "POST") {
-      const fields = await input(request, z.object({ title: text, input: text, hosted: z.boolean().default(false) }));
-      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted);
+      const fields = await input(request, z.object({ requestId: uuid, title: text, input: text, hosted: z.boolean().default(false) }));
+      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId);
       return json({ id: session.id, status: session.status }, 201);
     }
     if (operation === "routines") return await schedules(request, workforce, owner, employee, child);

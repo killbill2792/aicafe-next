@@ -101,13 +101,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.lessons(employee)).toEqual([]);
 
     await store.lock("peer-request", async (connection) => {
-      const first = await store.reservePeerRequest(connection, employee, colleague, lessonId, "fixture digest");
-      expect(first.created).toBe(true);
-      const pending = await store.reservePeerRequest(connection, employee, colleague, lessonId, "fixture digest");
-      expect(pending.created).toBe(false);
-      expect(await store.peerRequest(connection, employee, lessonId)).toMatchObject({ recipient_id: colleague.id, session_id: null });
-      await store.recordPeerSession(connection, employee, lessonId, "managed-peer-session");
-      expect(await store.peerRequest(connection, employee, lessonId)).toMatchObject({ session_id: "managed-peer-session" });
+      const request = { businessId, kind: "peer" as const, requesterId: employee.id, id: lessonId };
+      expect(await store.reserveSessionRequest(connection, request, colleague.id, "fixture digest")).toBe(true);
+      expect(await store.reserveSessionRequest(connection, request, colleague.id, "fixture digest")).toBe(false);
+      expect(await store.sessionRequest(connection, request)).toMatchObject({ recipient_id: colleague.id, session_id: null });
+      await store.recordRequestedSession(connection, request, "managed-peer-session");
+      expect(await store.sessionRequest(connection, request)).toMatchObject({ session_id: "managed-peer-session" });
     });
     expect(await store.ownsPeerSession(employee, "managed-peer-session")).toBe(true);
     expect(await store.ownsPeerSession(colleague, "managed-peer-session")).toBe(false);
@@ -163,10 +162,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
   });
 
-  it("reconciles an uncertain ongoing session without creating a second autonomous session", async () => {
+  it.each(["retry", "pause"])("reconciles unconfirmed ongoing work during %s", async (operation) => {
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
-    const id = "99999999-9999-4999-8999-999999999999";
-    const session = { id: "native-ongoing", status: "in_progress" };
+    const id = operation === "retry" ? "99999999-9999-4999-8999-999999999999" : "88888888-8888-4888-8888-888888888888";
+    const session = { id: "native-ongoing-" + operation, status: "in_progress", metadata: { kind: "work" } };
     let starts = 0;
     let indexed = false;
     const client = new OpenAI({
@@ -181,7 +180,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
         }
         return init?.method === "POST"
-          ? Response.json({ id: path.endsWith("/vaults") ? "fixture-vault" : "fixture-agent" })
+          ? Response.json({ id: (path.endsWith("/vaults") ? "fixture-vault-" : "fixture-agent-") + operation })
           : Response.json({ data: [], has_more: false });
       },
     });
@@ -192,10 +191,74 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
 
     await expect(provision()).rejects.toThrow();
+    if (operation === "pause") {
+      await expect(workforce.changeState(owner, id, "paused")).rejects.toMatchObject({ status: 409 });
+      expect((await store.employee(businessId, id)).state).toBe("paused");
+      indexed = true;
+      expect(await workforce.changeState(owner, id, "paused")).toMatchObject({ state: "paused", work_session_id: session.id });
+      expect(starts).toBe(1);
+      return;
+    }
     await expect(provision()).rejects.toThrow();
     expect(starts).toBe(1);
     indexed = true;
     expect(await provision()).toMatchObject({ work_session_id: session.id });
     expect(starts).toBe(1);
   });
+
+  it.each(["retry", "remove"])("reconciles unconfirmed owner conversation creation during %s", async (operation) => {
+    const id = operation === "retry" ? "11111111-2222-4111-8111-111111111115" : "11111111-2222-4111-8111-111111111116";
+    const requestId = operation === "retry" ? "11111111-4444-4111-8111-111111111114" : "22222222-4444-4111-8111-111111111114";
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Sales lead", role: "Sales", objectives: "Look for trends in sales.", autonomous: false,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", "owner-agent-" + operation);
+      employee = await store.providerReference(connection, employee, "vault_id", "owner-vault-" + operation);
+      await store.setState(connection, employee, "active");
+    });
+    const session = {
+      id: "native-owner-conversation-" + operation, status: "in_progress",
+      metadata: { kind: "conversation", requester: owner.userId, request: requestId, employee_id: id, business_id: businessId },
+    };
+    let starts = 0;
+    let cancels = 0;
+    let indexed = false;
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (!path.endsWith("/sessions") && init?.method === "POST") {
+          cancels++;
+          return Response.json({});
+        }
+        if (init?.method === "POST") {
+          starts++;
+          expect(JSON.parse(String(init.body)).metadata).toMatchObject(session.metadata);
+          return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
+        }
+        return Response.json({ data: indexed ? [session] : [], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const start = () => workforce.createConversation(owner, id, "Review the latest sales.", "Daily sales", false, requestId);
+
+    await expect(start()).rejects.toMatchObject({ status: 502 });
+    if (operation === "retry") {
+      await expect(start()).rejects.toMatchObject({ status: 409 });
+      await expect(workforce.createConversation(owner, id, "Different assignment.", "Daily sales", false, requestId))
+        .rejects.toMatchObject({ status: 409 });
+      indexed = true;
+      expect(await start()).toMatchObject({ id: session.id });
+    } else {
+      await expect(workforce.changeState(owner, id, "removed")).rejects.toMatchObject({ status: 409 });
+      expect((await store.employee(businessId, id)).state).toBe("removed");
+      indexed = true;
+      expect(await workforce.changeState(owner, id, "removed")).toMatchObject({ state: "removed" });
+      expect(cancels).toBe(1);
+    }
+    expect(starts).toBe(1);
+  });
+
 });

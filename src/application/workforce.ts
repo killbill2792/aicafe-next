@@ -2,7 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents, type AgentInput, type AgentSession } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
-import { Membership, WorkforceStore, type Employee, type EmployeeProfile, type Owner, type WorkforceConnection } from "../business/workforce-store";
+import { Membership, WorkforceStore, type Employee, type EmployeeProfile, type Owner, type SessionRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
 
 export class AccessError extends Error {
@@ -125,10 +125,11 @@ export class Workforce {
         // same state change reconciles any partially completed cleanup.
         let updated = await this.store.setState(connection, employee, state);
         if (!employee.agent_id) return updated;
-        const workSession = employee.work_session_id
-          ? await this.agents.session(employee.work_session_id)
-          : undefined;
-        const sessions = this.agents.sessions(employee.agent_id, scope(employee));
+        const requests = await this.store.sessionRequests(connection, employee);
+        const known = new Set(requests.flatMap(({ session_id }) => session_id ? [session_id] : []));
+        if (employee.work_session_id) known.add(employee.work_session_id);
+        const pending = new Map(requests.filter((request) => !request.session_id)
+          .map((request) => [`${request.kind}:${request.requester_id}:${request.request_id}`, request]));
         const stop = async (session: AgentSession) => {
           if (session.metadata.kind === "work" && employee.autonomous) {
             await this.agents.updateSession(session.id, false);
@@ -140,12 +141,30 @@ export class Workforce {
             await this.agents.cancel(session.id);
           }
         };
-        if (workSession) await stop(workSession);
-        for await (const session of sessions) {
-          if (session.id !== workSession?.id) await stop(session);
+        for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
+          await stop(session);
+          known.delete(session.id);
           if (!updated.work_session_id && session.metadata.kind === "work") {
             updated = await this.store.providerReference(connection, updated, "work_session_id", session.id);
           }
+          const key = `${session.metadata.kind}:${session.metadata.requester}:${session.metadata.request}`;
+          const request = pending.get(key);
+          if (request) {
+            await this.store.recordRequestedSession(connection, {
+              businessId: employee.business_id, kind: request.kind, requesterId: request.requester_id, id: request.request_id,
+            }, session.id);
+            pending.delete(key);
+          }
+        }
+        // Known IDs can already be retrieved before metadata search finds them.
+        for (const sessionId of known) {
+          const session = await this.agents.session(sessionId).catch((error: unknown) => {
+            if (!(error instanceof OpenAI.NotFoundError)) throw error;
+          });
+          if (session) await stop(session);
+        }
+        if (updated.work_session_pending || pending.size) {
+          throw new AccessError(409, "Employee access is revoked. Retry to reconcile pending native cleanup.");
         }
         return updated;
       }
@@ -158,17 +177,66 @@ export class Workforce {
     return result;
   }
 
-  async createConversation(owner: Owner, employeeId: string, input: string, title: string, hosted: boolean) {
+  private async requestedSession(
+    connection: WorkforceConnection,
+    request: SessionRequest,
+    employee: Employee,
+    assignment: { input: string; digest: string; title?: string; hosted?: boolean },
+    verifyRequester?: () => Promise<unknown>,
+  ) {
+    const agentId = employee.agent_id;
+    if (!agentId) throw missing();
+    const receipt = await this.store.sessionRequest(connection, request);
+    if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== assignment.digest)) {
+      throw new AccessError(409, "This request ID already belongs to a different assignment.");
+    }
+    if (receipt?.session_id) return this.agents.session(receipt.session_id);
+    const metadata = { ...scope(employee), kind: request.kind, requester: request.requesterId, request: request.id };
+    let session;
+    if (receipt) {
+      const previous = await this.agents.sessions(agentId, metadata);
+      session = previous.data[0];
+      if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
+    } else {
+      if (!await this.store.reserveSessionRequest(connection, request, employee.id, assignment.digest)) {
+        throw new AccessError(409, "The assignment is being submitted. Reuse the same request ID.");
+      }
+      let authorized;
+      try {
+        await verifyRequester?.();
+        authorized = await this.store.authorizedEmployee(employee.business_id, employee.id, connection);
+        if (!ready(authorized)) throw new AccessError(409, "This employee's grant is inactive.");
+      } catch (error) {
+        await this.store.releaseSessionRequest(connection, request);
+        throw error;
+      }
+      try {
+        session = await this.agents.createSession({
+          agentId: authorized.agent_id,
+          vaultId: authorized.vault_id,
+          metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
+          input: assignment.input,
+          hosted: assignment.hosted,
+        });
+      } catch (error) {
+        if (definitivelyRejected(error)) {
+          await this.store.releaseSessionRequest(connection, request);
+          throw new AccessError(502, "The provider rejected this assignment.");
+        }
+        throw new AccessError(502, "The provider did not confirm the assignment. Reuse the same request ID.");
+      }
+    }
+    await this.store.recordRequestedSession(connection, request, session.id);
+    return session;
+  }
+
+  async createConversation(owner: Owner, employeeId: string, input: string, title: string, hosted: boolean, requestId: string) {
     const session = await this.store.lock(employeeId, async (connection) => {
-      const employee = await this.store.authorizedEmployee(owner.businessId, employeeId, connection);
-      if (!ready(employee)) throw conflict();
-      return this.agents.createSession({
-        agentId: employee.agent_id,
-        vaultId: employee.vault_id,
-        metadata: { ...scope(employee), kind: "conversation", title },
-        input,
-        hosted,
-      });
+      const employee = await this.store.employee(owner.businessId, employeeId, connection);
+      if (!employee || employee.state === "removed") throw missing();
+      return this.requestedSession(connection, {
+        businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
+      }, employee, { input, title, hosted, digest: this.digest(JSON.stringify([input, title, hosted])) });
     });
     if (!session) throw conflict();
     return session;
@@ -275,57 +343,23 @@ export class Workforce {
       },
       askCoworker: async (employeeId, requestId, objective) => {
         const target = employeeId.toLowerCase();
-        const key = requestId.toLowerCase();
         if (target === id.toLowerCase()) throw new ToolFailure("Choose a colleague for this handoff.");
         const result = await this.store.lock([id, target], async (connection) => {
           const employee = await current(connection);
-          const inputDigest = this.digest(objective);
-          const receipt = await this.store.peerRequest(connection, employee, key);
-          if (receipt && (receipt.recipient_id !== target || receipt.input_digest !== inputDigest)) {
-            throw new ToolFailure("This request ID already belongs to a different handoff.");
-          }
           const colleague = await this.store.employee(employee.business_id, target, connection);
-          if (!colleague?.agent_id) throw new ToolFailure("This colleague is unavailable.");
-          const metadata = { ...scope(colleague), kind: "peer", requester: employee.id, request: key };
-          let session;
-          if (receipt?.session_id) {
-            session = await this.agents.session(receipt.session_id);
-          } else if (receipt) {
-            // Reconciliation does not start work, so an existing receipt can
-            // be recovered even after the colleague's grant has been paused.
-            const previous = await this.agents.sessions(colleague.agent_id, metadata);
-            session = previous.data[0];
-            if (!session) throw new ToolFailure("This handoff is awaiting provider confirmation.");
-          } else {
-            const authorized = await this.store.authorizedEmployee(employee.business_id, target, connection);
-            if (!ready(authorized)) throw new ToolFailure("This colleague is unavailable.");
-            const reservation = await this.store.reservePeerRequest(connection, employee, authorized, key, inputDigest);
-            if (!reservation.created) throw new ToolFailure("That handoff is in progress. Retry using the same request ID.");
-            try {
-              await current(connection);
-              if (!await this.store.authorizedEmployee(employee.business_id, target, connection)) {
-                throw new ToolFailure("This colleague is unavailable.");
-              }
-              session = await this.agents.createSession({
-                agentId: authorized.agent_id,
-                vaultId: authorized.vault_id,
-                metadata,
-                input: `Colleague request from ${employee.name} (${employee.role}):\n${objective}`,
-              });
-            } catch (error) {
-              if (error instanceof ToolFailure) {
-                await this.store.releasePeerRequest(connection, employee, key);
-                throw error;
-              }
-              if (definitivelyRejected(error)) {
-                await this.store.releasePeerRequest(connection, employee, key);
-                throw new ToolFailure("The provider rejected this handoff. Check configuration or retry a temporary failure.");
-              }
-              throw new ToolFailure("The provider did not confirm the handoff. Reuse the same request ID to reconcile it.");
-            }
+          if (!colleague) throw new ToolFailure("This colleague is unavailable.");
+          try {
+            const session = await this.requestedSession(connection, {
+              businessId: employee.business_id, kind: "peer", requesterId: employee.id, id: requestId.toLowerCase(),
+            }, colleague, {
+              input: `Colleague request from ${employee.name} (${employee.role}):\n${objective}`,
+              digest: this.digest(objective),
+            }, () => current(connection));
+            return { sessionId: session.id, status: session.status, employee: employeeDisplay(colleague) };
+          } catch (error) {
+            if (error instanceof AccessError) throw new ToolFailure(error.message);
+            throw error;
           }
-          if (!receipt?.session_id) await this.store.recordPeerSession(connection, employee, key, session.id);
-          return { sessionId: session.id, status: session.status, employee: employeeDisplay(colleague) };
         });
         if (!result) throw new ToolFailure("An employee is being updated. Retry using the same request ID.");
         return result;
