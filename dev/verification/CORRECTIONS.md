@@ -23,3 +23,5 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 | Common start rejected Windows despite supported portable subset (review) | Select the supported portable subset automatically, explicit portable flag elsewhere | Windows CI invokes the same canonical start without flags |
 | Bombadil green result did not establish custom action ran (review) | Independent fixture server receipt for the actual click; require at least one in corrected run | Both real property violation and corrected action receipt required |
 | Host adapter changes could skip tool compatibility checks (review) | Include both .claude and .cursor alongside .agents and .codex in scope predicate | Same CI path for every supported discovery adapter |
+
+| Native Windows common start resolved GNU tar before Windows tar and treated C: as a remote host | Use Python ZIP extraction for RTK as for Bun; extract only the expected pinned binary | Unflagged Windows start under Git Bash plus benchmark |

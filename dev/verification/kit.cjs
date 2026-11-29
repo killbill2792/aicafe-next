@@ -93,9 +93,17 @@ async function installRtk() {
     const archive=path.join(tmp,a.name);
     fs.writeFileSync(archive,Buffer.from(await response.arrayBuffer()));
     if(digest(archive)!==a.sha256)throw new Error('RTK archive checksum mismatch');
-    const entry=get('tar',['-tf',archive]).split(/\r?\n/).find(x=>/^(\.\/)?rtk(?:-oss)?(?:\.exe)?$/.test(x));
-    if(!entry)throw new Error('Pinned archive does not contain expected rtk binary');
-    run('tar',['-xf',archive,'-C',tmp,entry]);
+    // Use the already-required Python stdlib for ZIP; GNU tar treats Windows drive letters as remote paths.
+    let entry;
+    if(a.name.endsWith('.zip')){
+      const [cmd,prefix]=pythonCommand();
+      const script='import sys,zipfile,re,pathlib; z=zipfile.ZipFile(sys.argv[1]); e=next((n for n in z.namelist() if re.fullmatch(r"(?:\\./)?rtk(?:-oss)?(?:\\.exe)?",n)),None); assert e, "RTK binary missing"; pathlib.Path(sys.argv[2],e).write_bytes(z.read(e)); print(e)';
+      entry=get(cmd,[...prefix,'-c',script,archive,tmp]);
+    }else{
+      entry=get('tar',['-tf',archive]).split(/\r?\n/).find(x=>/^(\.\/)?rtk(?:-oss)?(?:\.exe)?$/.test(x));
+      if(!entry)throw new Error('Pinned archive does not contain expected rtk binary');
+      run('tar',['-xf',archive,'-C',tmp,entry]);
+    }
     const source=path.join(tmp,entry);
     if(!fs.lstatSync(source).isFile())throw new Error('Expected a regular binary');
     fs.mkdirSync(path.dirname(bin),{recursive:true});
