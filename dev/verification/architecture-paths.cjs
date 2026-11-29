@@ -17,12 +17,33 @@ const developmentScript=name=>/^(?:(?:pre|post)?test(?::.*)?|(?:pre|post)?lint(?
 const packageManifest=p=>/(?:^|\/)package\.json$/.test(p);
 const serviceDeclaration=p=>/(?:^|\/)(?:Dockerfile(?:\.[^/]+)?|Containerfile(?:\.[^/]+)?|Procfile(?:\.[^/]+)?|(?:docker-)?compose\.ya?ml|vercel\.json|fly\.toml|render\.ya?ml|app\.yaml|serverless\.ya?ml)$|(?:^|\/)(?:deploy|deployment|infra|infrastructure|k8s|kubernetes|ops)\/.*\.(?:ya?ml|json|toml|hcl|tf|service)$|\.(?:service|socket|timer|container)$/i.test(p);
 const plain=v=>typeof v==='string'?v:typeof v?.content==='string'?v.content:null;
-function tokens(text){
-  // Inspection only: never expand variables, execute commands, or interpret shell code.
-  return (text.match(/"[^"]*"|'[^']*'|[^\s;&|()[\]{},]+/g)||[]).flatMap(t=>{
-    t=t.replace(/^["']|["']$/g,'').replace(/\\/g,'/');
-    return [t,...(t.includes('=')?[t.slice(t.indexOf('=')+1)]:[])];
-  });
+function words(text){
+  // Static inspection only. Preserve adjoining quoted fragments (e.g. -w="worker").
+  return (text.match(/(?:[^\s;&|()[\]{},'"]+|"[^"]*"|'[^']*')+/g)||[]).map(t=>t.replace(/"([^"]*)"|'([^']*)'/g,(_,d,s)=>d??s).replace(/\\/g,'/'));
+}
+function tokens(text){return words(text).flatMap(t=>[t,...(t.includes('=')?[t.slice(t.indexOf('=')+1)]:[])]);}
+const workspaceValueFlags=new Set(['workspace','--workspace','-w','--filter','-F']);
+const workspaceAllFlags=new Set(['workspaces','--workspaces','-ws']);
+function workspaceSelection(args){
+  const values=[];let all=false,present=false,disabled=false;
+  for(let n=0;n<args.length;n++){
+    const arg=args[n],eq=arg.indexOf('=');
+    let flag=eq<0?arg:arg.slice(0,eq),value=eq<0?undefined:arg.slice(eq+1);
+    // Normalize all supported option/value spellings at the parser boundary.
+    if(!workspaceValueFlags.has(flag)&&!workspaceAllFlags.has(flag)&&/^-(?:w|F).+/.test(flag)){
+      value=flag.slice(2);flag=flag.slice(0,2);
+    }
+    if(workspaceAllFlags.has(flag)){present=true;if(value==='false'){disabled=true;continue;}all=true;continue;}
+    if(workspaceValueFlags.has(flag)){present=true;values.push(value??args[++n]??'');}
+  }
+  return {present,all,values,disabled:disabled&&!all&&!values.length};
+}
+function selectedWorkspace(selector,pkg,relative){
+  if(!selector)return false;
+  if(selector===pkg?.name)return true;
+  const normalized=path.normalize(selector).replace(/\/$/,'');
+  if(normalized===relative||relative.startsWith(normalized+'/'))return true;
+  return /[*?]/.test(selector)&&(path.matchesGlob(relative,normalized)||typeof pkg?.name==='string'&&path.matchesGlob(pkg.name,selector));
 }
 function strings(v){return typeof v==='string'?[v]:v&&typeof v==='object'?Object.values(v).flatMap(strings):[];}
 function referenceMatches(candidate,dir,token,allowDirectory){
@@ -131,12 +152,21 @@ function runtimeScope(names,read,explicit=[]){
         const command=m.scripts?.[name];if(typeof command!=='string')continue;
         promoteReferences(command,dir);
         for(const invocation of command.matchAll(/\b(?:npm|pnpm|yarn|bun)\b[^;&|\n]*/g)){
-          const args=tokens(invocation[0]).slice(1);
-          const selectors=args.some(x=>/^(?:workspace|workspaces|--workspace(?:s)?(?:=.*)?|--filter(?:=.*)?|-w|-ws|-F)$/.test(x));
-          const every=args.some(x=>/^(?:--workspaces(?:=true)?|-ws)$/.test(x));
-          if(selectors)for(const member of members){
-            const pkg=packageIndex.get(member),relative=path.relative(dir,path.dirname(member));
-            if(every||args.includes(pkg?.name)||args.includes(relative)||args.includes('./'+relative))activate(member);
+          const args=words(invocation[0]).slice(1),selection=workspaceSelection(args);
+          if(selection.present&&!selection.disabled){
+            // A package manager can declare workspaces outside package.json (e.g. pnpm).
+            // Prefer declared membership; if it cannot resolve a literal selector, inspect
+            // matching package names in the repository instead of silently excluding them.
+            const indexed=[...packageIndex.keys()].filter(q=>q!==p);
+            const pool=members.length?members:indexed;
+            const matches=qs=>qs.filter(q=>selection.values.some(v=>selectedWorkspace(v,packageIndex.get(q),path.relative(dir,path.dirname(q)))));
+            let chosen=selection.all?pool:matches(pool);
+            if(!selection.all&&!chosen.length)chosen=matches(indexed);
+            // An unresolved/dynamic selection is not evidence that a workspace is test-only.
+            // Conservatively retain plausible delegated-script targets, or the whole pool if
+            // even the delegated script is dynamic. Independent review decides materiality.
+            if(!chosen.length&&pool.length){const plausible=pool.filter(q=>Object.keys(packageIndex.get(q)?.scripts||{}).some(alias=>args.includes(alias)));chosen=plausible.length?plausible:pool;}
+            for(const member of chosen)activate(member);
           }
           // Follow named scripts of active packages, including newly selected workspaces.
           for(const [other,manifest] of manifests)for(const alias of Object.keys(manifest.scripts||{}))

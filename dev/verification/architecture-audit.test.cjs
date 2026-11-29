@@ -181,3 +181,32 @@ test('review regression: browser entry and mapping, other package entry fields a
  const c=new Map(b);c.set('tests/client.test.js','import "new-wire"; fetch(process.env.SERVICE_URL);');assert.ok(ids(b,c).includes('transport:tests/client.test.js'));
  const d=new Map(a);d.set('package.json',JSON.stringify({browser:{'./src/client.js':'./tests/client.test.js'}}));d.set('tests/client.test.js','import "new-wire";');assert.ok(ids(a,d).includes('declared-runtime-entry:tests/client.test.js'));
 });
+
+test('review regression: equivalent workspace option/value spellings select the same actual runtime scope',()=>{
+ const a=baseline(),forms=['npm run serve -w=worker','npm run serve --workspace=worker','npm run serve -w worker','npm run serve --workspace worker','npm run serve -w="worker"','npm -w=worker run serve','pnpm -F=worker run serve','pnpm --filter=worker run serve','yarn workspace worker serve','npm run serve -w=tests/worker'];
+ for(const start of forms){
+   const b=new Map(a);
+   b.set('package.json',JSON.stringify({workspaces:['tests/*'],scripts:{start}}));
+   b.set('tests/worker/package.json',JSON.stringify({name:'worker',scripts:{serve:'node server.test.js'}}));
+   b.set('tests/worker/server.test.js','export const x=1;');
+   b.set('tests/other/package.json',JSON.stringify({name:'other',scripts:{serve:'node server.test.js'}}));
+   b.set('tests/other/server.test.js','export const x=1;');
+   const c=new Map(b);c.set('tests/worker/server.test.js','import "new-wire"; fetch(process.env.SERVICE_URL);');c.set('tests/other/server.test.js','fetch(process.env.UNRELATED);');
+   const changes=diff(b,c);
+   assert.ok(changes.some(x=>x.id==='transport:tests/worker/server.test.js'),start);
+   assert.ok(!changes.some(x=>x.locations.includes('tests/other/server.test.js')),start);
+   assert.ok(!changes.some(x=>x.id.startsWith('package-command:')),start);
+ }
+});
+test('unresolved workspace selection conservatively retains plausible runtime targets without activating ordinary test scripts',()=>{
+ const a=baseline(),b=new Map(a);
+ b.set('package.json',JSON.stringify({workspaces:['tests/*'],scripts:{start:'npm run serve --workspace="$TARGET"',test:'npm run test --workspace test-only'}}));
+ b.set('tests/worker/package.json',JSON.stringify({name:'worker',scripts:{serve:'node server.test.js'}}));b.set('tests/worker/server.test.js','export const x=1;');
+ b.set('tests/test-only/package.json',JSON.stringify({name:'test-only',scripts:{test:'node --test unit.test.js'}}));b.set('tests/test-only/unit.test.js','export const x=1;');
+ const c=new Map(b);c.set('tests/worker/server.test.js','fetch(process.env.SERVICE_URL);');c.set('tests/test-only/unit.test.js','import "test-only";');
+ assert.ok(ids(b,c).includes('transport:tests/worker/server.test.js'));assert.ok(!diff(b,c).some(x=>x.locations.includes('tests/test-only/unit.test.js')));
+ const d=new Map(b);d.set('package.json',JSON.stringify({scripts:{start:'pnpm --filter=worker run serve'}}));const e=new Map(d);e.set('tests/worker/server.test.js','fetch(process.env.SERVICE_URL);');
+ assert.ok(ids(d,e).includes('transport:tests/worker/server.test.js'),'repository package name fallback for separate workspace config');
+ const disabled=new Map(b);disabled.set('package.json',JSON.stringify({workspaces:['tests/*'],scripts:{start:'npm run serve --workspaces=false'}}));const changed=new Map(disabled);changed.set('tests/worker/server.test.js','fetch(process.env.SERVICE_URL);');
+ assert.ok(!ids(disabled,changed).includes('transport:tests/worker/server.test.js'));
+});
