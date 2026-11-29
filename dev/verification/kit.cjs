@@ -105,7 +105,9 @@ async function main(){
     case 'context':context();break;
     case 'review':review(args[0]);break;
     case 'install-rtk':await installRtk();break;
-    case 'rtk':if(!fs.existsSync(bin))throw new Error('Install RTK or use raw commands');run(bin,args);break;
+    case 'rtk':
+      if(args[0]!=='git'||!['status','diff','log'].includes(args[1]))throw new Error('RTK pilot only supports git status, diff, log; use raw commands for tests/builds and everything else');
+      if(!fs.existsSync(bin))throw new Error('Install RTK or use raw commands');run(bin,args);break;
     case 'benchmark':run(process.execPath,[path.join(__dirname,'benchmark.cjs'),bin]);break;
     case 'design':await installDesign();break;
     default:throw new Error('Commands: setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design');

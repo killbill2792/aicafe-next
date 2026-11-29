@@ -41,3 +41,5 @@ Record each result as PASS/FAIL/NOT IMPLEMENTED/BLOCKED with exact SHA, date, ta
 ## Development context and tools
 
 See TOOL-EVALUATION.md. Use targeted Git reads and this map instead of an extra memory service. Update this handoff as actual capabilities land. Tool adoption is optional, development-only and measured; raw CI remains canonical. No product workforce restrictions are introduced.
+
+RTK pilot safety: the generic test wrapper failed to preserve the status of a failing Node test. Use only the kit's explicit read-only Git command subset; raw test/build output is mandatory. See TOOL-EVALUATION.md and CI logs.

@@ -42,5 +42,9 @@ jobs:
         run: node dev/verification/kit.cjs install-rtk
       - name: Measure RTK and validate exit codes
         run: node dev/verification/kit.cjs benchmark
+      - name: Ensure rejected RTK test wrapper cannot run through kit
+        run: |
+          if node dev/verification/kit.cjs rtk test node --test; then exit 1; fi
       - name: Install pinned UI design guidance
+        if: always()
         run: node dev/verification/kit.cjs design
