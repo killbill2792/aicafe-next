@@ -40,7 +40,7 @@ function check(root, tracked, map) {
   const edges = new Set();
   for (const c of map.connections) {
     if (!blocks.has(c.from) || !publicPaths.has(c.to) ||
-        c.from === owners.get(c.to)?.block || !c.reason?.trim())
+        c.from === owners.get(c.to)?.block || !['reason','inputs','outputs','identity','errors','replacementImpact'].every(k=>typeof c[k]==='string' && c[k].trim()))
       errors.push('Invalid cross-block contract: ' + c.from + ' -> ' + c.to);
     const edge = c.from + '\0' + c.to;
     if (edges.has(edge)) errors.push('Duplicate contract: ' + c.from + ' -> ' + c.to);
