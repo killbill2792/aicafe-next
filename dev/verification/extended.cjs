@@ -15,7 +15,7 @@ function create(cache,modules){
   for(const d of [dir,blank,evidence])fs.mkdirSync(d,{recursive:true,mode:0o700});
   fs.writeFileSync(clean.GIT_CONFIG_GLOBAL,'');
   function call(cmd,args,cwd=blank,print=true){
-    const x=cp.spawnSync(cmd,args,{cwd,env:clean,encoding:'utf8',maxBuffer:16*1024*1024});
+    const x=cp.spawnSync(cmd,args,{cwd,env:clean,encoding:'utf8',input:'',maxBuffer:16*1024*1024});
     if(print){if(x.stdout)process.stdout.write(x.stdout);if(x.stderr)process.stderr.write(x.stderr);}
     if(x.error)throw x.error;if(x.status!==0)throw Error(cmd+' '+args[0]+' failed ('+x.status+'): '+(print?'see output':x.stderr?.slice(-2000)));
     return x.stdout;
@@ -41,20 +41,30 @@ function create(cache,modules){
   function sync(){
     const files=docs.map(p=>[p,git(['show','HEAD:'+p])]);
     const sha=git(['rev-parse','HEAD']);
-    const fingerprint=crypto.createHash('sha256').update(JSON.stringify(files)).digest('hex');
+    const fingerprint=crypto.createHash('sha256').update('index-v2:'+lock.gbrain.version+JSON.stringify(files)).digest('hex');
     const stamp=path.join(brainHome,'aicafe-index');
     if(fs.existsSync(stamp)&&fs.readFileSync(stamp,'utf8')===fingerprint){console.log('GBrain index current '+sha);return;}
     // Only this checkout's derived cache is rebuilt, not a user brain. No worktree/customer data or credentials.
     fs.rmSync(brainHome,{recursive:true,force:true});fs.mkdirSync(brainHome,{recursive:true});
     const corpus=path.join(blank,'corpus');fs.rmSync(corpus,{recursive:true,force:true});fs.mkdirSync(corpus,{recursive:true});
-    for(const [p,content] of files){const dest=path.join(corpus,p.replace(/\//g,'-').replace(/\.json$/,'.md'));fs.writeFileSync(dest,'# '+p+'\n\n'+content+'\n');}
-    gbrain(['init','--pglite','--no-embedding','--json']);
-    gbrain(['import',corpus,'--no-embed','--json']);
+    for(const [p,content] of files){const dest=path.join(corpus,'engineering-'+p.replace(/\//g,'-').replace(/\.json$/,'.md'));fs.writeFileSync(dest,'# '+p+'\n\n'+content+'\n');}
+    const initialized=JSON.parse(gbrain(['init','--pglite','--no-embedding','--json'],false));
+    assert.equal(initialized.engine,'pglite');assert.equal(initialized.embedding_check.skipped,'no_embedding');
+    gbrain(['config','set','maintenance.auto','false']);
+    gbrain(['config','set','memory.auto_writeback','off']);
+    gbrain(['transcripts','archive','off']);
+    const imported=JSON.parse(gbrain(['import',corpus,'--no-embed','--json'],false));
+    assert.equal(imported.errors,0);assert.equal(imported.imported,files.length,'All allowlisted docs must be indexed');
+    console.log('GBrain imported '+imported.imported+' docs; '+imported.chunks+' chunks');
     fs.writeFileSync(stamp,fingerprint);console.log('GBrain indexed '+files.length+' committed engineering documents at '+sha);
   }
   function search(query){
     if(!query)throw Error('brain-search requires query');
-    sync();return gbrain(['search',query,'--json']);
+    sync();const result=gbrain(['search',query,'--json'],false);
+    const rows=JSON.parse(result);
+    if(!Array.isArray(rows))throw Error('Unexpected GBrain response');
+    const compact=JSON.stringify(rows.map(x=>({source:x.title,slug:x.slug,text:x.chunk_text})),null,2);
+    console.log(compact);return compact;
   }
   async function setup(){
     const asset=lock.gbrain.assets[process.platform+'-'+process.arch];
@@ -83,15 +93,21 @@ function create(cache,modules){
     const raw=docs.map(p=>git(['show','HEAD:'+p])).join('\n');
     const started=performance.now(),result=search(q),elapsed=Math.round(performance.now()-started);
     assert.match(result,/AGENTS|ARCHITECTURE|DEVELOPMENT/i,'GBrain must retrieve a relevant source');
-    const tok=require('js-tiktoken').getEncoding('o200k_base');const size=x=>tok.encode(x,[],[]).length;
+    const tok=require(path.join(modules,'js-tiktoken')).getEncoding('o200k_base');const size=x=>tok.encode(x,[],[]).length;
     console.log('GBRAIN RETRIEVAL source corpus tokens='+size(raw)+' result tokens='+size(result)+' elapsed_ms='+elapsed+' (not equivalent to a targeted Git read)');
     const checks=gstackCheck();assert.match(checks,/DIMENSION .*node dev\/verification\/kit\.cjs check/);
+    const gate=path.join(gstack,'bin','gstack-verify-gate');
+    const declaration=fs.readFileSync(path.join(root,'CLAUDE.md'),'utf8').match(/^<!-- gstack:verify: (.*?) -->$/m)?.[1];
+    assert.equal(declaration,'node dev/verification/kit.cjs check','Only canonical reviewed command is trusted');
+    call('bash',[gate,'--trust'],root);const outcome=call('bash',[gate],root);assert.match(outcome,/declared check passed/);
+    for(const name of ['health','review','design-review'])assert.match(fs.readFileSync(path.join(gstack,name,'SKILL.md'),'utf8'),/^---/);
+    for(const name of ['principle-fix-root-causes','tdd','benchmark-checklist','create-verification-skill','statechart'])assert.match(fs.readFileSync(pstackSkill(name),'utf8'),/^---/);
     pstackLog(['verify','Use upstream decision ledger','root-cause verification','tool smoke','PASS']);
     const ledger=fs.readFileSync(path.join(evidence,'decisions.tsv'),'utf8');assert.match(ledger,/tool smoke\tPASS/);
     // Exercise actual upstream PStack statechart parser without inventing a product formal model.
     const parser=path.join(plugins,'pstack','skills','statechart','scripts','frontends','value.ts');
     bun(['-e','import {parseValue} from '+JSON.stringify(parser)+'; if(parseValue("TRUE")!==true) throw Error("statechart parse failure"); console.log("PStack statechart parser PASS")']);
-    console.log('GStack detector and PStack upstream executable checks PASS');
+    console.log('GStack detector and actual verification gate, PStack upstream executable checks PASS');
   }
   function skill(group,name){
     const allowed=group==='gstack'?['health','review','design-review','qa-only','build-check']:['principle-fix-root-causes','tdd','create-verification-skill','maintain-verification-skill','benchmark-checklist','architect','show-me-your-work','statechart','create-formal-verification-skill'];

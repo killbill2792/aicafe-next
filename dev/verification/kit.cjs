@@ -34,7 +34,7 @@ async function setup(coreOnly,portableOnly) {
   }
   if(!coreOnly){
     if(lock.rtk.archives[process.platform+'-'+process.arch])await installRtk();
-    else console.log('RTK not available on this platform; use raw Git');
+    else console.log('RTK unsupported on this platform; use raw Git and record exception');
     await installDesign();
     designSearch(['keyboard focus','--domain','ux']);
     if(!portableOnly)await extended().setup();
@@ -46,7 +46,7 @@ function doctor() {
   const v=require(path.join(modules,'typescript','package.json')).version;
   if(v!==require('./package.json').dependencies.typescript)throw new Error('Compiler version mismatch; rerun setup');
   console.log('Compiler '+v+'; cache '+cache);
-  console.log('RTK: '+(fs.existsSync(bin)?get(bin,['--version']):'not installed (optional)'));
+  console.log('RTK: '+(fs.existsSync(bin)?get(bin,['--version']):'not installed (required for eligible reads; core CI/unsupported host exception)'));
   console.log('Design guidance: '+(fs.existsSync(path.join(design,'scripts','search.py'))?'installed (search + guidance)':'not installed (use design command)'));
 }
 async function installRtk() {
@@ -113,9 +113,9 @@ function designSearch(args){
 function context() {
   const map=require('./feature-map.json');
   console.log('AI Cafe | '+get('git',['rev-parse','--short','HEAD'])+' | '+(get('git',['status','--porcelain'])?'dirty checkout':'clean checkout'));
-  console.log('Authority: AGENTS.md, ARCHITECTURE.md; docs/approved-research.md. Read relevant sections, not historical transfer inventory.');
+  console.log('Authority: AGENTS.md, DEVELOPMENT.md (mandatory development), ARCHITECTURE.md (product); docs/approved-research.md. Read relevant sections, not historical transfer inventory.');
   for(const f of map.features)console.log(f.id+' | '+f.block+' | '+f.status+' | '+(f.journey||'')+' | '+[...f.paths,...(f.roots||[])].join(', ')+' | '+f.evidence);
-  console.log('Workflow: setup -> check -> review <base-ref> -> real runtime evidence for implemented slice; record PR handoff. No subagents.');
+  console.log('Workflow: setup -> brain-search -> gstack-check -> applicable original skills -> check -> local browser evidence for UI -> review <base-ref>; record PR handoff. No subagents.');
 }
 function review(ref) {
   if(!ref||ref.startsWith('-'))throw new Error('Usage: kit review <base-ref>');
