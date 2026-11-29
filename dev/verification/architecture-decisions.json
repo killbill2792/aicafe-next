@@ -1189,8 +1189,8 @@
         },
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
-          "before": "e6949ac2d13ff4c4daaa04ff5aa99fcf595d5fdcd3c28fdbc1961dfbd1b2be56",
-          "after": "61511ccb62bae7597f3f325f92eea92c680b562e84c061a77b43ee8a00b65e63"
+          "before": "9d4234d7acef95b876314dfd234592c617a336e430c99588fc24163f25b45701",
+          "after": "3ed96bae44c26a7fecc9f2de3452082e3310c3e5d2902c50645d26eac7558a0a"
         },
         {
           "id": "artifact:README.md",
@@ -1239,8 +1239,8 @@
         },
         {
           "id": "artifact:docs/managed-workforce.md",
-          "before": "e6949ac2d13ff4c4daaa04ff5aa99fcf595d5fdcd3c28fdbc1961dfbd1b2be56",
-          "after": "61511ccb62bae7597f3f325f92eea92c680b562e84c061a77b43ee8a00b65e63"
+          "before": "9d4234d7acef95b876314dfd234592c617a336e430c99588fc24163f25b45701",
+          "after": "3ed96bae44c26a7fecc9f2de3452082e3310c3e5d2902c50645d26eac7558a0a"
         },
         {
           "id": "artifact:package-lock.json",
@@ -1264,13 +1264,13 @@
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
-          "before": "743f411c5c37a56e788c4c0c846e00f1344537ff05af071a7ccc1c1f9ab8a072",
-          "after": "2deb8b310cb44b0f369a0fed92aa55735b2e3801ca27c0a59f78b1534339e6a4"
+          "before": "ff002946b892d93ef6e93711323370d6677de5ef845a5e82bfdb01c1bcdeec60",
+          "after": "29bbab6effbccd44be4e3f62987b373b616b4d809a831575c527b15cbfcc8def"
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "6ebfbc32b92c0cb78ebf3e59ba6e308f87c3a2c82799b34a321c8e2915dc40d9",
-          "after": "3d66931e2732b03c8dad640b73892770d5e384b4da2e793487e28644f59f00cf"
+          "before": "d6a90b448a3f57a7cf053f727f98c1c516cbdda0deccb8a341311a4e14acf2b3",
+          "after": "716dbad1303e0b5b716b8522af56d5cf2879b63400c4a333567defb0a4bc2e63"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -1430,8 +1430,8 @@
       "changes": [
         {
           "id": "artifact:src/business/workforce-store.ts",
-          "before": "6c3a61bea6a7604a5c3e1a2c56504cce689dce615df276e9cf501c4c39a9d7b2",
-          "after": "4f1cda32cdd1afac45086093a128f155b6a95c06f20890f2966c59edf1d5bbc8"
+          "before": "001945c8bf4615418b046229dc966c826ea054ce33bbbde2173e02e0ca5df38d",
+          "after": "b5d43f476147af0d0f9316546a0c59602cbe208ff22d9cae1a782817892d8433"
         },
         {
           "id": "artifact:supabase/migrations/20261130090000_employee_appearance.sql",
@@ -1440,13 +1440,13 @@
         },
         {
           "id": "cross-block-use:application->src/business/workforce-store.ts",
-          "before": "8d01c88049cce482f5533402ae6849e1e5078846a41a0e98f84794cba3206846",
-          "after": "72c57398d09150afbf2c64169fd68b8b416c5da366165953dd147c8bb5cabdb3"
+          "before": "e1e809064ada54ef87b6fc6c5aa73ae948971aabf3018ddc77659ab69ad6d0b6",
+          "after": "003af348796b0f6c88fcad5031fd8e75130d66143409814f13e25e9d08de9353"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
-          "before": "3ed5d255f66cb810bed5ffc4a721dc461475b756e246c876bb88358cd03b985c",
-          "after": "4e06bc41e66958e3d03f13dd11907188c2a4f3156410b32d9f36ad1b7250a28f"
+          "before": "0dc538bf18c0ae6ac104e385a33c7b73b79bddf7fabdbc469dad30e8e7594c76",
+          "after": "bc83d675e45ca3bd72a2ae34bea23c2ee9a8705ee57fb652bd95dff9beea2151"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261130090000_employee_appearance.sql",
@@ -1455,8 +1455,8 @@
         },
         {
           "id": "transport:src/business/workforce-store.ts",
-          "before": "6b84f4d8d6e2c8789a3ed16c464587f82ca8d1adf6d2dad306a40f57387aaaa9",
-          "after": "6dc9bf092bbd6aa4c6bd64aee062c270f3a1cc0e24c1ffef001cfc235ec2dd9d"
+          "before": "04a5a50ec157ada046a28b806d84b1102f46d80d387b672b7238f03a231c7706",
+          "after": "23aa371c41f2c2cc5a4029d5554a6992aa25e8cb7b77c47e524c38775db1334f"
         }
       ]
     },
@@ -1575,8 +1575,8 @@
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "300590a7fcc1b3ca3721948e369eaa22800873fad0801c927c52df3123f4a2be",
-          "after": "e8521445692ffc1d1704ac836ff99530d7580226013e31d8b8f6510d48f203e0"
+          "before": "38353d86952d6babf1203124060269e4bad492fe969361919a517ff1f6235821",
+          "after": "fcfae2f609648e7cad741885d6782cbd64a8d6a1ca077973db7e3e84f61475ec"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
