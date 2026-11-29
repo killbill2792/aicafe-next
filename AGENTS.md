@@ -4,7 +4,9 @@ Read ARCHITECTURE.md as the sole architectural specification. docs/approved-rese
 
 Build the product using native maintained capabilities first. One capability, one authoritative implementation. Demonstrate a concrete gap before introducing custom infrastructure. Keep each block independent, with small documented connection interfaces and boundary tests.
 
-Give AI employees business objectives, authorized data and tools, not prescribed reasoning or fixed analytical workflows. Preserve tenant isolation, privacy, resource protection, business correctness and authorized effects.
+The north star is to replace the owner's day-to-day operational management. Every AI employee is proactive, not merely reactive. Trust Luna's intelligence: provide objectives, authorized information and discoverable native capabilities. Do not hardcode task categories, reasoning, tool selection, investigation workflows, analytical grammar or answer formats. Do not reject or hide valid authorized model output because a renderer cannot handle it; adapt presentation and preserve readable content. Enforce genuine tenant isolation, privacy, resource protection, business correctness and authorized effects at execution boundaries, not through arbitrary reasoning restrictions.
+
+Before implementing a feature, identify its owning block and existing product surface. Extend the appropriate capability and user journey rather than adding an unrelated page, dashboard card, service or dependency. Follow the product and UX framework in ARCHITECTURE.md. Reviewers must verify correct placement, reuse, independent boundaries and generalization to unfamiliar objectives.
 
 Inspect the existing aicafe repository only for independently reusable business services, data, authentication and assets. Verify actual upstream access and functionality. Report gaps rather than inventing replacement infrastructure.
 
