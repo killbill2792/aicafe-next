@@ -15,3 +15,5 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 
 | Bombadil fixture lacked action generators | Use upstream actions and real local button interaction | Fail only on real property violation, then pass on corrected fixture |
 | Native adapter lint assumed LF line endings | Normalize CRLF for portable config assertions | Windows core/portable checks |
+
+| Ubuntu browser could not expose DevTools endpoint | Diagnose pinned Chromium launch; permit sandbox exception only for isolated GitHub Actions synthetic fixture when diagnostics identify sandbox/namespace denial | Linux Bombadil must report actual violation exit 2, then corrected exit 0; launch error cannot pass |
