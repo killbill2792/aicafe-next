@@ -13,7 +13,7 @@ test('native lifecycle uses project-scoped hooks and actual setup command',()=>{
   const root=path.resolve(__dirname,'../..'),h=JSON.parse(fs.readFileSync(path.join(root,'.codex/hooks.json'),'utf8'));
   assert.deepEqual(Object.keys(h.hooks),['SessionStart','Stop']);
   for(const event of Object.values(h.hooks))assert.match(event[0].hooks[0].command,/\.codex\/lifecycle\.cjs/);
-  const toml=fs.readFileSync(path.join(root,'.codex/environments/environment.toml'),'utf8');assert.match(toml,/\[setup\]\nscript = "node dev\/verification\/kit\.cjs bootstrap"/);
+  const toml=fs.readFileSync(path.join(root,'.codex/environments/environment.toml'),'utf8').replace(/\r\n/g,'\n');assert.match(toml,/\[setup\]\nscript = "node dev\/verification\/kit\.cjs bootstrap"/);
 });
 
 test('host adapters point to the canonical portable skills without independent policy',()=>{

@@ -12,3 +12,6 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 
 | ZIP extraction not portable across Linux and macOS tar | Use existing Python standard-library ZIP extractor for pinned Bun archive | Fresh Linux and macOS runner setup must pass; verify actual pinned version |
 | Playwright browser path resolved outside isolated cache | Resolve executable in sanitized child environment and require that file exists before Bombadil runs | Actual property-violation and corrected browser runs with pinned Chrome |
+
+| Bombadil fixture lacked action generators | Use upstream actions and real local button interaction | Fail only on real property violation, then pass on corrected fixture |
+| Native adapter lint assumed LF line endings | Normalize CRLF for portable config assertions | Windows core/portable checks |

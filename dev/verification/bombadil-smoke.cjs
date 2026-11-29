@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const cp=require('node:child_process');
 async function main(){
   const [binary,chrome,output]=process.argv.slice(2);fs.mkdirSync(output,{recursive:true});assert.ok(fs.existsSync(chrome),'Pinned Playwright Chromium missing: '+chrome);
-  const spec=path.join(output,'invariant.ts');fs.writeFileSync(spec,'import { always } from "@antithesishq/bombadil";\nimport { extract } from "@antithesishq/bombadil/browser";\nconst value = extract(s => s.document.querySelector("h1")?.textContent ?? "");\nexport const visibleTitle = always(() => value.current !== "BROKEN");\n');
+  const spec=path.join(output,'invariant.ts');fs.writeFileSync(spec,'import { always } from "@antithesishq/bombadil";\nimport { extract, actions, registerCustomAction } from "@antithesishq/bombadil/browser";\nconst value = extract(s => s.document.querySelector("h1")?.textContent ?? "");\nexport const visibleTitle = always(() => value.current !== "BROKEN");\nconst clickButton = registerCustomAction("clickButton", async (document) => { document.querySelector("button")?.click(); });\nexport const drive = actions(() => [clickButton()]);\n');
   let broken=true;
   const server=http.createServer((req,res)=>{res.setHeader('content-type','text/html');res.end('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Development fixture</title><h1>'+(broken?'BROKEN':'Corrected')+'</h1><button onclick="this.textContent=\'Clicked\'">Test action</button></html>');});
   await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
