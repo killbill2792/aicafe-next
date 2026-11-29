@@ -51,7 +51,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
           ref: 1ed1b5821b8b4275bf053f82361944aedb7a4a90
           path: .historical/pr6
       - name: Read historical PR 9 snapshot
@@ -59,7 +59,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
           ref: 1f322d753110527cf7aadfcc49a3a0688f214761
           path: .historical/pr9
       - name: Replay actual missed architecture changes before merge

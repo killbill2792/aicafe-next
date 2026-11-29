@@ -64,7 +64,7 @@ function inventory(files){
       const target=resolved?rel(resolved):null;
       if(target&&files.has(target)){
         const targetBlock=owner(map,target);
-        if(targetBlock!==block)add('cross-block-use:'+block+'->'+target,p,{targetBlock,target});
+        if(targetBlock!==block)add('cross-block-use:'+block+'->'+target,p,{targetBlock,target,contractUse:print(spec.parent||spec,ast)});
       }else{const mod=moduleName(s);if(mod)add('external-interface:'+block+':'+mod,p,mod);}
     }
     function walk(n){
@@ -94,7 +94,9 @@ function inventory(files){
   return new Map([...rows].map(([id,v])=>[id,{digest:hash([...v.values].sort()),locations:[...v.locations].sort()}]));
 }
 function diff(before,after){
-  // The initial policy is a projection of the already-approved architecture, not a new product authority.\n  if(!before.has(POLICY)&&after.has(POLICY))before=new Map([...before,[POLICY,after.get(POLICY)]]);\n  const a=inventory(before),b=inventory(after),changes=[];
+  // The initial policy is a projection of the already-approved architecture, not a new product authority.
+  if(!before.has(POLICY)&&after.has(POLICY))before=new Map([...before,[POLICY,after.get(POLICY)]]);
+  const a=inventory(before),b=inventory(after),changes=[];
   for(const id of [...new Set([...a.keys(),...b.keys()])].sort()){
     const x=a.get(id),y=b.get(id);if(x?.digest===y?.digest)continue;
     changes.push({id,before:x?.digest??null,after:y?.digest??null,locations:[...new Set([...(x?.locations||[]),...(y?.locations||[])])].sort()});
@@ -140,7 +142,8 @@ function main(){
   const root=git(process.cwd(),['rev-parse','--show-toplevel']).trim(),args=process.argv.slice(2);
   const opt=k=>{const i=args.indexOf(k);return i<0?undefined:args[i+1];};
   const base=baseRef(root,opt('--base')),before=filesAt(root,base),after=filesAt(root);
-  const result=verify(before,after,p=>fs.existsSync(path.join(root,p))&&fs.statSync(path.join(root,p)).isFile());
+  const available=new Set(git(root,['ls-files','--cached','--others','--exclude-standard','-z']).split('\0').filter(Boolean));
+  const result=verify(before,after,p=>available.has(p)&&fs.existsSync(path.join(root,p))&&fs.lstatSync(path.join(root,p)).isFile());
   console.log('Architecture baseline '+base+'; '+result.changes.length+' material change candidate(s)');
   if(args.includes('--inventory')){console.log(JSON.stringify(result.changes,null,2));return;}
   for(const error of result.errors)console.error(error);

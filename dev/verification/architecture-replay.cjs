@@ -11,7 +11,7 @@ for(const c of cases){
  const snapshot=path.resolve(process.argv[2]||path.join(root,'.historical'),'pr'+c.pr);
  const {execFileSync}=require('node:child_process');
  assert.equal(execFileSync('git',['rev-parse','HEAD'],{cwd:snapshot,encoding:'utf8'}).trim(),c.head);
- const before=filesAt(snapshot,base),after=filesAt(snapshot,c.head);
+ const before=filesAt(root,base),after=filesAt(snapshot,c.head);
  for(const files of [before,after]){files.set(policy,fs.readFileSync(path.join(root,policy),'utf8'));files.set(decisions,'{"schema":1,"decisions":[]}');}
  const result=verify(before,after);
  for(const id of c.required){assert.ok(result.changes.some(x=>x.id===id),'Missing historical signal '+id);assert.ok(result.errors.some(x=>x.startsWith('Unreviewed architectural change '+id+' ')),'Historical change not rejected '+id);}
