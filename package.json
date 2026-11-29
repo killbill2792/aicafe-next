@@ -1,0 +1,30 @@
+{
+  "name": "aicafe-next",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ag-ui/client": "1.0.5",
+    "@assistant-ui/generative-ui": "0.0.13",
+    "@assistant-ui/react": "0.15.38",
+    "@assistant-ui/react-ag-ui": "0.1.13",
+    "@assistant-ui/react-markdown": "0.14.26",
+    "@supabase/supabase-js": "2.119.2",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remark-gfm": "4.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
