@@ -12,6 +12,8 @@ const url = process.env.AICAFE_TEST_POSTGRES_URL;
 const businessId = "11111111-1111-4111-8111-111111111111";
 const otherBusiness = "22222222-2222-4222-8222-222222222222";
 const owner = { businessId, userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+const readerPrincipal = { businessId, ownerId: owner.userId };
+const otherOwner = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const employeeId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const colleagueId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const lessonId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
@@ -34,10 +36,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
-      insert into aicafe_workforce.reader_businesses values ('aicafe_fixture_read', '${businessId}');
+      create role aicafe_fixture_read_other login in role aicafe_business_reader;
+      insert into aicafe_workforce.reader_businesses values
+        ('aicafe_fixture_read', '${businessId}', '${owner.userId}'),
+        ('aicafe_fixture_read_other', '${businessId}', '${otherOwner}');
     `);
     adminUrl.username = "aicafe_fixture_read";
-    reader = new BusinessRecords(adminUrl.toString());
+    const otherUrl = new URL(adminUrl);
+    otherUrl.username = "aicafe_fixture_read_other";
+    reader = new BusinessRecords(adminUrl.toString(), { [`${businessId}/${otherOwner}`]: otherUrl.toString() });
     adminUrl.username = "aicafe_fixture_auth";
     store = new WorkforceStore(adminUrl.toString());
   });
@@ -46,20 +53,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
 
   it("executes joined native SQL and shows only facts from the bound business", async () => {
-    const result = await reader.query(businessId, `
+    const result = await reader.query(readerPrincipal, `
       with sold as (
         select l.name, sum(l.net_sales_cents) net from order_lines l
         join orders o on o.id = l.order_id group by l.name
       ) select name, net from sold order by net desc
     `);
     expect(result.rows).toEqual([["Latte", "200"]]);
-    await expect(reader.query(otherBusiness, "select * from orders")).rejects.toThrow("not scoped");
-    await expect(reader.query(businessId, "select customer_ref from public.orders")).rejects.toMatchObject({ code: "42501" });
-    await expect(reader.query(businessId, "select * from aicafe_workforce.employees")).rejects.toMatchObject({ code: "42501" });
-    await expect(reader.query(businessId, "select 1; select 2")).rejects.toMatchObject({ code: "42601" });
-    await expect(reader.query(businessId, "delete from aicafe_records.orders")).rejects.toMatchObject({ code: "55000" });
-    expect((await reader.query(businessId, "show transaction_read_only")).rows).toEqual([["on"]]);
-    expect((await reader.query(businessId, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+    await expect(reader.query({ ...readerPrincipal, businessId: otherBusiness }, "select * from orders")).rejects.toThrow("not scoped");
+    await expect(reader.query(readerPrincipal, "select customer_ref from public.orders")).rejects.toMatchObject({ code: "42501" });
+    await expect(reader.query(readerPrincipal, "select * from aicafe_workforce.employees")).rejects.toMatchObject({ code: "42501" });
+    await expect(reader.query(readerPrincipal, "select 1; select 2")).rejects.toMatchObject({ code: "42601" });
+    await expect(reader.query(readerPrincipal, "delete from aicafe_records.orders")).rejects.toMatchObject({ code: "55000" });
+    expect((await reader.query(readerPrincipal, "show transaction_read_only")).rows).toEqual([["on"]]);
+    expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
   });
 
   it("stores an owner-chosen appearance as bounded display data scoped to the business", async () => {
@@ -81,14 +88,50 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       create function public.fixture_definer() returns text language sql security definer
       set search_path to '' as $fn$ select 'protected'::text $fn$
     `);
-    await expect(reader.query(businessId, "select name from business")).rejects.toThrow("not scoped");
+    await expect(reader.query(readerPrincipal, "select name from business")).rejects.toThrow("not scoped");
     await admin.query("revoke execute on function public.fixture_definer() from public");
-    expect((await reader.query(businessId, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+    expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
 
     await admin.query("grant select (customer_ref) on public.orders to public");
-    await expect(reader.query(businessId, "select name from business")).rejects.toThrow("not scoped");
+    await expect(reader.query(readerPrincipal, "select name from business")).rejects.toThrow("not scoped");
     await admin.query("revoke select (customer_ref) on public.orders from public");
-    expect((await reader.query(businessId, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+    expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+  });
+
+  it("finds customer, people, provider and revision evidence without crossing an owner's scope", async () => {
+    const identities = await reader.query(readerPrincipal, `
+      with supplied_claim as materialized (
+        select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true)
+      )
+      select identity_ref, business_date::text from supplied_claim
+      cross join customer_visits_for(date '2025-01-01', date '2026-11-29')
+    `);
+    expect(identities.rows).toEqual([["visits-a", "2025-01-01"]]);
+    expect((await reader.query(readerPrincipal, "select identity_ref from cv_customer_visits")).rows).toEqual([["visits-a"]]);
+    expect((await reader.query(readerPrincipal, "select display_name, default_hourly_wage_cents from employees")).rows)
+      .toEqual([["Fixture worker", "1750"]]);
+
+    const revised = await reader.query(readerPrincipal, `
+      select previous.source_key, current.source_key, previous.payload #>> '{pack,count}',
+        current.payload #>> '{pack,count}', delta.changes #>> '{0,path}'
+      from external_record_links link
+      join external_records previous on previous.id = link.record_id
+      join external_records current on current.id = link.target_id
+      join external_record_changes delta on delta.record_id = current.id
+      where previous.payload_origin = 'historical_provider'
+    `);
+    expect(revised.rows).toEqual([["A", "B", "7", "11", "pack.count"]]);
+    expect((await reader.query(readerPrincipal, "select source_key from external_records order by source_key")).rows)
+      .toEqual([["A"], ["B"]]);
+    const otherPrincipal = { ...readerPrincipal, ownerId: otherOwner };
+    expect((await reader.query(otherPrincipal, "select source_key from external_records order by source_key")).rows)
+      .toEqual([["A"], ["PRIVATE"]]);
+    await expect(reader.query({ ...readerPrincipal, ownerId: "99999999-9999-4999-8999-999999999999" },
+      "select payload from external_records")).rejects.toThrow("not scoped");
+    await expect(reader.query(readerPrincipal, "select phone_e164 from employees")).rejects.toMatchObject({ code: "42703" });
+    await expect(reader.query(readerPrincipal, "select * from public.connector_credentials")).rejects.toMatchObject({ code: "42501" });
+    await expect(reader.query(readerPrincipal, "select public.is_member(business_id) from external_records"))
+      .rejects.toMatchObject({ code: "42501" });
   });
 
   it("rechecks business membership and keeps sourced lessons employee-scoped and revocable", async () => {

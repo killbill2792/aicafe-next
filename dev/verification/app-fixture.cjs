@@ -50,7 +50,8 @@ async function startPostgres() {
   await db.query(`
     create role aicafe_fixture_auth login in role aicafe_workforce_app;
     create role aicafe_fixture_read login in role aicafe_business_reader;
-    insert into aicafe_workforce.reader_businesses values ('aicafe_fixture_read', '${businessId}');
+    insert into aicafe_workforce.reader_businesses (login, business_id, owner_id)
+    values ('aicafe_fixture_read', '${businessId}', '${ownerId}');
     update public.businesses set name = 'Seiyun Cafe', timezone = 'America/Los_Angeles', currency = 'USD' where id = '${businessId}';
   `);
   const url = (user) => `postgres://${user}@127.0.0.1:${port}/aicafe_app_fixture`;
@@ -271,7 +272,7 @@ function emulator() {
     }
     send(404, { error: { message: "Emulator route not implemented: " + req.method + " " + p } });
   };
-  return { handler, sessions, automations, agents };
+  return { handler, sessions, automations, agents, vaults };
 }
 
 async function startAgents() {
@@ -352,7 +353,33 @@ async function seed(app) {
   return { bearer, ids };
 }
 
-module.exports = { startApp, seed, ownerEmail, ownerPassword, businessId };
+/** Drives the deployed application handler with the SDK and a fixture vault grant. */
+async function verifyEmployeeMcp(app) {
+  const assert = require("node:assert/strict");
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
+  const bearer = [...app.agents.api.vaults.values()][0]?.credentials[0]?.auth?.token;
+  assert.ok(bearer, "The provider emulator received an employee credential");
+  const client = new Client({ name: "owner-app-fixture", version: "1.0.0" });
+  const url = new URL("/api/employee-mcp", app.url);
+  try {
+    await client.connect(new StreamableHTTPClientTransport(url, {
+      requestInit: { headers: { Authorization: `Bearer ${bearer}` } },
+    }));
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((tool) => tool.name === "query_business"));
+    const result = await client.callTool({ name: "query_business", arguments: { sql: `
+      select r.source_key, r.payload #>> '{pack,count}'
+      from external_record_changes d join external_records r on r.id = d.record_id
+    ` } });
+    assert.equal(result.isError ?? false, false);
+    assert.deepEqual(JSON.parse(result.content[0].text).rows, [["B", "11"]]);
+  } finally {
+    await client.close();
+  }
+}
+
+module.exports = { startApp, seed, verifyEmployeeMcp, ownerEmail, ownerPassword, businessId };
 
 if (require.main === module) {
   (async () => {

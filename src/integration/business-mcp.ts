@@ -46,7 +46,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     annotations: { readOnlyHint: true },
   }, () => result(tools.profile));
   server.registerTool("query_business", {
-    description: "Run a native PostgreSQL statement in a read-only transaction. Authorized business views are in aicafe_records. Discover relations and columns through PostgreSQL's information schema and use SQL to investigate the business.",
+    description: "Run native read-only PostgreSQL against the authorized business. Discover relations, columns and reusable functions in aicafe_records with PostgreSQL catalog queries. Join business records, provider evidence and history as needed. Source and coverage fields describe what was actually observed.",
     inputSchema: { sql: z.string().min(1) },
     annotations: { readOnlyHint: true },
   }, ({ sql }) => result(() => tools.query(sql)));

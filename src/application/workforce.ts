@@ -1,5 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
+import { z } from "zod";
 import { ManagedAgents, type AgentInput, type AgentSession, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type SessionRequest, type WorkforceConnection } from "../business/workforce-store";
@@ -383,7 +384,7 @@ export class Workforce {
       },
       query: (sql) => withCurrent(async (employee) => {
         try {
-          return await this.records.query(employee.business_id, sql);
+          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by }, sql);
         } catch (error) {
           if (error instanceof Error && "code" in error && typeof error.code === "string" &&
               /^(22|25|42)[0-9A-Z]{3}$/.test(error.code)) {
@@ -482,11 +483,18 @@ export function configuredWorkforce() {
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
     throw new AccessError(503, "The business MCP endpoint needs an HTTPS URL.");
   }
+  let scopedReaders;
+  try {
+    scopedReaders = z.record(z.string(), z.string().min(1))
+      .parse(JSON.parse(env.AICAFE_SCOPED_READER_DATABASE_URLS ?? "{}"));
+  } catch {
+    throw new AccessError(503, "The owner-scoped database readers are being configured.");
+  }
   return runtime = {
     workforce: new Workforce(
       new ManagedAgents(new OpenAI({ apiKey: key, maxRetries: 0 }), model, url.toString()),
       new WorkforceStore(controlUrl),
-      new BusinessRecords(readerUrl),
+      new BusinessRecords(readerUrl, scopedReaders),
       grantSecret,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),
