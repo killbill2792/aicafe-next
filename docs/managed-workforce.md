@@ -17,7 +17,7 @@ The OpenAI managed Agents API owns employee execution, durable sessions, schedul
 | `POST /api/workforce/{employeeId}/conversations` | Send `requestId` (a client-generated UUID), `input`, `title`, and optional `hosted`. Keep the same request ID and fields when retrying a failed or interrupted creation. A 409 awaiting provider confirmation means the same request can be retried to reconcile the native session. |
 | `POST /api/employee-mcp` | Official Streamable HTTP MCP for native employee sessions. The vault bearer resolves to an active, revocable employee grant. |
 
-PR #6 owns the shell and its existing visual work. A transport-only integration replaces its existing catalog and history URLs and gives its provider the result of `useManagedConversation(entry.id, authorizedFetch, history)`. The adapter receives the shell's approved request function and exposes authenticated artifact download and owner interactions. Reconcile the root manifests and regenerate one lockfile after bringing the branches together.
+The owner workspace (PR #6 scope, see [DESIGN.md](../DESIGN.md)) binds each open conversation to `useManagedConversation(id, authorizedFetch, history)`. Presented items render through Assistant UI's generative UI allowlist with readable fallback. The `present` tool advertises `presentationCatalog` (choice, draft, chart, table, document). Owner answers return as `OwnerInteraction` input, so pending decisions are derived from saved native history. The catalog also reports each session's status, kind and last activity. `PATCH /api/workforce/{employeeId}/appearance` stores the owner's chosen avatar as display data, and `GET /api/workspace` reads the business profile with the owner's own row-level access.
 
 ### Assistant UI adapter evaluation
 

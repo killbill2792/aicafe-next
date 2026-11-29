@@ -2,9 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
-import type {
-  ConversationEvent, ConversationHistory, ConversationInput, ConversationItem,
+import {
+  ownerInteractionPrefix,
+  type ConversationEvent, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerInteraction,
 } from "../application/conversation-contract";
+
+/** Identity and readable fallback attached to each presented component. */
+export type PresentationContext = { id: string; fallback: string };
+export const presentationKey = "aicafePresentation";
 
 type BrowserFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -57,12 +62,11 @@ export function toAssistantMessages(history: ConversationHistory): ThreadMessage
   const messages: ThreadMessageLike[] = history.items.map((item) => {
     if (item.type === "presentation") {
       const { fallback, component, props } = item.content;
+      const context: PresentationContext = { id: item.id, fallback };
+      // The registry renders known components; unknown ones show the fallback text.
       return {
         id: item.id, role: "assistant", metadata: { runId: item.turn_id },
-        content: [
-          { type: "text", text: fallback },
-          { type: "generative-ui", spec: { root: { component, props } } },
-        ],
+        content: [{ type: "generative-ui", spec: { root: { component, props: { ...props, [presentationKey]: context } } } }],
       };
     }
     return {
@@ -75,7 +79,10 @@ export function toAssistantMessages(history: ConversationHistory): ThreadMessage
       content: item.content.filter(Boolean).map((part) =>
         part.type === "input_image"
           ? { type: "image", image: part.image_url }
-          : { type: "text", text: part.text }),
+          // Progress commentary is shown as the employee's working steps.
+          : item.role === "assistant" && item.phase === "commentary"
+            ? { type: "reasoning", text: part.text }
+            : { type: "text", text: part.text }),
     };
   });
   return messages;
@@ -253,8 +260,10 @@ export function useManagedConversation(
     runtime,
     failure,
     artifacts: history.artifacts,
-    sendAction: (action: unknown) => send([{
-      type: "input_text", text: "Owner interaction: " + JSON.stringify(action),
+    history,
+    connected,
+    sendAction: (interaction: OwnerInteraction) => send([{
+      type: "input_text", text: ownerInteractionPrefix + JSON.stringify(interaction),
     }]),
     downloadArtifact: async (artifactId: string) => {
       const response = await fetchAuthorized(endpoint + "/artifacts/" + encodeURIComponent(artifactId));
@@ -262,4 +271,15 @@ export function useManagedConversation(
       return response.blob();
     },
   };
+}
+
+/** Reads an owner interaction back from a submitted input text, if it is one. */
+export function parseOwnerInteraction(text: string): OwnerInteraction | null {
+  if (!text.startsWith(ownerInteractionPrefix)) return null;
+  try {
+    const value = JSON.parse(text.slice(ownerInteractionPrefix.length));
+    return value && typeof value.presentation === "string" && typeof value.action === "string" ? value : null;
+  } catch {
+    return null;
+  }
 }

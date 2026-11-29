@@ -16,7 +16,11 @@ export type Employee = {
   work_session_id: string | null;
   work_session_pending: boolean;
   autonomous: boolean;
+  appearance: Appearance;
 };
+/** Owner-chosen presentation of an employee. Grants no authority. */
+export type Appearance = { kind?: string; color?: string | null };
+export type BusinessProfile = { name: string | null; timezone: string | null; currency: string | null };
 export type EmployeeProfile = Pick<Employee, "name" | "role" | "objectives" | "autonomous">;
 export type Lesson = {
   id: string;
@@ -57,6 +61,18 @@ export class Membership {
     return membership.data?.role === "owner" && membership.data.can_see_profit
       ? { userId: data.user.id, businessId: this.businessId }
       : "forbidden";
+  }
+
+  /** Reads the business profile with the owner's own row-level access. */
+  async business(bearer: string): Promise<BusinessProfile | null> {
+    const supabase = createClient(this.url, this.key, {
+      global: { headers: { Authorization: `Bearer ${bearer}` } },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { data, error } = await supabase.from("businesses")
+      .select("name, timezone, currency").eq("id", this.businessId).maybeSingle();
+    if (error) throw error;
+    return data ?? null;
   }
 }
 
@@ -190,6 +206,15 @@ export class WorkforceStore {
       [state, employee.id, employee.business_id],
     );
     return { ...employee, state };
+  }
+
+  async setAppearance(businessId: string, id: string, appearance: Appearance) {
+    const updated = await this.pool.query<Employee>(
+      `update aicafe_workforce.employees set appearance = $1
+       where business_id = $2 and id = $3 and state <> 'removed' returning *`,
+      [appearance, businessId, id],
+    );
+    return updated.rows[0];
   }
 
   async edit(connection: PoolClient, employee: Employee, changes: Pick<EmployeeProfile, "name" | "role" | "objectives">) {

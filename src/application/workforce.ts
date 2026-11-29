@@ -2,7 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents, type AgentInput, type AgentSession, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
-import { Membership, WorkforceStore, type Employee, type EmployeeProfile, type Owner, type SessionRequest, type WorkforceConnection } from "../business/workforce-store";
+import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type SessionRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
 
 export class AccessError extends Error {
@@ -115,6 +115,12 @@ export class Workforce {
     const employee = await this.store.employee(owner.businessId, id);
     if (!employee || employee.state === "removed") throw missing();
     return employee;
+  }
+
+  async setAppearance(owner: Owner, id: string, appearance: Appearance) {
+    const updated = await this.store.setAppearance(owner.businessId, id, appearance);
+    if (!updated) throw missing();
+    return updated;
   }
 
   async edit(owner: Owner, id: string, change: Pick<EmployeeProfile, "name" | "role" | "objectives">) {
@@ -319,11 +325,15 @@ export class Workforce {
           id: session.id,
           title: session.metadata.title,
           employee: employeeDisplay(employee),
+          kind: session.metadata.kind === "work" ? "work" as const : "conversation" as const,
+          status: session.status,
+          createdAt: session.created_at,
+          lastActiveAt: session.last_active_at,
         });
       }
       // Session metadata indexing is eventually consistent on OpenAI.
       if (employee.work_session_id && !sessions.some((session) => session.id === employee.work_session_id)) {
-        sessions.unshift({ id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee) });
+        sessions.unshift({ id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee), kind: "work" as const });
       }
       return sessions;
     }));

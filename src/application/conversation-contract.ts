@@ -49,3 +49,27 @@ export type ConversationInput = {
     { type: "input_text"; text: string } | { type: "input_image"; image_url: string }
   >;
 };
+
+/**
+ * Structured components the owner's client renders from the `present` tool.
+ * Employees choose whether and when to use them; any other component name
+ * still reaches the owner as its readable fallback text.
+ */
+export const presentationCatalog = {
+  choice: "Ask the owner to decide. props: { question: string; detail?: string; options: Array<{ label: string; value?: string }> }. The owner's answer returns as an owner interaction.",
+  draft: "A message or email you prepared for the owner to review before it is sent. props: { channel: string; to: string; subject?: string; body: string }. Approval, including any edits, returns as an owner interaction.",
+  chart: "Compare or trend numbers. props: { title: string; subtitle?: string; kind?: \"bar\" | \"line\"; categories: string[]; series: Array<{ name: string; values: number[] }>; unit?: string }.",
+  table: "Rows the owner can scan. props: { title?: string; columns: string[]; rows: Array<Array<string | number>> }.",
+  document: "A longer report the owner can open beside the conversation. props: { title: string; byline?: string; markdown: string }.",
+} as const;
+export type PresentationComponent = keyof typeof presentationCatalog;
+
+/** An owner's response to a presented component, sent as conversation input. */
+export type OwnerInteraction = {
+  presentation: string;
+  component: string;
+  action: string;
+  label?: string;
+  value?: unknown;
+};
+export const ownerInteractionPrefix = "Owner interaction: ";

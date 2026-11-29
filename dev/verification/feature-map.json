@@ -7,8 +7,8 @@
       "block": "presentation",
       "status": "active",
       "paths": [],
-      "evidence": "Assistant UI projects native history and events with state keyed by conversation ID. Local browser verification covers switching to a denied thread. PR #6 owns the conversation shell.",
-      "journey": "Conversation, rich result and reopen",
+      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator.",
+      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings",
       "roots": [
         "src/presentation/"
       ]
@@ -18,7 +18,8 @@
       "block": "application",
       "status": "active",
       "paths": [
-        "lib/luna/workforce/roster.ts"
+        "lib/luna/workforce/roster.ts",
+        "next.config.ts"
       ],
       "evidence": "Owner membership verification, employee lifecycle and conversation endpoints; test actual environment and exact diff.",
       "journey": "Sign-in and editable employee identity",
@@ -67,7 +68,9 @@
     "src/integration/business-mcp.ts",
     "src/business/workforce-store.ts",
     "src/business/business-records.ts",
-    "src/application/conversation-contract.ts"
+    "src/application/conversation-contract.ts",
+    "src/application/workspace-contract.ts",
+    "src/presentation/workspace.tsx"
   ],
   "connections": [
     {
@@ -119,6 +122,36 @@
       "errors": "Recover with a fresh snapshot or show access failure",
       "replacementImpact": "Swap runtime adapter without changing business tools or execution",
       "from": "presentation"
+    },
+    {
+      "from": "presentation",
+      "to": "src/application/workspace-contract.ts",
+      "reason": "The owner workspace renders the authorized employee, conversation, routine and lesson summaries returned by application endpoints.",
+      "inputs": "Typed JSON response bodies from /api/workspace, /api/workforce and /api/managed-conversations.",
+      "outputs": "Presentation state only; mutations are sent back to the same endpoints.",
+      "identity": "The signed-in owner's Supabase bearer; the application verifies business membership on every request.",
+      "errors": "Non-2xx responses carry a readable error message shown as recoverable UI.",
+      "replacementImpact": "Replacing the presentation block keeps these response shapes; changing them changes this contract."
+    },
+    {
+      "from": "application",
+      "to": "src/presentation/workspace.tsx",
+      "reason": "The Next.js page mounts the owner workspace and supplies Supabase Auth actions and an authorized fetch.",
+      "inputs": "Owner session state, sign-in/recovery actions, preferences persistence and an authorized fetch function.",
+      "outputs": "Rendered owner interface; requests go through the supplied fetch to application endpoints.",
+      "identity": "Supabase Auth session owned by the application block.",
+      "errors": "Auth failures return readable messages; an unconfigured deployment shows a configuration notice.",
+      "replacementImpact": "A different presentation implements the same Workspace props; application routes are unaffected."
+    },
+    {
+      "from": "integration",
+      "to": "src/application/conversation-contract.ts",
+      "reason": "The present tool advertises the presentation catalog so employees can discover which structured components the owner's client renders.",
+      "inputs": "The read-only presentationCatalog constant.",
+      "outputs": "Tool description text only; arguments remain free-form with required fallback.",
+      "identity": "None; static catalog text.",
+      "errors": "Unknown components still reach the owner as readable fallback text.",
+      "replacementImpact": "Changing the catalog changes the tool description; integration internals are unaffected."
     }
   ],
   "excludedPaths": [

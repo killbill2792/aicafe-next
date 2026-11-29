@@ -14,6 +14,10 @@ const routine = z.discriminatedUnion("type", [
   z.object({ type: z.literal("periodic"), name: text, expression: text, timezone: text, instructions: text }),
 ]);
 const lesson = z.object({ topic: text, lesson: text, source: text });
+const appearance = z.object({
+  kind: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable(),
+});
 const changeLesson = z.object({ revision: z.number().int().positive(), replacement: lesson.optional() });
 
 async function input<T>(request: Request, schema: z.ZodType<T>) {
@@ -28,6 +32,7 @@ const employeeSummary = (employee: Employee) => ({
   state: employee.state,
   autonomous: employee.autonomous,
   conversationId: employee.work_session_id,
+  appearance: employee.appearance ?? {},
 });
 
 function routineSummary(automation: Automation) {
@@ -125,6 +130,9 @@ export async function workforceRequest(request: Request, path: string[]) {
       const fields = await input(request, z.object({ requestId: uuid, title: text, input: text, hosted: z.boolean().default(false) }));
       const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId);
       return json({ id: session.id, status: session.status }, 201);
+    }
+    if (operation === "appearance" && !child && request.method === "PATCH") {
+      return json(employeeSummary(await workforce.setAppearance(owner, id, await input(request, appearance))));
     }
     if (operation === "routines") return await schedules(request, workforce, owner, employee, child);
     if (operation === "lessons") {

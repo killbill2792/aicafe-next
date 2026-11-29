@@ -36,7 +36,7 @@ it.each([
   } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
   vi.mocked(authorized).mockImplementation(async () => {
     if (revoked && authority === "membership") throw new AccessError(403, "Membership revoked.");
-    return { owner, workforce };
+    return { owner, workforce } as Awaited<ReturnType<typeof authorized>>;
   });
 
   vi.useFakeTimers();

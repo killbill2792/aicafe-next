@@ -1,0 +1,62 @@
+# AI Cafe design system
+
+AI Cafe is an autonomous business management team with a conversational interface. The owner talks to employees, answers the decisions they raise and steers ongoing work. The interface should feel like a polished native app: calm, premium and quiet until something needs the owner.
+
+The approved visual reference is the AI Cafe prototype artifact (v6). Production reproduces it in `src/presentation`. Before you change or add any screen, compare it with that reference and with the screenshots produced by the owner journeys (see Verification).
+
+## Principles
+
+- **Conversation first.** Business capabilities appear inside conversations as text, charts, tables, decisions, drafts and documents. Do not add a dashboard, a page per feature or a card per data type.
+- **One thing at a time.** Home shows decisions one at a time in a stack and folds finished work into one expandable line. Never answer "what happened?" with a long list.
+- **Matte content, lit controls.** Text, charts and tables sit on matte surfaces with hairline edges. Only things the owner touches are glossy: the composer, primary buttons, decision cards, drafts and floating panels.
+- **Pure canvas.** Light mode uses pure white and dark mode uses pure black, including the sidebar. Depth comes from elevation tokens, never from grey page backgrounds.
+- **Identity through employees.** Each employee has an avatar mark and a colour. Their conversation, Send button, decision cards and profile use that colour (`--emp`).
+- **Adaptive, never templated.** Employees choose how to answer. Render any structured component through the generative UI allowlist. Unknown components fall back to their readable text. Never hide valid output because no component exists.
+- **Honest states.** Show loading skeletons, empty states with a next step, and recoverable errors in plain language. Never show controls that do nothing.
+
+## Tokens
+
+All colour, material and motion tokens are on `:root` in `src/presentation/design/system.css`. They are redefined for system dark mode (`prefers-color-scheme`) and for an explicit choice (`[data-theme]`). Components use tokens only.
+
+| Group | Tokens |
+| --- | --- |
+| Canvas and text | `--bg`, `--rail`, `--surface`, `--raised`, `--bubble`, `--fg`, `--fg-2`, `--fg-3`, `--line`, `--line-strong` |
+| Material | `--fill`, `--fill-hover`, `--sel`, `--hl`, `--hl-soft`, `--edge`, `--ink-top`, `--ink-hl`, `--glass`, `--glass-strong`, `--scrim` |
+| Elevation | `--elev-1` (resting), `--elev-2` (interactive), `--elev-3` (floating) |
+| Status | `--good`, `--warn`, `--bad` with `-soft` fills. Status colours are never used for identity or chart series. |
+| Accent | `--accent` for links, focus and the "thinking" status |
+| Charts | `--series-a` to `--series-d` |
+| Ambient | `--amb-warm`, `--amb-cool`, `--amb-rose`, `--mote`, `--mote-a` |
+| Type | Inter (bundled, SIL OFL) via `--font`. Body 15–16 px, headings −0.02 em tracking, tabular numbers for figures. |
+
+## Components
+
+| Component | Where | Use |
+| --- | --- | --- |
+| `Mark` | `avatar.tsx` | Employee identity. Every kind shares one grammar: one silhouette, a two-mark face, gloss, shade and glint. States (idle blink, thinking, working, needs you, done, paused) are driven by real activity and are not shown as settings. Movement appears only at 44 px and above. |
+| Avatar families | `avatar.tsx` | Bakery & café items start in their natural colour; Ceramics use glaze colours. Add a kind by drawing it on the 64-unit grid with `sil`, `det`, eye positions and a glint. |
+| `EmployeeMark` | `ui.tsx` | `Mark` with the stored appearance and the owner's family preference. Use it everywhere an employee appears. |
+| Composer | `thread.tsx`, `ui.tsx` | Assistant UI `ComposerPrimitive` in conversations; `HomeComposer` starts a conversation with a chosen employee. Both glow while work is running. |
+| Messages | `thread.tsx` | Assistant UI `ThreadPrimitive` and `MessagePrimitive`. User messages use the employee colour. Employee text sits in grey bubbles. Commentary renders as working steps. |
+| Rich components | `rich.tsx` | `choice`, `draft`, `chart`, `table` and `document`, registered with Assistant UI generative UI. The catalog employees see is `presentationCatalog` in `src/application/conversation-contract.ts`. |
+| Shell | `workspace.tsx` | Sidebar, floating title pill, side panel, Settings, Search and toast. |
+| Management lists | `work.tsx`, `team.tsx` | Linear-style grouped rows (`.lrow`) with status icons, grouped native rows (`.g-row`) on profiles. |
+
+To add a structured component: add it to `presentationCatalog` with its props, implement it in `rich.tsx` using existing tokens and classes, register it in `presentationComponents`, and keep a readable fallback.
+
+## Layout and accessibility
+
+- The reading column is 720 px. The sidebar is 272 px and becomes a drawer below 860 px. Side panels float on desktop and become full screen on phones.
+- Touch targets are at least 44 px. Every icon-only button has a label. Focus is always visible.
+- `prefers-reduced-motion` stops all motion, including avatar states and the ambient light.
+- Nothing scrolls sideways. Tables scroll inside their own container.
+
+## Verification
+
+Run the owner journeys against the real application, disposable PostgreSQL and the Agents API emulator:
+
+```sh
+node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs
+```
+
+The run saves desktop and mobile screenshots in light and dark to `.next/owner-app-screenshots`. Compare them with the approved reference and correct discrepancies at their cause instead of accepting them.

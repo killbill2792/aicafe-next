@@ -28,7 +28,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     admin = new Client({ connectionString: adminUrl.toString() });
     await admin.connect();
     await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
-    await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
+    for (const migration of ["20261129084139_managed_workforce.sql", "20261130090000_employee_appearance.sql"]) {
+      await admin.query(readFileSync(new URL("../../supabase/migrations/" + migration, import.meta.url), "utf8"));
+    }
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -58,6 +60,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(reader.query(businessId, "delete from aicafe_records.orders")).rejects.toMatchObject({ code: "55000" });
     expect((await reader.query(businessId, "show transaction_read_only")).rows).toEqual([["on"]]);
     expect((await reader.query(businessId, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+  });
+
+  it("stores an owner-chosen appearance as bounded display data scoped to the business", async () => {
+    const id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    await admin.query(
+      `insert into aicafe_workforce.employees (id, business_id, authorized_by, name, role, objectives, autonomous, grant_digest, state)
+       values ($1, $2, $3, 'Noor', 'Inventory', 'Cut waste', false, 'appearance-digest', 'active')`,
+      [id, businessId, owner.userId],
+    );
+    expect((await store.setAppearance(businessId, id, { kind: "bean", color: "#12A5C9" }))?.appearance).toEqual({ kind: "bean", color: "#12A5C9" });
+    expect(await store.setAppearance(otherBusiness, id, { kind: "jar", color: null })).toBeUndefined();
+    expect((await store.employee(businessId, id))?.appearance).toEqual({ kind: "bean", color: "#12A5C9" });
+    await expect(store.setAppearance(businessId, id, { kind: "x".repeat(600) })).rejects.toMatchObject({ code: "23514" });
+    await admin.query("delete from aicafe_workforce.employees where id = $1", [id]);
   });
 
   it("fails closed on effective PUBLIC grants, while allowing schema name lookup", async () => {
