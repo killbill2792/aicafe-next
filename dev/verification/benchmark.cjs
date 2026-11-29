@@ -15,7 +15,10 @@ function capture(cmd,args,cwd){const start=performance.now();const r=cp.spawnSyn
 function git(args){const r=capture('git',args,tmp);assert.equal(r.status,0,r.output);}
 const rows=[];
 function pair(label,rawCmd,rawArgs,compactArgs,cwd,expected,marker){
-  const raw=capture(rawCmd,rawArgs,cwd),compact=capture(bin,compactArgs,cwd);
+  for(let trial=1;trial<=5;trial++){
+  let raw,compact;
+  if(trial%2){raw=capture(rawCmd,rawArgs,cwd);compact=capture(bin,compactArgs,cwd);}
+  else{compact=capture(bin,compactArgs,cwd);raw=capture(rawCmd,rawArgs,cwd);}
   assert.equal(raw.status,expected,raw.output);
   const eligible=compactArgs[0]==='git';
   if(eligible)assert.equal(compact.status,raw.status,compact.output);
@@ -23,7 +26,8 @@ function pair(label,rawCmd,rawArgs,compactArgs,cwd,expected,marker){
   const rawBytes=Buffer.byteLength(raw.output),compactBytes=Buffer.byteLength(compact.output);
   // Actual tokenizer counts for output text, not model usage or billing.
   const rawEst=tokenizer.encode(raw.output,[],[]).length,compactEst=tokenizer.encode(compact.output,[],[]).length;
-  rows.push({label,eligible,exitMatches:raw.status===compact.status,rawBytes,compactBytes,rawTokens:rawEst,compactTokens:compactEst,savingsPct:Math.round((1-compactEst/Math.max(1,rawEst))*1000)/10,rawExit:raw.status,compactExit:compact.status,compactMarker:marker?compact.output.includes(marker):null,rawMs:raw.ms,compactMs:compact.ms});
+  rows.push({label,trial,eligible,exitMatches:raw.status===compact.status,rawBytes,compactBytes,rawTokens:rawEst,compactTokens:compactEst,savingsPct:Math.round((1-compactEst/Math.max(1,rawEst))*1000)/10,rawExit:raw.status,compactExit:compact.status,compactMarker:marker?compact.output.includes(marker):null,rawMs:raw.ms,compactMs:compact.ms});
+  }
 }
 try{
   git(['init','-q']);git(['config','user.email','fixture@example.invalid']);git(['config','user.name','Fixture']);
@@ -38,8 +42,10 @@ try{
   fs.writeFileSync(failing,"const test=require('node:test');const assert=require('node:assert/strict');for(let i=0;i<40;i++)test('passing '+i,()=>{});test('diagnostic test',()=>assert.fail('CAFE_DIAGNOSTIC_SENTINEL'));");
   pair('passing Node tests',process.execPath,['--test',passing],['test',process.execPath,'--test',passing],tmp,0);
   pair('failing Node tests',process.execPath,['--test',failing],['test',process.execPath,'--test',failing],tmp,1,'CAFE_DIAGNOSTIC_SENTINEL');
-  console.log(JSON.stringify({version:capture(bin,['--version'],tmp).output.trim(),method:'js-tiktoken 1.0.21 o200k_base, actual output token counts, not model billing; single paired run',rows},null,2));
-  const total=rows.filter(r=>r.eligible).reduce((a,r)=>[a[0]+r.rawTokens,a[1]+r.compactTokens],[0,0]);
-  console.log('ELIGIBLE GIT TOKENS '+total[0]+' -> '+total[1]+' ('+(100*(1-total[1]/total[0])).toFixed(1)+'% reduction)');
+  console.log(JSON.stringify({version:capture(bin,['--version'],tmp).output.trim(),method:'js-tiktoken 1.0.21 o200k_base, actual output token counts, not model billing; five alternating paired runs',rows},null,2));
+  const median=a=>[...a].sort((a,b)=>a-b)[Math.floor(a.length/2)];
+  const trials=Array.from({length:5},(_,i)=>rows.filter(r=>r.eligible&&r.trial===i+1).reduce((a,r)=>[a[0]+r.rawTokens,a[1]+r.compactTokens],[0,0]));
+  const total=[median(trials.map(x=>x[0])),median(trials.map(x=>x[1]))];
+  console.log('ELIGIBLE GIT TOKENS '+total[0]+' -> '+total[1]+' ('+(100*(1-total[1]/total[0])).toFixed(1)+'% median reduction across 5 pairs); totals '+JSON.stringify(trials));
   if(rows.some(r=>!r.exitMatches||r.compactMarker===false))console.log('RAW REQUIRED: exit status or important diagnostic was lost. Test wrappers remain rejected; raw commands are canonical.');
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}

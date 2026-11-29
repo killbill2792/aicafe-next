@@ -4,7 +4,7 @@ PR #5 merged with GBrain omitted, GStack/PStack replaced by local practices, App
 
 | Requirement | Implementation | Required evidence |
 |---|---|---|
-| RTK | Existing checksum-pinned OSS, mandatory eligible Git reads, raw failure paths | Actual tokenizer benchmark and failure rejection |
+| RTK | Existing checksum-pinned OSS, mandatory eligible Git reads, raw failure paths | Five alternating actual tokenizer benchmark pairs and failure rejection |
 | GBrain | Stable release binary, local PGLite no embeddings, allowlisted Git snapshot, sync on content hash | Actual init, import, keyword recall and measured context output |
 | GStack | Actual pinned upstream source and single-agent skills; upstream check detector configured using CLAUDE.md | Run native detector and trusted upstream verify gate; load original review/design skills |
 | PStack | Actual pinned upstream source, original verification/root-cause/TDD/benchmark skills, decision log and statechart parser | Execute upstream ledger and parser; use skills where applicable |

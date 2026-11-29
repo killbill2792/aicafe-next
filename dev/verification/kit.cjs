@@ -5,7 +5,8 @@ const crypto=require('node:crypto');
 const cp=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
 const hash=crypto.createHash('sha256').update(root).digest('hex').slice(0,16);
-const cache=path.join(os.homedir(),'.cache','aicafe-dev',hash);
+const cache=process.env.AICAFE_DEV_CACHE || path.join(os.homedir(),'.cache','aicafe-dev',hash);
+if(!path.isAbsolute(cache))throw Error('Development cache path must be absolute');
 const lock=require('./tools.lock.json');
 const compiler=path.join(cache,'compiler');
 const modules=path.join(compiler,'node_modules');
@@ -138,6 +139,8 @@ async function main(){
     case 'brain-search':extended().search(args.join(' '));break;
     case 'brain-sync':extended().sync();break;
     case 'gstack-check':extended().gstackCheck();break;
+    case 'gstack-verify':extended().gstackVerify();break;
+    case 'playwright':run(process.execPath,[path.join(modules,'playwright','cli.js'),...args]);break;
     case 'skill':if(!['gstack','pstack'].includes(args[0]))throw Error('skill gstack|pstack <name>');extended().skill(args[0],args[1]);break;
     case 'pstack-log':extended().pstackLog(args);break;
     case 'verify-tools':extended().verify();run(process.execPath,[path.join(__dirname,'browser.cjs'),'smoke',path.join(cache,'evidence','browser')]);break;
@@ -150,7 +153,7 @@ async function main(){
     case 'benchmark':run(process.execPath,[path.join(__dirname,'benchmark.cjs'),bin]);break;
     case 'design':await installDesign();break;
     case 'design-search':designSearch(args);break;
-    default:throw new Error('Commands: setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | verify-tools');
+    default:throw new Error('Commands: setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | gstack-verify | playwright <cli arguments> | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | verify-tools');
   }
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

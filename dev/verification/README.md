@@ -35,3 +35,5 @@ Record commit, environment, feature, expected and actual observable outcome, san
 See TOOL-EVALUATION.md and SCOPE.md for decisions and scope reconciliation. Git remains authoritative; no shared index service or agent orchestration.
 
 Apple HIG references: [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility.md) and [Layout](https://developer.apple.com/design/human-interface-guidelines/layout.md). Inspect keyboard navigation, labels, sufficient contrast, target sizes/spacing, text enlargement and responsive reflow, reduced motion and readable non-color signals. Do not treat a screenshot or an automated check as complete accessibility evidence.
+
+The original GStack verification gate uses the same isolated compiler cache as the kit via AICAFE_DEV_CACHE and the single exact canonical command declared in CLAUDE.md. Run `node dev/verification/kit.cjs gstack-verify` before review. Use `node dev/verification/kit.cjs playwright --help` for the official Playwright CLI. RTK benchmark runs five alternating raw/compact pairs and reports medians and individual measurements.

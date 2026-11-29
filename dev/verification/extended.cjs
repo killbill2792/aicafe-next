@@ -11,7 +11,7 @@ function create(cache,modules){
   const brainHome=path.join(cache,'brain-home'), blank=path.join(cache,'workspace'), evidence=path.join(cache,'evidence');
   const clean={};
   for(const k of ['PATH','Path','SystemRoot','WINDIR','COMSPEC','PATHEXT','TMP','TEMP','TMPDIR','LANG','LC_ALL','TERM','SHELL','CI','SSL_CERT_FILE','SSL_CERT_DIR','HTTPS_PROXY','HTTP_PROXY','NO_PROXY'])if(process.env[k])clean[k]=process.env[k];
-  Object.assign(clean,{HOME:blank,USERPROFILE:blank,XDG_CONFIG_HOME:path.join(blank,'config'),XDG_DATA_HOME:path.join(blank,'data'),GBRAIN_HOME:brainHome,GSTACK_STATE_ROOT:path.join(cache,'gstack-state'),PLAYWRIGHT_BROWSERS_PATH:path.join(cache,'browsers'),NODE_PATH:modules,DO_NOT_TRACK:'1',NO_COLOR:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:path.join(blank,'gitconfig'),GIT_TERMINAL_PROMPT:'0'});
+  Object.assign(clean,{HOME:blank,USERPROFILE:blank,AICAFE_DEV_CACHE:cache,XDG_CONFIG_HOME:path.join(blank,'config'),XDG_DATA_HOME:path.join(blank,'data'),GBRAIN_HOME:brainHome,GSTACK_STATE_ROOT:path.join(cache,'gstack-state'),PLAYWRIGHT_BROWSERS_PATH:path.join(cache,'browsers'),NODE_PATH:modules,DO_NOT_TRACK:'1',NO_COLOR:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:path.join(blank,'gitconfig'),GIT_TERMINAL_PROMPT:'0'});
   for(const d of [dir,blank,evidence])fs.mkdirSync(d,{recursive:true,mode:0o700});
   fs.writeFileSync(clean.GIT_CONFIG_GLOBAL,'');
   function call(cmd,args,cwd=blank,print=true){
@@ -88,6 +88,12 @@ function create(cache,modules){
     console.log('GStack skills: '+path.join(gstack,'review','SKILL.md')+'; '+path.join(gstack,'health','SKILL.md')+'; '+path.join(gstack,'design-review','SKILL.md'));
     console.log('Apple HIG: '+lock.hig.urls.join(' | '));
   }
+  function gstackVerify(){
+    const gate=path.join(gstack,'bin','gstack-verify-gate');
+    const declaration=fs.readFileSync(path.join(root,'CLAUDE.md'),'utf8').match(/^<!-- gstack:verify: (.*?) -->$/m)?.[1];
+    assert.equal(declaration,'node dev/verification/kit.cjs check','Only canonical reviewed command is trusted');
+    call('bash',[gate,'--trust'],root);const outcome=call('bash',[gate],root);assert.match(outcome,/declared check passed/);
+  }
   function verify(){
     const q='native capability preservation';
     const raw=docs.map(p=>git(['show','HEAD:'+p])).join('\n');
@@ -96,10 +102,7 @@ function create(cache,modules){
     const tok=require(path.join(modules,'js-tiktoken')).getEncoding('o200k_base');const size=x=>tok.encode(x,[],[]).length;
     console.log('GBRAIN RETRIEVAL source corpus tokens='+size(raw)+' result tokens='+size(result)+' elapsed_ms='+elapsed+' (not equivalent to a targeted Git read)');
     const checks=gstackCheck();assert.match(checks,/DIMENSION .*node dev\/verification\/kit\.cjs check/);
-    const gate=path.join(gstack,'bin','gstack-verify-gate');
-    const declaration=fs.readFileSync(path.join(root,'CLAUDE.md'),'utf8').match(/^<!-- gstack:verify: (.*?) -->$/m)?.[1];
-    assert.equal(declaration,'node dev/verification/kit.cjs check','Only canonical reviewed command is trusted');
-    call('bash',[gate,'--trust'],root);const outcome=call('bash',[gate],root);assert.match(outcome,/declared check passed/);
+    gstackVerify();
     for(const name of ['health','review','design-review'])assert.match(fs.readFileSync(path.join(gstack,name,'SKILL.md'),'utf8'),/^---/);
     for(const name of ['principle-fix-root-causes','tdd','benchmark-checklist','create-verification-skill','statechart'])assert.match(fs.readFileSync(pstackSkill(name),'utf8'),/^---/);
     pstackLog(['verify','Use upstream decision ledger','root-cause verification','tool smoke','PASS']);
@@ -115,6 +118,6 @@ function create(cache,modules){
     const p=group==='gstack'?path.join(gstack,name,'SKILL.md'):pstackSkill(name);
     console.log(fs.readFileSync(p,'utf8'));
   }
-  return {setup,verify,sync,search,gstackCheck,pstackLog,skill,call,clean,evidence};
+  return {setup,verify,sync,search,gstackCheck,gstackVerify,pstackLog,skill,call,clean,evidence};
 }
 module.exports={create};
