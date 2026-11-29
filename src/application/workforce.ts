@@ -2,7 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents, type AgentInput, type AgentSession } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
-import { Membership, WorkforceStore, type Employee, type EmployeeProfile, type Owner } from "../business/workforce-store";
+import { Membership, WorkforceStore, type Employee, type EmployeeProfile, type Owner, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
 
 export class AccessError extends Error {
@@ -43,6 +43,7 @@ export class Workforce {
   }
 
   async provision(owner: Owner, id: string, profile: EmployeeProfile) {
+    id = id.toLowerCase();
     const work = await this.store.lock(id, async (connection) => {
       const token = this.token(id);
       let employee = await this.store.reserve(connection, owner, id, profile, this.digest(token));
@@ -203,8 +204,8 @@ export class Workforce {
   async tools(bearer: string): Promise<EmployeeTools | null> {
     const id = bearer.split(".")[0];
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
-    const current = async () => {
-      const employee = await this.store.grant(id, this.digest(bearer));
+    const current = async (connection?: WorkforceConnection) => {
+      const employee = await this.store.grant(id, this.digest(bearer), connection);
       if (!ready(employee)) throw new ToolFailure("The employee grant is inactive or revoked.");
       return employee;
     };
@@ -252,46 +253,60 @@ export class Workforce {
           .map(employeeDisplay);
       },
       askCoworker: async (employeeId, requestId, objective) => {
-        const employee = await current();
-        if (employeeId === employee.id) throw new ToolFailure("Choose a colleague for this handoff.");
-        const result = await this.store.lock(`peer:${employee.id}:${requestId}`, async (connection) => {
-          const colleague = await this.store.authorizedEmployee(employee.business_id, employeeId, connection);
-          if (!ready(colleague)) throw new ToolFailure("This colleague is unavailable.");
+        const target = employeeId.toLowerCase();
+        const key = requestId.toLowerCase();
+        if (target === id.toLowerCase()) throw new ToolFailure("Choose a colleague for this handoff.");
+        const result = await this.store.lock([id, target], async (connection) => {
+          const employee = await current(connection);
           const inputDigest = this.digest(objective);
-          const receipt = await this.store.reservePeerRequest(connection, employee, colleague, requestId, inputDigest);
-          if (receipt.recipient_id !== colleague.id || receipt.input_digest !== inputDigest) {
+          const receipt = await this.store.peerRequest(connection, employee, key);
+          if (receipt && (receipt.recipient_id !== target || receipt.input_digest !== inputDigest)) {
             throw new ToolFailure("This request ID already belongs to a different handoff.");
           }
-          const metadata = { ...scope(colleague), kind: "peer", requester: employee.id, request: requestId };
+          const colleague = await this.store.employee(employee.business_id, target, connection);
+          if (!colleague?.agent_id) throw new ToolFailure("This colleague is unavailable.");
+          const metadata = { ...scope(colleague), kind: "peer", requester: employee.id, request: key };
           let session;
-          if (receipt.session_id) {
+          if (receipt?.session_id) {
             session = await this.agents.session(receipt.session_id);
-          } else if (receipt.created) {
+          } else if (receipt) {
+            // Reconciliation does not start work, so an existing receipt can
+            // be recovered even after the colleague's grant has been paused.
+            const previous = await this.agents.sessions(colleague.agent_id, metadata);
+            session = previous.data[0];
+            if (!session) throw new ToolFailure("This handoff is awaiting provider confirmation.");
+          } else {
+            const authorized = await this.store.authorizedEmployee(employee.business_id, target, connection);
+            if (!ready(authorized)) throw new ToolFailure("This colleague is unavailable.");
+            const reservation = await this.store.reservePeerRequest(connection, employee, authorized, key, inputDigest);
+            if (!reservation.created) throw new ToolFailure("That handoff is in progress. Retry using the same request ID.");
             try {
+              await current(connection);
+              if (!await this.store.authorizedEmployee(employee.business_id, target, connection)) {
+                throw new ToolFailure("This colleague is unavailable.");
+              }
               session = await this.agents.createSession({
-                agentId: colleague.agent_id,
-                vaultId: colleague.vault_id,
+                agentId: authorized.agent_id,
+                vaultId: authorized.vault_id,
                 metadata,
                 input: `Colleague request from ${employee.name} (${employee.role}):\n${objective}`,
               });
             } catch (error) {
+              if (error instanceof ToolFailure) {
+                await this.store.releasePeerRequest(connection, employee, key);
+                throw error;
+              }
               if (error instanceof OpenAI.APIError && error.status && [400, 401, 403, 404, 422, 429].includes(error.status)) {
-                await this.store.releasePeerRequest(connection, employee, requestId);
+                await this.store.releasePeerRequest(connection, employee, key);
                 throw new ToolFailure("The provider rejected this handoff. Check configuration or retry a temporary failure.");
               }
               throw new ToolFailure("The provider did not confirm the handoff. Reuse the same request ID to reconcile it.");
             }
-          } else {
-            // Native metadata search can lag. An unknown receipt never
-            // authorizes another paid session for this same request.
-            const previous = await this.agents.sessions(colleague.agent_id, metadata);
-            session = previous.data[0];
-            if (!session) throw new ToolFailure("This handoff is awaiting provider confirmation.");
           }
-          if (!receipt.session_id) await this.store.recordPeerSession(connection, employee, requestId, session.id);
+          if (!receipt?.session_id) await this.store.recordPeerSession(connection, employee, key, session.id);
           return { sessionId: session.id, status: session.status, employee: employeeDisplay(colleague) };
         });
-        if (!result) throw new ToolFailure("That handoff is in progress. Retry using the same request ID.");
+        if (!result) throw new ToolFailure("An employee is being updated. Retry using the same request ID.");
         return result;
       },
       coworkerResult: async (sessionId) => {

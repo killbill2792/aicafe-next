@@ -7,7 +7,7 @@
       "block": "presentation",
       "status": "active",
       "paths": [],
-      "evidence": "Assistant UI external-store boundary projects native history and event updates; PR #6 owns the conversation shell.",
+      "evidence": "Assistant UI projects native history and events with state keyed by conversation ID. Local browser verification covers switching to a denied thread. PR #6 owns the conversation shell.",
       "journey": "Conversation, rich result and reopen",
       "roots": [
         "src/presentation/"
@@ -44,7 +44,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Handoff contention and receipt replay are verified on disposable PostgreSQL.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"

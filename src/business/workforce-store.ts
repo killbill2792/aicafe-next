@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { Pool, type PoolClient } from "pg";
 
+export type WorkforceConnection = PoolClient;
 export type Owner = { userId: string; businessId: string };
 export type Employee = {
   id: string;
@@ -59,14 +60,18 @@ export class WorkforceStore {
     return this.pool.end();
   }
 
-  async lock<T>(id: string, run: (connection: PoolClient) => Promise<T>): Promise<T | undefined> {
+  async lock<T>(id: string | readonly string[], run: (connection: PoolClient) => Promise<T>): Promise<T | undefined> {
     const connection = await this.pool.connect();
     try {
-      const lock = await connection.query<{ acquired: boolean }>(
-        "select pg_try_advisory_lock(hashtextextended($1, 0)) as acquired",
-        [`aicafe-workforce:${id}`],
-      );
-      if (lock.rows[0].acquired) return await run(connection);
+      const keys = typeof id === "string" ? [id] : id;
+      for (const key of [...new Set(keys.map((value) => value.toLowerCase()))].sort()) {
+        const lock = await connection.query<{ acquired: boolean }>(
+          "select pg_try_advisory_lock(hashtextextended($1, 0)) as acquired",
+          [`aicafe-workforce:${key}`],
+        );
+        if (!lock.rows[0].acquired) return;
+      }
+      return await run(connection);
     } finally {
       // The session lock lives on this connection. Closing it also handles interrupted work.
       connection.release(true);
@@ -97,8 +102,8 @@ export class WorkforceStore {
     )).rows[0];
   }
 
-  async grant(id: string, digest: string) {
-    return (await this.pool.query<Employee>(
+  async grant(id: string, digest: string, connection = this.pool as Pool | PoolClient) {
+    return (await connection.query<Employee>(
       `select e.* from aicafe_workforce.employees e
        where e.id = $1 and e.grant_digest = $2 and e.state = 'active'
          and aicafe_workforce.owner_authorized(e.business_id, e.authorized_by)`,
@@ -151,6 +156,10 @@ export class WorkforceStore {
        values ($1, $2, $3, $4, $5) on conflict do nothing`,
       [...keys, colleague.id, digest],
     );
+    return { created: inserted.rowCount === 1 };
+  }
+
+  async peerRequest(connection: PoolClient, requester: Employee, id: string) {
     const { rows: [receipt] } = await connection.query<{
       recipient_id: string;
       input_digest: string;
@@ -158,9 +167,9 @@ export class WorkforceStore {
     }>(
       `select recipient_id, input_digest, session_id from aicafe_workforce.peer_requests
        where business_id = $1 and requester_id = $2 and request_id = $3`,
-      keys,
+      [requester.business_id, requester.id, id],
     );
-    return { ...receipt, created: inserted.rowCount === 1 };
+    return receipt;
   }
 
   async releasePeerRequest(connection: PoolClient, requester: Employee, id: string) {

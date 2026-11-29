@@ -105,27 +105,51 @@ export async function* readConversationEvents(response: Response): AsyncGenerato
 
 const emptyHistory: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 
+type ConversationView = {
+  id: string;
+  history: ConversationHistory;
+  connected: boolean;
+  failure: string | null;
+};
+
+function newView(id: string, initial?: ConversationHistory): ConversationView {
+  return { id, history: initial ?? emptyHistory, connected: false, failure: null };
+}
+
 export function useManagedConversation(
   id: string,
   fetchAuthorized: BrowserFetch,
   initial?: ConversationHistory,
 ) {
   const endpoint = conversationEndpoint(id);
-  const [history, setHistory] = useState(initial ?? emptyHistory);
-  const [connected, setConnected] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [view, setView] = useState(() => newView(id, initial));
+  const visible = view.id === id ? view : newView(id, initial);
+  // A mounted host may switch IDs without remounting its provider.
+  if (view.id !== id) setView(visible);
+  const { history, connected, failure } = visible;
+
+  const report = (message: string) =>
+    setView((state) => state.id === id ? { ...state, failure: message } : state);
   useEffect(() => {
     const lifetime = new AbortController();
     let wait: ReturnType<typeof setTimeout>;
     let wake: (() => void) | undefined;
     const signal = lifetime.signal;
+    const update = (change: (state: ConversationView) => ConversationView) => {
+      if (!signal.aborted) setView((state) => state.id === id ? change(state) : state);
+    };
     async function connect() {
       let delay = 500;
       while (!signal.aborted) {
         try {
           const response = await fetchAuthorized(endpoint + "/events", { signal });
           if ([401, 403, 404].includes(response.status)) {
-            setFailure("This conversation is unavailable. Check your sign-in and workspace access.");
+            update((state) => ({
+              ...state,
+              connected: false,
+              history: emptyHistory,
+              failure: "This conversation is unavailable. Check your sign-in and workspace access.",
+            }));
             return;
           }
           for await (const event of readConversationEvents(response)) {
@@ -133,13 +157,15 @@ export function useManagedConversation(
             if (event.type === "aicafe.stream.interrupted") break;
             if (event.type === "aicafe.session.snapshot") {
               delay = 500;
-              setConnected(true);
-              setFailure(null);
             }
-            setHistory((previous) => applyConversationEvent(previous, event));
+            update((state) => ({
+              ...state,
+              history: applyConversationEvent(state.history, event),
+              ...(event.type === "aicafe.session.snapshot" ? { connected: true, failure: null } : {}),
+            }));
             if (event.type === "agent.session.failed"
                 || (event.type === "aicafe.session.snapshot" && event.history.status === "failed")) {
-              setFailure("Managed execution failed. Your saved conversation is still available.");
+              update((state) => ({ ...state, failure: "Managed execution failed. Your saved conversation is still available." }));
               return;
             }
           }
@@ -147,8 +173,7 @@ export function useManagedConversation(
           if (signal.aborted) return;
         }
         if (signal.aborted) return;
-        setConnected(false);
-        setFailure("Reconnecting to the managed conversation.");
+        update((state) => ({ ...state, connected: false, failure: "Reconnecting to the managed conversation." }));
         await new Promise<void>((resolve) => {
           wake = resolve;
           wait = setTimeout(resolve, delay);
@@ -162,7 +187,7 @@ export function useManagedConversation(
       clearTimeout(wait);
       wake?.();
     };
-  }, [endpoint, fetchAuthorized]);
+  }, [endpoint, fetchAuthorized, id]);
 
   async function send(content: ConversationInput["content"]) {
     const response = await fetchAuthorized(endpoint, {
@@ -171,7 +196,7 @@ export function useManagedConversation(
       body: JSON.stringify({ key: crypto.randomUUID(), content } satisfies ConversationInput),
     });
     if (!response.ok) {
-      setFailure("The message was not confirmed. Check the saved conversation before sending it again.");
+      report("The message was not confirmed. Check the saved conversation before sending it again.");
       throw new Error("Managed input was not confirmed.");
     }
   }
@@ -193,7 +218,7 @@ export function useManagedConversation(
     },
     onCancel: async () => {
       const response = await fetchAuthorized(endpoint + "/cancel", { method: "POST" });
-      if (!response.ok) setFailure("Cancellation was not confirmed. Check current work before trying again.");
+      if (!response.ok) report("Cancellation was not confirmed. Check current work before trying again.");
     },
   });
 

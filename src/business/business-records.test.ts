@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import OpenAI from "openai";
+import { ManagedAgents } from "../ai/managed-agents";
+import { Workforce } from "../application/workforce";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -98,12 +102,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
     await store.lock("peer-request", async (connection) => {
       const first = await store.reservePeerRequest(connection, employee, colleague, lessonId, "fixture digest");
-      expect(first).toMatchObject({ created: true, recipient_id: colleague.id, session_id: null });
+      expect(first.created).toBe(true);
       const pending = await store.reservePeerRequest(connection, employee, colleague, lessonId, "fixture digest");
-      expect(pending).toMatchObject({ created: false, session_id: null });
+      expect(pending.created).toBe(false);
+      expect(await store.peerRequest(connection, employee, lessonId)).toMatchObject({ recipient_id: colleague.id, session_id: null });
       await store.recordPeerSession(connection, employee, lessonId, "managed-peer-session");
-      expect(await store.reservePeerRequest(connection, employee, colleague, lessonId, "fixture digest"))
-        .toMatchObject({ created: false, session_id: "managed-peer-session" });
+      expect(await store.peerRequest(connection, employee, lessonId)).toMatchObject({ session_id: "managed-peer-session" });
     });
     expect(await store.ownsPeerSession(employee, "managed-peer-session")).toBe(true);
     expect(await store.ownsPeerSession(colleague, "managed-peer-session")).toBe(false);
@@ -111,5 +115,51 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     expect(await store.grant(employeeId, employeeId)).toBeUndefined();
     expect(await store.authorizedEmployee(businessId, employeeId)).toBeUndefined();
+  });
+
+  it.each(["requester pause", "recipient pause"])("keeps a handoff consistent with %s", async (scenario) => {
+    const token = employeeId + ".disposable-employee";
+    const requestId = scenario === "requester pause"
+      ? "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+      : "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    for (const id of [employeeId, colleagueId]) {
+      await admin.query(
+        `update aicafe_workforce.employees
+         set agent_id = 'agent_' || id, vault_id = 'vault_' || id, state = 'active'
+         where id = $1`,
+        [id],
+      );
+    }
+    await admin.query("update aicafe_workforce.employees set grant_digest = $2 where id = $1", [
+      employeeId, createHash("sha256").update(token).digest("hex"),
+    ]);
+    let starts = 0;
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (_request, init) => {
+        if (init?.method === "POST") starts++;
+        return Response.json({ id: "native_" + requestId, status: "idle" });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const tools = (await workforce.tools(token))!;
+    const call = () => tools.askCoworker(colleagueId, requestId, "Verify the inventory counts.");
+
+    if (scenario === "requester pause") {
+      await store.lock(employeeId, async (connection) => {
+        await expect(call()).rejects.toThrow();
+        const requester = await store.employee(businessId, employeeId, connection);
+        await store.setState(connection, requester, "paused");
+      });
+      await expect(call()).rejects.toThrow();
+      expect(starts).toBe(0);
+    } else {
+      const first = await call();
+      await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [colleagueId]);
+      expect(await call()).toEqual(first);
+      expect(starts).toBe(1);
+    }
   });
 });
