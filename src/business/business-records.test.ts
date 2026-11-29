@@ -56,6 +56,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await reader.query(businessId, "select name from business")).rows).toEqual([["Fixture cafe"]]);
   });
 
+  it("fails closed on effective PUBLIC grants, while allowing schema name lookup", async () => {
+    await admin.query(`
+      create function public.fixture_definer() returns text language sql security definer
+      set search_path to '' as $fn$ select 'protected'::text $fn$
+    `);
+    await expect(reader.query(businessId, "select name from business")).rejects.toThrow("not scoped");
+    await admin.query("revoke execute on function public.fixture_definer() from public");
+    expect((await reader.query(businessId, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+
+    await admin.query("grant select (customer_ref) on public.orders to public");
+    await expect(reader.query(businessId, "select name from business")).rejects.toThrow("not scoped");
+    await admin.query("revoke select (customer_ref) on public.orders from public");
+    expect((await reader.query(businessId, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+  });
+
   it("rechecks business membership and keeps sourced lessons employee-scoped and revocable", async () => {
     for (const id of [employeeId, colleagueId]) {
       await store.lock(id, async (connection) => {

@@ -1,5 +1,4 @@
 -- Disposable PostgreSQL test only.
-revoke all on schema public from public;
 create schema auth;
 create table public.businesses (id uuid primary key, name text, timezone text, currency text);
 create table public.memberships (business_id uuid, user_id uuid, role text, can_see_profit boolean);

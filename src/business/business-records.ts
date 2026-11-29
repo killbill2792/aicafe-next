@@ -32,11 +32,30 @@ export class BusinessRecords {
               and (r.rolsuper or r.rolcreaterole or r.rolcreatedb or r.rolreplication or r.rolbypassrls)
           )
           and not exists (
-            select 1 from pg_catalog.pg_namespace n
-            where n.nspname in ('public', 'auth', 'storage', 'vault', 'aicafe_workforce')
+            select 1 from pg_catalog.pg_class c
+            join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+            where n.nspname not in ('pg_catalog', 'information_schema', 'aicafe_records')
               and has_schema_privilege(session_user, n.oid, 'USAGE')
+              and case
+                when c.relkind in ('r', 'p', 'v', 'm', 'f') then
+                  has_any_column_privilege(session_user, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
+                  or has_table_privilege(session_user, c.oid, 'DELETE, TRUNCATE, TRIGGER')
+                when c.relkind = 'S' then
+                  has_sequence_privilege(session_user, c.oid, 'USAGE, SELECT, UPDATE')
+                else false
+              end
+          )
+          and not exists (
+            select 1 from pg_catalog.pg_proc p
+            join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+            where n.nspname not in ('pg_catalog', 'information_schema')
+              and p.prosecdef
+              and has_schema_privilege(session_user, n.oid, 'USAGE')
+              and has_function_privilege(session_user, p.oid, 'EXECUTE')
           ) as safe_role
       `);
+      // PUBLIC schema usage alone grants name lookup. Effective object grants
+      // and callable definer routines can bypass the employee tenant boundary.
       if (!scope.safe_role || scope.business_id !== businessId) throw new Error("Business reader is not scoped to this workspace.");
       // PostgreSQL's extended protocol accepts one statement per call, including
       // CTEs, joins, window functions, EXPLAIN and catalog queries.
