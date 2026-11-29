@@ -1,0 +1,25 @@
+const fs=require('node:fs');
+const cp=require('node:child_process');
+const path=require('node:path');
+const root=path.resolve(__dirname,'../..');
+const manifest=path.join(root,'package.json');
+if(!fs.existsSync(manifest)){console.log('NOT IMPLEMENTED: no root application manifest; no invented app tests');process.exit(0);}
+const p=JSON.parse(fs.readFileSync(manifest,'utf8'));
+if(!fs.existsSync(path.join(root,'package-lock.json'))){
+  console.log('Review and wire the actual locked package manager in CI (not assumed npm). No native checks claimed.');
+  process.exit(1);
+}
+const forbidden=new Set(['aicafe-development-kit','rtk','gbrain','gstack','pstack','ui-ux-pro-max-cli']);
+for(const name of Object.keys({...p.dependencies,...p.optionalDependencies})){
+  if(forbidden.has(name))throw new Error('Development toolkit in runtime dependencies: '+name);
+}
+function npm(args){
+  const result=cp.spawnSync(process.platform==='win32'?'npm.cmd':'npm',args,{cwd:root,stdio:'inherit',shell:process.platform==='win32',env:{...process.env,CI:'true'}});
+  if(result.error)throw result.error;
+  if(result.status!==0)throw new Error('Native command failed: npm '+args.join(' '));
+}
+npm(['ci','--ignore-scripts','--no-audit','--no-fund']);
+for(const script of ['typecheck','lint','test','build']){
+  if(p.scripts?.[script])npm(['run',script]);
+  else console.log('NOT IMPLEMENTED: native '+script+' script');
+}

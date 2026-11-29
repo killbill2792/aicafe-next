@@ -19,9 +19,12 @@ function check(root, tracked, map) {
         !['candidate','active','quarantined','not-implemented'].includes(f.status) || !f.evidence)
       errors.push('Invalid feature: ' + f.id);
     ids.add(f.id);
-    if ((f.status === 'not-implemented') !== (f.paths.length === 0))
+    const roots = f.roots || [];
+    const ownedPaths = [...new Set([...f.paths,...[...actual].filter(p=>roots.some(prefix=>prefix.endsWith('/') && p.startsWith(prefix)))])];
+    if (roots.some(prefix=>typeof prefix !== 'string' || !prefix.endsWith('/') || prefix.startsWith('/') || prefix.split('/').includes('..'))) errors.push('Invalid ownership directory: ' + f.id);
+    if ((f.status === 'not-implemented') !== (ownedPaths.length === 0))
       errors.push('Feature paths/status mismatch: ' + f.id);
-    for (const p of f.paths) {
+    for (const p of ownedPaths) {
       if (owners.has(p)) errors.push('Duplicate owner: ' + p);
       if (!actual.has(p)) errors.push('Mapped source absent: ' + p);
       if (unadopted.has(p)) errors.push('Adopted and unadopted overlap: ' + p);

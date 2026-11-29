@@ -12,15 +12,35 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.16.0'
-      - name: Install isolated verification compiler
-        run: npm install --prefix "$RUNNER_TEMP/cafe-verification" --ignore-scripts --no-audit --no-fund --save-exact typescript@5.8.3
-      - name: Run boundary checks and checker regression tests
-        env:
-          NODE_PATH: ${{ runner.temp }}/cafe-verification/node_modules
-        run: node dev/verification/run.cjs
+      - name: Reproduce development setup
+        run: node dev/verification/kit.cjs setup
+      - name: Run deterministic checks
+        run: node dev/verification/kit.cjs check
+      - name: Shared context
+        run: node dev/verification/kit.cjs context
+      - name: Native application checks when implemented
+        run: node dev/verification/native.cjs
+  tool-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Install verified RTK release (no hooks)
+        run: node dev/verification/kit.cjs install-rtk
+      - name: Measure RTK and validate exit codes
+        run: node dev/verification/kit.cjs benchmark
+      - name: Install pinned UI design guidance
+        run: node dev/verification/kit.cjs design

@@ -1,41 +1,46 @@
 {
   "schema": 1,
-  "baseline": "b2d9f173b49f06b06ec49ccac92059c54fdfb0cd",
+  "baseline": "12090b84382a5a4157dd58f47ca9ea4ca0a7c797",
   "features": [
     {
       "id": "presentation.conversation",
       "block": "presentation",
       "status": "not-implemented",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available."
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Conversation, rich result and reopen"
     },
     {
       "id": "application.identity",
       "block": "application",
       "status": "not-implemented",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available."
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Sign-in and editable employee identity"
     },
     {
       "id": "ai.managed-execution",
       "block": "ai",
       "status": "not-implemented",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available."
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Proactive work, persistence and recovery"
     },
     {
       "id": "integration.remote-mcp",
       "block": "integration",
       "status": "not-implemented",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available."
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Account linking, authorized business tools and effect receipts"
     },
     {
       "id": "business.auth-data",
       "block": "business",
       "status": "not-implemented",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available."
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Authentication, historical business data and ongoing sync"
     }
   ],
   "publicInterfaces": [],

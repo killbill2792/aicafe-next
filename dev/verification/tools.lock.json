@@ -1,0 +1,31 @@
+{
+  "rtk": {
+    "version": "0.28.2",
+    "license": "MIT at this tag",
+    "base": "https://github.com/rtk-ai/rtk/releases/download/v0.28.2/",
+    "archives": {
+      "linux-x64": {
+        "name": "rtk-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "c7b61e87b8430e42b04ab84fbe1b3b41b563454b0181247fd04844b8e9194371"
+      },
+      "linux-arm64": {
+        "name": "rtk-aarch64-unknown-linux-gnu.tar.gz",
+        "sha256": "9dbf6dd22cfdf8b85b916505a5e96e1721d7af4cbe2f3dc90b87c9d677d01636"
+      },
+      "darwin-arm64": {
+        "name": "rtk-aarch64-apple-darwin.tar.gz",
+        "sha256": "5dede8ac36648960a3ad52611856b9047a7817b755750d2bdbda8d4e9931db4d"
+      },
+      "darwin-x64": {
+        "name": "rtk-x86_64-apple-darwin.tar.gz",
+        "sha256": "5ce5dab3b744a6ecce7ff9deea9fd4606f72c6490c9ee447d74883d9393dcbc7"
+      }
+    }
+  },
+  "design": {
+    "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+    "commit": "968fb3156775cd86f2b2be8652fa25971b9ecacd",
+    "license": "MIT",
+    "path": ".claude/skills/ui-ux-pro-max"
+  }
+}

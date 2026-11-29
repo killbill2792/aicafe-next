@@ -43,3 +43,14 @@ test('greenfield does not require any transferred module or future feature', t =
   fs.writeFileSync(path.join(root,'app.ts'),'export const x=1;');
   assert.deepEqual(check(root,['app.ts'],adopted).errors,[]);
 });
+
+test('directory ownership automatically covers new source and rejects overlapping owners', t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'cafe-roots-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(root,'app'));
+  fs.writeFileSync(path.join(root,'app','new.ts'),'export const x=1;');
+  const f={id:'app',block:'application',status:'active',paths:[],roots:['app/'],evidence:'fixture'};
+  const map={schema:1,features:[f],publicInterfaces:[],connections:[]};
+  assert.deepEqual(check(root,['app/new.ts'],map).errors,[]);
+  assert.match(check(root,['app/new.ts'],{...map,features:[f,{...f,id:'other'}]}).errors.join('\n'),/Duplicate owner/);
+});
