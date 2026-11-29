@@ -40,7 +40,10 @@ function rtkReady(){
 function designReady(){
   return lock.design.files.every(({name,sha})=>{const p=path.join(design,name);return fs.existsSync(p)&&blobHash(fs.readFileSync(p))===sha;});
 }
-async function bootstrap(){
+async function bootstrap(portable=false){
+  if(portable||!lock.gbrain.assets[process.platform+'-'+process.arch]){
+    await setup(false,true);console.log('Portable development subset initialized; full upstream tools require supported Linux x64 or Apple Silicon macOS (Windows: WSL2)');return;
+  }
   const stamp=path.join(cache,'FULL-SETUP');
   let ready=false;
   try{
@@ -163,8 +166,8 @@ async function main(){
   const [command,...args]=process.argv.slice(2);
   switch(command){
     case 'setup':await setup(args.includes('--core'),args.includes('--portable'));break;
-    case 'bootstrap':await bootstrap();break;
-    case 'start':await bootstrap();context();break;
+    case 'bootstrap':await bootstrap(args.includes('--portable'));break;
+    case 'start':await bootstrap(args.includes('--portable'));context();break;
     case 'finish':run(process.execPath,[__filename,'check']);break;
     case 'cache-path':console.log(cache);break;
     case 'formal-smoke':extended().formal().smoke();break;

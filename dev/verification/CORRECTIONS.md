@@ -19,3 +19,7 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 | Ubuntu browser could not expose DevTools endpoint | Diagnose pinned Chromium launch; permit sandbox exception only for isolated GitHub Actions synthetic fixture when diagnostics identify sandbox/namespace denial | Linux Bombadil must report actual violation exit 2, then corrected exit 0; launch error cannot pass |
 
 | Warm marker accepted incomplete cached toolchain (independent review) | Validate compiler lock, RTK/design integrity, actual pinned upstream checkouts and binaries, both Chromium variants, TLC, Lean proof and GBrain persistence before warm reuse; repair only kit-owned cache | Remove TLC jar on fresh runner and bootstrap restores pinned artifact, then actual formal proof still passes |
+
+| Common start rejected Windows despite supported portable subset (review) | Select the supported portable subset automatically, explicit portable flag elsewhere | Windows CI invokes the same canonical start without flags |
+| Bombadil green result did not establish custom action ran (review) | Independent fixture server receipt for the actual click; require at least one in corrected run | Both real property violation and corrected action receipt required |
+| Host adapter changes could skip tool compatibility checks (review) | Include both .claude and .cursor alongside .agents and .codex in scope predicate | Same CI path for every supported discovery adapter |

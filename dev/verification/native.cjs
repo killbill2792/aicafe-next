@@ -22,7 +22,7 @@ function npm(args){
   if(result.status!==0)throw new Error('Native command failed: npm '+args.join(' '));
 }
 npm(['ci','--ignore-scripts','--no-audit','--no-fund']);
-for(const script of ['typecheck','lint','test','build']){
+for(const script of ['typecheck','lint','test','build','verify:local']){
   if(p.scripts?.[script])npm(['run',script]);
   else console.log('NOT IMPLEMENTED: native '+script+' script');
 }

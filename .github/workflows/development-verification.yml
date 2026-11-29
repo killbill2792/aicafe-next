@@ -32,7 +32,7 @@ jobs:
             echo "tool_changes=true" >> "$GITHUB_OUTPUT"
           else
             node dev/verification/kit.cjs review "$BASE"
-            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md .codex .agents; then
+            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md .codex .agents .claude .cursor; then
               echo "tool_changes=false" >> "$GITHUB_OUTPUT"
             else
               echo "tool_changes=true" >> "$GITHUB_OUTPUT"
@@ -62,8 +62,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.16.0'
-      - name: Complete setup
-        run: node dev/verification/kit.cjs setup --portable
+      - name: Portable common start entrypoint
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            node dev/verification/kit.cjs start
+          else
+            node dev/verification/kit.cjs start --portable
+          fi
       - name: Raw verification
         run: node dev/verification/kit.cjs check
       - name: Shared context
@@ -124,3 +130,16 @@ jobs:
         run: node dev/verification/kit.cjs finish
       - name: RTK actual token benchmark
         run: node dev/verification/kit.cjs benchmark
+
+      - name: Locate sanitized toolkit fixture evidence
+        id: evidence
+        if: always()
+        shell: bash
+        run: echo "path=$(node dev/verification/kit.cjs cache-path)/evidence" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.evidence.outputs.path != ''
+        with:
+          name: toolkit-fixture-${{ matrix.os }}
+          path: ${{ steps.evidence.outputs.path }}/
+          retention-days: 3
+          if-no-files-found: ignore

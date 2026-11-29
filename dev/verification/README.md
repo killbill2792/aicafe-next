@@ -41,3 +41,5 @@ The original GStack verification gate uses the same isolated compiler cache as t
 Native Codex project environment and hooks: run `node dev/verification/kit.cjs bootstrap` for fresh or resumed worktrees; `check`, `maintain`, `bombadil-smoke`, `formal-smoke`, `statechart <spec>`, `bombadil <loopback URL> <spec>` are executable capabilities. See DEVELOPMENT.md and CORRECTIONS.md. Hook trust is owned by Codex; cloud account configuration is not repository state.
 
 [Host workflows](HOSTS.md): `start` and `finish` are the common repository-owned entrypoints. Codex hooks are optional; Claude Code and Cursor share canonical skills. Connector-only development uses exact-head GitHub Actions logs and the Git source of truth. Do not claim local execution from a connector.
+
+For implemented app slices, the application-owned `verify:local` script (if declared in the locked native app manifest) runs via the same raw check locally and in CI. Use local deterministic browser checks and actual feature-owned specs, not Vercel previews. No speculative app verification script is required before the app exists.
