@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process'),ts=require('typescript');
 const MAP='dev/verification/feature-map.json',POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json';
 const blocks=new Set(['presentation','application','ai','integration','business']);
-const {source,development,testArtifact,frameworkEntrypoint,developmentScript,runtimeScope}=require('./architecture-paths.cjs');
+const {source,development,testArtifact,frameworkEntrypoint,developmentScript,runtimeScope,packageConfigEntries}=require('./architecture-paths.cjs');
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const canonical=v=>JSON.stringify(stable(v));
@@ -99,7 +99,7 @@ function inventory(files){
     if(/(?:^|\/)package\.json$/.test(p)){
       const m=JSON.parse(text);for(const section of ['dependencies','optionalDependencies','peerDependencies'])for(const [name,version] of Object.entries(m[section]||{}))add('runtime-dependency:'+p+':'+name,p,{section,version});
       for(const [name,command] of Object.entries(m.scripts||{}))if(!developmentScript(name)||scope.activeScripts.get(p)?.has(name))add('package-command:'+p+':'+name,p,command);
-      for(const key of ['workspaces','main','module','exports','bin','imports','overrides','resolutions','packageManager'])if(Object.hasOwn(m,key))add('package-runtime-config:'+p+':'+key,p,m[key]);
+      for(const {key,value,known} of packageConfigEntries(m))add((known?'package-runtime-config:':'package-config-candidate:')+p+':'+key,p,value);
       continue;
     }
     if(/(?:^|\/)package-lock\.json$/.test(p)){
@@ -174,7 +174,7 @@ function checkAuthorities(files){
   }return errors;
 }
 // A coarse artifact signal is a request for classification, not a finding of material change.
-const conservativeKinds=new Set(['unclassified-artifact','runtime-artifact','runtime-source','service-or-data-config','framework-entrypoint','architecture-proposal','package-command','lock-review']);
+const conservativeKinds=new Set(['unclassified-artifact','runtime-artifact','runtime-source','service-or-data-config','framework-entrypoint','architecture-proposal','package-command','lock-review','package-config-candidate']);
 const mayBeNonMaterial=id=>conservativeKinds.has(id.split(':',1)[0]);
 function verify(before,after,exists=()=>true){
   const changes=diff(before,after),errors=checkAuthorities(after),current=json(after,DECISIONS,{schema:1,decisions:[]}),previous=json(before,DECISIONS,{schema:1,decisions:[]});

@@ -39,11 +39,33 @@ function referenceMatches(candidate,dir,token,allowDirectory){
   }
   return false;
 }
-// Names are merely a test hint. Literal runtime declarations take precedence, including
-// scripts reached from start/build commands, package entry fields and deployment commands.
-// This shared classifier operates over real Git names for both historical and working snapshots.
+// Package metadata is classified by role, not a single framework's preferred entry field.
+const entryFields=new Set(['main','module','browser','exports','bin','imports','react-native','types','typings','typesVersions','unpkg','jsdelivr','source','svelte','style']);
+const knownConfig=new Set([...entryFields,'name','workspaces','overrides','resolutions','packageManager','type','engines','os','cpu','libc','sideEffects','files','publishConfig','peerDependenciesMeta']);
+const metadata=new Set(['version','description','private','license','author','contributors','keywords','repository','homepage','bugs','funding','scripts','dependencies','optionalDependencies','peerDependencies','devDependencies']);
+function packageConfigEntries(m){return Object.entries(m).filter(([key])=>!metadata.has(key)).map(([key,value])=>({key,value,known:knownConfig.has(key)}));}
+function workspaceMembers(parent,manifest,index){
+  const patterns=Array.isArray(manifest.workspaces)?manifest.workspaces:manifest.workspaces?.packages;
+  if(!Array.isArray(patterns))return [];
+  const dir=path.dirname(parent),out=[];
+  for(const p of index.keys()){
+    if(p===parent)continue;
+    const relative=path.relative(dir,path.dirname(p));
+    if(!relative||relative==='..'||relative.startsWith('../'))continue;
+    let match=false;
+    for(const pattern of patterns){
+      if(typeof pattern!=='string'||!pattern)continue;
+      const negative=pattern.startsWith('!'),glob=path.normalize(negative?pattern.slice(1):pattern).replace(/\/$/,'');
+      if(glob&&path.matchesGlob(relative,glob))match=!negative;
+    }
+    if(match)out.push(p);
+  }
+  return out;
+}
+// Names are merely test hints. Read the real package index first, then resolve runtime
+// declarations and named workspaces. No command execution, provider rules or new dependencies.
 function runtimeScope(names,read,explicit=[]){
-  const all=[...new Set(names)],promoted=new Set(explicit.filter(p=>all.includes(p))),activeScripts=new Map(),manifests=new Map(),seenDeclarations=new Set();
+  const all=[...new Set(names)],promoted=new Set(explicit.filter(p=>all.includes(p))),activeScripts=new Map(),manifests=new Map(),packageIndex=new Map(),seenDeclarations=new Set();
   const hints=all.filter(p=>testArtifact(p)||development(p));
   const excluded=p=>(testArtifact(p)||development(p))&&!promoted.has(p);
   function promoteReferences(text,dir,allowDirectory=false){
@@ -53,31 +75,70 @@ function runtimeScope(names,read,explicit=[]){
       for(const p of hints)if(referenceMatches(p,dir,token,directory))promoted.add(p);
     }
   }
-  // Parse only product manifests; a genuinely test-only manifest remains excluded.
-  // If a runtime command references that directory, the next pass includes its manifests.
-  let previous=-1,previousScripts=-1;
-  while(previous!==promoted.size||previousScripts!==[...activeScripts.values()].reduce((n,s)=>n+s.size,0)){
-    previous=promoted.size;previousScripts=[...activeScripts.values()].reduce((n,s)=>n+s.size,0);
+  function readManifest(p){
+    if(!packageIndex.has(p)){
+      const text=plain(read(p));if(text!==null)packageIndex.set(p,JSON.parse(text));
+    }
+    return packageIndex.get(p);
+  }
+  // Discover even test-named workspace manifests before classifying their runtime role.
+  for(const p of all)if(packageManifest(p)&&!development(p))readManifest(p);
+  function activate(p){
+    const m=readManifest(p);if(!m||manifests.has(p))return;
+    if(testArtifact(p)||development(p))promoted.add(p);
+    manifests.set(p,m);activeScripts.set(p,new Set(Object.keys(m.scripts||{}).filter(n=>!developmentScript(n))));
+    // A selected runtime package is its own scope. Its ordinary local source is not a
+    // fixture merely because the package directory is under a repository test root.
+    if(testArtifact(p)){
+      const dir=path.dirname(p);
+      for(const candidate of hints){
+        const local=path.relative(dir,candidate);
+        if(local&&local!=='..'&&!local.startsWith('../')&&!testArtifact(local)&&!development(candidate))promoted.add(candidate);
+      }
+    }
+  }
+  function membersFor(p){
+    const members=new Set(workspaceMembers(p,manifests.get(p),packageIndex));
+    // A command inside one member can select a sibling in the same declared workspace.
+    for(const [parent,m] of manifests){
+      const siblings=workspaceMembers(parent,m,packageIndex);
+      if(siblings.includes(p))for(const member of siblings)members.add(member);
+    }
+    return [...members];
+  }
+  let previous=-1,previousScripts=-1,previousPackages=-1;
+  while(previous!==promoted.size||previousPackages!==manifests.size||previousScripts!==[...activeScripts.values()].reduce((n,x)=>n+x.size,0)){
+    previous=promoted.size;previousPackages=manifests.size;previousScripts=[...activeScripts.values()].reduce((n,x)=>n+x.size,0);
     for(const p of all){
       if(excluded(p)||seenDeclarations.has(p)||(!packageManifest(p)&&!serviceDeclaration(p)))continue;
       seenDeclarations.add(p);
-      const text=plain(read(p));if(text===null)continue;
-      const dir=path.dirname(p);
-      if(!packageManifest(p)){promoteReferences(text,dir,true);continue;}
-      const m=JSON.parse(text),scripts=m.scripts||{};
-      manifests.set(p,m);activeScripts.set(p,new Set(Object.keys(scripts).filter(n=>!developmentScript(n))));
-      for(const key of ['main','module','exports','bin','imports'])for(const entry of strings(m[key]))promoteReferences(entry,dir,true);
+      if(packageManifest(p)){activate(p);continue;}
+      const text=plain(read(p));if(text!==null)promoteReferences(text,path.dirname(p),true);
     }
     for(const [p,m] of manifests){
-      const dir=path.dirname(p),active=activeScripts.get(p);
+      const dir=path.dirname(p),active=activeScripts.get(p),members=membersFor(p);
+      for(const {key,value} of packageConfigEntries(m)){
+        if(key==='name'||key==='workspaces')continue;
+        // Known and unfamiliar package configuration may name actual source paths;
+        // dependency metadata and test scripts are handled separately.
+        for(const entry of strings(value))promoteReferences(entry,dir,entryFields.has(key));
+      }
+      const deps={...m.dependencies,...m.optionalDependencies,...m.peerDependencies};
+      for(const member of members)if(Object.hasOwn(deps,packageIndex.get(member)?.name||''))activate(member);
+      for(const version of Object.values(deps))if(typeof version==='string'&&/^(?:file|link):/.test(version))promoteReferences(version.replace(/^(?:file|link):/,''),dir,true);
       for(const name of [...active]){
         for(const hook of ['pre'+name,'post'+name])if(Object.hasOwn(m.scripts||{},hook))active.add(hook);
         const command=m.scripts?.[name];if(typeof command!=='string')continue;
         promoteReferences(command,dir);
-        // Package managers can invoke scripts with a misleading development name.
-        // Conservatively follow literal script names after a package-runner token.
         for(const invocation of command.matchAll(/\b(?:npm|pnpm|yarn|bun)\b[^;&|\n]*/g)){
           const args=tokens(invocation[0]).slice(1);
+          const selectors=args.some(x=>/^(?:workspace|workspaces|--workspace(?:s)?(?:=.*)?|--filter(?:=.*)?|-w|-ws|-F)$/.test(x));
+          const every=args.some(x=>/^(?:--workspaces(?:=true)?|-ws)$/.test(x));
+          if(selectors)for(const member of members){
+            const pkg=packageIndex.get(member),relative=path.relative(dir,path.dirname(member));
+            if(every||args.includes(pkg?.name)||args.includes(relative)||args.includes('./'+relative))activate(member);
+          }
+          // Follow named scripts of active packages, including newly selected workspaces.
           for(const [other,manifest] of manifests)for(const alias of Object.keys(manifest.scripts||{}))
             if(args.includes(alias))activeScripts.get(other).add(alias);
         }
@@ -86,5 +147,5 @@ function runtimeScope(names,read,explicit=[]){
   }
   return {promoted,activeScripts,excluded};
 }
-module.exports={source,development,testArtifact,frameworkEntrypoint,developmentScript,runtimeScope};
+module.exports={source,development,testArtifact,frameworkEntrypoint,developmentScript,runtimeScope,packageConfigEntries};
 

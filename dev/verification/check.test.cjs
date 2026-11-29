@@ -98,3 +98,12 @@ test('runtime package declarations override misleading test paths and require bl
  const errors=check(root,Object.keys(files),map).errors;
  assert.ok(errors.includes('Unmapped source: server.test.js'));assert.ok(errors.includes('Unmapped source: tests/server.ts'));assert.ok(!errors.includes('Unmapped source: tests/unit.test.js'));
 });
+
+test('workspace names and browser maps promote real runtime source into the ownership check',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'workspace-owner-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const files={'package.json':JSON.stringify({workspaces:['tests/*'],scripts:{start:'npm run serve --workspace worker'},browser:{'./client.js':'./tests/client.test.js'}}),'tests/worker/package.json':JSON.stringify({name:'worker',scripts:{serve:'node server.test.js'}}),'tests/worker/server.test.js':'export const x=1','tests/worker/lib.ts':'export const x=1','tests/client.test.js':'export const x=1','tests/unused.test.js':'export const x=1'};
+ for(const [p,body] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
+ const errors=check(root,Object.keys(files),{schema:1,features:[],publicInterfaces:[],connections:[],excludedPaths:[]}).errors;
+ for(const p of ['tests/worker/server.test.js','tests/worker/lib.ts','tests/client.test.js'])assert.ok(errors.includes('Unmapped source: '+p),p);
+ assert.ok(!errors.includes('Unmapped source: tests/unused.test.js'));
+});

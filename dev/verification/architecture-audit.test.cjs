@@ -156,3 +156,28 @@ test('framework subcommand names do not turn the development directory into a ru
  const changes=diff(a,b);assert.ok(!changes.some(c=>c.locations.some(p=>p.startsWith('dev/verification/')&&p!==MAP||p==='tests/unit.ts')));
  const c=new Map(b);c.set('package.json',JSON.stringify({scripts:{start:'cd tests && node unit.ts'}}));assert.ok(ids(b,c).includes('declared-runtime-entry:tests/unit.ts'));
 });
+
+test('review regression: workspace name delegation finds actual test-root package and unchanged runtime targets',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'workspace-runtime-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {execFileSync}=require('node:child_process');const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
+ git('init','-q');
+ const files={'package.json':JSON.stringify({workspaces:['tests/*'],scripts:{start:'npm run serve --workspace worker',test:'npm run test --workspace test-only'}}),'tests/worker/package.json':JSON.stringify({name:'worker',scripts:{serve:'node server.test.js',test:'node --test unit.test.js'}}),'tests/worker/server.test.js':'export const x=1;','tests/worker/lib.ts':'export const x=1;','tests/worker/unit.test.js':'import "test-only";','tests/test-only/package.json':JSON.stringify({name:'test-only',scripts:{test:'node --test unit.test.js'}}),'tests/test-only/unit.test.js':'import "test-only";'};
+ for(const [p,body] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
+ git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','workspace baseline');
+ const base=git('rev-parse','HEAD').trim(),a=new Map([...baseline(),...filesAt(root,base)]);
+ for(const p of ['tests/worker/package.json','tests/worker/server.test.js','tests/worker/lib.ts'])assert.ok(a.has(p),p);
+ for(const p of ['tests/worker/unit.test.js','tests/test-only/package.json','tests/test-only/unit.test.js'])assert.ok(!a.has(p),p);
+ fs.writeFileSync(path.join(root,'tests/worker/server.test.js'),'import "new-wire"; fetch(process.env.SERVICE_URL);');
+ fs.writeFileSync(path.join(root,'tests/worker/lib.ts'),'fetch(process.env.ANOTHER_URL);');
+ const b=new Map([...baseline(),...filesAt(root)]),changes=diff(a,b);
+ for(const p of ['tests/worker/server.test.js','tests/worker/lib.ts'])assert.ok(changes.some(c=>c.id==='transport:'+p),p);
+ assert.ok(!changes.some(c=>c.id.startsWith('package-command:')),'delegated commands did not change');
+ assert.ok(!changes.some(c=>c.locations.some(p=>p.includes('test-only')||p.endsWith('unit.test.js'))));
+});
+test('review regression: browser entry and mapping, other package entry fields and unfamiliar config are inventoried',()=>{
+ const a=baseline(),b=new Map(a);b.set('package.json',JSON.stringify({browser:'./tests/client.test.js', 'react-native':'./tests/native.ts',customRuntime:{entry:'./tests/unknown.ts'}}));
+ for(const p of ['tests/client.test.js','tests/native.ts','tests/unknown.ts'])b.set(p,'export const x=1;');
+ const changes=diff(a,b);for(const id of ['package-runtime-config:package.json:browser','package-runtime-config:package.json:react-native','package-config-candidate:package.json:customRuntime','declared-runtime-entry:tests/client.test.js','declared-runtime-entry:tests/native.ts','declared-runtime-entry:tests/unknown.ts'])assert.ok(changes.some(c=>c.id===id),id);
+ const c=new Map(b);c.set('tests/client.test.js','import "new-wire"; fetch(process.env.SERVICE_URL);');assert.ok(ids(b,c).includes('transport:tests/client.test.js'));
+ const d=new Map(a);d.set('package.json',JSON.stringify({browser:{'./src/client.js':'./tests/client.test.js'}}));d.set('tests/client.test.js','import "new-wire";');assert.ok(ids(a,d).includes('declared-runtime-entry:tests/client.test.js'));
+});
