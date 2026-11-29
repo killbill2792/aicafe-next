@@ -181,7 +181,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "1d8aa75b3f3ea490760bbc0a9b51bbc1ed54e1fe62a31abeba96f7c0c6622d97"
+          "after": "22435088400d0e4bf866f3bfdf93d4c26787576ea616a272b3b0aad4559c6e5a"
         },
         {
           "id": "contract:application->src/ai/managed-agents.ts",
@@ -221,7 +221,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "5b135a9d03391de16513f25e7075ba46f8a08ce26e3eda142e875c2d6b8f017b"
+          "after": "9266f23aa5856e61b81690cad9295fe03cec0153610cb55ac73180b34d9e5e9b"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -273,7 +273,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": null,
-          "after": "34d9773019d03bcfb41ed57bc3a47e579297985239fc4d2def539f4285a58f73"
+          "after": "6c3a61bea6a7604a5c3e1a2c56504cce689dce615df276e9cf501c4c39a9d7b2"
         },
         {
           "id": "artifact:supabase/migrations/20261129084139_managed_workforce.sql",
@@ -318,7 +318,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": null,
-          "after": "6c71ad60124df714826f4f220df6bd88dddf2d5a55ff28a919fe43ea250e5a08"
+          "after": "3ed5d255f66cb810bed5ffc4a721dc461475b756e246c876bb88358cd03b985c"
         },
         {
           "id": "runtime-dependency:package.json:@supabase/supabase-js",
@@ -343,7 +343,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": null,
-          "after": "4c507332d985368c4c94549c64496cd88ac02390bbbc8fabd8f7758114637618"
+          "after": "6b84f4d8d6e2c8789a3ed16c464587f82ca8d1adf6d2dad306a40f57387aaaa9"
         }
       ]
     },
@@ -492,7 +492,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": null,
-          "after": "5d14432409c80d5d8551b8b02b75a710af5d15b342a5b91a563d0d09b05524e1"
+          "after": "da98e4128936e84fb767c867f64d07ee34697572571341d793f5550e16600a61"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
@@ -624,7 +624,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "e2774097f5896c3bea20369f941a7c59fa3b62e12798a69358df545aba777ef9"
+          "after": "42df11cce3337a837a7b924bb5c1a693ad59015b77ade9bff06ee74c432efbf5"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -639,7 +639,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "e2774097f5896c3bea20369f941a7c59fa3b62e12798a69358df545aba777ef9"
+          "after": "42df11cce3337a837a7b924bb5c1a693ad59015b77ade9bff06ee74c432efbf5"
         },
         {
           "id": "artifact:package-lock.json",
@@ -659,12 +659,12 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": null,
-          "after": "eb86d20948aba8e537a724f164ca33ff45953887b73999cc54cb1384cd33a925"
+          "after": "743f411c5c37a56e788c4c0c846e00f1344537ff05af071a7ccc1c1f9ab8a072"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "9e69262cbefbbab3e62e7413a3dfeab71c23e98ac2ced84de0f6a86419527aba"
+          "after": "3c3fd00a54ff79c708ab5533960c0cdba8fcad38a04d6978046167773013bcd7"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -822,7 +822,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "ac6018417c44378b72234fdff53a1c6bc0a257eb285c5f353917faa40cdceb82"
+          "after": "e3b349f579fa7b13d9d401b0d01bd9e874d4923bcc5e99545806e7d20103d48b"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -842,7 +842,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "f6cd3edaf4e137137259b0a0943b66fb9785d51656ea13c3c367224d930c1d60"
+          "after": "4388e4645051744df612c407dceb9fea7af77e18c3699e3b57c27a4e62a3c9db"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",

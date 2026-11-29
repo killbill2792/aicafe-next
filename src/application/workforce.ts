@@ -316,16 +316,16 @@ export class Workforce {
     return this.withOwnerRead(owner, async (connection) => run(await this.employee(owner, employeeId, connection), connection));
   }
 
-  async conversations(owner: Owner) {
-    return this.withOwnerRead(owner, (connection) => this.conversationCatalog(owner, connection));
+  async conversations(owner: Owner, signal?: AbortSignal) {
+    return this.withOwnerRead(owner, (connection) => this.conversationCatalog(owner, connection, signal));
   }
 
-  private async conversationCatalog(owner: Owner, connection: WorkforceConnection) {
-    const employees = await this.store.employees(owner, connection);
-    const catalog = await Promise.all(employees.map(async (employee) => {
+  private async conversationCatalog(owner: Owner, connection: WorkforceConnection, signal?: AbortSignal) {
+    const employees = await this.store.employees(owner, connection, true);
+    const catalog = await Promise.allSettled(employees.map(async (employee) => {
       if (!employee.agent_id) return [];
       const sessions = [];
-      for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
+      for await (const session of this.agents.sessions(employee.agent_id, scope(employee), signal)) {
         if (session.metadata.kind === "peer") continue;
         sessions.push({
           id: session.id,
@@ -337,9 +337,25 @@ export class Workforce {
       if (employee.work_session_id && !sessions.some((session) => session.id === employee.work_session_id)) {
         sessions.unshift({ id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee) });
       }
+      const found = new Set(sessions.map(({ id }) => id));
+      for (const { kind, requester_id, session_id } of await this.store.sessionRequests(connection, employee)) {
+        if (kind !== "conversation" || requester_id !== owner.userId || !session_id || found.has(session_id)) continue;
+        try {
+          const { session } = await this.ownedConversation(owner, session_id, connection, signal);
+          if (session.metadata.kind === "conversation" && session.metadata.employee_id === employee.id) {
+            sessions.push({ id: session.id, title: session.metadata.title, employee: employeeDisplay(employee) });
+            found.add(session.id);
+          }
+        } catch (error) {
+          if (!(error instanceof AccessError && error.status === 404)) throw error;
+        }
+      }
       return sessions;
     }));
-    return catalog.flat();
+    return catalog.flatMap((result) => {
+      if (result.status === "rejected") throw result.reason;
+      return result.value;
+    });
   }
 
   async conversation(owner: Owner, id: string, signal?: AbortSignal) {
