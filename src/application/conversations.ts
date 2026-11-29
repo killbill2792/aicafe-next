@@ -117,6 +117,13 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         reader.abort();
       }
 
+      function stopOnFailure(error: unknown) {
+        const status = error instanceof AccessError ? error.status : undefined;
+        finish(status === 401 || status === 403 || status === 404
+          ? { type: "aicafe.stream.access_revoked", status: status === 401 ? 401 : 403 }
+          : { type: "aicafe.stream.interrupted" });
+      }
+
       function reauthorize() {
         checking ??= (async () => {
           try {
@@ -126,10 +133,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
             }
             await workforce.employee(current, employeeId);
           } catch (error) {
-            const status = error instanceof AccessError ? error.status : undefined;
-            finish(status === 401 || status === 403 || status === 404
-              ? { type: "aicafe.stream.access_revoked", status: status === 401 ? 401 : 403 }
-              : { type: "aicafe.stream.interrupted" });
+            stopOnFailure(error);
           }
         })().finally(() => { checking = undefined; });
         return checking;
@@ -141,10 +145,12 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
       }, accessRefreshMs);
       try {
         // Subscribe before reading persisted state. The provider does not replay deltas.
-        const stream = await workforce.agents.subscribe(id, signal);
-        const snapshot = await conversationHistory(workforce, id, signal);
-        await checking;
-        emit({ type: "aicafe.session.snapshot", history: snapshot });
+        const { stream, snapshot } = await workforce.withEmployeeRead(owner, employeeId, async () => {
+          const stream = await workforce.agents.subscribe(id, signal);
+          const snapshot = await conversationHistory(workforce, id, signal);
+          emit({ type: "aicafe.session.snapshot", history: snapshot });
+          return { stream, snapshot };
+        });
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.type === "presentation" || item.status !== "in_progress").map((item) => item.id));
         for await (const event of stream) {
@@ -157,18 +163,19 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
             if (itemId && complete.has(itemId)) continue;
             if (visible.type === "agent.session.turn.item.done") complete.add(visible.item.id);
-            emit(visible);
+            await workforce.withEmployeeRead(owner, employeeId, async () => emit(visible));
           }
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
-            const history = await conversationHistory(workforce, id, signal);
-            await checking;
-            emit({ type: "aicafe.session.snapshot", history });
+            await workforce.withEmployeeRead(owner, employeeId, async () => {
+              const history = await conversationHistory(workforce, id, signal);
+              emit({ type: "aicafe.session.snapshot", history });
+            });
           }
           if (event.type === "agent.session.failed") break;
         }
-      } catch {
-        emit({ type: "aicafe.stream.interrupted" });
+      } catch (error) {
+        stopOnFailure(error);
       } finally {
         finish();
       }
@@ -183,6 +190,32 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
   });
 }
 
+function artifactResponse(file: Response, workforce: Workforce, owner: Owner, employeeId: string) {
+  const source = file.body?.getReader();
+  const body = source ? new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const part = await source.read();
+        if (part.done) controller.close();
+        // Wait for network bytes outside the transaction. Authorize their release in PostgreSQL.
+        else await workforce.withEmployeeRead(owner, employeeId, async () => controller.enqueue(part.value));
+      } catch (error) {
+        controller.error(error);
+        void source.cancel().catch(() => {});
+      }
+    },
+    cancel: () => source.cancel(),
+  }, { highWaterMark: 0 }) : null;
+  return new Response(body, {
+    headers: {
+      ...noCache,
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": "attachment",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 export async function managedConversationRequest(request: Request, path: string[]) {
   try {
     const { owner, workforce } = await authorized(request);
@@ -190,22 +223,18 @@ export async function managedConversationRequest(request: Request, path: string[
     if (rest.length || (artifact && operation !== "artifacts")) throw new AccessError(404, "Conversation unavailable.");
     if (!id && request.method === "GET") return json({ conversations: await workforce.conversations(owner) });
     if (!id) throw new AccessError(405, "Select a conversation.");
-    const { session, employee } = await workforce.conversation(owner, id, request.signal);
     if (request.method === "GET") {
-      if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request);
-      if (operation === "artifacts" && artifact) {
-        const file = await workforce.agents.artifact(session.id, artifact, request.signal);
-        return new Response(file.body, {
-          headers: {
-            ...noCache,
-            "Content-Type": "application/octet-stream",
-            "Content-Disposition": "attachment",
-            "X-Content-Type-Options": "nosniff",
-          },
-        });
-      }
-      if (!operation) return json(await conversationHistory(workforce, session.id, request.signal));
+      return await workforce.readConversation(owner, id, async (session, employee) => {
+        if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request);
+        if (operation === "artifacts" && artifact) {
+          const file = await workforce.agents.artifact(session.id, artifact, request.signal);
+          return artifactResponse(file, workforce, owner, employee.id);
+        }
+        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal));
+        throw new AccessError(404, "Conversation unavailable.");
+      }, request.signal);
     }
+    const { session, employee } = await workforce.conversation(owner, id, request.signal);
     if (request.method === "POST" && operation === "cancel") {
       await workforce.cancelConversation(owner, employee.id, session.id);
       return new Response(null, { status: 202, headers: noCache });

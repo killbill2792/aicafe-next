@@ -19,7 +19,8 @@ it.each([
   const waitForNewTurn = new Promise<void>((resolve) => { allowNewTurn = resolve; });
   let revoked = false;
   const workforce = {
-    conversation: async () => ({ session, employee }),
+    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
+    withEmployeeRead: async (_owner: unknown, _employeeId: string, read: () => unknown) => read(),
     employee: async () => {
       if (revoked && authority === "employee removal") throw new AccessError(404, "Employee unavailable.");
       return employee;

@@ -112,8 +112,8 @@ export class Workforce {
     return work;
   }
 
-  async employee(owner: Owner, id: string) {
-    const employee = await this.store.employee(owner, id);
+  async employee(owner: Owner, id: string, connection?: WorkforceConnection) {
+    const employee = await this.store.employee(owner, id, connection, connection !== undefined);
     if (!employee || employee.state === "removed") throw missing();
     return employee;
   }
@@ -308,8 +308,20 @@ export class Workforce {
     if (!cancelled) throw conflict();
   }
 
+  withOwnerRead<T>(owner: Owner, run: (connection: WorkforceConnection) => Promise<T>) {
+    return this.store.withConnection((connection) => this.withOwnerAuthority(connection, owner, () => run(connection)));
+  }
+
+  withEmployeeRead<T>(owner: Owner, employeeId: string, run: (employee: Employee, connection: WorkforceConnection) => Promise<T>) {
+    return this.withOwnerRead(owner, async (connection) => run(await this.employee(owner, employeeId, connection), connection));
+  }
+
   async conversations(owner: Owner) {
-    const employees = await this.store.employees(owner);
+    return this.withOwnerRead(owner, (connection) => this.conversationCatalog(owner, connection));
+  }
+
+  private async conversationCatalog(owner: Owner, connection: WorkforceConnection) {
+    const employees = await this.store.employees(owner, connection);
     const catalog = await Promise.all(employees.map(async (employee) => {
       if (!employee.agent_id) return [];
       const sessions = [];
@@ -331,6 +343,17 @@ export class Workforce {
   }
 
   async conversation(owner: Owner, id: string, signal?: AbortSignal) {
+    return this.readConversation(owner, id, async (session, employee) => ({ session, employee }), signal);
+  }
+
+  readConversation<T>(owner: Owner, id: string, read: (session: AgentSession, employee: Employee) => Promise<T>, signal?: AbortSignal) {
+    return this.withOwnerRead(owner, async (connection) => {
+      const { session, employee } = await this.ownedConversation(owner, id, connection, signal);
+      return read(session, employee);
+    });
+  }
+
+  private async ownedConversation(owner: Owner, id: string, connection: WorkforceConnection, signal?: AbortSignal) {
     let session: AgentSession;
     try {
       session = await this.agents.session(id, signal);
@@ -341,7 +364,7 @@ export class Workforce {
     if (session.metadata.business_id !== owner.businessId
         || !["work", "conversation"].includes(session.metadata.kind)
         || !session.metadata.employee_id) throw missing();
-    const employee = await this.employee(owner, session.metadata.employee_id);
+    const employee = await this.employee(owner, session.metadata.employee_id, connection);
     if (session.agent.id !== employee.agent_id) throw missing();
     return { session, employee };
   }

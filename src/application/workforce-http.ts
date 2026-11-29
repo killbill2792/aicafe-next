@@ -41,15 +41,17 @@ function routineSummary(automation: Automation) {
 async function schedules(request: Request, workforce: Workforce, owner: Owner, employee: Employee, scheduleId?: string) {
   if (!employee.autonomous) throw new AccessError(404, "Routines are unavailable for this employee.");
   if (request.method === "GET" && !scheduleId) {
-    const routines = [];
-    for await (const sessionId of workforce.employeeSessionIds(employee)) {
-      for await (const automation of workforce.agents.routines(sessionId)) {
-        if (automation.target.type === "existing_session" && automation.target.session_id === sessionId) {
-          routines.push(routineSummary(automation));
+    return workforce.withEmployeeRead(owner, employee.id, async (current, connection) => {
+      const routines = [];
+      for await (const sessionId of workforce.employeeSessionIds(current, connection)) {
+        for await (const automation of workforce.agents.routines(sessionId)) {
+          if (automation.target.type === "existing_session" && automation.target.session_id === sessionId) {
+            routines.push(routineSummary(automation));
+          }
         }
       }
-    }
-    return json({ routines });
+      return json({ routines });
+    });
   }
   const result = await workforce.store.lock(employee.id, (connection) => workforce.withOwnerAuthority(connection, owner, async () => {
     const current = await workforce.store.authorizedEmployee(owner, employee.id, connection);
@@ -94,9 +96,9 @@ export async function workforceRequest(request: Request, path: string[]) {
     const { owner, workforce } = await authorized(request);
     const [id, operation, child, ...rest] = path;
     if (!id) {
-      if (request.method === "GET") return json({
-        employees: (await workforce.store.employees(owner)).map(employeeSummary),
-      });
+      if (request.method === "GET") return await workforce.withOwnerRead(owner, async (connection) => json({
+        employees: (await workforce.store.employees(owner, connection)).map(employeeSummary),
+      }));
       if (request.method === "POST") {
         const { id, ...requestProfile } = await input(request, create);
         return json(employeeSummary(await workforce.provision(owner, id, requestProfile)), 201);
@@ -113,7 +115,9 @@ export async function workforceRequest(request: Request, path: string[]) {
       return new Response(null, { status: 204, headers: noCache });
     }
     const employee = await workforce.employee(owner, id);
-    if (!operation && request.method === "GET") return json(employeeSummary(employee));
+    if (!operation && request.method === "GET") {
+      return await workforce.withEmployeeRead(owner, id, async (current) => json(employeeSummary(current)));
+    }
     if (!operation && request.method === "PATCH") return json(employeeSummary(
       await workforce.edit(owner, id, await input(request, profile)),
     ));
@@ -128,10 +132,14 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (operation === "routines") return await schedules(request, workforce, owner, employee, child);
     if (operation === "lessons") {
-      if (request.method === "GET" && !child) return json({ lessons: await workforce.store.lessons(employee) });
+      if (request.method === "GET" && !child) {
+        return await workforce.withEmployeeRead(owner, id, async (current, connection) =>
+          json({ lessons: await workforce.store.lessons(current, connection) }));
+      }
       if (request.method === "PATCH" && uuid.safeParse(child).success) {
         const { revision, replacement } = await input(request, changeLesson);
-        const result = await workforce.store.reviseLesson(employee, child, revision, "owner", replacement);
+        const result = await workforce.withEmployeeRead(owner, id, (current, connection) =>
+          workforce.store.reviseLesson(current, child, revision, "owner", replacement, connection));
         if (!result) throw new AccessError(409, "That lesson has already changed or is unavailable.");
         return json(replacement ? result : { id: child, revision: result.revision, retired: true });
       }
