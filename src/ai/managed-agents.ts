@@ -102,8 +102,8 @@ export class ManagedAgents {
     return this.api.sessions.retrieve(id, { signal });
   }
 
-  sessions(agentId: string, metadata: Record<string, string>) {
-    return this.api.sessions.list({ agent_id: agentId, metadata });
+  sessions(agentId: string, metadata: Record<string, string>, signal?: AbortSignal) {
+    return this.api.sessions.list({ agent_id: agentId, metadata }, { signal });
   }
 
   items(sessionId: string, signal?: AbortSignal) {

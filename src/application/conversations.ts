@@ -221,7 +221,7 @@ export async function managedConversationRequest(request: Request, path: string[
     const { owner, workforce } = await authorized(request);
     const [id, operation, artifact, ...rest] = path;
     if (rest.length || (artifact && operation !== "artifacts")) throw new AccessError(404, "Conversation unavailable.");
-    if (!id && request.method === "GET") return json({ conversations: await workforce.conversations(owner) });
+    if (!id && request.method === "GET") return json({ conversations: await workforce.conversations(owner, request.signal) });
     if (!id) throw new AccessError(405, "Select a conversation.");
     if (request.method === "GET") {
       return await workforce.readConversation(owner, id, async (session, employee) => {

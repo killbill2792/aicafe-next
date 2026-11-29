@@ -6,7 +6,7 @@ The OpenAI managed Agents API owns employee execution, durable sessions, schedul
 
 | Route | Contract |
 | --- | --- |
-| `GET /api/managed-conversations` | Catalog of conversation IDs, titles, and employee identities |
+| `GET /api/managed-conversations` | Catalog of authorized conversation IDs, titles, and employee identities. Confirmed owner conversation receipts remain discoverable before native metadata indexing catches up. |
 | `GET /api/managed-conversations/{id}` | Saved items, artifact metadata, and execution status |
 | `GET /api/managed-conversations/{id}/events` | Subscribe first, load the saved snapshot, then send visible native events. PostgreSQL orders protected snapshots and visible event delivery with revocation. Recheck Supabase Auth before new root turns and every 30 seconds while open. Reconnect with a fresh snapshot. |
 | `POST /api/managed-conversations/{id}` | Submit the latest input parts with their client-generated idempotency key. A 202 means OpenAI accepted the input. |

@@ -105,10 +105,11 @@ export class WorkforceStore {
     }
   }
 
-  async employees(owner: Owner, connection: Pool | PoolClient = this.pool) {
+  async employees(owner: Owner, connection: Pool | PoolClient = this.pool, forShare = false) {
     return (await connection.query<Employee>(
       `select * from aicafe_workforce.employees
-       where business_id = $1 and authorized_by = $2 and state <> 'removed' order by created_at, id`,
+       where business_id = $1 and authorized_by = $2 and state <> 'removed' order by created_at, id
+       ${forShare ? "for share" : ""}`,
       [owner.businessId, owner.userId],
     )).rows;
   }

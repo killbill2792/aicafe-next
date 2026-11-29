@@ -58,6 +58,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const requester = "88888888-1111-4888-8888-888888888881";
     const colleague = "88888888-1111-4888-8888-888888888882";
     const requestId = "88888888-1111-4888-8888-888888888883";
+    const openRequestId = "88888888-1111-4888-8888-888888888885";
     const other = { businessId, userId: otherOwner };
     const token = `${requester}.disposable-grant`;
     for (const [principal, id] of [[owner, requester], [other, colleague]] as const) {
@@ -71,12 +72,28 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         await store.setState(connection, employee, "active");
       });
     }
+    await store.lock(requester, async (connection) => {
+      const request = { businessId, kind: "conversation" as const, requesterId: owner.userId, id: openRequestId };
+      await store.reserveSessionRequest(connection, request, requester, "confirmed-conversation");
+      await store.recordRequestedSession(connection, request, "receiving-check");
+    });
     const client = new OpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         expect(init?.method).toBe("GET");
-        const path = new URL(String(request)).pathname;
-        if (path.endsWith("/sessions")) return Response.json({ data: [], has_more: false });
+        const url = new URL(String(request));
+        const path = url.pathname;
+        if (path.endsWith("/sessions")) {
+          const id = url.searchParams.get("agent_id")?.replace(/^agent-/, "");
+          expect([requester, colleague]).toContain(id);
+          await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
+            .rejects.toMatchObject({ code: "55P03" });
+          return Response.json({ data: [], has_more: false });
+        }
+        if (path.endsWith("/receiving-check")) return Response.json({
+          id: "receiving-check", status: "idle", agent: { id: `agent-${requester}` },
+          metadata: { business_id: businessId, employee_id: requester, kind: "conversation", title: "Receiving check" },
+        });
         if (path.endsWith(`work-${requester}`)) return Response.json({
           id: `work-${requester}`, status: "idle", agent: { id: `agent-${requester}` },
           metadata: { business_id: businessId, employee_id: requester, kind: "work" },
@@ -87,6 +104,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, reader, "disposable-secret");
     expect(await workforce.conversation(owner, `work-${requester}`)).toMatchObject({ employee: { id: requester } });
+    expect(await workforce.conversations(owner)).toMatchObject([
+      { id: `work-${requester}`, employee: { id: requester } },
+      { id: "receiving-check", title: "Receiving check", employee: { id: requester } },
+    ]);
     expect(await workforce.conversations(other)).toMatchObject([{ id: `work-${colleague}`, employee: { id: colleague } }]);
     await expect(workforce.conversation(other, `work-${requester}`)).rejects.toMatchObject({ status: 404 });
     await expect(workforce.createConversation(other, requester, "Review deliveries", "Deliveries", false, requestId))
@@ -100,6 +121,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.recordRequestedSession(connection, legacyRequest, "legacy-peer-session");
     });
     await expect(tools.coworkerResult("legacy-peer-session")).rejects.toThrow("unavailable");
+    await admin.query("update aicafe_workforce.employees set state = 'removed' where id = $1", [requester]);
+    expect(await workforce.conversations(owner)).toEqual([]);
   });
 
   it("holds current authority during provider history and artifact reads", async () => {
