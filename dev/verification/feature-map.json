@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "baseline": "b2d9f173b49f06b06ec49ccac92059c54fdfb0cd",
+  "features": [
+    {
+      "id": "business.money",
+      "block": "business",
+      "status": "candidate",
+      "paths": [
+        "lib/calc/money.ts",
+        "lib/calc/alexPricingMath.ts",
+        "lib/calc/statementReconciliation.ts"
+      ],
+      "evidence": "owned.test.cjs"
+    },
+    {
+      "id": "integration.pages",
+      "block": "integration",
+      "status": "candidate",
+      "paths": [
+        "lib/externalData/pages.ts"
+      ],
+      "evidence": "owned.test.cjs"
+    },
+    {
+      "id": "application.starter-roster",
+      "block": "application",
+      "status": "quarantined",
+      "paths": [
+        "lib/luna/workforce/roster.ts"
+      ],
+      "evidence": "Fixed keys, fixed reporting and mutable Luna name conflict with PR #1 dynamic workforce; old tests not run."
+    },
+    {
+      "id": "presentation.conversation",
+      "block": "presentation",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Runtime acceptance pending"
+    },
+    {
+      "id": "application.identity",
+      "block": "application",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Runtime acceptance pending"
+    },
+    {
+      "id": "ai.managed-execution",
+      "block": "ai",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Provider verification pending"
+    },
+    {
+      "id": "integration.remote-mcp",
+      "block": "integration",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Provider verification pending"
+    },
+    {
+      "id": "business.auth-data",
+      "block": "business",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Provider verification pending"
+    }
+  ],
+  "publicInterfaces": [],
+  "connections": []
+}
