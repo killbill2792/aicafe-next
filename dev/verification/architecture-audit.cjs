@@ -2,10 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process'),ts=require('typescript');
 const MAP='dev/verification/feature-map.json',POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json';
 const blocks=new Set(['presentation','application','ai','integration','business']);
-const source=/\.(?:[cm]?[jt]s|[jt]sx)$/;
-// Only known repository-owned development surfaces and explicit test locations are exempt.
-const development=p=>/^(?:dev\/verification\/|\.codex\/|\.agents\/|\.claude\/|\.cursor\/|\.historical\/)/.test(p)||['AGENTS.md','CLAUDE.md','DEVELOPMENT.md','.github/pull_request_template.md','.github/workflows/development-verification.yml'].includes(p);
-const testArtifact=p=>/(?:^|\/)(?:__tests__|fixtures|tests)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(p);
+const {source,development,testArtifact,frameworkEntrypoint}=require('./architecture-paths.cjs');
 const ignored=p=>development(p)||testArtifact(p);
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
@@ -33,25 +30,25 @@ function filesAt(root,ref){
       files.set(p,mode==='120000'?{kind:'symlink',target:data.toString('utf8')}:mode==='100755'?{kind:'executable',content:fileValue(data)}:fileValue(data));
     }
   }else{
-    const links=new Map();
+    const entries=new Map();
     for(const entry of git(root,['ls-files','--stage','-z']).split('\0').filter(Boolean)){
       const tab=entry.indexOf('\t'),[mode,oid,stage]=entry.slice(0,tab).split(' ');
-      if(mode==='160000'&&stage==='0')links.set(entry.slice(tab+1),oid);
+      if(stage==='0')entries.set(entry.slice(tab+1),{mode,oid});
     }
     const names=git(root,['ls-files','--cached','--others','--exclude-standard','-z']);
     for(const p of new Set(names.split('\0').filter(Boolean))){
       if(!relevant(p))continue;
-      const abs=path.join(root,p);let stat;
-      try{stat=fs.lstatSync(abs);}catch(e){if(e.code==='ENOENT')continue;throw e;}
+      const abs=path.join(root,p),entry=entries.get(p);let stat;
+      try{stat=fs.lstatSync(abs);}catch(e){if(e.code==='ENOENT'){if(entry?.mode==='160000')files.set(p,{kind:'gitlink',oid:entry.oid});continue;}throw e;}
       if(stat.isSymbolicLink())files.set(p,{kind:'symlink',target:fs.readlinkSync(abs)});
-      else if(links.has(p)){
+      else if(entry?.mode==='160000'){
         // A populated submodule's actual checkout matters; do not execute code within it.
-        const oid=fs.existsSync(path.join(abs,'.git'))?git(abs,['rev-parse','HEAD']).trim():links.get(p);
+        const oid=fs.existsSync(path.join(abs,'.git'))?git(abs,['rev-parse','HEAD']).trim():entry.oid;
         files.set(p,{kind:'gitlink',oid});
       }else if(stat.isFile()){
         const content=fileValue(fs.readFileSync(abs));
         // Git index is the portable authority on mode, including Windows where chmod is unavailable.
-        const mode=git(root,['ls-files','--stage','--',p]).split(' ')[0];
+        const mode=entry?.mode;
         files.set(p,mode==='100755'?{kind:'executable',content}:content);
       }else files.set(p,{kind:'non-regular'});
     }
@@ -61,7 +58,7 @@ function filesAt(root,ref){
 function owner(map,p){const matches=(map.features||[]).filter(f=>(f.paths||[]).includes(p)||(f.roots||[]).some(r=>p.startsWith(r)));return matches.length===1?matches[0].block:'unowned';}
 const printer=ts.createPrinter({removeComments:true});
 function print(n,ast){return printer.printNode(ts.EmitHint.Unspecified,n,ast).trim();}
-function moduleName(s){if(s.startsWith('.')||s.startsWith('/')||s.startsWith('@/')||s.startsWith('node:'))return null;return s;}
+function moduleName(s){if(s.startsWith('.')||s.startsWith('/')||s.startsWith('@/'))return null;return s;}
 function inventory(files){
   const rows=new Map(), map=json(files,MAP,{features:[],connections:[],publicInterfaces:[],excludedPaths:[]}), excluded=new Set(map.excludedPaths||[]);
   const options=files.has('tsconfig.json')?ts.parseConfigFileTextToJson('tsconfig.json',files.get('tsconfig.json')).config?.compilerOptions||{}:{};
@@ -87,6 +84,7 @@ function inventory(files){
       if(value?.kind!=='executable'||typeof value.content!=='string')continue;
     }
     const text=typeof value==='string'?value:value.content;
+    const entrypoint=frameworkEntrypoint(p);if(entrypoint)add('framework-entrypoint:'+p,p,{entrypoint,owner:owner(map,p)});
     if(/(?:^|\/)package\.json$/.test(p)){
       const m=JSON.parse(text);for(const section of ['dependencies','optionalDependencies','peerDependencies'])for(const [name,version] of Object.entries(m[section]||{}))add('runtime-dependency:'+p+':'+name,p,{section,version});
       for(const [name,command] of Object.entries(m.scripts||{}))if(!/^(?:test(?::.*)?|lint(?::.*)?|typecheck|verify(?::.*)?|format(?::.*)?)$/.test(name))add('package-command:'+p+':'+name,p,command);
@@ -153,7 +151,7 @@ function diff(before,after){
   const a=inventory(before),b=inventory(after),changes=[];
   for(const id of [...new Set([...a.keys(),...b.keys()])].sort()){
     const x=a.get(id),y=b.get(id);if(x?.digest===y?.digest)continue;
-    changes.push({id,before:x?.digest??null,after:y?.digest??null,locations:[...new Set([...(x?.locations||[]),...(y?.locations||[])])].sort()});
+    changes.push({id,before:x?.digest??null,after:y?.digest??null,locations:[...new Set([...(x?.locations||[]),...(y?.locations||[])])].sort(),nonMaterialEligible:mayBeNonMaterial(id)});
   }return changes;
 }
 function checkAuthorities(files){
@@ -164,6 +162,9 @@ function checkAuthorities(files){
     const id=String(a.id).trim().toLowerCase();if(seen.has(id))errors.push('Duplicate native capability authority: '+a.id);seen.add(id);
   }return errors;
 }
+// A coarse artifact signal is a request for classification, not a finding of material change.
+const conservativeKinds=new Set(['unclassified-artifact','runtime-artifact','runtime-source','service-or-data-config','framework-entrypoint','architecture-proposal','package-command','lock-review']);
+const mayBeNonMaterial=id=>conservativeKinds.has(id.split(':',1)[0]);
 function verify(before,after,exists=()=>true){
   const changes=diff(before,after),errors=checkAuthorities(after),current=json(after,DECISIONS,{schema:1,decisions:[]}),previous=json(before,DECISIONS,{schema:1,decisions:[]});
   if(current.schema!==1||!Array.isArray(current.decisions)||!Array.isArray(previous.decisions))return {changes,errors:[...errors,'Invalid architecture decision schema']};
@@ -173,13 +174,20 @@ function verify(before,after,exists=()=>true){
     if(!nonempty(d.id)||seen.has(d.id)){errors.push('Duplicate or missing architectural decision ID');continue;}seen.add(d.id);
     if(old.has(d.id)){if(canonical(old.get(d.id))!==canonical(d))errors.push('Historical architecture decision is immutable: '+d.id);continue;}
     let valid=true;const fail=msg=>{valid=false;errors.push(d.id+': '+msg);};
-    for(const k of ['title','necessity','ownership','replacementImpact','authorization'])if(!nonempty(d[k]))fail('Missing '+k);
+    const disposition=d.disposition??'material';
+    if(!['material','non-material'].includes(disposition))fail('Unknown architecture disposition');
+    if(!nonempty(d.title))fail('Missing title');
     if(!blocks.has(d.owner))fail('Unknown owning block');
-    if(!Array.isArray(d.capabilities)||!d.capabilities.length||d.capabilities.some(id=>!authorities.has(id)))fail('Identify affected native capability authorities');
-    if(!Array.isArray(d.nativeAlternatives)||!d.nativeAlternatives.length||d.nativeAlternatives.some(a=>!nonempty(a.name)||!nonempty(a.result)||!/^https:\/\//.test(a.reference||'')))fail('Provide native alternatives with primary HTTPS references and observed comparison');
+    if(disposition==='non-material'){
+      if(!nonempty(d.rationale))fail('Missing rationale: explain why no runtime dependency, authority, service, protocol or public contract changes');
+    }else{
+      for(const k of ['necessity','ownership','replacementImpact','authorization'])if(!nonempty(d[k]))fail('Missing '+k);
+      if(!Array.isArray(d.capabilities)||!d.capabilities.length||d.capabilities.some(id=>!authorities.has(id)))fail('Identify affected native capability authorities');
+      if(!Array.isArray(d.nativeAlternatives)||!d.nativeAlternatives.length||d.nativeAlternatives.some(a=>!nonempty(a.name)||!nonempty(a.result)||!/^https:\/\//.test(a.reference||'')))fail('Provide native alternatives with primary HTTPS references and observed comparison');
+    }
     if(!Array.isArray(d.evidence)||!d.evidence.length||d.evidence.some(e=>!nonempty(e.path)||e.path.startsWith('/')||e.path.split('/').includes('..')||e.path===DECISIONS||!exists(e.path)||!nonempty(e.observation)))fail('Provide existing repository evidence paths and specific observations');
     if(!Array.isArray(d.changes)||!d.changes.length){fail('No exact change inventory');continue;}
-    for(const c of d.changes){const a=actual.get(c.id);if(!a||a.before!==c.before||a.after!==c.after)fail('Stale or unrelated change: '+c.id);if(covered.has(c.id))fail('Change already assigned: '+c.id);}
+    for(const c of d.changes){const a=actual.get(c.id);if(!a||a.before!==c.before||a.after!==c.after)fail('Stale or unrelated change: '+c.id);if(covered.has(c.id))fail('Change already assigned: '+c.id);if(disposition==='non-material'&&typeof c.id==='string'&&!mayBeNonMaterial(c.id))fail('Material architecture evidence required for '+c.id);}
     if(new Set(d.changes.map(c=>c.id)).size!==d.changes.length)fail('Duplicate change within decision');
     if(valid)for(const c of d.changes)covered.add(c.id);
   }
@@ -198,7 +206,7 @@ function main(){
   const base=baseRef(root,opt('--base')),before=filesAt(root,base),after=filesAt(root);
   const available=new Set(git(root,['ls-files','--cached','--others','--exclude-standard','-z']).split('\0').filter(Boolean));
   const result=verify(before,after,p=>available.has(p)&&fs.existsSync(path.join(root,p))&&fs.lstatSync(path.join(root,p)).isFile());
-  console.log('Architecture baseline '+base+'; '+result.changes.length+' material change candidate(s)');
+  console.log('Architecture baseline '+base+'; '+result.changes.length+' architecture review candidate(s)');
   if(args.includes('--inventory')){console.log(JSON.stringify(result.changes,null,2));return;}
   for(const error of result.errors)console.error(error);
   if(result.errors.length)process.exitCode=1;else console.log('Architecture evidence gate PASS; independent exact-head review still required.');

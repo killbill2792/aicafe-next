@@ -4,14 +4,12 @@ const { execFileSync } = require('node:child_process');
 const ts = require('typescript');
 
 const blocks = new Set(['presentation','application','ai','integration','business']);
-const source = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-const test = /(?:^|\/)(?:__tests__|fixtures|tests)(?:\/|$)|\.(?:test|spec)\.[^.]+$/;
-const dev = p => p.startsWith('dev/verification/') || p.startsWith('.github/') || p.startsWith('.codex/') || p.startsWith('.agents/') || p.startsWith('.claude/') || p.startsWith('.cursor/') || p.startsWith('.historical/');
+const {source,development:dev,testArtifact:test}=require('./architecture-paths.cjs');
 const normalize = p => p.split(path.sep).join('/');
 
 function check(root, tracked, map) {
   const errors = [], notes = [], owners = new Map(), ids = new Set();
-  const actual = new Set(tracked.filter(p => source.test(p) && !test.test(p) && !dev(p)));
+  const actual = new Set(tracked.filter(p => source.test(p) && !test(p) && !dev(p)));
   const excluded = new Set(map.excludedPaths || []);
   if (map.schema !== 1) errors.push('Unknown feature map schema');
   const claims=[];
@@ -80,7 +78,7 @@ function check(root, tracked, map) {
       }
       const q = normalize(path.relative(root,resolved));
       if (q.startsWith('../') || q.split('/').includes('node_modules')) return;
-      if (dev(q) || test.test(q)) {errors.push('Runtime imports verification/test code: ' + p + ' -> ' + q); return;}
+      if (dev(q) || test(q)) {errors.push('Runtime imports verification/test code: ' + p + ' -> ' + q); return;}
       if (excluded.has(q)) {errors.push('Excluded source used: ' + p + ' -> ' + q); return;}
       const target = owners.get(q);
       if (!target) {

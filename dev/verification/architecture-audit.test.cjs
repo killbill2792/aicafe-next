@@ -98,3 +98,28 @@ test('package startup commands, overrides and unfamiliar files are review candid
 test('excluded legacy artifact modifications require evidence instead of disappearing from inventory',()=>{
  const a=baseline(),m=JSON.parse(a.get(MAP));m.excludedPaths=['legacy.ts'];a.set(MAP,JSON.stringify(m));a.set('legacy.ts','export const v=1');const b=new Map(a);b.set('legacy.ts','export const v=2');assert.deepEqual(ids(a,b),['excluded-artifact:legacy.ts']);
 });
+
+test('review regression: framework-discovered entrypoints cannot hide in test-named product directories',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'entry-audit-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {execFileSync}=require('node:child_process');execFileSync('git',['init','-q'],{cwd:root});
+ const entries={'app/fixtures/route.ts':'export async function GET(){return new Response("service")}', 'app/tests/page.tsx':'export default function Page(){return null}', 'src/app/__tests__/page.tsx':'export default function Page(){return null}', 'pages/example.test.tsx':'export default function Page(){return null}', 'src/middleware.ts':'export function middleware(){}'};
+ for(const [p,body] of Object.entries({...entries,'tests/route.ts':'fixture only','app/real.test.ts':'test only'})){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
+ const a=baseline(),b=new Map([...a,...filesAt(root)]);
+ for(const p of Object.keys(entries)){assert.ok(b.has(p),p);assert.ok(ids(a,b).includes('framework-entrypoint:'+p),p);}
+ assert.ok(ids(a,b).includes('endpoint:app/fixtures/route.ts'));assert.ok(!b.has('tests/route.ts'));assert.ok(!b.has('app/real.test.ts'));
+});
+test('review regression: benign unknown artifact can have concise exact-fingerprint nonmaterial evidence, but real structural changes cannot use it',()=>{
+ const a=baseline(),b=new Map(a);b.set('public/logo.svg','<svg>logo</svg>');
+ const changes=diff(a,b);assert.equal(changes.length,1);assert.equal(changes[0].nonMaterialEligible,true);assert.match(verify(a,b).errors.join('\n'),/Unreviewed architectural change/);
+ const record={id:'logo-only',title:'Replace logo artwork',owner:'presentation',disposition:'non-material',rationale:'Static artwork only; no new runtime, provider, service, protocol, data or public interface.',evidence:[{path:'public/logo.svg',observation:'Inspected static SVG: no scripts or external references.'}],changes};
+ b.set(DECISIONS,JSON.stringify({schema:1,decisions:[record]}));assert.deepEqual(verify(a,b,p=>p==='public/logo.svg').errors,[]);
+ const c=new Map(b);c.set('public/logo.svg','<svg>changed</svg>');assert.match(verify(a,c).errors.join('\n'),/Stale or unrelated change/);
+ const noReason={...record,rationale:''};b.set(DECISIONS,JSON.stringify({schema:1,decisions:[noReason]}));assert.match(verify(a,b).errors.join('\n'),/Missing rationale/);
+ b.set('package.json','{"dependencies":{"new-protocol":"1"}}');b.set('app/proxy.ts','export function run(){return fetch(process.env.SERVICE_URL)}');
+ b.set(DECISIONS,JSON.stringify({schema:1,decisions:[{...record,changes:diff(a,b)}]}));
+ const errors=verify(a,b).errors.join('\n');assert.match(errors,/Material architecture evidence required for runtime-dependency/);assert.match(errors,/Material architecture evidence required for runtime-env/);assert.match(errors,/Material architecture evidence required for transport/);
+});
+test('native runtime module imports also expose aliased server boundaries',()=>{
+ const a=baseline(),b=new Map(a);b.set('app/server.ts','import { createServer as launch } from "node:http"; launch(()=>{});');
+ assert.ok(ids(a,b).includes('external-interface:application:node:http'));
+});
