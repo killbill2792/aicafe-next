@@ -373,7 +373,7 @@ export class Workforce {
       },
       query: (sql) => withCurrent(async (employee) => {
         try {
-          return await this.records.query(employee.business_id, sql);
+          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by }, sql);
         } catch (error) {
           if (error instanceof Error && "code" in error && typeof error.code === "string" &&
               /^(22|25|42)[0-9A-Z]{3}$/.test(error.code)) {

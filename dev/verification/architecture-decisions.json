@@ -239,7 +239,7 @@
         {
           "name": "Existing Supabase PostgreSQL security",
           "reference": "https://supabase.com/docs/guides/database/postgres/row-level-security",
-          "result": "Use native PostgreSQL role, transaction and view privileges on the existing project. Private state is isolated and scoped reads bind rows to the database login."
+          "result": "Use native PostgreSQL role, transaction and view privileges on the existing project. Private state is isolated and scoped reads bind tenant and owner to the database login, and fixed canonical wrappers preserve existing Supabase RLS."
         },
         {
           "name": "Documented Agents API data analyst memory",
@@ -256,11 +256,11 @@
       "evidence": [
         {
           "path": "supabase/migrations/20261129084139_managed_workforce.sql",
-          "observation": "Separate private state, views and role grants. Membership locking orders authorized effects with revocation."
+          "observation": "Separate private workforce state and native owner-bound read roles. Reuses deployed canonical views and exposes tenant- and owner-scoped provider originals, deltas, and linked records without copying data."
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Disposable database regression exercises native SQL, public privilege leakage, grant revocation, and a new role on fixture business facts."
+          "observation": "Disposable database regression exercises native SQL, tenant and same-tenant owner isolation, original and revision joins, forged claim resistance, grant revocation, and a new role on fixture facts."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -268,7 +268,7 @@
         {
           "id": "artifact:src/business/business-records.ts",
           "before": null,
-          "after": "8e6b3690aaa5638571b55c3970ced03928791e230adae4e7ead9b485a38e37be"
+          "after": "3529127a719f1c6be92c7e2ad3c3c8e433250dd8006bf47ba491b3b4b7202389"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -278,7 +278,7 @@
         {
           "id": "artifact:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "c144298b5e1693f94c7b0358e6a37af48e6d4cb1e0eb62351d03e9213217d29b"
+          "after": "8c928205ba934841dc68d61f0dcce73fa125c3ce93ff7834631853eda6c4ab6d"
         },
         {
           "id": "contract:application->src/business/business-records.ts",
@@ -313,7 +313,7 @@
         {
           "id": "public-interface:src/business/business-records.ts",
           "before": null,
-          "after": "e6e778ca93759ddf23e9bdd4e56f5af0dfce60b34fa56955aae2ef8ed84a751e"
+          "after": "aa59d7149f86feb912600e9e8e4df4f93cd8d426d7d47965c8e5673c81a5ca79"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
@@ -333,12 +333,12 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "c144298b5e1693f94c7b0358e6a37af48e6d4cb1e0eb62351d03e9213217d29b"
+          "after": "8c928205ba934841dc68d61f0dcce73fa125c3ce93ff7834631853eda6c4ab6d"
         },
         {
           "id": "transport:src/business/business-records.ts",
           "before": null,
-          "after": "03a960570acd7bb1de6724c1fd1cce118c69d4b6cba91b7907c2f601604f6f46"
+          "after": "9c7c32a359360fdd9c74bfab5a22cc03da96e448b52fb13b1f59476be1733347"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
@@ -390,7 +390,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": null,
-          "after": "1a4617a594bb03c8ca0038321f18313b6d0aba0e6bad0848f2897226b86e32ae"
+          "after": "ceb82229b455ed4c514d2e23d99660166d23cdb9fcb717c929ea0e4d7ea9a494"
         },
         {
           "id": "contract:application->src/integration/business-mcp.ts",
@@ -425,7 +425,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": null,
-          "after": "19adf206f6d4d7061da008171685efbad366a584b19a13ac7d24e2332f2a7ee6"
+          "after": "15d85578245ceede3c753c565e48d38e992a6a7e2099abc1e056b490f8e9b985"
         },
         {
           "id": "runtime-dependency:package.json:@modelcontextprotocol/sdk",
@@ -462,7 +462,7 @@
         "managed-sessions-and-history",
         "identity-and-session-mapping"
       ],
-      "replacementImpact": "PR #6 adopts authorized fetch and the typed conversation adapter. The shell can change without replacing provider state, MCP or business storage.",
+      "replacementImpact": "PR #11 owns and integrates authorized fetch and the typed conversation adapter. The shell can change without replacing provider state, MCP or business storage.",
       "evidence": [
         {
           "path": "src/application/conversation-contract.ts",
@@ -474,7 +474,7 @@
         },
         {
           "path": "docs/managed-workforce.md",
-          "observation": "Compares Assistant UI alternatives and records the handoff to PR #6."
+          "observation": "Compares Assistant UI alternatives and records the handoff to PR #11."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -624,7 +624,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "c59d341b76a8afadc5f0c916749569b049a11b208a92592f850c4b80bc95c32b"
+          "after": "e3fd0ba4a7891dacab3a204b6659662d3164e9a479d87c1190229a3c9808e742"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -639,7 +639,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "c59d341b76a8afadc5f0c916749569b049a11b208a92592f850c4b80bc95c32b"
+          "after": "e3fd0ba4a7891dacab3a204b6659662d3164e9a479d87c1190229a3c9808e742"
         },
         {
           "id": "artifact:package-lock.json",
@@ -664,7 +664,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "8c5413ffdb5ff8b5d460388d60eb0d212416b27b682ab0c4ae17812a0ea013fb"
+          "after": "5d1f610c38d6a110b8b22e203b14b59f3b5641f3c894cb730af368abd58d492c"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -774,7 +774,7 @@
         {
           "id": "transport:src/application/workforce.ts",
           "before": null,
-          "after": "3a5a87a44333deb72ed691870a3c8c0da7b70e9c69f88accc3aaec68fddfc752"
+          "after": "0379a621d313095d8c994649b2a344bf3c461c6b53b753c95ed2b91e27459815"
         }
       ]
     },
@@ -810,9 +810,19 @@
           "after": "79f1d76e066291e96776c6e4e886f38fd8a4443cda0da7ad162093be7b61cc9d"
         },
         {
+          "id": "artifact:AGENTS.md",
+          "before": "3bf3ac8f97f23dd06e391ed9dfb6f03eaaa8fca4228978874e4821a1e9886a07",
+          "after": "3d5c8e1d39e6df54e5b8feca5feeea6e1fad125eb398340b3aa9fb6e4b0d878a"
+        },
+        {
+          "id": "artifact:DEVELOPMENT.md",
+          "before": "d3598ce6ec8326ad21f35fcd6177fa7cd54a452fd85077591ea4ab2b6d3d19a0",
+          "after": "77bfaf6e14cf790fd383ebad22b63b5aa81f883ae4992451b5dcebfe077d12d5"
+        },
+        {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "4e576d077463b5ce902237dfe060b44abeda7309441a474bd77710bafe6dcea0"
+          "after": "f1980af5d2ab2c553b61820977531266eac5b43c7eafaa9db261b1e5586b0b59"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -832,12 +842,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "3f4fa058b1e644fb4ecc670a286eb5044b5ae46acc7cd49e2926f15890f0c7db"
+          "after": "106471a33fb90e5fb14b8bf267d57548bbbb380bf9c47ddd330e094081924185"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
           "before": null,
-          "after": "edfc8cd2d722c1d893508f4d325b7fc5540eeed679615f687eb0197ec8c0f0b6"
+          "after": "97df2587ccf5e7d4265b71ae89615028463fd8cb86adb157d833a1f237503406"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",

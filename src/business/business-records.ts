@@ -1,6 +1,6 @@
 import { Pool, type QueryArrayConfig } from "pg";
 
-type ScopeCheck = { business_id: string | null; safe_role: boolean };
+type ScopeCheck = { business_id: string | null; owner_id: string | null; safe_role: boolean };
 
 export class BusinessRecords {
   private readonly pool: Pool;
@@ -13,13 +13,14 @@ export class BusinessRecords {
     return this.pool.end();
   }
 
-  async query(businessId: string, sql: string) {
+  async query(principal: { businessId: string; ownerId: string }, sql: string) {
     const connection = await this.pool.connect();
     try {
       await connection.query("begin read only");
       await connection.query("set local search_path = aicafe_records, pg_catalog");
       const { rows: [scope] } = await connection.query<ScopeCheck>(`
-        select (select id from aicafe_records.business) as business_id,
+        select (select business_id from aicafe_records.reader_context) as business_id,
+          (select owner_id from aicafe_records.reader_context) as owner_id,
           current_user = session_user
           and pg_has_role(session_user, 'aicafe_business_reader', 'USAGE')
           and not exists (
@@ -48,15 +49,18 @@ export class BusinessRecords {
           and not exists (
             select 1 from pg_catalog.pg_proc p
             join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-            where n.nspname not in ('pg_catalog', 'information_schema')
+            where n.nspname not in ('pg_catalog', 'information_schema', 'aicafe_records')
               and p.prosecdef
+              and p.prorettype not in ('pg_catalog.trigger'::regtype, 'pg_catalog.event_trigger'::regtype)
               and has_schema_privilege(session_user, n.oid, 'USAGE')
               and has_function_privilege(session_user, p.oid, 'EXECUTE')
           ) as safe_role
       `);
       // PUBLIC schema usage alone grants name lookup. Effective object grants
       // and callable definer routines can bypass the employee tenant boundary.
-      if (!scope.safe_role || scope.business_id !== businessId) throw new Error("Business reader is not scoped to this workspace.");
+      if (!scope.safe_role || scope.business_id !== principal.businessId || scope.owner_id !== principal.ownerId) {
+        throw new Error("Business reader is not scoped to this workspace and authorizing owner.");
+      }
       // PostgreSQL's extended protocol accepts one statement per call, including
       // CTEs, joins, window functions, EXPLAIN and catalog queries.
       const statement: QueryArrayConfig & { queryMode: "extended" } = {
