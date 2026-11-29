@@ -28,3 +28,18 @@ test('architecture gate permits declared public connections and rejects private,
   write('unknown.ts','export const z=1;');
   assert.match(check(root,[...tracked,'unknown.ts'],map).errors.join('\n'),/Unmapped source/);
 });
+
+test('greenfield does not require any transferred module or future feature', t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'cafe-greenfield-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const map={schema:1,features:[{id:'future',block:'application',status:'not-implemented',paths:[],evidence:'future slice'}],unadoptedPaths:['old.ts'],publicInterfaces:[],connections:[]};
+  assert.deepEqual(check(root,[],map).errors,[]);
+  fs.writeFileSync(path.join(root,'old.ts'),'import "./missing";');
+  assert.deepEqual(check(root,['old.ts'],map).errors,[]);
+  fs.writeFileSync(path.join(root,'app.ts'),'import "./old";');
+  const adopted={...map,features:[{...map.features[0],status:'active',paths:['app.ts']}]};
+  assert.match(check(root,['app.ts','old.ts'],adopted).errors.join('\n'),/Unadopted source used/);
+  fs.unlinkSync(path.join(root,'old.ts'));
+  fs.writeFileSync(path.join(root,'app.ts'),'export const x=1;');
+  assert.deepEqual(check(root,['app.ts'],adopted).errors,[]);
+});

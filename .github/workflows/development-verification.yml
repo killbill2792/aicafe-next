@@ -20,7 +20,7 @@ jobs:
           node-version: '22.16.0'
       - name: Install isolated verification compiler
         run: npm install --prefix "$RUNNER_TEMP/cafe-verification" --ignore-scripts --no-audit --no-fund --save-exact typescript@5.8.3
-      - name: Run boundary and owned behavior checks
+      - name: Run boundary checks and checker regression tests
         env:
           NODE_PATH: ${{ runner.temp }}/cafe-verification/node_modules
         run: node dev/verification/run.cjs

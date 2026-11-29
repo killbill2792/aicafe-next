@@ -12,6 +12,7 @@ const normalize = p => p.split(path.sep).join('/');
 function check(root, tracked, map) {
   const errors = [], notes = [], owners = new Map(), ids = new Set();
   const actual = new Set(tracked.filter(p => source.test(p) && !test.test(p) && !dev(p)));
+  const unadopted = new Set(map.unadoptedPaths || []);
   if (map.schema !== 1) errors.push('Unknown feature map schema');
   for (const f of map.features) {
     if (!f.id || ids.has(f.id) || !blocks.has(f.block) ||
@@ -23,10 +24,11 @@ function check(root, tracked, map) {
     for (const p of f.paths) {
       if (owners.has(p)) errors.push('Duplicate owner: ' + p);
       if (!actual.has(p)) errors.push('Mapped source absent: ' + p);
+      if (unadopted.has(p)) errors.push('Adopted and unadopted overlap: ' + p);
       owners.set(p, f);
     }
   }
-  for (const p of actual) if (!owners.has(p)) errors.push('Unmapped source: ' + p);
+  for (const p of actual) if (!owners.has(p) && !unadopted.has(p)) errors.push('Unmapped source: ' + p);
   const publicPaths = new Set(map.publicInterfaces);
   for (const p of publicPaths) {
     if (!owners.has(p) || owners.get(p).status === 'quarantined')
@@ -55,7 +57,7 @@ function check(root, tracked, map) {
   }
   for (const p of actual) {
     const f = owners.get(p);
-    if (!f) continue;
+    if (!f || unadopted.has(p)) continue;
     const abs = path.join(root,p);
     const ast = ts.createSourceFile(abs, fs.readFileSync(abs,'utf8'),ts.ScriptTarget.Latest,true);
     function inspect(spec) {
@@ -74,6 +76,7 @@ function check(root, tracked, map) {
       const q = normalize(path.relative(root,resolved));
       if (q.startsWith('../') || q.split('/').includes('node_modules')) return;
       if (dev(q) || test.test(q)) {errors.push('Runtime imports verification/test code: ' + p + ' -> ' + q); return;}
+      if (unadopted.has(q)) {errors.push('Unadopted source used: ' + p + ' -> ' + q); return;}
       const target = owners.get(q);
       if (!target) {
         if (source.test(q)) errors.push('Unmapped local dependency: ' + p + ' -> ' + q);
@@ -100,7 +103,7 @@ function check(root, tracked, map) {
     }
     walk(ast);
   }
-  return {errors,notes:[...new Set(notes)],count:actual.size};
+  return {errors,notes:[...new Set(notes)],count:[...actual].filter(p=>owners.has(p) && !unadopted.has(p)).length,unadoptedCount:[...actual].filter(p=>unadopted.has(p)).length};
 }
 if (require.main === module) {
   const root = execFileSync('git',['rev-parse','--show-toplevel'],{encoding:'utf8'}).trim();
@@ -109,7 +112,8 @@ if (require.main === module) {
   const result = check(root,tracked,map);
   for (const n of result.notes) console.log('REVIEW: '+n);
   for (const e of result.errors) console.error(e);
-  console.log('Mapped source files checked: '+result.count);
+  console.log('Adopted source files checked: '+result.count);
+  console.log('Unadopted source files inventoried, not tested: '+result.unadoptedCount);
   if (result.errors.length) process.exitCode=1;
 }
 module.exports = {check};
