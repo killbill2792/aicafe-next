@@ -105,11 +105,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       where previous.payload_origin = 'historical_provider'
     `);
     expect(revised.rows).toEqual([["A", "B", "7", "11", "pack.count"]]);
+    expect((await reader.query(readerPrincipal, `
+      select changes #>> '{0,before}', changes #>> '{0,after}'
+      from external_record_changes where source_account is null
+    `)).rows).toEqual([["5", "7"]]);
     expect((await reader.query(readerPrincipal, "select source_key from external_records order by source_key")).rows)
-      .toEqual([["A"], ["B"]]);
+      .toEqual([["A"], ["B"], ["HISTORY"]]);
     const otherPrincipal = { ...readerPrincipal, ownerId: otherOwner };
     expect((await reader.query(otherPrincipal, "select source_key from external_records order by source_key")).rows)
-      .toEqual([["A"], ["PRIVATE"]]);
+      .toEqual([["A"], ["HISTORY"], ["PRIVATE"]]);
     await expect(reader.query({ ...readerPrincipal, ownerId: "99999999-9999-4999-8999-999999999999" },
       "select payload from external_records")).rejects.toThrow("not scoped");
     await expect(reader.query(readerPrincipal, "select phone_e164 from employees")).rejects.toMatchObject({ code: "42703" });

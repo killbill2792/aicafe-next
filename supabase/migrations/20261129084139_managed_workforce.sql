@@ -164,20 +164,33 @@ from public.employees e
 join aicafe_records.reader_context s on s.business_id = e.business_id;
 
 -- The unified parent relations already include the Toast partitions. Preserve
--- original payload/revision and observed source fields, and the deployed owner
--- and account visibility semantics. Connection credentials live separately.
+-- original payload/revision and observed source fields. Historical Toast rows
+-- created before account linkage can inherit their verified restaurant scope.
+-- Connection credentials live separately.
 create view aicafe_records.external_records with (security_barrier = true) as
 select r.*
 from public.external_records r
 join aicafe_records.reader_context s on s.business_id = r.business_id
-where r.source_account is not null
+where (r.source_account is not null or (
+    r.provider = 'toast' and exists (
+      select from public.toast_location_mappings m
+      where m.business_id = r.business_id and m.restaurant_guid = r.restaurant_guid
+        and m.verified_at is not null
+    )
+  ))
   and (r.reader_owner_user_id is null or r.reader_owner_user_id = s.owner_id);
 
 create view aicafe_records.external_record_changes with (security_barrier = true) as
 select r.*
 from public.external_record_changes r
 join aicafe_records.reader_context s on s.business_id = r.business_id
-where r.source_account is not null
+where (r.source_account is not null or (
+    r.provider = 'toast' and exists (
+      select from public.toast_location_mappings m
+      where m.business_id = r.business_id and m.restaurant_guid = r.restaurant_guid
+        and m.verified_at is not null
+    )
+  ))
   and (r.reader_owner_user_id is null or r.reader_owner_user_id = s.owner_id);
 
 create view aicafe_records.external_resources with (security_barrier = true) as

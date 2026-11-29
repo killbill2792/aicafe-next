@@ -184,7 +184,7 @@ create table public.toast_catalog_price_versions (id uuid primary key, business_
 create table public.toast_day_status (id uuid primary key, business_id uuid);
 create table public.toast_employee_directory (id uuid primary key, business_id uuid);
 create table public.toast_labor_entries (id uuid primary key, business_id uuid);
-create table public.toast_location_mappings (id uuid primary key, business_id uuid);
+create table public.toast_location_mappings (business_id uuid, restaurant_guid uuid, verified_at timestamptz);
 create table public.toast_order_revisions (id uuid primary key, business_id uuid);
 create table public.toast_payment_facts (id uuid primary key, business_id uuid);
 create table public.toast_refund_facts (id uuid primary key, business_id uuid);
@@ -230,4 +230,16 @@ create table public.toast_order_events (
   business_id uuid, event_guid uuid, restaurant_guid uuid, event_time timestamptz, received_at timestamptz,
   state text, last_failure_category text, order_guid uuid, event_kind text, event_version integer, item_guid uuid
 );
+alter table public.external_record_changes add column restaurant_guid uuid;
+alter table public.external_records add column restaurant_guid uuid;
+insert into public.toast_location_mappings values
+  ('11111111-1111-4111-8111-111111111111', '33333333-3333-4333-8333-333333333331', '2026-11-24T12:00Z'),
+  ('22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333332', '2026-11-24T12:00Z');
+insert into public.external_records (id, business_id, provider, source_key, restaurant_guid, payload, payload_origin) values
+  ('55555555-5555-4555-8555-555555555556','11111111-1111-4111-8111-111111111111','toast','HISTORY',
+   '33333333-3333-4333-8333-333333333331','{"pack":{"count":5}}','historical_provider');
+insert into public.external_record_changes (id, business_id, provider, restaurant_guid, changes) values
+  (3, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333331', '[{"path":"pack.count","before":5,"after":7}]'),
+  (4, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333332', '[{"path":"private","after":51}]'),
+  (5, '11111111-1111-4111-8111-111111111111', 'other', '33333333-3333-4333-8333-333333333331', '[{"path":"private","after":52}]');
 grant select on all tables in schema public to authenticated;

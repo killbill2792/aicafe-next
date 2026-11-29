@@ -278,7 +278,7 @@
         {
           "id": "artifact:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "8c928205ba934841dc68d61f0dcce73fa125c3ce93ff7834631853eda6c4ab6d"
+          "after": "7a65b0721218aee1210e6042f1eceb3db188d5b49bf612b06325d4d6417af582"
         },
         {
           "id": "contract:application->src/business/business-records.ts",
@@ -333,7 +333,7 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "8c928205ba934841dc68d61f0dcce73fa125c3ce93ff7834631853eda6c4ab6d"
+          "after": "7a65b0721218aee1210e6042f1eceb3db188d5b49bf612b06325d4d6417af582"
         },
         {
           "id": "transport:src/business/business-records.ts",
@@ -624,7 +624,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "36d810e395b4911b3b2266fe3e59bcdfb2d08d5d91f308a2340a28e9968cda06"
+          "after": "d58ba940c87e69cb72cebc890cbf64dd5072723c3de6d7f91c4664afe9afed68"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -639,7 +639,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "36d810e395b4911b3b2266fe3e59bcdfb2d08d5d91f308a2340a28e9968cda06"
+          "after": "d58ba940c87e69cb72cebc890cbf64dd5072723c3de6d7f91c4664afe9afed68"
         },
         {
           "id": "artifact:package-lock.json",
@@ -842,12 +842,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "e0b0f07e93a4c2e81f4f79ed6cbc00234cd0911ad662d8bb422ed1d32fc4ae5f"
+          "after": "d82f0f27b1cd81ec847ead1b00e55aada2886ca49fe882639d548b00ab504c2c"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
           "before": null,
-          "after": "97df2587ccf5e7d4265b71ae89615028463fd8cb86adb157d833a1f237503406"
+          "after": "aea77265b59d788c528b0aff2fec6974f32afb4aa14778b73ae8a169d9c11ee2"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
