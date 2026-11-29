@@ -11,3 +11,6 @@ Before implementing a feature, identify its owning block and existing product su
 Inspect the existing aicafe repository only for independently reusable business services, data, authentication and assets. Verify actual upstream access and functionality. Report gaps rather than inventing replacement infrastructure.
 
 Deliver working vertical slices and test business outcomes. Never commit secrets, activate duplicate jobs, deploy to production, incur new paid infrastructure or perform destructive migrations without owner approval. Distinguish verified results from assumptions.
+
+## Required engineering skills and regression review
+For UI work, load the maintained UI/UX Pro Max skill (https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) and apply Apple Human Interface Guidelines (https://developer.apple.com/design/human-interface-guidelines/). Use reviewed pinned skills in the coding environment, not production runtime dependencies. If unavailable, obtain and review the upstream skill before UI implementation. Follow the shared minimal design system and verify actual rendered screens. For all changes, enforce the architectural regression acceptance rules in ARCHITECTURE.md; passing legacy tests is not evidence of compliance.
