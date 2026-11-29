@@ -150,3 +150,9 @@ test('workspace-local runtime declarations and explicit owned paths are not test
  b.set('services/worker/package.json',JSON.stringify({scripts:{start:'node worker.test.js'}}));b.set('services/worker/worker.test.js','import "new-wire";');b.set('tests/owned.ts','fetch(process.env.SERVICE_URL);');b.set('tests/unused.ts','import "test-only";');
  const changes=diff(a,b);assert.ok(changes.some(c=>c.id==='declared-runtime-entry:services/worker/worker.test.js'));assert.ok(changes.some(c=>c.id==='declared-runtime-entry:tests/owned.ts'));assert.ok(!changes.some(c=>c.locations.includes('tests/unused.ts')));
 });
+
+test('framework subcommand names do not turn the development directory into a runtime entrypoint',()=>{
+ const a=baseline(),b=new Map(a);b.set('package.json',JSON.stringify({scripts:{dev:'next dev',build:'next build',start:'next start',test:'vitest run --exclude "dev/verification/**"'}}));b.set('dev/verification/helper.cjs','import "dev-only";');b.set('dev/verification/package.json','{"scripts":{"start":"node helper.cjs"}}');b.set('tests/unit.ts','import "test-only";');
+ const changes=diff(a,b);assert.ok(!changes.some(c=>c.locations.some(p=>p.startsWith('dev/verification/')&&p!==MAP||p==='tests/unit.ts')));
+ const c=new Map(b);c.set('package.json',JSON.stringify({scripts:{start:'cd tests && node unit.ts'}}));assert.ok(ids(b,c).includes('declared-runtime-entry:tests/unit.ts'));
+});

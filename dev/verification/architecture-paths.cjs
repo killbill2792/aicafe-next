@@ -25,7 +25,7 @@ function tokens(text){
   });
 }
 function strings(v){return typeof v==='string'?[v]:v&&typeof v==='object'?Object.values(v).flatMap(strings):[];}
-function referenceMatches(candidate,dir,token){
+function referenceMatches(candidate,dir,token,allowDirectory){
   if(!token||token.startsWith('-')||/^[a-z]+:\/\//i.test(token))return false;
   // Resolve literal paths and directory/glob prefixes against the declaration and repo roots.
   const wild=token.search(/[*?]/),raw=(wild<0?token:token.slice(0,wild));
@@ -33,7 +33,7 @@ function referenceMatches(candidate,dir,token){
   const roots=[path.normalize(path.join(dir,raw)),path.normalize(raw)];
   for(const p of roots){
     if(p==='.'||p==='..'||p.startsWith('../')||p.startsWith('/'))continue;
-    if(candidate===p||candidate.startsWith(p.replace(/\/$/,'')+'/'))return true;
+    if(candidate===p||(allowDirectory||token.includes('/')||wild>=0)&&candidate.startsWith(p.replace(/\/$/,'')+'/'))return true;
     if(wild>=0&&candidate.startsWith(p))return true;
     if(source.test(candidate)&&candidate.replace(/\.[^.]+$/,'')===p)return true;
   }
@@ -46,8 +46,12 @@ function runtimeScope(names,read,explicit=[]){
   const all=[...new Set(names)],promoted=new Set(explicit.filter(p=>all.includes(p))),activeScripts=new Map(),manifests=new Map(),seenDeclarations=new Set();
   const hints=all.filter(p=>testArtifact(p)||development(p));
   const excluded=p=>(testArtifact(p)||development(p))&&!promoted.has(p);
-  function promoteReferences(text,dir){
-    for(const token of tokens(text))for(const p of hints)if(referenceMatches(p,dir,token))promoted.add(p);
+  function promoteReferences(text,dir,allowDirectory=false){
+    const words=tokens(text);
+    for(const [index,token] of words.entries()){
+      const directory=allowDirectory||['cd','--prefix','--cwd','--dir','--directory','-C'].includes(words[index-1])||/^(?:--prefix|--cwd|--dir|--directory)=/.test(words[index-1]||'');
+      for(const p of hints)if(referenceMatches(p,dir,token,directory))promoted.add(p);
+    }
   }
   // Parse only product manifests; a genuinely test-only manifest remains excluded.
   // If a runtime command references that directory, the next pass includes its manifests.
@@ -59,10 +63,10 @@ function runtimeScope(names,read,explicit=[]){
       seenDeclarations.add(p);
       const text=plain(read(p));if(text===null)continue;
       const dir=path.dirname(p);
-      if(!packageManifest(p)){promoteReferences(text,dir);continue;}
+      if(!packageManifest(p)){promoteReferences(text,dir,true);continue;}
       const m=JSON.parse(text),scripts=m.scripts||{};
       manifests.set(p,m);activeScripts.set(p,new Set(Object.keys(scripts).filter(n=>!developmentScript(n))));
-      for(const key of ['main','module','exports','bin','imports'])for(const entry of strings(m[key]))promoteReferences(entry,dir);
+      for(const key of ['main','module','exports','bin','imports'])for(const entry of strings(m[key]))promoteReferences(entry,dir,true);
     }
     for(const [p,m] of manifests){
       const dir=path.dirname(p),active=activeScripts.get(p);

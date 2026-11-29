@@ -15,6 +15,7 @@ for(const c of cases){
  for(const files of [before,after]){files.set(policy,fs.readFileSync(path.join(root,policy),'utf8'));files.set(decisions,'{"schema":1,"decisions":[]}');}
  const result=verify(before,after);
  for(const id of c.required){assert.ok(result.changes.some(x=>x.id===id),'Missing historical signal '+id);assert.ok(result.errors.some(x=>x.startsWith('Unreviewed architectural change '+id+' ')),'Historical change not rejected '+id);}
- console.log('Historical PR #'+c.pr+' '+c.head+' rejected: '+result.changes.length+' material candidates, '+c.required.length+' exact drift signals confirmed.');
+ assert.ok(!result.changes.some(x=>x.id.startsWith('declared-runtime-entry:dev/verification/')),'Framework subcommands and genuine test scripts must not promote development tooling');
+ console.log('Historical PR #'+c.pr+' '+c.head+' rejected: '+result.changes.length+' review candidates, '+c.required.length+' exact drift signals confirmed.');
  for(const id of c.required)console.log('  '+id);
 }
