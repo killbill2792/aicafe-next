@@ -6,7 +6,7 @@ const ts = require('typescript');
 const blocks = new Set(['presentation','application','ai','integration','business']);
 const source = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const test = /\.(?:test|spec)\.[^.]+$/;
-const dev = p => p.startsWith('dev/verification/') || p.startsWith('.github/');
+const dev = p => p.startsWith('dev/verification/') || p.startsWith('.github/') || p.startsWith('.codex/') || p.startsWith('.agents/');
 const normalize = p => p.split(path.sep).join('/');
 
 function check(root, tracked, map) {
@@ -14,12 +14,14 @@ function check(root, tracked, map) {
   const actual = new Set(tracked.filter(p => source.test(p) && !test.test(p) && !dev(p)));
   const excluded = new Set(map.excludedPaths || []);
   if (map.schema !== 1) errors.push('Unknown feature map schema');
+  const claims=[];
   for (const f of map.features) {
     if (!f.id || ids.has(f.id) || !blocks.has(f.block) ||
         !['active','not-implemented'].includes(f.status) || !f.evidence)
       errors.push('Invalid feature: ' + f.id);
     ids.add(f.id);
     const roots = f.roots || [];
+    for(const prefix of roots){if(typeof prefix!=='string')continue;for(const prior of claims)if(prefix.startsWith(prior.prefix)||prior.prefix.startsWith(prefix))errors.push('Overlapping ownership directories: '+prior.id+' '+prior.prefix+' -> '+f.id+' '+prefix);claims.push({prefix,id:f.id});}
     const ownedPaths = [...new Set([...f.paths,...[...actual].filter(p=>roots.some(prefix=>prefix.endsWith('/') && p.startsWith(prefix)))])];
     if (roots.some(prefix=>typeof prefix !== 'string' || !prefix.endsWith('/') || prefix.startsWith('/') || prefix.split('/').includes('..'))) errors.push('Invalid ownership directory: ' + f.id);
     if ((f.status === 'not-implemented') !== (ownedPaths.length === 0))
@@ -108,7 +110,7 @@ function check(root, tracked, map) {
 }
 if (require.main === module) {
   const root = execFileSync('git',['rev-parse','--show-toplevel'],{encoding:'utf8'}).trim();
-  const tracked = execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean);
+  const tracked = execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean).filter(p=>fs.existsSync(path.join(root,p)));
   const map = JSON.parse(fs.readFileSync(path.join(root,'dev/verification/feature-map.json'),'utf8'));
   const result = check(root,tracked,map);
   for (const n of result.notes) console.log('REVIEW: '+n);

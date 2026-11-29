@@ -1,0 +1,29 @@
+# Verified development corrections
+Git-authoritative decisions and recurring defect classes. Update only with sanitized engineering facts, actual failure and regression evidence. The original upstream PStack correct skill is the correction method; no additional agents.
+
+| Defect class | Highest effective layer | Regression evidence |
+|---|---|---|
+| RTK false-success generic test wrapper | Remove wrapper from eligible operations, preserve canonical raw check | Five alternating paired raw/compact trials; rejected wrapper CI |
+| Git context missed mandatory development authority | Single authoritative development reference in native hook and context | Lifecycle start emits DEVELOPMENT.md, discovery and verification |
+| GBrain skipped documents, stale context | Git content-addressed index; require all imported documents | Real init/import count and recall across processes; no embedding or transcript archive |
+| Isolated GStack child selected incorrect cache | Explicit checkout cache passed to actual upstream verification gate | Upstream gate executes canonical checks and fails on red |
+| Stale verification evidence could be reused | Receipt bound to exact worktree fingerprint, check raw before completion | Lifecycle regression and development-only statechart counterexample and corrected model |
+| UI behavior invisible to unit checks | Local Playwright and Bombadil drivers with real browsers | Negative fixture property violation, corrected fixture pass; no product claim |
+
+| ZIP extraction not portable across Linux and macOS tar | Use existing Python standard-library ZIP extractor for pinned Bun archive | Fresh Linux and macOS runner setup must pass; verify actual pinned version |
+| Playwright browser path resolved outside isolated cache | Resolve executable in sanitized child environment and require that file exists before Bombadil runs | Actual property-violation and corrected browser runs with pinned Chrome |
+
+| Bombadil fixture lacked action generators | Use upstream actions and real local button interaction | Fail only on real property violation, then pass on corrected fixture |
+| Native adapter lint assumed LF line endings | Normalize CRLF for portable config assertions | Windows core/portable checks |
+
+| Ubuntu browser could not expose DevTools endpoint | Diagnose pinned Chromium launch; permit sandbox exception only for isolated GitHub Actions synthetic fixture when diagnostics identify sandbox/namespace denial | Linux Bombadil must report actual violation exit 2, then corrected exit 0; launch error cannot pass |
+
+| Warm marker accepted incomplete cached toolchain (independent review) | Validate compiler lock, RTK/design integrity, actual pinned upstream checkouts and binaries, both Chromium variants, TLC, Lean proof and GBrain persistence before warm reuse; repair only kit-owned cache | Remove TLC jar on fresh runner and bootstrap restores pinned artifact, then actual formal proof still passes |
+
+| Common start rejected Windows despite supported portable subset (review) | Select the supported portable subset automatically, explicit portable flag elsewhere | Windows CI invokes the same canonical start without flags |
+| Bombadil green result did not establish custom action ran (review) | Independent fixture server receipt for the actual click; require at least one in corrected run | Both real property violation and corrected action receipt required |
+| Host adapter changes could skip tool compatibility checks (review) | Include both .claude and .cursor alongside .agents and .codex in scope predicate | Same CI path for every supported discovery adapter |
+
+| Native Windows common start resolved GNU tar before Windows tar and treated C: as a remote host | Use Python ZIP extraction for RTK as for Bun; extract only the expected pinned binary | Unflagged Windows start under Git Bash plus benchmark |
+
+| Native Windows optional Codex hooks used POSIX syntax; Claude skill symlinks were not actual skill files on Windows | Use official commandWindows PowerShell commands and valid thin Claude discovery files referencing one canonical source | Execute configured Windows hook commands from nested directory; assert actual frontmatter/pointer and regular-file adapter |

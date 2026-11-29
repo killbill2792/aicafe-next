@@ -264,5 +264,51 @@
       "https://developer.apple.com/design/human-interface-guidelines/accessibility",
       "https://developer.apple.com/design/human-interface-guidelines/layout"
     ]
+  },
+  "bunAssets": {
+    "base": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/",
+    "assets": {
+      "linux-x64": {
+        "name": "bun-linux-x64.zip",
+        "sha256": "94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
+      },
+      "darwin-arm64": {
+        "name": "bun-darwin-aarch64.zip",
+        "sha256": "b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10"
+      }
+    }
+  },
+  "bombadil": {
+    "version": "0.8.0",
+    "base": "https://github.com/antithesishq/bombadil/releases/download/v0.8.0/",
+    "assets": {
+      "linux-x64": {
+        "name": "bombadil-x86_64-linux",
+        "sha256": "d9d1d2832cb23c874744a4f20526d2064ce8571c31f8ecd01ddf8e1c44da4814"
+      },
+      "darwin-arm64": {
+        "name": "bombadil-aarch64-darwin",
+        "sha256": "2ea26a68ac9b5296a8828ff138fb17a3343f7e8cf50647e9d1a81074505f995c"
+      }
+    }
+  },
+  "tla": {
+    "version": "1.7.4",
+    "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
+    "sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+  },
+  "lean": {
+    "version": "4.34.1",
+    "base": "https://github.com/leanprover/lean4/releases/download/v4.34.1/",
+    "assets": {
+      "linux-x64": {
+        "name": "lean-4.34.1-linux.tar.zst",
+        "sha256": "47bf4bbd78f70c2e9670598ab7124d92b6efb7330ff33e5fbb4030f6fd72e4e4"
+      },
+      "darwin-arm64": {
+        "name": "lean-4.34.1-darwin_aarch64.tar.zst",
+        "sha256": "65f22a4f047738ec742667b3247e836a86ebf06eabc12655c3dee00637e37866"
+      }
+    }
   }
 }

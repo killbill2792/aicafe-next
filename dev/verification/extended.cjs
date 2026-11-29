@@ -5,7 +5,8 @@ const crypto=require('node:crypto');
 const assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
 const lock=require('./tools.lock.json');
-const docs=['AGENTS.md','ARCHITECTURE.md','DEVELOPMENT.md','README.md','docs/approved-research.md','dev/verification/README.md','dev/verification/SCOPE.md','dev/verification/feature-map.json'];
+const formalTools=require('./formal.cjs');
+const docs=['AGENTS.md','ARCHITECTURE.md','DEVELOPMENT.md','README.md','docs/approved-research.md','dev/verification/README.md','dev/verification/SCOPE.md','dev/verification/feature-map.json','dev/verification/CORRECTIONS.md','dev/verification/HOSTS.md'];
 function create(cache,modules){
   const dir=path.join(cache,'upstream'), brain=path.join(dir,'gbrain'), gstack=path.join(dir,'gstack'), plugins=path.join(dir,'cursor-plugins');
   const brainHome=path.join(cache,'brain-home'), blank=path.join(cache,'workspace'), evidence=path.join(cache,'evidence');
@@ -21,18 +22,21 @@ function create(cache,modules){
     return x.stdout;
   }
   function git(args,cwd=root,print=false){return call('git',args,cwd,print).trim();}
-  function pinnedCheckout(name,where){
-    const spec=lock[name];
-    if(fs.existsSync(path.join(where,'.git'))&&git(['rev-parse','HEAD'],where)===spec.commit){
-      if(git(['status','--porcelain','--untracked-files=all'],where))throw Error(name+' cache modified; remove '+where+' and rerun setup');
-      return;
-    }
-    if(fs.existsSync(where))throw Error('Unexpected existing '+where+'; remove only the kit cache and retry');
-    fs.mkdirSync(where,{recursive:true});
-    try{git(['init','-q'],where);git(['remote','add','origin',spec.repository],where);git(['fetch','--depth=1','origin',spec.commit],where,true);git(['-c','advice.detachedHead=false','checkout','--detach','FETCH_HEAD'],where,true);assert.equal(git(['rev-parse','HEAD'],where),spec.commit);}
-    catch(e){fs.rmSync(where,{recursive:true,force:true});throw e;}
+  function checkoutReady(name,where){
+    try{return fs.existsSync(path.join(where,'.git'))&&git(['rev-parse','HEAD'],where)===lock[name].commit&&!git(['status','--porcelain','--untracked-files=all'],where);}catch{return false;}
   }
-  function bun(args,cwd=blank,print=true){return call('bun',['--no-env-file','--config='+path.join(blank,'bunfig.toml'),...args],cwd,print);}
+  function pinnedCheckout(name,where){
+    const spec=lock[name];if(checkoutReady(name,where))return;
+    const temp=fs.mkdtempSync(path.join(dir,name+'-'));
+    try{
+      git(['init','-q'],temp);git(['remote','add','origin',spec.repository],temp);
+      git(['fetch','--depth=1','origin',spec.commit],temp,true);git(['-c','advice.detachedHead=false','checkout','--detach','FETCH_HEAD'],temp,true);
+      assert.equal(git(['rev-parse','HEAD'],temp),spec.commit);
+      // These exact directories are kit-owned upstream clones, never the application checkout.
+      fs.rmSync(where,{recursive:true,force:true});fs.renameSync(temp,where);
+    }finally{fs.rmSync(temp,{recursive:true,force:true});}
+  }
+  function bun(args,cwd=blank,print=true){return call(path.join(cache,'bin','bun'),['--no-env-file','--config='+path.join(blank,'bunfig.toml'),...args],cwd,print);}
   fs.writeFileSync(path.join(blank,'bunfig.toml'),'');
   function gbrain(args,print=true){return call(brain,args,blank,print);}
   function pstackSkill(name){return path.join(plugins,'pstack','skills',name,'SKILL.md');}
@@ -43,7 +47,9 @@ function create(cache,modules){
     const sha=git(['rev-parse','HEAD']);
     const fingerprint=crypto.createHash('sha256').update('index-v2:'+lock.gbrain.version+JSON.stringify(files)).digest('hex');
     const stamp=path.join(brainHome,'aicafe-index');
-    if(fs.existsSync(stamp)&&fs.readFileSync(stamp,'utf8')===fingerprint){console.log('GBrain index current '+sha);return;}
+    if(fs.existsSync(stamp)&&fs.readFileSync(stamp,'utf8')===fingerprint&&fs.existsSync(path.join(brainHome,'.gbrain','brain.pglite'))){
+      try{const rows=JSON.parse(gbrain(['search','native capability preservation','--json'],false));if(Array.isArray(rows)&&rows.some(r=>/ARCHITECTURE|AGENTS/i.test(r.title||''))){console.log('GBrain index current '+sha);return;}}catch(e){console.log('Rebuild derived GBrain index: '+e.message);}
+    }
     // Only this checkout's derived cache is rebuilt, not a user brain. No worktree/customer data or credentials.
     fs.rmSync(brainHome,{recursive:true,force:true});fs.mkdirSync(brainHome,{recursive:true});
     const corpus=path.join(blank,'corpus');fs.rmSync(corpus,{recursive:true,force:true});fs.mkdirSync(corpus,{recursive:true});
@@ -69,7 +75,8 @@ function create(cache,modules){
   async function setup(){
     const asset=lock.gbrain.assets[process.platform+'-'+process.arch];
     if(!asset)throw Error('GBrain release binary not available on this host; full kit supported on Linux x64 and Apple Silicon macOS; on Windows use WSL2 Linux x64');
-    const bunVersion=call('bun',['--version'],blank,false).trim();
+    const bunBin=await formalTools.setupBun(cache);
+    const bunVersion=call(bunBin,['--version'],blank,false).trim();
     if(bunVersion!==lock.bun)throw Error('Install Bun '+lock.bun+' from official distribution; found '+bunVersion);
     if(!fs.existsSync(brain)||crypto.createHash('sha256').update(fs.readFileSync(brain)).digest('hex')!==asset.sha256){
       const response=await fetch(lock.gbrain.base+asset.name,{signal:AbortSignal.timeout(180000)});
@@ -84,6 +91,7 @@ function create(cache,modules){
     console.log('GStack '+lock.gstack.commit+'; PStack '+lock.pstack.commit);
     call(process.execPath,[path.join(modules,'playwright','cli.js'),'install','chromium']);
     sync();gstackCheck();
+    await formalTools.create(cache,modules,clean,plugins).setup();
     console.log('PStack skills: '+pstackSkill('principle-fix-root-causes')+'; '+pstackSkill('tdd')+'; '+pstackSkill('create-verification-skill')+'; '+pstackSkill('benchmark-checklist'));
     console.log('GStack skills: '+path.join(gstack,'review','SKILL.md')+'; '+path.join(gstack,'health','SKILL.md')+'; '+path.join(gstack,'design-review','SKILL.md'));
     console.log('Apple HIG: '+lock.hig.urls.join(' | '));
@@ -104,7 +112,7 @@ function create(cache,modules){
     const checks=gstackCheck();assert.match(checks,/DIMENSION .*node dev\/verification\/kit\.cjs check/);
     gstackVerify();
     for(const name of ['health','review','design-review'])assert.match(fs.readFileSync(path.join(gstack,name,'SKILL.md'),'utf8'),/^---/);
-    for(const name of ['principle-fix-root-causes','tdd','benchmark-checklist','create-verification-skill','statechart'])assert.match(fs.readFileSync(pstackSkill(name),'utf8'),/^---/);
+    for(const name of ['principle-fix-root-causes','tdd','benchmark-checklist','create-verification-skill','maintain-verification-skill','correct','statechart'])assert.match(fs.readFileSync(pstackSkill(name),'utf8'),/^---/);
     pstackLog(['verify','Use upstream decision ledger','root-cause verification','tool smoke','PASS']);
     const ledger=fs.readFileSync(path.join(evidence,'decisions.tsv'),'utf8');assert.match(ledger,/tool smoke\tPASS/);
     // Exercise actual upstream PStack statechart parser without inventing a product formal model.
@@ -113,11 +121,22 @@ function create(cache,modules){
     console.log('GStack detector and actual verification gate, PStack upstream executable checks PASS');
   }
   function skill(group,name){
-    const allowed=group==='gstack'?['health','review','design-review','qa-only','build-check']:['principle-fix-root-causes','tdd','create-verification-skill','maintain-verification-skill','benchmark-checklist','architect','show-me-your-work','statechart','create-formal-verification-skill'];
+    const allowed=group==='gstack'?['health','review','design-review','qa-only','build-check']:['correct','principle-fix-root-causes','tdd','create-verification-skill','maintain-verification-skill','benchmark-checklist','architect','show-me-your-work','statechart','create-formal-verification-skill'];
     if(!allowed.includes(name))throw Error('Skill not in approved single-agent development set');
     const p=group==='gstack'?path.join(gstack,name,'SKILL.md'):pstackSkill(name);
     console.log(fs.readFileSync(p,'utf8'));
   }
-  return {setup,verify,sync,search,gstackCheck,gstackVerify,pstackLog,skill,call,clean,evidence};
+  function formal(){return formalTools.create(cache,modules,clean,plugins);}
+  async function ready(){
+    const asset=lock.gbrain.assets[process.platform+'-'+process.arch];if(!asset||!fs.existsSync(brain)||await formalTools.hash(brain)!==asset.sha256)return false;
+    if(!checkoutReady('gstack',gstack)||!checkoutReady('pstack',plugins))return false;
+    if(!await formalTools.bunReady(cache)||!await formal().ready())return false;
+    const chrome=call(process.execPath,['-e','console.log(require("playwright").chromium.executablePath())'],blank,false).trim();
+    if(!fs.existsSync(chrome))return false;
+    // Check the actual default headless executable as well as full Chromium used by Bombadil.
+    const ok=call(process.execPath,['-e','(async()=>{const b=await require("playwright").chromium.launch({headless:true});await b.close();console.log("ready")})().catch(e=>{console.error(e.message);process.exitCode=1})'],blank,false).trim();
+    return ok==='ready';
+  }
+  return {ready,setup,verify,sync,search,gstackCheck,gstackVerify,pstackLog,skill,call,clean,evidence,formal};
 }
 module.exports={create};

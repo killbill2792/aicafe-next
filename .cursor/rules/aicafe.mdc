@@ -1,0 +1,5 @@
+---
+description: AI Cafe repository-owned development contract
+alwaysApply: true
+---
+Follow AGENTS.md and DEVELOPMENT.md. Discover canonical .agents/skills/aicafe-development/SKILL.md and aicafe-correction/SKILL.md. Run node dev/verification/kit.cjs start and finish, with task-specific tools. No Cursor-specific dependency or agent delegation.

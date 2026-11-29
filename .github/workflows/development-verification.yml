@@ -32,7 +32,7 @@ jobs:
             echo "tool_changes=true" >> "$GITHUB_OUTPUT"
           else
             node dev/verification/kit.cjs review "$BASE"
-            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md; then
+            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md .codex .agents .claude .cursor; then
               echo "tool_changes=false" >> "$GITHUB_OUTPUT"
             else
               echo "tool_changes=true" >> "$GITHUB_OUTPUT"
@@ -62,10 +62,33 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.16.0'
-      - name: Complete setup
-        run: node dev/verification/kit.cjs setup --portable
+      - name: Portable common start entrypoint
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            node dev/verification/kit.cjs start
+          else
+            node dev/verification/kit.cjs start --portable
+          fi
       - name: Raw verification
         run: node dev/verification/kit.cjs check
+      - name: Optional Windows lifecycle adapter command execution
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $config = Get-Content .codex/hooks.json -Raw | ConvertFrom-Json
+          $start = $config.hooks.SessionStart[0].hooks[0].commandWindows
+          $stop = $config.hooks.Stop[0].hooks[0].commandWindows
+          Push-Location dev/verification
+          try {
+            $startResult = '{"source":"startup","hook_event_name":"SessionStart"}' | & ([scriptblock]::Create($start))
+            if ($LASTEXITCODE -ne 0) { throw "Windows startup hook failed" }
+            $startJson = $startResult | ConvertFrom-Json
+            if ($startJson.hookSpecificOutput.additionalContext -notmatch 'portable subset initialized') { throw "Windows startup hook did not report portable mode" }
+            $stopResult = '{"stop_hook_active":false,"hook_event_name":"Stop"}' | & ([scriptblock]::Create($stop))
+            if ($LASTEXITCODE -ne 0 -or $stopResult.Trim() -ne '{}') { throw "Windows Stop hook failed" }
+            Write-Output "Windows optional lifecycle command contract PASS"
+          } finally { Pop-Location }
       - name: Shared context
         run: node dev/verification/kit.cjs context
       - name: Design system smoke
@@ -84,7 +107,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -94,14 +117,46 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.16.0'
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: '1.4.5'
-      - name: Full integrated kit setup
-        run: node dev/verification/kit.cjs setup
+      - name: Fresh portable terminal initialization (no agent host)
+        run: node dev/verification/kit.cjs start
+      - name: Optional Codex adapter contract and warm initialization
+        shell: bash
+        run: |
+          printf '%s' '{"source":"startup","hook_event_name":"SessionStart","cwd":"."}' | node .codex/lifecycle.cjs start > "$RUNNER_TEMP/aicafe-start.json"
+          node -e 'const x=require(process.argv[1]); if(!x.hookSpecificOutput?.additionalContext?.includes("DEVELOPMENT.md")) throw Error(JSON.stringify(x)); console.log("SessionStart contract PASS")' "$RUNNER_TEMP/aicafe-start.json"
+          node dev/verification/kit.cjs bootstrap
+      - name: Repair missing required artifact on warm checkout
+        shell: bash
+        run: |
+          CACHE=$(node dev/verification/kit.cjs cache-path)
+          rm "$CACHE/formal/tla2tools.jar"
+          node dev/verification/kit.cjs bootstrap
+          test -s "$CACHE/formal/tla2tools.jar"
+      - name: Optional lifecycle adapter exact-tree checks
+        shell: bash
+        run: |
+          printf '%s' '{"stop_hook_active":false,"hook_event_name":"Stop","cwd":"."}' | node .codex/lifecycle.cjs stop > "$RUNNER_TEMP/aicafe-stop.json"
+          node -e 'const x=require(process.argv[1]); if(Object.keys(x).length) throw Error(JSON.stringify(x)); console.log("Stop contract PASS")' "$RUNNER_TEMP/aicafe-stop.json"
+      - name: Actual Bombadil defect and corrected browser property
+        run: node dev/verification/kit.cjs bombadil-smoke
+      - name: Actual PStack statechart TLA and Lean
+        run: node dev/verification/kit.cjs formal-smoke
       - name: Verify real upstream capabilities and local browser
         run: node dev/verification/kit.cjs verify-tools
-      - name: Deterministic and native app checks
-        run: node dev/verification/kit.cjs check
+      - name: Portable completion without agent host
+        run: node dev/verification/kit.cjs finish
       - name: RTK actual token benchmark
         run: node dev/verification/kit.cjs benchmark
+
+      - name: Locate sanitized toolkit fixture evidence
+        id: evidence
+        if: always()
+        shell: bash
+        run: echo "path=$(node dev/verification/kit.cjs cache-path)/evidence" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.evidence.outputs.path != ''
+        with:
+          name: toolkit-fixture-${{ matrix.os }}
+          path: ${{ steps.evidence.outputs.path }}/
+          retention-days: 3
+          if-no-files-found: ignore
