@@ -25,6 +25,11 @@ function print(n,ast){return printer.printNode(ts.EmitHint.Unspecified,n,ast).tr
 function moduleName(s){if(s.startsWith('.')||s.startsWith('/')||s.startsWith('@/')||s.startsWith('node:'))return null;return s;}
 function inventory(files){
   const rows=new Map(), map=json(files,MAP,{features:[],connections:[],publicInterfaces:[],excludedPaths:[]}), excluded=new Set(map.excludedPaths||[]);
+  const options=files.has('tsconfig.json')?ts.parseConfigFileTextToJson('tsconfig.json',files.get('tsconfig.json')).config?.compilerOptions||{}:{};
+  const virtualRoot=path.resolve('/__aicafe_architecture_snapshot__');
+  const converted=ts.convertCompilerOptionsFromJson(options,virtualRoot).options;
+  const rel=p=>path.relative(virtualRoot,p).split(path.sep).join('/');
+  const resolver={fileExists:p=>files.has(rel(p)),readFile:p=>files.get(rel(p)),directoryExists:p=>{const prefix=rel(p);return !prefix||[...files.keys()].some(x=>x.startsWith(prefix+'/'));},getCurrentDirectory:()=>virtualRoot,realpath:p=>p};
   function add(id,location,value){const prior=rows.get(id)||{locations:new Set(),values:new Set()};prior.locations.add(location);prior.values.add(canonical(value));rows.set(id,prior);}
   for(const f of map.features||[]){add('ownership:'+f.id,MAP,{block:f.block,roots:[...(f.roots||[])].sort(),paths:[...(f.paths||[])].sort()});}
   add('excluded-source',MAP,[...excluded].sort());
@@ -55,7 +60,12 @@ function inventory(files){
     if(ast.statements.some(n=>ts.isExpressionStatement(n)&&ts.isStringLiteral(n.expression)&&n.expression.text==='use client'))add('client-surface:'+p,p,block);
     function inspect(spec){
       if(!spec||!ts.isStringLiteralLike(spec)){add('computed-import:'+p,p,spec?print(spec,ast):'missing');return;}
-      const mod=moduleName(spec.text);if(mod)add('external-interface:'+block+':'+mod,p,mod);
+      const s=spec.text,resolved=ts.resolveModuleName(s,path.join(virtualRoot,p),{moduleResolution:ts.ModuleResolutionKind.Node10,allowJs:true,...converted},resolver).resolvedModule?.resolvedFileName;
+      const target=resolved?rel(resolved):null;
+      if(target&&files.has(target)){
+        const targetBlock=owner(map,target);
+        if(targetBlock!==block)add('cross-block-use:'+block+'->'+target,p,{targetBlock,target});
+      }else{const mod=moduleName(s);if(mod)add('external-interface:'+block+':'+mod,p,mod);}
     }
     function walk(n){
       if(ts.isImportDeclaration(n)||ts.isExportDeclaration(n)){if(n.moduleSpecifier)inspect(n.moduleSpecifier);}
@@ -74,7 +84,7 @@ function inventory(files){
         const callee=print(n.expression,ast),name=callee.split('.').pop();
         if(ts.isCallExpression(n)&&(n.expression.kind===ts.SyntaxKind.ImportKeyword||callee==='require'))inspect(n.arguments[0]);
         // Candidate detection is deliberately protocol-agnostic. Review determines actual ownership and necessity.
-        if(/^(?:fetch|authorizedFetch|request|connect|listen|WebSocket|EventSource|URL|Request|HttpAgent|createClient|createServer|createTransport)$/i.test(name)||/^(?:fetch|request|connect|listen|subscribe|publish|send|query|execute|rpc)$/i.test(name)&&callee.includes('.'))add('transport:'+p,p,print(n,ast));
+        if(/^(?:fetch|authorizedFetch|request|connect|listen|WebSocket|EventSource|URL|Request|createClient|createServer|createTransport)$/i.test(name)||/^(?:fetch|request|connect|listen|subscribe|publish|send|query|execute|rpc)$/i.test(name)&&callee.includes('.'))add('transport:'+p,p,print(n,ast));
         if(/^(?:create|save|persist|store|upsert|insert|delete|update|schedule|enqueue|dispatch|delegate|resume|cancel|recover|sync|write|set|register|start|stop).*(?:session|turn|message|schedule|job|queue|memory|delegat|auth|credential|transcript|agent|run|task|workflow)/i.test(name)||/^(?:insert|upsert|update|delete|setItem|schedule|enqueue|delegate)$/i.test(name))add('native-capability-candidate:'+p,p,print(n,ast));
       }
       if(ts.isStringLiteralLike(n)&&(/^(?:application|text|multipart)\/[a-z0-9.+-]+(?:;.*)?$/i.test(n.text)||/^wss?:\/\//i.test(n.text)))add('wire-format:'+p,p,n.text);
@@ -114,6 +124,7 @@ function verify(before,after,exists=()=>true){
     if(!Array.isArray(d.evidence)||!d.evidence.length||d.evidence.some(e=>!nonempty(e.path)||e.path.startsWith('/')||e.path.split('/').includes('..')||e.path===DECISIONS||!exists(e.path)||!nonempty(e.observation)))fail('Provide existing repository evidence paths and specific observations');
     if(!Array.isArray(d.changes)||!d.changes.length){fail('No exact change inventory');continue;}
     for(const c of d.changes){const a=actual.get(c.id);if(!a||a.before!==c.before||a.after!==c.after)fail('Stale or unrelated change: '+c.id);if(covered.has(c.id))fail('Change already assigned: '+c.id);}
+    if(new Set(d.changes.map(c=>c.id)).size!==d.changes.length)fail('Duplicate change within decision');
     if(valid)for(const c of d.changes)covered.add(c.id);
   }
   for(const id of old.keys())if(!seen.has(id))errors.push('Historical architecture decision removed: '+id);

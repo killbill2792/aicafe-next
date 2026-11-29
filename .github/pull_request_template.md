@@ -18,3 +18,6 @@ Do not merge if any required item is incomplete or unverified.
 Record GBrain query/source, GStack detector/review and applicable original PStack skill/decision evidence, RTK use or raw diagnostic exception, and for UI changes UI/UX Pro Max search, Apple HIG references and local Playwright interaction/screenshots. Do not substitute fixture evidence for app behavior. Explain any concrete unavailable required capability; do not merge incomplete agreed scope.
 
 Record actual native environment initialization and lifecycle evidence where applicable, PStack correction or maintenance findings, Bombadil property/trace or TLA+/Lean statechart proof when relevant. Never mark unverified host activation or app behavior as passed.
+
+## Material architecture decisions
+Record `kit architecture-audit --inventory` and decision IDs (or no candidates). For each material decision link necessity evidence, actual native alternatives, authoritative capability owner, identity and cross-block contracts, duplicate capability risk, replacement impact and material owner authorization if outside approved architecture. Independent Codex review must explicitly assess these at final head; author-supplied evidence is not approval.

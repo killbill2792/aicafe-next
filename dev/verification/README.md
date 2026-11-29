@@ -43,3 +43,5 @@ Native Codex project environment and hooks: run `node dev/verification/kit.cjs b
 [Host workflows](HOSTS.md): `start` and `finish` are the common repository-owned entrypoints. Codex hooks are optional; Claude Code and Cursor share canonical skills. Connector-only development uses exact-head GitHub Actions logs and the Git source of truth. Do not claim local execution from a connector.
 
 For implemented app slices, the application-owned `verify:local` script (if declared in the locked native app manifest) runs via the same raw check locally and in CI. Use local deterministic browser checks and actual feature-owned specs, not Vercel previews. No speculative app verification script is required before the app exists.
+
+[Architecture change evidence gate](ARCHITECTURE-REVIEW.md): `node dev/verification/kit.cjs architecture-audit --inventory` compares current source and runtime dependencies/contracts against main. `check` and `finish` reject undocumented material candidates before installing application dependencies. Independent exact-head review verifies necessity, native alternatives, authority and replacement impact. This is not a runtime deny list.

@@ -184,7 +184,9 @@ async function main(){
     case 'bombadil':{const [url,spec]=args;if(!spec)throw Error('bombadil <loopback URL> <specification>');const trace=path.join(fs.mkdtempSync(path.join(cache,'evidence','bombadil-')),'run.trace');const result=extended().formal().fuzz(url,path.resolve(spec),trace);process.exitCode=result.status??1;break;}
     case 'maintain':extended().skill('pstack','maintain-verification-skill');extended().verify();run(process.execPath,[path.join(__dirname,'browser.cjs'),'smoke',path.join(cache,'evidence','browser')]);run(process.execPath,[__filename,'check']);break;
     case 'doctor':doctor();break;
-    case 'check':doctor();run(process.execPath,[path.join(__dirname,'native.cjs')]);run(process.execPath,[path.join(__dirname,'run.cjs')]);break;
+    case 'architecture-audit':run(process.execPath,[path.join(__dirname,'architecture-audit.cjs'),...args]);break;
+    case 'architecture-replay':run(process.execPath,[path.join(__dirname,'architecture-replay.cjs'),...args]);break;
+    case 'check':doctor();run(process.execPath,[path.join(__dirname,'architecture-audit.cjs')]);run(process.execPath,[path.join(__dirname,'native.cjs')]);run(process.execPath,[path.join(__dirname,'run.cjs')]);break;
     case 'context':context();break;
     case 'brain-search':extended().search(args.join(' '));break;
     case 'brain-sync':extended().sync();break;
@@ -203,7 +205,7 @@ async function main(){
     case 'benchmark':run(process.execPath,[path.join(__dirname,'benchmark.cjs'),bin]);break;
     case 'design':await installDesign();break;
     case 'design-search':designSearch(args);break;
-    default:throw new Error('Commands: start | finish | bootstrap | setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | gstack-verify | playwright <cli arguments> | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | verify-tools | formal-smoke | statechart <spec> | bombadil-smoke | bombadil <loopback URL> <specification> | maintain');
+    default:throw new Error('Commands: start | finish | bootstrap | setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | gstack-verify | playwright <cli arguments> | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | architecture-audit [--base <ref>] [--inventory] | architecture-replay | verify-tools | formal-smoke | statechart <spec> | bombadil-smoke | bombadil <loopback URL> <specification> | maintain');
   }
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});
