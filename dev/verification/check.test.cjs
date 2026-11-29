@@ -18,8 +18,9 @@ test('architecture gate permits declared public connections and rejects private,
     {id:'a',block:'application',status:'active',paths:['app.ts'],evidence:'fixture'},
     {id:'b',block:'business',status:'active',paths:['api.ts'],evidence:'fixture'},
     ],excludedPaths:['old.ts'],
-    publicInterfaces:['api.ts'],connections:[{from:'application',to:'api.ts',reason:'fixture public contract'}]};
+    publicInterfaces:['api.ts'],connections:[{from:'application',to:'api.ts',reason:'fixture public contract',inputs:'none',outputs:'number',identity:'fixture only',errors:'none',replacementImpact:'adapt caller'}]};
   assert.deepEqual(check(root,tracked,map).errors,[]);
+  assert.match(check(root,tracked,{...map,connections:map.connections.map(c=>({...c,identity:''}))}).errors.join('\n'),/Invalid cross-block contract/);
   assert.match(check(root,tracked,{...map,connections:[]}).errors.join('\n'),/Cross-block/);
   write('app.ts','export {old} from "./old"; import("./dev/verification/helper");');
   const errors=check(root,tracked,map).errors.join('\n');
@@ -64,7 +65,7 @@ test('compiler paths resolve aliases and one public contract covers an entire co
   fs.writeFileSync(path.join(root,'app','two.ts'),'export {x} from "@data/api";');
   fs.writeFileSync(path.join(root,'data','api.ts'),'export const x=1;');
   const tracked=['app/one.ts','app/two.ts','data/api.ts'];
-  const map={schema:1,features:[{id:'app',block:'application',status:'active',paths:[],roots:['app/'],evidence:'fixture'},{id:'data',block:'business',status:'active',paths:[],roots:['data/'],evidence:'fixture'}],publicInterfaces:['data/api.ts'],connections:[{from:'application',to:'data/api.ts',reason:'public data contract'}]};
+  const map={schema:1,features:[{id:'app',block:'application',status:'active',paths:[],roots:['app/'],evidence:'fixture'},{id:'data',block:'business',status:'active',paths:[],roots:['data/'],evidence:'fixture'}],publicInterfaces:['data/api.ts'],connections:[{from:'application',to:'data/api.ts',reason:'public data contract',inputs:'none',outputs:'number',identity:'fixture only',errors:'none',replacementImpact:'adapt caller'}]};
   assert.deepEqual(check(root,tracked,map).errors,[]);
   assert.equal(check(root,tracked,{...map,connections:[]}).errors.filter(x=>x.includes('Cross-block')).length,2);
 });
