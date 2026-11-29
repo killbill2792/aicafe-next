@@ -1,0 +1,39 @@
+# Infrastructure discovery — 2026-11-28
+
+Status: preliminary live inventory; no production changes. Architecture reference: PR #1, head b2d9f173b49f06b06ec49ccac92059c54fdfb0cd (open, unmerged). Separate branch from PR #1 base 135ff95d0842db05965eee7eb6456e356232e68d. Single agent. No legacy AI or UX transfer.
+
+## Verified inventory
+
+- GitHub: PR #1 and full proposed ARCHITECTURE.md retrieved. Legacy aicafe package manifest identifies cafe-profit, Next.js and Supabase SSR/client libraries. This is evidence of dependencies, not proof of reusable service behavior.
+- Supabase: My Project (ref tpzgflwwsiizudxakdsu, us-east-1, healthy) contains business schema; 11 auth users, one business and one membership reported; database size 341,765,267 bytes (~326 MiB). Separate cafe-menu-generator project contains studio tables and is not the identified business store. No changes made.
+- Business table inventory reports 91 orders, 132 order lines, 71 menu items, 12 timecards, 91 Toast payment facts, 114 Toast catalog facts, 13,609 Toast raw records and 10,956 raw changes. Raw tables are partitions of external_records and external_record_changes. These are reported metadata counts, not reconciled history or proof of freshness. Preserve source evidence. RLS enabled on listed tables does not establish correct policies. Storage buckets, policy correctness, index allocation and actual synchronization freshness remain unverified.
+- Toast: one location mapping, one sync health row, three sync runs; zero rows in toast_api_credentials, toast_analytics_credentials, pos_connections and toast_webhook_subscriptions. This does not prove no working credentials elsewhere. No provider request was performed. Inspect existing business-only synchronization implementation, credential resolution, watermark, rate limits, lease ownership and reconciliation before reuse; never activate duplicate jobs.
+- Vercel: cafe-profit project exists, framework nextjs. Metadata lists production-only OPENAI_API_KEY, NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_DB_URL, TOKEN_ENCRYPTION_KEY, CRON_SECRET, Toast setup/polling flags and WhatsApp configuration names. Values intentionally not read. Presence is not proof of validity or enablement. No aicafe-next project returned by cafe name search in current scope; verify team/repository binding and preview configuration before provisioning. Do not change existing deployment or expose production secret to preview. Production deployment history and cron state not verified.
+
+## Native OpenAI: documentation verified, account access not verified
+
+Official sources: https://developers.openai.com/api/docs/guides/agents-api/architecture ; https://developers.openai.com/api/docs/guides/agents-api/sessions ; https://developers.openai.com/api/docs/guides/agents-api/sessions/automations ; https://developers.openai.com/api/docs/guides/agents-api/configuration ; https://developers.openai.com/api/docs/guides/agents-api/multi-agent ; https://developers.openai.com/api/docs/guides/agents-api/overview .
+
+Managed harness owns asynchronous turns and durable sessions; stream progress or receive webhooks. Saved agent configuration can be reused; existing sessions retain copied settings. Native automations support recurring and one-time runs, new or existing sessions, pause/delete and agent-created follow-ups in current session. Invocation delivery is not completion; busy sessions may delay work. Removing automation tool does not cancel existing schedules. Begin with no environment for tool-only work; add sandbox only for demonstrated compute or file needs. Native delegation is documented but does not establish persistent named peer collaboration or cross-session learning. US-only residency and no ZDR are documented; review privacy requirements before real business payloads. No authenticated OpenAI account tool was available; production key existence is only indirect evidence. No paid run made. Verify actual entitlement, model availability, vault/MCP, skills, artifacts, image generation, recovery, usage and persistent employee collaboration in a scoped test project before claiming support.
+
+## Proposed connection contracts (not implemented)
+
+| Boundary | Contract / verification |
+| --- | --- |
+| Presentation → application | Authenticated employee/conversation operations, event stream and history; preserve readable fallback; reconnect without duplicate messages; Assistant UI adapter only. |
+| Application → Supabase Auth | Verified server session, user/business membership and permission checks; sign-in/recovery using upstream Auth; never trust client tenant ID or user-editable claims. Test isolation and revocation on disposable data. |
+| Application → Agents API | Server-side scoped key; map business, employee, agent and session IDs; submit/steer/cancel via official API; signed webhook verification, replay-safe event handling, reconciliation with provider state. No duplicate execution engine. |
+| Agents → integration | Native remote MCP with scoped/revocable identity; discover tools, validate authority at server, return actual results/errors and source freshness; provider credential vault where supported. No arbitrary model routing. |
+| Integration → business | Authorized read-only PostgreSQL access with tenant enforcement, bounded resource consumption, cancellation and recoverable errors; preserve source identifiers and timestamps; separate transactional write capabilities with idempotency and receipts. No blanket service-role exposure. |
+| Toast → business | Reuse reviewed incremental sync, source records, revisions, coverage and reconciliation; only one active scheduler; verify provider-side account/location scope and history windows. Prefer official MCP if verified, otherwise maintained MCP or thin official-SDK adapter. No live effects during discovery. |
+
+## Missing access / dependencies
+
+1. Authenticated OpenAI project access or scoped nonproduction key configured through secure secret management; confirm project/org, plan, Agents API entitlement and approved test budget. Never paste credentials in chat or Git. Existing production key is not authorization for paid tests.
+2. Toast provider credential source, integration type, approved restaurant scopes, endpoint coverage and sandbox/read-only access; actual credentials may already exist. Verify before requesting replacements. No official Toast MCP determination yet.
+3. Confirm Vercel team/repository mapping and isolated preview secret scope; inspect existing cron/deployment metadata and avoid production cutover. Confirm Supabase auth redirect configuration, storage policies and disposable database strategy.
+4. Review business-only legacy service source and transitive dependencies, verify each independently. Confirm official Square MCP/account access, DoorDash commercial access, other provider requirements only as needed. No speculative connectors.
+
+## Recommended implementation sequence
+
+After architecture approval: (1) verify Auth and tenant isolation with disposable fixtures; (2) read-only business slice with source freshness and correct tenant scope; (3) scoped managed Agents API session, stream, reopen and cancellation; (4) native scheduled employee work with owner offline, delivery and completion separately observed, pause/revoke verified; (5) named independent employees, learning, collaboration and artifact capability probes; (6) authorized business effects with idempotent receipts and external verification. Test unfamiliar objectives without restricting model reasoning, tool choice or output. Use existing Vercel/Supabase and managed execution; no new queue, vector store, scheduler, paid middleware or universal abstraction unless a measured gap justifies it. No production deployment, data changes, secret retrieval or paid tests. Report remains preliminary until integration probes and source review complete.
