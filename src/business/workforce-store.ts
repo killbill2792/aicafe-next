@@ -113,9 +113,10 @@ export class WorkforceStore {
     )).rows;
   }
 
-  async employee(owner: Owner, id: string, connection = this.pool as Pool | PoolClient) {
+  async employee(owner: Owner, id: string, connection = this.pool as Pool | PoolClient, forShare = false) {
     return (await connection.query<Employee>(
-      "select * from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 and id = $3",
+      `select * from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 and id = $3
+       ${forShare ? "for share" : ""}`,
       [owner.businessId, owner.userId, id],
     )).rows[0];
   }
@@ -147,16 +148,21 @@ export class WorkforceStore {
     return result.rows[0].allowed;
   }
 
-  async withGrant<T>(id: string, digest: string, run: (employee: Employee | undefined, connection: PoolClient) => Promise<T>) {
+  async withConnection<T>(run: (connection: PoolClient) => Promise<T>) {
     const connection = await this.pool.connect();
     try {
-      const result = await this.transaction(connection, async () => run(await this.grant(id, digest, connection), connection));
+      const result = await run(connection);
       connection.release();
       return result;
     } catch (error) {
       connection.release(true);
       throw error;
     }
+  }
+
+  withGrant<T>(id: string, digest: string, run: (employee: Employee | undefined, connection: PoolClient) => Promise<T>) {
+    return this.withConnection((connection) =>
+      this.transaction(connection, async () => run(await this.grant(id, digest, connection), connection)));
   }
 
   async transaction<T>(connection: WorkforceConnection, run: () => Promise<T>) {

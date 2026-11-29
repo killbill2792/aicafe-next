@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
+import { managedConversationRequest } from "../application/conversations";
+import * as ownerHttp from "../application/http";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -98,6 +100,57 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.recordRequestedSession(connection, legacyRequest, "legacy-peer-session");
     });
     await expect(tools.coworkerResult("legacy-peer-session")).rejects.toThrow("unavailable");
+  });
+
+  it("holds current authority during provider history and artifact reads", async () => {
+    const employeeId = "88888888-1111-4888-8888-888888888884";
+    const session = {
+      id: "private-evidence", status: "idle", environment: { type: "openai_hosted" }, agent: { id: "evidence-agent" },
+      metadata: { business_id: businessId, employee_id: employeeId, kind: "conversation" },
+    };
+    await store.lock(employeeId, async (connection) => {
+      let employee = await store.reserve(connection, owner, employeeId, {
+        name: "Delivery verifier", role: "Vendor terms", objectives: "Verify receiving discrepancies.", autonomous: false,
+      }, employeeId);
+      employee = await store.providerReference(connection, employee, "agent_id", session.agent.id);
+      await store.setState(connection, employee, "active");
+    });
+    const verifyAuthorityHeld = () => expect(admin.query(
+      "select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId],
+    )).rejects.toMatchObject({ code: "55P03" });
+    let providerCalls = 0;
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request) => {
+        providerCalls++;
+        await verifyAuthorityHeld();
+        const path = new URL(String(request)).pathname;
+        if (path.endsWith("/content")) return new Response("Private supplier terms");
+        if (path.endsWith(`/${session.id}`)) return Response.json(session);
+        return Response.json({ data: [], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    // Model a REST membership response that was valid before a concurrent revocation.
+    const authorization = vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner, workforce });
+    const route = (path: string[]) => managedConversationRequest(new Request("https://fixture.test/conversations"), path);
+    const artifactPath = [session.id, "artifacts", "file-private"];
+    try {
+      expect((await route([session.id])).status).toBe(200);
+      expect(await (await route(artifactPath)).text()).toBe("Private supplier terms");
+      const pendingDownload = await route(artifactPath);
+      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+      await expect(pendingDownload.text()).rejects.toThrow("cannot access");
+      const callsBeforeRevocation = providerCalls;
+      for (const path of [[], [session.id], [session.id, "events"], artifactPath]) {
+        expect((await route(path)).status).toBe(403);
+      }
+      expect(providerCalls).toBe(callsBeforeRevocation);
+    } finally {
+      authorization.mockRestore();
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    }
   });
 
   it("executes joined native SQL and shows only facts from the bound business", async () => {
