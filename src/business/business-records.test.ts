@@ -50,6 +50,54 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
+  it("keeps owner-private session history and peer results within the authorizing workforce", async () => {
+    const requester = "88888888-1111-4888-8888-888888888881";
+    const colleague = "88888888-1111-4888-8888-888888888882";
+    const requestId = "88888888-1111-4888-8888-888888888883";
+    const other = { businessId, userId: otherOwner };
+    const token = `${requester}.disposable-grant`;
+    for (const [principal, id] of [[owner, requester], [other, colleague]] as const) {
+      await store.lock(id, async (connection) => {
+        let employee = await store.reserve(connection, principal, id, {
+          name: "Delivery verifier", role: "Vendor terms", objectives: "Verify case counts after receiving.", autonomous: true,
+        }, createHash("sha256").update(id === requester ? token : id).digest("hex"));
+        employee = await store.providerReference(connection, employee, "agent_id", `agent-${id}`);
+        employee = await store.providerReference(connection, employee, "vault_id", `vault-${id}`);
+        employee = await store.providerReference(connection, employee, "work_session_id", `work-${id}`);
+        await store.setState(connection, employee, "active");
+      });
+    }
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        expect(init?.method).toBe("GET");
+        const path = new URL(String(request)).pathname;
+        if (path.endsWith("/sessions")) return Response.json({ data: [], has_more: false });
+        if (path.endsWith(`work-${requester}`)) return Response.json({
+          id: `work-${requester}`, status: "idle", agent: { id: `agent-${requester}` },
+          metadata: { business_id: businessId, employee_id: requester, kind: "work" },
+        });
+        throw new Error("The private peer session should not be queried");
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    expect(await workforce.conversation(owner, `work-${requester}`)).toMatchObject({ employee: { id: requester } });
+    expect(await workforce.conversations(other)).toMatchObject([{ id: `work-${colleague}`, employee: { id: colleague } }]);
+    await expect(workforce.conversation(other, `work-${requester}`)).rejects.toMatchObject({ status: 404 });
+    await expect(workforce.createConversation(other, requester, "Review deliveries", "Deliveries", false, requestId))
+      .rejects.toMatchObject({ status: 404 });
+    const tools = (await workforce.tools(token))!;
+    expect(await tools.coworkers()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
+    await expect(tools.askCoworker(colleague, requestId, "Check stock")).rejects.toThrow("unavailable");
+    await store.lock(requester, async (connection) => {
+      const legacyRequest = { businessId, kind: "peer" as const, requesterId: requester, id: requestId };
+      await store.reserveSessionRequest(connection, legacyRequest, colleague, "legacy-receipt");
+      await store.recordRequestedSession(connection, legacyRequest, "legacy-peer-session");
+    });
+    await expect(tools.coworkerResult("legacy-peer-session")).rejects.toThrow("unavailable");
+  });
+
   it("executes joined native SQL and shows only facts from the bound business", async () => {
     const result = await reader.query(readerPrincipal, `
       with sold as (
@@ -85,7 +133,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it("finds customer, people, provider and revision evidence without crossing an owner's scope", async () => {
     const identities = await reader.query(readerPrincipal, `
       with supplied_claim as materialized (
-        select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true)
+        select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true),
+               set_config('request.jwt.claim.role', 'service_role', true),
+               set_config('request.jwt.claim.email', 'pretend@example.invalid', true)
       )
       select identity_ref, business_date::text from supplied_claim
       cross join customer_visits_for(date '2025-01-01', date '2026-11-29')
@@ -138,7 +188,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await store.remember(employee, lessonId, learning)).revision).toBe(1);
     expect(await store.remember(employee, lessonId, learning)).toBeUndefined();
     expect(await store.lessons(colleague)).toEqual([]);
-    expect(await store.employee(otherBusiness, employeeId)).toBeUndefined();
+    expect(await store.employee({ ...owner, businessId: otherBusiness }, employeeId)).toBeUndefined();
 
     await store.reviseLesson(employee, lessonId, 1, "owner", { ...learning, lesson: "Check service stock." });
     expect(await store.reviseLesson(employee, lessonId, 2, "employee", learning)).toBeUndefined();
@@ -160,7 +210,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     expect(await store.grant(employeeId, employeeId)).toBeUndefined();
-    expect(await store.authorizedEmployee(businessId, employeeId)).toBeUndefined();
+    expect(await store.authorizedEmployee(owner, employeeId)).toBeUndefined();
   });
 
   it.each(["requester pause", "recipient pause"])("keeps a handoff consistent with %s", async (scenario) => {
@@ -196,7 +246,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     if (scenario === "requester pause") {
       await store.lock(employeeId, async (connection) => {
         await expect(call()).rejects.toThrow();
-        const requester = await store.employee(businessId, employeeId, connection);
+        const requester = await store.employee(owner, employeeId, connection);
         await store.setState(connection, requester, "paused");
       });
       await expect(call()).rejects.toThrow();
@@ -243,7 +293,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(provision()).rejects.toThrow();
     if (operation === "pause") {
       await expect(workforce.changeState(owner, id, "paused")).rejects.toMatchObject({ status: 409 });
-      expect((await store.employee(businessId, id)).state).toBe("paused");
+      expect((await store.employee(owner, id)).state).toBe("paused");
       indexed = true;
       expect(await workforce.changeState(owner, id, "paused")).toMatchObject({ state: "paused", work_session_id: session.id });
       expect(starts).toBe(1);
@@ -303,7 +353,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await start()).toMatchObject({ id: session.id });
     } else {
       await expect(workforce.changeState(owner, id, "removed")).rejects.toMatchObject({ status: 409 });
-      expect((await store.employee(businessId, id)).state).toBe("removed");
+      expect((await store.employee(owner, id)).state).toBe("removed");
       indexed = true;
       expect(await workforce.changeState(owner, id, "removed")).toMatchObject({ state: "removed" });
       expect(cancels).toBe(1);

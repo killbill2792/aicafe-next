@@ -52,7 +52,7 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
     return json({ routines });
   }
   const result = await workforce.store.lock(employee.id, (connection) => workforce.withOwnerAuthority(connection, owner, async () => {
-    const current = await workforce.store.authorizedEmployee(owner.businessId, employee.id, connection);
+    const current = await workforce.store.authorizedEmployee(owner, employee.id, connection);
     if (!current || current.state !== "active") throw new AccessError(409, "The employee is paused.");
     if (request.method === "POST" && !scheduleId) {
       if (!current.work_session_id) throw new AccessError(409, "The ongoing-work session is unavailable.");
@@ -95,7 +95,7 @@ export async function workforceRequest(request: Request, path: string[]) {
     const [id, operation, child, ...rest] = path;
     if (!id) {
       if (request.method === "GET") return json({
-        employees: (await workforce.store.employees(owner.businessId)).map(employeeSummary),
+        employees: (await workforce.store.employees(owner)).map(employeeSummary),
       });
       if (request.method === "POST") {
         const { id, ...requestProfile } = await input(request, create);

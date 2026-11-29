@@ -89,27 +89,27 @@ export class WorkforceStore {
     }
   }
 
-  async employees(businessId: string, connection: Pool | PoolClient = this.pool) {
+  async employees(owner: Owner, connection: Pool | PoolClient = this.pool) {
     return (await connection.query<Employee>(
       `select * from aicafe_workforce.employees
-       where business_id = $1 and state <> 'removed' order by created_at, id`,
-      [businessId],
+       where business_id = $1 and authorized_by = $2 and state <> 'removed' order by created_at, id`,
+      [owner.businessId, owner.userId],
     )).rows;
   }
 
-  async employee(businessId: string, id: string, connection = this.pool as Pool | PoolClient) {
+  async employee(owner: Owner, id: string, connection = this.pool as Pool | PoolClient) {
     return (await connection.query<Employee>(
-      "select * from aicafe_workforce.employees where business_id = $1 and id = $2",
-      [businessId, id],
+      "select * from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 and id = $3",
+      [owner.businessId, owner.userId, id],
     )).rows[0];
   }
 
-  async authorizedEmployee(businessId: string, id: string, connection = this.pool as Pool | PoolClient) {
+  async authorizedEmployee(owner: Owner, id: string, connection = this.pool as Pool | PoolClient) {
     return (await connection.query<Employee>(
       `select * from aicafe_workforce.employees
-       where business_id = $1 and id = $2 and state = 'active'
+       where business_id = $1 and authorized_by = $2 and id = $3 and state = 'active'
          and aicafe_workforce.owner_authorized(business_id, authorized_by)`,
-      [businessId, id],
+      [owner.businessId, owner.userId, id],
     )).rows[0];
   }
 
@@ -163,7 +163,7 @@ export class WorkforceStore {
        on conflict (id) do nothing`,
       [id, owner.businessId, owner.userId, profile.name, profile.role, profile.objectives, profile.autonomous, digest],
     );
-    return this.employee(owner.businessId, id, connection);
+    return this.employee(owner, id, connection);
   }
 
   async providerReference(connection: PoolClient, employee: Employee, field: "agent_id" | "vault_id" | "work_session_id", value: string) {
@@ -244,9 +244,11 @@ export class WorkforceStore {
 
   async ownsPeerSession(requester: Employee, sessionId: string, connection: Pool | PoolClient = this.pool) {
     return (await connection.query(
-      `select 1 from aicafe_workforce.session_requests
-       where business_id = $1 and kind = 'peer' and requester_id = $2 and session_id = $3`,
-      [requester.business_id, requester.id, sessionId],
+      `select 1 from aicafe_workforce.session_requests r
+       join aicafe_workforce.employees recipient on recipient.business_id = r.business_id and recipient.id = r.recipient_id
+       where r.business_id = $1 and r.kind = 'peer' and r.requester_id = $2 and r.session_id = $3
+         and recipient.authorized_by = $4`,
+      [requester.business_id, requester.id, sessionId, requester.authorized_by],
     )).rowCount === 1;
   }
 

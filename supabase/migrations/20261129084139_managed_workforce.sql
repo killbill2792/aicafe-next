@@ -321,6 +321,7 @@ begin
       create function aicafe_records.%1$I()
       returns setof public.%1$I language plpgsql security definer
       set search_path = '' set request.jwt.claim.sub = '' set request.jwt.claims = '{}'
+      set request.jwt.claim.role = 'authenticated' set request.jwt.claim.email = ''
       set app.supervisor_research_business_id = ''
       as $read$
       declare cafe uuid := aicafe_records.canonical_business();
@@ -350,6 +351,7 @@ begin
       create function aicafe_records.%1$I(from_day date default null, to_day date default null)
       returns setof public.%2$I language plpgsql security definer
       set search_path = '' set request.jwt.claim.sub = '' set request.jwt.claims = '{}'
+      set request.jwt.claim.role = 'authenticated' set request.jwt.claim.email = ''
       set app.supervisor_research_business_id = ''
       as $read$
       declare cafe uuid := aicafe_records.canonical_business();

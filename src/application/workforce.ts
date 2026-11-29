@@ -28,6 +28,7 @@ const missing = () => new AccessError(404, "Employee or conversation unavailable
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
 const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIError
   && !!error.status && [400, 401, 403, 404, 422, 429].includes(error.status);
+const delegatedOwner = (employee: Employee): Owner => ({ businessId: employee.business_id, userId: employee.authorized_by });
 const scope = (employee: Employee) => ({ business_id: employee.business_id, employee_id: employee.id });
 
 export class Workforce {
@@ -62,7 +63,6 @@ export class Workforce {
       let employee = await this.withOwnerAuthority(connection, owner,
         () => this.store.reserve(connection, owner, id, profile, this.digest(token)));
       if (!employee || employee.state === "paused" || employee.state === "removed") throw missing();
-      if (employee.authorized_by !== owner.userId) throw missing();
       if (!employee.agent_id) {
         const { name, autonomous } = employee;
         const agent = await this.withOwnerAuthority(connection, owner, () => this.agents.saveEmployee({
@@ -113,14 +113,14 @@ export class Workforce {
   }
 
   async employee(owner: Owner, id: string) {
-    const employee = await this.store.employee(owner.businessId, id);
+    const employee = await this.store.employee(owner, id);
     if (!employee || employee.state === "removed") throw missing();
     return employee;
   }
 
   async edit(owner: Owner, id: string, change: Pick<EmployeeProfile, "name" | "role" | "objectives">) {
     const result = await this.store.lock(id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
-      const employee = await this.store.employee(owner.businessId, id, connection);
+      const employee = await this.store.employee(owner, id, connection);
       if (!employee || employee.state === "removed") throw missing();
       if (employee.agent_id) await this.agents.editEmployee(employee.agent_id, change.name);
       return this.store.edit(connection, employee, change);
@@ -131,7 +131,7 @@ export class Workforce {
 
   async changeState(owner: Owner, id: string, state: "paused" | "active" | "removed") {
     const result = await this.store.lock(id, async (connection) => {
-      const employee = await this.store.employee(owner.businessId, id, connection);
+      const employee = await this.store.employee(owner, id, connection);
       if (!employee || (employee.state === "removed" && state !== "removed")) throw missing();
       if (state !== "active") {
         // Revoke tool access before performing native cleanup. Repeating the
@@ -184,7 +184,6 @@ export class Workforce {
         return updated;
       }
       if (!employee.agent_id || (employee.autonomous && !employee.work_session_id)) throw conflict();
-      if (employee.authorized_by !== owner.userId) throw new AccessError(403, "The delegated grant needs its approving owner.");
       return this.withOwnerAuthority(connection, owner, async () => {
         if (employee.autonomous) {
           for await (const sessionId of this.employeeSessionIds(employee, connection)) {
@@ -247,7 +246,7 @@ export class Workforce {
       try {
         session = await this.store.transaction(connection, async () => {
           await verifyRequester();
-          const authorized = await this.store.authorizedEmployee(employee.business_id, employee.id, connection);
+          const authorized = await this.store.authorizedEmployee(delegatedOwner(employee), employee.id, connection);
           if (!ready(authorized)) throw new AccessError(409, "This employee's grant is inactive.");
           return this.agents.createSession({
             agentId: authorized.agent_id,
@@ -275,7 +274,7 @@ export class Workforce {
 
   async createConversation(owner: Owner, employeeId: string, input: string, title: string, hosted: boolean, requestId: string) {
     const session = await this.store.lock(employeeId, async (connection) => {
-      const employee = await this.store.employee(owner.businessId, employeeId, connection);
+      const employee = await this.store.employee(owner, employeeId, connection);
       if (!employee || employee.state === "removed") throw missing();
       return this.requestedSession(connection, {
         businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
@@ -291,7 +290,7 @@ export class Workforce {
 
   async submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string) {
     const submitted = await this.store.lock(employeeId, (connection) => this.withOwnerAuthority(connection, owner, async () => {
-      const employee = await this.store.authorizedEmployee(owner.businessId, employeeId, connection);
+      const employee = await this.store.authorizedEmployee(owner, employeeId, connection);
       if (!ready(employee)) throw new AccessError(409, "This employee's grant is inactive.");
       await this.agents.steer(sessionId, input, key);
       return true;
@@ -301,7 +300,7 @@ export class Workforce {
 
   async cancelConversation(owner: Owner, employeeId: string, sessionId: string) {
     const cancelled = await this.store.lock(employeeId, (connection) => this.withOwnerAuthority(connection, owner, async () => {
-      const employee = await this.store.employee(owner.businessId, employeeId, connection);
+      const employee = await this.store.employee(owner, employeeId, connection);
       if (!employee || employee.state === "removed") throw missing();
       await this.agents.cancel(sessionId);
       return true;
@@ -310,7 +309,7 @@ export class Workforce {
   }
 
   async conversations(owner: Owner) {
-    const employees = await this.store.employees(owner.businessId);
+    const employees = await this.store.employees(owner);
     const catalog = await Promise.all(employees.map(async (employee) => {
       if (!employee.agent_id) return [];
       const sessions = [];
@@ -397,7 +396,7 @@ export class Workforce {
         return value ? lesson : { id, revision: lesson.revision, retired: true };
       }),
       coworkers: () => withCurrent(async (employee, connection) => {
-        return (await this.store.employees(employee.business_id, connection))
+        return (await this.store.employees(delegatedOwner(employee), connection))
           .filter((peer) => peer.id !== employee.id && ready(peer))
           .map(employeeDisplay);
       }),
@@ -406,7 +405,7 @@ export class Workforce {
         if (target === id.toLowerCase()) throw new ToolFailure("Choose a colleague for this handoff.");
         const result = await this.store.lock([id, target], async (connection) => {
           const employee = await current(connection);
-          const colleague = await this.store.employee(employee.business_id, target, connection);
+          const colleague = await this.store.employee(delegatedOwner(employee), target, connection);
           if (!colleague) throw new ToolFailure("This colleague is unavailable.");
           try {
             const session = await this.requestedSession(connection, {

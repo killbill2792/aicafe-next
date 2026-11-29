@@ -5,6 +5,14 @@ grant usage on schema auth to authenticated;
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
+create function auth.role() returns text language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')
+$$;
+create function auth.email() returns text language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.email', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'email')
+$$;
 create table public.businesses (id uuid primary key, name text, timezone text, currency text);
 create table public.memberships (business_id uuid, user_id uuid, role text, can_see_profit boolean);
 create table public.locations (id uuid, business_id uuid, name text, timezone text, open_hours jsonb);
@@ -113,7 +121,10 @@ insert into public.external_record_links values
 
 create table public.customer_visit_fixture (business_id uuid, owner_id uuid, business_date date, identity_ref text);
 alter table public.customer_visit_fixture enable row level security;
-create policy owner_visits on public.customer_visit_fixture for select to authenticated using (owner_id = auth.uid());
+create policy owner_visits on public.customer_visit_fixture for select to authenticated using (
+  auth.role() = 'service_role'
+  or (owner_id = auth.uid() and auth.role() = 'authenticated' and auth.email() is null)
+);
 insert into public.customer_visit_fixture values
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2025-01-01','visits-a'),
  ('11111111-1111-4111-8111-111111111111','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-11-28','visits-private'),
