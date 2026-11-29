@@ -123,3 +123,30 @@ test('native runtime module imports also expose aliased server boundaries',()=>{
  const a=baseline(),b=new Map(a);b.set('app/server.ts','import { createServer as launch } from "node:http"; launch(()=>{});');
  assert.ok(ids(a,b).includes('external-interface:application:node:http'));
 });
+
+test('review regression: existing runtime command, delegated script and package entry field override misleading test names',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'runtime-entry-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {execFileSync}=require('node:child_process');const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
+ git('init','-q');
+ const initial={'package.json':JSON.stringify({scripts:{start:'node server.test.js',build:'npm run test:serve', 'test:serve':'tsx "./tests/server.ts"',test:'node --test tests/unit.test.js'},main:'./tests/library.js'}),'server.test.js':'export const x=1;','tests/server.ts':'export const x=1;','tests/library.js':'export const x=1;','tests/unit.test.js':'import "test-only";','Dockerfile':'FROM node:22\nCMD ["node", "fixtures/daemon.js"]','fixtures/daemon.js':'export const x=1;'};
+ for(const [p,body] of Object.entries(initial)){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
+ git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','baseline');
+ const base=git('rev-parse','HEAD').trim(),a=new Map([...baseline(),...filesAt(root,base)]);
+ for(const p of ['server.test.js','tests/server.ts','tests/library.js','fixtures/daemon.js'])assert.ok(a.has(p),p);
+ assert.ok(!a.has('tests/unit.test.js'));
+ for(const p of ['server.test.js','tests/server.ts','tests/library.js','fixtures/daemon.js'])fs.writeFileSync(path.join(root,p),'import "new-wire"; fetch(process.env.SERVICE_URL);');
+ fs.writeFileSync(path.join(root,'tests/unit.test.js'),'import "test-only-new";');
+ const b=new Map([...baseline(),...filesAt(root)]),changes=diff(a,b);
+ for(const p of ['server.test.js','tests/server.ts','tests/library.js','fixtures/daemon.js'])assert.ok(changes.some(c=>c.id==='transport:'+p),p);
+ assert.ok(changes.some(c=>c.id.startsWith('external-interface:')&&c.id.endsWith(':new-wire')));
+ assert.ok(changes.some(c=>c.id.startsWith('runtime-env:')&&c.id.endsWith(':SERVICE_URL')));
+ assert.ok(!changes.some(c=>c.locations.includes('tests/unit.test.js')));
+ assert.ok(!changes.some(c=>c.id.startsWith('package-command:')),'runtime command itself did not change');
+ const c=new Map(b);c.set('package.json',JSON.stringify({scripts:{start:'node server.test.js',build:'npm run test:serve','test:serve':'tsx tests/new-service.ts',test:'node --test tests/unit.test.js'},main:'./tests/library.js'}));
+ assert.ok(ids(b,c).includes('package-command:package.json:test:serve'),'delegated script change is material inventory');
+});
+test('workspace-local runtime declarations and explicit owned paths are not test exemptions',()=>{
+ const a=baseline(),b=new Map(a),m=JSON.parse(b.get(MAP));m.features[0].paths=['tests/owned.ts'];b.set(MAP,JSON.stringify(m));
+ b.set('services/worker/package.json',JSON.stringify({scripts:{start:'node worker.test.js'}}));b.set('services/worker/worker.test.js','import "new-wire";');b.set('tests/owned.ts','fetch(process.env.SERVICE_URL);');b.set('tests/unused.ts','import "test-only";');
+ const changes=diff(a,b);assert.ok(changes.some(c=>c.id==='declared-runtime-entry:services/worker/worker.test.js'));assert.ok(changes.some(c=>c.id==='declared-runtime-entry:tests/owned.ts'));assert.ok(!changes.some(c=>c.locations.includes('tests/unused.ts')));
+});

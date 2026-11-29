@@ -89,3 +89,12 @@ test('framework entries in product directories named fixtures or tests still req
  const map={schema:1,features:[],publicInterfaces:[],connections:[],excludedPaths:[]};
  for(const p of tracked)assert.ok(check(root,tracked,map).errors.includes('Unmapped source: '+p),p);
 });
+
+test('runtime package declarations override misleading test paths and require block ownership',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'runtime-declared-owner-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const files={'package.json':JSON.stringify({scripts:{start:'node server.test.js',build:'npm run test:serve','test:serve':'tsx tests/server.ts',test:'node --test tests/unit.test.js'}}),'server.test.js':'export const x=1','tests/server.ts':'export const x=1','tests/unit.test.js':'export const x=1'};
+ for(const [p,body] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
+ const map={schema:1,features:[],publicInterfaces:[],connections:[],excludedPaths:[]};
+ const errors=check(root,Object.keys(files),map).errors;
+ assert.ok(errors.includes('Unmapped source: server.test.js'));assert.ok(errors.includes('Unmapped source: tests/server.ts'));assert.ok(!errors.includes('Unmapped source: tests/unit.test.js'));
+});

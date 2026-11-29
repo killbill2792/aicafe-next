@@ -2,8 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process'),ts=require('typescript');
 const MAP='dev/verification/feature-map.json',POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json';
 const blocks=new Set(['presentation','application','ai','integration','business']);
-const {source,development,testArtifact,frameworkEntrypoint}=require('./architecture-paths.cjs');
-const ignored=p=>development(p)||testArtifact(p);
+const {source,development,testArtifact,frameworkEntrypoint,developmentScript,runtimeScope}=require('./architecture-paths.cjs');
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const canonical=v=>JSON.stringify(stable(v));
@@ -15,44 +14,54 @@ const configuration=p=>/\.(?:jsonc?|ya?ml|toml|tf(?:vars)?|hcl|bicep|cue|nomad|i
 // Named families improve diagnostics only: lack of a recognized extension is not an exemption.
 const runtimeManifest=p=>/(?:^|\/)(?:requirements(?:[-_.][^/]*)?\.txt|Pipfile(?:\.lock)?|poetry\.lock|uv\.lock|pdm\.lock|pyproject\.toml|setup\.(?:py|cfg)|go\.(?:mod|sum|work|work\.sum)|Cargo\.(?:toml|lock)|Gemfile(?:\.lock)?|composer\.(?:json|lock)|pom\.xml|build\.gradle(?:\.kts)?|settings\.gradle(?:\.kts)?|mix\.(?:exs|lock)|Package\.(?:swift|resolved)|[^/]+\.(?:csproj|fsproj|vbproj))$/i.test(p);
 const otherSource=p=>/\.(?:pyw?|go|rs|rb|php|java|kt|kts|scala|swift|cs|fs|exs?|erl|hrl|clj[cs]?|sh|bash|zsh|ps1|bat|cmd|c|cc|cpp|h|hpp|lua|pl|r|dart|wasm)$/i.test(p);
-function relevant(p){return [MAP,POLICY,DECISIONS].includes(p)||!ignored(p);}
+function relevant(p,scope){return [MAP,POLICY,DECISIONS].includes(p)||!scope.excluded(p);}
 function git(root,args,encoding='utf8'){return cp.execFileSync('git',args,{cwd:root,encoding,maxBuffer:64*1024*1024});}
 // Preserve binary bytes and Git entry kinds. Never follow a worktree symlink or execute candidate files.
 function fileValue(bytes){const decoded=bytes.toString('utf8');return Buffer.from(decoded,'utf8').equals(bytes)?decoded:bytes;}
 function filesAt(root,ref){
-  const files=new Map();
+  const files=new Map(),entries=new Map(),cache=new Map();
+  let names;
   if(ref){
     for(const entry of git(root,['ls-tree','-r','-z',ref]).split('\0').filter(Boolean)){
       const tab=entry.indexOf('\t'),p=entry.slice(tab+1),[mode,type,oid]=entry.slice(0,tab).split(' ');
-      if(!relevant(p))continue;
-      if(type==='commit'){files.set(p,{kind:'gitlink',oid});continue;}
-      const data=git(root,['cat-file','blob',oid],null);
-      files.set(p,mode==='120000'?{kind:'symlink',target:data.toString('utf8')}:mode==='100755'?{kind:'executable',content:fileValue(data)}:fileValue(data));
+      entries.set(p,{mode,type,oid});
     }
+    names=[...entries.keys()];
   }else{
-    const entries=new Map();
     for(const entry of git(root,['ls-files','--stage','-z']).split('\0').filter(Boolean)){
       const tab=entry.indexOf('\t'),[mode,oid,stage]=entry.slice(0,tab).split(' ');
       if(stage==='0')entries.set(entry.slice(tab+1),{mode,oid});
     }
-    const names=git(root,['ls-files','--cached','--others','--exclude-standard','-z']);
-    for(const p of new Set(names.split('\0').filter(Boolean))){
-      if(!relevant(p))continue;
-      const abs=path.join(root,p),entry=entries.get(p);let stat;
-      try{stat=fs.lstatSync(abs);}catch(e){if(e.code==='ENOENT'){if(entry?.mode==='160000')files.set(p,{kind:'gitlink',oid:entry.oid});continue;}throw e;}
-      if(stat.isSymbolicLink())files.set(p,{kind:'symlink',target:fs.readlinkSync(abs)});
+    names=[...new Set(git(root,['ls-files','--cached','--others','--exclude-standard','-z']).split('\0').filter(Boolean))];
+  }
+  function read(p){
+    if(cache.has(p))return cache.get(p);
+    const entry=entries.get(p);let value;
+    if(ref){
+      if(!entry)return undefined;
+      if(entry.type==='commit')value={kind:'gitlink',oid:entry.oid};
+      else{
+        const data=git(root,['cat-file','blob',entry.oid],null);
+        value=entry.mode==='120000'?{kind:'symlink',target:data.toString('utf8')}:entry.mode==='100755'?{kind:'executable',content:fileValue(data)}:fileValue(data);
+      }
+    }else{
+      const abs=path.join(root,p);let stat;
+      try{stat=fs.lstatSync(abs);}catch(e){if(e.code!=='ENOENT')throw e;if(entry?.mode==='160000')value={kind:'gitlink',oid:entry.oid};cache.set(p,value);return value;}
+      if(stat.isSymbolicLink())value={kind:'symlink',target:fs.readlinkSync(abs)};
       else if(entry?.mode==='160000'){
-        // A populated submodule's actual checkout matters; do not execute code within it.
         const oid=fs.existsSync(path.join(abs,'.git'))?git(abs,['rev-parse','HEAD']).trim():entry.oid;
-        files.set(p,{kind:'gitlink',oid});
+        value={kind:'gitlink',oid};
       }else if(stat.isFile()){
         const content=fileValue(fs.readFileSync(abs));
-        // Git index is the portable authority on mode, including Windows where chmod is unavailable.
-        const mode=entry?.mode;
-        files.set(p,mode==='100755'?{kind:'executable',content}:content);
-      }else files.set(p,{kind:'non-regular'});
+        value=entry?.mode==='100755'?{kind:'executable',content}:content;
+      }else value={kind:'non-regular'};
     }
-  }return files;
+    cache.set(p,value);return value;
+  }
+  const map=read(MAP),explicit=typeof map==='string'?(JSON.parse(map).features||[]).flatMap(f=>f.paths||[]):[];
+  const scope=runtimeScope(names,read,explicit);
+  for(const p of names){if(relevant(p,scope)){const value=read(p);if(value!==undefined)files.set(p,value);}}
+  return files;
 }
 
 function owner(map,p){const matches=(map.features||[]).filter(f=>(f.paths||[]).includes(p)||(f.roots||[]).some(r=>p.startsWith(r)));return matches.length===1?matches[0].block:'unowned';}
@@ -61,6 +70,7 @@ function print(n,ast){return printer.printNode(ts.EmitHint.Unspecified,n,ast).tr
 function moduleName(s){if(s.startsWith('.')||s.startsWith('/')||s.startsWith('@/'))return null;return s;}
 function inventory(files){
   const rows=new Map(), map=json(files,MAP,{features:[],connections:[],publicInterfaces:[],excludedPaths:[]}), excluded=new Set(map.excludedPaths||[]);
+  const scope=runtimeScope([...files.keys()],p=>files.get(p),(map.features||[]).flatMap(f=>f.paths||[]));
   const options=files.has('tsconfig.json')?ts.parseConfigFileTextToJson('tsconfig.json',files.get('tsconfig.json')).config?.compilerOptions||{}:{};
   const virtualRoot=path.resolve('/__aicafe_architecture_snapshot__');
   const converted=ts.convertCompilerOptionsFromJson(options,virtualRoot).options;
@@ -75,7 +85,8 @@ function inventory(files){
   const authorities=json(files,POLICY,{capabilities:[]});
   for(const a of authorities.capabilities||[])add('authority:'+a.id,POLICY,a);
   for(const [p,value] of files){
-    if(ignored(p)||[MAP,POLICY,DECISIONS].includes(p))continue;
+    if(scope.excluded(p)||[MAP,POLICY,DECISIONS].includes(p))continue;
+    if(scope.promoted.has(p)&&(testArtifact(p)||development(p)))add('declared-runtime-entry:'+p,p,{owner:owner(map,p)});
     // Excluded legacy code cannot silently change, even when its inventory status is unchanged.
     if(excluded.has(p)){add('excluded-artifact:'+p,p,contentValue(value));continue;}
     if(typeof value!=='string'){
@@ -87,7 +98,7 @@ function inventory(files){
     const entrypoint=frameworkEntrypoint(p);if(entrypoint)add('framework-entrypoint:'+p,p,{entrypoint,owner:owner(map,p)});
     if(/(?:^|\/)package\.json$/.test(p)){
       const m=JSON.parse(text);for(const section of ['dependencies','optionalDependencies','peerDependencies'])for(const [name,version] of Object.entries(m[section]||{}))add('runtime-dependency:'+p+':'+name,p,{section,version});
-      for(const [name,command] of Object.entries(m.scripts||{}))if(!/^(?:test(?::.*)?|lint(?::.*)?|typecheck|verify(?::.*)?|format(?::.*)?)$/.test(name))add('package-command:'+p+':'+name,p,command);
+      for(const [name,command] of Object.entries(m.scripts||{}))if(!developmentScript(name)||scope.activeScripts.get(p)?.has(name))add('package-command:'+p+':'+name,p,command);
       for(const key of ['workspaces','main','module','exports','bin','imports','overrides','resolutions','packageManager'])if(Object.hasOwn(m,key))add('package-runtime-config:'+p+':'+key,p,m[key]);
       continue;
     }
