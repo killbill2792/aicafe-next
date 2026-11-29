@@ -1,1 +1,146 @@
-{"schema":1,"decisions":[]}
+{
+  "schema": 1,
+  "decisions": [
+    {
+      "id": "development-coverage-correction-pr10",
+      "title": "Correct development architecture verification and explicit source-role evidence",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Non-material with respect to product architecture, not a claim that development changes are trivial. The full change set modifies only repository verification tooling, review workflow, explicit development/test roles, and instructions. The initial authority file projects the existing five-block/native authority model without changing ARCHITECTURE.md, production dependencies, service boundaries, runtime AI capability, or public contracts. Verification is not deployed in the application. Reviewed scope declarations list existing repository tooling and transferred unit tests individually. The exact hashes below were obtained from the CI inventory, which rejected this undocumented development change set; independent reviewer must assess actual diff, scope assertions and evidence.",
+      "evidence": [
+        {
+          "path": "dev/verification/ARCHITECTURE-REVIEW.md",
+          "observation": "Describes the full Git-coverage invariant, proportional evidence, initial migration, and independent semantic review limitations."
+        },
+        {
+          "path": "dev/verification/architecture-audit.test.cjs",
+          "observation": "Contains actual Git artifact add/change/delete, command-agnostic runtime visibility, explicit-role, stale evidence and material-approval regression cases. Execution is verified separately by exact-head CI."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Lists exact existing non-runtime files, with a role and concrete reason; never removes their raw coverage."
+        },
+        {
+          "path": "dev/verification/architecture-replay.cjs",
+          "observation": "Replays immutable original PR #6 and #9 snapshots and asserts all original drift signals and complete changed-artifact visibility."
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "Unchanged product specification; authority inventory is its development projection."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.agents/skills/aicafe-correction/SKILL.md",
+          "before": "995afbabad900077849359106d4d3c4f0d504f09dcd60e8cc58f1ed29571e10d",
+          "after": "325cc0085ac10834f50daa0115eb2ae66d52231408a3eb72f6570e45e112b975"
+        },
+        {
+          "id": "artifact:.agents/skills/aicafe-development/SKILL.md",
+          "before": "80a9290e11f6c835af77796a2dbc9a487731caf388a92d4dfd00658add3714d4",
+          "after": "2472eeb28a37b688b161a3157fc37b4e597e8ce005eea491a4c93676dfee2f26"
+        },
+        {
+          "id": "artifact:.github/pull_request_template.md",
+          "before": "10c174aecff37d68f6c2f9e0047d97191e12e7b5b5c85fe4e9958fb3a6446095",
+          "after": "de438a37793a82a12c9911e835dfcfd5ae4f8e4fbb0caa434a7ab0bbe0534357"
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "54d066777b09b8db5399bb008d9054005921693ce442e983b595015056fa5b3a",
+          "after": "1e466bea846e2de9edd900bbaa61267cd9dbf49706c52ec5d142fb5a1f2f4cae"
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "3ebed1fc0b7ef7d5e4d693d5b7dcd8f6fef3ca4cac9f0846bc340b0acd22709d",
+          "after": "3bf3ac8f97f23dd06e391ed9dfb6f03eaaa8fca4228978874e4821a1e9886a07"
+        },
+        {
+          "id": "artifact:DEVELOPMENT.md",
+          "before": "4fe4e36f1fd9d2e33ec0c01b773d95a192da86f8232e64929a4c9d41417986d7",
+          "after": "d3598ce6ec8326ad21f35fcd6177fa7cd54a452fd85077591ea4ab2b6d3d19a0"
+        },
+        {
+          "id": "artifact:dev/verification/ARCHITECTURE-REVIEW.md",
+          "before": null,
+          "after": "89f88a9e9ea1d041ab647ad8f00b009c55f674e9e558220d1da1b2a4444ce8af"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "db07d5a459ca3ec072e9023a5471607a48893002a781275db503fb260375d58d",
+          "after": "575bcac3eed353cb2e01eb22fc3f0be7726ad4ad57a10c1491d670acfc8153dd"
+        },
+        {
+          "id": "artifact:dev/verification/README.md",
+          "before": "15ca3871ce6e83725446e99f63c65516f9ece15a6db5692a42bb13aed143381d",
+          "after": "76e03c112093cc3f2ce571941fc584425c9924bfb033a2fac6968a44ef268763"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-audit.cjs",
+          "before": null,
+          "after": "9a65f5049ca9d8ab4962843387e8f56e78af68f20aa3f7c3250a9e3c4bbd428c"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-audit.test.cjs",
+          "before": null,
+          "after": "596c01b814832e35da08871740617ceefed2ceccd128cb9f1c87482126d41e0f"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-authorities.json",
+          "before": null,
+          "after": "e2044823a76d280992a171cb436d69315743077ee56c9c37d0964a3eed2bed26"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-paths.cjs",
+          "before": null,
+          "after": "f45b71e61a936c365d071f48267e58a05d2ab88dc89662c22cedfca425c0a871"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-replay.cjs",
+          "before": null,
+          "after": "d63ed5a280f7ed7c5a25b07bc135d0a57dad7ec14f366a99f3f0e402a1b62637"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": null,
+          "after": "1985ef5bd943dfd70e0eaaa110ecf1c09e145a6429e1abfbdda0cd4eb7931c01"
+        },
+        {
+          "id": "artifact:dev/verification/check.cjs",
+          "before": "2e19e3db762fc2796d3765e55380898ee2dba0f5d48b36fb2bfc767447277e0f",
+          "after": "34cec2946a51f9f91f3e3ca7283a635b706aa97ddda7314fc5774fc9ad57582a"
+        },
+        {
+          "id": "artifact:dev/verification/check.test.cjs",
+          "before": "9d0d2fef2dfa7011b063e3ca9196be9da55f86d0149b55a79161a25166ebbfbd",
+          "after": "7fa83d3873f08fb908bd9c6ddd74e4eb5749269ea9544c8e0821ff23e9a6be17"
+        },
+        {
+          "id": "artifact:dev/verification/download.test.cjs",
+          "before": null,
+          "after": "0b0925722370d58bc10d5e914e6a8b35ddf56a9705fbef4cd484c2c22638ca9d"
+        },
+        {
+          "id": "artifact:dev/verification/extended.cjs",
+          "before": "c980ca4797d9386008eff86afd85a160c7dbdc3d756dc1516b7c03fb7244f714",
+          "after": "0c6424b96d9cf4b79e87885e4a2892b35901630b47509e7303b2b8d4d542e1d2"
+        },
+        {
+          "id": "artifact:dev/verification/formal.cjs",
+          "before": "7122e9768c9d289f002c1bf6e7bd90e6a458f2adb180956ab70f0b67e15f5eab",
+          "after": "89dec96b7a49802a94cb8150e54c4e80193b1254563988c7965e9f0023c89bd2"
+        },
+        {
+          "id": "artifact:dev/verification/kit.cjs",
+          "before": "986a159f63633f0b921fb7b55fe9e1aa9fa3cda06ce7883a967d0bdf4cf5049e",
+          "after": "436910962d0adf9b9ad6cefcb5b92a53253efa5c765ee7a4ed43229e3638415e"
+        },
+        {
+          "id": "artifact:dev/verification/run.cjs",
+          "before": "5f73c3c96bb7d14e0a5458d5af32a3feb3fff8bdae26558e7684b7678693a5e6",
+          "after": "33fdeb5dc90f4c099c0c0b19b4a5c91c2fd12caec20dee6dd225cc8ba9a00d27"
+        }
+      ]
+    }
+  ]
+}
