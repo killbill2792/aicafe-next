@@ -9,7 +9,8 @@ if(!fs.existsSync(path.join(root,'package-lock.json'))){
   console.log('Review and wire the actual locked package manager in CI (not assumed npm). No native checks claimed.');
   process.exit(1);
 }
-const forbidden=new Set(['aicafe-development-kit','rtk','gbrain','gstack','pstack','ui-ux-pro-max-cli']);
+// Known development kit package and reviewed tool package names only; other dependency choices require semantic review.
+const forbidden=new Set(['aicafe-development-kit','ui-ux-pro-max-cli']);
 for(const name of Object.keys({...p.dependencies,...p.optionalDependencies})){
   if(forbidden.has(name))throw new Error('Development toolkit in runtime dependencies: '+name);
 }

@@ -22,8 +22,15 @@ function digest(file) {return crypto.createHash('sha256').update(fs.readFileSync
 async function setup(coreOnly) {
   if(Number(process.versions.node.split('.')[0])<22) throw new Error('Use Node 22 or newer');
   fs.mkdirSync(compiler,{recursive:true,mode:0o700});
-  for(const f of ['package.json','package-lock.json'])fs.copyFileSync(path.join(__dirname,f),path.join(compiler,f));
-  run(process.platform==='win32'?'npm.cmd':'npm',['ci','--ignore-scripts','--no-audit','--no-fund'],{cwd:compiler,shell:process.platform==='win32'});
+  const lockfile=path.join(__dirname,'package-lock.json');
+  const stamp=path.join(compiler,'VERIFIED');
+  const expected=digest(lockfile);
+  if(!fs.existsSync(stamp)||fs.readFileSync(stamp,'utf8')!==expected||!fs.existsSync(path.join(modules,'typescript','package.json'))||!fs.existsSync(path.join(modules,'js-tiktoken','package.json'))){
+    fs.rmSync(stamp,{force:true});
+    for(const f of ['package.json','package-lock.json'])fs.copyFileSync(path.join(__dirname,f),path.join(compiler,f));
+    run(process.platform==='win32'?'npm.cmd':'npm',['ci','--ignore-scripts','--no-audit','--no-fund'],{cwd:compiler,shell:process.platform==='win32'});
+    fs.writeFileSync(stamp,expected);
+  }
   if(!coreOnly){
     if(lock.rtk.archives[process.platform+'-'+process.arch])await installRtk();
     else console.log('RTK not available on this platform; use raw Git');

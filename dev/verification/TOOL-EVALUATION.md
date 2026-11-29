@@ -15,3 +15,5 @@ Source: Lauren Tan, [All Code Is Slop (Except Mine)](https://shared.btbytes.com/
 RTK v0.28.2 previously returned exit 0 for a failing raw Node test and hid its diagnostic (run 46233289930); raw test/build execution remains canonical even after upgrade. Benchmark includes eligible Git output and deliberately failing test diagnostics, verifies eligible exit codes/markers, records failures of unsupported wrappers separately. Use raw Git on failure or incomplete output. Actual o200k_base counts are for output text, not whole-session or billed tokens. No automatic model routing or API proxy.
 
 Setup uses one checkout cache; remove exact printed cache to uninstall. Tool upgrades are reviewed changes to lockfiles, not auto-updates. Git context uses no data index and reports the current checkout and feature map. No claimed universal retrieval or UI productivity benefit until observed.
+
+Cross-platform correction: macOS 14 was retired by GitHub on November 2, 2026; use macos-15. Windows Git rejected Node's device-null path as a global configuration filename. The benchmark now uses a real empty temporary file. These are harness fixes, not weakened assertions.

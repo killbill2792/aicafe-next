@@ -8,7 +8,9 @@ const path=require('node:path');
 const bin=process.argv[2];
 const root=path.resolve(__dirname,'../..');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aicafe-rtk-'));
-const env={...process.env,RTK_TELEMETRY_DISABLED:'1',RTK_TEE:'0',NO_COLOR:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:os.devNull};
+const emptyConfig=path.join(tmp,'empty-git-config');
+fs.writeFileSync(emptyConfig,'');
+const env={...process.env,RTK_TELEMETRY_DISABLED:'1',RTK_TEE:'0',NO_COLOR:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:emptyConfig};
 function capture(cmd,args,cwd){const start=performance.now();const r=cp.spawnSync(cmd,args,{cwd,env,encoding:'utf8',maxBuffer:4*1024*1024});if(r.error)throw r.error;return{status:r.status,output:r.stdout+r.stderr,ms:Math.round(performance.now()-start)};}
 function git(args){const r=capture('git',args,tmp);assert.equal(r.status,0,r.output);}
 const rows=[];
@@ -26,7 +28,7 @@ function pair(label,rawCmd,rawArgs,compactArgs,cwd,expected,marker){
 try{
   git(['init','-q']);git(['config','user.email','fixture@example.invalid']);git(['config','user.name','Fixture']);
   for(let i=0;i<24;i++)fs.writeFileSync(path.join(tmp,'module-'+i+'.txt'),'old line\n'.repeat(12));
-  git(['add','.']);git(['commit','-qm','synthetic baseline']);
+  git(['add','--','module-*.txt']);git(['commit','-qm','synthetic baseline']);
   for(let i=0;i<24;i++)fs.appendFileSync(path.join(tmp,'module-'+i+'.txt'),'new line\n'.repeat(12));
   pair('repo recent log','git',['log','-10'],['git','log','-10'],root,0);
   pair('synthetic dirty status','git',['status'],['git','status'],tmp,0,'module-0.txt');
