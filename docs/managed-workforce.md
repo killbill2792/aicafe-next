@@ -1,6 +1,6 @@
 # Managed workforce and business MCP
 
-The OpenAI managed Agents API owns employee execution, durable sessions, scheduling, recovery, and in-session delegation. The application verifies current Supabase owner membership and binds each employee to a saved agent and a vault credential. The integration block exposes authorized business operations through the official MCP SDK on the existing Next.js deployment.
+The OpenAI managed Agents API owns employee execution, durable sessions, scheduling, recovery, and in-session delegation. The application verifies current Supabase owner membership and binds each employee to a saved agent and a vault credential. The integration block exposes authorized business operations through the official MCP SDK on the existing Vercel project. The application provides the shared Next.js route runtime and build command. PR #11 supplies the approved owner presentation.
 
 ## Contracts
 
@@ -15,7 +15,7 @@ The OpenAI managed Agents API owns employee execution, durable sessions, schedul
 | `/api/workforce` | Owner-only employee creation, edits, pause, removal, starter templates, conversation creation, native routine controls, and lesson corrections |
 | `/api/workforce/{employeeId}/routines` | List native routines across the employee's sessions, including ongoing work, owner conversations, and colleague assignments. Owner-created routines target ongoing work. Mutations verify the existing native target belongs to the employee and the business. |
 | `POST /api/workforce/{employeeId}/conversations` | Send `requestId` (a client-generated UUID), `input`, `title`, and optional `hosted`. Keep the same request ID and fields when retrying a failed or interrupted creation. A 409 awaiting provider confirmation means the same request can be retried to reconcile the native session. |
-| `POST /api/employee-mcp` | Official Streamable HTTP MCP for native employee sessions. The vault bearer resolves to an active, revocable employee grant. |
+| `POST /api/employee-mcp` | Official Streamable HTTP MCP for native employee sessions. The vault bearer resolves to an active, revocable employee grant. Supabase authorizes tool effects and rechecks the grant before releasing the materialized JSON response. |
 
 PR #11 owns the approved Assistant UI presentation and is stacked on PR #9. Its shell uses the typed history and events, authorized fetch, and `useManagedConversation`. The database changes in PR #9 affect only the employee MCP query boundary and the disposable owner-app database setup. The presentation and provider connectors consume their respective public contracts.
 
@@ -32,7 +32,7 @@ The application exposes authorization-safe messages, artifact metadata, and the 
 | Responsibility | Source of truth |
 | --- | --- |
 | Workforce identity and grant | Private Supabase `aicafe_workforce.employees` keyed by employee UUID with the business and authorizing owner. Stored values include the profile, grant hash, and saved OpenAI IDs. |
-| Sessions, turns, history, artifacts and schedules | OpenAI. Conversation IDs are managed session IDs. Provider metadata binds the business, employee, and purpose. An ongoing-work reference enables catalog recovery during metadata indexing delay. Owner conversations and handoffs share a private request receipt with a scoped request ID, input digest, and native session ID. OpenAI documents native idempotency for session input events. Session creation uses the receipt and native metadata to reconcile an uncertain response without starting another run. |
+| Sessions, turns, history, artifacts and schedules | OpenAI. Conversation IDs are managed session IDs. Provider metadata binds the business, employee, and purpose. An ongoing-work reference enables catalog recovery during metadata indexing delay. Owner conversations and handoffs share a private request receipt with a scoped request ID, input digest, and native session ID. OpenAI documents native idempotency for session input events. Session creation uses the receipt and native metadata to reconcile an uncertain response without starting another run. Reading or reconciling the receipt requires current requester authority. |
 | Cross-session learning | Private Supabase lessons keyed by business, employee and stable lesson ID. Records include evidence, author, revision and revocation. Owners can correct or retire a lesson. An employee cannot overwrite an owner correction. |
 | Named peer collaboration | A separate managed session using the colleague's saved identity and grant. Starting a handoff checks current grants while holding both employee locks. Receipt replay and reconciliation use the original requester scope even after the colleague pauses. Only the requester can use its MCP result tool, and a receipt cannot cross authorizing owners. |
 | Business history | Existing Supabase PostgreSQL business records. No ingestion or copy is introduced. |

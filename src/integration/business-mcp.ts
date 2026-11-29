@@ -6,6 +6,7 @@ import { presentationCatalog } from "../application/conversation-contract";
 type Learning = { topic: string; lesson: string; source: string };
 
 export type EmployeeTools = {
+  releaseResponse: (response: Response) => Promise<Response>;
   profile: () => Promise<unknown>;
   query: (sql: string) => Promise<unknown>;
   lessons: () => Promise<unknown>;
@@ -90,7 +91,15 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
   try {
-    return await transport.handleRequest(request);
+    const response = await transport.handleRequest(request);
+    try {
+      // The official transport has materialized its JSON response. Recheck before releasing it.
+      return await tools.releaseResponse(response);
+    } catch (error) {
+      await response.body?.cancel().catch(() => {});
+      if (!(error instanceof ToolFailure)) throw error;
+      return new Response(null, { status: 401, headers: { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" } });
+    }
   } finally {
     await server.close();
   }
