@@ -9,7 +9,7 @@ This is a reference index, not an additional implementation specification. ARCHI
 - Next.js: https://nextjs.org/docs
 - Vercel: https://vercel.com/docs
 
-Verify current official documentation, actual account access, integration compatibility, commercial permissions and costs before implementation. Native capability gaps must be reported explicitly. No historical research decisions are active requirements.
+Verify current official documentation, actual account access, integration compatibility, commercial permissions and costs before implementation. Native capability gaps must be reported explicitly. Verify capabilities incrementally; missing future functionality is an implementation task.
 
 Coding design references (development only):
 - UI/UX Pro Max: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
