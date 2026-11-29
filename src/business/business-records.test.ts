@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { BusinessRecords } from "./business-records";
+import { WorkforceStore } from "./workforce-store";
+
+const url = process.env.AICAFE_TEST_POSTGRES_URL;
+const businessId = "11111111-1111-4111-8111-111111111111";
+const otherBusiness = "22222222-2222-4222-8222-222222222222";
+const owner = { businessId, userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+const employeeId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const colleagueId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const lessonId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
+  let admin: Client;
+  let reader: BusinessRecords;
+  let store: WorkforceStore;
+  beforeAll(async () => {
+    const adminUrl = new URL(url!);
+    if (!["127.0.0.1", "localhost"].includes(adminUrl.hostname) || adminUrl.pathname !== "/aicafe_workforce_test") {
+      throw new Error("The test requires a fresh loopback aicafe_workforce_test database.");
+    }
+    admin = new Client({ connectionString: adminUrl.toString() });
+    await admin.connect();
+    await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
+    await admin.query(`
+      create role aicafe_fixture_auth login in role aicafe_workforce_app;
+      create role aicafe_fixture_read login in role aicafe_business_reader;
+      insert into aicafe_workforce.reader_businesses values ('aicafe_fixture_read', '${businessId}');
+    `);
+    adminUrl.username = "aicafe_fixture_read";
+    reader = new BusinessRecords(adminUrl.toString());
+    adminUrl.username = "aicafe_fixture_auth";
+    store = new WorkforceStore(adminUrl.toString());
+  });
+  afterAll(async () => {
+    await Promise.all([admin?.end(), reader?.close(), store?.close()]);
+  });
+
+  it("executes joined native SQL and shows only facts from the bound business", async () => {
+    const result = await reader.query(businessId, `
+      with sold as (
+        select l.name, sum(l.net_sales_cents) net from order_lines l
+        join orders o on o.id = l.order_id group by l.name
+      ) select name, net from sold order by net desc
+    `);
+    expect(result.rows).toEqual([["Latte", "200"]]);
+    await expect(reader.query(otherBusiness, "select * from orders")).rejects.toThrow("not scoped");
+    await expect(reader.query(businessId, "select customer_ref from public.orders")).rejects.toMatchObject({ code: "42501" });
+    await expect(reader.query(businessId, "select * from aicafe_workforce.employees")).rejects.toMatchObject({ code: "42501" });
+    await expect(reader.query(businessId, "select 1; select 2")).rejects.toMatchObject({ code: "42601" });
+    await expect(reader.query(businessId, "delete from aicafe_records.orders")).rejects.toMatchObject({ code: "55000" });
+    expect((await reader.query(businessId, "show transaction_read_only")).rows).toEqual([["on"]]);
+    expect((await reader.query(businessId, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+  });
+
+  it("rechecks business membership and keeps sourced lessons employee-scoped and revocable", async () => {
+    for (const id of [employeeId, colleagueId]) {
+      await store.lock(id, async (connection) => {
+        const employee = await store.reserve(connection, owner, id, {
+          name: "Fixture employee", role: "Catalog lead", objectives: "Investigate item demand", autonomous: true,
+        }, id);
+        await store.setState(connection, employee, "active");
+      });
+    }
+    expect(await store.grant(employeeId, "invalid")).toBeUndefined();
+    const employee = await store.grant(employeeId, employeeId);
+    const colleague = await store.grant(colleagueId, colleagueId);
+    const learning = { topic: "Supply", lesson: "Check availability before proposing a special.", source: "Owner conversation" };
+    expect((await store.remember(employee, lessonId, learning)).revision).toBe(1);
+    expect(await store.remember(employee, lessonId, learning)).toBeUndefined();
+    expect(await store.lessons(colleague)).toEqual([]);
+    expect(await store.employee(otherBusiness, employeeId)).toBeUndefined();
+
+    await store.reviseLesson(employee, lessonId, 1, "owner", { ...learning, lesson: "Check service stock." });
+    expect(await store.reviseLesson(employee, lessonId, 2, "employee", learning)).toBeUndefined();
+    expect((await store.lessons(employee))[0]).toMatchObject({ lesson: "Check service stock.", revision: 2, author: "owner" });
+    expect(await store.reviseLesson(employee, lessonId, 1, "owner")).toBeUndefined();
+    await store.reviseLesson(employee, lessonId, 2, "owner");
+    expect(await store.lessons(employee)).toEqual([]);
+
+    await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+    expect(await store.grant(employeeId, employeeId)).toBeUndefined();
+  });
+});

@@ -1,0 +1,50 @@
+export type MessagePart =
+  | { type: "input_text" | "output_text"; text: string }
+  | { type: "input_image"; image_url: string };
+
+export type ConversationItem =
+  | {
+      type: "message";
+      id: string;
+      turn_id: string;
+      role: "user" | "assistant";
+      status: "in_progress" | "completed" | "incomplete";
+      content: MessagePart[];
+      phase: "commentary" | "final_answer" | null;
+    }
+  | {
+      type: "presentation";
+      id: string;
+      turn_id: string;
+      content: { component: string; props: Record<string, unknown>; fallback: string };
+    };
+
+export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
+
+export type ConversationHistory = {
+  status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
+  activeTurnId?: string;
+  items: ConversationItem[];
+  artifacts: ConversationArtifact[];
+};
+
+export type ConversationEvent =
+  | { type: "aicafe.session.snapshot"; history: ConversationHistory }
+  | { type: "aicafe.stream.interrupted" }
+  | { type: "agent.session.turn.item.added" | "agent.session.turn.item.done"; item: ConversationItem }
+  | {
+      type: "agent.session.turn.output_text.delta" | "agent.session.turn.output_text.done";
+      item_id: string;
+      turn_id: string;
+      content_index: number;
+      text: string;
+    }
+  | { type: "agent.session.turn.in_progress"; turn_id: string }
+  | { type: "agent.session.idle" | "agent.session.failed" };
+
+export type ConversationInput = {
+  key: string;
+  content: Array<
+    { type: "input_text"; text: string } | { type: "input_image"; image_url: string }
+  >;
+};

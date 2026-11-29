@@ -1,0 +1,180 @@
+import { createClient } from "@supabase/supabase-js";
+import { Pool, type PoolClient } from "pg";
+
+export type Owner = { userId: string; businessId: string };
+export type Employee = {
+  id: string;
+  business_id: string;
+  authorized_by: string;
+  name: string;
+  role: string;
+  objectives: string;
+  state: "provisioning" | "active" | "paused" | "removed";
+  agent_id: string | null;
+  vault_id: string | null;
+  work_session_id: string | null;
+  autonomous: boolean;
+};
+export type EmployeeProfile = Pick<Employee, "name" | "role" | "objectives" | "autonomous">;
+export type Lesson = {
+  id: string;
+  topic: string;
+  lesson: string;
+  source: string;
+  revision: number;
+  author: "employee" | "owner";
+  updated_at: string;
+};
+export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
+
+export class Membership {
+  constructor(private readonly url: string, private readonly key: string, private readonly businessId: string) {}
+
+  async authorize(bearer: string): Promise<Owner | "unauthenticated" | "forbidden"> {
+    const supabase = createClient(this.url, this.key, {
+      global: { headers: { Authorization: `Bearer ${bearer}` } },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { data, error } = await supabase.auth.getUser(bearer);
+    if (error && (error.status === undefined || error.status >= 500)) throw error;
+    if (!data.user) return "unauthenticated";
+    const membership = await supabase.from("memberships")
+      .select("role, can_see_profit").eq("business_id", this.businessId)
+      .eq("user_id", data.user.id).maybeSingle();
+    if (membership.error) throw membership.error;
+    return membership.data?.role === "owner" && membership.data.can_see_profit
+      ? { userId: data.user.id, businessId: this.businessId }
+      : "forbidden";
+  }
+}
+
+export class WorkforceStore {
+  private readonly pool: Pool;
+
+  constructor(connectionString: string) {
+    this.pool = new Pool({ connectionString });
+  }
+
+  close() {
+    return this.pool.end();
+  }
+
+  async lock<T>(id: string, run: (connection: PoolClient) => Promise<T>): Promise<T | undefined> {
+    const connection = await this.pool.connect();
+    try {
+      const lock = await connection.query<{ acquired: boolean }>(
+        "select pg_try_advisory_lock(hashtextextended($1, 0)) as acquired",
+        [`aicafe-workforce:${id}`],
+      );
+      if (lock.rows[0].acquired) return await run(connection);
+    } finally {
+      // The session lock lives on this connection. Closing it also handles interrupted work.
+      connection.release(true);
+    }
+  }
+
+  async employees(businessId: string) {
+    return (await this.pool.query<Employee>(
+      `select * from aicafe_workforce.employees
+       where business_id = $1 and state <> 'removed' order by created_at, id`,
+      [businessId],
+    )).rows;
+  }
+
+  async employee(businessId: string, id: string, connection = this.pool as Pool | PoolClient) {
+    return (await connection.query<Employee>(
+      "select * from aicafe_workforce.employees where business_id = $1 and id = $2",
+      [businessId, id],
+    )).rows[0];
+  }
+
+  async grant(id: string, digest: string) {
+    return (await this.pool.query<Employee>(
+      `select e.* from aicafe_workforce.employees e
+       where e.id = $1 and e.grant_digest = $2 and e.state = 'active'
+         and aicafe_workforce.owner_authorized(e.business_id, e.authorized_by)`,
+      [id, digest],
+    )).rows[0];
+  }
+
+  async reserve(connection: PoolClient, owner: Owner, id: string, profile: EmployeeProfile, digest: string) {
+    await connection.query(
+      `insert into aicafe_workforce.employees
+       (id, business_id, authorized_by, name, role, objectives, autonomous, grant_digest)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
+       on conflict (id) do nothing`,
+      [id, owner.businessId, owner.userId, profile.name, profile.role, profile.objectives, profile.autonomous, digest],
+    );
+    return this.employee(owner.businessId, id, connection);
+  }
+
+  async providerReference(connection: PoolClient, employee: Employee, field: "agent_id" | "vault_id" | "work_session_id", value: string) {
+    await connection.query(
+      `update aicafe_workforce.employees set ${field} = $1 where id = $2 and business_id = $3`,
+      [value, employee.id, employee.business_id],
+    );
+    return { ...employee, [field]: value };
+  }
+
+  async setState(connection: PoolClient, employee: Employee, state: Employee["state"]) {
+    await connection.query(
+      `update aicafe_workforce.employees set state = $1
+       where id = $2 and business_id = $3`,
+      [state, employee.id, employee.business_id],
+    );
+    return { ...employee, state };
+  }
+
+  async edit(connection: PoolClient, employee: Employee, changes: Pick<EmployeeProfile, "name" | "role" | "objectives">) {
+    await connection.query(
+      `update aicafe_workforce.employees set name = $1, role = $2, objectives = $3
+       where id = $4 and business_id = $5`,
+      [changes.name, changes.role, changes.objectives, employee.id, employee.business_id],
+    );
+    return { ...employee, ...changes };
+  }
+
+  async lessons(employee: Employee) {
+    return (await this.pool.query<Lesson>(
+      `select id, topic, lesson, source, revision, author, updated_at
+       from aicafe_workforce.lessons
+       where business_id = $1 and employee_id = $2 and revoked_at is null
+       order by updated_at, id`,
+      [employee.business_id, employee.id],
+    )).rows;
+  }
+
+  async remember(employee: Employee, id: string, learning: Learning) {
+    const result = await this.pool.query<Lesson>(
+      `insert into aicafe_workforce.lessons (business_id, employee_id, id, topic, lesson, source, author)
+       values ($1, $2, $3, $4, $5, $6, 'employee')
+       on conflict (business_id, employee_id, id) do nothing
+       returning id, topic, lesson, source, revision, author, updated_at`,
+      [employee.business_id, employee.id, id, learning.topic, learning.lesson, learning.source],
+    );
+    return result.rows[0];
+  }
+
+  async reviseLesson(employee: Employee, id: string, revision: number, author: Lesson["author"], learning?: Learning) {
+    const scope = [employee.business_id, employee.id, id, revision, author];
+    const result = learning
+      ? await this.pool.query<Lesson>(
+        `update aicafe_workforce.lessons
+         set topic = $6, lesson = $7, source = $8, author = $5,
+             revision = revision + 1, updated_at = now()
+         where business_id = $1 and employee_id = $2 and id = $3 and revision = $4
+           and revoked_at is null and ($5 = 'owner' or author = 'employee')
+         returning id, topic, lesson, source, revision, author, updated_at`,
+        [...scope, learning.topic, learning.lesson, learning.source],
+      )
+      : await this.pool.query<Lesson>(
+        `update aicafe_workforce.lessons
+         set revoked_at = now(), author = $5, revision = revision + 1, updated_at = now()
+         where business_id = $1 and employee_id = $2 and id = $3 and revision = $4
+           and revoked_at is null and ($5 = 'owner' or author = 'employee')
+         returning id, topic, lesson, source, revision, author, updated_at`,
+        scope,
+      );
+    return result.rows[0];
+  }
+}

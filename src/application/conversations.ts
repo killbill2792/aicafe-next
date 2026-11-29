@@ -1,0 +1,178 @@
+import { z } from "zod";
+import type { AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
+import { AccessError, type Workforce } from "./workforce";
+import { authorized, failure, json, noCache } from "./http";
+import type {
+  ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
+} from "./conversation-contract";
+
+const submittedInput = z.object({
+  key: z.string().min(1),
+  content: z.array(z.discriminatedUnion("type", [
+    z.object({ type: z.literal("input_text"), text: z.string() }),
+    z.object({ type: z.literal("input_image"), image_url: z.string() }),
+  ])).min(1),
+});
+
+const presentation = z.object({
+  component: z.string(),
+  props: z.record(z.string(), z.unknown()),
+  fallback: z.string(),
+});
+
+function visibleItem(item: AgentSessionItem, index?: number): ConversationItem | undefined {
+  if (item.type === "message") {
+    const id = item.id ?? (index === undefined ? undefined : `${item.turn_id}:message:${index}`);
+    if (!id) return;
+    return {
+      id, type: "message", role: item.role, turn_id: item.turn_id, content: item.content,
+      phase: item.phase,
+      status: item.status === "completed" ? "completed" : item.status === "in_progress" ? "in_progress" : "incomplete",
+    };
+  }
+  if (item.type === "mcp_call" && item.server_label === "aicafe"
+      && item.name === "present" && item.status === "completed") {
+    let input = item.arguments;
+    if (typeof input === "string") {
+      try { input = JSON.parse(input); } catch { return; }
+    }
+    const rich = presentation.safeParse(input);
+    if (rich.success) return { type: "presentation", id: item.id, turn_id: item.turn_id, content: rich.data };
+  }
+}
+
+export async function conversationHistory(workforce: Workforce, id: string, signal?: AbortSignal): Promise<ConversationHistory> {
+  const session = await workforce.agents.session(id, signal);
+  const messages: ConversationItem[] = [];
+  const files: ConversationArtifact[] = [];
+  let index = 0;
+  for await (const item of workforce.agents.items(id, signal)) {
+    const visible = visibleItem(item, index++);
+    if (visible) messages.push(visible);
+  }
+  if (session.environment.type === "openai_hosted") {
+    for await (const file of workforce.agents.artifacts(id, signal)) {
+      files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes });
+    }
+  }
+  let activeTurnId;
+  if (session.status === "in_progress" || session.status === "requires_action") {
+    for await (const turn of workforce.agents.turns(id)) {
+      if (!turn.subagent_id && ["queued", "in_progress", "waiting"].includes(turn.status)) {
+        activeTurnId = turn.id;
+        break;
+      }
+    }
+  }
+  return { status: session.status, activeTurnId, items: messages, artifacts: files };
+}
+
+function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
+  switch (event.type) {
+    case "agent.session.turn.item.added":
+    case "agent.session.turn.item.done": {
+      const item = visibleItem(event.item);
+      if (item) return { type: event.type, item };
+      return;
+    }
+    case "agent.session.turn.output_text.delta":
+    case "agent.session.turn.output_text.done": {
+      if (!event.turn_id) return;
+      return {
+        type: event.type, turn_id: event.turn_id, item_id: event.item_id,
+        content_index: event.content_index, text: "delta" in event ? event.delta : event.text,
+      };
+    }
+    case "agent.session.turn.in_progress":
+      if (!event.turn.subagent_id) return { type: event.type, turn_id: event.turn_id };
+      return;
+    case "agent.session.idle":
+    case "agent.session.failed":
+      return { type: event.type };
+  }
+}
+
+function eventsResponse(workforce: Workforce, id: string, requestSignal: AbortSignal) {
+  const reader = new AbortController();
+  const signal = AbortSignal.any([requestSignal, reader.signal]);
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      function emit(event: ConversationEvent) {
+        if (!signal.aborted) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      }
+      try {
+        // Subscribe before reading persisted state. The provider does not replay deltas.
+        const stream = await workforce.agents.subscribe(id, signal);
+        const snapshot = await conversationHistory(workforce, id, signal);
+        emit({ type: "aicafe.session.snapshot", history: snapshot });
+        if (snapshot.status === "failed") return;
+        const complete = new Set(snapshot.items.filter((item) => item.type === "presentation" || item.status !== "in_progress").map((item) => item.id));
+        for await (const event of stream) {
+          if (signal.aborted) break;
+          const visible = visibleEvent(event);
+          if (visible) {
+            const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
+            if (itemId && complete.has(itemId)) continue;
+            if (visible.type === "agent.session.turn.item.done") complete.add(visible.item.id);
+            emit(visible);
+          }
+          if (event.type === "agent.session.idle") {
+            // The durable snapshot includes completed files and input that had no live item ID.
+            emit({ type: "aicafe.session.snapshot", history: await conversationHistory(workforce, id, signal) });
+          }
+          if (event.type === "agent.session.failed") break;
+        }
+      } catch {
+        emit({ type: "aicafe.stream.interrupted" });
+      } finally {
+        if (!signal.aborted) controller.close();
+        reader.abort();
+      }
+    },
+    cancel() { reader.abort(); },
+  });
+  return new Response(body, {
+    headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-store, no-transform" },
+  });
+}
+
+export async function managedConversationRequest(request: Request, path: string[]) {
+  try {
+    const { owner, workforce } = await authorized(request);
+    const [id, operation, artifact, ...rest] = path;
+    if (rest.length || (artifact && operation !== "artifacts")) throw new AccessError(404, "Conversation unavailable.");
+    if (!id && request.method === "GET") return json({ conversations: await workforce.conversations(owner) });
+    if (!id) throw new AccessError(405, "Select a conversation.");
+    const { session, employee } = await workforce.conversation(owner, id, request.signal);
+    if (request.method === "GET") {
+      if (operation === "events") return eventsResponse(workforce, session.id, request.signal);
+      if (operation === "artifacts" && artifact) {
+        const file = await workforce.agents.artifact(session.id, artifact, request.signal);
+        return new Response(file.body, {
+          headers: {
+            ...noCache,
+            "Content-Type": "application/octet-stream",
+            "Content-Disposition": "attachment",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+      if (!operation) return json(await conversationHistory(workforce, session.id, request.signal));
+    }
+    if (request.method === "POST" && operation === "cancel") {
+      await workforce.agents.cancel(session.id);
+      return new Response(null, { status: 202, headers: noCache });
+    }
+    if (request.method === "POST" && !operation) {
+      if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
+      const decoded = submittedInput.safeParse(await request.json().catch(() => null));
+      if (!decoded.success) throw new AccessError(400, "Send a valid message.");
+      await workforce.agents.steer(session.id, decoded.data.content, decoded.data.key);
+      return new Response(null, { status: 202, headers: noCache });
+    }
+    throw new AccessError(404, "Conversation unavailable.");
+  } catch (error) {
+    return failure(error);
+  }
+}

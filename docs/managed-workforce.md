@@ -1,25 +1,63 @@
 # Managed workforce and business MCP
 
-This PR owns the OpenAI managed execution and remote business MCP blocks, the minimal Supabase workforce records they require, and the server-side composition that supplies PR #6's conversation contract. Acceptance covers independent employee identities and conversations, native execution while signed out, scheduling and cancellation, retained learning and corrections, named peer collaboration, and isolated, revocable access to existing business data.
+The OpenAI managed Agents API owns employee execution, durable sessions, scheduling, recovery, and in-session delegation. The application verifies current Supabase owner membership and binds each employee to a saved agent and a vault credential. The integration block exposes authorized business operations through the official MCP SDK on the existing Next.js deployment.
+
+## Contracts
+
+| Route | Contract |
+| --- | --- |
+| `GET /api/managed-conversations` | Catalog of conversation IDs, titles, and employee identities |
+| `GET /api/managed-conversations/{id}` | Saved items, artifact metadata, and execution status |
+| `GET /api/managed-conversations/{id}/events` | Subscribe first, load the saved snapshot, then send visible native events. Reconnect with a fresh snapshot. |
+| `POST /api/managed-conversations/{id}` | Submit the latest input parts with their client-generated idempotency key. A 202 means OpenAI accepted the input. |
+| `POST /api/managed-conversations/{id}/cancel` | Request native cancellation of the current turn. The event feed reports its outcome. |
+| `GET /api/managed-conversations/{id}/artifacts/{artifactId}` | Download a published artifact from its authorized session |
+| `/api/workforce` | Owner-only employee creation, edits, pause, removal, starter templates, conversation creation, native routine controls, and lesson corrections |
+| `POST /api/employee-mcp` | Official Streamable HTTP MCP for native employee sessions. The vault bearer resolves to an active, revocable employee grant. |
+
+PR #6 owns the shell and its existing visual work. A transport-only integration replaces its existing catalog and history URLs and gives its provider the result of `useManagedConversation(entry.id, authorizedFetch, history)`. The adapter receives the shell's approved request function and exposes authenticated artifact download and owner interactions. Reconcile the root manifests and regenerate one lockfile after bringing the branches together.
+
+### Assistant UI adapter evaluation
+
+The [Local Runtime model adapter](https://www.assistant-ui.com/docs/runtimes/custom/local-runtime) is a good fit for streaming a turn initiated by the composer. This integration also receives work initiated while the owner is away and updates multiple native message IDs in a single turn. [External Store Runtime](https://www.assistant-ui.com/docs/runtimes/custom/external-store) accepts those messages and running state directly. Its native cancel callback sends the explicit cancel request, and unmounting merely closes the subscription. [Assistant Transport](https://www.assistant-ui.com/docs/runtimes/custom/assistant-transport) would require a second wire serialization for full runtime state.
+
+The application exposes authorization-safe messages, artifact metadata, and the visible parts of OpenAI's native events. The presentation adapter maps those to Assistant UI text, image, and generative parts. Optional structured content includes readable fallback. The feature uses the existing Assistant UI release and adds no AG-UI dependency. The [OpenAI stream recovery contract](https://developers.openai.com/api/docs/guides/agents-api/sessions/events) makes saved items authoritative after an interruption. Native streams do not replay missed deltas.
+
+## State and authority
 
 | Responsibility | Source of truth |
 | --- | --- |
-| Employee display identity and authorization | AI Cafe's workforce records in the existing Supabase project, scoped to the authorized business |
-| Employee configuration, sessions, turns, messages, schedules and tool execution | OpenAI managed Agents API |
-| Conversation identity | App-owned conversational ID bound to one employee and a managed session. Transcripts are read from OpenAI. |
-| Cross-session learning | Employee-scoped Supabase records with author, source and revision, exposed through the business MCP |
-| Named peer handoff | Use each colleague's saved agent and managed execution. Native subagents cover delegation inside a session. |
-| Business data access | Scope existing business records at the PostgreSQL boundary and expose native SQL through remote MCP on the existing Next.js deployment |
+| Workforce identity and grant | Private Supabase `aicafe_workforce.employees` keyed by employee UUID with the business and authorizing owner. Stored values include the profile, grant hash, and saved OpenAI IDs. |
+| Sessions, turns, history, artifacts and schedules | OpenAI. Conversation IDs are managed session IDs; provider metadata binds business, employee and purpose. The ongoing-work ID on the employee enables catalog recovery during provider indexing delay. |
+| Cross-session learning | Private Supabase lessons keyed by business, employee and stable lesson ID. Records include evidence, author, revision and revocation. Owners can correct or retire a lesson. An employee cannot overwrite an owner correction. |
+| Named peer collaboration | A separate managed session using the colleague's saved identity and grant. Provider metadata identifies sender, recipient and request ID. Only the requester can use its MCP result tool. |
+| Business history | Existing Supabase PostgreSQL business records. No ingestion or copy is introduced. |
 
-The application reuses Supabase Auth and checks current workspace authorization. The OpenAI vault holds a revocable employee MCP credential. The MCP adapter resolves its business and employee from the grant rather than from model input. Database privileges define the readable business surface. The conversation adapter translates managed history and events into PR #6's AG-UI contract. The managed session keeps running if the browser disconnects.
+[Saved agents](https://developers.openai.com/api/docs/guides/agents-api/configuration) and [native automations](https://developers.openai.com/api/docs/guides/agents-api/sessions/automations) supply identity and off-turn execution. The initial authorized employee assignment lets the employee choose continuing routines through OpenAI. Pausing revokes tool access, disables the schedule tool, pauses native routines and requests cancellation for active sessions. Resume restores the employee and lets the owner explicitly resume an individual paused routine. Saved-agent configuration edits apply to new sessions. Existing sessions look up the current responsibilities from the employee profile tool.
 
-OpenAI documents [saved agents](https://developers.openai.com/api/docs/guides/agents-api/configuration), [sessions](https://developers.openai.com/api/docs/guides/agents-api/sessions), [automations](https://developers.openai.com/api/docs/guides/agents-api/sessions/automations), [subagent delegation](https://developers.openai.com/api/docs/guides/agents-api/multi-agent), [remote MCP](https://developers.openai.com/api/docs/guides/agents-api/tools/mcp) and [vault credentials](https://developers.openai.com/api/docs/guides/agents-api/tools/vaults). Its [data analyst example](https://developers.openai.com/cookbook/examples/agents_api/apps/data_analyst/readme) shows application-owned cross-session memory. The Supabase developer MCP is for development, so product queries use a scoped PostgreSQL role.
+OpenAI's [multi-agent feature](https://developers.openai.com/api/docs/guides/agents-api/multi-agent) provides in-session delegation. The named handoff uses the selected colleague's own saved agent. OpenAI's [data analyst example](https://developers.openai.com/cookbook/examples/agents_api/apps/data_analyst/readme) documents application-owned cross-session memory. Retained material and UI interactions do not grant authority. Native histories retain previously read context according to the provider's session retention semantics.
+
+### Database access
+
+- An employee uses [OpenAI vault-backed MCP authentication](https://developers.openai.com/api/docs/guides/agents-api/tools/vaults). Every tool resolves the current employee grant through Supabase. Owner membership and its existing profit access flag must still be present.
+- The separate reader connection has native PostgreSQL access to tenant-bound security-barrier views. It uses a read-only transaction and the extended protocol's one-statement boundary. Native SQL can discover and join the exposed relations, calculate windows, use CTEs and inspect query plans.
+- The migration projects business settings and locations, order and item facts, existing daily sales, daily labor hours, inventory, expenses and recurring costs. Raw payloads, customer references, staff identifiers, and administrative records are outside the reader grants. Source and coverage status accompany existing rollup facts. No existing records or jobs are changed.
+- Tenant binding derives from PostgreSQL `session_user`. The reader fails closed if configured with the wrong business, a privileged or additional role, or effective access to the base, auth, storage, workforce, or vault schemas. Check these grants before enabling the connector. Do not modify a shared database's defaults to work around a failed check.
+- The Supabase developer MCP is excluded from application runtime. Business reads use the dedicated PostgreSQL login, and workflow metadata and sourced lessons use a separate private application role.
+
+## Development setup
+
+Install the locked dependencies with `npm ci`. Set `NEXT_PUBLIC_SUPABASE_URL`, the existing publishable or anon key, and `CAFE_BUSINESS_ID` for the approved development target. Server-side configuration also uses `OPENAI_API_KEY`, `OPENAI_AGENT_MODEL`, the reachable HTTPS `AICAFE_MCP_URL`, and a stable secret for `AICAFE_EMPLOYEE_GRANT_SECRET`.
+
+Apply the migration first to a disposable database with the relevant business schema. Provision distinct login roles for the application and the scoped reader, with membership in `aicafe_workforce_app` and `aicafe_business_reader` respectively. Bind the reader login to the approved business in `aicafe_workforce.reader_businesses`. Supply the connection URLs in `AICAFE_WORKFORCE_DATABASE_URL` and `AICAFE_BUSINESS_READER_DATABASE_URL` using the configured Supabase connection and verified TLS. The reader has no other role grants. Production configuration, database migration, schedule activation and paid acceptance require the corresponding authorization.
 
 ## Acceptance
 
-- Create and edit an independently addressable employee, then open and reopen its managed conversation through the PR #6 interface.
-- Run a native schedule with no browser connection. Reopen the conversation and see the result. Stop the schedule and verify that it no longer starts work.
-- Save a sourced lesson, read it in a fresh session, and verify that correction or revocation takes effect. Verify that another employee cannot retrieve it.
-- Ask a named colleague to do work, verify its distinct agent executes, and retrieve the outcome within the originating workspace.
-- Query existing authorized records through OpenAI's remote MCP and reconcile the result with the source. Verify cross-tenant and revoked access are denied and protected records stay inaccessible.
-- Verify deterministic block boundaries, PR #6's actual browser and wire integration, and exact-head independent Codex review.
+- Create and edit an unfamiliar employee role, then open and reopen its native conversation. Present readable text, Markdown, structured parts, and published artifacts through Assistant UI.
+- Run a native schedule with no browser connection. Reopen the conversation and see the unsolicited result. Disconnect and reconnect during active execution without submitting the task again. Explicitly cancel or pause future work and verify the native outcome.
+- Save a sourced lesson and verify it in a fresh session. Verify employee boundaries, owner correction and revocation.
+- Ask a named colleague to do work, verify which saved agent executed it, and retrieve only the authorized handoff outcome.
+- Query scoped business records from an actual managed session and reconcile the result against the source. Verify wrong-tenant and revoked access fail.
+- Run deterministic checks, the combined PR #6 integration and independent Codex review at the final head.
+
+The PostgreSQL integration test uses a fresh disposable loopback database named `aicafe_workforce_test` and the `AICAFE_TEST_POSTGRES_URL` environment variable. It installs the synthetic business fixture and migration and tests native read privileges, learning isolation and revocation. SDK request tests use synthetic native responses. Live OpenAI execution and account entitlement require a configured authorized environment with access to `api.openai.com`.

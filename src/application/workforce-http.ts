@@ -1,0 +1,137 @@
+import { z } from "zod";
+import { workforceRoster } from "../../lib/luna/workforce/roster";
+import { authorized, failure, json, noCache } from "./http";
+import { AccessError, employeeDisplay, type Workforce } from "./workforce";
+import type { Employee, Owner } from "../business/workforce-store";
+import type { Automation } from "../ai/managed-agents";
+
+const text = z.string().trim().min(1);
+const uuid = z.uuid();
+const profile = z.object({ name: text, role: text, objectives: text });
+const create = profile.extend({ id: uuid, autonomous: z.boolean().default(true) });
+const routine = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("once"), name: text, run_at: z.number().int().positive(), instructions: text }),
+  z.object({ type: z.literal("periodic"), name: text, expression: text, timezone: text, instructions: text }),
+]);
+const lesson = z.object({ topic: text, lesson: text, source: text });
+const changeLesson = z.object({ revision: z.number().int().positive(), replacement: lesson.optional() });
+
+async function input<T>(request: Request, schema: z.ZodType<T>) {
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) throw new AccessError(400, "The request fields are invalid.");
+  return parsed.data;
+}
+
+const employeeSummary = (employee: Employee) => ({
+  ...employeeDisplay(employee),
+  objectives: employee.objectives,
+  state: employee.state,
+  autonomous: employee.autonomous,
+  conversationId: employee.work_session_id,
+});
+
+function routineSummary(automation: Automation) {
+  const { target, ...schedule } = automation;
+  return {
+    ...schedule,
+    instructions: target.type === "existing_session" ? target.instructions : undefined,
+  };
+}
+
+async function schedules(request: Request, workforce: Workforce, owner: Owner, employee: Employee, scheduleId?: string) {
+  const sessionId = employee.work_session_id;
+  if (!sessionId || !employee.autonomous) throw new AccessError(404, "Routines are unavailable for this employee.");
+  if (request.method === "GET" && !scheduleId) {
+    const routines = [];
+    for await (const automation of workforce.agents.routines(sessionId)) routines.push(routineSummary(automation));
+    return json({ routines });
+  }
+  const result = await workforce.store.lock(employee.id, async (connection) => {
+    const current = await workforce.store.employee(owner.businessId, employee.id, connection);
+    if (!current || current.state !== "active") throw new AccessError(409, "The employee is paused.");
+    if (request.method === "POST" && !scheduleId) {
+      const { instructions, ...timing } = await input(request, routine);
+      return json(routineSummary(await workforce.agents.schedule(sessionId, timing, instructions)), 201);
+    }
+    if (!scheduleId) throw new AccessError(404, "Routine unavailable.");
+    const existing = await workforce.agents.routine(scheduleId);
+    if (existing.target.type !== "existing_session" || existing.target.session_id !== sessionId) {
+      throw new AccessError(404, "Routine unavailable.");
+    }
+    if (request.method === "DELETE") {
+      await workforce.agents.deleteRoutine(existing.id);
+      return new Response(null, { status: 204, headers: noCache });
+    }
+    if (request.method === "PATCH") {
+      const update = await input(request, z.discriminatedUnion("operation", [
+        z.object({ operation: z.literal("pause") }),
+        z.object({ operation: z.literal("resume") }),
+        z.object({ operation: z.literal("edit"), schedule: routine }),
+      ]));
+      if (update.operation === "resume") return json(routineSummary(await workforce.agents.resumeRoutine(existing.id)));
+      if (update.operation === "pause") return json(routineSummary(await workforce.agents.pauseRoutine(existing.id)));
+      const { type, instructions, ...timing } = update.schedule;
+      if (type !== existing.type) throw new AccessError(400, "Create a new routine to change its schedule type.");
+      return json(routineSummary(await workforce.agents.editRoutine(existing.id, {
+        ...timing,
+        target: { type: "existing_session", session_id: sessionId, instructions },
+      })));
+    }
+    throw new AccessError(405, "Choose a routine operation.");
+  });
+  if (!result) throw new AccessError(409, "This employee is being updated. Try again.");
+  return result;
+}
+
+export async function workforceRequest(request: Request, path: string[]) {
+  try {
+    const { owner, workforce } = await authorized(request);
+    const [id, operation, child, ...rest] = path;
+    if (!id) {
+      if (request.method === "GET") return json({
+        employees: (await workforce.store.employees(owner.businessId)).map(employeeSummary),
+      });
+      if (request.method === "POST") {
+        const { id, ...requestProfile } = await input(request, create);
+        return json(employeeSummary(await workforce.provision(owner, id, requestProfile)), 201);
+      }
+    }
+    if (id === "templates" && !operation && request.method === "GET") {
+      return json({ templates: workforceRoster().map((template) => ({
+        name: template.name, role: template.title, objectives: template.responsibilities.join("\n"),
+      })) });
+    }
+    if (!uuid.safeParse(id).success || rest.length) throw new AccessError(404, "Employee unavailable.");
+    if (!operation && request.method === "DELETE") {
+      await workforce.changeState(owner, id, "removed");
+      return new Response(null, { status: 204, headers: noCache });
+    }
+    const employee = await workforce.employee(owner, id);
+    if (!operation && request.method === "GET") return json(employeeSummary(employee));
+    if (!operation && request.method === "PATCH") return json(employeeSummary(
+      await workforce.edit(owner, id, await input(request, profile)),
+    ));
+    if (operation === "state" && !child && request.method === "POST") {
+      const { state } = await input(request, z.object({ state: z.enum(["paused", "active"]) }));
+      return json(employeeSummary(await workforce.changeState(owner, id, state)));
+    }
+    if (operation === "conversations" && !child && request.method === "POST") {
+      const fields = await input(request, z.object({ title: text, input: text, hosted: z.boolean().default(false) }));
+      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted);
+      return json({ id: session.id, status: session.status }, 201);
+    }
+    if (operation === "routines") return await schedules(request, workforce, owner, employee, child);
+    if (operation === "lessons") {
+      if (request.method === "GET" && !child) return json({ lessons: await workforce.store.lessons(employee) });
+      if (request.method === "PATCH" && uuid.safeParse(child).success) {
+        const { revision, replacement } = await input(request, changeLesson);
+        const result = await workforce.store.reviseLesson(employee, child, revision, "owner", replacement);
+        if (!result) throw new AccessError(409, "That lesson has already changed or is unavailable.");
+        return json(replacement ? result : { id: child, revision: result.revision, retired: true });
+      }
+    }
+    throw new AccessError(404, "Employee operation unavailable.");
+  } catch (error) {
+    return failure(error);
+  }
+}

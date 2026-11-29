@@ -5,9 +5,9 @@
     {
       "id": "presentation.conversation",
       "block": "presentation",
-      "status": "not-implemented",
+      "status": "active",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "evidence": "Assistant UI external-store boundary projects native history and event updates; PR #6 owns the conversation shell.",
       "journey": "Conversation, rich result and reopen",
       "roots": [
         "src/presentation/"
@@ -16,9 +16,11 @@
     {
       "id": "application.identity",
       "block": "application",
-      "status": "not-implemented",
-      "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "status": "active",
+      "paths": [
+        "lib/luna/workforce/roster.ts"
+      ],
+      "evidence": "Owner membership verification, employee lifecycle and conversation endpoints; test actual environment and exact diff.",
       "journey": "Sign-in and editable employee identity",
       "roots": [
         "app/",
@@ -29,9 +31,9 @@
     {
       "id": "ai.managed-execution",
       "block": "ai",
-      "status": "not-implemented",
+      "status": "active",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "evidence": "Official OpenAI SDK for saved agents, session events, automations, vaults and artifacts; provider acceptance is tracked in docs/managed-workforce.md.",
       "journey": "Proactive work, persistence and recovery",
       "roots": [
         "src/ai/"
@@ -40,9 +42,9 @@
     {
       "id": "integration.remote-mcp",
       "block": "integration",
-      "status": "not-implemented",
+      "status": "active",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
@@ -51,22 +53,78 @@
     {
       "id": "business.auth-data",
       "block": "business",
-      "status": "not-implemented",
+      "status": "active",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database.",
       "journey": "Authentication, historical business data and ongoing sync",
       "roots": [
         "src/business/"
       ]
     }
   ],
-  "publicInterfaces": [],
-  "connections": [],
+  "publicInterfaces": [
+    "src/ai/managed-agents.ts",
+    "src/integration/business-mcp.ts",
+    "src/business/workforce-store.ts",
+    "src/business/business-records.ts",
+    "src/application/conversation-contract.ts"
+  ],
+  "connections": [
+    {
+      "to": "src/ai/managed-agents.ts",
+      "reason": "Use the managed Agents API",
+      "inputs": "Saved agent, session and routine requests",
+      "outputs": "Native provider resources and events",
+      "identity": "Server-only API credential and checked session ownership",
+      "errors": "Provider SDK errors",
+      "replacementImpact": "Replace native calls and migrate provider state",
+      "from": "application"
+    },
+    {
+      "to": "src/integration/business-mcp.ts",
+      "reason": "Expose authorized business operations over MCP",
+      "inputs": "Verified employee operations and HTTP MCP request",
+      "outputs": "MCP discovery, typed outputs and recoverable tool errors",
+      "identity": "Revocable employee bearer resolved in the application",
+      "errors": "MCP errors",
+      "replacementImpact": "Replace the MCP transport without changing the database or managed sessions",
+      "from": "application"
+    },
+    {
+      "to": "src/business/workforce-store.ts",
+      "reason": "Use Supabase Auth, workforce profiles and scoped memory",
+      "inputs": "User bearer, business and employee IDs, lesson revision",
+      "outputs": "Membership result, profile, grant or lesson",
+      "identity": "Supabase user and private database role",
+      "errors": "Authorization denial, revision conflict and database failure",
+      "replacementImpact": "Only remap the application store and identity boundary",
+      "from": "application"
+    },
+    {
+      "to": "src/business/business-records.ts",
+      "reason": "Run SQL using a native tenant-scoped business role",
+      "inputs": "Verified business ID and native SQL",
+      "outputs": "Columns and rows",
+      "identity": "Postgres session_user binding",
+      "errors": "Native PostgreSQL errors or scope rejection",
+      "replacementImpact": "Replace the authorized business reader only",
+      "from": "application"
+    },
+    {
+      "to": "src/application/conversation-contract.ts",
+      "reason": "Render application-owned history and status from native Agents API",
+      "inputs": "Owner-authenticated conversation ID, native input and stream subscription",
+      "outputs": "Safe history, native message updates and artifact metadata",
+      "identity": "Application-supplied authorized browser fetch",
+      "errors": "Recover with a fresh snapshot or show access failure",
+      "replacementImpact": "Swap runtime adapter without changing business tools or execution",
+      "from": "presentation"
+    }
+  ],
   "excludedPaths": [
     "lib/calc/money.ts",
     "lib/calc/alexPricingMath.ts",
     "lib/calc/statementReconciliation.ts",
-    "lib/externalData/pages.ts",
-    "lib/luna/workforce/roster.ts"
+    "lib/externalData/pages.ts"
   ]
 }
