@@ -18,3 +18,13 @@ it("keeps every chart series, as a table when the palette runs out", () => {
   const four = renderToStaticMarkup(<ChartCard props={{ title: "Mix", categories: ["Mon", "Tue"], series: series.slice(0, 4), ...context("Mix") }} />);
   expect(four).toContain("<svg");
 });
+
+it("keeps negative values visible below the zero line", () => {
+  const html = renderToStaticMarkup(<ChartCard props={{ title: "Margin", categories: ["Mon", "Tue"], series: [{ name: "Margin", values: [120, -80] }], ...context("Margin") }} />);
+  const labels = [...html.matchAll(/class="tnum"[^>]*>([^<]+)</g)].map((m) => m[1]);
+  expect(labels[0]).toMatch(/^-/);
+  expect(labels).toContain("0");
+  const bars = [...html.matchAll(/<path d="M[\d.]+ ([\d.]+)V([\d.]+)/g)].map((m) => Number(m[2]) - Number(m[1]));
+  expect(bars.some((dy) => dy < 0)).toBe(true);
+  expect(bars.some((dy) => dy > 0)).toBe(true);
+});

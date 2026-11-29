@@ -961,7 +961,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": null,
-          "after": "56c10322d101f8305afb138c57842a88b02c0eaf8e289cea3d05cc7f75e8ae90"
+          "after": "dccb19b8a0f510b88a19bde201a77320fdcf6a3918d304585fdbcacd2873f1dc"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
@@ -981,12 +981,12 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": null,
-          "after": "5f149003b4c76acbe6bb20893d8b5a8d12f1da176dd45fbe206d2bcd54a5d6ec"
+          "after": "f9a5141989250a340f17f4ec1b76551ae2c2e2ab5721e13dfacd132f6de1b6e4"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "8c72aa9d2bdacdbc7d375182e8c19898c30e76bdec5c25559d98f60d715f93ae"
+          "after": "95fe21284c2a2c5c7e335ee979bc42344b062b54c0642db84412cabf61c5f8cd"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -1601,12 +1601,17 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": null,
-          "after": "c9d6bee97b80d61d5ac0a334f853f2b12ef6a6ef81a4ba1676e42ef3c4c0b250"
+          "after": "48382a08eab15c04eb1833d1a494abd523a1a8d9581995e62c985b9af5caaa0b"
         },
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": null,
-          "after": "2810634b16960f2e3768a5ac544045fb4b7d4ff973bdf3e75e0794bbfd43f0c7"
+          "after": "c49914c80ed97addbc4b576c82e0a4a3e98b1b6c0577e60d3fa68de2ac6aec3f"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "f6cd3edaf4e137137259b0a0943b66fb9785d51656ea13c3c367224d930c1d60",
+          "after": "0a561c1942b550f839c97be3e94b049d2bfb20663f6649c78c5b8c471dc64f7e"
         }
       ]
     }

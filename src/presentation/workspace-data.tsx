@@ -49,7 +49,14 @@ export class RequestFailure extends Error {
   }
 }
 
-const decisionComponents = new Set(["choice", "draft"]);
+const text = (v: unknown) => typeof v === "string" ? v.trim() : "";
+/** A decision the owner can act on: a choice with options, or a draft with a recipient and a body.
+ * Anything else is shown as its readable fallback and never waits on the owner. */
+export function actionableDecision(component: string, props: Record<string, unknown>) {
+  if (component === "choice") return Array.isArray(props.options) && props.options.some((o) => !!o && typeof (o as { label?: unknown }).label === "string");
+  if (component === "draft") return !!text(props.to) && !!text(props.body);
+  return false;
+}
 
 /** Owner interactions answered in a history, keyed by presentation ID. */
 export function answeredInteractions(history: ConversationHistory | undefined) {
@@ -68,7 +75,7 @@ export function answeredInteractions(history: ConversationHistory | undefined) {
 export function pendingItems(conversationId: string, employeeId: string, history: ConversationHistory | undefined): PendingItem[] {
   const answered = answeredInteractions(history);
   return (history?.items ?? []).flatMap((item) =>
-    item.type === "presentation" && decisionComponents.has(item.content.component) && !answered.has(item.id)
+    item.type === "presentation" && actionableDecision(item.content.component, item.content.props) && !answered.has(item.id)
       ? [{ conversationId, employeeId, item }] : []);
 }
 
@@ -115,7 +122,7 @@ function useWorkspaceState(account: Account) {
         request<{ conversations: ConversationSummary[] }>(endpoints.conversations),
       ]);
       const routines: Record<string, RoutineSummary[]> = {};
-      await Promise.all(team.employees.filter((e) => e.autonomous && e.state === "active").map(async (e) => {
+      await Promise.all(team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused")).map(async (e) => {
         try {
           routines[e.id] = (await request<{ routines: RoutineSummary[] }>(endpoints.employee(e.id) + "/routines")).routines;
         } catch {

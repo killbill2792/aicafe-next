@@ -27,8 +27,11 @@ export function useWorkRows() {
     }
   }
   for (const [employeeId, routines] of Object.entries(data.routines)) {
+    const owner = data.employees.find((e) => e.id === employeeId);
+    const ownerPaused = owner?.state === "paused";
     for (const r of routines) {
-      rows.push({ key: "r" + r.id, s: r.status === "paused" ? "paused" : "routine", title: r.name, why: describeSchedule(r), side: r.created_by?.type === "agent" ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
+      rows.push({ key: "r" + r.id, s: r.status === "paused" || ownerPaused ? "paused" : "routine", title: r.name,
+        why: ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
     }
   }
   return rows;
@@ -108,6 +111,10 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
         <dt>Set up by</dt><dd>{routine.created_by?.type === "agent" ? `${employee.name}, within their authority` : "You"}</dd>
         {routine.pause_reason && <><dt>Note</dt><dd>Paused because its conversation stopped with a problem.</dd></>}
       </dl>
+      {employee.state === "paused" ? (
+        // Routines can't change while their employee is paused; say how to continue instead of offering controls that fail.
+        <p className="empty" style={{ padding: 0 }}>{employee.name} is paused. Resume {employee.name} from their profile to change this routine.</p>
+      ) : <>
       <div className="btnrow">
         {routine.status === "paused"
           ? <button className="btn" disabled={busy} onClick={() => run("Routine resumed", { method: "PATCH", json: { operation: "resume" } })}><Icon n="play" sm />Resume</button>
@@ -126,6 +133,7 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
           </div>
         </>
       )}
+      </>}
     </div>
   );
 }

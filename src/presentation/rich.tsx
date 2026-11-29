@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import type { OwnerInteraction } from "../application/conversation-contract";
 import { presentationKey, type PresentationContext } from "./managed-conversation-adapter";
 import { Icon } from "./icons";
+import { actionableDecision } from "./workspace-data";
 import { Mark, type Appearance, type AvatarFamily } from "./avatar";
 
 /** What a presented component needs from the conversation that shows it. */
@@ -63,7 +64,7 @@ export function ChoiceCard({ props, leaving, header, onPicked }: {
   const [failure, setFailure] = useState<string | null>(null);
   const style = { "--emp": host?.employee.accent } as CSSProperties;
   // A choice without options can't be answered here; show the employee's readable text.
-  if (!answer && !options.length) return <FallbackCard props={props} />;
+  if (!answer && !actionableDecision("choice", props)) return <FallbackCard props={props} />;
   if (answer) {
     return (
       <div className="choice done" style={style}>
@@ -117,7 +118,7 @@ export function DraftCard({ props, header, onPicked }: { props: Record<string, u
   const email = /mail/i.test(channel);
   const approved = !!answer;
   // Without a recipient and a body there is nothing to approve; show the readable fallback.
-  if (!approved && (!str(props.to).trim() || !str(props.body).trim())) return <FallbackCard props={props} />;
+  if (!approved && !actionableDecision("draft", props)) return <FallbackCard props={props} />;
   const shown = approved && answer?.value && typeof answer.value === "object" && "body" in answer.value
     ? str((answer.value as { body: unknown }).body) : body;
   async function approve() {
@@ -192,9 +193,13 @@ export function ChartCard({ props }: { props: Record<string, unknown> }) {
       rows: categories.map((c, i) => [c, ...series.map((s) => s.values[i])]) }} />;
   }
   const H = W < 420 ? 180 : 220, L = 48, R = 6, T = 12, B = 28;
-  const max = niceMax(Math.max(...series.flatMap((s) => s.values.filter(Number.isFinite))));
-  const ticks = [0, .25, .5, .75, 1].map((f) => max * f);
-  const y = (v: number) => T + (H - T - B) * (1 - v / max);
+  // The domain always includes zero and every value, so losses and below-zero balances stay visible.
+  const finite = series.flatMap((s) => s.values.filter(Number.isFinite));
+  const high = Math.max(0, ...finite), low = Math.min(0, ...finite);
+  const step = niceMax((high - low) / 4 || 1);
+  const min = Math.floor(low / step) * step, max = Math.max(Math.ceil(high / step) * step, min + step);
+  const ticks = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, i) => min + i * step);
+  const y = (v: number) => T + (H - T - B) * (1 - (v - min) / (max - min));
   const band = (W - L - R) / categories.length;
   const bw = Math.max(3, Math.min(22, band / (series.length + 1.2)));
   const x = (i: number) => L + band * i + band / 2;
@@ -220,10 +225,11 @@ export function ChartCard({ props }: { props: Record<string, unknown> }) {
                 aria-label={`${c}: ${series.map((s) => `${s.name} ${formatValue(s.values[i], unit)}`).join(", ")}`}>
                 <rect x={L + band * i} y={T} width={band} height={H - T - B} fill="transparent" />
                 {kind === "bar" && series.map((s, si) => {
-                  const v = Number.isFinite(s.values[i]) ? Math.max(0, s.values[i]) : 0;
-                  const top = y(v), x0 = x(i) - (series.length * (bw + 2)) / 2 + si * (bw + 2);
-                  const r = Math.min(4, bw / 2, y(0) - top);
-                  return <path key={si} d={`M${x0} ${y(0)}V${top + r}a${r} ${r} 0 0 1 ${r}-${r}h${bw - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}V${y(0)}Z`} fill={seriesColours[si]} opacity={dim ? .45 : 1} />;
+                  const v = Number.isFinite(s.values[i]) ? s.values[i] : 0;
+                  const end = y(v), base = y(0), x0 = x(i) - (series.length * (bw + 2)) / 2 + si * (bw + 2);
+                  // Bars grow away from zero; the rounded end is the one furthest from the baseline.
+                  const r = Math.min(4, bw / 2, Math.abs(base - end)), d = v < 0 ? -1 : 1;
+                  return <path key={si} d={`M${x0} ${base}V${end + d * r}a${r} ${r} 0 0 ${d > 0 ? 1 : 0} ${r} ${-d * r}h${bw - 2 * r}a${r} ${r} 0 0 ${d > 0 ? 1 : 0} ${r} ${d * r}V${base}Z`} fill={seriesColours[si]} opacity={dim ? .45 : 1} />;
                 })}
                 {kind === "line" && series.map((s, si) => Number.isFinite(s.values[i]) && (
                   <circle key={si} cx={x(i)} cy={y(s.values[i])} r={hover === i ? 5 : 3.5} fill={seriesColours[si]} stroke="var(--surface)" strokeWidth="2" />
