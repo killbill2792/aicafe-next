@@ -1,6 +1,8 @@
-# Approved research evidence — PR #594
+# Historical research evidence — PR #594
 
-Source: https://github.com/killbill2792/aicafe/blob/de3518c3265932d7008bacc1b0bdcf338ae33994/docs/plans/luna-rebuild.md . The following is an excerpt of the already reviewed upstream comparison and product evidence, not a new research exercise. Historical references to migration or existing implementation are evidence only, not requirements. ARCHITECTURE.md and AGENTS.md govern the single target runtime. Preserve selected upstream decisions; do not reopen them merely because a new repository was created.
+**SUPERSEDED AS IMPLEMENTATION AUTHORITY.** This document preserves historical research only. All previous selection decisions, requirements, runtime mandates and reuse instructions below are nonbinding. ARCHITECTURE.md and AGENTS.md exclusively govern the current managed Agents API, Assistant UI, direct MCP and existing business infrastructure architecture. Do not implement old decisions merely because they appear below.
+
+Historical source: https://github.com/killbill2792/aicafe/blob/de3518c3265932d7008bacc1b0bdcf338ae33994/docs/plans/luna-rebuild.md .
 
 | Reference and inspected revision | Relevant upstream behavior | Decision for Luna |
 | --- | --- | --- |
