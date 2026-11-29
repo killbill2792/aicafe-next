@@ -13,6 +13,7 @@ const businessId = "11111111-1111-4111-8111-111111111111";
 const otherBusiness = "22222222-2222-4222-8222-222222222222";
 const owner = { businessId, userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
 const readerPrincipal = { businessId, ownerId: owner.userId };
+const otherOwner = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const employeeId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const colleagueId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const lessonId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
@@ -33,10 +34,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
-      insert into aicafe_workforce.reader_businesses values ('aicafe_fixture_read', '${businessId}', '${owner.userId}');
+      create role aicafe_fixture_read_other login in role aicafe_business_reader;
+      insert into aicafe_workforce.reader_businesses values
+        ('aicafe_fixture_read', '${businessId}', '${owner.userId}'),
+        ('aicafe_fixture_read_other', '${businessId}', '${otherOwner}');
     `);
     adminUrl.username = "aicafe_fixture_read";
-    reader = new BusinessRecords(adminUrl.toString());
+    const otherUrl = new URL(adminUrl);
+    otherUrl.username = "aicafe_fixture_read_other";
+    reader = new BusinessRecords(adminUrl.toString(), { [`${businessId}/${otherOwner}`]: otherUrl.toString() });
     adminUrl.username = "aicafe_fixture_auth";
     store = new WorkforceStore(adminUrl.toString());
   });
@@ -101,7 +107,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(revised.rows).toEqual([["A", "B", "7", "11", "pack.count"]]);
     expect((await reader.query(readerPrincipal, "select source_key from external_records order by source_key")).rows)
       .toEqual([["A"], ["B"]]);
-    await expect(reader.query({ ...readerPrincipal, ownerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+    const otherPrincipal = { ...readerPrincipal, ownerId: otherOwner };
+    expect((await reader.query(otherPrincipal, "select source_key from external_records order by source_key")).rows)
+      .toEqual([["A"], ["PRIVATE"]]);
+    await expect(reader.query({ ...readerPrincipal, ownerId: "99999999-9999-4999-8999-999999999999" },
       "select payload from external_records")).rejects.toThrow("not scoped");
     await expect(reader.query(readerPrincipal, "select phone_e164 from employees")).rejects.toMatchObject({ code: "42703" });
     await expect(reader.query(readerPrincipal, "select * from public.connector_credentials")).rejects.toMatchObject({ code: "42501" });

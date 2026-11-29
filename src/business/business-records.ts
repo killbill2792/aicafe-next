@@ -4,17 +4,22 @@ type ScopeCheck = { business_id: string | null; owner_id: string | null; safe_ro
 
 export class BusinessRecords {
   private readonly pool: Pool;
+  private readonly scopedPools: ReadonlyMap<string, Pool>;
 
-  constructor(connectionString: string) {
+  constructor(connectionString: string, scopedConnections: Readonly<Record<string, string>> = {}) {
     this.pool = new Pool({ connectionString });
+    this.scopedPools = new Map(Object.entries(scopedConnections).map(([scope, connectionString]) =>
+      [scope.toLowerCase(), new Pool({ connectionString })],
+    ));
   }
 
   close() {
-    return this.pool.end();
+    return Promise.all([this.pool, ...this.scopedPools.values()].map((pool) => pool.end()));
   }
 
   async query(principal: { businessId: string; ownerId: string }, sql: string) {
-    const connection = await this.pool.connect();
+    const scopeKey = `${principal.businessId}/${principal.ownerId}`.toLowerCase();
+    const connection = await (this.scopedPools.get(scopeKey) ?? this.pool).connect();
     try {
       await connection.query("begin read only");
       await connection.query("set local search_path = aicafe_records, pg_catalog");

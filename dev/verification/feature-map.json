@@ -7,7 +7,7 @@
       "block": "presentation",
       "status": "active",
       "paths": [],
-      "evidence": "Assistant UI projects native history and events with state keyed by conversation ID. Local browser verification covers switching to a denied thread. PR #6 owns the conversation shell.",
+      "evidence": "Assistant UI projects native history and events with state keyed by conversation ID. Local browser verification covers switching to a denied thread. PR #11 owns the approved Assistant UI shell.",
       "journey": "Conversation, rich result and reopen",
       "roots": [
         "src/presentation/"
@@ -102,10 +102,10 @@
     },
     {
       "to": "src/business/business-records.ts",
-      "reason": "Run SQL using a native tenant-scoped business role",
-      "inputs": "Verified business ID and native SQL",
+      "reason": "Run native SQL under the authorized business and owner database login",
+      "inputs": "Verified business and authorizing owner IDs, plus native SQL",
       "outputs": "Columns and rows",
-      "identity": "Postgres session_user binding",
+      "identity": "PostgreSQL session_user binding to tenant and owner, with native grants and existing canonical RLS",
       "errors": "Native PostgreSQL errors or scope rejection",
       "replacementImpact": "Replace the authorized business reader only",
       "from": "application"
