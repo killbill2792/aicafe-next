@@ -318,6 +318,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const requestId = "55555555-2222-4555-8555-555555555553";
     const assignment = "Check whether pickup packaging will last through the shifted ferry departures.";
     const tokens = new Map<string, string>();
+    const savedTools = new Map<string, unknown>();
     const starts: Array<Record<string, unknown>> = [];
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     const client = new OpenAI({
@@ -333,16 +334,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return Response.json({ data: [], has_more: false });
         }
         const body = JSON.parse(String(init?.body));
-        if (path.endsWith("/agents")) return Response.json({ id: `agent_${body.metadata.employee_id}` });
+        await expect(admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]))
+          .rejects.toMatchObject({ code: "55P03" });
+        if (path.endsWith("/agents")) {
+          savedTools.set(body.metadata.employee_id, body.tools);
+          return Response.json({ id: `agent_${body.metadata.employee_id}` });
+        }
         if (path.endsWith("/vaults")) return Response.json({ id: `vault_${body.metadata.employee_id}` });
         if (path.endsWith("/credentials")) {
           tokens.set(body.auth.token.split(".")[0], body.auth.token);
           return Response.json({ id: "credential" });
         }
         if (path.endsWith("/sessions")) {
-          // The authenticated membership remains locked through the native submission.
-          await expect(admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]))
-            .rejects.toMatchObject({ code: "55P03" });
           starts.push(body);
           return Response.json({ id: `session_${starts.length}`, status: "in_progress" });
         }
@@ -373,12 +376,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await tools.askCoworker(colleague, requestId, assignment)).toMatchObject({ sessionId: "session_3" });
     expect(starts[2]).toMatchObject({
       agent_id: `agent_${colleague}`, vault_ids: [`vault_${colleague}`], input: expect.stringContaining(assignment),
-      agent: { tools: expect.arrayContaining([{ type: "automations" }]) },
     });
+    expect(starts[2]).not.toHaveProperty("agent");
+    expect(savedTools.get(colleague)).toEqual(expect.arrayContaining([{ type: "automations" }]));
     expect(await tools.coworkerResult("session_3")).toMatchObject({ status: "in_progress" });
     const indexed = [];
     for await (const sessionId of workforce.employeeSessionIds(await workforce.employee(owner, colleague))) indexed.push(sessionId);
     expect(indexed).toEqual(["session_2", "session_3"]);
+    await workforce.cancelConversation(owner, requester, "session_1");
+    await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+    await expect(workforce.cancelConversation(owner, requester, "session_1")).rejects.toMatchObject({ status: 403 });
+    await expect(workforce.edit(owner, requester, profile)).rejects.toMatchObject({ status: 403 });
   });
 
 });

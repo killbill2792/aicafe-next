@@ -57,24 +57,28 @@ export class Workforce {
   async provision(owner: Owner, id: string, profile: EmployeeProfile) {
     id = id.toLowerCase();
     const work = await this.store.lock(id, async (connection) => {
-      if (!await this.store.ownerAuthorized(connection, owner)) throw new AccessError(403, "This account cannot access the owner workforce.");
       const token = this.token(id);
-      let employee = await this.store.reserve(connection, owner, id, profile, this.digest(token));
+      let employee = await this.withOwnerAuthority(connection, owner,
+        () => this.store.reserve(connection, owner, id, profile, this.digest(token)));
       if (!employee || employee.state === "paused" || employee.state === "removed") throw missing();
       if (employee.authorized_by !== owner.userId) throw missing();
       if (!employee.agent_id) {
-        const agent = await this.agents.saveEmployee({
-          id, businessId: owner.businessId, name: employee.name, instructions: employeeInstructions,
-        });
+        const { name, autonomous } = employee;
+        const agent = await this.withOwnerAuthority(connection, owner, () => this.agents.saveEmployee({
+          id, businessId: owner.businessId, name, instructions: employeeInstructions, autonomous,
+        }));
         employee = await this.store.providerReference(connection, employee, "agent_id", agent.id);
       }
       if (!employee.vault_id) {
-        const vault = await this.agents.createVault(id);
+        const vault = await this.withOwnerAuthority(connection, owner, () => this.agents.createVault(id));
         employee = await this.store.providerReference(connection, employee, "vault_id", vault.id);
       }
       if (employee.state === "provisioning") {
-        await this.agents.grantVault(employee.vault_id!, token);
-        employee = await this.store.setState(connection, employee, "active");
+        const provisioned = employee;
+        employee = await this.withOwnerAuthority(connection, owner, async () => {
+          await this.agents.grantVault(provisioned.vault_id!, token);
+          return this.store.setState(connection, provisioned, "active");
+        });
       }
       if (ready(employee) && employee.autonomous && !employee.work_session_id) {
         const { agent_id: agentId, vault_id: vaultId } = employee;
@@ -90,7 +94,7 @@ export class Workforce {
           await this.store.setWorkSessionPending(connection, employee, true);
           try {
             session = await this.withOwnerAuthority(connection, owner, () => this.agents.createSession({
-              agentId, vaultId, metadata, autonomous: true, input: initial,
+              agentId, vaultId, metadata, input: initial,
             }));
           } catch (error) {
             if (error instanceof AccessError || definitivelyRejected(error)) {
@@ -114,12 +118,12 @@ export class Workforce {
   }
 
   async edit(owner: Owner, id: string, change: Pick<EmployeeProfile, "name" | "role" | "objectives">) {
-    const result = await this.store.lock(id, async (connection) => {
+    const result = await this.store.lock(id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
       const employee = await this.store.employee(owner.businessId, id, connection);
       if (!employee || employee.state === "removed") throw missing();
       if (employee.agent_id) await this.agents.editEmployee(employee.agent_id, change.name);
       return this.store.edit(connection, employee, change);
-    });
+    }));
     if (!result) throw conflict();
     return result;
   }
@@ -138,7 +142,7 @@ export class Workforce {
         if (employee.work_session_id) known.add(employee.work_session_id);
         const pending = new Map(requests.filter((request) => !request.session_id)
           .map((request) => [`${request.kind}:${request.requester_id}:${request.request_id}`, request]));
-        const stop = async (session: AgentSession) => {
+        const stop = (session: AgentSession) => this.withOwnerAuthority(connection, owner, async () => {
           if (employee.autonomous) {
             await this.agents.setScheduling(session, false);
           }
@@ -150,7 +154,7 @@ export class Workforce {
               if (automation.status === "active") await this.agents.pauseRoutine(automation.id);
             }
           }
-        };
+        });
         for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
           await stop(session);
           known.delete(session.id);
@@ -250,7 +254,6 @@ export class Workforce {
             metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
             input: assignment.input,
             hosted: assignment.hosted,
-            autonomous: authorized.autonomous,
           });
         });
       } catch (error) {
@@ -293,6 +296,16 @@ export class Workforce {
       return true;
     }));
     if (!submitted) throw conflict();
+  }
+
+  async cancelConversation(owner: Owner, employeeId: string, sessionId: string) {
+    const cancelled = await this.store.lock(employeeId, (connection) => this.withOwnerAuthority(connection, owner, async () => {
+      const employee = await this.store.employee(owner.businessId, employeeId, connection);
+      if (!employee || employee.state === "removed") throw missing();
+      await this.agents.cancel(sessionId);
+      return true;
+    }));
+    if (!cancelled) throw conflict();
   }
 
   async conversations(owner: Owner) {

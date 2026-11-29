@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
 import type {
   ConversationEvent, ConversationHistory, ConversationInput, ConversationItem,
@@ -116,12 +116,33 @@ function newView(id: string, initial?: ConversationHistory): ConversationView {
   return { id, history: initial ?? emptyHistory, connected: false, failure: null };
 }
 
+export async function submitConversationInput(
+  fetchAuthorized: BrowserFetch,
+  endpoint: string,
+  content: ConversationInput["content"],
+  pending: Map<string, string>,
+) {
+  const signature = JSON.stringify([endpoint, content]);
+  const key = pending.get(signature) ?? crypto.randomUUID();
+  pending.set(signature, key);
+  const response = await fetchAuthorized(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key, content } satisfies ConversationInput),
+  });
+  if (!response.ok) throw new Error("Managed input was not confirmed.");
+  // Only provider acknowledgement, including acknowledgement of a retry,
+  // can distinguish this input from identical text in another turn.
+  if (pending.get(signature) === key) pending.delete(signature);
+}
+
 export function useManagedConversation(
   id: string,
   fetchAuthorized: BrowserFetch,
   initial?: ConversationHistory,
 ) {
   const endpoint = conversationEndpoint(id);
+  const pending = useRef(new Map<string, string>());
   const [view, setView] = useState(() => newView(id, initial));
   const visible = view.id === id ? view : newView(id, initial);
   // A mounted host may switch IDs without remounting its provider.
@@ -199,14 +220,11 @@ export function useManagedConversation(
   }, [endpoint, fetchAuthorized, id]);
 
   async function send(content: ConversationInput["content"]) {
-    const response = await fetchAuthorized(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: crypto.randomUUID(), content } satisfies ConversationInput),
-    });
-    if (!response.ok) {
-      report("The message was not confirmed. Check the saved conversation before sending it again.");
-      throw new Error("Managed input was not confirmed.");
+    try {
+      await submitConversationInput(fetchAuthorized, endpoint, content, pending.current);
+    } catch (error) {
+      report("The message was not confirmed. Check the saved conversation or retry the same message.");
+      throw error;
     }
   }
 

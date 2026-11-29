@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { ConversationHistory, ConversationItem } from "../application/conversation-contract";
-import { applyConversationEvent, readConversationEvents, toAssistantMessages } from "./managed-conversation-adapter";
+import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
+import { applyConversationEvent, readConversationEvents, submitConversationInput, toAssistantMessages } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 const presentation: ConversationItem = {
@@ -36,4 +36,22 @@ it("recovers proactive text and structured content by native ID without resubmit
   });
   expect(history.items).toEqual([completed, presentation]);
   expect(history.status).toBe("idle");
+});
+
+it("reuses the native input key when retrying an ambiguous send", async () => {
+  const pending = new Map<string, string>();
+  const content: ConversationInput["content"] = [{ type: "input_text", text: "Check the revised delivery window." }];
+  const requests: ConversationInput[] = [];
+  const fetchAuthorized = async (_endpoint: string, init?: RequestInit) => {
+    requests.push(JSON.parse(String(init?.body)));
+    if (requests.length === 1) throw new Error("Connection lost after acceptance");
+    return new Response(null, { status: 202 });
+  };
+  const send = (id: string) => submitConversationInput(fetchAuthorized, id, content, pending);
+  await expect(send("/first")).rejects.toThrow("Connection lost");
+  await send("/second");
+  await send("/first");
+  await send("/first");
+  expect(requests[2]).toEqual(requests[0]);
+  expect(new Set([requests[0].key, requests[1].key, requests[3].key]).size).toBe(3);
 });

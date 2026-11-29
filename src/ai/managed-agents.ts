@@ -26,7 +26,6 @@ type ConversationInput = {
   vaultId: string;
   metadata: Record<string, string>;
   input: string;
-  autonomous?: boolean;
   hosted?: boolean;
 };
 
@@ -57,13 +56,13 @@ export class ManagedAgents {
     return tools;
   }
 
-  saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string }) {
+  saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string; autonomous: boolean }) {
     return this.api.create({
       name: profile.name,
       instructions: profile.instructions,
       model: this.model,
       metadata: { employee_id: profile.id, business_id: profile.businessId },
-      tools: this.tools(false),
+      tools: this.tools(profile.autonomous),
       multi_agent: { enabled: true },
     });
   }
@@ -94,7 +93,6 @@ export class ManagedAgents {
       agent_id: input.agentId,
       vault_ids: [input.vaultId],
       environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
-      agent: input.autonomous ? { tools: this.tools(true) } : undefined,
       metadata: input.metadata,
       input: input.input,
     });

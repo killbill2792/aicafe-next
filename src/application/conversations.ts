@@ -207,7 +207,7 @@ export async function managedConversationRequest(request: Request, path: string[
       if (!operation) return json(await conversationHistory(workforce, session.id, request.signal));
     }
     if (request.method === "POST" && operation === "cancel") {
-      await workforce.agents.cancel(session.id);
+      await workforce.cancelConversation(owner, employee.id, session.id);
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && !operation) {

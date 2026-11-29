@@ -181,7 +181,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "fa9812f3189ca7a1c38e2c2d21aaa2e61da74c72d4c6524fd9069cf0b155cc0f"
+          "after": "1d8aa75b3f3ea490760bbc0a9b51bbc1ed54e1fe62a31abeba96f7c0c6622d97"
         },
         {
           "id": "contract:application->src/ai/managed-agents.ts",
@@ -221,7 +221,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "9391a580f134a94059d69e25566106feb3dc194958301f0d20e15c762935db41"
+          "after": "5b135a9d03391de16513f25e7075ba46f8a08ce26e3eda142e875c2d6b8f017b"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -492,12 +492,12 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": null,
-          "after": "4706ee95e7a5d2d0e3a4947e920eb22136a062dac6f2f090581b188267d81942"
+          "after": "22f9c8e663fbcfde130b7290aeb4bd8520ed15d545d2117ab68b63bbb55776b3"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "cd1d952b356541acf39aa7aed7fa2aeeb84e0c31da310f9413fceecbc19b8eea"
+          "after": "a35ace4fd64d13abdde6e92e78818d1a05a982125ae31d833026c150696eb690"
         },
         {
           "id": "contract:presentation->src/application/conversation-contract.ts",
@@ -537,7 +537,7 @@
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "b508da7802bb3bb2b59199a83c36526e09bc5775a637e3640324d8a4d450abd8"
+          "after": "daf9ea0b0421fe74ce2b64073c2eb45147167c158c2ab9302fdf6f628e762df7"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
@@ -624,7 +624,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "2338246a1af9a846d339dbc4b65b54cfbbef0061e2582cae768eea00fe7e295e"
+          "after": "c59d341b76a8afadc5f0c916749569b049a11b208a92592f850c4b80bc95c32b"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -639,7 +639,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "2338246a1af9a846d339dbc4b65b54cfbbef0061e2582cae768eea00fe7e295e"
+          "after": "c59d341b76a8afadc5f0c916749569b049a11b208a92592f850c4b80bc95c32b"
         },
         {
           "id": "artifact:package-lock.json",
@@ -664,7 +664,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "8e0d77c16ad4ae052c805e65b948b617ce0d10194d7978a2ef468357baeb7c6d"
+          "after": "8c5413ffdb5ff8b5d460388d60eb0d212416b27b682ab0c4ae17812a0ea013fb"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -724,7 +724,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": null,
-          "after": "ca25b967a08f09741e534d2b99866ac802a35b6b9dad20a4ee0ac414b085a1d1"
+          "after": "43063fc7cdc2d53db7b8d92e4910ae48042c248f4846a82996f0418049f3e5c2"
         },
         {
           "id": "ownership:application.identity",
@@ -812,7 +812,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "d70a04d305749f6d7b4673af84ea5842f966d529fe3b5fb634b1a1c352dd7c8f"
+          "after": "4e576d077463b5ce902237dfe060b44abeda7309441a474bd77710bafe6dcea0"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -822,7 +822,7 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": null,
-          "after": "1219858fa143746fc381be3447a511329fab70933ca72452bc550122ef906fe9"
+          "after": "59c2995ba82429aca2d5ae215e406beecc27b23e06a3ab23cdab7b6fbc1aacbd"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -832,7 +832,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "99b35a048a46de9fa1d3fcabf6bf651462fcb799bed4f23d8d478ed344ccda30"
+          "after": "3f4fa058b1e644fb4ecc670a286eb5044b5ae46acc7cd49e2926f15890f0c7db"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
@@ -847,7 +847,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": null,
-          "after": "12398999ad7bce1c07a65d6f1d78d485f0734eecce75918196f9cc6b8526d1ab"
+          "after": "9b3a5aed9e0ae0d85d15d695d2700a3cd0d13f830bdcf01ca401e59f61c3d581"
         },
         {
           "id": "unclassified-artifact:.gitignore",
