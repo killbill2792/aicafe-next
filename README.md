@@ -2,6 +2,20 @@
 
 The Next.js App Router serves an employee conversation workspace. Supabase Auth signs in existing accounts and refreshes their sessions. Assistant UI renders the conversation and connects to the intelligence block through its AG-UI runtime.
 
+## Development
+
+[Mandatory development architecture](DEVELOPMENT.md). Initialize the kit before implementation.
+
+```sh
+node dev/verification/kit.cjs start
+node dev/verification/kit.cjs check
+node dev/verification/kit.cjs context
+```
+
+See [Development Kit](dev/verification/README.md) and the [repository coding skill](.agents/skills/aicafe-development/SKILL.md). No global plugin configuration or production dependencies.
+
+The same repository commands and portable skills work with ChatGPT, Codex, Claude Code, Cursor and human developers. Optional Codex environment and trusted hooks are adapters only. Connector-only agents use GitHub Actions evidence for the exact head. See [host workflows](dev/verification/HOSTS.md). Full bootstrap installs pinned local development tools; no production dependencies.
+
 ## Run locally
 
 Use Node.js 24 and run `npm ci`, then `npm run dev`. Run `npm test`, `npm run typecheck` and `npm run build` before opening a PR. The existing Vercel Git integration can build this root Next.js app using the same lockfile.

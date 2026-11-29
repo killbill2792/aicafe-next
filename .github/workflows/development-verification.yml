@@ -1,0 +1,162 @@
+name: Development verification
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: development-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  deterministic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      tool_changes: ${{ steps.scope.outputs.tool_changes }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Scope and review inventory
+        id: scope
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "tool_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            node dev/verification/kit.cjs review "$BASE"
+            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md .codex .agents .claude .cursor; then
+              echo "tool_changes=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "tool_changes=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Locked core setup
+        run: node dev/verification/kit.cjs setup --core
+      - name: Raw verification
+        run: node dev/verification/kit.cjs check
+      - name: Shared context
+        run: node dev/verification/kit.cjs context
+  tool-compatibility:
+    needs: deterministic
+    if: needs.deterministic.outputs.tool_changes == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Portable common start entrypoint
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            node dev/verification/kit.cjs start
+          else
+            node dev/verification/kit.cjs start --portable
+          fi
+      - name: Raw verification
+        run: node dev/verification/kit.cjs check
+      - name: Optional Windows lifecycle adapter command execution
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $config = Get-Content .codex/hooks.json -Raw | ConvertFrom-Json
+          $start = $config.hooks.SessionStart[0].hooks[0].commandWindows
+          $stop = $config.hooks.Stop[0].hooks[0].commandWindows
+          Push-Location dev/verification
+          try {
+            $startResult = '{"source":"startup","hook_event_name":"SessionStart"}' | & ([scriptblock]::Create($start))
+            if ($LASTEXITCODE -ne 0) { throw "Windows startup hook failed" }
+            $startJson = $startResult | ConvertFrom-Json
+            if ($startJson.hookSpecificOutput.additionalContext -notmatch 'portable subset initialized') { throw "Windows startup hook did not report portable mode" }
+            $stopResult = '{"stop_hook_active":false,"hook_event_name":"Stop"}' | & ([scriptblock]::Create($stop))
+            if ($LASTEXITCODE -ne 0 -or $stopResult.Trim() -ne '{}') { throw "Windows Stop hook failed" }
+            Write-Output "Windows optional lifecycle command contract PASS"
+          } finally { Pop-Location }
+      - name: Shared context
+        run: node dev/verification/kit.cjs context
+      - name: Design system smoke
+        run: node dev/verification/kit.cjs design-search "AI conversational business management" --design-system -p "AI Cafe"
+      - name: Measure RTK output and diagnostic preservation
+        run: node dev/verification/kit.cjs benchmark
+      - name: Verify unsafe RTK wrapper is rejected
+        shell: bash
+        run: |
+          if node dev/verification/kit.cjs rtk test node --test; then exit 1; fi
+  integrated-toolkit:
+    needs: deterministic
+    if: needs.deterministic.outputs.tool_changes == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Fresh portable terminal initialization (no agent host)
+        run: node dev/verification/kit.cjs start
+      - name: Optional Codex adapter contract and warm initialization
+        shell: bash
+        run: |
+          printf '%s' '{"source":"startup","hook_event_name":"SessionStart","cwd":"."}' | node .codex/lifecycle.cjs start > "$RUNNER_TEMP/aicafe-start.json"
+          node -e 'const x=require(process.argv[1]); if(!x.hookSpecificOutput?.additionalContext?.includes("DEVELOPMENT.md")) throw Error(JSON.stringify(x)); console.log("SessionStart contract PASS")' "$RUNNER_TEMP/aicafe-start.json"
+          node dev/verification/kit.cjs bootstrap
+      - name: Repair missing required artifact on warm checkout
+        shell: bash
+        run: |
+          CACHE=$(node dev/verification/kit.cjs cache-path)
+          rm "$CACHE/formal/tla2tools.jar"
+          node dev/verification/kit.cjs bootstrap
+          test -s "$CACHE/formal/tla2tools.jar"
+      - name: Optional lifecycle adapter exact-tree checks
+        shell: bash
+        run: |
+          printf '%s' '{"stop_hook_active":false,"hook_event_name":"Stop","cwd":"."}' | node .codex/lifecycle.cjs stop > "$RUNNER_TEMP/aicafe-stop.json"
+          node -e 'const x=require(process.argv[1]); if(Object.keys(x).length) throw Error(JSON.stringify(x)); console.log("Stop contract PASS")' "$RUNNER_TEMP/aicafe-stop.json"
+      - name: Actual Bombadil defect and corrected browser property
+        run: node dev/verification/kit.cjs bombadil-smoke
+      - name: Actual PStack statechart TLA and Lean
+        run: node dev/verification/kit.cjs formal-smoke
+      - name: Verify real upstream capabilities and local browser
+        run: node dev/verification/kit.cjs verify-tools
+      - name: Portable completion without agent host
+        run: node dev/verification/kit.cjs finish
+      - name: RTK actual token benchmark
+        run: node dev/verification/kit.cjs benchmark
+
+      - name: Locate sanitized toolkit fixture evidence
+        id: evidence
+        if: always()
+        shell: bash
+        run: echo "path=$(node dev/verification/kit.cjs cache-path)/evidence" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.evidence.outputs.path != ''
+        with:
+          name: toolkit-fixture-${{ matrix.os }}
+          path: ${{ steps.evidence.outputs.path }}/
+          retention-days: 3
+          if-no-files-found: ignore

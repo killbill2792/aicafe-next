@@ -1,0 +1,32 @@
+{
+  "description": "AI Cafe project-scoped development initialization and deterministic completion checks; no product or global hooks.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.codex/lifecycle.cjs\" start",
+            "timeout": 900,
+            "statusMessage": "Initialize AI Cafe development environment",
+            "commandWindows": "node (Join-Path (git rev-parse --show-toplevel) '.codex/lifecycle.cjs') start"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.codex/lifecycle.cjs\" stop",
+            "timeout": 600,
+            "statusMessage": "Verify changed development work",
+            "commandWindows": "node (Join-Path (git rev-parse --show-toplevel) '.codex/lifecycle.cjs') stop"
+          }
+        ]
+      }
+    ]
+  }
+}

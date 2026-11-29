@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "baseline": "d1c42dbc41e4a51466025578c9458ea9dd3581e5",
+  "features": [
+    {
+      "id": "presentation.conversation",
+      "block": "presentation",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Conversation, rich result and reopen",
+      "roots": [
+        "src/presentation/"
+      ]
+    },
+    {
+      "id": "application.identity",
+      "block": "application",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Sign-in and editable employee identity",
+      "roots": [
+        "app/",
+        "src/app/",
+        "src/application/"
+      ]
+    },
+    {
+      "id": "ai.managed-execution",
+      "block": "ai",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Proactive work, persistence and recovery",
+      "roots": [
+        "src/ai/"
+      ]
+    },
+    {
+      "id": "integration.remote-mcp",
+      "block": "integration",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Account linking, authorized business tools and effect receipts",
+      "roots": [
+        "src/integration/"
+      ]
+    },
+    {
+      "id": "business.auth-data",
+      "block": "business",
+      "status": "not-implemented",
+      "paths": [],
+      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "journey": "Authentication, historical business data and ongoing sync",
+      "roots": [
+        "src/business/"
+      ]
+    }
+  ],
+  "publicInterfaces": [],
+  "connections": [],
+  "excludedPaths": [
+    "lib/calc/money.ts",
+    "lib/calc/alexPricingMath.ts",
+    "lib/calc/statementReconciliation.ts",
+    "lib/externalData/pages.ts",
+    "lib/luna/workforce/roster.ts"
+  ]
+}
