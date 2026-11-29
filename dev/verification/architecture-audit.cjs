@@ -7,7 +7,7 @@ const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex'
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const canonical=v=>JSON.stringify(stable(v));
 const json=(files,p,fallback)=>files.has(p)?JSON.parse(files.get(p)):fallback;
-const rawValue=v=>Buffer.isBuffer(v)?{binarySha256:crypto.createHash('sha256').update(v).digest('hex')}:v?.kind==='executable'?{kind:v.kind,content:rawValue(v.content)}:v;
+const rawValue=v=>Buffer.isBuffer(v)?{binarySha256:crypto.createHash('sha256').update(v).digest('hex')}:v?.kind==='executable'?{kind:v.kind,content:rawValue(v.content)}:v?.kind==='symlink'?{kind:v.kind,target:rawValue(v.target)}:v;
 const contentValue=v=>Buffer.isBuffer(v)?{binarySha256:crypto.createHash('sha256').update(v).digest('hex')}:typeof v==='string'?v.replace(/\r\n/g,'\n'):v?.kind==='executable'?{kind:v.kind,content:contentValue(v.content)}:v;
 // Treat configuration as a candidate outside explicit development/test paths. This includes
 // declarative IaC and service definitions, not only the currently selected platforms.
@@ -18,22 +18,23 @@ const otherSource=p=>/\.(?:pyw?|go|rs|rb|php|java|kt|kts|scala|swift|cs|fs|exs?|
 function git(root,args,encoding='utf8'){return cp.execFileSync('git',args,{cwd:root,encoding,maxBuffer:64*1024*1024});}
 // Preserve binary bytes and Git entry kinds. Never follow a worktree symlink or execute candidate files.
 function fileValue(bytes){const decoded=bytes.toString('utf8');return Buffer.from(decoded,'utf8').equals(bytes)?decoded:bytes;}
+function gitList(root,args){const value=fileValue(git(root,args,null));if(typeof value!=='string')throw Error('Git contains a non-UTF-8 path; cannot safely inventory portable repository names');return value.split('\0').filter(Boolean);}
 function filesAt(root,ref){
   const files=new Map(),entries=new Map(),cache=new Map();
   let names,unstaged=new Set(),filemode=false;
   if(ref){
-    for(const entry of git(root,['ls-tree','-r','-z',ref]).split('\0').filter(Boolean)){
+    for(const entry of gitList(root,['ls-tree','-r','-z',ref])){
       const tab=entry.indexOf('\t'),p=entry.slice(tab+1),[mode,type,oid]=entry.slice(0,tab).split(' ');
       entries.set(p,{mode,type,oid});
     }
     names=[...entries.keys()];
   }else{
-    for(const entry of git(root,['ls-files','--stage','-z']).split('\0').filter(Boolean)){
+    for(const entry of gitList(root,['ls-files','--stage','-z'])){
       const tab=entry.indexOf('\t'),[mode,oid,stage]=entry.slice(0,tab).split(' ');
       if(stage==='0')entries.set(entry.slice(tab+1),{mode,oid});
     }
-    names=[...new Set(git(root,['ls-files','--cached','--others','--exclude-standard','-z']).split('\0').filter(Boolean))];
-    unstaged=new Set(git(root,['diff','--name-only','-z','--']).split('\0').filter(Boolean));
+    names=[...new Set(gitList(root,['ls-files','--cached','--others','--exclude-standard','-z']))];
+    unstaged=new Set(gitList(root,['diff','--no-ext-diff','--ignore-submodules=none','--name-only','-z','--']));
     try{filemode=git(root,['config','--bool','core.filemode']).trim()==='true';}catch{}
   }
   function read(p){
@@ -44,12 +45,12 @@ function filesAt(root,ref){
       if(entry.type==='commit'||entry.mode==='160000')value={kind:'gitlink',oid:entry.oid};
       else{
         const data=git(root,['cat-file','blob',entry.oid],null);
-        value=entry.mode==='120000'?{kind:'symlink',target:data.toString('utf8')}:entry.mode==='100755'?{kind:'executable',content:fileValue(data)}:fileValue(data);
+        value=entry.mode==='120000'?{kind:'symlink',target:fileValue(data)}:entry.mode==='100755'?{kind:'executable',content:fileValue(data)}:fileValue(data);
       }
     }else{
       const abs=path.join(root,p);let stat;
       try{stat=fs.lstatSync(abs);}catch(e){if(e.code!=='ENOENT')throw e;if(entry?.mode==='160000')value={kind:'gitlink',oid:entry.oid};cache.set(p,value);return value;}
-      if(stat.isSymbolicLink())value={kind:'symlink',target:fs.readlinkSync(abs)};
+      if(stat.isSymbolicLink())value={kind:'symlink',target:fileValue(fs.readlinkSync(abs,{encoding:'buffer'}))};
       else if(entry?.mode==='160000'){
         const oid=fs.existsSync(path.join(abs,'.git'))?git(abs,['rev-parse','HEAD']).trim():entry.oid;
         value={kind:'gitlink',oid};
@@ -185,7 +186,7 @@ const conservativeKinds=new Set(['artifact','unclassified-artifact','runtime-art
 const mayBeNonMaterial=id=>conservativeKinds.has(id.split(':',1)[0]);
 function verify(before,after,exists=()=>true){
   const changes=diff(before,after),scope=scopeRoles(json(after,SCOPE,null),after.keys()),errors=[...checkAuthorities(after),...scope.errors],current=json(after,DECISIONS,{schema:1,decisions:[]}),previous=json(before,DECISIONS,{schema:1,decisions:[]});
-  if(current.schema!==1||previous.schema!==1||!Array.isArray(current.decisions)||!Array.isArray(previous.decisions)||Object.keys(current).some(k=>!['schema','decisions'].includes(k)))return {changes,errors:[...errors,'Invalid architecture decision schema']};
+  if(!after.has(DECISIONS)||current?.schema!==1||previous?.schema!==1||!Array.isArray(current.decisions)||!Array.isArray(previous.decisions)||Object.keys(current).some(k=>!['schema','decisions'].includes(k)))return {changes,errors:[...errors,'Invalid architecture decision schema']};
   const old=new Map(previous.decisions.map(d=>[d.id,d])),seen=new Set(),covered=new Set(),actual=new Map(changes.map(c=>[c.id,c])),authorities=new Set(json(after,POLICY,{capabilities:[]}).capabilities.map(c=>c.id));
   const nonempty=x=>typeof x==='string'&&x.trim().length>0;
   for(const d of current.decisions){

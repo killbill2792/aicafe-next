@@ -13,10 +13,15 @@ for(const c of cases){
  const {execFileSync}=require('node:child_process');
  assert.equal(execFileSync('git',['rev-parse','HEAD'],{cwd:snapshot,encoding:'utf8'}).trim(),c.head);
  const before=filesAt(root,base),after=filesAt(snapshot,c.head);
+ const tree=(cwd,ref)=>new Map(execFileSync('git',['ls-tree','-r','-z',ref],{cwd,encoding:'utf8'}).split('\0').filter(Boolean).map(entry=>{const tab=entry.indexOf('\t');return [entry.slice(tab+1),entry.slice(0,tab)];}));
+ const baseTree=tree(root,base),headTree=tree(snapshot,c.head);
+ assert.deepEqual([...before.keys()].sort(),[...baseTree.keys()].sort(),'Baseline snapshot must contain every Git artifact');
+ assert.deepEqual([...after.keys()].sort(),[...headTree.keys()].sort(),'Candidate snapshot must contain every Git artifact');
  for(const files of [before,after]){files.set(policy,fs.readFileSync(path.join(root,policy),'utf8'));files.set(decisions,'{"schema":1,"decisions":[]}');const scope=JSON.parse(fs.readFileSync(path.join(root,SCOPE),'utf8'));scope.nonRuntime=scope.nonRuntime.filter(e=>files.has(e.path));files.set(SCOPE,JSON.stringify(scope));}
  const result=verify(before,after);
  for(const id of c.required){assert.ok(result.changes.some(x=>x.id===id),'Missing historical signal '+id);assert.ok(result.errors.some(x=>x.startsWith('Unreviewed architectural change '+id+' ')),'Historical change not rejected '+id);}
- for(const p of new Set([...before.keys(),...after.keys()])){if(p===decisions)continue;const a=before.get(p),b=after.get(p);if(JSON.stringify(a)!==JSON.stringify(b))assert.ok(result.changes.some(x=>x.id==='artifact:'+p),'Uncovered historical artifact '+p);}
+ let covered=0;for(const p of new Set([...baseTree.keys(),...headTree.keys()])){if(p===decisions)continue;if(baseTree.get(p)!==headTree.get(p)){assert.ok(result.changes.some(x=>x.id==='artifact:'+p),'Uncovered historical Git tree artifact '+p);covered++;}}
+ console.log('Historical PR #'+c.pr+' Git tree coverage: '+covered+' changed artifact(s), no missing paths.');
  console.log('Historical PR #'+c.pr+' '+c.head+' rejected: '+result.changes.length+' review candidates, '+c.required.length+' exact drift signals confirmed.');
  for(const id of c.required)console.log('  '+id);
 }

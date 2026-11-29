@@ -180,3 +180,22 @@ test('all package scripts and browser metadata remain visible without parsing co
  const a=baseline(),b=new Map(a);b.set('package.json',JSON.stringify({scripts:{test:'pnpm -r run serve'},browser:'./tests/client.test.js',customRuntime:{entry:'./tests/custom.ts'}}));b.set('tests/client.test.js','import "new-wire";');b.set('tests/custom.ts','fetch(process.env.SERVICE_URL);');
  for(const id of ['package-command:package.json:test','package-runtime-config:package.json:browser','package-config-candidate:package.json:customRuntime','transport:tests/custom.ts'])assert.ok(ids(a,b).includes(id),id);
 });
+
+test('exact committed coverage preserves Git mode, symlink bytes and text byte changes on every host',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'artifact-bytes-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {execFileSync}=require('node:child_process');const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
+ git('init','-q');git('config','core.autocrlf','false');
+ fs.writeFileSync(path.join(root,'tool'),'same bytes\n');fs.writeFileSync(path.join(root,'text'),'one\n');
+ git('add','.');const blob=bytes=>execFileSync('git',['hash-object','-w','--stdin'],{cwd:root,input:bytes,encoding:'utf8'}).trim();
+ const link=bytes=>git('update-index','--add','--cacheinfo','120000,'+blob(bytes)+',link');
+ link(Buffer.from([255,65]));git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','baseline');
+ const before=new Map([...baseline(),...filesAt(root,'HEAD')]);
+ git('update-index','--chmod=+x','tool');fs.writeFileSync(path.join(root,'text'),'one\r\n');git('add','text');link(Buffer.from([254,65]));
+ git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','change entry kinds and bytes');
+ const after=new Map([...baseline(),...filesAt(root,'HEAD')]);const changed=diff(before,after);
+ for(const p of ['tool','text','link']){const c=changed.find(x=>x.id==='artifact:'+p);assert.ok(c,p);assert.notEqual(c.before,c.after,p);}
+});
+test('the self-referential decision ledger must exist and validate even when no artifact changed',()=>{
+ const a=baseline(),b=new Map(a);b.delete(DECISIONS);assert.match(verify(a,b).errors.join('\n'),/Invalid architecture decision schema/);
+ b.set(DECISIONS,'{"schema":1,"decisions":[],"unvalidated":"value"}');assert.match(verify(a,b).errors.join('\n'),/Invalid architecture decision schema/);
+});
