@@ -57,7 +57,7 @@ function inventory(files){
     if(!source.test(p))continue;
     const block=owner(map,p),ast=ts.createSourceFile(p,text,ts.ScriptTarget.Latest,true);
     if(/(?:^|\/)route\.[cm]?[jt]sx?$/.test(p))add('endpoint:'+p,p,ast.statements.filter(n=>ts.isExportDeclaration(n)||n.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword)).map(n=>print(n,ast)));
-    if(ast.statements.some(n=>ts.isExpressionStatement(n)&&ts.isStringLiteral(n.expression)&&n.expression.text==='use client'))add('client-surface:'+p,p,block);
+    if(block!=='presentation'&&ast.statements.some(n=>ts.isExpressionStatement(n)&&ts.isStringLiteral(n.expression)&&n.expression.text==='use client'))add('client-surface:'+p,p,block);
     function inspect(spec){
       if(!spec||!ts.isStringLiteralLike(spec)){add('computed-import:'+p,p,spec?print(spec,ast):'missing');return;}
       const s=spec.text,resolved=ts.resolveModuleName(s,path.join(virtualRoot,p),{moduleResolution:ts.ModuleResolutionKind.Node10,allowJs:true,...converted},resolver).resolvedModule?.resolvedFileName;

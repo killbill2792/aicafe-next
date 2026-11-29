@@ -11,15 +11,27 @@ async function hash(file){const h=crypto.createHash('sha256');for await(const ch
 async function download(url,dest,sha){
   if(fs.existsSync(dest)&&await hash(dest)===sha)return;
   fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});
-  const tmp=dest+'.partial-'+process.pid;
-  try{
-    const response=await fetch(url,{signal:AbortSignal.timeout(600000)});
-    if(!response.ok||!response.body)throw Error('Download failed '+response.status+' '+url);
-    await pipeline(Readable.fromWeb(response.body),fs.createWriteStream(tmp,{mode:0o600}));
-    assert.equal(await hash(tmp),sha,'Integrity mismatch: '+url);
-    fs.renameSync(tmp,dest);
-  }finally{fs.rmSync(tmp,{force:true});}
+  const tmp=dest+'.partial-'+process.pid,label=new URL(url).origin+new URL(url).pathname;
+  const transient=e=>e instanceof TypeError||['ECONNRESET','ECONNREFUSED','ETIMEDOUT','EAI_AGAIN','UND_ERR_SOCKET','UND_ERR_CONNECT_TIMEOUT','ABORT_ERR'].includes(e.code||e.cause?.code)||e.name==='TimeoutError'||e.name==='AbortError';
+  for(let attempt=1;attempt<=3;attempt++){
+    try{
+      console.log('Download pinned artifact '+label+' (attempt '+attempt+'/3)');
+      let response;
+      try{response=await fetch(url,{signal:AbortSignal.timeout(600000)});}catch(e){if(transient(e)){e.retryable=true;}throw e;}
+      if(!response.ok||!response.body){const e=Error('HTTP '+response.status);e.retryable=[408,429,500,502,503,504].includes(response.status);await response.body?.cancel();throw e;}
+      try{await pipeline(Readable.fromWeb(response.body),fs.createWriteStream(tmp,{mode:0o600}));}catch(e){if(transient(e))e.retryable=true;throw e;}
+      // A checksum mismatch is never retried or accepted.
+      assert.equal(await hash(tmp),sha,'Integrity mismatch: '+label);
+      fs.renameSync(tmp,dest);return;
+    }catch(e){
+      const detail=e.message+(e.cause?.code?' ('+e.cause.code+')':'');
+      if(!e.retryable||attempt===3)throw Error('Pinned artifact '+label+': '+detail,{cause:e});
+      console.warn('Retry pinned artifact '+label+': '+detail);
+      await new Promise(resolve=>setTimeout(resolve,250*attempt));
+    }finally{fs.rmSync(tmp,{force:true});}
+  }
 }
+
 function run(cmd,args,options={}){
   const r=cp.spawnSync(cmd,args,{encoding:'utf8',maxBuffer:32*1024*1024,input:'',...options});
   if(r.error)throw r.error;
