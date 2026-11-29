@@ -324,7 +324,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
-        if (init?.method === "GET") return Response.json({ data: [], has_more: false });
+        if (init?.method === "GET") {
+          if (path.endsWith("/sessions/session_3")) return Response.json({ id: "session_3", status: "in_progress", metadata: starts[2].metadata });
+          if (path.endsWith("/session_3/turns")) return Response.json({ data: [
+            { id: "delegate", subagent_id: "delegate", status: "completed" },
+            { id: "peer-root", subagent_id: null, status: "in_progress" },
+          ], has_more: false });
+          return Response.json({ data: [], has_more: false });
+        }
         const body = JSON.parse(String(init?.body));
         if (path.endsWith("/agents")) return Response.json({ id: `agent_${body.metadata.employee_id}` });
         if (path.endsWith("/vaults")) return Response.json({ id: `vault_${body.metadata.employee_id}` });
@@ -368,6 +375,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       agent_id: `agent_${colleague}`, vault_ids: [`vault_${colleague}`], input: expect.stringContaining(assignment),
       agent: { tools: expect.arrayContaining([{ type: "automations" }]) },
     });
+    expect(await tools.coworkerResult("session_3")).toMatchObject({ status: "in_progress" });
     const indexed = [];
     for await (const sessionId of workforce.employeeSessionIds(await workforce.employee(owner, colleague))) indexed.push(sessionId);
     expect(indexed).toEqual(["session_2", "session_3"]);

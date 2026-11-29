@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
-import { ManagedAgents, type AgentInput, type AgentSession } from "../ai/managed-agents";
+import { ManagedAgents, type AgentInput, type AgentSession, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Employee, type EmployeeProfile, type Owner, type SessionRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
@@ -422,13 +422,18 @@ export class Workforce {
         if (session.metadata.business_id !== employee.business_id
             || session.metadata.requester !== employee.id
             || session.metadata.kind !== "peer") throw new ToolFailure("This handoff is unavailable.");
-        const turns = await this.agents.turns(session.id);
+        let status: AgentSession["status"] | Turn["status"] = session.status;
+        for await (const turn of this.agents.turns(session.id)) {
+          if (turn.subagent_id) continue;
+          status = turn.status;
+          break;
+        }
         const messages: string[] = [];
         for await (const item of this.agents.items(session.id)) {
           if (item.type !== "message" || item.role !== "assistant") continue;
           for (const part of item.content) if (part.type === "output_text") messages.push(part.text);
         }
-        return { status: turns.data[0]?.status ?? session.status, messages };
+        return { status, messages };
       }),
     };
   }

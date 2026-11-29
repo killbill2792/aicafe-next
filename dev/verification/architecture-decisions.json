@@ -191,7 +191,7 @@
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
           "before": null,
-          "after": "08c6770398883c050d4f4b176bb59000fc97fadc8e077d2fe7ac25c4a6752d9f"
+          "after": "24890276c59fb8feffe9f394c32666f32149d6de290d53708d3366ee4c282563"
         },
         {
           "id": "external-interface:ai:openai",
@@ -664,7 +664,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "79a7d5d66e4479d411f3a1ffac839ad9ed7dc2b2e0a26b7be1467d13870ee4b6"
+          "after": "8e0d77c16ad4ae052c805e65b948b617ce0d10194d7978a2ef468357baeb7c6d"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -812,7 +812,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "248333f516acb4e9396206412cd4fd5640790a17aeec9ac41f4b48556d94c9d8"
+          "after": "d70a04d305749f6d7b4673af84ea5842f966d529fe3b5fb634b1a1c352dd7c8f"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -832,7 +832,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "2c76d08ddddbdfc3dbceae0dc928784e308a13ee551407ae82936b973e5756f2"
+          "after": "99b35a048a46de9fa1d3fcabf6bf651462fcb799bed4f23d8d478ed344ccda30"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
