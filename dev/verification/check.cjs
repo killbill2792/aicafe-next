@@ -5,8 +5,8 @@ const ts = require('typescript');
 
 const blocks = new Set(['presentation','application','ai','integration','business']);
 const source = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-const test = /\.(?:test|spec)\.[^.]+$/;
-const dev = p => p.startsWith('dev/verification/') || p.startsWith('.github/') || p.startsWith('.codex/') || p.startsWith('.agents/');
+const test = /(?:^|\/)(?:__tests__|fixtures|tests)(?:\/|$)|\.(?:test|spec)\.[^.]+$/;
+const dev = p => p.startsWith('dev/verification/') || p.startsWith('.github/') || p.startsWith('.codex/') || p.startsWith('.agents/') || p.startsWith('.claude/') || p.startsWith('.cursor/') || p.startsWith('.historical/');
 const normalize = p => p.split(path.sep).join('/');
 
 function check(root, tracked, map) {

@@ -74,3 +74,10 @@ test('empty directory claims cannot overlap before application files exist',()=>
   const map={schema:1,features:[{id:'one',block:'application',status:'not-implemented',paths:[],roots:['src/application/'],evidence:'future'},{id:'two',block:'business',status:'not-implemented',paths:[],roots:['src/application/private/'],evidence:'future'}],publicInterfaces:[],connections:[]};
   assert.match(check(process.cwd(),[],map).errors.join('\n'),/Overlapping ownership directories/);
 });
+
+test('production cannot import code from exempt test or fixture paths',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'fixture-boundary-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ fs.mkdirSync(path.join(root,'app','fixtures'),{recursive:true});fs.writeFileSync(path.join(root,'app','main.ts'),'import {x} from "./fixtures/worker";');fs.writeFileSync(path.join(root,'app','fixtures','worker.ts'),'export const x=1;');
+ const map={schema:1,features:[{id:'app',block:'application',status:'active',paths:[],roots:['app/'],evidence:'fixture'}],publicInterfaces:[],connections:[],excludedPaths:[]};
+ assert.match(check(root,['app/main.ts','app/fixtures/worker.ts'],map).errors.join('\n'),/Runtime imports verification\/test code/);
+});

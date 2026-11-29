@@ -74,3 +74,27 @@ test('review regression: real Git snapshot inventories Terraform, Kubernetes and
  const committed=new Map([...a,...filesAt(root,'HEAD')]);assert.deepEqual(diff(b,committed),[]);
  assert.match(verify(a,committed).errors.join('\n'),/Unreviewed architectural change service-or-data-config:infra\/main.tf/);
 });
+
+test('review regression: foreign-language service and dependency manifest plus unknown artifacts cannot silently land',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'foreign-runtime-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {execFileSync}=require('node:child_process');const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
+ git('init','-q');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','--allow-empty','-qm','baseline');
+ const base=git('rev-parse','HEAD').trim();
+ const foreign={'services/mcp/service.py':'import fastmcp\n','services/mcp/requirements.txt':'fastmcp==1.0\n','services/worker/go.mod':'module worker\n','services/worker/main.go':'package main\n','agent/Cargo.toml':'[package]\nname="agent"','agent/src/main.rs':'fn main() {}','tools/launcher':'#!/bin/sh\nexec service','dev/extra-runtime/custom.transport':'unrecognized configuration','infra/odd.provider-v2':'some infrastructure'};
+ for(const [p,body] of Object.entries({...foreign,'dev/verification/fixture.py':'fixture only','tests/fixture.py':'fixture only'})){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
+ fs.writeFileSync(path.join(root,'opaque.bin'),Buffer.from([0xff,0x80,0x00]));
+ const a=baseline(),b=new Map([...a,...filesAt(root)]);assert.deepEqual(filesAt(root,base),new Map());
+ for(const p of Object.keys(foreign))assert.ok(diff(a,b).some(c=>c.locations.includes(p)),p);
+ for(const id of ['runtime-source:services/mcp/service.py','runtime-manifest:services/mcp/requirements.txt','runtime-manifest:services/worker/go.mod','runtime-source:services/worker/main.go','unclassified-artifact:tools/launcher','unclassified-artifact:dev/extra-runtime/custom.transport','runtime-artifact:opaque.bin'])assert.ok(verify(a,b).errors.some(e=>e.includes('Unreviewed architectural change '+id+' ')),id);
+ assert.ok(!b.has('dev/verification/fixture.py'));assert.ok(!b.has('tests/fixture.py'));
+ git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','foreign sources');
+ const c=new Map([...a,...filesAt(root,'HEAD')]);assert.deepEqual(diff(b,c),[]);
+ fs.writeFileSync(path.join(root,'opaque.bin'),Buffer.from([0xfe,0x80,0x00]));const d=new Map([...a,...filesAt(root)]);assert.ok(ids(c,d).includes('runtime-artifact:opaque.bin'),'different invalid UTF-8 bytes must not collide');
+});
+test('package startup commands, overrides and unfamiliar files are review candidates; ordinary test command is not',()=>{
+ const a=baseline(),b=new Map(a);b.set('package.json',JSON.stringify({scripts:{start:'python service.py',test:'node --test'},overrides:{some:'2'}}));b.set('.github/workflows/deploy-new.yml','name: deployment');b.set('new-service.custom','a configuration of an unknown format');
+ assert.deepEqual(ids(a,b),['package-command:package.json:start','package-runtime-config:package.json:overrides','service-or-data-config:.github/workflows/deploy-new.yml','unclassified-artifact:new-service.custom']);
+});
+test('excluded legacy artifact modifications require evidence instead of disappearing from inventory',()=>{
+ const a=baseline(),m=JSON.parse(a.get(MAP));m.excludedPaths=['legacy.ts'];a.set(MAP,JSON.stringify(m));a.set('legacy.ts','export const v=1');const b=new Map(a);b.set('legacy.ts','export const v=2');assert.deepEqual(ids(a,b),['excluded-artifact:legacy.ts']);
+});

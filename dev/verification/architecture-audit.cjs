@@ -3,25 +3,61 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const MAP='dev/verification/feature-map.json',POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json';
 const blocks=new Set(['presentation','application','ai','integration','business']);
 const source=/\.(?:[cm]?[jt]s|[jt]sx)$/;
-const ignored=p=>/^(?:dev\/|\.github\/|\.codex\/|\.agents\/|\.claude\/|\.cursor\/|node_modules\/|\.historical\/)/.test(p)||/(?:^|\/)(?:node_modules|__tests__|fixtures|tests)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(p);
+// Only known repository-owned development surfaces and explicit test locations are exempt.
+const development=p=>/^(?:dev\/verification\/|\.codex\/|\.agents\/|\.claude\/|\.cursor\/|\.historical\/)/.test(p)||['AGENTS.md','CLAUDE.md','DEVELOPMENT.md','.github/pull_request_template.md','.github/workflows/development-verification.yml'].includes(p);
+const testArtifact=p=>/(?:^|\/)(?:__tests__|fixtures|tests)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(p);
+const ignored=p=>development(p)||testArtifact(p);
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const canonical=v=>JSON.stringify(stable(v));
 const json=(files,p,fallback)=>files.has(p)?JSON.parse(files.get(p)):fallback;
+const contentValue=v=>Buffer.isBuffer(v)?{binarySha256:crypto.createHash('sha256').update(v).digest('hex')}:typeof v==='string'?v.replace(/\r\n/g,'\n'):v?.kind==='executable'?{kind:v.kind,content:contentValue(v.content)}:v;
 // Treat configuration as a candidate outside explicit development/test paths. This includes
 // declarative IaC and service definitions, not only the currently selected platforms.
 const configuration=p=>/\.(?:jsonc?|ya?ml|toml|tf(?:vars)?|hcl|bicep|cue|nomad|ini|conf|cfg|properties|xml|sql|service|socket|timer|container|network|volume|nix)$/i.test(p)||/(?:^|\/)(?:Dockerfile(?:\.[^/]+)?|Containerfile(?:\.[^/]+)?|Procfile(?:\.[^/]+)?|Makefile|Caddyfile|\.env(?:\.[^/]+)?|\.terraform\.lock\.hcl)$/i.test(p);
-function relevant(p){return [MAP,POLICY,DECISIONS,'ARCHITECTURE.md','README.md'].includes(p)||!ignored(p)&&(source.test(p)||/(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock|bun\.lockb|Dockerfile(?:\.[^/]+)?|compose\.ya?ml|docker-compose\.ya?ml|vercel\.json|fly\.toml|render\.ya?ml|Procfile|\.env\.example)$/.test(p)||configuration(p)||/^docs\/.*\.md$/.test(p));}
-function git(root,args){return cp.execFileSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:64*1024*1024});}
+// Named families improve diagnostics only: lack of a recognized extension is not an exemption.
+const runtimeManifest=p=>/(?:^|\/)(?:requirements(?:[-_.][^/]*)?\.txt|Pipfile(?:\.lock)?|poetry\.lock|uv\.lock|pdm\.lock|pyproject\.toml|setup\.(?:py|cfg)|go\.(?:mod|sum|work|work\.sum)|Cargo\.(?:toml|lock)|Gemfile(?:\.lock)?|composer\.(?:json|lock)|pom\.xml|build\.gradle(?:\.kts)?|settings\.gradle(?:\.kts)?|mix\.(?:exs|lock)|Package\.(?:swift|resolved)|[^/]+\.(?:csproj|fsproj|vbproj))$/i.test(p);
+const otherSource=p=>/\.(?:pyw?|go|rs|rb|php|java|kt|kts|scala|swift|cs|fs|exs?|erl|hrl|clj[cs]?|sh|bash|zsh|ps1|bat|cmd|c|cc|cpp|h|hpp|lua|pl|r|dart|wasm)$/i.test(p);
+function relevant(p){return [MAP,POLICY,DECISIONS].includes(p)||!ignored(p);}
+function git(root,args,encoding='utf8'){return cp.execFileSync('git',args,{cwd:root,encoding,maxBuffer:64*1024*1024});}
+// Preserve binary bytes and Git entry kinds. Never follow a worktree symlink or execute candidate files.
+function fileValue(bytes){const decoded=bytes.toString('utf8');return Buffer.from(decoded,'utf8').equals(bytes)?decoded:bytes;}
 function filesAt(root,ref){
-  const names=ref?git(root,['ls-tree','-r','--name-only','-z',ref]):git(root,['ls-files','--cached','--others','--exclude-standard','-z']);
   const files=new Map();
-  for(const p of new Set(names.split('\0').filter(Boolean))){
-    if(!relevant(p))continue;
-    if(ref)files.set(p,git(root,['show',ref+':'+p]));
-    else {const abs=path.join(root,p);if(fs.existsSync(abs)&&fs.lstatSync(abs).isFile())files.set(p,fs.readFileSync(abs,'utf8'));}
+  if(ref){
+    for(const entry of git(root,['ls-tree','-r','-z',ref]).split('\0').filter(Boolean)){
+      const tab=entry.indexOf('\t'),p=entry.slice(tab+1),[mode,type,oid]=entry.slice(0,tab).split(' ');
+      if(!relevant(p))continue;
+      if(type==='commit'){files.set(p,{kind:'gitlink',oid});continue;}
+      const data=git(root,['cat-file','blob',oid],null);
+      files.set(p,mode==='120000'?{kind:'symlink',target:data.toString('utf8')}:mode==='100755'?{kind:'executable',content:fileValue(data)}:fileValue(data));
+    }
+  }else{
+    const links=new Map();
+    for(const entry of git(root,['ls-files','--stage','-z']).split('\0').filter(Boolean)){
+      const tab=entry.indexOf('\t'),[mode,oid,stage]=entry.slice(0,tab).split(' ');
+      if(mode==='160000'&&stage==='0')links.set(entry.slice(tab+1),oid);
+    }
+    const names=git(root,['ls-files','--cached','--others','--exclude-standard','-z']);
+    for(const p of new Set(names.split('\0').filter(Boolean))){
+      if(!relevant(p))continue;
+      const abs=path.join(root,p);let stat;
+      try{stat=fs.lstatSync(abs);}catch(e){if(e.code==='ENOENT')continue;throw e;}
+      if(stat.isSymbolicLink())files.set(p,{kind:'symlink',target:fs.readlinkSync(abs)});
+      else if(links.has(p)){
+        // A populated submodule's actual checkout matters; do not execute code within it.
+        const oid=fs.existsSync(path.join(abs,'.git'))?git(abs,['rev-parse','HEAD']).trim():links.get(p);
+        files.set(p,{kind:'gitlink',oid});
+      }else if(stat.isFile()){
+        const content=fileValue(fs.readFileSync(abs));
+        // Git index is the portable authority on mode, including Windows where chmod is unavailable.
+        const mode=git(root,['ls-files','--stage','--',p]).split(' ')[0];
+        files.set(p,mode==='100755'?{kind:'executable',content}:content);
+      }else files.set(p,{kind:'non-regular'});
+    }
   }return files;
 }
+
 function owner(map,p){const matches=(map.features||[]).filter(f=>(f.paths||[]).includes(p)||(f.roots||[]).some(r=>p.startsWith(r)));return matches.length===1?matches[0].block:'unowned';}
 const printer=ts.createPrinter({removeComments:true});
 function print(n,ast){return printer.printNode(ts.EmitHint.Unspecified,n,ast).trim();}
@@ -37,14 +73,24 @@ function inventory(files){
   for(const f of map.features||[]){add('ownership:'+f.id,MAP,{block:f.block,roots:[...(f.roots||[])].sort(),paths:[...(f.paths||[])].sort()});}
   add('excluded-source',MAP,[...excluded].sort());
   for(const c of map.connections||[])add('contract:'+c.from+'->'+c.to,MAP,c);
-  for(const p of map.publicInterfaces||[])add('public-interface:'+p,p,{owner:owner(map,p),source:files.has(p)?files.get(p).replace(/\r\n/g,'\n'):null});
+  for(const p of map.publicInterfaces||[])add('public-interface:'+p,p,{owner:owner(map,p),source:files.has(p)?contentValue(files.get(p)):null});
   // Native authority declarations are development metadata; a new authority must itself be reviewed.
   const authorities=json(files,POLICY,{capabilities:[]});
   for(const a of authorities.capabilities||[])add('authority:'+a.id,POLICY,a);
-  for(const [p,text] of files){
-    if(ignored(p)||excluded.has(p)||[MAP,POLICY,DECISIONS].includes(p))continue;
+  for(const [p,value] of files){
+    if(ignored(p)||[MAP,POLICY,DECISIONS].includes(p))continue;
+    // Excluded legacy code cannot silently change, even when its inventory status is unchanged.
+    if(excluded.has(p)){add('excluded-artifact:'+p,p,contentValue(value));continue;}
+    if(typeof value!=='string'){
+      add('runtime-artifact:'+p,p,contentValue(value));
+      // Executable JavaScript still needs AST inspection; nonregular and binary artifacts have no AST.
+      if(value?.kind!=='executable'||typeof value.content!=='string')continue;
+    }
+    const text=typeof value==='string'?value:value.content;
     if(/(?:^|\/)package\.json$/.test(p)){
       const m=JSON.parse(text);for(const section of ['dependencies','optionalDependencies','peerDependencies'])for(const [name,version] of Object.entries(m[section]||{}))add('runtime-dependency:'+p+':'+name,p,{section,version});
+      for(const [name,command] of Object.entries(m.scripts||{}))if(!/^(?:test(?::.*)?|lint(?::.*)?|typecheck|verify(?::.*)?|format(?::.*)?)$/.test(name))add('package-command:'+p+':'+name,p,command);
+      for(const key of ['workspaces','main','module','exports','bin','imports','overrides','resolutions','packageManager'])if(Object.hasOwn(m,key))add('package-runtime-config:'+p+':'+key,p,m[key]);
       continue;
     }
     if(/(?:^|\/)package-lock\.json$/.test(p)){
@@ -53,11 +99,16 @@ function inventory(files){
       continue;
     }
     if(/(?:^|\/)(?:pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/.test(p)){add('lock-review:'+p,p,text);continue;}
-    if(configuration(p)){add('service-or-data-config:'+p,p,text.replace(/\r\n/g,'\n'));continue;}
+    if(runtimeManifest(p)){add('runtime-manifest:'+p,p,contentValue(text));continue;}
+    if(configuration(p)){add('service-or-data-config:'+p,p,contentValue(text));continue;}
     if(p==='ARCHITECTURE.md'||(/^(?:README\.md|docs\/.*\.md)$/.test(p)&&/\b(?:protocol|wire|contract|service|origin|transport|adapter|provider|session|scheduling|delegation|ownership|source of truth|infrastructure|boundary|capabilit(?:y|ies))\b/i.test(text))){
       add('architecture-proposal:'+p,p,text.replace(/\r\n/g,'\n'));continue;
     }
-    if(!source.test(p))continue;
+    if(!source.test(p)){
+      // Unknown product artifacts receive a conservative review candidate, regardless of language, name or extension.
+      // No arbitrary deny list of technology choices and no execution or interpretation of foreign code.
+      add((otherSource(p)?'runtime-source:':'unclassified-artifact:')+p,p,{owner:owner(map,p),content:contentValue(text)});continue;
+    }
     const block=owner(map,p),ast=ts.createSourceFile(p,text,ts.ScriptTarget.Latest,true);
     if(/(?:^|\/)route\.[cm]?[jt]sx?$/.test(p))add('endpoint:'+p,p,ast.statements.filter(n=>ts.isExportDeclaration(n)||n.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword)).map(n=>print(n,ast)));
     if(block!=='presentation'&&ast.statements.some(n=>ts.isExpressionStatement(n)&&ts.isStringLiteral(n.expression)&&n.expression.text==='use client'))add('client-surface:'+p,p,block);
