@@ -1,0 +1,139 @@
+// Development-only diff gate. No product runtime policy or provider-specific deny list.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process'),ts=require('typescript');
+const MAP='dev/verification/feature-map.json',POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json';
+const blocks=new Set(['presentation','application','ai','integration','business']);
+const source=/\.(?:[cm]?[jt]s|[jt]sx)$/;
+const ignored=p=>/^(?:dev\/|\.github\/|\.codex\/|\.agents\/|\.claude\/|\.cursor\/|node_modules\/|\.historical\/)/.test(p)||/(?:^|\/)(?:node_modules|__tests__|fixtures|tests)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(p);
+const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
+const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
+const canonical=v=>JSON.stringify(stable(v));
+const json=(files,p,fallback)=>files.has(p)?JSON.parse(files.get(p)):fallback;
+function relevant(p){return [MAP,POLICY,DECISIONS,'ARCHITECTURE.md','README.md'].includes(p)||!ignored(p)&&(source.test(p)||/(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock|bun\.lockb|Dockerfile(?:\.[^/]+)?|compose\.ya?ml|docker-compose\.ya?ml|vercel\.json|fly\.toml|render\.ya?ml|Procfile|\.env\.example)$/.test(p)||/\.sql$/.test(p)||/^docs\/.*\.md$/.test(p));}
+function git(root,args){return cp.execFileSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:64*1024*1024});}
+function filesAt(root,ref){
+  const names=ref?git(root,['ls-tree','-r','--name-only','-z',ref]):git(root,['ls-files','--cached','--others','--exclude-standard','-z']);
+  const files=new Map();
+  for(const p of new Set(names.split('\0').filter(Boolean))){
+    if(!relevant(p))continue;
+    if(ref)files.set(p,git(root,['show',ref+':'+p]));
+    else {const abs=path.join(root,p);if(fs.existsSync(abs)&&fs.lstatSync(abs).isFile())files.set(p,fs.readFileSync(abs,'utf8'));}
+  }return files;
+}
+function owner(map,p){const matches=(map.features||[]).filter(f=>(f.paths||[]).includes(p)||(f.roots||[]).some(r=>p.startsWith(r)));return matches.length===1?matches[0].block:'unowned';}
+const printer=ts.createPrinter({removeComments:true});
+function print(n,ast){return printer.printNode(ts.EmitHint.Unspecified,n,ast).trim();}
+function moduleName(s){if(s.startsWith('.')||s.startsWith('/')||s.startsWith('@/')||s.startsWith('node:'))return null;return s;}
+function inventory(files){
+  const rows=new Map(), map=json(files,MAP,{features:[],connections:[],publicInterfaces:[],excludedPaths:[]}), excluded=new Set(map.excludedPaths||[]);
+  function add(id,location,value){const prior=rows.get(id)||{locations:new Set(),values:new Set()};prior.locations.add(location);prior.values.add(canonical(value));rows.set(id,prior);}
+  for(const f of map.features||[]){add('ownership:'+f.id,MAP,{block:f.block,roots:[...(f.roots||[])].sort(),paths:[...(f.paths||[])].sort()});}
+  add('excluded-source',MAP,[...excluded].sort());
+  for(const c of map.connections||[])add('contract:'+c.from+'->'+c.to,MAP,c);
+  for(const p of map.publicInterfaces||[])add('public-interface:'+p,p,{owner:owner(map,p),source:files.has(p)?files.get(p).replace(/\r\n/g,'\n'):null});
+  // Native authority declarations are development metadata; a new authority must itself be reviewed.
+  const authorities=json(files,POLICY,{capabilities:[]});
+  for(const a of authorities.capabilities||[])add('authority:'+a.id,POLICY,a);
+  for(const [p,text] of files){
+    if(ignored(p)||excluded.has(p)||[MAP,POLICY,DECISIONS].includes(p))continue;
+    if(/(?:^|\/)package\.json$/.test(p)){
+      const m=JSON.parse(text);for(const section of ['dependencies','optionalDependencies','peerDependencies'])for(const [name,version] of Object.entries(m[section]||{}))add('runtime-dependency:'+p+':'+name,p,{section,version});
+      continue;
+    }
+    if(/(?:^|\/)package-lock\.json$/.test(p)){
+      const m=JSON.parse(text);const runtime=Object.entries(m.packages||{}).filter(([k,v])=>k&&!v.dev).map(([k,v])=>[k,{version:v.version,resolved:v.resolved,integrity:v.integrity,dependencies:v.dependencies,optionalDependencies:v.optionalDependencies,peerDependencies:v.peerDependencies,link:v.link}]);
+      if(runtime.length)add('runtime-lock:'+p,p,runtime.sort(([a],[b])=>a.localeCompare(b)));
+      continue;
+    }
+    if(/(?:^|\/)(?:pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/.test(p)){add('lock-review:'+p,p,text);continue;}
+    if(/(?:^|\/)(?:Dockerfile(?:\.[^/]+)?|compose\.ya?ml|docker-compose\.ya?ml|vercel\.json|fly\.toml|render\.ya?ml|Procfile|\.env\.example)$/.test(p)||/\.sql$/.test(p)){add('service-or-data-config:'+p,p,text.replace(/\r\n/g,'\n'));continue;}
+    if(p==='ARCHITECTURE.md'||(/^(?:README\.md|docs\/.*\.md)$/.test(p)&&/\b(?:protocol|wire|contract|service|origin|transport|adapter|provider|session|scheduling|delegation|ownership|source of truth|infrastructure|boundary|capabilit(?:y|ies))\b/i.test(text))){
+      add('architecture-proposal:'+p,p,text.replace(/\r\n/g,'\n'));continue;
+    }
+    if(!source.test(p))continue;
+    const block=owner(map,p),ast=ts.createSourceFile(p,text,ts.ScriptTarget.Latest,true);
+    if(/(?:^|\/)route\.[cm]?[jt]sx?$/.test(p))add('endpoint:'+p,p,ast.statements.filter(n=>ts.isExportDeclaration(n)||n.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword)).map(n=>print(n,ast)));
+    if(ast.statements.some(n=>ts.isExpressionStatement(n)&&ts.isStringLiteral(n.expression)&&n.expression.text==='use client'))add('client-surface:'+p,p,block);
+    function inspect(spec){
+      if(!spec||!ts.isStringLiteralLike(spec)){add('computed-import:'+p,p,spec?print(spec,ast):'missing');return;}
+      const mod=moduleName(spec.text);if(mod)add('external-interface:'+block+':'+mod,p,mod);
+    }
+    function walk(n){
+      if(ts.isImportDeclaration(n)||ts.isExportDeclaration(n)){if(n.moduleSpecifier)inspect(n.moduleSpecifier);}
+      else if(ts.isImportEqualsDeclaration(n)&&ts.isExternalModuleReference(n.moduleReference))inspect(n.moduleReference.expression);
+      else if(ts.isImportTypeNode(n)&&ts.isLiteralTypeNode(n.argument))inspect(n.argument.literal);
+      if(ts.isPropertyAccessExpression(n)||ts.isElementAccessExpression(n)){
+        const target=print(n.expression,ast);
+        if(target==='process.env'||target==='import.meta.env'){
+          const key=ts.isPropertyAccessExpression(n)?n.name.text:ts.isStringLiteralLike(n.argumentExpression)?n.argumentExpression.text:'computed:'+print(n.argumentExpression,ast);
+          add('runtime-env:'+block+':'+key,p,key);
+        }else if(print(n,ast)==='process.env'||print(n,ast)==='import.meta.env'){
+          if(!n.parent||!((ts.isPropertyAccessExpression(n.parent)||ts.isElementAccessExpression(n.parent))&&n.parent.expression===n))add('runtime-env:'+block+':object',p,n.parent?print(n.parent,ast):'object');
+        }
+      }
+      if(ts.isCallExpression(n)||ts.isNewExpression(n)){
+        const callee=print(n.expression,ast),name=callee.split('.').pop();
+        if(ts.isCallExpression(n)&&(n.expression.kind===ts.SyntaxKind.ImportKeyword||callee==='require'))inspect(n.arguments[0]);
+        // Candidate detection is deliberately protocol-agnostic. Review determines actual ownership and necessity.
+        if(/^(?:fetch|authorizedFetch|request|connect|listen|WebSocket|EventSource|URL|Request|HttpAgent|createClient|createServer|createTransport)$/i.test(name)||/^(?:fetch|request|connect|listen|subscribe|publish|send|query|execute|rpc)$/i.test(name)&&callee.includes('.'))add('transport:'+p,p,print(n,ast));
+        if(/^(?:create|save|persist|store|upsert|insert|delete|update|schedule|enqueue|dispatch|delegate|resume|cancel|recover|sync|write|set|register|start|stop).*(?:session|turn|message|schedule|job|queue|memory|delegat|auth|credential|transcript|agent|run|task|workflow)/i.test(name)||/^(?:insert|upsert|update|delete|setItem|schedule|enqueue|delegate)$/i.test(name))add('native-capability-candidate:'+p,p,print(n,ast));
+      }
+      if(ts.isStringLiteralLike(n)&&(/^(?:application|text|multipart)\/[a-z0-9.+-]+(?:;.*)?$/i.test(n.text)||/^wss?:\/\//i.test(n.text)))add('wire-format:'+p,p,n.text);
+      ts.forEachChild(n,walk);
+    }walk(ast);
+  }
+  return new Map([...rows].map(([id,v])=>[id,{digest:hash([...v.values].sort()),locations:[...v.locations].sort()}]));
+}
+function diff(before,after){
+  // The initial policy is a projection of the already-approved architecture, not a new product authority.\n  if(!before.has(POLICY)&&after.has(POLICY))before=new Map([...before,[POLICY,after.get(POLICY)]]);\n  const a=inventory(before),b=inventory(after),changes=[];
+  for(const id of [...new Set([...a.keys(),...b.keys()])].sort()){
+    const x=a.get(id),y=b.get(id);if(x?.digest===y?.digest)continue;
+    changes.push({id,before:x?.digest??null,after:y?.digest??null,locations:[...new Set([...(x?.locations||[]),...(y?.locations||[])])].sort()});
+  }return changes;
+}
+function checkAuthorities(files){
+  const errors=[], policy=json(files,POLICY,{capabilities:[]}),seen=new Set();
+  if(policy.schema!==1||!Array.isArray(policy.capabilities)||!policy.capabilities.length)return ['Invalid or missing architecture authority inventory'];
+  for(const a of policy.capabilities){
+    if(typeof a.id!=='string'||!a.id.trim()||!blocks.has(a.owner)||typeof a.authority!=='string'||!a.authority.trim()||typeof a.reference!=='string'||!a.reference.startsWith('ARCHITECTURE.md'))errors.push('Invalid native capability authority: '+a.id);
+    const id=String(a.id).trim().toLowerCase();if(seen.has(id))errors.push('Duplicate native capability authority: '+a.id);seen.add(id);
+  }return errors;
+}
+function verify(before,after,exists=()=>true){
+  const changes=diff(before,after),errors=checkAuthorities(after),current=json(after,DECISIONS,{schema:1,decisions:[]}),previous=json(before,DECISIONS,{schema:1,decisions:[]});
+  if(current.schema!==1||!Array.isArray(current.decisions)||!Array.isArray(previous.decisions))return {changes,errors:[...errors,'Invalid architecture decision schema']};
+  const old=new Map(previous.decisions.map(d=>[d.id,d])),seen=new Set(),covered=new Set(),actual=new Map(changes.map(c=>[c.id,c])),authorities=new Set(json(after,POLICY,{capabilities:[]}).capabilities.map(c=>c.id));
+  const nonempty=x=>typeof x==='string'&&x.trim().length>0;
+  for(const d of current.decisions){
+    if(!nonempty(d.id)||seen.has(d.id)){errors.push('Duplicate or missing architectural decision ID');continue;}seen.add(d.id);
+    if(old.has(d.id)){if(canonical(old.get(d.id))!==canonical(d))errors.push('Historical architecture decision is immutable: '+d.id);continue;}
+    let valid=true;const fail=msg=>{valid=false;errors.push(d.id+': '+msg);};
+    for(const k of ['title','necessity','ownership','replacementImpact','authorization'])if(!nonempty(d[k]))fail('Missing '+k);
+    if(!blocks.has(d.owner))fail('Unknown owning block');
+    if(!Array.isArray(d.capabilities)||!d.capabilities.length||d.capabilities.some(id=>!authorities.has(id)))fail('Identify affected native capability authorities');
+    if(!Array.isArray(d.nativeAlternatives)||!d.nativeAlternatives.length||d.nativeAlternatives.some(a=>!nonempty(a.name)||!nonempty(a.result)||!/^https:\/\//.test(a.reference||'')))fail('Provide native alternatives with primary HTTPS references and observed comparison');
+    if(!Array.isArray(d.evidence)||!d.evidence.length||d.evidence.some(e=>!nonempty(e.path)||e.path.startsWith('/')||e.path.split('/').includes('..')||e.path===DECISIONS||!exists(e.path)||!nonempty(e.observation)))fail('Provide existing repository evidence paths and specific observations');
+    if(!Array.isArray(d.changes)||!d.changes.length){fail('No exact change inventory');continue;}
+    for(const c of d.changes){const a=actual.get(c.id);if(!a||a.before!==c.before||a.after!==c.after)fail('Stale or unrelated change: '+c.id);if(covered.has(c.id))fail('Change already assigned: '+c.id);}
+    if(valid)for(const c of d.changes)covered.add(c.id);
+  }
+  for(const id of old.keys())if(!seen.has(id))errors.push('Historical architecture decision removed: '+id);
+  for(const c of changes)if(!covered.has(c.id))errors.push('Unreviewed architectural change '+c.id+' ['+c.locations.join(', ')+']; run kit architecture-audit --inventory and record exact change with necessity, native alternatives, owner, replacement impact and evidence in '+DECISIONS);
+  return {changes,errors};
+}
+function baseRef(root,explicit){
+  const ref=explicit||process.env.AICAFE_ARCH_BASE||'origin/main';
+  if(ref.startsWith('-'))throw Error('Invalid architecture base');
+  try{return git(root,['merge-base','HEAD',ref]).trim();}catch{throw Error('Cannot resolve architecture baseline '+ref+'; fetch main or use --base <trusted ref>');}
+}
+function main(){
+  const root=git(process.cwd(),['rev-parse','--show-toplevel']).trim(),args=process.argv.slice(2);
+  const opt=k=>{const i=args.indexOf(k);return i<0?undefined:args[i+1];};
+  const base=baseRef(root,opt('--base')),before=filesAt(root,base),after=filesAt(root);
+  const result=verify(before,after,p=>fs.existsSync(path.join(root,p))&&fs.statSync(path.join(root,p)).isFile());
+  console.log('Architecture baseline '+base+'; '+result.changes.length+' material change candidate(s)');
+  if(args.includes('--inventory')){console.log(JSON.stringify(result.changes,null,2));return;}
+  for(const error of result.errors)console.error(error);
+  if(result.errors.length)process.exitCode=1;else console.log('Architecture evidence gate PASS; independent exact-head review still required.');
+}
+if(require.main===module){try{main();}catch(e){console.error(e.message);process.exitCode=1;}}
+module.exports={filesAt,inventory,diff,verify,checkAuthorities,baseRef};

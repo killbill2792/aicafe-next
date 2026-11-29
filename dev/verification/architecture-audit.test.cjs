@@ -1,0 +1,39 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {diff,verify}=require('./architecture-audit.cjs'),{check}=require('./check.cjs');
+const POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json',MAP='dev/verification/feature-map.json';
+const baseline=()=>new Map([[POLICY,fs.readFileSync(path.join(__dirname,'architecture-authorities.json'),'utf8')],[DECISIONS,'{"schema":1,"decisions":[]}'],[MAP,JSON.stringify({schema:1,features:[{id:'app',block:'application',status:'active',roots:['app/'],paths:[],evidence:'fixture'}],connections:[],publicInterfaces:[],excludedPaths:[]})]]);
+const ids=(a,b)=>diff(a,b).map(c=>c.id);
+test('PR #6 omission: same-block source with AG-UI, service origin and bearer proxy passed old import-only checker',t=>{
+  const a=baseline(),b=new Map(a),root=fs.mkdtempSync(path.join(os.tmpdir(),'drift-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  // Reduced from PR #6 1ed1b58 package.json, conversation.tsx and route.ts; no provider calls.
+  b.set('package.json',JSON.stringify({dependencies:{'@ag-ui/client':'1.0.5','@assistant-ui/react-ag-ui':'0.1.13'}}));
+  b.set('app/conversation.tsx','"use client"; import { HttpAgent } from "@ag-ui/client"; import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";');
+  b.set('app/api/conversations/route.ts','export async function POST(request: Request) { const origin = process.env.INTELLIGENCE_ORIGIN; const target = new URL("/conversations", origin); return fetch(target, {headers:{Authorization:request.headers.get("authorization") ?? "", Accept:"text/event-stream"}}); }');
+  const source=[...b.keys()].filter(p=>p.startsWith('app/'));for(const p of source){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),b.get(p));}
+  assert.deepEqual(check(root,source,JSON.parse(b.get(MAP))).errors,[]);
+  const r=verify(a,b);for(const id of ['runtime-dependency:package.json:@ag-ui/client','runtime-env:application:INTELLIGENCE_ORIGIN','transport:app/api/conversations/route.ts','wire-format:app/api/conversations/route.ts','client-surface:app/conversation.tsx'])assert.ok(r.changes.some(c=>c.id===id),id);
+  assert.ok(r.errors.length);assert.match(r.errors.join('\n'),/Unreviewed architectural change/);
+});
+test('PR #9 omission: design-only inherited wire contract still requires evidence before implementation',()=>{
+  const a=baseline(),b=new Map(a);
+  b.set('docs/managed-workforce.md','The conversation adapter translates managed history and events into PR #6\'s AG-UI contract. The managed session keeps running if the browser disconnects.');
+  assert.deepEqual(ids(a,b),['architecture-proposal:docs/managed-workforce.md']);assert.match(verify(a,b).errors.join('\n'),/architecture-proposal/);
+});
+test('generic protocol/dependency and service additions are allowed with exact evidence, not a product deny list',()=>{
+  const a=baseline(),b=new Map(a);b.set('package.json',JSON.stringify({dependencies:{'another-wire-protocol':'1.0.0'},devDependencies:{testlib:'1.0.0'}}));b.set('app/api/route.ts','export function GET(){return fetch(process.env.SERVICE_URL)}');
+  const changes=diff(a,b).map(({id,before,after})=>({id,before,after}));
+  const d={id:'decision-fixture',title:'Protocol comparison',owner:'application',necessity:'Native interface did not expose the required fixture result',ownership:'Application owns translation; provider owns execution',replacementImpact:'Replace only application adapter and its boundary test',authorization:'Within approved scope; independent review required',capabilities:['managed-execution'],nativeAlternatives:[{name:'Native provider',reference:'https://example.com/native',result:'Fixture demonstrated a missing event'}],evidence:[{path:'test/fixture.ts',observation:'Observed the missing event and successful replacement'}],changes};
+  b.set(DECISIONS,JSON.stringify({schema:1,decisions:[d]}));assert.deepEqual(verify(a,b,p=>p==='test/fixture.ts').errors,[]);
+  b.set('app/api/route.ts','export function GET(){return fetch(process.env.DIFFERENT_SERVICE_URL)}');assert.match(verify(a,b).errors.join('\n'),/Stale or unrelated change/);
+  d.nativeAlternatives=[];b.set(DECISIONS,JSON.stringify({schema:1,decisions:[d]}));assert.match(verify(a,b).errors.join('\n'),/native alternatives/);
+});
+test('cross-block declarations and public implementation changes cannot silently expand a contract',()=>{
+  const a=baseline(),b=new Map(a),m=JSON.parse(b.get(MAP));m.features.push({id:'ai',block:'ai',status:'active',roots:['src/ai/'],paths:[],evidence:'fixture'});m.publicInterfaces=['src/ai/api.ts'];m.connections=[{from:'application',to:'src/ai/api.ts',inputs:'id',outputs:'events',identity:'tenant',errors:'error',reason:'composition',replacementImpact:'adapt caller'}];b.set(MAP,JSON.stringify(m));b.set('src/ai/api.ts','export type Run={id:string};');assert.ok(ids(a,b).includes('contract:application->src/ai/api.ts'));assert.ok(ids(a,b).includes('public-interface:src/ai/api.ts'));
+  const c=new Map(b);c.set('src/ai/api.ts','export type Run={id:string; protocol:string};');assert.deepEqual(ids(b,c),['public-interface:src/ai/api.ts']);assert.match(verify(b,c).errors.join('\n'),/public-interface/);
+});
+test('duplicate declared native authority and new persistence/scheduling candidate are detected',()=>{
+  const a=baseline(),b=new Map(a),p=JSON.parse(b.get(POLICY));p.capabilities.push({...p.capabilities.find(x=>x.id==='managed-sessions-and-history'),owner:'application',authority:'Another session store'});b.set(POLICY,JSON.stringify(p));b.set('app/jobs.ts','export function run(){store.saveSession(); worker.scheduleJob();}');b.set('supabase/migrations/one.sql','CREATE TABLE sessions(id text);');const r=verify(a,b);assert.match(r.errors.join('\n'),/Duplicate native capability authority/);assert.ok(r.changes.some(c=>c.id==='native-capability-candidate:app/jobs.ts'));assert.ok(r.changes.some(c=>c.id==='service-or-data-config:supabase/migrations/one.sql'));
+});
+test('ordinary same-block code, dev-only dependencies and test files do not require architectural decision',()=>{
+ const a=baseline(),b=new Map(a);b.set('app/math.ts','export const sum=(a:number,b:number)=>a+b');b.set('package.json',JSON.stringify({devDependencies:{vitest:'1.0.0'}}));b.set('app/math.test.ts','import {x} from "another-test-tool"');assert.deepEqual(verify(a,b).errors,[]);
+});
