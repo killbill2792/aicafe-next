@@ -11,7 +11,7 @@ function create(cache,modules){
   const dir=path.join(cache,'upstream'), brain=path.join(dir,'gbrain'), gstack=path.join(dir,'gstack'), plugins=path.join(dir,'cursor-plugins');
   const brainHome=path.join(cache,'brain-home'), blank=path.join(cache,'workspace'), evidence=path.join(cache,'evidence');
   const clean={};
-  for(const k of ['PATH','Path','SystemRoot','WINDIR','COMSPEC','PATHEXT','TMP','TEMP','TMPDIR','LANG','LC_ALL','TERM','SHELL','CI','SSL_CERT_FILE','SSL_CERT_DIR','HTTPS_PROXY','HTTP_PROXY','NO_PROXY'])if(process.env[k])clean[k]=process.env[k];
+  for(const k of ['PATH','Path','SystemRoot','WINDIR','COMSPEC','PATHEXT','TMP','TEMP','TMPDIR','LANG','LC_ALL','TERM','SHELL','CI','SSL_CERT_FILE','SSL_CERT_DIR','HTTPS_PROXY','HTTP_PROXY','NO_PROXY','AICAFE_ARCH_BASE'])if(process.env[k])clean[k]=process.env[k];
   Object.assign(clean,{HOME:blank,USERPROFILE:blank,AICAFE_DEV_CACHE:cache,XDG_CONFIG_HOME:path.join(blank,'config'),XDG_DATA_HOME:path.join(blank,'data'),GBRAIN_HOME:brainHome,GSTACK_STATE_ROOT:path.join(cache,'gstack-state'),PLAYWRIGHT_BROWSERS_PATH:path.join(cache,'browsers'),NODE_PATH:modules,DO_NOT_TRACK:'1',NO_COLOR:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:path.join(blank,'gitconfig'),GIT_TERMINAL_PROMPT:'0'});
   for(const d of [dir,blank,evidence])fs.mkdirSync(d,{recursive:true,mode:0o700});
   fs.writeFileSync(clean.GIT_CONFIG_GLOBAL,'');

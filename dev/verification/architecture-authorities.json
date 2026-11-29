@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "capabilities": [
+    {
+      "id": "conversation-presentation",
+      "owner": "presentation",
+      "authority": "Assistant UI and maintained generative UI",
+      "reference": "ARCHITECTURE.md#five-independent-blocks"
+    },
+    {
+      "id": "identity-and-session-mapping",
+      "owner": "application",
+      "authority": "Next.js application composition; existing Supabase Auth for account authority",
+      "reference": "ARCHITECTURE.md#five-independent-blocks"
+    },
+    {
+      "id": "managed-execution",
+      "owner": "ai",
+      "authority": "OpenAI managed Agents API",
+      "reference": "ARCHITECTURE.md#five-independent-blocks"
+    },
+    {
+      "id": "managed-sessions-and-history",
+      "owner": "ai",
+      "authority": "OpenAI managed Agents API",
+      "reference": "ARCHITECTURE.md#five-independent-blocks"
+    },
+    {
+      "id": "managed-scheduling-and-recovery",
+      "owner": "ai",
+      "authority": "OpenAI managed Agents API where verified",
+      "reference": "ARCHITECTURE.md#five-independent-blocks"
+    },
+    {
+      "id": "managed-tools-and-delegation",
+      "owner": "ai",
+      "authority": "OpenAI managed Agents API and native remote MCP",
+      "reference": "ARCHITECTURE.md#five-independent-blocks"
+    },
+    {
+      "id": "business-mcp",
+      "owner": "integration",
+      "authority": "Official provider MCP or thin scoped connector over native business service",
+      "reference": "ARCHITECTURE.md#integration-and-data"
+    },
+    {
+      "id": "business-auth-data-storage-sync",
+      "owner": "business",
+      "authority": "Existing Supabase Auth, PostgreSQL, storage and synchronization",
+      "reference": "ARCHITECTURE.md#five-independent-blocks"
+    }
+  ]
+}
