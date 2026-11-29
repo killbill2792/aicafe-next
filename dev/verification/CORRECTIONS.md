@@ -27,3 +27,6 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 | Native Windows common start resolved GNU tar before Windows tar and treated C: as a remote host | Use Python ZIP extraction for RTK as for Bun; extract only the expected pinned binary | Unflagged Windows start under Git Bash plus benchmark |
 
 | Native Windows optional Codex hooks used POSIX syntax; Claude skill symlinks were not actual skill files on Windows | Use official commandWindows PowerShell commands and valid thin Claude discovery files referencing one canonical source | Execute configured Windows hook commands from nested directory; assert actual frontmatter/pointer and regular-file adapter |
+
+| Conversation shell labels wrapped and the composer competed for space on narrow screens | One desktop rail and mobile drawer share the navigation, with reusable controls and spacing tokens | Chromium confirms the 52 px composer and fits the table and “Sign out” at 320 and 390 px. Playwright compares desktop and mobile screenshots. |
+| Application CSS was treated as an unresolved TypeScript module | Resolve existing local runtime styles at the verifier's bundler boundary | Regression rejects a missing stylesheet and accepts the tracked stylesheet the Next.js build loads. |

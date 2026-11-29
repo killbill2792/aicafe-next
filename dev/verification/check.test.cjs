@@ -74,3 +74,15 @@ test('empty directory claims cannot overlap before application files exist',()=>
   const map={schema:1,features:[{id:'one',block:'application',status:'not-implemented',paths:[],roots:['src/application/'],evidence:'future'},{id:'two',block:'business',status:'not-implemented',paths:[],roots:['src/application/private/'],evidence:'future'}],publicInterfaces:[],connections:[]};
   assert.match(check(process.cwd(),[],map).errors.join('\n'),/Overlapping ownership directories/);
 });
+
+
+test('architecture gate accepts present runtime styles and rejects unresolved styles', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cafe-style-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  fs.writeFileSync(path.join(root, 'app.ts'), 'import "./style.css";');
+  fs.writeFileSync(path.join(root, 'style.css'), ':root { color-scheme: dark; }');
+  const map = {schema:1,features:[{id:'app',block:'application',status:'active',paths:['app.ts'],evidence:'fixture'}],publicInterfaces:[],connections:[]};
+  assert.deepEqual(check(root, ['app.ts', 'style.css'], map).errors, []);
+  fs.writeFileSync(path.join(root, 'app.ts'), 'import "./missing.css";');
+  assert.match(check(root, ['app.ts', 'style.css'], map).errors.join('\n'), /Unresolved local import/);
+});

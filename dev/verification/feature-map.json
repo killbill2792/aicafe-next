@@ -16,10 +16,10 @@
     {
       "id": "application.identity",
       "block": "application",
-      "status": "not-implemented",
-      "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
-      "journey": "Sign-in and editable employee identity",
+      "status": "active",
+      "paths": ["next.config.ts"],
+      "evidence": "Next.js routes and Assistant UI integration in app/. Conversation browser check uses disposable identity, membership and intelligence services.",
+      "journey": "Sign in, switch employees, reopen history and send a message",
       "roots": [
         "app/",
         "src/app/",

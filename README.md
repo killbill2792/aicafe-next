@@ -16,6 +16,10 @@ See [Development Kit](dev/verification/README.md) and the [repository coding ski
 
 The same repository commands and portable skills work with ChatGPT, Codex, Claude Code, Cursor and human developers. Optional Codex environment and trusted hooks are adapters only. Connector-only agents use GitHub Actions evidence for the exact head. See [host workflows](dev/verification/HOSTS.md). Full bootstrap installs pinned local development tools; no production dependencies.
 
+## Review the conversation design
+
+[AI Cafe design system](DESIGN.md) documents the shared components and interaction patterns. Run `node dev/verification/kit.cjs playwright test --config dev/verification/conversation-playwright.config.cjs` after kit setup and `npm ci`. The browser check starts the real app with local fixtures, exercises desktop and mobile, and compares the rendered views with the proposed reference screens. The PR's Conversation browser checks workflow publishes PNGs for owner review.
+
 ## Run locally
 
 Use Node.js 24 and run `npm ci`, then `npm run dev`. Run `npm test`, `npm run typecheck` and `npm run build` before opening a PR. The existing Vercel Git integration can build this root Next.js app using the same lockfile.

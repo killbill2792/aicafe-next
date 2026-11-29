@@ -1,0 +1,32 @@
+:root {
+  color-scheme: dark;
+  --canvas: #101215;
+  --rail: #15171c;
+  --surface: #1b1e24;
+  --raised: #23272e;
+  --line: #2c3038;
+  --line-strong: #3e454e;
+  --ink: #f2f4f6;
+  --body: #d6dbe2;
+  --muted: #9da7b5;
+  --accent: #b9f3db;
+  --accent-ink: #15251e;
+  --danger: #ffb9ab;
+  --reading-width: 46rem;
+  --tap-target: 2.75rem;
+  --radius-control: 0.75rem;
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-6: 1.5rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  font:
+    1rem/1.55 var(--font-geist),
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+}

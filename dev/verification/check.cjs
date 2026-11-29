@@ -11,6 +11,7 @@ const normalize = p => p.split(path.sep).join('/');
 
 function check(root, tracked, map) {
   const errors = [], notes = [], owners = new Map(), ids = new Set();
+  const trackedPaths = new Set(tracked);
   const actual = new Set(tracked.filter(p => source.test(p) && !test.test(p) && !dev(p)));
   const excluded = new Set(map.excludedPaths || []);
   if (map.schema !== 1) errors.push('Unknown feature map schema');
@@ -73,6 +74,11 @@ function check(root, tracked, map) {
       const s = spec.text;
       const resolved = ts.resolveModuleName(s,abs,opts,ts.sys).resolvedModule?.resolvedFileName;
       if (!resolved) {
+        // CSS is resolved by the bundler and has no TypeScript module declaration.
+        if (/^\.\.?\//.test(s) && s.endsWith('.css')) {
+          const css = normalize(path.relative(root, path.resolve(path.dirname(abs), s)));
+          if (trackedPaths.has(css) && !dev(css) && !test.test(css)) return;
+        }
         if (s.startsWith('.') || s.startsWith('/') || s.startsWith('@/'))
           errors.push('Unresolved local import: ' + p + ' -> ' + s);
         else notes.push('External/unresolved dependency (verify in build): ' + p + ' -> ' + s);
