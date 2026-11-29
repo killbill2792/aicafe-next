@@ -40,3 +40,12 @@ Every PR must have an explicit agreed scope and acceptance evidence. The impleme
 
 ## Mandatory PR completion and independent review
 Record the complete agreed scope and acceptance evidence when starting a PR. Before merge, reconcile every agreed requirement against implemented code and actual verification. Complete all agreed functionality, relevant tests and integration verification; passing CI alone is insufficient. Do not merge partial implementations, defer agreed requirements or silently narrow scope. Only explicit owner approval may change agreed scope. Obtain independent Codex review of the final implementation and scope coverage; resolve findings, rerun relevant checks and request fresh review after substantive changes. Merge only after clean independent review and required checks on the exact final head, using authorized merge rules. If review or required verification is unavailable, keep the PR open and report the specific blocker. Apply this rule to documentation and development tooling according to their actual agreed scope. Future features outside that scope are not blockers.
+
+## Architectural regression enforcement
+| Rule | Executable enforcement |
+|---|---|
+| Independent block ownership, typed public connections, no private cross-block imports | kit check: existing AST boundary checker |
+| No silent new runtime dependency, protocol/service boundary, capability owner or changed public contract | kit architecture-audit: base-diff inventory and exact decision evidence; CI historical replay |
+| One native capability authority; justify alternatives, ownership and replacement impact | unique authority inventory and exact decision schema; independent exact-head semantic review verifies evidence and material owner authorization |
+
+Follow DEVELOPMENT.md and dev/verification/ARCHITECTURE-REVIEW.md. Every changed Git artifact is inventoried (except the self-validating decision ledger); exact non-runtime declarations never waive raw coverage. Do not infer runtime role from path names or launcher syntax. Candidates require evidence rather than a product protocol prohibition. For conservative candidates, a concise exact-fingerprint non-material disposition with rationale and evidence is sufficient when independently reviewed; strong structural changes still require full material evidence. Do not confuse an implementation agent's decision record with independent approval.

@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { expect, it } from "vitest";
-import { ManagedAgents } from "./managed-agents";
+import { ManagedAgents, type AgentSession } from "./managed-agents";
 
 it("uses the managed API for vaults, sessions, native routines and input receipts", async () => {
   const calls: Array<{ path: string; method: string; headers: Headers; body: Record<string, unknown> }> = [];
@@ -45,4 +45,28 @@ it("uses the managed API for vaults, sessions, native routines and input receipt
   expect(calls[6].headers.get("idempotency-key")).toBe("input-key");
   expect(calls[6].body).toMatchObject({ events: [{ type: "agent.session.input.message" }] });
   expect(calls[7].body).toMatchObject({ events: [{ type: "agent.session.input.cancel" }] });
+});
+
+it("changes native follow-up permission while preserving a separately supplied MCP connector", async () => {
+  const writes: unknown[] = [];
+  const client = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (_request, init) => {
+      writes.push(JSON.parse(String(init?.body)));
+      return Response.json({ id: "session-id" });
+    },
+  });
+  const agents = new ManagedAgents(client, "configured-model", "https://cafe.test/api/employee-mcp");
+  const connector = {
+    type: "mcp", server_label: "supplies", credential_id: "vault_fixture",
+    transport: { type: "http", server_url: "https://supplies.test/mcp" },
+  };
+  const session = { id: "session-id", agent: { tools: [connector, { type: "automations" }] } } as AgentSession;
+  await agents.setScheduling(session, true);
+  await agents.setScheduling(session, false);
+  await agents.setScheduling({ ...session, agent: { ...session.agent, tools: session.agent.tools.slice(0, 1) } }, true);
+  expect(writes).toEqual([
+    { agent: { tools: [connector] } },
+    { agent: { tools: [connector, { type: "automations" }] } },
+  ]);
 });

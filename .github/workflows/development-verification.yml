@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  AICAFE_ARCH_BASE: ${{ github.event.pull_request.base.sha || '' }}
 concurrency:
   group: development-verification-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -11,6 +13,18 @@ jobs:
   deterministic:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: aicafe_workforce_test
+          # The fixture creates independent login roles in this disposable runner.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: [5432/tcp]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aicafe_workforce_test"
+          --health-interval 5s
+          --health-retries 10
     outputs:
       tool_changes: ${{ steps.scope.outputs.tool_changes }}
     steps:
@@ -40,10 +54,33 @@ jobs:
           fi
       - name: Locked core setup
         run: node dev/verification/kit.cjs setup --core
+      - name: Exact architecture change inventory (hashes only)
+        run: node dev/verification/kit.cjs architecture-audit --inventory
       - name: Raw verification
+        env:
+          AICAFE_TEST_POSTGRES_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/aicafe_workforce_test
         run: node dev/verification/kit.cjs check
       - name: Shared context
         run: node dev/verification/kit.cjs context
+      - name: Read historical PR 6 snapshot
+        if: steps.scope.outputs.tool_changes == 'true'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: 1ed1b5821b8b4275bf053f82361944aedb7a4a90
+          path: .historical/pr6
+      - name: Read historical PR 9 snapshot
+        if: steps.scope.outputs.tool_changes == 'true'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: 1f322d753110527cf7aadfcc49a3a0688f214761
+          path: .historical/pr9
+      - name: Replay actual missed architecture changes before merge
+        if: steps.scope.outputs.tool_changes == 'true'
+        run: node dev/verification/kit.cjs architecture-replay
   tool-compatibility:
     needs: deterministic
     if: needs.deterministic.outputs.tool_changes == 'true'

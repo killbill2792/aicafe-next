@@ -4,6 +4,7 @@ import type {
   AgentSessionEvent,
   AgentSessionInputMessageParam,
   AgentSessionItem,
+  AgentToolParam,
   PersistedAgentToolParam,
 } from "openai/resources/beta/agents";
 import type {
@@ -140,9 +141,12 @@ export class ManagedAgents {
     });
   }
 
-  updateSession(sessionId: string, autonomous: boolean) {
-    return this.api.sessions.update(sessionId, {
-      agent: { tools: this.tools(autonomous) },
+  setScheduling(session: AgentSession, enabled: boolean) {
+    if (session.agent.tools.some(({ type }) => type === "automations") === enabled) return;
+    const tools: AgentToolParam[] = session.agent.tools.filter(({ type }) => type !== "automations");
+    if (enabled) tools.push({ type: "automations" });
+    return this.api.sessions.update(session.id, {
+      agent: { tools },
     });
   }
 

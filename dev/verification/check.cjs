@@ -4,14 +4,15 @@ const { execFileSync } = require('node:child_process');
 const ts = require('typescript');
 
 const blocks = new Set(['presentation','application','ai','integration','business']);
-const source = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-const test = /\.(?:test|spec)\.[^.]+$/;
-const dev = p => p.startsWith('dev/verification/') || p.startsWith('.github/') || p.startsWith('.codex/') || p.startsWith('.agents/');
+const {source,scopeRoles,SCOPE}=require('./architecture-paths.cjs');
 const normalize = p => p.split(path.sep).join('/');
 
-function check(root, tracked, map) {
+function check(root, tracked, map, declaredScope) {
   const errors = [], notes = [], owners = new Map(), ids = new Set();
-  const actual = new Set(tracked.filter(p => source.test(p) && !test.test(p) && !dev(p)));
+  const scopePath=path.join(root,SCOPE);
+  const scope=scopeRoles(declaredScope??(fs.existsSync(scopePath)?JSON.parse(fs.readFileSync(scopePath,'utf8')):{schema:1,nonRuntime:[]}),tracked);
+  errors.push(...scope.errors);
+  const actual = new Set(tracked.filter(p => source.test(p) && !scope.roles.has(p)));
   const excluded = new Set(map.excludedPaths || []);
   if (map.schema !== 1) errors.push('Unknown feature map schema');
   const claims=[];
@@ -80,7 +81,7 @@ function check(root, tracked, map) {
       }
       const q = normalize(path.relative(root,resolved));
       if (q.startsWith('../') || q.split('/').includes('node_modules')) return;
-      if (dev(q) || test.test(q)) {errors.push('Runtime imports verification/test code: ' + p + ' -> ' + q); return;}
+      if (scope.roles.has(q)) {errors.push('Runtime imports verification/test code: ' + p + ' -> ' + q); return;}
       if (excluded.has(q)) {errors.push('Excluded source used: ' + p + ' -> ' + q); return;}
       const target = owners.get(q);
       if (!target) {

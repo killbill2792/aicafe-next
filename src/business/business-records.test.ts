@@ -165,7 +165,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it.each(["retry", "pause"])("reconciles unconfirmed ongoing work during %s", async (operation) => {
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     const id = operation === "retry" ? "99999999-9999-4999-8999-999999999999" : "88888888-8888-4888-8888-888888888888";
-    const session = { id: "native-ongoing-" + operation, status: "in_progress", metadata: { kind: "work" } };
+    const session = {
+      id: "native-ongoing-" + operation, status: "in_progress", metadata: { kind: "work" },
+      agent: { tools: [{ type: "automations" }] },
+    };
     let starts = 0;
     let indexed = false;
     const client = new OpenAI({
@@ -307,6 +310,67 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     }
     await expect(run()).rejects.toThrow("inactive or revoked");
+  });
+
+  it("carries an unfamiliar business objective into native work and a named handoff", async () => {
+    const requester = "55555555-2222-4555-8555-555555555551";
+    const colleague = "55555555-2222-4555-8555-555555555552";
+    const requestId = "55555555-2222-4555-8555-555555555553";
+    const assignment = "Check whether pickup packaging will last through the shifted ferry departures.";
+    const tokens = new Map<string, string>();
+    const starts: Array<Record<string, unknown>> = [];
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (init?.method === "GET") return Response.json({ data: [], has_more: false });
+        const body = JSON.parse(String(init?.body));
+        if (path.endsWith("/agents")) return Response.json({ id: `agent_${body.metadata.employee_id}` });
+        if (path.endsWith("/vaults")) return Response.json({ id: `vault_${body.metadata.employee_id}` });
+        if (path.endsWith("/credentials")) {
+          tokens.set(body.auth.token.split(".")[0], body.auth.token);
+          return Response.json({ id: "credential" });
+        }
+        if (path.endsWith("/sessions")) {
+          // The authenticated membership remains locked through the native submission.
+          await expect(admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]))
+            .rejects.toMatchObject({ code: "55P03" });
+          starts.push(body);
+          return Response.json({ id: `session_${starts.length}`, status: "in_progress" });
+        }
+        return Response.json({ id: path.split("/").at(-1) });
+      },
+    });
+    const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
+    const workforce = new Workforce(agents, store, reader, "disposable-secret");
+    const profile = {
+      name: "Noor", role: "Ferry demand coordinator", objectives: "Investigate the new ferry timetable.", autonomous: true,
+    };
+    await workforce.provision(owner, requester, profile);
+    await workforce.provision(owner, colleague, {
+      name: "Ibrahim", role: "Packaging and waste investigator", objectives: assignment, autonomous: true,
+    });
+    await workforce.edit(owner, requester, { ...profile, objectives: assignment });
+    const tools = (await workforce.tools(tokens.get(requester)!))!;
+    expect(await tools.profile()).toMatchObject({ role: profile.role, objectives: assignment });
+    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" } });
+    expect(await tools.query(`
+      select o.business_date::text, l.name, sum(l.net_sales_cents)
+      from order_lines l join orders o on o.id = l.order_id
+      where o.business_date = date '2026-11-28' group by o.business_date, l.name
+    `)).toMatchObject({ rows: [["2026-11-28", "Latte", "200"]] });
+    expect(await tools.coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
+
+    // These calls exercise the provider boundary. Model-selected delegation and scheduling are live acceptance.
+    expect(await tools.askCoworker(colleague, requestId, assignment)).toMatchObject({ sessionId: "session_3" });
+    expect(starts[2]).toMatchObject({
+      agent_id: `agent_${colleague}`, vault_ids: [`vault_${colleague}`], input: expect.stringContaining(assignment),
+      agent: { tools: expect.arrayContaining([{ type: "automations" }]) },
+    });
+    const indexed = [];
+    for await (const sessionId of workforce.employeeSessionIds(await workforce.employee(owner, colleague))) indexed.push(sessionId);
+    expect(indexed).toEqual(["session_2", "session_3"]);
   });
 
 });

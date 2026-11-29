@@ -39,25 +39,31 @@ function routineSummary(automation: Automation) {
 }
 
 async function schedules(request: Request, workforce: Workforce, owner: Owner, employee: Employee, scheduleId?: string) {
-  const sessionId = employee.work_session_id;
-  if (!sessionId || !employee.autonomous) throw new AccessError(404, "Routines are unavailable for this employee.");
+  if (!employee.autonomous) throw new AccessError(404, "Routines are unavailable for this employee.");
   if (request.method === "GET" && !scheduleId) {
     const routines = [];
-    for await (const automation of workforce.agents.routines(sessionId)) routines.push(routineSummary(automation));
+    for await (const sessionId of workforce.employeeSessionIds(employee)) {
+      for await (const automation of workforce.agents.routines(sessionId)) {
+        if (automation.target.type === "existing_session" && automation.target.session_id === sessionId) {
+          routines.push(routineSummary(automation));
+        }
+      }
+    }
     return json({ routines });
   }
-  const result = await workforce.store.lock(employee.id, async (connection) => {
+  const result = await workforce.store.lock(employee.id, (connection) => workforce.withOwnerAuthority(connection, owner, async () => {
     const current = await workforce.store.authorizedEmployee(owner.businessId, employee.id, connection);
     if (!current || current.state !== "active") throw new AccessError(409, "The employee is paused.");
     if (request.method === "POST" && !scheduleId) {
+      if (!current.work_session_id) throw new AccessError(409, "The ongoing-work session is unavailable.");
       const { instructions, ...timing } = await input(request, routine);
-      return json(routineSummary(await workforce.agents.schedule(sessionId, timing, instructions)), 201);
+      return json(routineSummary(await workforce.agents.schedule(current.work_session_id, timing, instructions)), 201);
     }
     if (!scheduleId) throw new AccessError(404, "Routine unavailable.");
     const existing = await workforce.agents.routine(scheduleId);
-    if (existing.target.type !== "existing_session" || existing.target.session_id !== sessionId) {
-      throw new AccessError(404, "Routine unavailable.");
-    }
+    if (existing.target.type !== "existing_session") throw new AccessError(404, "Routine unavailable.");
+    const sessionId = existing.target.session_id;
+    await workforce.verifyRoutineSession(current, sessionId);
     if (request.method === "DELETE") {
       await workforce.agents.deleteRoutine(existing.id);
       return new Response(null, { status: 204, headers: noCache });
@@ -78,7 +84,7 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
       })));
     }
     throw new AccessError(405, "Choose a routine operation.");
-  });
+  }));
   if (!result) throw new AccessError(409, "This employee is being updated. Try again.");
   return result;
 }

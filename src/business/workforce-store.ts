@@ -123,19 +123,35 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+  async ownerAuthorized(connection: WorkforceConnection, owner: Owner) {
+    const result = await connection.query<{ allowed: boolean }>(
+      "select aicafe_workforce.owner_authorized($1, $2) as allowed",
+      [owner.businessId, owner.userId],
+    );
+    return result.rows[0].allowed;
+  }
+
   async withGrant<T>(id: string, digest: string, run: (employee: Employee | undefined, connection: PoolClient) => Promise<T>) {
     const connection = await this.pool.connect();
-    let committed = false;
     try {
-      await connection.query("begin");
-      const employee = await this.grant(id, digest, connection);
-      const result = await run(employee, connection);
-      await connection.query("commit");
-      committed = true;
+      const result = await this.transaction(connection, async () => run(await this.grant(id, digest, connection), connection));
+      connection.release();
       return result;
-    } finally {
-      // Discarding the connection rolls back a failed effect and releases its locks.
-      connection.release(!committed);
+    } catch (error) {
+      connection.release(true);
+      throw error;
+    }
+  }
+
+  async transaction<T>(connection: WorkforceConnection, run: () => Promise<T>) {
+    await connection.query("begin");
+    try {
+      const result = await run();
+      await connection.query("commit");
+      return result;
+    } catch (error) {
+      await connection.query("rollback");
+      throw error;
     }
   }
 
@@ -203,8 +219,8 @@ export class WorkforceStore {
     )).rows[0];
   }
 
-  async sessionRequests(connection: PoolClient, employee: Employee) {
-    return (await connection.query<SessionReceipt>(
+  async sessionRequests(connection: PoolClient | undefined, employee: Employee) {
+    return (await (connection ?? this.pool).query<SessionReceipt>(
       `select * from aicafe_workforce.session_requests where business_id = $1 and recipient_id = $2`,
       [employee.business_id, employee.id],
     )).rows;
