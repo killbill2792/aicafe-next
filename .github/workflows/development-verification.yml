@@ -32,7 +32,7 @@ jobs:
             echo "tool_changes=true" >> "$GITHUB_OUTPUT"
           else
             node dev/verification/kit.cjs review "$BASE"
-            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md; then
+            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md .codex .agents; then
               echo "tool_changes=false" >> "$GITHUB_OUTPUT"
             else
               echo "tool_changes=true" >> "$GITHUB_OUTPUT"
@@ -84,7 +84,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -94,14 +94,26 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.16.0'
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: '1.4.5'
-      - name: Full integrated kit setup
-        run: node dev/verification/kit.cjs setup
+      - name: Fresh portable terminal initialization (no agent host)
+        run: node dev/verification/kit.cjs start
+      - name: Optional Codex adapter contract and warm initialization
+        shell: bash
+        run: |
+          printf '%s' '{"source":"startup","hook_event_name":"SessionStart","cwd":"."}' | node .codex/lifecycle.cjs start > "$RUNNER_TEMP/aicafe-start.json"
+          node -e 'const x=require(process.argv[1]); if(!x.hookSpecificOutput?.additionalContext?.includes("DEVELOPMENT.md")) throw Error(JSON.stringify(x)); console.log("SessionStart contract PASS")' "$RUNNER_TEMP/aicafe-start.json"
+          node dev/verification/kit.cjs bootstrap
+      - name: Optional lifecycle adapter exact-tree checks
+        shell: bash
+        run: |
+          printf '%s' '{"stop_hook_active":false,"hook_event_name":"Stop","cwd":"."}' | node .codex/lifecycle.cjs stop > "$RUNNER_TEMP/aicafe-stop.json"
+          node -e 'const x=require(process.argv[1]); if(Object.keys(x).length) throw Error(JSON.stringify(x)); console.log("Stop contract PASS")' "$RUNNER_TEMP/aicafe-stop.json"
+      - name: Actual Bombadil defect and corrected browser property
+        run: node dev/verification/kit.cjs bombadil-smoke
+      - name: Actual PStack statechart TLA and Lean
+        run: node dev/verification/kit.cjs formal-smoke
       - name: Verify real upstream capabilities and local browser
         run: node dev/verification/kit.cjs verify-tools
-      - name: Deterministic and native app checks
-        run: node dev/verification/kit.cjs check
+      - name: Portable completion without agent host
+        run: node dev/verification/kit.cjs finish
       - name: RTK actual token benchmark
         run: node dev/verification/kit.cjs benchmark

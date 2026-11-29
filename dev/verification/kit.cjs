@@ -21,6 +21,12 @@ function run(cmd,args,opts={}) {
 }
 function get(cmd,args,cwd=root) {return cp.execFileSync(cmd,args,{cwd,env,encoding:'utf8'}).trim();}
 function digest(file) {return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');}
+function setupFingerprint(){return crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'package-lock.json'))).update(fs.readFileSync(path.join(__dirname,'tools.lock.json'))).update(fs.readFileSync(__filename)).update(fs.readFileSync(path.join(__dirname,'extended.cjs'))).update(fs.readFileSync(path.join(__dirname,'formal.cjs'))).digest('hex');}
+async function bootstrap(){
+  const stamp=path.join(cache,'FULL-SETUP');
+  if(!fs.existsSync(stamp)||fs.readFileSync(stamp,'utf8')!==setupFingerprint()||!fs.existsSync(path.join(cache,'bin','bun'))||!fs.existsSync(path.join(cache,'bin','bombadil'))||!fs.existsSync(path.join(modules,'playwright','package.json')))await setup(false,false);
+  else {doctor();extended().sync();console.log('Reused initialized development environment');}
+}
 async function setup(coreOnly,portableOnly) {
   if(Number(process.versions.node.split('.')[0])<22) throw new Error('Use Node 22 or newer');
   fs.mkdirSync(compiler,{recursive:true,mode:0o700});
@@ -38,7 +44,7 @@ async function setup(coreOnly,portableOnly) {
     else console.log('RTK unsupported on this platform; use raw Git and record exception');
     await installDesign();
     designSearch(['keyboard focus','--domain','ux']);
-    if(!portableOnly)await extended().setup();
+    if(!portableOnly){await extended().setup();fs.writeFileSync(path.join(cache,'FULL-SETUP'),setupFingerprint());}
   }
   doctor();
 }
@@ -133,6 +139,15 @@ async function main(){
   const [command,...args]=process.argv.slice(2);
   switch(command){
     case 'setup':await setup(args.includes('--core'),args.includes('--portable'));break;
+    case 'bootstrap':await bootstrap();break;
+    case 'start':await bootstrap();context();break;
+    case 'finish':run(process.execPath,[__filename,'check']);break;
+    case 'cache-path':console.log(cache);break;
+    case 'formal-smoke':extended().formal().smoke();break;
+    case 'statechart':{const result=extended().formal().chart(args);process.exitCode=result.status??1;break;}
+    case 'bombadil-smoke':run(process.execPath,[path.join(__dirname,'bombadil-smoke.cjs'),path.join(cache,'bin','bombadil'),require(path.join(modules,'playwright')).chromium.executablePath(),fs.mkdtempSync(path.join(cache,'evidence','bombadil-'))]);break;
+    case 'bombadil':{const [url,spec]=args;if(!spec)throw Error('bombadil <loopback URL> <specification>');const trace=path.join(fs.mkdtempSync(path.join(cache,'evidence','bombadil-')),'run.trace');const result=extended().formal().fuzz(url,path.resolve(spec),trace);process.exitCode=result.status??1;break;}
+    case 'maintain':extended().skill('pstack','maintain-verification-skill');extended().verify();run(process.execPath,[path.join(__dirname,'browser.cjs'),'smoke',path.join(cache,'evidence','browser')]);run(process.execPath,[__filename,'check']);break;
     case 'doctor':doctor();break;
     case 'check':doctor();run(process.execPath,[path.join(__dirname,'native.cjs')]);run(process.execPath,[path.join(__dirname,'run.cjs')]);break;
     case 'context':context();break;
@@ -153,7 +168,7 @@ async function main(){
     case 'benchmark':run(process.execPath,[path.join(__dirname,'benchmark.cjs'),bin]);break;
     case 'design':await installDesign();break;
     case 'design-search':designSearch(args);break;
-    default:throw new Error('Commands: setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | gstack-verify | playwright <cli arguments> | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | verify-tools');
+    default:throw new Error('Commands: start | finish | bootstrap | setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | gstack-verify | playwright <cli arguments> | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | verify-tools | formal-smoke | statechart <spec> | bombadil-smoke | bombadil <loopback URL> <specification> | maintain');
   }
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

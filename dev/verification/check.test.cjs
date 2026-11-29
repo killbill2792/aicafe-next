@@ -69,3 +69,8 @@ test('compiler paths resolve aliases and one public contract covers an entire co
   assert.deepEqual(check(root,tracked,map).errors,[]);
   assert.equal(check(root,tracked,{...map,connections:[]}).errors.filter(x=>x.includes('Cross-block')).length,2);
 });
+
+test('empty directory claims cannot overlap before application files exist',()=>{
+  const map={schema:1,features:[{id:'one',block:'application',status:'not-implemented',paths:[],roots:['src/application/'],evidence:'future'},{id:'two',block:'business',status:'not-implemented',paths:[],roots:['src/application/private/'],evidence:'future'}],publicInterfaces:[],connections:[]};
+  assert.match(check(process.cwd(),[],map).errors.join('\n'),/Overlapping ownership directories/);
+});
