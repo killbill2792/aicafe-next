@@ -229,5 +229,40 @@
         "sha": "1e71cbf26660f31903807d099fe902c098fc7e4c"
       }
     ]
+  },
+  "gbrain": {
+    "version": "0.60.785.0",
+    "repository": "https://github.com/garrytan/gbrain",
+    "commit": "e382f7eb1cd0f3165d94b7da17f73f154c06b6fb",
+    "base": "https://github.com/garrytan/gbrain/releases/download/v0.60.785.0/",
+    "assets": {
+      "linux-x64": {
+        "name": "gbrain-linux-x64",
+        "sha256": "1970a9037e29a45d12bc9ce48c5483118b05187dd01665264795b66eed70e3f2"
+      },
+      "darwin-arm64": {
+        "name": "gbrain-darwin-arm64",
+        "sha256": "6a33295f1a85a4c9416f3591cd7561fb7174858f6ce29dd04f58231b8e0bdc61"
+      }
+    }
+  },
+  "gstack": {
+    "repository": "https://github.com/garrytan/gstack",
+    "commit": "0b7af8acfd2756e4ad99b6080c93844f88943c8f",
+    "license": "MIT"
+  },
+  "pstack": {
+    "repository": "https://github.com/cursor/plugins",
+    "commit": "4d5593ed7f5d978ab643800443aad3d8c131d289",
+    "license": "MIT",
+    "path": "pstack"
+  },
+  "bun": "1.4.5",
+  "hig": {
+    "urls": [
+      "https://developer.apple.com/design/human-interface-guidelines/",
+      "https://developer.apple.com/design/human-interface-guidelines/accessibility",
+      "https://developer.apple.com/design/human-interface-guidelines/layout"
+    ]
   }
 }

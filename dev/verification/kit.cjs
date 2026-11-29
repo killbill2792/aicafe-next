@@ -11,7 +11,8 @@ const compiler=path.join(cache,'compiler');
 const modules=path.join(compiler,'node_modules');
 const bin=path.join(cache,'bin',process.platform==='win32'?'rtk.exe':'rtk');
 const design=path.join(cache,'design');
-const env={...process.env,NODE_PATH:modules,RTK_TELEMETRY_DISABLED:'1',RTK_TEE:'0',RTK_TRACKING:'0',XDG_DATA_HOME:path.join(cache,'data'),XDG_CONFIG_HOME:path.join(cache,'config')};
+const extended=()=>require('./extended.cjs').create(cache,modules);
+const env={...process.env,NODE_PATH:modules,RTK_TELEMETRY_DISABLED:'1',RTK_TEE:'0',RTK_TRACKING:'0',PLAYWRIGHT_BROWSERS_PATH:path.join(cache,'browsers'),XDG_DATA_HOME:path.join(cache,'data'),XDG_CONFIG_HOME:path.join(cache,'config')};
 function run(cmd,args,opts={}) {
   const r=cp.spawnSync(cmd,args,{cwd:root,env,stdio:'inherit',...opts});
   if(r.error) throw r.error;
@@ -19,7 +20,7 @@ function run(cmd,args,opts={}) {
 }
 function get(cmd,args,cwd=root) {return cp.execFileSync(cmd,args,{cwd,env,encoding:'utf8'}).trim();}
 function digest(file) {return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');}
-async function setup(coreOnly) {
+async function setup(coreOnly,portableOnly) {
   if(Number(process.versions.node.split('.')[0])<22) throw new Error('Use Node 22 or newer');
   fs.mkdirSync(compiler,{recursive:true,mode:0o700});
   const lockfile=path.join(__dirname,'package-lock.json');
@@ -36,6 +37,7 @@ async function setup(coreOnly) {
     else console.log('RTK not available on this platform; use raw Git');
     await installDesign();
     designSearch(['keyboard focus','--domain','ux']);
+    if(!portableOnly)await extended().setup();
   }
   doctor();
 }
@@ -129,10 +131,17 @@ function review(ref) {
 async function main(){
   const [command,...args]=process.argv.slice(2);
   switch(command){
-    case 'setup':await setup(args.includes('--core'));break;
+    case 'setup':await setup(args.includes('--core'),args.includes('--portable'));break;
     case 'doctor':doctor();break;
     case 'check':doctor();run(process.execPath,[path.join(__dirname,'native.cjs')]);run(process.execPath,[path.join(__dirname,'run.cjs')]);break;
     case 'context':context();break;
+    case 'brain-search':extended().search(args.join(' '));break;
+    case 'brain-sync':extended().sync();break;
+    case 'gstack-check':extended().gstackCheck();break;
+    case 'skill':if(!['gstack','pstack'].includes(args[0]))throw Error('skill gstack|pstack <name>');extended().skill(args[0],args[1]);break;
+    case 'pstack-log':extended().pstackLog(args);break;
+    case 'verify-tools':extended().verify();run(process.execPath,[path.join(__dirname,'browser.cjs'),'smoke',path.join(cache,'evidence','browser')]);break;
+    case 'browser':run(process.execPath,[path.join(__dirname,'browser.cjs'),args[0]==='smoke'?'smoke':'inspect',path.join(cache,'evidence','browser'),args[0]]);break;
     case 'review':review(args[0]);break;
     case 'install-rtk':await installRtk();break;
     case 'rtk':
@@ -141,7 +150,7 @@ async function main(){
     case 'benchmark':run(process.execPath,[path.join(__dirname,'benchmark.cjs'),bin]);break;
     case 'design':await installDesign();break;
     case 'design-search':designSearch(args);break;
-    default:throw new Error('Commands: setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query>');
+    default:throw new Error('Commands: setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | verify-tools');
   }
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

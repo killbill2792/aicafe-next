@@ -1,17 +1,17 @@
-# Development architecture
+# Mandatory development architecture
 
-This specification governs software developers and coding agents building AI Cafe. ARCHITECTURE.md governs the product and its autonomous employees. Engineering gates do not constrain product reasoning, SQL or native capabilities.
+This specification governs coding agents and developers only; ARCHITECTURE.md governs AI Cafe's unrestricted native product intelligence. No development tool, workflow, test or policy is a product runtime layer.
 
-## Required environment
-Before implementation, run `node dev/verification/kit.cjs context` and `node dev/verification/kit.cjs setup` once per checkout; run doctor to confirm availability. Use `node dev/verification/kit.cjs rtk git status|diff|log` (choose one command) by default for eligible Git reads. Use raw commands for tests, builds, diagnostics, unsupported operations or incomplete output. A genuinely unsupported host must document the limitation and use raw equivalents; do not silently skip setup. For UI work use the installed UI/UX Pro Max search and Apple HIG, and local Playwright browser verification, not Vercel preview deployments. Keep all tools development-only.
+## Start every assignment
 
-## Environment-first repair loop
-Apply the environment-first principles recorded in dev/verification/TOOL-EVALUATION.md: architecture and deterministic checks first, runtime evidence and selective formal verification next, independent judgment last.
-1. Identify the owning block, intended outcome, existing interfaces and acceptance evidence.
-2. Implement the smallest coherent change using native capabilities.
-3. Run deterministic architecture, dependency and native checks. Exercise actual behavior, including rendered desktop/mobile UI and relevant failure cases.
-4. On failure, reproduce and identify the root cause. Repair the underlying design, implementation or development environment as appropriate, not just symptoms. For UI defects inspect actual rendering, interaction, accessibility and layout; correct the design and rerun browser checks.
-5. Add a narrow regression test or deterministic guard for recurring concrete defects. Do not weaken tests to pass or introduce product reasoning restrictions. Material architecture changes require owner approval.
-6. Repeat verification until the agreed scope is complete. Record commands, results, RTK usage or concrete exceptions, browser evidence where relevant, and limitations. Run kit review against the base and obtain independent Codex review of the exact final head. Resolve findings and repeat affected checks before merge.
+Read AGENTS.md and relevant product architecture. On Linux x64 or Apple Silicon macOS with Node 22+, Python 3, Git, tar, Bash and Bun 1.4.5, run `node dev/verification/kit.cjs setup`. Windows uses WSL2 Linux x64 for the full toolkit; the portable subset remains available for native Windows checks but is not full completion. No global plugin configuration, credential or paid service. Run `context` and `brain-search "<assignment topic>"` through the same kit to locate relevant current committed guidance; Git is authoritative, inspect retrieved source. Run `gstack-check` for actual upstream check detection. Use RTK for eligible Git status/diff/log; raw Git, test and build commands for canonical diagnostics. Do not silently omit a required capability; report a specific host/access failure.
 
-One coding agent per assignment. No automatic merge, extra paid infrastructure or production deployment without authorization. CI enforces observable boundaries and checks; repository instructions cannot guarantee external host behavior. Do not claim execution without evidence.
+## Implementation and feedback loop
+
+1. Read the relevant original PStack skill using `kit skill pstack architect` or `principle-fix-root-causes`; GStack `review` and `health` for engineering review. Here and below kit means node dev/verification/kit.cjs. Read applicable upstream skills, but ignore delegation, auto-ship, external agent, paid service or host-wide hooks. The repository owner requires single-agent development; no agent delegation.
+2. Identify actual feature ownership, user journey, boundary contracts and acceptance. Implement a coherent native slice and run kit check. For an actual bug, load PStack tdd/root-cause skills, reproduce before changing, repair the cause, add a narrow regression and re-run.
+3. UI work requires UI/UX Pro Max actual search/design-system output and current Apple HIG accessibility/layout guidance. Load GStack design-review and PStack create-verification-skill/maintain-verification-skill when applicable. Run the app locally and drive actual journeys with official Microsoft Playwright; kit browser <loopback URL> captures desktop/mobile screenshots and traces. Inspect artifacts and interaction, fix root cause, rerun. Do not use Vercel previews. The kit fixture is not product evidence. Add application-owned Playwright specs as journeys land.
+4. For concrete complex invariants use PStack statechart and formal-verification skill selectively, not speculative proof suites. Use PStack benchmark-checklist before performance claims. Record material decisions using original PStack decision ledger via kit pstack-log; commit only sanitized relevant conclusions/evidence to Git, not local scratch logs.
+5. Run kit review <base-ref>, reconcile all agreed scope, inspect diff for native capability restrictions, unnecessary dependencies, authorization and product outcomes. Request exact-head independent Codex review; fix findings and request fresh review after substantive changes. No merge until full scope, actual checks and clean review. CI does not enforce mental process or guarantee host-level usage; evidence is required for tool use.
+
+No secrets/customer data in development context, logs or screenshots. GBrain uses a keyless local index of a small committed engineering-doc allowlist only; refresh automatically on changes, no second authoritative store. No new paid infrastructure, auto-merge or production deployment.
