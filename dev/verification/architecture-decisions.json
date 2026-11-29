@@ -842,7 +842,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "3aa7e5601b3db32d41c29df637831d0e06b4f6d2aea687a4fee749bdc5c8f3b5"
+          "after": "f6cd3edaf4e137137259b0a0943b66fb9785d51656ea13c3c367224d930c1d60"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",

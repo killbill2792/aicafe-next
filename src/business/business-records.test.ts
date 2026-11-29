@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BusinessRecords } from "./business-records";
-import { WorkforceStore } from "./workforce-store";
+import { Membership, WorkforceStore } from "./workforce-store";
 
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
 const businessId = "11111111-1111-4111-8111-111111111111";
@@ -131,7 +131,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, reader, "disposable-secret");
     // Model a REST membership response that was valid before a concurrent revocation.
-    const authorization = vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner, workforce });
+    const authorized = { owner, workforce, membership: new Membership("https://fixture.test", "fixture-key", businessId), token: "fixture-token" };
+    const authorization = vi.spyOn(ownerHttp, "authorized").mockResolvedValue(authorized);
     const route = (path: string[]) => managedConversationRequest(new Request("https://fixture.test/conversations"), path);
     const artifactPath = [session.id, "artifacts", "file-private"];
     try {
