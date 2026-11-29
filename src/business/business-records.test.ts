@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BusinessRecords } from "./business-records";
-import { WorkforceStore } from "./workforce-store";
+import { Membership, WorkforceStore } from "./workforce-store";
 
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
 const businessId = "11111111-1111-4111-8111-111111111111";
@@ -32,9 +32,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     admin = new Client({ connectionString: adminUrl.toString() });
     await admin.connect();
     await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
-    for (const migration of ["20261129084139_managed_workforce.sql", "20261130090000_employee_appearance.sql"]) {
-      await admin.query(readFileSync(new URL("../../supabase/migrations/" + migration, import.meta.url), "utf8"));
-    }
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -133,7 +131,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, reader, "disposable-secret");
     // Model a REST membership response that was valid before a concurrent revocation.
-    const authorization = vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof ownerHttp.authorized>>);
+    const authorized = { owner, workforce, membership: new Membership("https://fixture.test", "fixture-key", businessId), token: "fixture-token" };
+    const authorization = vi.spyOn(ownerHttp, "authorized").mockResolvedValue(authorized);
     const route = (path: string[]) => managedConversationRequest(new Request("https://fixture.test/conversations"), path);
     const artifactPath = [session.id, "artifacts", "file-private"];
     try {
@@ -168,21 +167,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(reader.query(readerPrincipal, "delete from aicafe_records.orders")).rejects.toMatchObject({ code: "55000" });
     expect((await reader.query(readerPrincipal, "show transaction_read_only")).rows).toEqual([["on"]]);
     expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
-  });
-
-  it("stores bounded display data for the employee's authorizing owner", async () => {
-    const id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
-    await admin.query(
-      `insert into aicafe_workforce.employees (id, business_id, authorized_by, name, role, objectives, autonomous, grant_digest, state)
-       values ($1, $2, $3, 'Noor', 'Inventory', 'Cut waste', false, 'appearance-digest', 'active')`,
-      [id, businessId, owner.userId],
-    );
-    expect((await store.setAppearance(owner, id, { kind: "bean", color: "#12A5C9" }))?.appearance).toEqual({ kind: "bean", color: "#12A5C9" });
-    expect(await store.setAppearance({ ...owner, businessId: otherBusiness }, id, { kind: "jar", color: null })).toBeUndefined();
-    expect(await store.setAppearance({ ...owner, userId: otherOwner }, id, { kind: "jar", color: null })).toBeUndefined();
-    expect((await store.employee(owner, id))?.appearance).toEqual({ kind: "bean", color: "#12A5C9" });
-    await expect(store.setAppearance(owner, id, { kind: "x".repeat(600) })).rejects.toMatchObject({ code: "23514" });
-    await admin.query("delete from aicafe_workforce.employees where id = $1", [id]);
   });
 
   it("fails closed on effective PUBLIC grants, while allowing schema name lookup", async () => {
