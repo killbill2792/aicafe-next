@@ -26,11 +26,12 @@ function run(cmd,args,options={}){
   return {status:r.status,output:(r.stdout||'')+(r.stderr||'')};
 }
 function must(cmd,args,opts={}){const r=run(cmd,args,opts);if(r.status!==0)throw Error(cmd+' '+args[0]+' failed ('+r.status+')\n'+r.output);return r.output;}
+async function bunReady(cache){const bin=path.join(cache,'bin','bun'),stamp=bin+'.sha256';return fs.existsSync(bin)&&fs.existsSync(stamp)&&fs.readFileSync(stamp,'utf8')===await hash(bin)&&must(bin,['--version']).trim()===lock.bun;}
 async function setupBun(cache){
   const bin=path.join(cache,'bin','bun');const a=lock.bunAssets.assets[platform];
   if(!a)throw Error('No pinned Bun for '+platform);
   const stamp=bin+'.sha256';
-  if(fs.existsSync(bin)&&fs.existsSync(stamp)&&fs.readFileSync(stamp,'utf8')===await hash(bin)&&must(bin,['--version']).trim()===lock.bun)return bin;
+  try{if(await bunReady(cache))return bin;}catch(e){console.log('Repair cached Bun: '+e.message);}
   const archive=path.join(cache,'downloads',a.name);await download(lock.bunAssets.base+a.name,archive,a.sha256);
   const temp=fs.mkdtempSync(path.join(cache,'bun-'));
   try{must('python3',['-m','zipfile','-e',archive,temp]);const source=path.join(temp,a.name.replace(/\.zip$/,''),'bun');fs.mkdirSync(path.dirname(bin),{recursive:true});fs.copyFileSync(source,bin);fs.chmodSync(bin,0o700);assert.equal(must(bin,['--version']).trim(),lock.bun);fs.writeFileSync(stamp,await hash(bin));}finally{fs.rmSync(temp,{recursive:true,force:true});}
@@ -40,6 +41,16 @@ function create(cache,modules,clean,plugins){
   const downloads=path.join(cache,'downloads'),formal=path.join(cache,'formal'),jar=path.join(formal,'tla2tools.jar'),bombadil=path.join(cache,'bin','bombadil'),lean=path.join(formal,'lean-'+lock.lean.version+(process.platform==='darwin'?'-darwin_aarch64':'-linux')),bun=path.join(cache,'bin','bun');
   const statechart=path.join(plugins,'pstack','skills','statechart','scripts','statechart.ts');
   function formalEnv(){return {...clean,TLA2TOOLS:jar,LEAN_SYSROOT:lean,PATH:path.join(lean,'bin')+path.delimiter+clean.PATH};}
+  function leanReady(){
+    const l=lock.lean.assets[platform],stamp=path.join(lean,'.aicafe-archive-sha256');
+    if(!l||!fs.existsSync(stamp)||fs.readFileSync(stamp,'utf8')!==l.sha256)return false;
+    for(const p of ['bin/lean','bin/lake','lib/lean/Init.olean'])if(!fs.existsSync(path.join(lean,p)))return false;
+    const proof=path.join(formal,'ready.lean');fs.writeFileSync(proof,'theorem readiness : True := trivial\n');
+    return /4\.34\.1/.test(must(path.join(lean,'bin','lean'),['--version'],{env:formalEnv()}))&&run(path.join(lean,'bin','lean'),[proof],{env:formalEnv()}).status===0;
+  }
+  async function ready(){
+    const b=lock.bombadil.assets[platform];return !!b&&fs.existsSync(bombadil)&&await hash(bombadil)===b.sha256&&fs.existsSync(jar)&&await hash(jar)===lock.tla.sha256&&leanReady()&&run('java',['-version'],{env:clean}).status===0;
+  }
   async function setup(){
     fs.mkdirSync(formal,{recursive:true,mode:0o700});
     const b=lock.bombadil.assets[platform],l=lock.lean.assets[platform];if(!b||!l)throw Error('Formal/browser fuzz assets unavailable: '+platform);
@@ -48,7 +59,8 @@ function create(cache,modules,clean,plugins){
     console.log(must(bombadil,['--version'],{env:clean}).trim());
     console.log(must('java',['-version'],{env:clean}).trim());
     const stamp=path.join(lean,'.aicafe-archive-sha256');
-    if(!fs.existsSync(stamp)||fs.readFileSync(stamp,'utf8')!==l.sha256||!fs.existsSync(path.join(lean,'bin','lean'))){
+    let leanOk=false;try{leanOk=leanReady();}catch(e){console.log('Repair cached Lean: '+e.message);}
+    if(!leanOk){
       const archive=path.join(downloads,l.name);await download(lock.lean.base+l.name,archive,l.sha256);
       fs.rmSync(lean,{recursive:true,force:true});
       must('tar',['-xf',archive,'-C',formal]);
@@ -85,6 +97,6 @@ function create(cache,modules,clean,plugins){
     const x=run(bombadil,['browser','test','--headless','--time-limit','8s','--exit-on-violation','--output-path',trace,url,spec],{env:{...clean,CHROME:chrome}});
     process.stdout.write(x.output);return x;
   }
-  return {setup,chart,smoke,fuzz,bombadil,formalEnv};
+  return {ready,setup,chart,smoke,fuzz,bombadil,formalEnv};
 }
-module.exports={create,setupBun,download};
+module.exports={create,setupBun,bunReady,download,hash};

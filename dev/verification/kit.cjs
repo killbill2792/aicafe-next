@@ -22,10 +22,32 @@ function run(cmd,args,opts={}) {
 function get(cmd,args,cwd=root) {return cp.execFileSync(cmd,args,{cwd,env,encoding:'utf8'}).trim();}
 function digest(file) {return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');}
 function setupFingerprint(){return crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'package-lock.json'))).update(fs.readFileSync(path.join(__dirname,'tools.lock.json'))).update(fs.readFileSync(__filename)).update(fs.readFileSync(path.join(__dirname,'extended.cjs'))).update(fs.readFileSync(path.join(__dirname,'formal.cjs'))).digest('hex');}
+function compilerReady(){
+  const manifest=require('./package-lock.json');
+  const stamp=path.join(compiler,'VERIFIED');
+  if(!fs.existsSync(stamp)||fs.readFileSync(stamp,'utf8')!==digest(path.join(__dirname,'package-lock.json')))return false;
+  for(const [name,entry] of Object.entries(manifest.packages)){
+    if(!name||entry.optional)continue;
+    const pkg=path.join(compiler,name,'package.json');
+    if(!fs.existsSync(pkg)||JSON.parse(fs.readFileSync(pkg,'utf8')).version!==entry.version)return false;
+  }
+  return true;
+}
+function rtkReady(){
+  const stamp=bin+'.sha256';
+  return fs.existsSync(bin)&&fs.existsSync(stamp)&&fs.readFileSync(stamp,'utf8')===digest(bin)&&get(bin,['--version']).split(/\s+/).includes(lock.rtk.version);
+}
+function designReady(){
+  return lock.design.files.every(({name,sha})=>{const p=path.join(design,name);return fs.existsSync(p)&&blobHash(fs.readFileSync(p))===sha;});
+}
 async function bootstrap(){
   const stamp=path.join(cache,'FULL-SETUP');
-  if(!fs.existsSync(stamp)||fs.readFileSync(stamp,'utf8')!==setupFingerprint()||!fs.existsSync(path.join(cache,'bin','bun'))||!fs.existsSync(path.join(cache,'bin','bombadil'))||!fs.existsSync(path.join(modules,'playwright','package.json')))await setup(false,false);
-  else {doctor();extended().sync();console.log('Reused initialized development environment');}
+  let ready=false;
+  try{
+    ready=fs.existsSync(stamp)&&fs.readFileSync(stamp,'utf8')===setupFingerprint()&&compilerReady()&&rtkReady()&&designReady()&&await extended().ready();
+  }catch(e){console.log('Cached tool validation failed: '+e.message);}
+  if(!ready){console.log('Initialize or repair required development artifacts');await setup(false,false);}
+  else {doctor();extended().sync();console.log('Reused initialized development environment after complete artifact validation');}
 }
 async function setup(coreOnly,portableOnly) {
   if(Number(process.versions.node.split('.')[0])<22) throw new Error('Use Node 22 or newer');
@@ -33,16 +55,17 @@ async function setup(coreOnly,portableOnly) {
   const lockfile=path.join(__dirname,'package-lock.json');
   const stamp=path.join(compiler,'VERIFIED');
   const expected=digest(lockfile);
-  if(!fs.existsSync(stamp)||fs.readFileSync(stamp,'utf8')!==expected||!fs.existsSync(path.join(modules,'typescript','package.json'))||!fs.existsSync(path.join(modules,'js-tiktoken','package.json'))){
+  let compilerOk=false;try{compilerOk=compilerReady();}catch(e){console.log('Compiler cache invalid: '+e.message);}
+  if(!compilerOk){
     fs.rmSync(stamp,{force:true});
     for(const f of ['package.json','package-lock.json'])fs.copyFileSync(path.join(__dirname,f),path.join(compiler,f));
     run(process.platform==='win32'?'npm.cmd':'npm',['ci','--ignore-scripts','--no-audit','--no-fund'],{cwd:compiler,shell:process.platform==='win32'});
     fs.writeFileSync(stamp,expected);
   }
   if(!coreOnly){
-    if(lock.rtk.archives[process.platform+'-'+process.arch])await installRtk();
+    if(lock.rtk.archives[process.platform+'-'+process.arch]){let ok=false;try{ok=rtkReady();}catch{}if(!ok)await installRtk();}
     else console.log('RTK unsupported on this platform; use raw Git and record exception');
-    await installDesign();
+    if(!designReady())await installDesign();
     designSearch(['keyboard focus','--domain','ux']);
     if(!portableOnly){await extended().setup();fs.writeFileSync(path.join(cache,'FULL-SETUP'),setupFingerprint());}
   }
@@ -76,6 +99,7 @@ async function installRtk() {
     fs.copyFileSync(source,bin);fs.chmodSync(bin,0o700);
     const version=get(bin,['--version']);
     if(!version.split(/\s+/).includes(lock.rtk.version))throw new Error('RTK version mismatch: '+version);
+    fs.writeFileSync(bin+'.sha256',digest(bin));
     console.log('Verified archive SHA256 '+a.sha256+'; '+version);
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 }

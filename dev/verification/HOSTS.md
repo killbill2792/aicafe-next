@@ -15,3 +15,5 @@ Full toolchain prerequisites are Linux x64 or Apple Silicon macOS, Node 22+, Pyt
 ## Evidence
 
 A terminal-enabled run records actual command/exit and artifacts. A connector-only run records repository, exact head SHA, run/job IDs, actual conclusions and pertinent log lines; do not use a previous green run for a new head. Git is shared authoritative knowledge; GBrain is a local derived cache, not a cross-host database. An agent without shell accesses the same source documents directly. Store verified shared decisions and feature evidence in Git, never transcript or customer data. No dependency on proprietary hooks or agents for deterministic verification.
+
+Warm initialization verifies required cached artifacts and actual browser startup before reuse; if an artifact is missing or invalid, bootstrap repairs the kit-owned cache. CI deliberately removes the cached TLC jar and exercises repair before running formal checks.

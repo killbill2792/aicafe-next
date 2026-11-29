@@ -102,6 +102,13 @@ jobs:
           printf '%s' '{"source":"startup","hook_event_name":"SessionStart","cwd":"."}' | node .codex/lifecycle.cjs start > "$RUNNER_TEMP/aicafe-start.json"
           node -e 'const x=require(process.argv[1]); if(!x.hookSpecificOutput?.additionalContext?.includes("DEVELOPMENT.md")) throw Error(JSON.stringify(x)); console.log("SessionStart contract PASS")' "$RUNNER_TEMP/aicafe-start.json"
           node dev/verification/kit.cjs bootstrap
+      - name: Repair missing required artifact on warm checkout
+        shell: bash
+        run: |
+          CACHE=$(node dev/verification/kit.cjs cache-path)
+          rm "$CACHE/formal/tla2tools.jar"
+          node dev/verification/kit.cjs bootstrap
+          test -s "$CACHE/formal/tla2tools.jar"
       - name: Optional lifecycle adapter exact-tree checks
         shell: bash
         run: |
