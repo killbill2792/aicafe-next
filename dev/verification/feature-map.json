@@ -18,9 +18,10 @@
       "block": "application",
       "status": "active",
       "paths": [
-        "lib/luna/workforce/roster.ts"
+        "lib/luna/workforce/roster.ts",
+        "next.config.ts"
       ],
-      "evidence": "Owner membership verification, employee lifecycle and conversation endpoints; test actual environment and exact diff.",
+      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Provider execution remains native. PR #11 owns the approved presentation.",
       "journey": "Sign-in and editable employee identity",
       "roots": [
         "app/",

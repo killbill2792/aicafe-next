@@ -2,6 +2,9 @@
   "name": "aicafe-next",
   "private": true,
   "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude \"dev/verification/**\""
   },
@@ -9,9 +12,11 @@
     "@assistant-ui/react": "0.15.38",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@supabase/supabase-js": "2.119.2",
+    "next": "16.4.6",
     "openai": "7.65.0",
     "pg": "8.23.1",
     "react": "19.3.1",
+    "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -1,8 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
   "git": {
     "deploymentEnabled": {
-      "intelligence/managed-workforce": false
+      "intelligence/managed-workforce": false,
+      "claude/trusting-volta-3lkcd6": false
     }
   }
 }

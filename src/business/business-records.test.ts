@@ -401,6 +401,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let starts = 0;
     let cancels = 0;
     let indexed = false;
+    let providerReads = 0;
     const client = new OpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
@@ -414,6 +415,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(JSON.parse(String(init.body)).metadata).toMatchObject(session.metadata);
           return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
         }
+        providerReads++;
+        if (path.endsWith(`/${session.id}`)) return Response.json(session);
         return Response.json({ data: indexed ? [session] : [], has_more: false });
       },
     });
@@ -427,7 +430,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await expect(workforce.createConversation(owner, id, "Different assignment.", "Daily sales", false, requestId))
         .rejects.toMatchObject({ status: 409 });
       indexed = true;
+      const assertRevokedRetry = async () => {
+        const before = providerReads;
+        await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+        try {
+          await expect(start()).rejects.toMatchObject({ status: 403 });
+          expect(providerReads).toBe(before);
+        } finally {
+          await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+        }
+      };
+      await assertRevokedRetry();
       expect(await start()).toMatchObject({ id: session.id });
+      await assertRevokedRetry();
     } else {
       await expect(workforce.changeState(owner, id, "removed")).rejects.toMatchObject({ status: 409 });
       expect((await store.employee(owner, id)).state).toBe("removed");
@@ -484,6 +499,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     }
     await expect(run()).rejects.toThrow("inactive or revoked");
+    await expect(tools.releaseResponse(new Response("Private evidence already materialized"))).rejects.toThrow("inactive or revoked");
   });
 
   it("carries an unfamiliar business objective into native work and a named handoff", async () => {
