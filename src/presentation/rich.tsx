@@ -158,6 +158,7 @@ export function DraftCard({ props, header, onPicked }: { props: Record<string, u
 /* ---------------- chart ---------------- */
 const seriesColours = ["var(--series-a)", "var(--series-b)", "var(--series-c)", "var(--series-d)"];
 function formatValue(v: number, unit?: string) {
+  if (!Number.isFinite(v)) return "–";
   const abs = Math.abs(v);
   const n = abs >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : abs >= 1e4 ? (v / 1e3).toFixed(1).replace(/\.0$/, "") + "k" : v.toLocaleString(undefined, { maximumFractionDigits: 2 });
   if (!unit) return n;
@@ -186,11 +187,13 @@ export function ChartCard({ props }: { props: Record<string, unknown> }) {
     return () => ro.disconnect();
   }, []);
   if (!categories.length || !series.length) return <FallbackCard props={props} />;
-  // The palette distinguishes four series. More are shown in full as a table rather than with repeated colours.
-  if (series.length > seriesColours.length) {
+  // A chart is drawn only when every series has one value per category and the palette can tell the series apart.
+  // Anything else is shown in full as a table, so no supplied value is dropped.
+  if (series.length > seriesColours.length || series.some((s) => s.values.length !== categories.length)) {
+    const length = Math.max(categories.length, ...series.map((s) => s.values.length));
     return <TableCard props={{ title: str(props.title), [presentationKey]: props[presentationKey],
       columns: [str(props.unit) ? `(${str(props.unit)})` : "", ...series.map((s) => s.name)],
-      rows: categories.map((c, i) => [c, ...series.map((s) => s.values[i])]) }} />;
+      rows: Array.from({ length }, (_, i) => [categories[i] ?? "", ...series.map((s) => Number.isFinite(s.values[i]) ? s.values[i] : "")]) }} />;
   }
   const H = W < 420 ? 180 : 220, L = 48, R = 6, T = 12, B = 28;
   // The domain always includes zero and every value, so losses and below-zero balances stay visible.

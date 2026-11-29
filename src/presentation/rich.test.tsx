@@ -28,3 +28,11 @@ it("keeps negative values visible below the zero line", () => {
   expect(bars.some((dy) => dy < 0)).toBe(true);
   expect(bars.some((dy) => dy > 0)).toBe(true);
 });
+
+it("shows every value as a table when series and categories don't line up", () => {
+  const short = renderToStaticMarkup(<ChartCard props={{ title: "Sales", categories: ["Mon", "Tue", "Wed"], series: [{ name: "Sales", values: [3, 4] }], ...context("Sales") }} />);
+  expect(short).toContain("<table");
+  expect(short).toContain(">Wed<");
+  const long = renderToStaticMarkup(<ChartCard props={{ title: "Sales", categories: ["Mon"], series: [{ name: "Sales", values: [3, 41] }], ...context("Sales") }} />);
+  expect(long).toContain(">41<");
+});

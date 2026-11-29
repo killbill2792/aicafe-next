@@ -961,7 +961,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": null,
-          "after": "dccb19b8a0f510b88a19bde201a77320fdcf6a3918d304585fdbcacd2873f1dc"
+          "after": "38289091ae1164f5d55738b7e01153ade6a7fb5aed76825f372405e5602eb53e"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
@@ -1606,7 +1606,7 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": null,
-          "after": "c49914c80ed97addbc4b576c82e0a4a3e98b1b6c0577e60d3fa68de2ac6aec3f"
+          "after": "b7e7640ff98484b835654291f2debb140b1bdeb055272b9d286fbd3460b78541"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
