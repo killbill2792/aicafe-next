@@ -10,3 +10,7 @@ This is a reference index, not an additional implementation specification. ARCHI
 - Vercel: https://vercel.com/docs
 
 Verify current official documentation, actual account access, integration compatibility, commercial permissions and costs before implementation. Native capability gaps must be reported explicitly. No historical research decisions are active requirements.
+
+Coding design references (development only):
+- UI/UX Pro Max: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+- Apple Human Interface Guidelines: https://developer.apple.com/design/human-interface-guidelines/
