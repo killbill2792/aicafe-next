@@ -96,7 +96,7 @@ function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
 // Bound the time a live connection can rely on an old membership check.
 const accessRefreshMs = 30_000;
 
-function eventsResponse(workforce: Workforce, owner: Owner, id: string, request: Request) {
+function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request) {
   const reader = new AbortController();
   const signal = AbortSignal.any([request.signal, reader.signal]);
   const encoder = new TextEncoder();
@@ -124,10 +124,11 @@ function eventsResponse(workforce: Workforce, owner: Owner, id: string, request:
             if (current.userId !== owner.userId || current.businessId !== owner.businessId) {
               throw new AccessError(403, "This conversation is unavailable.");
             }
+            await workforce.employee(current, employeeId);
           } catch (error) {
             const status = error instanceof AccessError ? error.status : undefined;
-            finish(status === 401 || status === 403
-              ? { type: "aicafe.stream.access_revoked", status }
+            finish(status === 401 || status === 403 || status === 404
+              ? { type: "aicafe.stream.access_revoked", status: status === 401 ? 401 : 403 }
               : { type: "aicafe.stream.interrupted" });
           }
         })().finally(() => { checking = undefined; });
@@ -191,7 +192,7 @@ export async function managedConversationRequest(request: Request, path: string[
     if (!id) throw new AccessError(405, "Select a conversation.");
     const { session, employee } = await workforce.conversation(owner, id, request.signal);
     if (request.method === "GET") {
-      if (operation === "events") return eventsResponse(workforce, owner, session.id, request);
+      if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request);
       if (operation === "artifacts" && artifact) {
         const file = await workforce.agents.artifact(session.id, artifact, request.signal);
         return new Response(file.body, {

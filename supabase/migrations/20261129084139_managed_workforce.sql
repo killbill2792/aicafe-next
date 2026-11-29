@@ -81,14 +81,17 @@ create policy workforce_application on aicafe_workforce.lessons
   to aicafe_workforce_app using (true) with check (true);
 
 -- Only the private application role can verify delegated owner authority.
+-- The row lock keeps an authorized database transaction ordered with changes
+-- to the membership that delegated it.
 create function aicafe_workforce.owner_authorized(business uuid, account uuid)
 returns boolean
-language sql stable security definer set search_path = ''
+language sql security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.memberships m
     where m.business_id = business and m.user_id = account
       and m.role = 'owner' and m.can_see_profit
+    for share of m
   )
 $$;
 revoke all on function aicafe_workforce.owner_authorized(uuid, uuid) from public;

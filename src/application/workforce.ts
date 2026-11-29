@@ -293,11 +293,17 @@ export class Workforce {
   async tools(bearer: string): Promise<EmployeeTools | null> {
     const id = bearer.split(".")[0];
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+    const digest = this.digest(bearer);
     const current = async (connection?: WorkforceConnection) => {
-      const employee = await this.store.grant(id, this.digest(bearer), connection);
+      const employee = await this.store.grant(id, digest, connection);
       if (!ready(employee)) throw new ToolFailure("The employee grant is inactive or revoked.");
       return employee;
     };
+    const withCurrent = <T>(run: (employee: Employee, connection: WorkforceConnection) => Promise<T>) =>
+      this.store.withGrant(id, digest, (employee, connection) => {
+        if (!ready(employee)) throw new ToolFailure("The employee grant is inactive or revoked.");
+        return run(employee, connection);
+      });
     try {
       await current();
     } catch (error) {
@@ -309,8 +315,7 @@ export class Workforce {
         const employee = await current();
         return { ...employeeDisplay(employee), objectives: employee.objectives };
       },
-      query: async (sql) => {
-        const employee = await current();
+      query: (sql) => withCurrent(async (employee) => {
         try {
           return await this.records.query(employee.business_id, sql);
         } catch (error) {
@@ -320,27 +325,25 @@ export class Workforce {
           }
           throw error;
         }
-      },
-      lessons: async () => this.store.lessons(await current()),
-      learn: async (id, value) => {
-        const employee = await current();
-        const lesson = await this.store.remember(employee, id, value);
+      }),
+      lessons: () => withCurrent((employee, connection) => this.store.lessons(employee, connection)),
+      learn: (id, value) => withCurrent(async (employee, connection) => {
+        const lesson = await this.store.remember(employee, id, value, connection);
         if (lesson) return lesson;
-        const earlier = (await this.store.lessons(employee)).find((entry) => entry.id === id);
+        const earlier = (await this.store.lessons(employee, connection)).find((entry) => entry.id === id);
         if (earlier && earlier.topic === value.topic && earlier.lesson === value.lesson && earlier.source === value.source) return earlier;
         throw new ToolFailure("This lesson ID already belongs to a different or retired lesson.");
-      },
-      revise: async (id, revision, value) => {
-        const lesson = await this.store.reviseLesson(await current(), id, revision, "employee", value);
+      }),
+      revise: (id, revision, value) => withCurrent(async (employee, connection) => {
+        const lesson = await this.store.reviseLesson(employee, id, revision, "employee", value, connection);
         if (!lesson) throw new ToolFailure("The lesson was changed, retired, or corrected by the owner.");
         return value ? lesson : { id, revision: lesson.revision, retired: true };
-      },
-      coworkers: async () => {
-        const employee = await current();
-        return (await this.store.employees(employee.business_id))
+      }),
+      coworkers: () => withCurrent(async (employee, connection) => {
+        return (await this.store.employees(employee.business_id, connection))
           .filter((peer) => peer.id !== employee.id && ready(peer))
           .map(employeeDisplay);
-      },
+      }),
       askCoworker: async (employeeId, requestId, objective) => {
         const target = employeeId.toLowerCase();
         if (target === id.toLowerCase()) throw new ToolFailure("Choose a colleague for this handoff.");
@@ -364,9 +367,8 @@ export class Workforce {
         if (!result) throw new ToolFailure("An employee is being updated. Retry using the same request ID.");
         return result;
       },
-      coworkerResult: async (sessionId) => {
-        const employee = await current();
-        if (!await this.store.ownsPeerSession(employee, sessionId)) throw new ToolFailure("This handoff is unavailable.");
+      coworkerResult: (sessionId) => withCurrent(async (employee, connection) => {
+        if (!await this.store.ownsPeerSession(employee, sessionId, connection)) throw new ToolFailure("This handoff is unavailable.");
         let session;
         try {
           session = await this.agents.session(sessionId);
@@ -384,7 +386,7 @@ export class Workforce {
           for (const part of item.content) if (part.type === "output_text") messages.push(part.text);
         }
         return { status: turns.data[0]?.status ?? session.status, messages };
-      },
+      }),
     };
   }
 }

@@ -89,8 +89,8 @@ export class WorkforceStore {
     }
   }
 
-  async employees(businessId: string) {
-    return (await this.pool.query<Employee>(
+  async employees(businessId: string, connection: Pool | PoolClient = this.pool) {
+    return (await connection.query<Employee>(
       `select * from aicafe_workforce.employees
        where business_id = $1 and state <> 'removed' order by created_at, id`,
       [businessId],
@@ -117,9 +117,26 @@ export class WorkforceStore {
     return (await connection.query<Employee>(
       `select e.* from aicafe_workforce.employees e
        where e.id = $1 and e.grant_digest = $2 and e.state = 'active'
-         and aicafe_workforce.owner_authorized(e.business_id, e.authorized_by)`,
+         and aicafe_workforce.owner_authorized(e.business_id, e.authorized_by)
+       for share of e`,
       [id, digest],
     )).rows[0];
+  }
+
+  async withGrant<T>(id: string, digest: string, run: (employee: Employee | undefined, connection: PoolClient) => Promise<T>) {
+    const connection = await this.pool.connect();
+    let committed = false;
+    try {
+      await connection.query("begin");
+      const employee = await this.grant(id, digest, connection);
+      const result = await run(employee, connection);
+      await connection.query("commit");
+      committed = true;
+      return result;
+    } finally {
+      // Discarding the connection rolls back a failed effect and releases its locks.
+      connection.release(!committed);
+    }
   }
 
   async reserve(connection: PoolClient, owner: Owner, id: string, profile: EmployeeProfile, digest: string) {
@@ -209,16 +226,16 @@ export class WorkforceStore {
     );
   }
 
-  async ownsPeerSession(requester: Employee, sessionId: string) {
-    return (await this.pool.query(
+  async ownsPeerSession(requester: Employee, sessionId: string, connection: Pool | PoolClient = this.pool) {
+    return (await connection.query(
       `select 1 from aicafe_workforce.session_requests
        where business_id = $1 and kind = 'peer' and requester_id = $2 and session_id = $3`,
       [requester.business_id, requester.id, sessionId],
     )).rowCount === 1;
   }
 
-  async lessons(employee: Employee) {
-    return (await this.pool.query<Lesson>(
+  async lessons(employee: Employee, connection: Pool | PoolClient = this.pool) {
+    return (await connection.query<Lesson>(
       `select id, topic, lesson, source, revision, author, updated_at
        from aicafe_workforce.lessons
        where business_id = $1 and employee_id = $2 and revoked_at is null
@@ -227,8 +244,8 @@ export class WorkforceStore {
     )).rows;
   }
 
-  async remember(employee: Employee, id: string, learning: Learning) {
-    const result = await this.pool.query<Lesson>(
+  async remember(employee: Employee, id: string, learning: Learning, connection: Pool | PoolClient = this.pool) {
+    const result = await connection.query<Lesson>(
       `insert into aicafe_workforce.lessons (business_id, employee_id, id, topic, lesson, source, author)
        values ($1, $2, $3, $4, $5, $6, 'employee')
        on conflict (business_id, employee_id, id) do nothing
@@ -238,10 +255,11 @@ export class WorkforceStore {
     return result.rows[0];
   }
 
-  async reviseLesson(employee: Employee, id: string, revision: number, author: Lesson["author"], learning?: Learning) {
+  async reviseLesson(employee: Employee, id: string, revision: number, author: Lesson["author"], learning?: Learning,
+    connection: Pool | PoolClient = this.pool) {
     const scope = [employee.business_id, employee.id, id, revision, author];
     const result = learning
-      ? await this.pool.query<Lesson>(
+      ? await connection.query<Lesson>(
         `update aicafe_workforce.lessons
          set topic = $6, lesson = $7, source = $8, author = $5,
              revision = revision + 1, updated_at = now()
@@ -250,7 +268,7 @@ export class WorkforceStore {
          returning id, topic, lesson, source, revision, author, updated_at`,
         [...scope, learning.topic, learning.lesson, learning.source],
       )
-      : await this.pool.query<Lesson>(
+      : await connection.query<Lesson>(
         `update aicafe_workforce.lessons
          set revoked_at = now(), author = $5, revision = revision + 1, updated_at = now()
          where business_id = $1 and employee_id = $2 and id = $3 and revision = $4

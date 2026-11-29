@@ -8,14 +8,22 @@ vi.mock("./http", async (load) => ({
   authorized: vi.fn(),
 }));
 
-it.each(["a new turn", "an idle refresh"])("stops a revoked event stream during %s", async (boundary) => {
+it.each([
+  ["a new turn", "membership"], ["an idle refresh", "membership"],
+  ["a new turn", "employee removal"], ["an idle refresh", "employee removal"],
+])("stops an event stream after %s checks %s", async (boundary, authority) => {
   const session = { id: "native-session", status: "idle", environment: { type: "none" } };
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
+  const employee = { id: "fixture-employee" };
   let allowNewTurn: () => void = () => {};
   const waitForNewTurn = new Promise<void>((resolve) => { allowNewTurn = resolve; });
   let revoked = false;
   const workforce = {
-    conversation: async () => ({ session }),
+    conversation: async () => ({ session, employee }),
+    employee: async () => {
+      if (revoked && authority === "employee removal") throw new AccessError(404, "Employee unavailable.");
+      return employee;
+    },
     agents: {
       async *subscribe() {
         await waitForNewTurn;
@@ -27,7 +35,7 @@ it.each(["a new turn", "an idle refresh"])("stops a revoked event stream during 
     },
   } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
   vi.mocked(authorized).mockImplementation(async () => {
-    if (revoked) throw new AccessError(403, "Membership revoked.");
+    if (revoked && authority === "membership") throw new AccessError(403, "Membership revoked.");
     return { owner, workforce };
   });
 
@@ -40,7 +48,12 @@ it.each(["a new turn", "an idle refresh"])("stops a revoked event stream during 
     revoked = true;
     if (boundary === "a new turn") allowNewTurn();
     else await vi.advanceTimersByTimeAsync(30_000);
-    expect(decode((await reader.read()).value)).toContain("aicafe.stream.access_revoked");
+    const event = Promise.race([
+      reader.read(),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1_000)),
+    ]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(decode((await event)?.value)).toContain("aicafe.stream.access_revoked");
     expect(await reader.read()).toMatchObject({ done: true });
   } finally {
     allowNewTurn();

@@ -4,7 +4,7 @@ import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BusinessRecords } from "./business-records";
 import { WorkforceStore } from "./workforce-store";
 
@@ -259,6 +259,54 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(cancels).toBe(1);
     }
     expect(starts).toBe(1);
+  });
+
+  it.each(["employee", "owner membership"])("holds %s authorization until the business read finishes", async (authority) => {
+    const id = authority === "employee" ? "33333333-2222-4333-8333-333333333334" : "33333333-2222-4333-8333-333333333335";
+    const token = id + ".disposable-query";
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Inventory lead", role: "Inventory", objectives: "Verify supply coverage.", autonomous: true,
+      }, createHash("sha256").update(token).digest("hex"));
+      employee = await store.providerReference(connection, employee, "agent_id", "read-agent-" + id);
+      employee = await store.providerReference(connection, employee, "vault_id", "read-vault-" + id);
+      await store.setState(connection, employee, "active");
+    });
+    const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const tools = (await workforce.tools(token))!;
+    let markStarted = () => {};
+    let finishRead = () => {};
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const release = new Promise<void>((resolve) => { finishRead = resolve; });
+    const nativeQuery = reader.query.bind(reader);
+    const gate = vi.spyOn(reader, "query").mockImplementationOnce(async (business, statement) => {
+      markStarted();
+      await release;
+      return nativeQuery(business, statement);
+    });
+    const run = () => tools.query("select name from business");
+    const pending = run();
+    await started;
+    try {
+      const attempt = authority === "employee"
+        ? admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id])
+        : admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+      await expect(attempt).rejects.toMatchObject({ code: "55P03" });
+    } finally {
+      finishRead();
+      await pending;
+      gate.mockRestore();
+    }
+    expect(await pending).toMatchObject({ rows: [["Fixture cafe"]] });
+    if (authority === "employee") {
+      await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+    } else {
+      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+    }
+    await expect(run()).rejects.toThrow("inactive or revoked");
   });
 
 });
