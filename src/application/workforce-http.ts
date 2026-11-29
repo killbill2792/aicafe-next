@@ -36,7 +36,7 @@ const employeeSummary = (employee: Employee) => ({
 });
 
 function routineSummary(automation: Automation) {
-  const { target, ...schedule } = automation;
+  const { target, metadata: _metadata, ...schedule } = automation;
   return {
     ...schedule,
     instructions: target.type === "existing_session" ? target.instructions : undefined,
@@ -45,6 +45,10 @@ function routineSummary(automation: Automation) {
 
 async function schedules(request: Request, workforce: Workforce, owner: Owner, employee: Employee, scheduleId?: string) {
   if (!employee.autonomous) throw new AccessError(404, "Routines are unavailable for this employee.");
+  if (request.method === "POST" && !scheduleId) {
+    const { requestId, instructions, ...timing } = await input(request, routine.and(z.object({ requestId: uuid })));
+    return json(routineSummary(await workforce.createRoutine(owner, employee.id, requestId, timing, instructions)), 201);
+  }
   if (request.method === "GET" && !scheduleId) {
     return workforce.withEmployeeRead(owner, employee.id, async (current, connection) => {
       const routines = [];
@@ -61,11 +65,6 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
   const result = await workforce.store.lock(employee.id, (connection) => workforce.withOwnerAuthority(connection, owner, async () => {
     const current = await workforce.store.authorizedEmployee(owner, employee.id, connection);
     if (!current || current.state !== "active") throw new AccessError(409, "The employee is paused.");
-    if (request.method === "POST" && !scheduleId) {
-      if (!current.work_session_id) throw new AccessError(409, "The ongoing-work session is unavailable.");
-      const { instructions, ...timing } = await input(request, routine);
-      return json(routineSummary(await workforce.agents.schedule(current.work_session_id, timing, instructions)), 201);
-    }
     if (!scheduleId) throw new AccessError(404, "Routine unavailable.");
     const existing = await workforce.agents.routine(scheduleId);
     if (existing.target.type !== "existing_session") throw new AccessError(404, "Routine unavailable.");
