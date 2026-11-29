@@ -1,0 +1,15 @@
+## Change and ownership
+Feature / user journey, owning block, public connections, and why the smallest native implementation is sufficient.
+
+## Verification evidence
+Commit and environment, actual command/exit or observed business outcome, sanitized evidence links, and any not-implemented or specifically blocked checks. Distinguish test fixtures from live services.
+
+## Independent review
+Review the actual diff for unnecessary infrastructure or dependencies, authorization/data integrity, native capability preservation (SQL gates/timeouts, tool or output limits, orchestration, middleware), and feature placement. Justify any added restriction by concrete evidence and native alternatives; no arbitrary model-behavior constraints. Record findings and corrected root causes. Request separate single-agent review; no self-approval. Future functionality is not a blocker.
+
+## Mandatory merge readiness
+- [ ] Every agreed scope item is implemented and linked to verification evidence; no silently deferred requirements.
+- [ ] Relevant tests and actual integration checks pass for the agreed scope.
+- [ ] Independent Codex review confirms scope completeness and correctness; all findings resolved and final head reviewed.
+- [ ] Required checks pass on the exact final head. Any scope reduction has explicit owner approval.
+Do not merge if any required item is incomplete or unverified.

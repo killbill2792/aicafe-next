@@ -1,0 +1,147 @@
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const cp=require('node:child_process');
+const root=path.resolve(__dirname,'../..');
+const hash=crypto.createHash('sha256').update(root).digest('hex').slice(0,16);
+const cache=path.join(os.homedir(),'.cache','aicafe-dev',hash);
+const lock=require('./tools.lock.json');
+const compiler=path.join(cache,'compiler');
+const modules=path.join(compiler,'node_modules');
+const bin=path.join(cache,'bin',process.platform==='win32'?'rtk.exe':'rtk');
+const design=path.join(cache,'design');
+const env={...process.env,NODE_PATH:modules,RTK_TELEMETRY_DISABLED:'1',RTK_TEE:'0',RTK_TRACKING:'0',XDG_DATA_HOME:path.join(cache,'data'),XDG_CONFIG_HOME:path.join(cache,'config')};
+function run(cmd,args,opts={}) {
+  const r=cp.spawnSync(cmd,args,{cwd:root,env,stdio:'inherit',...opts});
+  if(r.error) throw r.error;
+  if(r.status!==0) throw new Error(cmd+' failed: '+(r.status??r.signal));
+}
+function get(cmd,args,cwd=root) {return cp.execFileSync(cmd,args,{cwd,env,encoding:'utf8'}).trim();}
+function digest(file) {return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');}
+async function setup(coreOnly) {
+  if(Number(process.versions.node.split('.')[0])<22) throw new Error('Use Node 22 or newer');
+  fs.mkdirSync(compiler,{recursive:true,mode:0o700});
+  const lockfile=path.join(__dirname,'package-lock.json');
+  const stamp=path.join(compiler,'VERIFIED');
+  const expected=digest(lockfile);
+  if(!fs.existsSync(stamp)||fs.readFileSync(stamp,'utf8')!==expected||!fs.existsSync(path.join(modules,'typescript','package.json'))||!fs.existsSync(path.join(modules,'js-tiktoken','package.json'))){
+    fs.rmSync(stamp,{force:true});
+    for(const f of ['package.json','package-lock.json'])fs.copyFileSync(path.join(__dirname,f),path.join(compiler,f));
+    run(process.platform==='win32'?'npm.cmd':'npm',['ci','--ignore-scripts','--no-audit','--no-fund'],{cwd:compiler,shell:process.platform==='win32'});
+    fs.writeFileSync(stamp,expected);
+  }
+  if(!coreOnly){
+    if(lock.rtk.archives[process.platform+'-'+process.arch])await installRtk();
+    else console.log('RTK not available on this platform; use raw Git');
+    await installDesign();
+    designSearch(['keyboard focus','--domain','ux']);
+  }
+  doctor();
+}
+function doctor() {
+  console.log('Git '+get('git',['--version'])+'; Node '+process.version+'; '+process.platform+'/'+process.arch);
+  const v=require(path.join(modules,'typescript','package.json')).version;
+  if(v!==require('./package.json').dependencies.typescript)throw new Error('Compiler version mismatch; rerun setup');
+  console.log('Compiler '+v+'; cache '+cache);
+  console.log('RTK: '+(fs.existsSync(bin)?get(bin,['--version']):'not installed (optional)'));
+  console.log('Design guidance: '+(fs.existsSync(path.join(design,'scripts','search.py'))?'installed (search + guidance)':'not installed (use design command)'));
+}
+async function installRtk() {
+  const a=lock.rtk.archives[process.platform+'-'+process.arch];
+  if(!a)throw new Error('Pinned RTK archive unsupported on this host; core kit and raw commands still work');
+  fs.mkdirSync(cache,{recursive:true,mode:0o700});
+  const tmp=fs.mkdtempSync(path.join(cache,'rtk-'));
+  try{
+    const response=await fetch(lock.rtk.base+a.name,{signal:AbortSignal.timeout(120000)});
+    if(!response.ok)throw new Error('Release download HTTP '+response.status);
+    const archive=path.join(tmp,a.name);
+    fs.writeFileSync(archive,Buffer.from(await response.arrayBuffer()));
+    if(digest(archive)!==a.sha256)throw new Error('RTK archive checksum mismatch');
+    const entry=get('tar',['-tf',archive]).split(/\r?\n/).find(x=>/^(\.\/)?rtk(?:-oss)?(?:\.exe)?$/.test(x));
+    if(!entry)throw new Error('Pinned archive does not contain expected rtk binary');
+    run('tar',['-xf',archive,'-C',tmp,entry]);
+    const source=path.join(tmp,entry);
+    if(!fs.lstatSync(source).isFile())throw new Error('Expected a regular binary');
+    fs.mkdirSync(path.dirname(bin),{recursive:true});
+    fs.copyFileSync(source,bin);fs.chmodSync(bin,0o700);
+    const version=get(bin,['--version']);
+    if(!version.split(/\s+/).includes(lock.rtk.version))throw new Error('RTK version mismatch: '+version);
+    console.log('Verified archive SHA256 '+a.sha256+'; '+version);
+  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+}
+function pythonCommand(){
+  for(const [cmd,args] of (process.platform==='win32'?[['py',['-3']],['python',[]]]:[['python3',[]],['python',[]]])){
+    const r=cp.spawnSync(cmd,[...args,'--version'],{encoding:'utf8',env});
+    if(r.status===0&&/Python 3\./.test(r.stdout+r.stderr))return [cmd,args];
+  }
+  throw new Error('UI design search needs Python 3 (standard library only)');
+}
+function blobHash(bytes){return crypto.createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');}
+async function installDesign(){
+  fs.mkdirSync(cache,{recursive:true,mode:0o700});
+  const ref=lock.design.commit;
+  const base='https://raw.githubusercontent.com/nextlevelbuilder/ui-ux-pro-max-skill/'+ref+'/';
+  const temp=fs.mkdtempSync(path.join(cache,'design-'));
+  try{
+    for(const {name,sha} of lock.design.files){
+      const p=name==='LICENSE'?name:lock.design.path+'/'+name;
+      const dest=path.join(temp,name),cached=path.join(design,name);
+      let bytes;
+      if(fs.existsSync(cached)&&blobHash(fs.readFileSync(cached))===sha)bytes=fs.readFileSync(cached);
+      else{
+        const res=await fetch(base+p,{signal:AbortSignal.timeout(60000)});
+        if(!res.ok)throw new Error('Design source HTTP '+res.status+': '+p);
+        bytes=Buffer.from(await res.arrayBuffer());
+      }
+      if(blobHash(bytes)!==sha)throw new Error('Design blob integrity mismatch: '+name);
+      fs.mkdirSync(path.dirname(dest),{recursive:true});
+      fs.writeFileSync(dest,bytes,{mode:0o600});
+    }
+    fs.writeFileSync(path.join(temp,'REVISION'),ref+'\n');
+    fs.rmSync(design,{recursive:true,force:true});fs.renameSync(temp,design);
+    console.log('UI/UX Pro Max installed: '+design+'; '+ref+'; '+lock.design.files.length+' verified files');
+  }finally{fs.rmSync(temp,{recursive:true,force:true});}
+}
+function designSearch(args){
+  if(!fs.existsSync(path.join(design,'scripts','search.py')))throw new Error('Run kit setup or design first');
+  const [cmd,prefix]=pythonCommand();
+  run(cmd,[...prefix,path.join(design,'scripts','search.py'),...args],{env:{...env,PYTHONDONTWRITEBYTECODE:'1',PYTHONNOUSERSITE:'1'}});
+}
+function context() {
+  const map=require('./feature-map.json');
+  console.log('AI Cafe | '+get('git',['rev-parse','--short','HEAD'])+' | '+(get('git',['status','--porcelain'])?'dirty checkout':'clean checkout'));
+  console.log('Authority: AGENTS.md, ARCHITECTURE.md; docs/approved-research.md. Read relevant sections, not historical transfer inventory.');
+  for(const f of map.features)console.log(f.id+' | '+f.block+' | '+f.status+' | '+(f.journey||'')+' | '+[...f.paths,...(f.roots||[])].join(', ')+' | '+f.evidence);
+  console.log('Workflow: setup -> check -> review <base-ref> -> real runtime evidence for implemented slice; record PR handoff. No subagents.');
+}
+function review(ref) {
+  if(!ref||ref.startsWith('-'))throw new Error('Usage: kit review <base-ref>');
+  const base=get('git',['merge-base','HEAD',ref]);
+  console.log('Review base '+base+'; head '+get('git',['rev-parse','HEAD']));
+  run('git',['diff','--stat',base,'HEAD']);
+  run('git',['diff','--name-status',base,'HEAD']);
+  console.log('Full semantic review: git diff '+base+' HEAD (target files as needed).');
+  console.log('Examine new dependencies, ownership, execution/auth boundaries, native capability preservation, SQL timeouts/gates, tool/output limits and actual evidence. Do not use word matches as verdicts.');
+  const names=get('git',['diff','--name-only',base,'HEAD']).split('\n');
+  for(const p of names.filter(x=>/(^|\/)(package\.json|[^/]*lock\.[^/]+|[^/]*\.sql|[^/]*\.ya?ml)$/.test(x)))console.log('Contract/dependency/config review: '+p);
+}
+async function main(){
+  const [command,...args]=process.argv.slice(2);
+  switch(command){
+    case 'setup':await setup(args.includes('--core'));break;
+    case 'doctor':doctor();break;
+    case 'check':doctor();run(process.execPath,[path.join(__dirname,'native.cjs')]);run(process.execPath,[path.join(__dirname,'run.cjs')]);break;
+    case 'context':context();break;
+    case 'review':review(args[0]);break;
+    case 'install-rtk':await installRtk();break;
+    case 'rtk':
+      if(args[0]!=='git'||!['status','diff','log'].includes(args[1]))throw new Error('RTK compact output only supports git status, diff, log; use raw commands for tests/builds and everything else');
+      if(!fs.existsSync(bin))throw new Error('Install RTK or use raw commands');run(bin,args);break;
+    case 'benchmark':run(process.execPath,[path.join(__dirname,'benchmark.cjs'),bin]);break;
+    case 'design':await installDesign();break;
+    case 'design-search':designSearch(args);break;
+    default:throw new Error('Commands: setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query>');
+  }
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1;});
