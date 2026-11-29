@@ -72,6 +72,23 @@ jobs:
           fi
       - name: Raw verification
         run: node dev/verification/kit.cjs check
+      - name: Optional Windows lifecycle adapter command execution
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $config = Get-Content .codex/hooks.json -Raw | ConvertFrom-Json
+          $start = $config.hooks.SessionStart[0].hooks[0].commandWindows
+          $stop = $config.hooks.Stop[0].hooks[0].commandWindows
+          Push-Location dev/verification
+          try {
+            $startResult = '{"source":"startup","hook_event_name":"SessionStart"}' | & ([scriptblock]::Create($start))
+            if ($LASTEXITCODE -ne 0) { throw "Windows startup hook failed" }
+            $startJson = $startResult | ConvertFrom-Json
+            if ($startJson.hookSpecificOutput.additionalContext -notmatch 'portable subset initialized') { throw "Windows startup hook did not report portable mode" }
+            $stopResult = '{"stop_hook_active":false,"hook_event_name":"Stop"}' | & ([scriptblock]::Create($stop))
+            if ($LASTEXITCODE -ne 0 -or $stopResult.Trim() -ne '{}') { throw "Windows Stop hook failed" }
+            Write-Output "Windows optional lifecycle command contract PASS"
+          } finally { Pop-Location }
       - name: Shared context
         run: node dev/verification/kit.cjs context
       - name: Design system smoke

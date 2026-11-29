@@ -31,7 +31,8 @@ function main(){
     const initialized=task(['bootstrap']);
     if(!initialized.ok){output({systemMessage:'AI Cafe setup failed: '+initialized.err.slice(-1800)});return;}
     const context=task(['context']);if(!context.ok)throw Error(context.err);
-    const skills='AI Cafe development: native project setup complete. Use installed original PStack correct / maintain-verification-skill / statechart and GStack review, plus RTK, GBrain, UI/UX Pro Max, local Playwright and Bombadil via the discovered aicafe-development skill. No subagents.';
+    const portable=initialized.out.includes('Portable development subset initialized');
+    const skills=(portable?'AI Cafe development: portable subset initialized; use WSL2 Linux x64 or existing CI for full upstream tools. ':'AI Cafe development: full project setup complete. ')+'Use applicable original PStack correct / maintain-verification-skill / statechart and GStack review, plus RTK, GBrain, UI/UX Pro Max, local Playwright and Bombadil via the discovered aicafe-development skill. No subagents.';
     output({hookSpecificOutput:{hookEventName:'SessionStart',additionalContext:skills+'\n'+context.out.slice(0,6000)}});return;
   }
   if(mode!=='stop')throw Error('Unknown lifecycle mode');

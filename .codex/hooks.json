@@ -9,7 +9,8 @@
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.codex/lifecycle.cjs\" start",
             "timeout": 900,
-            "statusMessage": "Initialize AI Cafe development environment"
+            "statusMessage": "Initialize AI Cafe development environment",
+            "commandWindows": "node (Join-Path (git rev-parse --show-toplevel) '.codex/lifecycle.cjs') start"
           }
         ]
       }
@@ -21,7 +22,8 @@
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.codex/lifecycle.cjs\" stop",
             "timeout": 600,
-            "statusMessage": "Verify changed development work"
+            "statusMessage": "Verify changed development work",
+            "commandWindows": "node (Join-Path (git rev-parse --show-toplevel) '.codex/lifecycle.cjs') stop"
           }
         ]
       }

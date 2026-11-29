@@ -25,3 +25,5 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 | Host adapter changes could skip tool compatibility checks (review) | Include both .claude and .cursor alongside .agents and .codex in scope predicate | Same CI path for every supported discovery adapter |
 
 | Native Windows common start resolved GNU tar before Windows tar and treated C: as a remote host | Use Python ZIP extraction for RTK as for Bun; extract only the expected pinned binary | Unflagged Windows start under Git Bash plus benchmark |
+
+| Native Windows optional Codex hooks used POSIX syntax; Claude skill symlinks were not actual skill files on Windows | Use official commandWindows PowerShell commands and valid thin Claude discovery files referencing one canonical source | Execute configured Windows hook commands from nested directory; assert actual frontmatter/pointer and regular-file adapter |

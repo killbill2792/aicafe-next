@@ -1,6 +1,6 @@
 # AI Cafe coding context
 
-Follow [AGENTS.md](AGENTS.md) and [DEVELOPMENT.md](DEVELOPMENT.md). Use repository-local skills via .claude/skills (links to the canonical .agents/skills) and the same start/finish commands as every other host. This file provides the upstream GStack health detector with the same canonical checks, not another architecture.
+Follow [AGENTS.md](AGENTS.md) and [DEVELOPMENT.md](DEVELOPMENT.md). Use repository-local skills via .claude/skills (thin valid discovery files pointing to canonical .agents/skills) and the same start/finish commands as every other host. This file provides the upstream GStack health detector with the same canonical checks, not another architecture.
 
 <!-- gstack:verify: node dev/verification/kit.cjs check -->
 
