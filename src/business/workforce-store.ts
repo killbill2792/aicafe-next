@@ -14,6 +14,7 @@ export type Employee = {
   agent_id: string | null;
   vault_id: string | null;
   work_session_id: string | null;
+  work_session_pending: boolean;
   autonomous: boolean;
 };
 export type EmployeeProfile = Pick<Employee, "name" | "role" | "objectives" | "autonomous">;
@@ -124,10 +125,19 @@ export class WorkforceStore {
 
   async providerReference(connection: PoolClient, employee: Employee, field: "agent_id" | "vault_id" | "work_session_id", value: string) {
     await connection.query(
-      `update aicafe_workforce.employees set ${field} = $1 where id = $2 and business_id = $3`,
-      [value, employee.id, employee.business_id],
+      `update aicafe_workforce.employees
+       set ${field} = $1, work_session_pending = case when $4 = 'work_session_id' then false else work_session_pending end
+       where id = $2 and business_id = $3`,
+      [value, employee.id, employee.business_id, field],
     );
-    return { ...employee, [field]: value };
+    return { ...employee, [field]: value, work_session_pending: field !== "work_session_id" && employee.work_session_pending };
+  }
+
+  async setWorkSessionPending(connection: PoolClient, employee: Employee, pending: boolean) {
+    await connection.query(
+      "update aicafe_workforce.employees set work_session_pending = $1 where id = $2 and business_id = $3",
+      [pending, employee.id, employee.business_id],
+    );
   }
 
   async setState(connection: PoolClient, employee: Employee, state: Employee["state"]) {

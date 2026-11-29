@@ -21,6 +21,7 @@ create table aicafe_workforce.employees (
   agent_id text unique,
   vault_id text unique,
   work_session_id text unique,
+  work_session_pending boolean not null default false,
   created_at timestamptz not null default now(),
   unique (business_id, id)
 );

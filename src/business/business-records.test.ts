@@ -162,4 +162,40 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(starts).toBe(1);
     }
   });
+
+  it("reconciles an uncertain ongoing session without creating a second autonomous session", async () => {
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    const id = "99999999-9999-4999-8999-999999999999";
+    const session = { id: "native-ongoing", status: "in_progress" };
+    let starts = 0;
+    let indexed = false;
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (path.endsWith("/sessions")) {
+          if (init?.method !== "POST") {
+            return Response.json({ data: indexed ? [session] : [], has_more: false });
+          }
+          starts++;
+          return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
+        }
+        return init?.method === "POST"
+          ? Response.json({ id: path.endsWith("/vaults") ? "fixture-vault" : "fixture-agent" })
+          : Response.json({ data: [], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const provision = () => workforce.provision(owner, id, {
+      name: "Traffic lead", role: "Traffic", objectives: "Notice changes in daily demand.", autonomous: true,
+    });
+
+    await expect(provision()).rejects.toThrow();
+    await expect(provision()).rejects.toThrow();
+    expect(starts).toBe(1);
+    indexed = true;
+    expect(await provision()).toMatchObject({ work_session_id: session.id });
+    expect(starts).toBe(1);
+  });
 });

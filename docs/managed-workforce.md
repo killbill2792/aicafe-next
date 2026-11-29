@@ -8,7 +8,7 @@ The OpenAI managed Agents API owns employee execution, durable sessions, schedul
 | --- | --- |
 | `GET /api/managed-conversations` | Catalog of conversation IDs, titles, and employee identities |
 | `GET /api/managed-conversations/{id}` | Saved items, artifact metadata, and execution status |
-| `GET /api/managed-conversations/{id}/events` | Subscribe first, load the saved snapshot, then send visible native events. Reconnect with a fresh snapshot. |
+| `GET /api/managed-conversations/{id}/events` | Subscribe first, load the saved snapshot, then send visible native events. Renew Supabase authorization before new root turns and every 30 seconds while open. Reconnect with a fresh snapshot. |
 | `POST /api/managed-conversations/{id}` | Submit the latest input parts with their client-generated idempotency key. A 202 means OpenAI accepted the input. |
 | `POST /api/managed-conversations/{id}/cancel` | Request native cancellation of the current turn. The event feed reports its outcome. |
 | `GET /api/managed-conversations/{id}/artifacts/{artifactId}` | Download a published artifact from its authorized session |
@@ -28,7 +28,7 @@ The application exposes authorization-safe messages, artifact metadata, and the 
 | Responsibility | Source of truth |
 | --- | --- |
 | Workforce identity and grant | Private Supabase `aicafe_workforce.employees` keyed by employee UUID with the business and authorizing owner. Stored values include the profile, grant hash, and saved OpenAI IDs. |
-| Sessions, turns, history, artifacts and schedules | OpenAI. Conversation IDs are managed session IDs; provider metadata binds business, employee and purpose. The ongoing-work ID on the employee enables catalog recovery during provider indexing delay. |
+| Sessions, turns, history, artifacts and schedules | OpenAI. Conversation IDs are managed session IDs; provider metadata binds business, employee and purpose. The ongoing-work ID enables catalog recovery during provider indexing delay. The pending creation receipt keeps an uncertain attempt in reconciliation until the provider reveals the original session. |
 | Cross-session learning | Private Supabase lessons keyed by business, employee and stable lesson ID. Records include evidence, author, revision and revocation. Owners can correct or retire a lesson. An employee cannot overwrite an owner correction. |
 | Named peer collaboration | A separate managed session using the colleague's saved identity and grant. A scoped application receipt binds the requester and request ID to one provider session. It stores the input digest and native ID, and does not store task or result content. An uncertain provider response is reconciled through native metadata. Starting a handoff uses current grants while holding both employee locks. Receipt replay and reconciliation use the original requester scope even after the colleague pauses. Only the requester can use its MCP result tool. |
 | Business history | Existing Supabase PostgreSQL business records. No ingestion or copy is introduced. |

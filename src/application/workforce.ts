@@ -24,6 +24,8 @@ const ready = (employee: Employee | undefined): employee is Employee & { agent_i
   employee?.state === "active" && !!employee.agent_id && !!employee.vault_id;
 const missing = () => new AccessError(404, "Employee or conversation unavailable.");
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
+const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIError
+  && !!error.status && [400, 401, 403, 404, 422, 429].includes(error.status);
 const scope = (employee: Employee) => ({ business_id: employee.business_id, employee_id: employee.id });
 
 export class Workforce {
@@ -68,14 +70,27 @@ export class Workforce {
           ? "Start your authorized work using your current employee profile. Investigate what matters now and share useful findings here. When useful, establish continuing work with your native scheduling tools."
           : "Introduce yourself and summarize your current responsibilities for the owner.";
         const metadata = { ...scope(employee), kind: "work", title: "Ongoing work" };
-        const previous = await this.agents.sessions(employee.agent_id!, metadata);
-        const session = previous.data[0] ?? await this.agents.createSession({
-          agentId: employee.agent_id!,
-          vaultId: employee.vault_id!,
-          metadata,
-          autonomous: employee.autonomous,
-          input: initial,
-        });
+        let session;
+        if (employee.work_session_pending) {
+          const previous = await this.agents.sessions(employee.agent_id!, metadata);
+          session = previous.data[0];
+          if (!session) throw new AccessError(409, "Ongoing work is awaiting provider confirmation.");
+        } else {
+          // A missing response cannot authorize a second autonomous start.
+          await this.store.setWorkSessionPending(connection, employee, true);
+          try {
+            session = await this.agents.createSession({
+              agentId: employee.agent_id!,
+              vaultId: employee.vault_id!,
+              metadata,
+              autonomous: employee.autonomous,
+              input: initial,
+            });
+          } catch (error) {
+            if (definitivelyRejected(error)) await this.store.setWorkSessionPending(connection, employee, false);
+            throw error;
+          }
+        }
         employee = await this.store.providerReference(connection, employee, "work_session_id", session.id);
       }
       return employee;
@@ -105,12 +120,14 @@ export class Workforce {
     const result = await this.store.lock(id, async (connection) => {
       const employee = await this.store.employee(owner.businessId, id, connection);
       if (!employee || (employee.state === "removed" && state !== "removed")) throw missing();
-      if (!employee.agent_id || !employee.work_session_id) throw conflict();
       if (state !== "active") {
         // Revoke tool access before performing native cleanup. Repeating the
         // same state change reconciles any partially completed cleanup.
-        await this.store.setState(connection, employee, state);
-        const workSession = await this.agents.session(employee.work_session_id);
+        let updated = await this.store.setState(connection, employee, state);
+        if (!employee.agent_id) return updated;
+        const workSession = employee.work_session_id
+          ? await this.agents.session(employee.work_session_id)
+          : undefined;
         const sessions = this.agents.sessions(employee.agent_id, scope(employee));
         const stop = async (session: AgentSession) => {
           if (session.metadata.kind === "work" && employee.autonomous) {
@@ -123,12 +140,16 @@ export class Workforce {
             await this.agents.cancel(session.id);
           }
         };
-        await stop(workSession);
+        if (workSession) await stop(workSession);
         for await (const session of sessions) {
-          if (session.id !== workSession.id) await stop(session);
+          if (session.id !== workSession?.id) await stop(session);
+          if (!updated.work_session_id && session.metadata.kind === "work") {
+            updated = await this.store.providerReference(connection, updated, "work_session_id", session.id);
+          }
         }
-        return { ...employee, state };
+        return updated;
       }
+      if (!employee.agent_id || !employee.work_session_id) throw conflict();
       if (employee.authorized_by !== owner.userId) throw new AccessError(403, "The delegated grant needs its approving owner.");
       if (employee.autonomous) await this.agents.updateSession(employee.work_session_id, true);
       return this.store.setState(connection, employee, state);
@@ -296,7 +317,7 @@ export class Workforce {
                 await this.store.releasePeerRequest(connection, employee, key);
                 throw error;
               }
-              if (error instanceof OpenAI.APIError && error.status && [400, 401, 403, 404, 422, 429].includes(error.status)) {
+              if (definitivelyRejected(error)) {
                 await this.store.releasePeerRequest(connection, employee, key);
                 throw new ToolFailure("The provider rejected this handoff. Check configuration or retry a temporary failure.");
               }

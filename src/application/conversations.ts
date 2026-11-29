@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Owner } from "../business/workforce-store";
 import type { AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, type Workforce } from "./workforce";
 import { authorized, failure, json, noCache } from "./http";
@@ -92,23 +93,63 @@ function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
   }
 }
 
-function eventsResponse(workforce: Workforce, id: string, requestSignal: AbortSignal) {
+// Bound the time a live connection can rely on an old membership check.
+const accessRefreshMs = 30_000;
+
+function eventsResponse(workforce: Workforce, owner: Owner, id: string, request: Request) {
   const reader = new AbortController();
-  const signal = AbortSignal.any([requestSignal, reader.signal]);
+  const signal = AbortSignal.any([request.signal, reader.signal]);
   const encoder = new TextEncoder();
+  let accessTimer: ReturnType<typeof setInterval> | undefined;
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       function emit(event: ConversationEvent) {
         if (!signal.aborted) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       }
+      let checking: Promise<void> | undefined;
+
+      function finish(event?: ConversationEvent) {
+        clearInterval(accessTimer);
+        if (!signal.aborted) {
+          if (event) emit(event);
+          controller.close();
+        }
+        reader.abort();
+      }
+
+      function reauthorize() {
+        checking ??= (async () => {
+          try {
+            const { owner: current } = await authorized(request);
+            if (current.userId !== owner.userId || current.businessId !== owner.businessId) {
+              throw new AccessError(403, "This conversation is unavailable.");
+            }
+          } catch (error) {
+            const status = error instanceof AccessError ? error.status : undefined;
+            finish(status === 401 || status === 403
+              ? { type: "aicafe.stream.access_revoked", status }
+              : { type: "aicafe.stream.interrupted" });
+          }
+        })().finally(() => { checking = undefined; });
+        return checking;
+      }
+
+      accessTimer = setInterval(() => {
+        if (signal.aborted) clearInterval(accessTimer);
+        else void reauthorize();
+      }, accessRefreshMs);
       try {
         // Subscribe before reading persisted state. The provider does not replay deltas.
         const stream = await workforce.agents.subscribe(id, signal);
         const snapshot = await conversationHistory(workforce, id, signal);
+        await checking;
         emit({ type: "aicafe.session.snapshot", history: snapshot });
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.type === "presentation" || item.status !== "in_progress").map((item) => item.id));
         for await (const event of stream) {
+          if (signal.aborted) break;
+          if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
+          else await checking;
           if (signal.aborted) break;
           const visible = visibleEvent(event);
           if (visible) {
@@ -119,18 +160,22 @@ function eventsResponse(workforce: Workforce, id: string, requestSignal: AbortSi
           }
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
-            emit({ type: "aicafe.session.snapshot", history: await conversationHistory(workforce, id, signal) });
+            const history = await conversationHistory(workforce, id, signal);
+            await checking;
+            emit({ type: "aicafe.session.snapshot", history });
           }
           if (event.type === "agent.session.failed") break;
         }
       } catch {
         emit({ type: "aicafe.stream.interrupted" });
       } finally {
-        if (!signal.aborted) controller.close();
-        reader.abort();
+        finish();
       }
     },
-    cancel() { reader.abort(); },
+    cancel() {
+      clearInterval(accessTimer);
+      reader.abort();
+    },
   });
   return new Response(body, {
     headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-store, no-transform" },
@@ -146,7 +191,7 @@ export async function managedConversationRequest(request: Request, path: string[
     if (!id) throw new AccessError(405, "Select a conversation.");
     const { session, employee } = await workforce.conversation(owner, id, request.signal);
     if (request.method === "GET") {
-      if (operation === "events") return eventsResponse(workforce, session.id, request.signal);
+      if (operation === "events") return eventsResponse(workforce, owner, session.id, request);
       if (operation === "artifacts" && artifact) {
         const file = await workforce.agents.artifact(session.id, artifact, request.signal);
         return new Response(file.body, {

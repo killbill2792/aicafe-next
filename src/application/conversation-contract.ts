@@ -31,6 +31,7 @@ export type ConversationHistory = {
 export type ConversationEvent =
   | { type: "aicafe.session.snapshot"; history: ConversationHistory }
   | { type: "aicafe.stream.interrupted" }
+  | { type: "aicafe.stream.access_revoked"; status: 401 | 403 }
   | { type: "agent.session.turn.item.added" | "agent.session.turn.item.done"; item: ConversationItem }
   | {
       type: "agent.session.turn.output_text.delta" | "agent.session.turn.output_text.done";

@@ -138,23 +138,32 @@ export function useManagedConversation(
     const update = (change: (state: ConversationView) => ConversationView) => {
       if (!signal.aborted) setView((state) => state.id === id ? change(state) : state);
     };
+    function showAccessFailure() {
+      update((state) => ({
+        ...state,
+        connected: false,
+        history: emptyHistory,
+        failure: "This conversation is unavailable. Check your sign-in and workspace access.",
+      }));
+    }
     async function connect() {
       let delay = 500;
       while (!signal.aborted) {
         try {
           const response = await fetchAuthorized(endpoint + "/events", { signal });
           if ([401, 403, 404].includes(response.status)) {
-            update((state) => ({
-              ...state,
-              connected: false,
-              history: emptyHistory,
-              failure: "This conversation is unavailable. Check your sign-in and workspace access.",
-            }));
+            showAccessFailure();
             return;
           }
           for await (const event of readConversationEvents(response)) {
             if (signal.aborted) return;
             if (event.type === "aicafe.stream.interrupted") break;
+            if (event.type === "aicafe.stream.access_revoked") {
+              showAccessFailure();
+              // A new request can use Supabase's refreshed browser bearer.
+              if (event.status === 401) break;
+              return;
+            }
             if (event.type === "aicafe.session.snapshot") {
               delay = 500;
             }
