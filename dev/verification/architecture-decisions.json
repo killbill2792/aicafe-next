@@ -14,7 +14,7 @@
         },
         {
           "path": "dev/verification/architecture-audit.test.cjs",
-          "observation": "Contains actual Git artifact add/change/delete, command-agnostic runtime visibility, explicit-role, stale evidence and material-approval regression cases. Execution is verified separately by exact-head CI."
+          "observation": "Actual Git add/change/delete, mode, symlink target bytes and CRLF, command-agnostic runtime visibility, role, stale evidence, missing ledger and material-approval regression cases; execution verified in exact-head CI."
         },
         {
           "path": "dev/verification/architecture-scope.json",
@@ -22,7 +22,7 @@
         },
         {
           "path": "dev/verification/architecture-replay.cjs",
-          "observation": "Replays immutable original PR #6 and #9 snapshots and asserts all original drift signals and complete changed-artifact visibility."
+          "observation": "Replays immutable PR #6/#9 snapshots, asserts original drift signals, and independently compares all actual Git tree paths and changed object/mode entries to artifact candidates."
         },
         {
           "path": "ARCHITECTURE.md",
@@ -68,7 +68,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "db07d5a459ca3ec072e9023a5471607a48893002a781275db503fb260375d58d",
-          "after": "575bcac3eed353cb2e01eb22fc3f0be7726ad4ad57a10c1491d670acfc8153dd"
+          "after": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b"
         },
         {
           "id": "artifact:dev/verification/README.md",
@@ -78,12 +78,12 @@
         {
           "id": "artifact:dev/verification/architecture-audit.cjs",
           "before": null,
-          "after": "9a65f5049ca9d8ab4962843387e8f56e78af68f20aa3f7c3250a9e3c4bbd428c"
+          "after": "622da990cf35606967656797b54268f5149fbe09240ee30f1c15930514665449"
         },
         {
           "id": "artifact:dev/verification/architecture-audit.test.cjs",
           "before": null,
-          "after": "596c01b814832e35da08871740617ceefed2ceccd128cb9f1c87482126d41e0f"
+          "after": "cc1178cf273d8ae372ed9d2d1c1c00a56466da4b2d3bbb29390d4156137397c2"
         },
         {
           "id": "artifact:dev/verification/architecture-authorities.json",
@@ -98,7 +98,7 @@
         {
           "id": "artifact:dev/verification/architecture-replay.cjs",
           "before": null,
-          "after": "d63ed5a280f7ed7c5a25b07bc135d0a57dad7ec14f366a99f3f0e402a1b62637"
+          "after": "ece0e0959a8210677bb587e55f1328b51e7ea4aae77f102b4a99e3bfbecb357f"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
