@@ -19,15 +19,16 @@ test('architecture gate permits declared public connections and rejects private,
     {id:'b',block:'business',status:'active',paths:['api.ts'],evidence:'fixture'},
     ],excludedPaths:['old.ts'],
     publicInterfaces:['api.ts'],connections:[{from:'application',to:'api.ts',reason:'fixture public contract',inputs:'none',outputs:'number',identity:'fixture only',errors:'none',replacementImpact:'adapt caller'}]};
-  assert.deepEqual(check(root,tracked,map).errors,[]);
-  assert.match(check(root,tracked,{...map,connections:map.connections.map(c=>({...c,identity:''}))}).errors.join('\n'),/Invalid cross-block contract/);
-  assert.match(check(root,tracked,{...map,connections:[]}).errors.join('\n'),/Cross-block/);
+  const scope={schema:1,nonRuntime:[{path:'dev/verification/helper.ts',role:'development',reason:'Fixture helper only.'}]};
+  assert.deepEqual(check(root,tracked,map,scope).errors,[]);
+  assert.match(check(root,tracked,{...map,connections:map.connections.map(c=>({...c,identity:''}))},scope).errors.join('\n'),/Invalid cross-block contract/);
+  assert.match(check(root,tracked,{...map,connections:[]},scope).errors.join('\n'),/Cross-block/);
   write('app.ts','export {old} from "./old"; import("./dev/verification/helper");');
-  const errors=check(root,tracked,map).errors.join('\n');
+  const errors=check(root,tracked,map,scope).errors.join('\n');
   assert.match(errors,/Excluded source used/);
   assert.match(errors,/Runtime imports verification/);
   write('unknown.ts','export const z=1;');
-  assert.match(check(root,[...tracked,'unknown.ts'],map).errors.join('\n'),/Unmapped source/);
+  assert.match(check(root,[...tracked,'unknown.ts'],map,scope).errors.join('\n'),/Unmapped source/);
 });
 
 test('greenfield does not require any transferred module or future feature', t => {
@@ -79,7 +80,7 @@ test('production cannot import code from exempt test or fixture paths',t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'fixture-boundary-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  fs.mkdirSync(path.join(root,'app'),{recursive:true});fs.mkdirSync(path.join(root,'tests'),{recursive:true});fs.writeFileSync(path.join(root,'app','main.ts'),'import {x} from "../tests/worker";');fs.writeFileSync(path.join(root,'tests','worker.ts'),'export const x=1;');
  const map={schema:1,features:[{id:'app',block:'application',status:'active',paths:[],roots:['app/'],evidence:'fixture'}],publicInterfaces:[],connections:[],excludedPaths:[]};
- assert.match(check(root,['app/main.ts','tests/worker.ts'],map).errors.join('\n'),/Runtime imports verification\/test code/);
+ assert.match(check(root,['app/main.ts','tests/worker.ts'],map,{schema:1,nonRuntime:[{path:'tests/worker.ts',role:'test',reason:'Fixture only.'}]}).errors.join('\n'),/Runtime imports verification\/test code/);
 });
 
 test('framework entries in product directories named fixtures or tests still require block ownership',t=>{
@@ -90,20 +91,13 @@ test('framework entries in product directories named fixtures or tests still req
  for(const p of tracked)assert.ok(check(root,tracked,map).errors.includes('Unmapped source: '+p),p);
 });
 
-test('runtime package declarations override misleading test paths and require block ownership',t=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'runtime-declared-owner-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const files={'package.json':JSON.stringify({scripts:{start:'node server.test.js',build:'npm run test:serve','test:serve':'tsx tests/server.ts',test:'node --test tests/unit.test.js'}}),'server.test.js':'export const x=1','tests/server.ts':'export const x=1','tests/unit.test.js':'export const x=1'};
- for(const [p,body] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
- const map={schema:1,features:[],publicInterfaces:[],connections:[],excludedPaths:[]};
- const errors=check(root,Object.keys(files),map).errors;
- assert.ok(errors.includes('Unmapped source: server.test.js'));assert.ok(errors.includes('Unmapped source: tests/server.ts'));assert.ok(!errors.includes('Unmapped source: tests/unit.test.js'));
-});
 
-test('workspace names and browser maps promote real runtime source into the ownership check',t=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'workspace-owner-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const files={'package.json':JSON.stringify({workspaces:['tests/*'],scripts:{start:'npm run serve --workspace worker'},browser:{'./client.js':'./tests/client.test.js'}}),'tests/worker/package.json':JSON.stringify({name:'worker',scripts:{serve:'node server.test.js'}}),'tests/worker/server.test.js':'export const x=1','tests/worker/lib.ts':'export const x=1','tests/client.test.js':'export const x=1','tests/unused.test.js':'export const x=1'};
+test('ownership checks use explicit exact-file role declarations, not names or package commands',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'explicit-owner-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const files={'package.json':JSON.stringify({scripts:{start:'pnpm -r run serve'},workspaces:['tests/*']}),'server.test.js':'export const x=1','tests/worker/server.ts':'export const x=1','tests/unit.test.js':'export const x=1','dev/verification/new-runtime.ts':'export const x=1'};
  for(const [p,body] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
- const errors=check(root,Object.keys(files),{schema:1,features:[],publicInterfaces:[],connections:[],excludedPaths:[]}).errors;
- for(const p of ['tests/worker/server.test.js','tests/worker/lib.ts','tests/client.test.js'])assert.ok(errors.includes('Unmapped source: '+p),p);
- assert.ok(!errors.includes('Unmapped source: tests/unused.test.js'));
+ const map={schema:1,features:[],publicInterfaces:[],connections:[],excludedPaths:[]},scope={schema:1,nonRuntime:[{path:'tests/unit.test.js',role:'test',reason:'Unit fixture only.'}]};
+ const errors=check(root,Object.keys(files),map,scope).errors;
+ for(const p of ['server.test.js','tests/worker/server.ts','dev/verification/new-runtime.ts'])assert.ok(errors.includes('Unmapped source: '+p),p);
+ assert.ok(!errors.includes('Unmapped source: tests/unit.test.js'));
 });

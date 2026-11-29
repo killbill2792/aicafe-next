@@ -23,3 +23,5 @@ Record actual native environment initialization and lifecycle evidence where app
 Record `kit architecture-audit --inventory` and decision IDs (or no candidates). For each material decision link necessity evidence, actual native alternatives, authoritative capability owner, identity and cross-block contracts, duplicate capability risk, replacement impact and material owner authorization if outside approved architecture. Independent Codex review must explicitly assess these at final head; author-supplied evidence is not approval.
 
 For conservative audit candidates with no architectural effect, record exact-fingerprint non-material disposition, rationale and evidence; independent reviewer confirms materiality. Do not invent native alternative comparisons for static assets.
+
+Account for every exact Git artifact change with grouped evidence (routine non-material or material decision). Inspect explicit non-runtime role changes and actual runtime reachability; no path/launcher-based waiver. Independent review evaluates actual scope and rationale.

@@ -1,0 +1,230 @@
+{
+  "schema": 1,
+  "nonRuntime": [
+    {
+      "path": ".agents/skills/aicafe-correction/SKILL.md",
+      "role": "development",
+      "reason": "Optional coding-host adapter or portable development skill; not product execution."
+    },
+    {
+      "path": ".agents/skills/aicafe-development/SKILL.md",
+      "role": "development",
+      "reason": "Optional coding-host adapter or portable development skill; not product execution."
+    },
+    {
+      "path": ".claude/skills/aicafe-correction/SKILL.md",
+      "role": "development",
+      "reason": "Optional coding-host adapter or portable development skill; not product execution."
+    },
+    {
+      "path": ".claude/skills/aicafe-development/SKILL.md",
+      "role": "development",
+      "reason": "Optional coding-host adapter or portable development skill; not product execution."
+    },
+    {
+      "path": ".codex/environments/environment.toml",
+      "role": "development",
+      "reason": "Optional coding-host adapter or portable development skill; not product execution."
+    },
+    {
+      "path": ".codex/hooks.json",
+      "role": "development",
+      "reason": "Optional coding-host adapter or portable development skill; not product execution."
+    },
+    {
+      "path": ".codex/lifecycle.cjs",
+      "role": "development",
+      "reason": "Optional coding-host adapter or portable development skill; not product execution."
+    },
+    {
+      "path": ".cursor/rules/aicafe.mdc",
+      "role": "development",
+      "reason": "Optional coding-host adapter or portable development skill; not product execution."
+    },
+    {
+      "path": ".github/pull_request_template.md",
+      "role": "development",
+      "reason": "Repository development verification workflow or PR evidence template; no product service deployment."
+    },
+    {
+      "path": ".github/workflows/development-verification.yml",
+      "role": "development",
+      "reason": "Repository development verification workflow or PR evidence template; no product service deployment."
+    },
+    {
+      "path": "AGENTS.md",
+      "role": "development",
+      "reason": "Repository development instructions, not product execution."
+    },
+    {
+      "path": "CLAUDE.md",
+      "role": "development",
+      "reason": "Repository development instructions, not product execution."
+    },
+    {
+      "path": "DEVELOPMENT.md",
+      "role": "development",
+      "reason": "Repository development instructions, not product execution."
+    },
+    {
+      "path": "dev/verification/ARCHITECTURE-REVIEW.md",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/CORRECTIONS.md",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/HOSTS.md",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/README.md",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/SCOPE.md",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/TOOL-EVALUATION.md",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/architecture-audit.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/architecture-audit.test.cjs",
+      "role": "test",
+      "reason": "Repository-owned verification regression; executed by the development test runner."
+    },
+    {
+      "path": "dev/verification/architecture-paths.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/architecture-replay.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/benchmark.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/bombadil-smoke.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/browser.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/browser.test.cjs",
+      "role": "test",
+      "reason": "Repository-owned verification regression; executed by the development test runner."
+    },
+    {
+      "path": "dev/verification/check.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/check.test.cjs",
+      "role": "test",
+      "reason": "Repository-owned verification regression; executed by the development test runner."
+    },
+    {
+      "path": "dev/verification/download.test.cjs",
+      "role": "test",
+      "reason": "Repository-owned verification regression; executed by the development test runner."
+    },
+    {
+      "path": "dev/verification/extended.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/formal.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/gate-policy.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/kit.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/lifecycle.test.cjs",
+      "role": "test",
+      "reason": "Repository-owned verification regression; executed by the development test runner."
+    },
+    {
+      "path": "dev/verification/loopback.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/native.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/package-lock.json",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/package.json",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/run.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/tools.lock.json",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "lib/calc/alexPricingMath.test.ts",
+      "role": "test",
+      "reason": "Existing transferred unit test, not adopted product execution."
+    },
+    {
+      "path": "lib/calc/money.locale.test.ts",
+      "role": "test",
+      "reason": "Existing transferred unit test, not adopted product execution."
+    },
+    {
+      "path": "lib/calc/statementReconciliation.test.ts",
+      "role": "test",
+      "reason": "Existing transferred unit test, not adopted product execution."
+    },
+    {
+      "path": "lib/luna/workforce/roster.test.ts",
+      "role": "test",
+      "reason": "Existing transferred unit test, not adopted product execution."
+    }
+  ]
+}

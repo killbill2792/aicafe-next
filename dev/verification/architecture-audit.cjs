@@ -2,11 +2,12 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process'),ts=require('typescript');
 const MAP='dev/verification/feature-map.json',POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json';
 const blocks=new Set(['presentation','application','ai','integration','business']);
-const {source,development,testArtifact,frameworkEntrypoint,developmentScript,runtimeScope,packageConfigEntries}=require('./architecture-paths.cjs');
+const {source,frameworkEntrypoint,packageConfigEntries,scopeRoles,SCOPE}=require('./architecture-paths.cjs');
 const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const canonical=v=>JSON.stringify(stable(v));
 const json=(files,p,fallback)=>files.has(p)?JSON.parse(files.get(p)):fallback;
+const rawValue=v=>Buffer.isBuffer(v)?{binarySha256:crypto.createHash('sha256').update(v).digest('hex')}:v?.kind==='executable'?{kind:v.kind,content:rawValue(v.content)}:v;
 const contentValue=v=>Buffer.isBuffer(v)?{binarySha256:crypto.createHash('sha256').update(v).digest('hex')}:typeof v==='string'?v.replace(/\r\n/g,'\n'):v?.kind==='executable'?{kind:v.kind,content:contentValue(v.content)}:v;
 // Treat configuration as a candidate outside explicit development/test paths. This includes
 // declarative IaC and service definitions, not only the currently selected platforms.
@@ -14,13 +15,12 @@ const configuration=p=>/\.(?:jsonc?|ya?ml|toml|tf(?:vars)?|hcl|bicep|cue|nomad|i
 // Named families improve diagnostics only: lack of a recognized extension is not an exemption.
 const runtimeManifest=p=>/(?:^|\/)(?:requirements(?:[-_.][^/]*)?\.txt|Pipfile(?:\.lock)?|poetry\.lock|uv\.lock|pdm\.lock|pyproject\.toml|setup\.(?:py|cfg)|go\.(?:mod|sum|work|work\.sum)|Cargo\.(?:toml|lock)|Gemfile(?:\.lock)?|composer\.(?:json|lock)|pom\.xml|build\.gradle(?:\.kts)?|settings\.gradle(?:\.kts)?|mix\.(?:exs|lock)|Package\.(?:swift|resolved)|[^/]+\.(?:csproj|fsproj|vbproj))$/i.test(p);
 const otherSource=p=>/\.(?:pyw?|go|rs|rb|php|java|kt|kts|scala|swift|cs|fs|exs?|erl|hrl|clj[cs]?|sh|bash|zsh|ps1|bat|cmd|c|cc|cpp|h|hpp|lua|pl|r|dart|wasm)$/i.test(p);
-function relevant(p,scope){return [MAP,POLICY,DECISIONS].includes(p)||!scope.excluded(p);}
 function git(root,args,encoding='utf8'){return cp.execFileSync('git',args,{cwd:root,encoding,maxBuffer:64*1024*1024});}
 // Preserve binary bytes and Git entry kinds. Never follow a worktree symlink or execute candidate files.
 function fileValue(bytes){const decoded=bytes.toString('utf8');return Buffer.from(decoded,'utf8').equals(bytes)?decoded:bytes;}
 function filesAt(root,ref){
   const files=new Map(),entries=new Map(),cache=new Map();
-  let names;
+  let names,unstaged=new Set(),filemode=false;
   if(ref){
     for(const entry of git(root,['ls-tree','-r','-z',ref]).split('\0').filter(Boolean)){
       const tab=entry.indexOf('\t'),p=entry.slice(tab+1),[mode,type,oid]=entry.slice(0,tab).split(' ');
@@ -33,13 +33,15 @@ function filesAt(root,ref){
       if(stage==='0')entries.set(entry.slice(tab+1),{mode,oid});
     }
     names=[...new Set(git(root,['ls-files','--cached','--others','--exclude-standard','-z']).split('\0').filter(Boolean))];
+    unstaged=new Set(git(root,['diff','--name-only','-z','--']).split('\0').filter(Boolean));
+    try{filemode=git(root,['config','--bool','core.filemode']).trim()==='true';}catch{}
   }
   function read(p){
     if(cache.has(p))return cache.get(p);
     const entry=entries.get(p);let value;
-    if(ref){
+    if(ref||(entry&&!unstaged.has(p))){
       if(!entry)return undefined;
-      if(entry.type==='commit')value={kind:'gitlink',oid:entry.oid};
+      if(entry.type==='commit'||entry.mode==='160000')value={kind:'gitlink',oid:entry.oid};
       else{
         const data=git(root,['cat-file','blob',entry.oid],null);
         value=entry.mode==='120000'?{kind:'symlink',target:data.toString('utf8')}:entry.mode==='100755'?{kind:'executable',content:fileValue(data)}:fileValue(data);
@@ -53,14 +55,14 @@ function filesAt(root,ref){
         value={kind:'gitlink',oid};
       }else if(stat.isFile()){
         const content=fileValue(fs.readFileSync(abs));
-        value=entry?.mode==='100755'?{kind:'executable',content}:content;
+        const executable=filemode?Boolean(stat.mode&0o111):entry?.mode==='100755';
+        value=executable?{kind:'executable',content}:content;
       }else value={kind:'non-regular'};
     }
     cache.set(p,value);return value;
   }
-  const map=read(MAP),explicit=typeof map==='string'?(JSON.parse(map).features||[]).flatMap(f=>f.paths||[]):[];
-  const scope=runtimeScope(names,read,explicit);
-  for(const p of names){if(relevant(p,scope)){const value=read(p);if(value!==undefined)files.set(p,value);}}
+  // Complete Git inventory. No filenames, extensions, roles or launcher syntax exclude artifacts.
+  for(const p of names){const value=read(p);if(value!==undefined)files.set(p,value);}
   return files;
 }
 
@@ -68,9 +70,8 @@ function owner(map,p){const matches=(map.features||[]).filter(f=>(f.paths||[]).i
 const printer=ts.createPrinter({removeComments:true});
 function print(n,ast){return printer.printNode(ts.EmitHint.Unspecified,n,ast).trim();}
 function moduleName(s){if(s.startsWith('.')||s.startsWith('/')||s.startsWith('@/'))return null;return s;}
-function inventory(files){
+function inventory(files,roles=scopeRoles(json(files,SCOPE,{schema:1,nonRuntime:[]}),files.keys()).roles,authorityFallback={capabilities:[]}){
   const rows=new Map(), map=json(files,MAP,{features:[],connections:[],publicInterfaces:[],excludedPaths:[]}), excluded=new Set(map.excludedPaths||[]);
-  const scope=runtimeScope([...files.keys()],p=>files.get(p),(map.features||[]).flatMap(f=>f.paths||[]));
   const options=files.has('tsconfig.json')?ts.parseConfigFileTextToJson('tsconfig.json',files.get('tsconfig.json')).config?.compilerOptions||{}:{};
   const virtualRoot=path.resolve('/__aicafe_architecture_snapshot__');
   const converted=ts.convertCompilerOptionsFromJson(options,virtualRoot).options;
@@ -82,11 +83,14 @@ function inventory(files){
   for(const c of map.connections||[])add('contract:'+c.from+'->'+c.to,MAP,c);
   for(const p of map.publicInterfaces||[])add('public-interface:'+p,p,{owner:owner(map,p),source:files.has(p)?contentValue(files.get(p)):null});
   // Native authority declarations are development metadata; a new authority must itself be reviewed.
-  const authorities=json(files,POLICY,{capabilities:[]});
+  const authorities=json(files,POLICY,authorityFallback);
   for(const a of authorities.capabilities||[])add('authority:'+a.id,POLICY,a);
   for(const [p,value] of files){
-    if(scope.excluded(p)||[MAP,POLICY,DECISIONS].includes(p))continue;
-    if(scope.promoted.has(p)&&(testArtifact(p)||development(p)))add('declared-runtime-entry:'+p,p,{owner:owner(map,p)});
+    // The ledger validates its own append-only schema and exact coverage; hashing itself would be circular.
+    if(p===DECISIONS)continue;
+    add('artifact:'+p,p,rawValue(value));
+    // Explicit scope claims affect only semantic diagnostics, never artifact coverage.
+    if(roles.has(p)||[MAP,POLICY,SCOPE].includes(p))continue;
     // Excluded legacy code cannot silently change, even when its inventory status is unchanged.
     if(excluded.has(p)){add('excluded-artifact:'+p,p,contentValue(value));continue;}
     if(typeof value!=='string'){
@@ -98,7 +102,7 @@ function inventory(files){
     const entrypoint=frameworkEntrypoint(p);if(entrypoint)add('framework-entrypoint:'+p,p,{entrypoint,owner:owner(map,p)});
     if(/(?:^|\/)package\.json$/.test(p)){
       const m=JSON.parse(text);for(const section of ['dependencies','optionalDependencies','peerDependencies'])for(const [name,version] of Object.entries(m[section]||{}))add('runtime-dependency:'+p+':'+name,p,{section,version});
-      for(const [name,command] of Object.entries(m.scripts||{}))if(!developmentScript(name)||scope.activeScripts.get(p)?.has(name))add('package-command:'+p+':'+name,p,command);
+      for(const [name,command] of Object.entries(m.scripts||{}))add('package-command:'+p+':'+name,p,command);
       for(const {key,value,known} of packageConfigEntries(m))add((known?'package-runtime-config:':'package-config-candidate:')+p+':'+key,p,value);
       continue;
     }
@@ -158,8 +162,11 @@ function inventory(files){
 }
 function diff(before,after){
   // The initial policy is a projection of the already-approved architecture, not a new product authority.
-  if(!before.has(POLICY)&&after.has(POLICY))before=new Map([...before,[POLICY,after.get(POLICY)]]);
-  const a=inventory(before),b=inventory(after),changes=[];
+  const current=scopeRoles(json(after,SCOPE,{schema:1,nonRuntime:[]}),after.keys()).roles;
+  // Initial migration only: classify the existing baseline with the exact reviewed declarations.
+  // Never inject scope bytes into the baseline; the added scope file and all edits still have raw coverage.
+  const prior=before.has(SCOPE)?scopeRoles(json(before,SCOPE,{}),before.keys()).roles:new Map([...current].filter(([p])=>before.has(p)));
+  const a=inventory(before,prior,json(after,POLICY,{capabilities:[]})),b=inventory(after,current),changes=[];
   for(const id of [...new Set([...a.keys(),...b.keys()])].sort()){
     const x=a.get(id),y=b.get(id);if(x?.digest===y?.digest)continue;
     changes.push({id,before:x?.digest??null,after:y?.digest??null,locations:[...new Set([...(x?.locations||[]),...(y?.locations||[])])].sort(),nonMaterialEligible:mayBeNonMaterial(id)});
@@ -174,11 +181,11 @@ function checkAuthorities(files){
   }return errors;
 }
 // A coarse artifact signal is a request for classification, not a finding of material change.
-const conservativeKinds=new Set(['unclassified-artifact','runtime-artifact','runtime-source','service-or-data-config','framework-entrypoint','architecture-proposal','package-command','lock-review','package-config-candidate']);
+const conservativeKinds=new Set(['artifact','unclassified-artifact','runtime-artifact','runtime-source','service-or-data-config','framework-entrypoint','architecture-proposal','package-command','lock-review','package-config-candidate']);
 const mayBeNonMaterial=id=>conservativeKinds.has(id.split(':',1)[0]);
 function verify(before,after,exists=()=>true){
-  const changes=diff(before,after),errors=checkAuthorities(after),current=json(after,DECISIONS,{schema:1,decisions:[]}),previous=json(before,DECISIONS,{schema:1,decisions:[]});
-  if(current.schema!==1||!Array.isArray(current.decisions)||!Array.isArray(previous.decisions))return {changes,errors:[...errors,'Invalid architecture decision schema']};
+  const changes=diff(before,after),scope=scopeRoles(json(after,SCOPE,null),after.keys()),errors=[...checkAuthorities(after),...scope.errors],current=json(after,DECISIONS,{schema:1,decisions:[]}),previous=json(before,DECISIONS,{schema:1,decisions:[]});
+  if(current.schema!==1||previous.schema!==1||!Array.isArray(current.decisions)||!Array.isArray(previous.decisions)||Object.keys(current).some(k=>!['schema','decisions'].includes(k)))return {changes,errors:[...errors,'Invalid architecture decision schema']};
   const old=new Map(previous.decisions.map(d=>[d.id,d])),seen=new Set(),covered=new Set(),actual=new Map(changes.map(c=>[c.id,c])),authorities=new Set(json(after,POLICY,{capabilities:[]}).capabilities.map(c=>c.id));
   const nonempty=x=>typeof x==='string'&&x.trim().length>0;
   for(const d of current.decisions){
@@ -188,7 +195,7 @@ function verify(before,after,exists=()=>true){
     const disposition=d.disposition??'material';
     if(!['material','non-material'].includes(disposition))fail('Unknown architecture disposition');
     if(!nonempty(d.title))fail('Missing title');
-    if(!blocks.has(d.owner))fail('Unknown owning block');
+    if(!blocks.has(d.owner)&&!(disposition==='non-material'&&d.owner==='development'))fail('Unknown owning block');
     if(disposition==='non-material'){
       if(!nonempty(d.rationale))fail('Missing rationale: explain why no runtime dependency, authority, service, protocol or public contract changes');
     }else{
@@ -203,7 +210,7 @@ function verify(before,after,exists=()=>true){
     if(valid)for(const c of d.changes)covered.add(c.id);
   }
   for(const id of old.keys())if(!seen.has(id))errors.push('Historical architecture decision removed: '+id);
-  for(const c of changes)if(!covered.has(c.id))errors.push('Unreviewed architectural change '+c.id+' ['+c.locations.join(', ')+']; run kit architecture-audit --inventory and record exact change with necessity, native alternatives, owner, replacement impact and evidence in '+DECISIONS);
+  for(const c of changes)if(!covered.has(c.id))errors.push('Unreviewed architectural change '+c.id+' ['+c.locations.join(', ')+']; record exact '+(c.nonMaterialEligible?'material or non-material disposition':'material decision')+' in '+DECISIONS);
   return {changes,errors};
 }
 function baseRef(root,explicit){

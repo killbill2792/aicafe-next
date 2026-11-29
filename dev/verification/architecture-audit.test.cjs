@@ -1,8 +1,11 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {diff,verify,filesAt}=require('./architecture-audit.cjs'),{check}=require('./check.cjs');
+const {SCOPE}=require('./architecture-paths.cjs');
 const POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json',MAP='dev/verification/feature-map.json';
-const baseline=()=>new Map([[POLICY,fs.readFileSync(path.join(__dirname,'architecture-authorities.json'),'utf8')],[DECISIONS,'{"schema":1,"decisions":[]}'],[MAP,JSON.stringify({schema:1,features:[{id:'app',block:'application',status:'active',roots:['app/'],paths:[],evidence:'fixture'}],connections:[],publicInterfaces:[],excludedPaths:[]})]]);
-const ids=(a,b)=>diff(a,b).map(c=>c.id);
+const baseline=()=>new Map([[SCOPE,'{"schema":1,"nonRuntime":[]}'],[POLICY,fs.readFileSync(path.join(__dirname,'architecture-authorities.json'),'utf8')],[DECISIONS,'{"schema":1,"decisions":[]}'],[MAP,JSON.stringify({schema:1,features:[{id:'app',block:'application',status:'active',roots:['app/'],paths:[],evidence:'fixture'}],connections:[],publicInterfaces:[],excludedPaths:[]})]]);
+const ids=(a,b)=>diff(a,b).filter(c=>!c.id.startsWith('artifact:')).map(c=>c.id);
+const claim=(files,...paths)=>{files.set(SCOPE,JSON.stringify({schema:1,nonRuntime:paths.map(path=>({path,role:'test',reason:'Explicit fixture-only test, independent review checks the role.'}))}));};
+const nonMaterial=(a,b,evidencePath)=>{const changes=diff(a,b);assert.ok(changes.every(c=>c.nonMaterialEligible),JSON.stringify(changes));b.set(DECISIONS,JSON.stringify({schema:1,decisions:[{id:'routine',title:'Routine changes',owner:'development',disposition:'non-material',rationale:'No new product authority, service, protocol or public contract; inspected actual files.',evidence:[{path:evidencePath,observation:'Inspected changed content and execution role.'}],changes}]}));};
 test('PR #6 omission: same-block source with AG-UI, service origin and bearer proxy passed old import-only checker',t=>{
   const a=baseline(),b=new Map(a),root=fs.mkdtempSync(path.join(os.tmpdir(),'drift-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   // Reduced from PR #6 1ed1b58 package.json, conversation.tsx and route.ts; no provider calls.
@@ -34,8 +37,8 @@ test('cross-block declarations and public implementation changes cannot silently
 test('duplicate declared native authority and new persistence/scheduling candidate are detected',()=>{
   const a=baseline(),b=new Map(a),p=JSON.parse(b.get(POLICY));p.capabilities.push({...p.capabilities.find(x=>x.id==='managed-sessions-and-history'),owner:'application',authority:'Another session store'});b.set(POLICY,JSON.stringify(p));b.set('app/jobs.ts','export function run(){store.saveSession(); worker.scheduleJob();}');b.set('supabase/migrations/one.sql','CREATE TABLE sessions(id text);');const r=verify(a,b);assert.match(r.errors.join('\n'),/Duplicate native capability authority/);assert.ok(r.changes.some(c=>c.id==='native-capability-candidate:app/jobs.ts'));assert.ok(r.changes.some(c=>c.id==='service-or-data-config:supabase/migrations/one.sql'));
 });
-test('ordinary same-block code, dev-only dependencies and test files do not require architectural decision',()=>{
- const a=baseline(),b=new Map(a);b.set('app/math.ts','export const sum=(a:number,b:number)=>a+b');b.set('package.json',JSON.stringify({devDependencies:{vitest:'1.0.0'}}));b.set('app/math.test.ts','import {x} from "another-test-tool"');assert.deepEqual(verify(a,b).errors,[]);
+test('ordinary same-block code, dev-only dependencies and explicitly declared tests need only grouped nonmaterial evidence',()=>{
+ const a=baseline(),b=new Map(a);b.set('app/math.ts','export const sum=(a:number,b:number)=>a+b');b.set('package.json',JSON.stringify({devDependencies:{vitest:'1.0.0'}}));b.set('app/math.test.ts','import {x} from "another-test-tool"');claim(b,'app/math.test.ts');assert.deepEqual(ids(a,b),[]);nonMaterial(a,b,'app/math.ts');assert.deepEqual(verify(a,b).errors,[]);
 });
 
 test('actual cross-block use and alias resolution are independently inventoried',()=>{
@@ -46,7 +49,7 @@ test('a previously approved decision cannot be altered or reused to cover a diff
 });
 
 test('routine client components inside the presentation owner do not require material architecture approval',()=>{
- const a=baseline(),b=new Map(a),map=JSON.parse(a.get(MAP));map.features.push({id:'presentation',block:'presentation',status:'active',roots:['src/presentation/'],paths:[],evidence:'fixture'});a.set(MAP,JSON.stringify(map));b.set(MAP,a.get(MAP));b.set('src/presentation/component.tsx','"use client"; export function Label(){return <span>Hello</span>}');assert.deepEqual(verify(a,b).errors,[]);
+ const a=baseline(),b=new Map(a),map=JSON.parse(a.get(MAP));map.features.push({id:'presentation',block:'presentation',status:'active',roots:['src/presentation/'],paths:[],evidence:'fixture'});a.set(MAP,JSON.stringify(map));b.set(MAP,a.get(MAP));b.set('src/presentation/component.tsx','"use client"; export function Label(){return <span>Hello</span>}');assert.deepEqual(ids(a,b),[]);nonMaterial(a,b,'src/presentation/component.tsx');assert.deepEqual(verify(a,b).errors,[]);
 });
 
 test('review regression: protocol, environment and cross-block uses propagated to another file or repeated in one file invalidate evidence',()=>{
@@ -60,7 +63,7 @@ test('review regression: protocol, environment and cross-block uses propagated t
  const d=new Map(a);d.delete('app/one.ts');d.set('app/two.ts',code);assert.ok(ids(a,d).includes('external-interface:application:another-wire'));
  const e=new Map([...a].reverse());assert.deepEqual(diff(a,e),[],'snapshot iteration order must not change fingerprints');
 });
-test('review regression: real Git snapshot inventories Terraform, Kubernetes and other service manifests, without dev/test configs',t=>{
+test('review regression: real Git snapshot inventories Terraform, Kubernetes and other service manifests, including explicitly classified dev/test configs',t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'infra-audit-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const {execFileSync}=require('node:child_process');const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
  git('init','-q');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','--allow-empty','-qm','baseline');
@@ -69,7 +72,7 @@ test('review regression: real Git snapshot inventories Terraform, Kubernetes and
  for(const [p,body] of Object.entries({...manifests,'dev/verification/fixture.yaml':'kind: Deployment','tests/fixture.tf':'resource "test" "x" {}','app/math.test.ts':'export const x=1'})){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
  const a=baseline(),b=new Map([...a,...filesAt(root)]);assert.deepEqual(filesAt(root,base),new Map());
  for(const p of Object.keys(manifests)){assert.ok(b.has(p),p);assert.ok(ids(a,b).includes('service-or-data-config:'+p),p);}
- assert.ok(!b.has('dev/verification/fixture.yaml'));assert.ok(!b.has('tests/fixture.tf'));
+ assert.ok(b.has('dev/verification/fixture.yaml'));assert.ok(b.has('tests/fixture.tf'));assert.ok(diff(a,b).some(c=>c.id==='artifact:tests/fixture.tf'));
  git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','add manifests');
  const committed=new Map([...a,...filesAt(root,'HEAD')]);assert.deepEqual(diff(b,committed),[]);
  assert.match(verify(a,committed).errors.join('\n'),/Unreviewed architectural change service-or-data-config:infra\/main.tf/);
@@ -86,14 +89,14 @@ test('review regression: foreign-language service and dependency manifest plus u
  const a=baseline(),b=new Map([...a,...filesAt(root)]);assert.deepEqual(filesAt(root,base),new Map());
  for(const p of Object.keys(foreign))assert.ok(diff(a,b).some(c=>c.locations.includes(p)),p);
  for(const id of ['runtime-source:services/mcp/service.py','runtime-manifest:services/mcp/requirements.txt','runtime-manifest:services/worker/go.mod','runtime-source:services/worker/main.go','unclassified-artifact:tools/launcher','unclassified-artifact:dev/extra-runtime/custom.transport','runtime-artifact:opaque.bin'])assert.ok(verify(a,b).errors.some(e=>e.includes('Unreviewed architectural change '+id+' ')),id);
- assert.ok(!b.has('dev/verification/fixture.py'));assert.ok(!b.has('tests/fixture.py'));
+ assert.ok(b.has('dev/verification/fixture.py'));assert.ok(b.has('tests/fixture.py'));assert.ok(diff(a,b).some(c=>c.id==='artifact:tests/fixture.py'));
  git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','foreign sources');
  const c=new Map([...a,...filesAt(root,'HEAD')]);assert.deepEqual(diff(b,c),[]);
  fs.writeFileSync(path.join(root,'opaque.bin'),Buffer.from([0xfe,0x80,0x00]));const d=new Map([...a,...filesAt(root)]);assert.ok(ids(c,d).includes('runtime-artifact:opaque.bin'),'different invalid UTF-8 bytes must not collide');
 });
-test('package startup commands, overrides and unfamiliar files are review candidates; ordinary test command is not',()=>{
+test('package startup commands, overrides and unfamiliar files are review candidates; including a test command that may actually execute product code',()=>{
  const a=baseline(),b=new Map(a);b.set('package.json',JSON.stringify({scripts:{start:'python service.py',test:'node --test'},overrides:{some:'2'}}));b.set('.github/workflows/deploy-new.yml','name: deployment');b.set('new-service.custom','a configuration of an unknown format');
- assert.deepEqual(ids(a,b),['package-command:package.json:start','package-runtime-config:package.json:overrides','service-or-data-config:.github/workflows/deploy-new.yml','unclassified-artifact:new-service.custom']);
+ assert.deepEqual(ids(a,b),['package-command:package.json:start','package-command:package.json:test','package-runtime-config:package.json:overrides','service-or-data-config:.github/workflows/deploy-new.yml','unclassified-artifact:new-service.custom']);
 });
 test('excluded legacy artifact modifications require evidence instead of disappearing from inventory',()=>{
  const a=baseline(),m=JSON.parse(a.get(MAP));m.excludedPaths=['legacy.ts'];a.set(MAP,JSON.stringify(m));a.set('legacy.ts','export const v=1');const b=new Map(a);b.set('legacy.ts','export const v=2');assert.deepEqual(ids(a,b),['excluded-artifact:legacy.ts']);
@@ -106,11 +109,11 @@ test('review regression: framework-discovered entrypoints cannot hide in test-na
  for(const [p,body] of Object.entries({...entries,'tests/route.ts':'fixture only','app/real.test.ts':'test only'})){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
  const a=baseline(),b=new Map([...a,...filesAt(root)]);
  for(const p of Object.keys(entries)){assert.ok(b.has(p),p);assert.ok(ids(a,b).includes('framework-entrypoint:'+p),p);}
- assert.ok(ids(a,b).includes('endpoint:app/fixtures/route.ts'));assert.ok(!b.has('tests/route.ts'));assert.ok(!b.has('app/real.test.ts'));
+ assert.ok(ids(a,b).includes('endpoint:app/fixtures/route.ts'));assert.ok(b.has('tests/route.ts'));assert.ok(b.has('app/real.test.ts'));
 });
 test('review regression: benign unknown artifact can have concise exact-fingerprint nonmaterial evidence, but real structural changes cannot use it',()=>{
  const a=baseline(),b=new Map(a);b.set('public/logo.svg','<svg>logo</svg>');
- const changes=diff(a,b);assert.equal(changes.length,1);assert.equal(changes[0].nonMaterialEligible,true);assert.match(verify(a,b).errors.join('\n'),/Unreviewed architectural change/);
+ const changes=diff(a,b);assert.equal(changes.length,2);assert.ok(changes.every(c=>c.nonMaterialEligible));assert.match(verify(a,b).errors.join('\n'),/Unreviewed architectural change/);
  const record={id:'logo-only',title:'Replace logo artwork',owner:'presentation',disposition:'non-material',rationale:'Static artwork only; no new runtime, provider, service, protocol, data or public interface.',evidence:[{path:'public/logo.svg',observation:'Inspected static SVG: no scripts or external references.'}],changes};
  b.set(DECISIONS,JSON.stringify({schema:1,decisions:[record]}));assert.deepEqual(verify(a,b,p=>p==='public/logo.svg').errors,[]);
  const c=new Map(b);c.set('public/logo.svg','<svg>changed</svg>');assert.match(verify(a,c).errors.join('\n'),/Stale or unrelated change/);
@@ -124,89 +127,56 @@ test('native runtime module imports also expose aliased server boundaries',()=>{
  assert.ok(ids(a,b).includes('external-interface:application:node:http'));
 });
 
-test('review regression: existing runtime command, delegated script and package entry field override misleading test names',t=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'runtime-entry-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+
+test('invariant: every Git artifact add, change and deletion is covered regardless of name, role, language or unchanged launcher',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'all-artifacts-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const {execFileSync}=require('node:child_process');const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
  git('init','-q');
- const initial={'package.json':JSON.stringify({scripts:{start:'node server.test.js',build:'npm run test:serve', 'test:serve':'tsx "./tests/server.ts"',test:'node --test tests/unit.test.js'},main:'./tests/library.js'}),'server.test.js':'export const x=1;','tests/server.ts':'export const x=1;','tests/library.js':'export const x=1;','tests/unit.test.js':'import "test-only";','Dockerfile':'FROM node:22\nCMD ["node", "fixtures/daemon.js"]','fixtures/daemon.js':'export const x=1;'};
- for(const [p,body] of Object.entries(initial)){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
- git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','baseline');
- const base=git('rev-parse','HEAD').trim(),a=new Map([...baseline(),...filesAt(root,base)]);
- for(const p of ['server.test.js','tests/server.ts','tests/library.js','fixtures/daemon.js'])assert.ok(a.has(p),p);
- assert.ok(!a.has('tests/unit.test.js'));
- for(const p of ['server.test.js','tests/server.ts','tests/library.js','fixtures/daemon.js'])fs.writeFileSync(path.join(root,p),'import "new-wire"; fetch(process.env.SERVICE_URL);');
- fs.writeFileSync(path.join(root,'tests/unit.test.js'),'import "test-only-new";');
- const b=new Map([...baseline(),...filesAt(root)]),changes=diff(a,b);
- for(const p of ['server.test.js','tests/server.ts','tests/library.js','fixtures/daemon.js'])assert.ok(changes.some(c=>c.id==='transport:'+p),p);
- assert.ok(changes.some(c=>c.id.startsWith('external-interface:')&&c.id.endsWith(':new-wire')));
- assert.ok(changes.some(c=>c.id.startsWith('runtime-env:')&&c.id.endsWith(':SERVICE_URL')));
- assert.ok(!changes.some(c=>c.locations.includes('tests/unit.test.js')));
- assert.ok(!changes.some(c=>c.id.startsWith('package-command:')),'runtime command itself did not change');
- const c=new Map(b);c.set('package.json',JSON.stringify({scripts:{start:'node server.test.js',build:'npm run test:serve','test:serve':'tsx tests/new-service.ts',test:'node --test tests/unit.test.js'},main:'./tests/library.js'}));
- assert.ok(ids(b,c).includes('package-command:package.json:test:serve'),'delegated script change is material inventory');
+ const names=['server.test.js','tests/worker/server.ts','tests/worker/package.json','fixtures/daemon.js','app/fixtures/route.ts','services/mcp/requirements.txt','services/mcp/service.py','dev/verification/fixture.py','dev/extra-runtime/new.service','tests/foreign/unknown.protocol','tests/test-only/unit.test.ts','public/logo.svg','unusual','opaque.bin','package.json','pnpm-workspace.yaml'];
+ const write=(p,v)=>{fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),v);};
+ for(const p of names)write(p,p.endsWith('package.json')?'{}':p==='opaque.bin'?Buffer.from([255,0,128]):'initial');
+ write('package.json',JSON.stringify({scripts:{start:'pnpm -r run serve'},workspaces:['tests/*'],browser:'./server.test.js'}));write('tests/worker/package.json',JSON.stringify({name:'worker',scripts:{serve:'node server.ts'}}));
+ const role={schema:1,nonRuntime:[{path:'tests/test-only/unit.test.ts',role:'test',reason:'Test fixture only.'},{path:'dev/verification/fixture.py',role:'development',reason:'Development fixture only.'}]};write(SCOPE,JSON.stringify(role));
+ git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','base');
+ const a=new Map([...baseline(),...filesAt(root,'HEAD')]);
+ for(const p of names.filter(p=>!p.endsWith('package.json')&&p!=='pnpm-workspace.yaml'))write(p,p==='opaque.bin'?Buffer.from([254,0,128]):sourceText(p));
+ function sourceText(p){return /\.[jt]sx?$/.test(p)?'import "new-wire"; fetch(process.env.SERVICE_URL);':'changed';}
+ const b=new Map([...baseline(),...filesAt(root)]),delta=diff(a,b);
+ const changed=names.filter(p=>!p.endsWith('package.json')&&p!=='pnpm-workspace.yaml');
+ for(const p of changed){assert.ok(delta.some(c=>c.id==='artifact:'+p),p);assert.ok(verify(a,b).errors.some(e=>e.includes('Unreviewed architectural change artifact:'+p+' ')),p);}
+ for(const p of ['server.test.js','tests/worker/server.ts','fixtures/daemon.js','app/fixtures/route.ts'])assert.ok(delta.some(c=>c.id==='transport:'+p),p);
+ assert.ok(!delta.some(c=>c.id==='transport:tests/test-only/unit.test.ts'),'explicit test role changes semantic diagnostics, not coverage');
+ assert.ok(!delta.some(c=>c.id.startsWith('package-command:')),'launcher did not change');
+ write('added.odd','new');fs.unlinkSync(path.join(root,'unusual'));const c=new Map([...baseline(),...filesAt(root)]);
+ assert.ok(diff(b,c).some(x=>x.id==='artifact:added.odd'&&x.before===null));assert.ok(diff(b,c).some(x=>x.id==='artifact:unusual'&&x.after===null));
+ git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','changes');
+ assert.deepEqual(diff(c,new Map([...baseline(),...filesAt(root,'HEAD')])),[]);
 });
-test('workspace-local runtime declarations and explicit owned paths are not test exemptions',()=>{
- const a=baseline(),b=new Map(a),m=JSON.parse(b.get(MAP));m.features[0].paths=['tests/owned.ts'];b.set(MAP,JSON.stringify(m));
- b.set('services/worker/package.json',JSON.stringify({scripts:{start:'node worker.test.js'}}));b.set('services/worker/worker.test.js','import "new-wire";');b.set('tests/owned.ts','fetch(process.env.SERVICE_URL);');b.set('tests/unused.ts','import "test-only";');
- const changes=diff(a,b);assert.ok(changes.some(c=>c.id==='declared-runtime-entry:services/worker/worker.test.js'));assert.ok(changes.some(c=>c.id==='declared-runtime-entry:tests/owned.ts'));assert.ok(!changes.some(c=>c.locations.includes('tests/unused.ts')));
-});
-
-test('framework subcommand names do not turn the development directory into a runtime entrypoint',()=>{
- const a=baseline(),b=new Map(a);b.set('package.json',JSON.stringify({scripts:{dev:'next dev',build:'next build',start:'next start',test:'vitest run --exclude "dev/verification/**"'}}));b.set('dev/verification/helper.cjs','import "dev-only";');b.set('dev/verification/package.json','{"scripts":{"start":"node helper.cjs"}}');b.set('tests/unit.ts','import "test-only";');
- const changes=diff(a,b);assert.ok(!changes.some(c=>c.locations.some(p=>p.startsWith('dev/verification/')&&p!==MAP||p==='tests/unit.ts')));
- const c=new Map(b);c.set('package.json',JSON.stringify({scripts:{start:'cd tests && node unit.ts'}}));assert.ok(ids(b,c).includes('declared-runtime-entry:tests/unit.ts'));
-});
-
-test('review regression: workspace name delegation finds actual test-root package and unchanged runtime targets',t=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'workspace-runtime-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const {execFileSync}=require('node:child_process');const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
- git('init','-q');
- const files={'package.json':JSON.stringify({workspaces:['tests/*'],scripts:{start:'npm run serve --workspace worker',test:'npm run test --workspace test-only'}}),'tests/worker/package.json':JSON.stringify({name:'worker',scripts:{serve:'node server.test.js',test:'node --test unit.test.js'}}),'tests/worker/server.test.js':'export const x=1;','tests/worker/lib.ts':'export const x=1;','tests/worker/unit.test.js':'import "test-only";','tests/test-only/package.json':JSON.stringify({name:'test-only',scripts:{test:'node --test unit.test.js'}}),'tests/test-only/unit.test.js':'import "test-only";'};
- for(const [p,body] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
- git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','workspace baseline');
- const base=git('rev-parse','HEAD').trim(),a=new Map([...baseline(),...filesAt(root,base)]);
- for(const p of ['tests/worker/package.json','tests/worker/server.test.js','tests/worker/lib.ts'])assert.ok(a.has(p),p);
- for(const p of ['tests/worker/unit.test.js','tests/test-only/package.json','tests/test-only/unit.test.js'])assert.ok(!a.has(p),p);
- fs.writeFileSync(path.join(root,'tests/worker/server.test.js'),'import "new-wire"; fetch(process.env.SERVICE_URL);');
- fs.writeFileSync(path.join(root,'tests/worker/lib.ts'),'fetch(process.env.ANOTHER_URL);');
- const b=new Map([...baseline(),...filesAt(root)]),changes=diff(a,b);
- for(const p of ['tests/worker/server.test.js','tests/worker/lib.ts'])assert.ok(changes.some(c=>c.id==='transport:'+p),p);
- assert.ok(!changes.some(c=>c.id.startsWith('package-command:')),'delegated commands did not change');
- assert.ok(!changes.some(c=>c.locations.some(p=>p.includes('test-only')||p.endsWith('unit.test.js'))));
-});
-test('review regression: browser entry and mapping, other package entry fields and unfamiliar config are inventoried',()=>{
- const a=baseline(),b=new Map(a);b.set('package.json',JSON.stringify({browser:'./tests/client.test.js', 'react-native':'./tests/native.ts',customRuntime:{entry:'./tests/unknown.ts'}}));
- for(const p of ['tests/client.test.js','tests/native.ts','tests/unknown.ts'])b.set(p,'export const x=1;');
- const changes=diff(a,b);for(const id of ['package-runtime-config:package.json:browser','package-runtime-config:package.json:react-native','package-config-candidate:package.json:customRuntime','declared-runtime-entry:tests/client.test.js','declared-runtime-entry:tests/native.ts','declared-runtime-entry:tests/unknown.ts'])assert.ok(changes.some(c=>c.id===id),id);
- const c=new Map(b);c.set('tests/client.test.js','import "new-wire"; fetch(process.env.SERVICE_URL);');assert.ok(ids(b,c).includes('transport:tests/client.test.js'));
- const d=new Map(a);d.set('package.json',JSON.stringify({browser:{'./src/client.js':'./tests/client.test.js'}}));d.set('tests/client.test.js','import "new-wire";');assert.ok(ids(a,d).includes('declared-runtime-entry:tests/client.test.js'));
-});
-
-test('review regression: equivalent workspace option/value spellings select the same actual runtime scope',()=>{
- const a=baseline(),forms=['npm run serve -w=worker','npm run serve --workspace=worker','npm run serve -w worker','npm run serve --workspace worker','npm run serve -w="worker"','npm -w=worker run serve','pnpm -F=worker run serve','pnpm --filter=worker run serve','yarn workspace worker serve','npm run serve -w=tests/worker'];
+test('invariant: runtime declaration syntax cannot affect coverage of an unchanged entrypoint',()=>{
+ const forms=['npm run serve -w=worker','npm run serve --workspace worker','pnpm -r run serve','pnpm --recursive run serve','pnpm --filter=worker run serve','yarn workspace worker serve','python launch.py','custom-shell $UNKNOWN_ENTRY','node server.test.js','npm run test:serve','some-future-launcher --magic'];
  for(const start of forms){
-   const b=new Map(a);
-   b.set('package.json',JSON.stringify({workspaces:['tests/*'],scripts:{start}}));
-   b.set('tests/worker/package.json',JSON.stringify({name:'worker',scripts:{serve:'node server.test.js'}}));
-   b.set('tests/worker/server.test.js','export const x=1;');
-   b.set('tests/other/package.json',JSON.stringify({name:'other',scripts:{serve:'node server.test.js'}}));
-   b.set('tests/other/server.test.js','export const x=1;');
-   const c=new Map(b);c.set('tests/worker/server.test.js','import "new-wire"; fetch(process.env.SERVICE_URL);');c.set('tests/other/server.test.js','fetch(process.env.UNRELATED);');
-   const changes=diff(b,c);
-   assert.ok(changes.some(x=>x.id==='transport:tests/worker/server.test.js'),start);
-   assert.ok(!changes.some(x=>x.locations.includes('tests/other/server.test.js')),start);
-   assert.ok(!changes.some(x=>x.id.startsWith('package-command:')),start);
+  const a=baseline();a.set('package.json',JSON.stringify({scripts:{start},workspaces:['tests/*'],browser:{'./src/client.js':'./tests/client.test.js'}}));a.set('tests/worker/package.json','{"name":"worker","scripts":{"serve":"node server.test.js"}}');a.set('tests/worker/server.test.js','export const x=1;');
+  const b=new Map(a);b.set('tests/worker/server.test.js','import "new-wire"; fetch(process.env.SERVICE_URL);');
+  const d=diff(a,b);assert.ok(d.some(c=>c.id==='artifact:tests/worker/server.test.js'),start);assert.ok(d.some(c=>c.id==='transport:tests/worker/server.test.js'),start);assert.ok(!d.some(c=>c.id.startsWith('package-command:')),start);
  }
 });
-test('unresolved workspace selection conservatively retains plausible runtime targets without activating ordinary test scripts',()=>{
- const a=baseline(),b=new Map(a);
- b.set('package.json',JSON.stringify({workspaces:['tests/*'],scripts:{start:'npm run serve --workspace="$TARGET"',test:'npm run test --workspace test-only'}}));
- b.set('tests/worker/package.json',JSON.stringify({name:'worker',scripts:{serve:'node server.test.js'}}));b.set('tests/worker/server.test.js','export const x=1;');
- b.set('tests/test-only/package.json',JSON.stringify({name:'test-only',scripts:{test:'node --test unit.test.js'}}));b.set('tests/test-only/unit.test.js','export const x=1;');
- const c=new Map(b);c.set('tests/worker/server.test.js','fetch(process.env.SERVICE_URL);');c.set('tests/test-only/unit.test.js','import "test-only";');
- assert.ok(ids(b,c).includes('transport:tests/worker/server.test.js'));assert.ok(!diff(b,c).some(x=>x.locations.includes('tests/test-only/unit.test.js')));
- const d=new Map(b);d.set('package.json',JSON.stringify({scripts:{start:'pnpm --filter=worker run serve'}}));const e=new Map(d);e.set('tests/worker/server.test.js','fetch(process.env.SERVICE_URL);');
- assert.ok(ids(d,e).includes('transport:tests/worker/server.test.js'),'repository package name fallback for separate workspace config');
- const disabled=new Map(b);disabled.set('package.json',JSON.stringify({workspaces:['tests/*'],scripts:{start:'npm run serve --workspaces=false'}}));const changed=new Map(disabled);changed.set('tests/worker/server.test.js','fetch(process.env.SERVICE_URL);');
- assert.ok(!ids(disabled,changed).includes('transport:tests/worker/server.test.js'));
+test('explicit non-runtime scope is exact, cannot hide changes, and requires fresh evidence for role/content changes',()=>{
+ const a=baseline();a.set('tests/unit.ts','import "test-library";');claim(a,'tests/unit.ts');
+ const b=new Map(a);b.set('tests/unit.ts','import "new-test-library";');
+ assert.deepEqual(ids(a,b),[]);assert.deepEqual(diff(a,b).map(c=>c.id),['artifact:tests/unit.ts']);assert.ok(verify(a,b).errors.length);
+ nonMaterial(a,b,'tests/unit.ts');assert.deepEqual(verify(a,b).errors,[]);
+ const c=new Map(b);c.set('tests/unit.ts','import "another-library";');assert.match(verify(a,c).errors.join('\n'),/Stale or unrelated change/);
+ const d=new Map(a);claim(d,'tests/*');assert.match(verify(a,d).errors.join('\n'),/Invalid exact-path/);
+ const e=new Map(a);e.set('app/fixtures/route.ts','export function GET(){}');claim(e,'tests/unit.ts','app/fixtures/route.ts');assert.match(verify(a,e).errors.join('\n'),/Framework entrypoint cannot be declared/);
+ const g=new Map(a);g.set('dev/verification/new-service.ts','fetch(process.env.SERVICE_URL);');assert.ok(ids(a,g).includes('transport:dev/verification/new-service.ts'),'no inherited development-directory exemption');
+ const h=new Map(a);h.set('tests/unit.ts','import "test-library";');claim(h);assert.ok(diff(a,h).some(c=>c.id==='artifact:'+SCOPE),'role removal is itself reviewed');
+});
+test('bootstrap scope and authority declarations retain exact raw coverage of new control artifacts',()=>{
+ const b=baseline();b.set('dev/verification/tool.cjs','require("tooling");');claim(b,'dev/verification/tool.cjs');
+ const a=new Map(b);a.delete(SCOPE);a.delete(POLICY);a.delete(DECISIONS);
+ const changes=diff(a,b);assert.ok(changes.some(c=>c.id==='artifact:'+SCOPE));assert.ok(changes.some(c=>c.id==='artifact:'+POLICY));assert.ok(!changes.some(c=>c.id.startsWith('external-interface:')));
+});
+test('all package scripts and browser metadata remain visible without parsing commands',()=>{
+ const a=baseline(),b=new Map(a);b.set('package.json',JSON.stringify({scripts:{test:'pnpm -r run serve'},browser:'./tests/client.test.js',customRuntime:{entry:'./tests/custom.ts'}}));b.set('tests/client.test.js','import "new-wire";');b.set('tests/custom.ts','fetch(process.env.SERVICE_URL);');
+ for(const id of ['package-command:package.json:test','package-runtime-config:package.json:browser','package-config-candidate:package.json:customRuntime','transport:tests/custom.ts'])assert.ok(ids(a,b).includes(id),id);
 });
