@@ -15,7 +15,9 @@ for(const name of Object.keys({...p.dependencies,...p.optionalDependencies})){
   if(forbidden.has(name))throw new Error('Development toolkit in runtime dependencies: '+name);
 }
 function npm(args){
-  const result=cp.spawnSync(process.platform==='win32'?'npm.cmd':'npm',args,{cwd:root,stdio:'inherit',shell:process.platform==='win32',env:{...process.env,CI:'true'}});
+  const env={...process.env,CI:'true'};
+  delete env.NODE_PATH;
+  const result=cp.spawnSync(process.platform==='win32'?'npm.cmd':'npm',args,{cwd:root,stdio:'inherit',shell:process.platform==='win32',env});
   if(result.error)throw result.error;
   if(result.status!==0)throw new Error('Native command failed: npm '+args.join(' '));
 }
