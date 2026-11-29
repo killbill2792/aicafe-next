@@ -145,7 +145,7 @@ async function main(){
     case 'cache-path':console.log(cache);break;
     case 'formal-smoke':extended().formal().smoke();break;
     case 'statechart':{const result=extended().formal().chart(args);process.exitCode=result.status??1;break;}
-    case 'bombadil-smoke':run(process.execPath,[path.join(__dirname,'bombadil-smoke.cjs'),path.join(cache,'bin','bombadil'),require(path.join(modules,'playwright')).chromium.executablePath(),fs.mkdtempSync(path.join(cache,'evidence','bombadil-'))]);break;
+    case 'bombadil-smoke':run(process.execPath,[path.join(__dirname,'bombadil-smoke.cjs'),path.join(cache,'bin','bombadil'),get(process.execPath,['-e','console.log(require("playwright").chromium.executablePath())']),fs.mkdtempSync(path.join(cache,'evidence','bombadil-'))]);break;
     case 'bombadil':{const [url,spec]=args;if(!spec)throw Error('bombadil <loopback URL> <specification>');const trace=path.join(fs.mkdtempSync(path.join(cache,'evidence','bombadil-')),'run.trace');const result=extended().formal().fuzz(url,path.resolve(spec),trace);process.exitCode=result.status??1;break;}
     case 'maintain':extended().skill('pstack','maintain-verification-skill');extended().verify();run(process.execPath,[path.join(__dirname,'browser.cjs'),'smoke',path.join(cache,'evidence','browser')]);run(process.execPath,[__filename,'check']);break;
     case 'doctor':doctor();break;

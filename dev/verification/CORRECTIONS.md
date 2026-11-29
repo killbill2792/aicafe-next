@@ -9,3 +9,6 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 | Isolated GStack child selected incorrect cache | Explicit checkout cache passed to actual upstream verification gate | Upstream gate executes canonical checks and fails on red |
 | Stale verification evidence could be reused | Receipt bound to exact worktree fingerprint, check raw before completion | Lifecycle regression and development-only statechart counterexample and corrected model |
 | UI behavior invisible to unit checks | Local Playwright and Bombadil drivers with real browsers | Negative fixture property violation, corrected fixture pass; no product claim |
+
+| ZIP extraction not portable across Linux and macOS tar | Use existing Python standard-library ZIP extractor for pinned Bun archive | Fresh Linux and macOS runner setup must pass; verify actual pinned version |
+| Playwright browser path resolved outside isolated cache | Resolve executable in sanitized child environment and require that file exists before Bombadil runs | Actual property-violation and corrected browser runs with pinned Chrome |

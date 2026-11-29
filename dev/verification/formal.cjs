@@ -33,7 +33,7 @@ async function setupBun(cache){
   if(fs.existsSync(bin)&&fs.existsSync(stamp)&&fs.readFileSync(stamp,'utf8')===await hash(bin)&&must(bin,['--version']).trim()===lock.bun)return bin;
   const archive=path.join(cache,'downloads',a.name);await download(lock.bunAssets.base+a.name,archive,a.sha256);
   const temp=fs.mkdtempSync(path.join(cache,'bun-'));
-  try{must('tar',['-xf',archive,'-C',temp]);const source=path.join(temp,a.name.replace(/\.zip$/,''),'bun');fs.mkdirSync(path.dirname(bin),{recursive:true});fs.copyFileSync(source,bin);fs.chmodSync(bin,0o700);assert.equal(must(bin,['--version']).trim(),lock.bun);fs.writeFileSync(stamp,await hash(bin));}finally{fs.rmSync(temp,{recursive:true,force:true});}
+  try{must('python3',['-m','zipfile','-e',archive,temp]);const source=path.join(temp,a.name.replace(/\.zip$/,''),'bun');fs.mkdirSync(path.dirname(bin),{recursive:true});fs.copyFileSync(source,bin);fs.chmodSync(bin,0o700);assert.equal(must(bin,['--version']).trim(),lock.bun);fs.writeFileSync(stamp,await hash(bin));}finally{fs.rmSync(temp,{recursive:true,force:true});}
   return bin;
 }
 function create(cache,modules,clean,plugins){
@@ -79,9 +79,10 @@ function create(cache,modules,clean,plugins){
     }finally{fs.rmSync(scratch,{recursive:true,force:true});}
   }
   function fuzz(url,spec,trace){
-    const {loopback}=require('./browser.cjs');loopback(url);
-    const {chromium}=require(path.join(modules,'playwright'));
-    const x=run(bombadil,['browser','test','--headless','--time-limit','8s','--exit-on-violation','--output-path',trace,url,spec],{env:{...clean,CHROME:chromium.executablePath()}});
+    const {loopback}=require('./loopback.cjs');loopback(url);
+    const chrome=must(process.execPath,['-e','console.log(require("playwright").chromium.executablePath())'],{env:clean}).trim();
+    assert.ok(fs.existsSync(chrome),'Pinned Playwright Chromium missing: '+chrome);
+    const x=run(bombadil,['browser','test','--headless','--time-limit','8s','--exit-on-violation','--output-path',trace,url,spec],{env:{...clean,CHROME:chrome}});
     process.stdout.write(x.output);return x;
   }
   return {setup,chart,smoke,fuzz,bombadil,formalEnv};

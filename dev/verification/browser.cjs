@@ -3,11 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const {chromium,devices}=require('playwright');
-function loopback(value){
-  const u=new URL(value);
-  if(!['http:','https:'].includes(u.protocol)||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password)throw Error('Browser verification accepts only local loopback app URLs');
-  return u.href;
-}
+const {loopback}=require('./loopback.cjs');
 async function inspect(url,out,fixture){
   url=loopback(url);fs.mkdirSync(out,{recursive:true,mode:0o700});
   const browser=await chromium.launch({headless:true});
