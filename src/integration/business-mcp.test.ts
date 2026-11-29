@@ -5,11 +5,18 @@ import { serveBusinessMcp, ToolFailure, type EmployeeTools } from "./business-mc
 
 describe("business MCP over the official HTTP transport", () => {
   it("discovers native SQL and returns sourced results or tool errors", async () => {
+    let revokeAfterQuery = false;
+    let revoked = false;
     const query = vi.fn(async (sql: string) => {
       if (sql === "select unavailable") throw new ToolFailure("PostgreSQL could not find that column.");
+      if (revokeAfterQuery) revoked = true;
       return { columns: [{ name: "total" }], rows: [["237"]] };
     });
     const tools: EmployeeTools = {
+      releaseResponse: async (response) => {
+        if (revoked) throw new ToolFailure("Grant revoked.");
+        return response;
+      },
       query, profile: async () => ({ name: "Luna" }), lessons: async () => [],
       learn: async (_id, lesson) => lesson, revise: async (_id, revision) => ({ revision }),
       coworkers: async () => [], askCoworker: async () => ({ status: "idle" }),
@@ -33,6 +40,14 @@ describe("business MCP over the official HTTP transport", () => {
       expect(query).toHaveBeenCalledWith(sql);
       expect(result).toMatchObject({ content: [{ type: "text", text: expect.stringContaining("237") }] });
       expect(await client.callTool({ name: "query_business", arguments: { sql: "select unavailable" } })).toMatchObject({ isError: true });
+      revokeAfterQuery = true;
+      const blocked = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 42, method: "tools/call", params: { name: "query_business", arguments: { sql } } }),
+      }), tools);
+      expect(blocked.status).toBe(401);
+      expect(await blocked.text()).toBe("");
     } finally {
       await client.close();
     }

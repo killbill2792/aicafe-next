@@ -242,41 +242,46 @@ export class Workforce {
     if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== assignment.digest)) {
       throw new AccessError(409, "This request ID already belongs to a different assignment.");
     }
-    if (receipt?.session_id) return this.agents.session(receipt.session_id);
     const metadata = { ...scope(employee), kind: request.kind, requester: request.requesterId, request: request.id };
-    let session;
     if (receipt) {
-      const previous = await this.agents.sessions(agentId, metadata);
-      session = previous.data[0];
-      if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
-    } else {
-      if (!await this.store.reserveSessionRequest(connection, request, employee.id, assignment.digest)) {
-        throw new AccessError(409, "The assignment is being submitted. Reuse the same request ID.");
-      }
-      try {
-        session = await this.store.transaction(connection, async () => {
-          await verifyRequester();
-          const authorized = await this.store.authorizedEmployee(delegatedOwner(employee), employee.id, connection);
-          if (!ready(authorized)) throw new AccessError(409, "This employee's grant is inactive.");
-          return this.agents.createSession({
-            agentId: authorized.agent_id,
-            vaultId: authorized.vault_id,
-            metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
-            input: assignment.input,
-            hosted: assignment.hosted,
-          });
+      return this.store.transaction(connection, async () => {
+        await verifyRequester();
+        const confirmed = receipt.session_id;
+        if (confirmed) return this.agents.session(confirmed);
+        const previous = await this.agents.sessions(agentId, metadata);
+        const session = previous.data[0];
+        if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
+        await this.store.recordRequestedSession(connection, request, session.id);
+        return session;
+      });
+    }
+    if (!await this.store.reserveSessionRequest(connection, request, employee.id, assignment.digest)) {
+      throw new AccessError(409, "The assignment is being submitted. Reuse the same request ID.");
+    }
+    let session;
+    try {
+      session = await this.store.transaction(connection, async () => {
+        await verifyRequester();
+        const authorized = await this.store.authorizedEmployee(delegatedOwner(employee), employee.id, connection);
+        if (!ready(authorized)) throw new AccessError(409, "This employee's grant is inactive.");
+        return this.agents.createSession({
+          agentId: authorized.agent_id,
+          vaultId: authorized.vault_id,
+          metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
+          input: assignment.input,
+          hosted: assignment.hosted,
         });
-      } catch (error) {
-        if (error instanceof AccessError || error instanceof ToolFailure) {
-          await this.store.releaseSessionRequest(connection, request);
-          throw error;
-        }
-        if (definitivelyRejected(error)) {
-          await this.store.releaseSessionRequest(connection, request);
-          throw new AccessError(502, "The provider rejected this assignment.");
-        }
-        throw new AccessError(502, "The provider did not confirm the assignment. Reuse the same request ID.");
+      });
+    } catch (error) {
+      if (error instanceof AccessError || error instanceof ToolFailure) {
+        await this.store.releaseSessionRequest(connection, request);
+        throw error;
       }
+      if (definitivelyRejected(error)) {
+        await this.store.releaseSessionRequest(connection, request);
+        throw new AccessError(502, "The provider rejected this assignment.");
+      }
+      throw new AccessError(502, "The provider did not confirm the assignment. Reuse the same request ID.");
     }
     await this.store.recordRequestedSession(connection, request, session.id);
     return session;
@@ -421,10 +426,8 @@ export class Workforce {
       throw error;
     }
     return {
-      profile: async () => {
-        const employee = await current();
-        return { ...employeeDisplay(employee), objectives: employee.objectives };
-      },
+      releaseResponse: (response) => withCurrent(async () => response),
+      profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives })),
       query: (sql) => withCurrent(async (employee) => {
         try {
           return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by }, sql);
