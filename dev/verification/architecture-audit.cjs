@@ -8,7 +8,10 @@ const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex'
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const canonical=v=>JSON.stringify(stable(v));
 const json=(files,p,fallback)=>files.has(p)?JSON.parse(files.get(p)):fallback;
-function relevant(p){return [MAP,POLICY,DECISIONS,'ARCHITECTURE.md','README.md'].includes(p)||!ignored(p)&&(source.test(p)||/(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock|bun\.lockb|Dockerfile(?:\.[^/]+)?|compose\.ya?ml|docker-compose\.ya?ml|vercel\.json|fly\.toml|render\.ya?ml|Procfile|\.env\.example)$/.test(p)||/\.sql$/.test(p)||/^docs\/.*\.md$/.test(p));}
+// Treat configuration as a candidate outside explicit development/test paths. This includes
+// declarative IaC and service definitions, not only the currently selected platforms.
+const configuration=p=>/\.(?:jsonc?|ya?ml|toml|tf(?:vars)?|hcl|bicep|cue|nomad|ini|conf|cfg|properties|xml|sql|service|socket|timer|container|network|volume|nix)$/i.test(p)||/(?:^|\/)(?:Dockerfile(?:\.[^/]+)?|Containerfile(?:\.[^/]+)?|Procfile(?:\.[^/]+)?|Makefile|Caddyfile|\.env(?:\.[^/]+)?|\.terraform\.lock\.hcl)$/i.test(p);
+function relevant(p){return [MAP,POLICY,DECISIONS,'ARCHITECTURE.md','README.md'].includes(p)||!ignored(p)&&(source.test(p)||/(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock|bun\.lockb|Dockerfile(?:\.[^/]+)?|compose\.ya?ml|docker-compose\.ya?ml|vercel\.json|fly\.toml|render\.ya?ml|Procfile|\.env\.example)$/.test(p)||configuration(p)||/^docs\/.*\.md$/.test(p));}
 function git(root,args){return cp.execFileSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:64*1024*1024});}
 function filesAt(root,ref){
   const names=ref?git(root,['ls-tree','-r','--name-only','-z',ref]):git(root,['ls-files','--cached','--others','--exclude-standard','-z']);
@@ -30,7 +33,7 @@ function inventory(files){
   const converted=ts.convertCompilerOptionsFromJson(options,virtualRoot).options;
   const rel=p=>path.relative(virtualRoot,p).split(path.sep).join('/');
   const resolver={fileExists:p=>files.has(rel(p)),readFile:p=>files.get(rel(p)),directoryExists:p=>{const prefix=rel(p);return !prefix||[...files.keys()].some(x=>x.startsWith(prefix+'/'));},getCurrentDirectory:()=>virtualRoot,realpath:p=>p};
-  function add(id,location,value){const prior=rows.get(id)||{locations:new Set(),values:new Set()};prior.locations.add(location);prior.values.add(canonical(value));rows.set(id,prior);}
+  function add(id,location,value){const prior=rows.get(id)||{locations:new Set(),occurrences:[]};prior.locations.add(location);prior.occurrences.push(canonical([location,value]));rows.set(id,prior);}
   for(const f of map.features||[]){add('ownership:'+f.id,MAP,{block:f.block,roots:[...(f.roots||[])].sort(),paths:[...(f.paths||[])].sort()});}
   add('excluded-source',MAP,[...excluded].sort());
   for(const c of map.connections||[])add('contract:'+c.from+'->'+c.to,MAP,c);
@@ -50,7 +53,7 @@ function inventory(files){
       continue;
     }
     if(/(?:^|\/)(?:pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/.test(p)){add('lock-review:'+p,p,text);continue;}
-    if(/(?:^|\/)(?:Dockerfile(?:\.[^/]+)?|compose\.ya?ml|docker-compose\.ya?ml|vercel\.json|fly\.toml|render\.ya?ml|Procfile|\.env\.example)$/.test(p)||/\.sql$/.test(p)){add('service-or-data-config:'+p,p,text.replace(/\r\n/g,'\n'));continue;}
+    if(configuration(p)){add('service-or-data-config:'+p,p,text.replace(/\r\n/g,'\n'));continue;}
     if(p==='ARCHITECTURE.md'||(/^(?:README\.md|docs\/.*\.md)$/.test(p)&&/\b(?:protocol|wire|contract|service|origin|transport|adapter|provider|session|scheduling|delegation|ownership|source of truth|infrastructure|boundary|capabilit(?:y|ies))\b/i.test(text))){
       add('architecture-proposal:'+p,p,text.replace(/\r\n/g,'\n'));continue;
     }
@@ -91,7 +94,7 @@ function inventory(files){
       ts.forEachChild(n,walk);
     }walk(ast);
   }
-  return new Map([...rows].map(([id,v])=>[id,{digest:hash([...v.values].sort()),locations:[...v.locations].sort()}]));
+  return new Map([...rows].map(([id,v])=>[id,{digest:hash(v.occurrences.sort()),locations:[...v.locations].sort()}]));
 }
 function diff(before,after){
   // The initial policy is a projection of the already-approved architecture, not a new product authority.

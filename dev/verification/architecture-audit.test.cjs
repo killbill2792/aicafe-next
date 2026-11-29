@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const {diff,verify}=require('./architecture-audit.cjs'),{check}=require('./check.cjs');
+const {diff,verify,filesAt}=require('./architecture-audit.cjs'),{check}=require('./check.cjs');
 const POLICY='dev/verification/architecture-authorities.json',DECISIONS='dev/verification/architecture-decisions.json',MAP='dev/verification/feature-map.json';
 const baseline=()=>new Map([[POLICY,fs.readFileSync(path.join(__dirname,'architecture-authorities.json'),'utf8')],[DECISIONS,'{"schema":1,"decisions":[]}'],[MAP,JSON.stringify({schema:1,features:[{id:'app',block:'application',status:'active',roots:['app/'],paths:[],evidence:'fixture'}],connections:[],publicInterfaces:[],excludedPaths:[]})]]);
 const ids=(a,b)=>diff(a,b).map(c=>c.id);
@@ -47,4 +47,30 @@ test('a previously approved decision cannot be altered or reused to cover a diff
 
 test('routine client components inside the presentation owner do not require material architecture approval',()=>{
  const a=baseline(),b=new Map(a),map=JSON.parse(a.get(MAP));map.features.push({id:'presentation',block:'presentation',status:'active',roots:['src/presentation/'],paths:[],evidence:'fixture'});a.set(MAP,JSON.stringify(map));b.set(MAP,a.get(MAP));b.set('src/presentation/component.tsx','"use client"; export function Label(){return <span>Hello</span>}');assert.deepEqual(verify(a,b).errors,[]);
+});
+
+test('review regression: protocol, environment and cross-block uses propagated to another file or repeated in one file invalidate evidence',()=>{
+ const a=baseline(),m=JSON.parse(a.get(MAP));m.features.push({id:'ai',block:'ai',status:'active',roots:['src/ai/'],paths:[],evidence:'fixture'});m.publicInterfaces=['src/ai/api.ts'];m.connections=[{from:'application',to:'src/ai/api.ts',inputs:'id',outputs:'events',identity:'tenant',errors:'error',reason:'composition',replacementImpact:'adapt caller'}];a.set(MAP,JSON.stringify(m));a.set('src/ai/api.ts','export type Run={id:string};');
+ const code='import {Client} from "another-wire"; import type {Run} from "../src/ai/api"; fetch(process.env.SERVICE_URL);';
+ a.set('app/one.ts',code);
+ const b=new Map(a);b.set('app/two.ts',code);
+ const expected=['external-interface:application:another-wire','runtime-env:application:SERVICE_URL','cross-block-use:application->src/ai/api.ts','transport:app/two.ts'];
+ for(const id of expected){const c=diff(a,b).find(c=>c.id===id);assert.ok(c,id);assert.notEqual(c.before,c.after,id);assert.ok(verify(a,b).errors.some(e=>e.includes('Unreviewed architectural change '+id+' ')),id);}
+ const c=new Map(a);c.set('app/one.ts',code+'\nfetch(process.env.SERVICE_URL);');assert.ok(ids(a,c).includes('runtime-env:application:SERVICE_URL'));assert.ok(ids(a,c).includes('transport:app/one.ts'));
+ const d=new Map(a);d.delete('app/one.ts');d.set('app/two.ts',code);assert.ok(ids(a,d).includes('external-interface:application:another-wire'));
+ const e=new Map([...a].reverse());assert.deepEqual(diff(a,e),[],'snapshot iteration order must not change fingerprints');
+});
+test('review regression: real Git snapshot inventories Terraform, Kubernetes and other service manifests, without dev/test configs',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'infra-audit-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const {execFileSync}=require('node:child_process');const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'});
+ git('init','-q');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','--allow-empty','-qm','baseline');
+ const base=git('rev-parse','HEAD').trim();
+ const manifests={'infra/main.tf':'resource "example_service" "api" {}','deploy/deployment.yaml':'apiVersion: apps/v1\nkind: Deployment','ops/service.hcl':'service { name = "api" }','deploy/main.bicep':'resource svc "Example/service@1" = {}','infra/service.json':'{"kind":"service"}','supabase/config.toml':'[api]\nenabled=true','ops/Containerfile':'FROM scratch','ops/worker.service':'[Service]\nExecStart=/app/worker'};
+ for(const [p,body] of Object.entries({...manifests,'dev/verification/fixture.yaml':'kind: Deployment','tests/fixture.tf':'resource "test" "x" {}','app/math.test.ts':'export const x=1'})){fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),body);}
+ const a=baseline(),b=new Map([...a,...filesAt(root)]);assert.deepEqual(filesAt(root,base),new Map());
+ for(const p of Object.keys(manifests)){assert.ok(b.has(p),p);assert.ok(ids(a,b).includes('service-or-data-config:'+p),p);}
+ assert.ok(!b.has('dev/verification/fixture.yaml'));assert.ok(!b.has('tests/fixture.tf'));
+ git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.com','commit','-qm','add manifests');
+ const committed=new Map([...a,...filesAt(root,'HEAD')]);assert.deepEqual(diff(b,committed),[]);
+ assert.match(verify(a,committed).errors.join('\n'),/Unreviewed architectural change service-or-data-config:infra\/main.tf/);
 });
