@@ -132,7 +132,8 @@ function useWorkspaceState(account: Account) {
       // Every conversation's saved history is read once and refreshed only when its activity changes,
       // so a decision raised long ago still reaches Home and Work.
       const ordered = [...catalog.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
-      const stale = ordered.filter((c) => !histories.current[c.id] || histories.current[c.id].lastActiveAt !== c.lastActiveAt);
+      // A conversation without an activity time can't show that it changed, so its history is read on every refresh.
+      const stale = ordered.filter((c) => !histories.current[c.id] || c.lastActiveAt == null || histories.current[c.id].lastActiveAt !== c.lastActiveAt);
       for (let i = 0; i < stale.length; i += 4) {
         await Promise.all(stale.slice(i, i + 4).map(async (c) => {
           try {

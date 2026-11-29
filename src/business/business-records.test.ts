@@ -95,7 +95,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           metadata: { business_id: businessId, employee_id: requester, kind: "conversation", title: "Receiving check" },
         });
         if (path.endsWith(`work-${requester}`)) return Response.json({
-          id: `work-${requester}`, status: "idle", agent: { id: `agent-${requester}` },
+          id: `work-${requester}`, status: "idle", last_active_at: 1767225600, agent: { id: `agent-${requester}` },
           metadata: { business_id: businessId, employee_id: requester, kind: "work" },
         });
         throw new Error("The private peer session should not be queried");
@@ -104,8 +104,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, reader, "disposable-secret");
     expect(await workforce.conversation(owner, `work-${requester}`)).toMatchObject({ employee: { id: requester } });
+    // An unindexed ongoing-work session is read directly, so its status and activity stay current.
     expect(await workforce.conversations(owner)).toMatchObject([
-      { id: `work-${requester}`, employee: { id: requester } },
+      { id: `work-${requester}`, title: "Ongoing work", status: "idle", lastActiveAt: 1767225600, employee: { id: requester } },
       { id: "receiving-check", title: "Receiving check", employee: { id: requester } },
     ]);
     expect(await workforce.conversations(other)).toMatchObject([{ id: `work-${colleague}`, employee: { id: colleague } }]);

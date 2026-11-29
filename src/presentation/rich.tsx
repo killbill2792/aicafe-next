@@ -171,9 +171,8 @@ function niceMax(v: number) {
 }
 export function ChartCard({ props }: { props: Record<string, unknown> }) {
   const categories = arr<unknown>(props.categories).map(str);
-  const series = arr<{ name?: unknown; values?: unknown }>(props.series)
-    .map((s) => ({ name: str(s?.name), values: arr<unknown>(s?.values).map((v) => Number(v)) }))
-    .filter((s) => s.values.some((v) => Number.isFinite(v)));
+  const supplied = arr<{ name?: unknown; values?: unknown }>(props.series).map((s) => ({ name: str(s?.name), values: arr<unknown>(s?.values) }));
+  const series = supplied.map((s) => ({ name: s.name, values: s.values.map((v) => typeof v === "number" ? v : NaN) }));
   const unit = str(props.unit) || undefined;
   const kind = props.kind === "line" ? "line" : "bar";
   const box = useRef<HTMLDivElement>(null);
@@ -186,14 +185,14 @@ export function ChartCard({ props }: { props: Record<string, unknown> }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  if (!categories.length || !series.length) return <FallbackCard props={props} />;
-  // A chart is drawn only when every series has one value per category and the palette can tell the series apart.
-  // Anything else is shown in full as a table, so no supplied value is dropped.
-  if (series.length > seriesColours.length || series.some((s) => s.values.length !== categories.length)) {
-    const length = Math.max(categories.length, ...series.map((s) => s.values.length));
+  if (!categories.length || !supplied.length) return <FallbackCard props={props} />;
+  // A chart is drawn only when every value is a finite number, every series has one value per category
+  // and the palette can tell the series apart. Anything else is shown as a table of the values as supplied.
+  if (series.length > seriesColours.length || series.some((s) => s.values.length !== categories.length || !s.values.every(Number.isFinite))) {
+    const length = Math.max(categories.length, ...supplied.map((s) => s.values.length));
     return <TableCard props={{ title: str(props.title), [presentationKey]: props[presentationKey],
-      columns: [str(props.unit) ? `(${str(props.unit)})` : "", ...series.map((s) => s.name)],
-      rows: Array.from({ length }, (_, i) => [categories[i] ?? "", ...series.map((s) => Number.isFinite(s.values[i]) ? s.values[i] : "")]) }} />;
+      columns: [str(props.unit) ? `(${str(props.unit)})` : "", ...supplied.map((s) => s.name)],
+      rows: Array.from({ length }, (_, i) => [categories[i] ?? "", ...supplied.map((s) => s.values[i] ?? "")]) }} />;
   }
   const H = W < 420 ? 180 : 220, L = 48, R = 6, T = 12, B = 28;
   // The domain always includes zero and every value, so losses and below-zero balances stay visible.

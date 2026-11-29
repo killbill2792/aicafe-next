@@ -354,8 +354,11 @@ export class Workforce {
         sessions.push(summarize(session));
       }
       // Session metadata indexing is eventually consistent on OpenAI.
+      // Read an unindexed ongoing-work session directly so its status and activity stay current.
       if (employee.work_session_id && !sessions.some((session) => session.id === employee.work_session_id)) {
-        sessions.unshift({ id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee), kind: "work" as const });
+        const work = await this.agents.session(employee.work_session_id, signal).then(summarize, () => undefined);
+        sessions.unshift(work ? { ...work, title: work.title ?? "Ongoing work", kind: "work" as const }
+          : { id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee), kind: "work" as const });
       }
       const found = new Set(sessions.map(({ id }) => id));
       for (const { kind, requester_id, session_id } of await this.store.sessionRequests(connection, employee)) {

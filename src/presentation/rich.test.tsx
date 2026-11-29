@@ -36,3 +36,11 @@ it("shows every value as a table when series and categories don't line up", () =
   const long = renderToStaticMarkup(<ChartCard props={{ title: "Sales", categories: ["Mon"], series: [{ name: "Sales", values: [3, 41] }], ...context("Sales") }} />);
   expect(long).toContain(">41<");
 });
+
+it("shows values that aren't numbers as supplied instead of charting them as zero", () => {
+  const mixed = renderToStaticMarkup(<ChartCard props={{ title: "Sales", categories: ["Mon", "Tue"], series: [{ name: "Sales", values: [10, "N/A"] }], ...context("Sales") }} />);
+  expect(mixed).toContain("<table");
+  expect(mixed).toContain(">N/A<");
+  const text = renderToStaticMarkup(<ChartCard props={{ title: "Notes", categories: ["Mon"], series: [{ name: "A", values: [3] }, { name: "B", values: ["closed"] }], ...context("Notes") }} />);
+  expect(text).toContain(">closed<");
+});
