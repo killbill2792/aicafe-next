@@ -46,21 +46,21 @@ create table aicafe_workforce.lessons (
     references aicafe_workforce.employees (business_id, id)
 );
 
--- Session creation starts work and has no native idempotency key. Receipts
--- preserve that first request through uncertain responses and bind peer access.
-create table aicafe_workforce.session_requests (
+-- Session and automation creation have no documented provider idempotency.
+-- Receipts preserve the first request through uncertain responses and bind peer access.
+create table aicafe_workforce.work_requests (
   business_id uuid not null,
-  kind text not null check (kind in ('conversation', 'peer')),
+  kind text not null check (kind in ('conversation', 'peer', 'routine')),
   requester_id uuid not null,
   request_id uuid not null,
   recipient_id uuid not null,
   input_digest text not null,
-  session_id text unique,
+  native_id text unique,
   primary key (business_id, kind, requester_id, request_id),
   foreign key (business_id, recipient_id)
     references aicafe_workforce.employees (business_id, id)
 );
-create index on aicafe_workforce.session_requests (business_id, recipient_id);
+create index on aicafe_workforce.work_requests (business_id, recipient_id);
 
 -- This binding uses the actual authenticated PostgreSQL login. SQL issued by a
 -- model cannot set session_user to another login or change this mapping.
@@ -73,9 +73,9 @@ create table aicafe_workforce.reader_businesses (
 alter table aicafe_workforce.employees enable row level security;
 alter table aicafe_workforce.lessons enable row level security;
 alter table aicafe_workforce.reader_businesses enable row level security;
-alter table aicafe_workforce.session_requests enable row level security;
-grant select, insert, update, delete on aicafe_workforce.session_requests to aicafe_workforce_app;
-create policy workforce_application on aicafe_workforce.session_requests
+alter table aicafe_workforce.work_requests enable row level security;
+grant select, insert, update, delete on aicafe_workforce.work_requests to aicafe_workforce_app;
+create policy workforce_application on aicafe_workforce.work_requests
   to aicafe_workforce_app using (true) with check (true);
 grant select, insert, update on aicafe_workforce.employees, aicafe_workforce.lessons
   to aicafe_workforce_app;
