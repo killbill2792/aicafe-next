@@ -12,11 +12,11 @@ const normalize = p => p.split(path.sep).join('/');
 function check(root, tracked, map) {
   const errors = [], notes = [], owners = new Map(), ids = new Set();
   const actual = new Set(tracked.filter(p => source.test(p) && !test.test(p) && !dev(p)));
-  const unadopted = new Set(map.unadoptedPaths || []);
+  const excluded = new Set(map.excludedPaths || []);
   if (map.schema !== 1) errors.push('Unknown feature map schema');
   for (const f of map.features) {
     if (!f.id || ids.has(f.id) || !blocks.has(f.block) ||
-        !['candidate','active','quarantined','not-implemented'].includes(f.status) || !f.evidence)
+        !['active','not-implemented'].includes(f.status) || !f.evidence)
       errors.push('Invalid feature: ' + f.id);
     ids.add(f.id);
     const roots = f.roots || [];
@@ -27,20 +27,20 @@ function check(root, tracked, map) {
     for (const p of ownedPaths) {
       if (owners.has(p)) errors.push('Duplicate owner: ' + p);
       if (!actual.has(p)) errors.push('Mapped source absent: ' + p);
-      if (unadopted.has(p)) errors.push('Adopted and unadopted overlap: ' + p);
+      if (excluded.has(p)) errors.push('Adopted and excluded overlap: ' + p);
       owners.set(p, f);
     }
   }
-  for (const p of actual) if (!owners.has(p) && !unadopted.has(p)) errors.push('Unmapped source: ' + p);
+  for (const p of actual) if (!owners.has(p) && !excluded.has(p)) errors.push('Unmapped source: ' + p);
   const publicPaths = new Set(map.publicInterfaces);
   for (const p of publicPaths) {
-    if (!owners.has(p) || owners.get(p).status === 'quarantined')
+    if (!owners.has(p))
       errors.push('Invalid public interface: ' + p);
   }
   const edges = new Set();
   for (const c of map.connections) {
-    if (!owners.has(c.from) || !publicPaths.has(c.to) ||
-        owners.get(c.from)?.block === owners.get(c.to)?.block || !c.reason?.trim())
+    if (!blocks.has(c.from) || !publicPaths.has(c.to) ||
+        c.from === owners.get(c.to)?.block || !c.reason?.trim())
       errors.push('Invalid cross-block contract: ' + c.from + ' -> ' + c.to);
     const edge = c.from + '\0' + c.to;
     if (edges.has(edge)) errors.push('Duplicate contract: ' + c.from + ' -> ' + c.to);
@@ -53,14 +53,14 @@ function check(root, tracked, map) {
     if (read.error) errors.push('Cannot read root tsconfig');
     else {
       const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, root);
-      if (parsed.errors.length) errors.push('Cannot parse root tsconfig: ' +
+      if (parsed.errors.filter(d=>d.code!==18003).length) errors.push('Cannot parse root tsconfig: ' +
         parsed.errors.map(d => ts.flattenDiagnosticMessageText(d.messageText, ' ')).join('; '));
       opts = {...opts,...parsed.options};
     }
   }
   for (const p of actual) {
     const f = owners.get(p);
-    if (!f || unadopted.has(p)) continue;
+    if (!f || excluded.has(p)) continue;
     const abs = path.join(root,p);
     const ast = ts.createSourceFile(abs, fs.readFileSync(abs,'utf8'),ts.ScriptTarget.Latest,true);
     function inspect(spec) {
@@ -79,15 +79,13 @@ function check(root, tracked, map) {
       const q = normalize(path.relative(root,resolved));
       if (q.startsWith('../') || q.split('/').includes('node_modules')) return;
       if (dev(q) || test.test(q)) {errors.push('Runtime imports verification/test code: ' + p + ' -> ' + q); return;}
-      if (unadopted.has(q)) {errors.push('Unadopted source used: ' + p + ' -> ' + q); return;}
+      if (excluded.has(q)) {errors.push('Excluded source used: ' + p + ' -> ' + q); return;}
       const target = owners.get(q);
       if (!target) {
         if (source.test(q)) errors.push('Unmapped local dependency: ' + p + ' -> ' + q);
         return;
       }
-      if (f.status !== 'quarantined' && target.status === 'quarantined')
-        errors.push('Quarantined source used: ' + p + ' -> ' + q);
-      if (f.block !== target.block && !edges.has(p+'\0'+q))
+      if (f.block !== target.block && !edges.has(f.block+'\0'+q))
         errors.push('Cross-block import without public contract: ' + p + ' -> ' + q);
     }
     function walk(n) {
@@ -106,7 +104,7 @@ function check(root, tracked, map) {
     }
     walk(ast);
   }
-  return {errors,notes:[...new Set(notes)],count:[...actual].filter(p=>owners.has(p) && !unadopted.has(p)).length,unadoptedCount:[...actual].filter(p=>unadopted.has(p)).length};
+  return {errors,notes:[...new Set(notes)],count:[...actual].filter(p=>owners.has(p) && !excluded.has(p)).length,excludedCount:[...actual].filter(p=>excluded.has(p)).length};
 }
 if (require.main === module) {
   const root = execFileSync('git',['rev-parse','--show-toplevel'],{encoding:'utf8'}).trim();
@@ -115,8 +113,8 @@ if (require.main === module) {
   const result = check(root,tracked,map);
   for (const n of result.notes) console.log('REVIEW: '+n);
   for (const e of result.errors) console.error(e);
-  console.log('Adopted source files checked: '+result.count);
-  console.log('Unadopted source files inventoried, not tested: '+result.unadoptedCount);
+  console.log('Application source files checked: '+result.count);
+  console.log('Non-application source files inventoried, not tested: '+result.excludedCount);
   if (result.errors.length) process.exitCode=1;
 }
 module.exports = {check};

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "baseline": "12090b84382a5a4157dd58f47ca9ea4ca0a7c797",
+  "baseline": "d1c42dbc41e4a51466025578c9458ea9dd3581e5",
   "features": [
     {
       "id": "presentation.conversation",
@@ -45,7 +45,7 @@
   ],
   "publicInterfaces": [],
   "connections": [],
-  "unadoptedPaths": [
+  "excludedPaths": [
     "lib/calc/money.ts",
     "lib/calc/alexPricingMath.ts",
     "lib/calc/statementReconciliation.ts",
