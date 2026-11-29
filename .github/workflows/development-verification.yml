@@ -42,6 +42,8 @@ jobs:
           fi
       - name: Locked core setup
         run: node dev/verification/kit.cjs setup --core
+      - name: Exact architecture change inventory (hashes only)
+        run: node dev/verification/kit.cjs architecture-audit --inventory
       - name: Raw verification
         run: node dev/verification/kit.cjs check
       - name: Shared context
