@@ -1,0 +1,22 @@
+name: Playwright browser installation
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install official Microsoft Playwright in isolated development directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/aicafe-playwright"
+          cd "$RUNNER_TEMP/aicafe-playwright"
+          npm init -y
+          npm install --save-exact @playwright/test@1.58.2
+          npx playwright install --with-deps chromium
+          node -e 'const {chromium}=require("playwright"); (async()=>{const browser=await chromium.launch(); try {const page=await browser.newPage(); await page.setContent("<h1>Playwright ready</h1>"); if(await page.locator("h1").textContent()!=="Playwright ready") throw Error("Browser smoke failed");} finally {await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1})'
