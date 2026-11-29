@@ -62,6 +62,8 @@ export function ChoiceCard({ props, leaving, header, onPicked }: {
   const [busy, setBusy] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const style = { "--emp": host?.employee.accent } as CSSProperties;
+  // A choice without options can't be answered here; show the employee's readable text.
+  if (!answer && !options.length) return <FallbackCard props={props} />;
   if (answer) {
     return (
       <div className="choice done" style={style}>
@@ -114,6 +116,8 @@ export function DraftCard({ props, header, onPicked }: { props: Record<string, u
   const channel = str(props.channel) || "Message";
   const email = /mail/i.test(channel);
   const approved = !!answer;
+  // Without a recipient and a body there is nothing to approve; show the readable fallback.
+  if (!approved && (!str(props.to).trim() || !str(props.body).trim())) return <FallbackCard props={props} />;
   const shown = approved && answer?.value && typeof answer.value === "object" && "body" in answer.value
     ? str((answer.value as { body: unknown }).body) : body;
   async function approve() {
@@ -165,7 +169,7 @@ function niceMax(v: number) {
 }
 export function ChartCard({ props }: { props: Record<string, unknown> }) {
   const categories = arr<unknown>(props.categories).map(str);
-  const series = arr<{ name?: unknown; values?: unknown }>(props.series).slice(0, 4)
+  const series = arr<{ name?: unknown; values?: unknown }>(props.series)
     .map((s) => ({ name: str(s?.name), values: arr<unknown>(s?.values).map((v) => Number(v)) }))
     .filter((s) => s.values.some((v) => Number.isFinite(v)));
   const unit = str(props.unit) || undefined;
@@ -181,6 +185,12 @@ export function ChartCard({ props }: { props: Record<string, unknown> }) {
     return () => ro.disconnect();
   }, []);
   if (!categories.length || !series.length) return <FallbackCard props={props} />;
+  // The palette distinguishes four series. More are shown in full as a table rather than with repeated colours.
+  if (series.length > seriesColours.length) {
+    return <TableCard props={{ title: str(props.title), [presentationKey]: props[presentationKey],
+      columns: [str(props.unit) ? `(${str(props.unit)})` : "", ...series.map((s) => s.name)],
+      rows: categories.map((c, i) => [c, ...series.map((s) => s.values[i])]) }} />;
+  }
   const H = W < 420 ? 180 : 220, L = 48, R = 6, T = 12, B = 28;
   const max = niceMax(Math.max(...series.flatMap((s) => s.values.filter(Number.isFinite))));
   const ticks = [0, .25, .5, .75, 1].map((f) => max * f);

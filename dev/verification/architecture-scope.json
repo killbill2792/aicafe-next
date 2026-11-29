@@ -285,6 +285,11 @@
       "path": "src/presentation/workspace-data.test.ts",
       "role": "test",
       "reason": "Vitest unit tests for presentation-derived owner decisions, schedules and avatar defaults."
+    },
+    {
+      "path": "src/presentation/rich.test.tsx",
+      "role": "test",
+      "reason": "Vitest unit tests for generative UI components: readable fallbacks for incomplete drafts and choices, and charts beyond the palette rendered as tables."
     }
   ]
 }

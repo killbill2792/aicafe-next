@@ -50,7 +50,6 @@ export class RequestFailure extends Error {
 }
 
 const decisionComponents = new Set(["choice", "draft"]);
-const recentWindowMs = 14 * 24 * 3600 * 1000;
 
 /** Owner interactions answered in a history, keyed by presentation ID. */
 export function answeredInteractions(history: ConversationHistory | undefined) {
@@ -123,12 +122,10 @@ function useWorkspaceState(account: Account) {
           routines[e.id] = [];
         }
       }));
-      const now = Date.now();
-      const recent = catalog.conversations
-        .filter((c) => !c.lastActiveAt || now - c.lastActiveAt * 1000 < recentWindowMs)
-        .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0))
-        .slice(0, 24);
-      const stale = recent.filter((c) => !histories.current[c.id] || histories.current[c.id].lastActiveAt !== c.lastActiveAt);
+      // Every conversation's saved history is read once and refreshed only when its activity changes,
+      // so a decision raised long ago still reaches Home and Work.
+      const ordered = [...catalog.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
+      const stale = ordered.filter((c) => !histories.current[c.id] || histories.current[c.id].lastActiveAt !== c.lastActiveAt);
       for (let i = 0; i < stale.length; i += 4) {
         await Promise.all(stale.slice(i, i + 4).map(async (c) => {
           try {

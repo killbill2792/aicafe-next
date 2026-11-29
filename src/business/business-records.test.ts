@@ -133,7 +133,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, reader, "disposable-secret");
     // Model a REST membership response that was valid before a concurrent revocation.
-    const authorization = vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner, workforce });
+    const authorization = vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof ownerHttp.authorized>>);
     const route = (path: string[]) => managedConversationRequest(new Request("https://fixture.test/conversations"), path);
     const artifactPath = [session.id, "artifacts", "file-private"];
     try {
