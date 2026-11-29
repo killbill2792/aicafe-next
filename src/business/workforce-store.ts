@@ -28,16 +28,16 @@ export type Lesson = {
   updated_at: string;
 };
 export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
-export type SessionRequest = { businessId: string; kind: "conversation" | "peer"; requesterId: string; id: string };
-type SessionReceipt = {
-  kind: SessionRequest["kind"];
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine"; requesterId: string; id: string };
+type WorkReceipt = {
+  kind: WorkRequest["kind"];
   requester_id: string;
   request_id: string;
   recipient_id: string;
   input_digest: string;
-  session_id: string | null;
+  native_id: string | null;
 };
-const requestKeys = (request: SessionRequest) => [request.businessId, request.kind, request.requesterId, request.id];
+const requestKeys = (request: WorkRequest) => [request.businessId, request.kind, request.requesterId, request.id];
 
 export class Membership {
   constructor(private readonly url: string, private readonly key: string, private readonly businessId: string) {}
@@ -208,9 +208,9 @@ export class WorkforceStore {
     return { ...employee, ...changes };
   }
 
-  async reserveSessionRequest(connection: PoolClient, request: SessionRequest, recipientId: string, digest: string) {
+  async reserveRequest(connection: PoolClient, request: WorkRequest, recipientId: string, digest: string) {
     const inserted = await connection.query(
-      `insert into aicafe_workforce.session_requests
+      `insert into aicafe_workforce.work_requests
        (business_id, kind, requester_id, request_id, recipient_id, input_digest)
        values ($1, $2, $3, $4, $5, $6) on conflict do nothing`,
       [...requestKeys(request), recipientId, digest],
@@ -218,42 +218,42 @@ export class WorkforceStore {
     return inserted.rowCount === 1;
   }
 
-  async sessionRequest(connection: PoolClient, request: SessionRequest) {
-    return (await connection.query<SessionReceipt>(
-      `select * from aicafe_workforce.session_requests
+  async workRequest(connection: PoolClient, request: WorkRequest) {
+    return (await connection.query<WorkReceipt>(
+      `select * from aicafe_workforce.work_requests
        where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4`,
       requestKeys(request),
     )).rows[0];
   }
 
-  async sessionRequests(connection: PoolClient | undefined, employee: Employee) {
-    return (await (connection ?? this.pool).query<SessionReceipt>(
-      `select * from aicafe_workforce.session_requests where business_id = $1 and recipient_id = $2`,
+  async employeeRequests(connection: PoolClient | undefined, employee: Employee) {
+    return (await (connection ?? this.pool).query<WorkReceipt>(
+      `select * from aicafe_workforce.work_requests where business_id = $1 and recipient_id = $2`,
       [employee.business_id, employee.id],
     )).rows;
   }
 
-  async releaseSessionRequest(connection: PoolClient, request: SessionRequest) {
+  async releaseRequest(connection: PoolClient, request: WorkRequest) {
     await connection.query(
-      `delete from aicafe_workforce.session_requests
-       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and session_id is null`,
+      `delete from aicafe_workforce.work_requests
+       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and native_id is null`,
       requestKeys(request),
     );
   }
 
-  async recordRequestedSession(connection: PoolClient, request: SessionRequest, sessionId: string) {
+  async recordRequest(connection: PoolClient, request: WorkRequest, nativeId: string) {
     await connection.query(
-      `update aicafe_workforce.session_requests set session_id = $5
+      `update aicafe_workforce.work_requests set native_id = $5
        where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4`,
-      [...requestKeys(request), sessionId],
+      [...requestKeys(request), nativeId],
     );
   }
 
   async ownsPeerSession(requester: Employee, sessionId: string, connection: Pool | PoolClient = this.pool) {
     return (await connection.query(
-      `select 1 from aicafe_workforce.session_requests r
+      `select 1 from aicafe_workforce.work_requests r
        join aicafe_workforce.employees recipient on recipient.business_id = r.business_id and recipient.id = r.recipient_id
-       where r.business_id = $1 and r.kind = 'peer' and r.requester_id = $2 and r.session_id = $3
+       where r.business_id = $1 and r.kind = 'peer' and r.requester_id = $2 and r.native_id = $3
          and recipient.authorized_by = $4`,
       [requester.business_id, requester.id, sessionId, requester.authorized_by],
     )).rowCount === 1;
