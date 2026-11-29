@@ -88,6 +88,15 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+  async authorizedEmployee(businessId: string, id: string, connection = this.pool as Pool | PoolClient) {
+    return (await connection.query<Employee>(
+      `select * from aicafe_workforce.employees
+       where business_id = $1 and id = $2 and state = 'active'
+         and aicafe_workforce.owner_authorized(business_id, authorized_by)`,
+      [businessId, id],
+    )).rows[0];
+  }
+
   async grant(id: string, digest: string) {
     return (await this.pool.query<Employee>(
       `select e.* from aicafe_workforce.employees e
@@ -132,6 +141,50 @@ export class WorkforceStore {
       [changes.name, changes.role, changes.objectives, employee.id, employee.business_id],
     );
     return { ...employee, ...changes };
+  }
+
+  async reservePeerRequest(connection: PoolClient, requester: Employee, colleague: Employee, id: string, digest: string) {
+    const keys = [requester.business_id, requester.id, id];
+    const inserted = await connection.query(
+      `insert into aicafe_workforce.peer_requests
+       (business_id, requester_id, request_id, recipient_id, input_digest)
+       values ($1, $2, $3, $4, $5) on conflict do nothing`,
+      [...keys, colleague.id, digest],
+    );
+    const { rows: [receipt] } = await connection.query<{
+      recipient_id: string;
+      input_digest: string;
+      session_id: string | null;
+    }>(
+      `select recipient_id, input_digest, session_id from aicafe_workforce.peer_requests
+       where business_id = $1 and requester_id = $2 and request_id = $3`,
+      keys,
+    );
+    return { ...receipt, created: inserted.rowCount === 1 };
+  }
+
+  async releasePeerRequest(connection: PoolClient, requester: Employee, id: string) {
+    await connection.query(
+      `delete from aicafe_workforce.peer_requests
+       where business_id = $1 and requester_id = $2 and request_id = $3 and session_id is null`,
+      [requester.business_id, requester.id, id],
+    );
+  }
+
+  async recordPeerSession(connection: PoolClient, requester: Employee, id: string, sessionId: string) {
+    await connection.query(
+      `update aicafe_workforce.peer_requests set session_id = $4
+       where business_id = $1 and requester_id = $2 and request_id = $3`,
+      [requester.business_id, requester.id, id, sessionId],
+    );
+  }
+
+  async ownsPeerSession(requester: Employee, sessionId: string) {
+    return (await this.pool.query(
+      `select 1 from aicafe_workforce.peer_requests
+       where business_id = $1 and requester_id = $2 and session_id = $3`,
+      [requester.business_id, requester.id, sessionId],
+    )).rowCount === 1;
   }
 
   async lessons(employee: Employee) {

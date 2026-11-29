@@ -96,7 +96,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await store.reviseLesson(employee, lessonId, 2, "owner");
     expect(await store.lessons(employee)).toEqual([]);
 
+    await store.lock("peer-request", async (connection) => {
+      const first = await store.reservePeerRequest(connection, employee, colleague, lessonId, "fixture digest");
+      expect(first).toMatchObject({ created: true, recipient_id: colleague.id, session_id: null });
+      const pending = await store.reservePeerRequest(connection, employee, colleague, lessonId, "fixture digest");
+      expect(pending).toMatchObject({ created: false, session_id: null });
+      await store.recordPeerSession(connection, employee, lessonId, "managed-peer-session");
+      expect(await store.reservePeerRequest(connection, employee, colleague, lessonId, "fixture digest"))
+        .toMatchObject({ created: false, session_id: "managed-peer-session" });
+    });
+    expect(await store.ownsPeerSession(employee, "managed-peer-session")).toBe(true);
+    expect(await store.ownsPeerSession(colleague, "managed-peer-session")).toBe(false);
+
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     expect(await store.grant(employeeId, employeeId)).toBeUndefined();
+    expect(await store.authorizedEmployee(businessId, employeeId)).toBeUndefined();
   });
 });

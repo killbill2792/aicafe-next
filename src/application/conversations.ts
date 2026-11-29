@@ -168,7 +168,7 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = submittedInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid message.");
-      await workforce.agents.steer(session.id, decoded.data.content, decoded.data.key);
+      await workforce.submitConversation(owner, employee.id, session.id, decoded.data.content, decoded.data.key);
       return new Response(null, { status: 202, headers: noCache });
     }
     throw new AccessError(404, "Conversation unavailable.");

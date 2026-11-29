@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
-import { ManagedAgents, type AgentSession } from "../ai/managed-agents";
+import { ManagedAgents, type AgentInput, type AgentSession } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Employee, type EmployeeProfile, type Owner } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
@@ -137,15 +137,29 @@ export class Workforce {
   }
 
   async createConversation(owner: Owner, employeeId: string, input: string, title: string, hosted: boolean) {
-    const employee = await this.employee(owner, employeeId);
-    if (!ready(employee)) throw conflict();
-    return this.agents.createSession({
-      agentId: employee.agent_id,
-      vaultId: employee.vault_id,
-      metadata: { ...scope(employee), kind: "conversation", title },
-      input,
-      hosted,
+    const session = await this.store.lock(employeeId, async (connection) => {
+      const employee = await this.store.authorizedEmployee(owner.businessId, employeeId, connection);
+      if (!ready(employee)) throw conflict();
+      return this.agents.createSession({
+        agentId: employee.agent_id,
+        vaultId: employee.vault_id,
+        metadata: { ...scope(employee), kind: "conversation", title },
+        input,
+        hosted,
+      });
     });
+    if (!session) throw conflict();
+    return session;
+  }
+
+  async submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string) {
+    const submitted = await this.store.lock(employeeId, async (connection) => {
+      const employee = await this.store.authorizedEmployee(owner.businessId, employeeId, connection);
+      if (!ready(employee)) throw new AccessError(409, "This employee's grant is inactive.");
+      await this.agents.steer(sessionId, input, key);
+      return true;
+    });
+    if (!submitted) throw conflict();
   }
 
   async conversations(owner: Owner) {
@@ -239,24 +253,50 @@ export class Workforce {
       },
       askCoworker: async (employeeId, requestId, objective) => {
         const employee = await current();
-        const colleague = await this.store.employee(employee.business_id, employeeId);
-        if (!ready(colleague) || colleague.id === employee.id) throw new ToolFailure("This colleague is unavailable.");
-        const result = await this.store.lock(`peer:${employee.id}:${requestId}`, async () => {
+        if (employeeId === employee.id) throw new ToolFailure("Choose a colleague for this handoff.");
+        const result = await this.store.lock(`peer:${employee.id}:${requestId}`, async (connection) => {
+          const colleague = await this.store.authorizedEmployee(employee.business_id, employeeId, connection);
+          if (!ready(colleague)) throw new ToolFailure("This colleague is unavailable.");
+          const inputDigest = this.digest(objective);
+          const receipt = await this.store.reservePeerRequest(connection, employee, colleague, requestId, inputDigest);
+          if (receipt.recipient_id !== colleague.id || receipt.input_digest !== inputDigest) {
+            throw new ToolFailure("This request ID already belongs to a different handoff.");
+          }
           const metadata = { ...scope(colleague), kind: "peer", requester: employee.id, request: requestId };
-          const existing = await this.agents.sessions(colleague.agent_id, metadata);
-          if (existing.data[0]) return existing.data[0];
-          return this.agents.createSession({
-            agentId: colleague.agent_id,
-            vaultId: colleague.vault_id,
-            metadata,
-            input: `Colleague request from ${employee.name} (${employee.role}):\n${objective}`,
-          });
+          let session;
+          if (receipt.session_id) {
+            session = await this.agents.session(receipt.session_id);
+          } else if (receipt.created) {
+            try {
+              session = await this.agents.createSession({
+                agentId: colleague.agent_id,
+                vaultId: colleague.vault_id,
+                metadata,
+                input: `Colleague request from ${employee.name} (${employee.role}):\n${objective}`,
+              });
+            } catch (error) {
+              if (error instanceof OpenAI.APIError && error.status && [400, 401, 403, 404, 422, 429].includes(error.status)) {
+                await this.store.releasePeerRequest(connection, employee, requestId);
+                throw new ToolFailure("The provider rejected this handoff. Check configuration or retry a temporary failure.");
+              }
+              throw new ToolFailure("The provider did not confirm the handoff. Reuse the same request ID to reconcile it.");
+            }
+          } else {
+            // Native metadata search can lag. An unknown receipt never
+            // authorizes another paid session for this same request.
+            const previous = await this.agents.sessions(colleague.agent_id, metadata);
+            session = previous.data[0];
+            if (!session) throw new ToolFailure("This handoff is awaiting provider confirmation.");
+          }
+          if (!receipt.session_id) await this.store.recordPeerSession(connection, employee, requestId, session.id);
+          return { sessionId: session.id, status: session.status, employee: employeeDisplay(colleague) };
         });
         if (!result) throw new ToolFailure("That handoff is in progress. Retry using the same request ID.");
-        return { sessionId: result.id, status: result.status, employee: employeeDisplay(colleague) };
+        return result;
       },
       coworkerResult: async (sessionId) => {
         const employee = await current();
+        if (!await this.store.ownsPeerSession(employee, sessionId)) throw new ToolFailure("This handoff is unavailable.");
         let session;
         try {
           session = await this.agents.session(sessionId);

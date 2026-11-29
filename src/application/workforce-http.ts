@@ -47,7 +47,7 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
     return json({ routines });
   }
   const result = await workforce.store.lock(employee.id, async (connection) => {
-    const current = await workforce.store.employee(owner.businessId, employee.id, connection);
+    const current = await workforce.store.authorizedEmployee(owner.businessId, employee.id, connection);
     if (!current || current.state !== "active") throw new AccessError(409, "The employee is paused.");
     if (request.method === "POST" && !scheduleId) {
       const { instructions, ...timing } = await input(request, routine);
