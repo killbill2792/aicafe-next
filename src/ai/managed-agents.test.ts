@@ -21,7 +21,7 @@ it("uses the managed API for vaults, sessions, native routines and input receipt
   });
   const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp");
   await agents.saveEmployee({ id: "employee", businessId: "tenant", name: "Luna", instructions: "Current responsibilities", autonomous: true });
-  await agents.createVault("employee");
+  await agents.createVault("employee", "tenant");
   await agents.grantVault("vault-id", "employee-token");
   await agents.createSession({
     agentId: "agent-id", vaultId: "vault-id", metadata: { employee_id: "employee" },

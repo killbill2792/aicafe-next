@@ -1,31 +1,36 @@
-import { Pool, type QueryArrayConfig } from "pg";
+import { Client, Pool, type QueryArrayConfig } from "pg";
 
 type ScopeCheck = { business_id: string | null; owner_id: string | null; safe_role: boolean };
 
 export class BusinessRecords {
-  private readonly pool: Pool;
-  private readonly scopedPools: ReadonlyMap<string, Pool>;
+  private readonly reader: { pool: Pool; connectionString: string };
+  private readonly scopedReaders: ReadonlyMap<string, BusinessRecords["reader"]>;
 
   constructor(connectionString: string, scopedConnections: Readonly<Record<string, string>> = {}) {
-    this.pool = new Pool({ connectionString });
-    this.scopedPools = new Map(Object.entries(scopedConnections).map(([scope, connectionString]) =>
-      [scope.toLowerCase(), new Pool({ connectionString })],
+    this.reader = { pool: new Pool({ connectionString }), connectionString };
+    this.scopedReaders = new Map(Object.entries(scopedConnections).map(([scope, connectionString]) =>
+      [scope.toLowerCase(), { pool: new Pool({ connectionString }), connectionString }],
     ));
   }
 
   close() {
-    return Promise.all([this.pool, ...this.scopedPools.values()].map((pool) => pool.end()));
+    return Promise.all([this.reader, ...this.scopedReaders.values()].map(({ pool }) => pool.end()));
   }
 
-  async query(principal: { businessId: string; ownerId: string }, sql: string) {
+  async query(principal: { businessId: string; ownerId: string }, sql: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     const scopeKey = `${principal.businessId}/${principal.ownerId}`.toLowerCase();
-    const connection = await (this.scopedPools.get(scopeKey) ?? this.pool).connect();
+    const { pool, connectionString } = this.scopedReaders.get(scopeKey) ?? this.reader;
+    const connection = await pool.connect();
+    let abort: (() => void) | undefined;
+    let cancellation: Promise<void> | undefined;
     try {
       await connection.query("begin read only");
       await connection.query("set local search_path = aicafe_records, pg_catalog");
-      const { rows: [scope] } = await connection.query<ScopeCheck>(`
+      const { rows: [scope] } = await connection.query<ScopeCheck & { pid: number }>(`
         select (select business_id from aicafe_records.reader_context) as business_id,
           (select owner_id from aicafe_records.reader_context) as owner_id,
+          pg_backend_pid() as pid,
           current_user = session_user
           and pg_has_role(session_user, 'aicafe_business_reader', 'USAGE')
           and not exists (
@@ -71,12 +76,41 @@ export class BusinessRecords {
       const statement: QueryArrayConfig & { queryMode: "extended" } = {
         text: sql, queryMode: "extended", rowMode: "array",
       };
-      const result = await connection.query(statement);
+      signal?.throwIfAborted();
+      const running = connection.query(statement);
+      // The scoped login can stop its own disposable backend. Termination also
+      // interrupts a statement waiting on a lock or one just reaching the backend.
+      // Use a separate client so an exhausted reader pool can still cancel work.
+      const interrupted = new Promise<never>((_, reject) => {
+        abort = () => {
+          const cancel = new Client({ connectionString, connectionTimeoutMillis: 5_000 });
+          connection.on("error", () => {}); // A terminated checked-out connection is always discarded.
+          cancellation = (async () => {
+            try {
+              await cancel.connect();
+              await cancel.query("select pg_terminate_backend($1, 5000)", [scope.pid]);
+            } catch {
+              // Closing the original connection below is also required if cancellation cannot connect.
+            } finally {
+              await cancel.end().catch(() => {});
+              reject(signal?.reason);
+            }
+          })();
+        };
+        signal?.addEventListener("abort", abort, { once: true });
+      });
+      const result = await Promise.race([running, interrupted]);
+      signal?.throwIfAborted();
       return {
         columns: result.fields.map(({ name, dataTypeID }) => ({ name, dataTypeID })),
         rows: result.rows,
       };
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw error;
     } finally {
+      if (abort) signal?.removeEventListener("abort", abort);
+      await cancellation;
       // Never share model-controlled session state, locks or GUCs with another tool call.
       connection.release(true);
     }

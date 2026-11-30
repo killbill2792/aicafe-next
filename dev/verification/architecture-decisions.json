@@ -181,7 +181,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "22435088400d0e4bf866f3bfdf93d4c26787576ea616a272b3b0aad4559c6e5a"
+          "after": "af51d7e5d1337b514d475205e105d88a4f651f9d5eba4bae1668d0b65f3ca929"
         },
         {
           "id": "contract:application->src/ai/managed-agents.ts",
@@ -221,7 +221,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "9266f23aa5856e61b81690cad9295fe03cec0153610cb55ac73180b34d9e5e9b"
+          "after": "f30cfc76af3fe7156a104b516b19090330d2ec845ce6a28edafde84bfa17da1a"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -260,7 +260,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Disposable database regression exercises native SQL, tenant and same-tenant owner isolation, original and revision joins, forged claim resistance, grant revocation, and a new role on fixture facts."
+          "observation": "Disposable database regression exercises native SQL, tenant and same-tenant owner isolation, original and revision joins, forged claim resistance, PostgreSQL backend cancellation and grant release, and a new role on fixture facts."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -268,17 +268,17 @@
         {
           "id": "artifact:src/business/business-records.ts",
           "before": null,
-          "after": "d1c0472ef90730115aedc962e1ee4e6f74f0866f03bbed8ddc6f9b436105113b"
+          "after": "f0151aa8fa599dae3986b6ffc68ba135b5c2725fdafe99709ba4c8ccccc3c696"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": null,
-          "after": "001945c8bf4615418b046229dc966c826ea054ce33bbbde2173e02e0ca5df38d"
+          "after": "fca213a5e19ba5452244d030d70cc1c486abea00613376982a6f1f4f76624ba3"
         },
         {
           "id": "artifact:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "5b8f82a4f81d7528b2f2c6022f75299bc743e2455453478dc7d7c748f8951328"
+          "after": "e87db9907e177b3423375c5e2add3cd732c9e7f1d27c57d60c12acf1d0a5bba2"
         },
         {
           "id": "contract:application->src/business/business-records.ts",
@@ -313,12 +313,12 @@
         {
           "id": "public-interface:src/business/business-records.ts",
           "before": null,
-          "after": "771885a9d7f64b7ed6dcb537dd4ff75cdcfe70b270e7d598c09fdd7e733e5634"
+          "after": "0ea67e6e37afc0184a5d7ee6170c6400250849f95a6368a0acdf37943e208410"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": null,
-          "after": "0dc538bf18c0ae6ac104e385a33c7b73b79bddf7fabdbc469dad30e8e7594c76"
+          "after": "f66c09cc11e5f680940e4c3eee92083f658f96f07d7549ba406aa13ea9795e49"
         },
         {
           "id": "runtime-dependency:package.json:@supabase/supabase-js",
@@ -333,17 +333,17 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "5b8f82a4f81d7528b2f2c6022f75299bc743e2455453478dc7d7c748f8951328"
+          "after": "e87db9907e177b3423375c5e2add3cd732c9e7f1d27c57d60c12acf1d0a5bba2"
         },
         {
           "id": "transport:src/business/business-records.ts",
           "before": null,
-          "after": "b32bcbd4ca2aa2c9ef2f43d30b4e6ece9c4549447aa8162dbe55e04c787329ab"
+          "after": "635e9541e5b7328b3d2d96f493f45f4cf8169d59488cd63884c9b7e15916173b"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": null,
-          "after": "04a5a50ec157ada046a28b806d84b1102f46d80d387b672b7238f03a231c7706"
+          "after": "33207a17c8631857330812351f0efa52f5a9ee362fd760cef1d0c6a0dbeca1de"
         }
       ]
     },
@@ -390,7 +390,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": null,
-          "after": "116bffd2a8b8a52c49b36b3a8cd4463d006781acebdfc666c9cab417a37919e4"
+          "after": "bb62af0fedd378fc5b50f2971d784bcee28996b21aeef2db60d9b4bb5c33bd9d"
         },
         {
           "id": "contract:application->src/integration/business-mcp.ts",
@@ -425,7 +425,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": null,
-          "after": "d897b191e8995b470c77d9502f2f0c8d9ab83d523f998ed941df90d8ef1ee26b"
+          "after": "318e2b75891cfc6c63c6b955d4c39f773caf9faeb8794e73be16bb51b243d2f0"
         },
         {
           "id": "runtime-dependency:package.json:@modelcontextprotocol/sdk",
@@ -435,7 +435,7 @@
         {
           "id": "transport:src/integration/business-mcp.ts",
           "before": null,
-          "after": "af8da420db4cdfa6b304f1efc959a4eb11bfe7481725c720784bbcbf958c48f7"
+          "after": "7c59296645dad29663731a94753e0246cf4753a65bcda7dc629b7061d72e9eb6"
         }
       ]
     },
@@ -470,7 +470,7 @@
         },
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
-          "observation": "Deterministic projection, fallback and streaming regression coverage."
+          "observation": "Deterministic projection, authoritative text after snapshot overlap, fallback and native-key persistence across browser reloads."
         },
         {
           "path": "docs/managed-workforce.md",
@@ -492,12 +492,12 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": null,
-          "after": "da98e4128936e84fb767c867f64d07ee34697572571341d793f5550e16600a61"
+          "after": "3f70918f810045310cab8251cf092ba1aab03b7a41f722d8a3658ea849805cdd"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "a35ace4fd64d13abdde6e92e78818d1a05a982125ae31d833026c150696eb690"
+          "after": "9fb78b41ae1692b4233f59f16c3eda9a9334cc2952732819ad7cb294521ec6c4"
         },
         {
           "id": "contract:presentation->src/application/conversation-contract.ts",
@@ -537,7 +537,7 @@
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "daf9ea0b0421fe74ce2b64073c2eb45147167c158c2ab9302fdf6f628e762df7"
+          "after": "0e50405e299381ada572096e599b2c9e5fc38db4a8c0b6abcf277ad8578090aa"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
@@ -618,7 +618,7 @@
       "evidence": [
         {
           "path": "src/application/workforce.ts",
-          "observation": "Dynamic employee setup, saved peer identity, receipt-based ambiguity recovery, and current membership held through native submissions, reads, receipt replay and MCP response release. Native automation creation reuses the same scoped receipt through lost acknowledgements."
+          "observation": "Dynamic employee setup, saved peer identity, receipt-based ambiguity recovery, and current membership held through native submissions, reads, receipt replay and MCP response release. Native automation creation reuses the same scoped receipt through lost acknowledgements. A durable dispatch marker separates pre-dispatch reservations from uncertain provider results. Saved agents and vaults are reconciled from native metadata."
         },
         {
           "path": "src/application/workforce-http.ts",
@@ -638,7 +638,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "9d4234d7acef95b876314dfd234592c617a336e430c99588fc24163f25b45701"
+          "after": "a6cef1d5616504fe86eb2d87507367b01e863ee3b8377ca185167ff4d0e9fe6a"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -653,7 +653,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "9d4234d7acef95b876314dfd234592c617a336e430c99588fc24163f25b45701"
+          "after": "a6cef1d5616504fe86eb2d87507367b01e863ee3b8377ca185167ff4d0e9fe6a"
         },
         {
           "id": "artifact:next.config.ts",
@@ -683,7 +683,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "d6a90b448a3f57a7cf053f727f98c1c516cbdda0deccb8a341311a4e14acf2b3"
+          "after": "aab7459aff7f8337946ad58b8727115d015467314a7397988b13df440a979e6a"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -743,7 +743,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": null,
-          "after": "148c2c21749cb5f2454a2ed18e906c5df093cea236c95dd84449a49831fb7db4"
+          "after": "e389550eeeeac9264cf28127338052c0d3d8d6be40a2c4581fae364c7ebdad10"
         },
         {
           "id": "ownership:application.identity",
@@ -813,7 +813,7 @@
         {
           "id": "transport:src/application/workforce.ts",
           "before": null,
-          "after": "0379a621d313095d8c994649b2a344bf3c461c6b53b753c95ed2b91e27459815"
+          "after": "e577457655d3fbf1d3c8465d7b6e2ffd8f4c0c9dab78f127fca6aac05a3f4238"
         }
       ]
     },
@@ -861,7 +861,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "c83f027235304f0de0e2c196ddc13eabf8c240cc007d8d3974afaf522bfd5a2d"
+          "after": "7585fc16329784a6487b78a5e0e7d1cfe97b968c7e7568894cf421fb0f5ebf36"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -871,17 +871,17 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": null,
-          "after": "59c2995ba82429aca2d5ae215e406beecc27b23e06a3ab23cdab7b6fbc1aacbd"
+          "after": "c560acc28b853f5dce2dac0bd7259dd28999f461e43d67a6deee0668aa989f63"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": null,
-          "after": "258350c4e19cb762c71b24926a56c3d2ff036d8faa562954d3d5e7bea92c55b7"
+          "after": "55245aedfbbc13ebba410d44e63afe8b8baad5a808a43925c76d789bcb9f56c6"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "38353d86952d6babf1203124060269e4bad492fe969361919a517ff1f6235821"
+          "after": "6583d32f6cb2a59fbd9f3c9fb20e8b76ddda57b22159a6bb741278bd0d9835ff"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
@@ -891,12 +891,12 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": null,
-          "after": "daac62b2a216cd294f1dabb92c1beb07c586a68957cb50693f3a7b5251d990a4"
+          "after": "9f288c5a0985d8a484ce140d69f50d9129a5e87486e8b82cdc1f6a18d63c5bc9"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": null,
-          "after": "9b3a5aed9e0ae0d85d15d695d2700a3cd0d13f830bdcf01ca401e59f61c3d581"
+          "after": "1c79eb75f64a167e4d17a9dc0f639e489a1bf5defeb2d965da74c18374515456"
         },
         {
           "id": "unclassified-artifact:.gitignore",

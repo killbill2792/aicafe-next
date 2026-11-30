@@ -71,11 +71,23 @@ export class ManagedAgents {
     return this.api.update(id, { name });
   }
 
-  createVault(employeeId: string) {
+  async agentForEmployee(businessId: string, employeeId: string) {
+    for await (const agent of this.api.list()) {
+      if (agent.metadata?.business_id === businessId && agent.metadata?.employee_id === employeeId) return agent;
+    }
+  }
+
+  createVault(employeeId: string, businessId: string) {
     return this.api.vaults.create({
       name: "AI Cafe employee access",
-      metadata: { employee_id: employeeId },
+      metadata: { employee_id: employeeId, business_id: businessId },
     });
+  }
+
+  async vaultForEmployee(businessId: string, employeeId: string) {
+    for await (const vault of this.api.vaults.list({ metadata: { business_id: businessId, employee_id: employeeId } })) {
+      if (vault.metadata?.business_id === businessId && vault.metadata?.employee_id === employeeId) return vault;
+    }
   }
 
   async grantVault(vaultId: string, token: string) {

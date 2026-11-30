@@ -62,3 +62,37 @@ it.each([
     vi.useRealTimers();
   }
 });
+
+it("does not replay deltas already represented by a partial snapshot", async () => {
+  const session = { id: "partial", status: "idle", environment: { type: "none" } };
+  const owner = { businessId: "fixture-business", userId: "fixture-owner" };
+  const employee = { id: "fixture-employee" };
+  const turn_id = "turn";
+  const textEvent = (id: string, delta: string) => ({
+    type: "agent.session.turn.output_text.delta", turn_id, item_id: id, content_index: 0, delta,
+  });
+  const workforce = {
+    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
+    withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
+    agents: {
+      async *subscribe() {
+        yield textEvent("existing", "Repeated fragment");
+        yield textEvent("new", "First new fragment");
+        yield { ...textEvent("existing", ""), type: "agent.session.turn.output_text.done", text: "Repeated fragment and more" };
+      },
+      session: async () => session,
+      async *items() {
+        yield { id: "existing", type: "message", role: "assistant", turn_id, status: "in_progress",
+          content: [{ type: "output_text", text: "Repeated fragment" }] };
+      },
+    },
+  } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
+  const frames = (await response.text()).trim().split("\n\n").map((data) => JSON.parse(data.slice(6)));
+  expect(frames.map(({ type }) => type)).toEqual([
+    "aicafe.session.snapshot", "agent.session.turn.output_text.delta", "agent.session.turn.output_text.done",
+  ]);
+  expect(frames[1]).toMatchObject({ item_id: "new", text: "First new fragment" });
+  expect(frames[2]).toMatchObject({ item_id: "existing", text: "Repeated fragment and more" });
+});
