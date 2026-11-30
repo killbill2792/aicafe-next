@@ -146,17 +146,17 @@
       "id": "pr9-ai",
       "title": "Managed employee execution and session-local scheduling",
       "owner": "ai",
-      "necessity": "Use saved agents, async native sessions, input idempotency, cancellations, native automations and native vaults through OpenAI’s maintained client. The application needs no execution loop, queue, or scheduler.",
+      "necessity": "Use saved agents, async native sessions, input idempotency, cancellations, native automations and encrypted inline session MCP credentials through OpenAI’s maintained client. The application needs no execution loop, queue, or scheduler.",
       "nativeAlternatives": [
         {
           "name": "OpenAI saved agents and native automations",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
-          "result": "Selected. Employee follow-up executes within its native session, including owner and peer sessions when autonomy is authorized. Native configuration updates replace tool arrays, so scheduling updates preserve the other configured tools."
+          "result": "Selected. Employee follow-up executes within its native session, including owner and peer sessions when autonomy is authorized. Scheduling controls use native pause and cancellation. Authority restoration reconciles native completion without rewriting session tools."
         },
         {
           "name": "OpenAI native delegation",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/multi-agent",
-          "result": "Selected inside a session. Its inherited parent credentials do not implement an independent saved employee with a separate vault."
+          "result": "Selected inside a session. Its inherited parent credentials do not implement an independent saved employee with its own scope."
         }
       ],
       "ownership": "OpenAI owns session and tool configuration, execution, events, schedules and credentials. The pinned official SDK is a client and the saved employee mapping remains application-owned.",
@@ -165,11 +165,11 @@
         "managed-scheduling-and-recovery",
         "managed-tools-and-delegation"
       ],
-      "replacementImpact": "Replace the AI adapter and migrate native agent, vault, session and routine identifiers. Business tools remain remote MCP and do not import AI internals.",
+      "replacementImpact": "Replace the AI adapter and migrate native agent, session and routine identifiers. Business tools remain remote MCP and do not import AI internals.",
       "evidence": [
         {
           "path": "src/ai/managed-agents.ts",
-          "observation": "Official managed API calls cover native lifecycles. Changing scheduling preserves other tools returned by the native session."
+          "observation": "Official managed API calls cover native lifecycles. Only the verified service-origin MCP receives inline credentials. Other native saved tools are carried forward."
         },
         {
           "path": "src/ai/managed-agents.test.ts",
@@ -181,7 +181,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "af51d7e5d1337b514d475205e105d88a4f651f9d5eba4bae1668d0b65f3ca929"
+          "after": "1096b8f783ef7141088bdd056817def61c064e68a7cbf74e0f8eb8118d7f6901"
         },
         {
           "id": "contract:application->src/ai/managed-agents.ts",
@@ -216,12 +216,12 @@
         {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
           "before": null,
-          "after": "e98363e933a28a975ddc027030222c9610f61fe47ce733bba7547216637182f1"
+          "after": "bf1cd61bb07453258b9144c3431db524f72cf396d884fed7b01516287e083f52"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "f30cfc76af3fe7156a104b516b19090330d2ec845ce6a28edafde84bfa17da1a"
+          "after": "7934e095c06abd22f737337401751d81ae827697220916dc93a06687d4a34cfd"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -260,7 +260,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Disposable database regression exercises native SQL, tenant and same-tenant owner isolation, original and revision joins, forged claim resistance, PostgreSQL backend cancellation and grant release, and a new role on fixture facts."
+          "observation": "Disposable database regression exercises native SQL, tenant and same-tenant owner isolation, original and revision joins, forged claim resistance, PostgreSQL completion evidence, denied termination and grant release, and a new role on fixture facts."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -268,17 +268,17 @@
         {
           "id": "artifact:src/business/business-records.ts",
           "before": null,
-          "after": "f0151aa8fa599dae3986b6ffc68ba135b5c2725fdafe99709ba4c8ccccc3c696"
+          "after": "d615d6aa921a9032dcb3aaaa2eee06afbf873924466ee750a468a85cf53a4e45"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": null,
-          "after": "fca213a5e19ba5452244d030d70cc1c486abea00613376982a6f1f4f76624ba3"
+          "after": "70f69931fbe8c688b417481fa826c1aec7545cb1450dafcd804e4c8b10c91da0"
         },
         {
           "id": "artifact:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "e87db9907e177b3423375c5e2add3cd732c9e7f1d27c57d60c12acf1d0a5bba2"
+          "after": "7dfcbfb7717b08d368096deaf34b37054da8e22749cc289e7e17bd64dd6e3c0c"
         },
         {
           "id": "contract:application->src/business/business-records.ts",
@@ -313,12 +313,12 @@
         {
           "id": "public-interface:src/business/business-records.ts",
           "before": null,
-          "after": "0ea67e6e37afc0184a5d7ee6170c6400250849f95a6368a0acdf37943e208410"
+          "after": "9f92e5583983bd122a5ada0491558199c6f2fb77318f0f92f6cf309afad3941d"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": null,
-          "after": "f66c09cc11e5f680940e4c3eee92083f658f96f07d7549ba406aa13ea9795e49"
+          "after": "0edf36653da32370276a814ba779545a8649f94c50a54d876e94a520238acc3c"
         },
         {
           "id": "runtime-dependency:package.json:@supabase/supabase-js",
@@ -333,12 +333,12 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "e87db9907e177b3423375c5e2add3cd732c9e7f1d27c57d60c12acf1d0a5bba2"
+          "after": "7dfcbfb7717b08d368096deaf34b37054da8e22749cc289e7e17bd64dd6e3c0c"
         },
         {
           "id": "transport:src/business/business-records.ts",
           "before": null,
-          "after": "635e9541e5b7328b3d2d96f493f45f4cf8169d59488cd63884c9b7e15916173b"
+          "after": "45aa14e9d055987c764cc7ad136f39acf08d7466e6d5b47e4a9a9e615f73570f"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
@@ -356,12 +356,12 @@
         {
           "name": "Native remote MCP",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
-          "result": "Selected. OpenAI calls the existing Next.js endpoint using native vault credentials, and the official MCP server SDK handles discovery and transport."
+          "result": "Selected. OpenAI calls the existing Next.js endpoint using native encrypted session HTTP credentials, and the official MCP server SDK handles discovery and transport."
         },
         {
           "name": "Native credential vaults",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/vaults",
-          "result": "Selected. Owner-supplied provider connectors can have separate native MCP and vault configuration. The café business grant resolves in the existing store."
+          "result": "Reserved for reusable provider credentials that need shared storage or OAuth. The deterministic business bearer only needs session inline auth, which removes vault creation and recovery."
         }
       ],
       "ownership": "Integration owns MCP schemas and transport. The application supplies authorized operations; Supabase enforces access and OpenAI owns actual tool discovery and calls.",
@@ -475,7 +475,7 @@
         },
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
-          "observation": "Deterministic projection, authoritative text after snapshot overlap, fallback and native-key persistence across browser reloads."
+          "observation": "Deterministic projection, authoritative text after snapshot overlap, fallback and logical native-key persistence across browser reloads and distinct intentional submissions."
         },
         {
           "path": "docs/managed-workforce.md",
@@ -492,17 +492,17 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": null,
-          "after": "47cd6dc4e1398a073eee7a4324f4a7f84fbc2d7d5e461af454c2f49f02c913bf"
+          "after": "31f1c27303067f3921c563edfd6ee244e3cf61d1404dce9333c8ea77daa7e1bc"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": null,
-          "after": "0299019a4649ff6b3f19341b080af498194e6e1cb1d7d15f0a2980be3e9e32c7"
+          "after": "8ebd0d2a782458c307d61d80b727e35f625e684d7f0f70845d0ff999d06b2171"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "9fb78b41ae1692b4233f59f16c3eda9a9334cc2952732819ad7cb294521ec6c4"
+          "after": "f644ad009073ca5e68eef9cfc11ac0729da64f30265c0684dc5bf873b7ed9f8e"
         },
         {
           "id": "contract:presentation->src/application/conversation-contract.ts",
@@ -542,12 +542,12 @@
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "0e50405e299381ada572096e599b2c9e5fc38db4a8c0b6abcf277ad8578090aa"
+          "after": "d137fb2a23dd2104ab1fe76981aa6d41dd8ef7c9454c3b9b33b9a6033300d668"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": null,
-          "after": "afbccf213873071713f5bf210b949323e05e42c9c1223ed489f68586841eb4e7"
+          "after": "6eba2eadfa08adec67052f041a72399fca9b7b49ac39fb83e06b7fda6e9e25b3"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react",
@@ -628,7 +628,7 @@
       "evidence": [
         {
           "path": "src/application/workforce.ts",
-          "observation": "Dynamic employee setup, saved peer identity, receipt-based ambiguity recovery, and current membership held through native submissions, reads, receipt replay and MCP response release. Native automation creation reuses the same scoped receipt through lost acknowledgements. A durable dispatch marker separates pre-dispatch reservations from uncertain provider results. Saved agents and vaults are reconciled from native metadata."
+          "observation": "Dynamic employee setup, saved peer identity, receipt-based ambiguity recovery, and current membership held through native submissions, reads, receipt replay and MCP response release. Native automation creation reuses the same scoped receipt through lost acknowledgements. A durable dispatch marker separates pre-dispatch reservations from uncertain provider results. Saved agents reconcile from native metadata. The vault creation path is deleted because inline session authentication meets the business requirement."
         },
         {
           "path": "src/application/workforce-http.ts",
@@ -648,7 +648,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287"
+          "after": "576e97226c7a8885d743f6b4ed30c840180fcd0a18408a9b9c57f4244d95d4c7"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -658,12 +658,12 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "e4c03845dda86720c66ffcae2748372b209b7cdd11f567f5e9c361c9e46ff2b1",
-          "after": "1a7d2ad80ee5c5aca1b44d3ed801748c6fb5593650dec0f2c86fcdc54179b85d"
+          "after": "7ee53c27d8f6fce66d4382e12031f11c4456272d9eb3af52b0a516373b940550"
         },
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287"
+          "after": "576e97226c7a8885d743f6b4ed30c840180fcd0a18408a9b9c57f4244d95d4c7"
         },
         {
           "id": "artifact:next.config.ts",
@@ -693,7 +693,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "aab7459aff7f8337946ad58b8727115d015467314a7397988b13df440a979e6a"
+          "after": "f8ccce3a1bb927869c90457a7651deb0d134a2e00a0f844121e193e2d0a08b00"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -758,7 +758,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": null,
-          "after": "e389550eeeeac9264cf28127338052c0d3d8d6be40a2c4581fae364c7ebdad10"
+          "after": "0d2a082761a34109bcc06dcce8e672a3eb47b4bd1087271119b383ff6b47404d"
         },
         {
           "id": "ownership:application.identity",
@@ -876,7 +876,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "7585fc16329784a6487b78a5e0e7d1cfe97b968c7e7568894cf421fb0f5ebf36"
+          "after": "e2b2134cc6cfdfc13a507cf3e39fec964ca1242b59ae81a8a4c1bb9eaf07f05f"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -886,17 +886,17 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": null,
-          "after": "c560acc28b853f5dce2dac0bd7259dd28999f461e43d67a6deee0668aa989f63"
+          "after": "4bf0ee6af955483bb5df38aa87ca14db16b6db4d0ae23a805203122110447d4c"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": null,
-          "after": "0e8eaa4e50b542b26e8f1c8737bdc135d266bd2f7fc241df001a94675f5c6f5a"
+          "after": "55d3d1144a5e461bc55f5adc03287acb3249887bcdb345cede4ab8a90e0c4277"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "dc1f1b0dbeaf61a7fb4163c42ed279ae77ade32cf09cfb9286380a2486baa628"
+          "after": "95a9ede0b8483bafc204be55041e1bf68f84ab915c9bb21beaa9bb58f829090c"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
@@ -911,7 +911,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": null,
-          "after": "1c79eb75f64a167e4d17a9dc0f639e489a1bf5defeb2d965da74c18374515456"
+          "after": "3fe4caf1dcfc6e60f584372e6a5926e350de5f21d3596a767583dda84bbbe9aa"
         },
         {
           "id": "unclassified-artifact:.gitignore",

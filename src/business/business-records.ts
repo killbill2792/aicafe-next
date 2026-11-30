@@ -1,6 +1,23 @@
 import { Client, Pool, type QueryArrayConfig } from "pg";
 
 type ScopeCheck = { business_id: string | null; owner_id: string | null; safe_role: boolean };
+type ReaderBackend = { pid: number; backend_start: string };
+
+async function stopReader(connectionString: string, backend: ReaderBackend) {
+  const control = new Client({ connectionString, connectionTimeoutMillis: 5_000 });
+  try {
+    await control.connect();
+    const { rows: [result] } = await control.query<{ stopped: boolean }>(`
+      select coalesce((select pg_terminate_backend(pid, 5000) from pg_stat_activity
+        where pid = $1 and backend_start::text = $2), true) as stopped
+    `, [backend.pid, backend.backend_start]);
+    return result.stopped;
+  } catch {
+    return false;
+  } finally {
+    await control.end().catch(() => {});
+  }
+}
 
 export class BusinessRecords {
   private readonly reader: { pool: Pool; connectionString: string };
@@ -23,14 +40,15 @@ export class BusinessRecords {
     const { pool, connectionString } = this.scopedReaders.get(scopeKey) ?? this.reader;
     const connection = await pool.connect();
     let abort: (() => void) | undefined;
-    let cancellation: Promise<void> | undefined;
+    let cancellation: Promise<boolean> | undefined;
     try {
       await connection.query("begin read only");
       await connection.query("set local search_path = aicafe_records, pg_catalog");
-      const { rows: [scope] } = await connection.query<ScopeCheck & { pid: number }>(`
+      const { rows: [scope] } = await connection.query<ScopeCheck & ReaderBackend>(`
         select (select business_id from aicafe_records.reader_context) as business_id,
           (select owner_id from aicafe_records.reader_context) as owner_id,
           pg_backend_pid() as pid,
+          (select backend_start::text from pg_stat_activity where pid = pg_backend_pid()) as backend_start,
           current_user = session_user
           and pg_has_role(session_user, 'aicafe_business_reader', 'USAGE')
           and not exists (
@@ -77,30 +95,37 @@ export class BusinessRecords {
         text: sql, queryMode: "extended", rowMode: "array",
       };
       signal?.throwIfAborted();
-      const running = connection.query(statement);
-      // The scoped login can stop its own disposable backend. Termination also
-      // interrupts a statement waiting on a lock or one just reaching the backend.
-      // Use a separate client so an exhausted reader pool can still cancel work.
-      const interrupted = new Promise<never>((_, reject) => {
+      // This connection is always discarded. An end-of-socket error alone is
+      // not evidence that the statement has stopped on the server.
+      connection.on("error", () => {});
+      const running = connection.query(statement).then(
+        (result) => ({ result } as const), (error: unknown) => ({ error } as const),
+      );
+      const stopped = new Promise<null>((resolve) => {
         abort = () => {
-          const cancel = new Client({ connectionString, connectionTimeoutMillis: 5_000 });
-          connection.on("error", () => {}); // A terminated checked-out connection is always discarded.
-          cancellation = (async () => {
-            try {
-              await cancel.connect();
-              await cancel.query("select pg_terminate_backend($1, 5000)", [scope.pid]);
-            } catch {
-              // Closing the original connection below is also required if cancellation cannot connect.
-            } finally {
-              await cancel.end().catch(() => {});
-              reject(signal?.reason);
-            }
-          })();
+          // Use a separate connection so a full reader pool cannot block signalling.
+          cancellation = stopReader(connectionString, scope);
+          void cancellation.then((confirmed) => { if (confirmed) resolve(null); });
         };
         signal?.addEventListener("abort", abort, { once: true });
       });
-      const result = await Promise.race([running, interrupted]);
+      const completed = await Promise.race([running, stopped]);
+      if (completed && "error" in completed) {
+        const error = completed.error;
+        if (!(error instanceof Error && "severity" in error && "code" in error)) {
+          // On transport loss, keep business authorization until PostgreSQL
+          // confirms this backend is gone. This is cleanup, not a SQL deadline.
+          let confirmed = await cancellation;
+          while (!confirmed) {
+            confirmed = await stopReader(connectionString, scope);
+            if (!confirmed) await new Promise((resolve) => setTimeout(resolve, 1_000));
+          }
+        }
+        throw error;
+      }
       signal?.throwIfAborted();
+      if (!completed) throw new Error("The scoped PostgreSQL backend stopped.");
+      const { result } = completed;
       return {
         columns: result.fields.map(({ name, dataTypeID }) => ({ name, dataTypeID })),
         rows: result.rows,

@@ -157,11 +157,12 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         });
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.type === "presentation" || item.status !== "in_progress").map((item) => item.id));
-        // Native deltas have no persisted cursor or character offset. A part
-        // already present in the snapshot waits for its authoritative full text.
+        // A native delta has no snapshot-relative offset. Recover an ambiguous
+        // part from saved items or the provider's full-text completion event.
         const snapshotText = new Map(snapshot.items.flatMap((item) => item.type === "message" && item.status === "in_progress"
-          ? [[item.id, new Set(item.content.flatMap((part, index) => part?.type === "output_text" && part.text ? [index] : []))] as const]
+          ? [[item.id, new Map(item.content.flatMap((part, index) => part?.type === "output_text" && part.text ? [[index, part.text] as const] : []))] as const]
           : []));
+        let nextSavedRead = 0;
         for await (const event of stream) {
           if (signal.aborted) break;
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
@@ -171,8 +172,28 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (visible) {
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
             if (itemId && complete.has(itemId)) continue;
-            if (visible.type === "agent.session.turn.output_text.delta"
-                && snapshotText.get(visible.item_id)?.has(visible.content_index)) continue;
+            if (visible.type === "agent.session.turn.output_text.delta") {
+              const parts = snapshotText.get(visible.item_id);
+              const confirmed = parts?.get(visible.content_index);
+              if (parts && confirmed !== undefined) {
+                if (Date.now() >= nextSavedRead) {
+                  await workforce.withEmployeeRead(owner, employeeId, async () => {
+                    for await (const item of workforce.agents.items(id, signal, "desc")) {
+                      if (item.id !== visible.item_id || item.type !== "message") continue;
+                      const part = item.content[visible.content_index];
+                      if (part?.type === "output_text" && part.text.length > confirmed.length && part.text.startsWith(confirmed)) {
+                        parts.set(visible.content_index, part.text);
+                        emit({ ...visible, type: "aicafe.session.saved_text", text: part.text });
+                      }
+                      break;
+                    }
+                  });
+                  // Coalesce native evidence reads during a burst of UI deltas.
+                  nextSavedRead = Date.now() + 500;
+                }
+                continue;
+              }
+            }
             if (visible.type === "agent.session.turn.item.done") complete.add(visible.item.id);
             await workforce.withEmployeeRead(owner, employeeId, async () => emit(visible));
           }

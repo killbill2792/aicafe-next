@@ -22,7 +22,6 @@ create table aicafe_workforce.employees (
     check (state in ('provisioning', 'active', 'paused', 'removed')),
   grant_digest text not null unique,
   agent_id text unique,
-  vault_id text unique,
   work_session_id text unique,
   created_at timestamptz not null default now(),
   unique (business_id, id)
@@ -49,7 +48,7 @@ create table aicafe_workforce.lessons (
 -- Receipts preserve the first request through uncertain responses and bind peer access.
 create table aicafe_workforce.work_requests (
   business_id uuid not null,
-  kind text not null check (kind in ('conversation', 'peer', 'routine', 'work', 'agent', 'vault')),
+  kind text not null check (kind in ('conversation', 'peer', 'routine', 'work', 'agent')),
   requester_id uuid not null,
   request_id uuid not null,
   recipient_id uuid not null,
