@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { Icon, StatusIcon } from "./icons";
-import { describeSchedule, useWorkspace } from "./workspace-data";
+import { describeSchedule, failed, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 
 type Row = { key: string; s: "needs" | "progress" | "routine" | "done" | "paused"; title: string; why: string; side: string; employeeId: string; open: () => void };
@@ -49,14 +49,15 @@ export function Work() {
   const [filter, setFilter] = useState<string>("all");
   const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
   // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
-  const unconfirmedRoutines = data.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused") && data.routinesOf(e.id).certainty !== "confirmed");
+  const unconfirmedRoutines = data.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused") && failed(data.routinesOf(e.id).certainty));
   const unchecked = data.decisions.unchecked.length;
   const notices = [
     data.catalog === "unavailable" ? "Your team's work couldn't be loaded." : data.catalog === "stale" ? "Work couldn't be refreshed. This is the last known state." : "",
-    data.catalog === "confirmed" && unchecked ? `${unchecked === 1 ? "1 conversation" : `${unchecked} conversations`} couldn't be checked for decisions.` : "",
-    data.catalog === "confirmed" && unconfirmedRoutines.length ? `Routines for ${unconfirmedRoutines.map((e) => e.name).join(", ")} couldn't be confirmed; any that exist keep running.` : "",
+    !failed(data.catalog) && unchecked ? `${unchecked === 1 ? "1 conversation" : `${unchecked} conversations`} couldn't be checked for decisions.` : "",
+    !failed(data.catalog) && unconfirmedRoutines.length ? `Routines for ${unconfirmedRoutines.map((e) => e.name).join(", ")} couldn't be confirmed; any that exist keep running.` : "",
   ].filter(Boolean);
-  const confirmed = notices.length === 0;
+  // "Nothing to show" is a claim of absence, so it needs confirmed, complete state.
+  const confirmed = notices.length === 0 && data.catalog === "confirmed" && data.decisions.complete;
   const groups: Array<[Row["s"], string]> = [["needs", "Needs you"], ["progress", "In progress"], ["routine", "Routines"], ["done", "Finished this week"], ["paused", "Paused routines"]];
   return (
     <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
@@ -67,7 +68,7 @@ export function Work() {
       </div>
       {!data.loaded && <div className="skeleton" style={{ height: 160, marginTop: 16 }} />}
       {data.loaded && notices.length > 0 && (
-        <div className={"banner" + (data.catalog === "confirmed" ? " warn" : " bad")} role={data.catalog === "confirmed" ? "status" : "alert"} style={{ marginTop: 16 }}><Icon n="alert" />
+        <div className={"banner" + (failed(data.catalog) ? " bad" : " warn")} role={failed(data.catalog) ? "alert" : "status"} style={{ marginTop: 16 }}><Icon n="alert" />
           <span>{notices.join(" ")}</span>
           <button onClick={() => void data.refresh()}>Retry</button></div>
       )}

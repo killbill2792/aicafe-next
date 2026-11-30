@@ -11,7 +11,7 @@ import { parseOwnerInteraction, useManagedConversation } from "./managed-convers
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
 import { FallbackCard, MessageMarkdown, PresentationHostContext, presentationComponents, type PresentationHost } from "./rich";
-import { answeredInteractions, useAccount, useWorkspace } from "./workspace-data";
+import { LiveReconciler, answeredInteractions, useAccount, useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
 
 function Reasoning({ text }: { text: string }) {
@@ -127,15 +127,14 @@ export function ThreadView({ conversation, employee, headerSlot }: {
   const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => { data.markSeen(conversation); }, [conversation.id, conversation.lastActiveAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The live stream renders here; the workspace keeps only saved snapshots. When the stream records a settled
-  // change (an item completes or the session status changes), ask the workspace to re-read this conversation.
-  const settled = useMemo(() => history.status + "|" + history.items.filter((i) => i.type === "presentation" || i.status !== "in_progress").map((i) => i.id).join(","), [history]);
-  const lastSettled = useRef<string | null>(null);
+  // The live stream renders here; the workspace keeps only saved snapshots. Each authoritative snapshot the
+  // stream connects with, and each settled change after it (an item completes or the session status changes),
+  // supersedes the saved copy, so the workspace marks it as reconciling and re-reads it. The first snapshot is
+  // never assumed to match the saved copy.
+  const reconciler = useRef(new LiveReconciler());
   useEffect(() => {
-    if (!managed.connected) return;
-    if (lastSettled.current !== null && lastSettled.current !== settled) data.invalidate(conversation.id);
-    lastSettled.current = settled;
-  }, [settled, managed.connected]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (reconciler.current.observe(managed.connected, history)) data.invalidate(conversation.id);
+  }, [history, managed.connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const answered = useMemo(() => answeredInteractions(history), [history]);
   const host: PresentationHost = {

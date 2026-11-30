@@ -977,6 +977,10 @@
         {
           "path": "src/presentation/workspace-data.tsx",
           "observation": "HistoryCache holds only sequenced server snapshots; the open thread invalidates it on settled live changes; acknowledged answers are a separate set until saved history shows them; Certainty, Decisions and RoutineView keep stale or unavailable state from being shown as confirmed."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Supersession is part of the published certainty: LiveReconciler reconciles every connected snapshot and settled change, HistoryCache reports superseded conversations and tracks the catalog as a projection invalidated by owner changes, and Decisions.complete and the refreshing Certainty keep superseded state from being shown as current."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -984,7 +988,7 @@
         {
           "id": "artifact:DESIGN.md",
           "before": null,
-          "after": "7afb1261c85fc8476f388400f62ab8e28e86d20191589be319dca43c82359d6e"
+          "after": "70d24f17a5cdaa1afd4a1c21823d441d604ab74cfc164028b2584515c9d391b1"
         },
         {
           "id": "artifact:src/presentation/avatar.tsx",
@@ -1004,7 +1008,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": null,
-          "after": "723bab88c2373569ea03eacda72effe52c9f4993e4a4db41649b246fcc5b08d6"
+          "after": "f2eebbfd5774a0d0f169dc54e12940237d4e0d9d1d1b952e1eb5e9cf4799f5d7"
         },
         {
           "id": "artifact:src/presentation/icons.tsx",
@@ -1024,12 +1028,12 @@
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": null,
-          "after": "e7609d9f8171c4175a2dac5f21c2a9f5cdae3dc9f62aba26b877ab2fb4c18614"
+          "after": "1e1f8f54af35cd6392df3a58f3f8f4b6721c39c653f69b1de63c8d978ded855a"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": null,
-          "after": "21c910974900c03e07780a4f421ec483f82e44582f5ebdc29eb70ec2311e6758"
+          "after": "099f641f1b8740cd680121c2833481592de0df4d67e33946c3f99facf4f749a5"
         },
         {
           "id": "artifact:src/presentation/ui.tsx",
@@ -1039,17 +1043,17 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": null,
-          "after": "b0dcd15bcadf6453ef44d2c96b761b3ed7c3152fdc3f52589cb040eb315de70a"
+          "after": "1b2d3dd9f06b4def7676367b77166f16ef748214398999a8ffefb59a0b2fa2e3"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "7d4e84e862c5c97e6457c1597aa633fbce539ef66143dbb805eb9e78fb3bf318"
+          "after": "46b361ecdab60d5cb314bbe3ee7f428fb55a6535e32747b9faeec7ec331952ad"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": null,
-          "after": "7fd9fbde7791427220c6e8641c45c24dcacc3a3a44a4b900342d65cac9ce4c23"
+          "after": "1d1dfc5a5f424c4ab9d73b70421cd4a39a2ce8d5cc53630bc308b1e818acc60e"
         },
         {
           "id": "contract:presentation->src/application/workspace-contract.ts",
@@ -1104,7 +1108,7 @@
         {
           "id": "native-capability-candidate:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "7b6f04b4a0d99b77d67fb7f48f8177d67b60ad53d833b1cdb2041850a628da5f"
+          "after": "a9ace7edb5c14fb3182ca73a7e837740866d70d631da6deb8fc665b24643ec5d"
         },
         {
           "id": "native-capability-candidate:src/presentation/workspace.tsx",
@@ -1114,7 +1118,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": null,
-          "after": "8a3be39708b82a51bd3216086f153ea91217125599f7399de7868da135b0de96"
+          "after": "226e82ba1dbdeb6a97cfed4992c6e0ecfbe7a81b06c5e8a92a5abfe4f478dab9"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react-markdown",
@@ -1139,7 +1143,7 @@
         {
           "id": "unclassified-artifact:DESIGN.md",
           "before": null,
-          "after": "da6c29071e808ae19d619ebf783359a40e4b11a0d173f871b82a7d33ee2842b9"
+          "after": "dfbd5181c51fff12d947a2f6792465635aaa424748aa9d61c7e220012e45067a"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
@@ -1217,7 +1221,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287",
-          "after": "6c2f76b15340f4d8400733ad7771c27391d32ed77305fc4eb44da1c519cccf33"
+          "after": "8723f89b69bde3113a8a14ccd782b4d130648b999a39ca3219cfd1381613f880"
         },
         {
           "id": "artifact:README.md",
@@ -1267,7 +1271,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287",
-          "after": "6c2f76b15340f4d8400733ad7771c27391d32ed77305fc4eb44da1c519cccf33"
+          "after": "8723f89b69bde3113a8a14ccd782b4d130648b999a39ca3219cfd1381613f880"
         },
         {
           "id": "artifact:package-lock.json",
@@ -1632,7 +1636,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": null,
-          "after": "fc6d75f0fc0f39ba88324463a54cc3ab2ddd1b1c58076cbdbcd9c8df20ff7943"
+          "after": "871badff7b1d621c1b0678409118868b793b3aff2de551b73af59483cd26b62c"
         },
         {
           "id": "artifact:AGENTS.md",
@@ -1642,7 +1646,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "7585fc16329784a6487b78a5e0e7d1cfe97b968c7e7568894cf421fb0f5ebf36",
-          "after": "f9404841f6ff2c8dee27fda15d7951634c004ebf4b45caf63539b3ac12d0d2e4"
+          "after": "0633af0d0107d8fd7cc70c107cc8ddee3a4d85f11d5d34aec53e4c9601eb6f7a"
         }
       ]
     }

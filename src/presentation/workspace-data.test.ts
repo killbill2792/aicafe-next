@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { ownerInteractionPrefix, type ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, answeredInteractions, coalesced, decisionSummary, deriveDecisions, describeSchedule, pendingItems, readWorkspace, routineView,
+  HistoryCache, LiveReconciler, answeredInteractions, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, readWorkspace, routineView,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -90,27 +90,27 @@ const conversations = [
 const histories = { c1: { history: historyOf(decision("a")) }, c2: { history: historyOf(decision("b")) } };
 
 it("lists a paused employee's decisions without letting them block actionable ones", () => {
-  const decisions = deriveDecisions({ catalog: "confirmed", historyGaps: [], conversations, employees, histories });
+  const decisions = deriveDecisions({ catalog: "confirmed", historyGaps: [], superseded: [], conversations, employees, histories });
   expect(decisions.actionable.map((p) => p.item.id)).toEqual(["a"]);
   expect(decisions.paused.map((p) => p.item.id)).toEqual(["b"]);
   expect(decisions.complete).toBe(true);
 });
 
 it("never reports that nothing is waiting unless every source was confirmed", () => {
-  const none: Decisions = { actionable: [], paused: [], complete: true, unchecked: [] };
+  const none: Decisions = { actionable: [], paused: [], complete: true, unchecked: [], reconciling: [] };
   expect(decisionSummary(none, "confirmed", 2)).toEqual({ kind: "clear" });
   expect(decisionSummary(none, "confirmed", 0)).toEqual({ kind: "no-team" });
   // First load failed: nothing is known, including whether there is a team.
   expect(decisionSummary({ ...none, complete: false }, "unavailable", 0)).toEqual({ kind: "unknown" });
   // The whole workspace failed after an earlier success: the last copy is not current.
-  const stale = deriveDecisions({ catalog: "stale", historyGaps: [], conversations: [], employees, histories: {} });
+  const stale = deriveDecisions({ catalog: "stale", historyGaps: [], superseded: [], conversations: [], employees, histories: {} });
   expect(decisionSummary(stale, "stale", 1)).toEqual({ kind: "incomplete" });
   // A partial failure: one conversation couldn't be read.
-  const partial = deriveDecisions({ catalog: "confirmed", historyGaps: ["c3"], conversations: [], employees, histories: {} });
+  const partial = deriveDecisions({ catalog: "confirmed", historyGaps: ["c3"], superseded: [], conversations: [], employees, histories: {} });
   expect(decisionSummary(partial, "confirmed", 1)).toEqual({ kind: "incomplete" });
   // Known decisions still show while others couldn't be checked, flagged as possibly incomplete.
-  const some = deriveDecisions({ catalog: "confirmed", historyGaps: ["c3"], conversations, employees, histories });
-  expect(decisionSummary(some, "confirmed", 1)).toEqual({ kind: "waiting", count: 1, complete: false });
+  const some = deriveDecisions({ catalog: "confirmed", historyGaps: ["c3"], superseded: [], conversations, employees, histories });
+  expect(decisionSummary(some, "confirmed", 1)).toEqual({ kind: "waiting", count: 1, coverage: "incomplete" });
 });
 
 const routine = { id: "r1", name: "Morning check", status: "active" } as unknown as RoutineSummary;
@@ -136,19 +136,19 @@ it("keeps the last confirmed history and routines, and says when they couldn't b
   const cache = new HistoryCache();
   const confirmed: Record<string, RoutineSummary[]> = {};
   const first = await readWorkspace(api.request, cache, confirmed);
-  expect(routineView({ catalog: "confirmed", ...first }, "e1")).toEqual({ certainty: "confirmed", routines: [routine] });
+  expect(routineView(first, "e1")).toEqual({ certainty: "confirmed", routines: [routine] });
   api.fail(true);
   const second = await readWorkspace(api.request, cache, confirmed);
   expect(second.historyGaps).toEqual(["c1"]);
   expect(cache.entries.c1.lastActiveAt).toBe(1);
-  expect(routineView({ catalog: "confirmed", ...second }, "e1")).toEqual({ certainty: "stale", routines: [routine] });
+  expect(routineView(second, "e1")).toEqual({ certainty: "stale", routines: [routine] });
 });
 
 it("reports routines as unavailable, not empty, when the first read fails", async () => {
   const api = fixture();
   api.fail(true);
   const read = await readWorkspace(api.request, new HistoryCache(), {});
-  expect(routineView({ catalog: "confirmed", ...read }, "e1")).toEqual({ certainty: "unavailable", routines: [] });
+  expect(routineView(read, "e1")).toEqual({ certainty: "unavailable", routines: [] });
 });
 
 it("never lets an older read replace a newer one", () => {
@@ -162,23 +162,79 @@ it("never lets an older read replace a newer one", () => {
   expect(open(cache.entries.c1.history)).toEqual([]);
 });
 
-it("re-reads a conversation after live activity, even when a read was already in flight", async () => {
+// What the owner would be told about decisions after a read, given the saved histories it produced.
+const told = (read: Awaited<ReturnType<typeof readWorkspace>>, cache: HistoryCache) => {
+  const decisions = deriveDecisions({ ...read, histories: cache.snapshot() });
+  return decisionSummary(decisions, read.catalog, 1);
+};
+
+it("reconciles the first live snapshot even when the catalog timestamp is unchanged", async () => {
   const api = fixture();
   const cache = new HistoryCache();
   await readWorkspace(api.request, cache, {});
+  // The saved copy is fresh by timestamp, but the owner opens the conversation and the stream connects
+  // with an authoritative snapshot holding a decision the saved copy lacks.
   expect(cache.needsRead("c1", 1)).toBe(false);
-  // The open conversation's stream records activity while a read is in flight; that read can't satisfy it.
-  api.during(() => cache.invalidate("c1"));
+  const live = new LiveReconciler();
+  const firstSnapshot = historyOf(decision("polled"), decision("raised-just-now"));
+  expect(live.observe(true, firstSnapshot)).toBe(true);
   cache.invalidate("c1");
-  await readWorkspace(api.request, cache, {});
   expect(cache.needsRead("c1", 1)).toBe(true);
-  api.during(undefined);
+  // Streaming text alone doesn't supersede it again; a completed item or new status does; a reconnect starts over.
+  const streaming = historyOf(...firstSnapshot.items, { ...said("a1", "…"), role: "assistant" as const, status: "in_progress" as const });
+  expect(live.observe(true, streaming)).toBe(false);
+  expect(live.observe(true, { ...streaming, status: "in_progress" })).toBe(true);
+  expect(live.observe(false, streaming)).toBe(false);
+  expect(live.observe(true, streaming)).toBe(true);
+});
+
+it("keeps a superseded history unconfirmed until a later read reconciles it", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
   await readWorkspace(api.request, cache, {});
-  expect(cache.needsRead("c1", 1)).toBe(false);
+  // Native activity is seen while a read is already in flight: that read commits an older snapshot.
+  cache.invalidate("c1");
+  api.during(() => cache.invalidate("c1"));
+  const during = await readWorkspace(api.request, cache, {});
+  expect(during.superseded).toEqual(["c1"]);
+  expect(told(during, cache)).toEqual({ kind: "waiting", count: 1, coverage: "refreshing" });
+  // A read that began after the activity reconciles it and restores completeness.
+  api.during(undefined);
+  const after = await readWorkspace(api.request, cache, {});
+  expect(after.superseded).toEqual([]);
+  expect(told(after, cache)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
+});
+
+it("reports a failed reconciling read as incomplete, not as current", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  await readWorkspace(api.request, cache, {});
+  cache.invalidate("c1");
+  api.fail(true);
+  const failedRead = await readWorkspace(api.request, cache, {});
+  expect(failedRead).toMatchObject({ historyGaps: ["c1"], superseded: ["c1"] });
+  expect(told(failedRead, cache)).toEqual({ kind: "waiting", count: 1, coverage: "incomplete" });
+  // Still superseded, so the next read retries it.
+  expect(cache.needsRead("c1", 2)).toBe(true);
+});
+
+it("never publishes a catalog read that began before the owner's change as current", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  // The owner pauses a routine while a refresh is in flight.
+  api.during(() => cache.invalidateCatalog());
+  const during = await readWorkspace(api.request, cache, {});
+  expect(during.catalog).toBe("refreshing");
+  expect(routineView(during, "e1").certainty).toBe("refreshing");
+  expect(decisionCoverage(deriveDecisions({ ...during, histories: cache.snapshot() }), during.catalog)).toBe("refreshing");
+  api.during(undefined);
+  const after = await readWorkspace(api.request, cache, {});
+  expect(after.catalog).toBe("confirmed");
+  expect(routineView(after, "e1").certainty).toBe("confirmed");
 });
 
 it("treats an acknowledged answer as no longer waiting, separately from confirmed history", () => {
-  const state = { catalog: "confirmed" as const, historyGaps: [], conversations, employees, histories };
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations, employees, histories };
   expect(deriveDecisions(state).actionable.map((p) => p.item.id)).toEqual(["a"]);
   expect(deriveDecisions(state, new Set(["a"])).actionable).toEqual([]);
   // Confirmed history is unchanged: the answer is not written into it.

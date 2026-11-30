@@ -61,7 +61,12 @@ export function Home({ preselect }: { preselect?: string }) {
   // Only confirmed state may say nothing is waiting or that there is no team.
   const summary = decisionSummary(data.decisions, data.catalog, active.length);
   const lede = !data.loaded ? null : {
-    waiting: summary.kind === "waiting" && <><b>{summary.count === 1 ? "One decision needs you." : `${summary.count} decisions need you.`}</b>{summary.complete ? " Everything else is handled." : " Some conversations couldn't be checked, so there may be more."}</>,
+    waiting: summary.kind === "waiting" && <><b>{summary.count === 1 ? "One decision needs you." : `${summary.count} decisions need you.`}</b>{{
+      complete: " Everything else is handled.",
+      refreshing: " Checking for the latest from your team.",
+      incomplete: " Some conversations couldn't be checked, so there may be more.",
+    }[summary.coverage]}</>,
+    refreshing: <><b>Checking for the latest from your team.</b> This takes a moment.</>,
     unknown: <><b>Your workspace couldn&apos;t be loaded.</b> Your team keeps working; try again in a moment.</>,
     incomplete: <><b>Some of your workspace couldn&apos;t be checked.</b> There may be decisions waiting.</>,
     paused: summary.kind === "paused" && <><b>Nothing needs you right now.</b> {summary.count === 1 ? "One decision waits" : `${summary.count} decisions wait`} for a paused employee.</>,

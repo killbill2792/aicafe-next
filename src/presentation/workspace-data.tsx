@@ -35,14 +35,21 @@ type HistoryEntry = { lastActiveAt?: number; history: ConversationHistory };
 
 /**
  * How much a view of native state can be trusted.
- * - confirmed: read successfully on the latest refresh.
+ * - confirmed: read successfully, and nothing known since supersedes it.
+ * - refreshing: known to be superseded (the owner changed something, or native activity was seen) and a read
+ *   that began afterwards is due; not current, but not a failure either.
  * - stale: the latest read failed; this is the last confirmed value.
  * - unavailable: never read successfully; nothing is known, which is not the same as empty.
+ * Only `confirmed` may support a claim that something is empty, absent or complete.
  */
-export type Certainty = "confirmed" | "stale" | "unavailable";
+export type Certainty = "confirmed" | "refreshing" | "stale" | "unavailable";
 
-/** Decisions waiting for the owner. `complete` is true only when every source was confirmed on the latest
- * refresh, so a surface may say nothing is waiting only when `complete` is true and both lists are empty. */
+/** Whether a view should be reported as a failure the owner can retry. */
+export const failed = (certainty: Certainty) => certainty === "stale" || certainty === "unavailable";
+
+/** Decisions waiting for the owner. `complete` is true only when the catalog is confirmed, every saved history
+ * was read, and no history is known to be superseded by native activity it doesn't reflect yet. A surface may
+ * say nothing is waiting only when `complete` is true and both lists are empty. */
 export type Decisions = {
   actionable: PendingItem[];
   /** Decisions from paused employees: listed, never blocking, not answerable until the employee resumes. */
@@ -50,6 +57,8 @@ export type Decisions = {
   complete: boolean;
   /** Conversations whose saved history couldn't be read on the latest refresh. */
   unchecked: string[];
+  /** Conversations with native activity that their saved history doesn't reflect yet; a read is due. */
+  reconciling: string[];
 };
 
 export type RoutineView = { certainty: Certainty; routines: RoutineSummary[] };
@@ -60,6 +69,8 @@ type State = {
   /** The employee and conversation catalog: confirmed, the last confirmed copy, or never read. */
   catalog: Certainty;
   historyGaps: string[];
+  /** Conversations whose saved history is known to be superseded and not yet reconciled by a later read. */
+  superseded: string[];
   routineGaps: string[];
   business: WorkspaceSummary["business"];
   employees: EmployeeSummary[];
@@ -123,7 +134,7 @@ type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Pro
 
 /** Derives the decisions waiting for the owner, and whether that answer is complete. */
 export function deriveDecisions(
-  state: Pick<State, "catalog" | "historyGaps" | "conversations" | "employees" | "histories">,
+  state: Pick<State, "catalog" | "historyGaps" | "superseded" | "conversations" | "employees" | "histories">,
   /** Answers the provider acknowledged that saved history doesn't show yet. They no longer wait for the owner,
    * but they are kept apart from confirmed history and dropped once a read shows them. */
   acknowledged: ReadonlySet<string> = new Set(),
@@ -135,25 +146,37 @@ export function deriveDecisions(
   return {
     actionable: all.filter((p) => active.has(p.employeeId)),
     paused: all.filter((p) => !active.has(p.employeeId)),
-    complete: state.catalog === "confirmed" && state.historyGaps.length === 0,
+    complete: state.catalog === "confirmed" && state.historyGaps.length === 0 && state.superseded.length === 0,
     unchecked: state.historyGaps,
+    reconciling: state.superseded.filter((id) => !state.historyGaps.includes(id)),
   };
 }
 
 /** What may honestly be said about waiting decisions. Nothing is called clear, and no team is called
  * empty, unless every source was confirmed on the latest refresh. */
 export type DecisionSummary =
-  | { kind: "waiting"; count: number; complete: boolean }
+  | { kind: "waiting"; count: number; coverage: Coverage }
   | { kind: "unknown" }
   | { kind: "incomplete" }
+  | { kind: "refreshing" }
   | { kind: "paused"; count: number }
   | { kind: "no-team" }
   | { kind: "clear" };
 
+/** How complete a list of decisions is: every source current, some known to be catching up with native
+ * activity, or some that couldn't be read (or a catalog that isn't current). Failures outrank catching up. */
+export type Coverage = "complete" | "refreshing" | "incomplete";
+
+export function decisionCoverage(decisions: Decisions, catalog: Certainty): Coverage {
+  if (decisions.complete) return "complete";
+  return !failed(catalog) && decisions.unchecked.length === 0 ? "refreshing" : "incomplete";
+}
+
 export function decisionSummary(decisions: Decisions, catalog: Certainty, activeEmployees: number): DecisionSummary {
-  if (decisions.actionable.length) return { kind: "waiting", count: decisions.actionable.length, complete: decisions.complete };
+  const coverage = decisionCoverage(decisions, catalog);
+  if (decisions.actionable.length) return { kind: "waiting", count: decisions.actionable.length, coverage };
   if (catalog === "unavailable") return { kind: "unknown" };
-  if (!decisions.complete) return { kind: "incomplete" };
+  if (coverage !== "complete") return { kind: coverage };
   if (decisions.paused.length) return { kind: "paused", count: decisions.paused.length };
   return activeEmployees ? { kind: "clear" } : { kind: "no-team" };
 }
@@ -162,7 +185,8 @@ export function decisionSummary(decisions: Decisions, catalog: Certainty, active
 export function routineView(state: Pick<State, "catalog" | "routineGaps" | "routines">, employeeId: string): RoutineView {
   const routines = state.routines[employeeId];
   if (!routines) return { certainty: "unavailable", routines: [] };
-  return { certainty: state.catalog === "confirmed" && !state.routineGaps.includes(employeeId) ? "confirmed" : "stale", routines };
+  if (state.routineGaps.includes(employeeId) || failed(state.catalog)) return { certainty: "stale", routines };
+  return { certainty: state.catalog, routines };
 }
 
 /**
@@ -171,6 +195,31 @@ export function routineView(state: Pick<State, "catalog" | "routineGaps" | "rout
  * stream records a settled change, invalidates its entry so the next read replaces it. Reads are
  * sequenced: a read that started earlier can never replace one that started later.
  */
+/**
+ * Decides when an open conversation's live stream supersedes the workspace's saved copy: on every
+ * authoritative snapshot the stream connects with (never assumed to match the saved copy), and on every
+ * settled change after it (an item completes or the session status changes). Streamed text deltas alone
+ * don't count; they settle into a completed item.
+ */
+export class LiveReconciler {
+  private last: string | null = null;
+
+  /** Returns true when the saved copy must be re-read. */
+  observe(connected: boolean, history: ConversationHistory) {
+    if (!connected) {
+      this.last = null;
+      return false;
+    }
+    const settled = history.status + "|" + history.items
+      .filter((item) => item.type === "presentation" || item.status !== "in_progress").map((item) => item.id).join(",");
+    const superseded = this.last !== settled;
+    this.last = settled;
+    return superseded;
+  }
+}
+
+const CATALOG = "\u0000catalog";
+
 export class HistoryCache {
   readonly entries: Record<string, HistoryEntry> = {};
   /** For each invalidated conversation, the first read sequence that can satisfy the invalidation. */
@@ -205,6 +254,30 @@ export class HistoryCache {
     return true;
   }
 
+  /** Conversations known to be superseded and not yet reconciled by a read that began after it. */
+  superseded() {
+    return [...this.invalidUntil.keys()].filter((id) => id !== CATALOG);
+  }
+
+  /** Marks the catalog (employees, conversations, routines) as superseded by a change the owner made. */
+  invalidateCatalog() {
+    this.invalidate(CATALOG);
+  }
+
+  /** Whether the catalog is known to be superseded and awaits a read that began after the change. */
+  catalogSuperseded() {
+    return this.invalidUntil.has(CATALOG);
+  }
+
+  /** Reconciles the catalog with a read started at `sequence`. Returns whether that read is current. */
+  reconcileCatalog(sequence: number) {
+    const until = this.invalidUntil.get(CATALOG);
+    if (until === undefined) return true;
+    if (sequence < until) return false;
+    this.invalidUntil.delete(CATALOG);
+    return true;
+  }
+
   snapshot() {
     return { ...this.entries };
   }
@@ -217,6 +290,7 @@ export async function readWorkspace(
   histories: HistoryCache,
   confirmedRoutines: Record<string, RoutineSummary[]>,
 ) {
+  const started = histories.begin();
   const [workspace, team, catalog] = await Promise.all([
     // The business profile is display data; its absence never blocks the workspace.
     request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
@@ -251,7 +325,15 @@ export async function readWorkspace(
       }
     }));
   }
-  return { business: workspace.business, employees: team.employees, conversations: catalog.conversations, routines, routineGaps, historyGaps };
+  // A read that began before an invalidation committed an older snapshot: it stays superseded until a later read.
+  const listed = new Set(catalog.conversations.map((c) => c.id));
+  const superseded = histories.superseded().filter((id) => listed.has(id));
+  // A catalog read that began before the owner's latest change is not current; the follow-up read is.
+  const current = histories.reconcileCatalog(started);
+  return {
+    business: workspace.business, employees: team.employees, conversations: catalog.conversations, routines, routineGaps, historyGaps, superseded,
+    catalog: current ? "confirmed" as const : "refreshing" as const,
+  };
 }
 
 /** Runs `task` one call at a time. Calls made while it runs share one more run afterwards,
@@ -293,7 +375,7 @@ function writeLocal(key: string, value: unknown) {
 function useWorkspaceState(account: Account) {
   const fetchAuthorized = account.fetch;
   const [state, setState] = useState<State>({
-    loaded: false, failure: null, catalog: "unavailable", historyGaps: [], routineGaps: [], business: null, employees: [], conversations: [], routines: {}, histories: {},
+    loaded: false, failure: null, catalog: "unavailable", historyGaps: [], superseded: [], routineGaps: [], business: null, employees: [], conversations: [], routines: {}, histories: {},
   });
   const histories = useRef(new HistoryCache());
   const [flashes, setFlashes] = useState<Record<string, number>>({});
@@ -316,7 +398,7 @@ function useWorkspaceState(account: Account) {
   const loadOnce = useCallback(async () => {
     try {
       const read = await readWorkspace(request, histories.current, confirmedRoutines.current);
-      setState({ loaded: true, failure: null, catalog: "confirmed", ...read, histories: histories.current.snapshot() });
+      setState({ loaded: true, failure: null, ...read, histories: histories.current.snapshot() });
     } catch (error) {
       // Keep the last confirmed copy, but never present it as current.
       setState((s) => ({
@@ -355,7 +437,16 @@ function useWorkspaceState(account: Account) {
   /** Called when an open conversation's live stream records a settled change: re-read its saved history. */
   const invalidate = useCallback((id: string) => {
     histories.current.invalidate(id);
+    // Publish the supersession at once, so nothing reads as complete before the reconciling read finishes.
+    setState((s) => ({ ...s, superseded: histories.current.superseded().filter((cid) => s.conversations.some((c) => c.id === cid)) }));
     void load();
+  }, [load]);
+
+  /** After the owner changes something, the catalog is refreshing until a read that began afterwards. */
+  const changed = useCallback(() => {
+    histories.current.invalidateCatalog();
+    setState((s) => ({ ...s, catalog: s.catalog === "confirmed" ? "refreshing" : s.catalog }));
+    return load();
   }, [load]);
 
   const flash = useCallback((employeeId: string) => {
@@ -403,15 +494,15 @@ function useWorkspaceState(account: Account) {
       method: "POST", json: { requestId, title, input },
     });
     creating.current.delete(signature);
-    await load();
+    await changed();
     return created.id;
-  }, [load, request]);
+  }, [changed, request]);
 
   const mutate = useCallback(async <T,>(path: string, init: RequestInit & { json?: unknown }) => {
     const result = await request<T>(path, init);
-    await load();
+    await changed();
     return result;
-  }, [load, request]);
+  }, [changed, request]);
 
   const employeeMood = useCallback((employee: EmployeeSummary, openThread?: { employeeId: string; running: boolean; awaitingReply: boolean }): AvatarState => {
     if (employee.state === "paused") return "paused";
@@ -437,7 +528,7 @@ function useWorkspaceState(account: Account) {
   }, [state.histories]);
 
   // Routines and gaps are exposed only with their certainty, so no surface can mistake unknown for empty.
-  const { routines: _routines, historyGaps: _historyGaps, routineGaps: _routineGaps, ...visible } = state;
+  const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, flash, respond, startConversation, employeeMood,
     refresh: load, request, mutate,

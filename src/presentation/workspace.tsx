@@ -9,7 +9,7 @@ import { ThreadView } from "./thread";
 import { Home } from "./home";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
-import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
+import { WorkspaceProvider, failed, useAccount, useWorkspace, type Account } from "./workspace-data";
 import { conversationEndpoint } from "./managed-conversation-adapter";
 import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 
@@ -210,9 +210,9 @@ function Shell() {
           {view.name === "home" && <Home preselect={view.employee} />}
           {isThread && conversation && threadEmployee && <ThreadView key={conversation.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} />}
           {view.name === "thread" && !isThread && (
-            <div className="scroll"><div className="col mgmt">{data.loaded && data.catalog !== "confirmed"
+            <div className="scroll"><div className="col mgmt">{data.loaded && failed(data.catalog)
               ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b>Your workspace couldn&apos;t be refreshed.<div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void data.refresh()}>Try again</button></div></div>
-              : data.loaded
+              : data.catalog === "confirmed"
               ? <div className="empty"><b>This conversation isn&apos;t available</b>It may belong to a removed employee or another workspace.<div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
               : <div className="skeleton" style={{ height: 240, marginTop: 40 }} />}</div></div>
           )}
