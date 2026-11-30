@@ -18,6 +18,8 @@ export type PresentationHost = {
   respond: (interaction: OwnerInteraction) => Promise<void>;
   openDocument: (doc: { title: string; byline?: string; markdown: string }) => void;
   inThread: boolean;
+  /** The employee can't receive an answer while paused; decisions stay visible but can't be answered. */
+  paused?: boolean;
 };
 export const PresentationHostContext = createContext<PresentationHost | null>(null);
 const useHost = () => useContext(PresentationHostContext);
@@ -91,16 +93,17 @@ export function ChoiceCard({ props, leaving, header, onPicked }: {
         {header}
         <div className="q">{question}</div>
         {str(props.detail) && <div className="meta">{str(props.detail)}</div>}
+        {host?.paused && <div className="meta" role="note">{host.employee.name} is paused. Resume them to answer this.</div>}
         <div className="opts">
           {options.map((o, i) => (
-            <button key={i} className="opt" onClick={() => pick(i)} disabled={busy !== null} aria-busy={busy === i}>
+            <button key={i} className="opt" onClick={() => pick(i)} disabled={busy !== null || !!host?.paused} aria-busy={busy === i}>
               <span className="k">{"ABCDEFGH"[i] ?? i + 1}</span><span>{o.label}</span>
             </button>
           ))}
         </div>
         {failure && <p className="form-error" role="alert">{failure}</p>}
       </div>
-      {host?.inThread && <div className="choice-foot">Or answer in the chat below</div>}
+      {host?.inThread && !host.paused && <div className="choice-foot">Or answer in the chat below</div>}
     </>
   );
 }
@@ -145,7 +148,8 @@ export function DraftCard({ props, header, onPicked }: { props: Record<string, u
       {edit
         ? <div style={{ padding: "8px 14px 0" }}><textarea id={"draft-" + id} className="input" rows={7} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Edit draft" /></div>
         : <div className={"body" + (resolved ? " full" : "")}>{shown}</div>}
-      {!resolved && (
+      {!resolved && host?.paused && <p className="hint" role="note" style={{ padding: "0 18px 14px" }}>{host.employee.name} is paused. Resume them to send this.</p>}
+      {!resolved && !host?.paused && (
         <div className="acts">
           <button className="btn emp" onClick={approve} disabled={busy}><Icon n="up" sm />Send</button>
           <button className="btn" onClick={() => setEdit(!edit)}>{edit ? "Done" : "Edit"}</button>

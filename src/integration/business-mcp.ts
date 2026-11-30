@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
-import { presentationCatalog } from "../application/conversation-contract";
+import { presentationCatalog, presentationReference } from "../application/conversation-contract";
 
 type Learning = { topic: string; lesson: string; source: string };
 
@@ -79,7 +79,8 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     annotations: { readOnlyHint: true },
   }, ({ sessionId }) => result(() => tools.coworkerResult(sessionId)));
   server.registerTool("present", {
-    description: "Share optional structured content with the owner. Include readable fallback text for clients that do not render the component. The owner's client renders these components: "
+    description: "Share optional structured content with the owner. Include readable fallback text for clients that do not render the component. "
+      + "The result is a reference for what you presented; keep it if you may later need to say a choice or draft is settled. The owner's client renders these components: "
       + Object.entries(presentationCatalog).map(([name, use]) => `${name}: ${use}`).join(" "),
     inputSchema: {
       component: z.string().min(1),
@@ -87,7 +88,9 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
       fallback: z.string().min(1),
     },
     annotations: { readOnlyHint: true },
-  }, ({ fallback }) => ({ content: [{ type: "text", text: fallback }] }));
+  // The server assigns every presentation its identity, so any decision can be settled later without
+  // relying on the employee to invent one. The owner's client reads it back from the native tool output.
+  }, () => ({ content: [{ type: "text", text: JSON.stringify({ reference: presentationReference() }) }] }));
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
   try {

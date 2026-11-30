@@ -21,7 +21,7 @@ const proactive = {
   ],
   Olivia: ({ text, present }) => [
     text("assistant", "Daniel can't make today's 11 AM–5 PM shift. Today usually runs **$1,900–2,100** with a lunch peak at 12:30, so we need a second person on bar. **Priya** is available and under her weekly hours."),
-    present("choice", { key: "priya-shift", question: "Bring Priya in for 11 AM–5 PM today?", detail: "$138 for 6 hours · Priya stays under her weekly hours", options: [{ label: "Yes, bring Priya in" }, { label: "Ask Tom instead" }, { label: "Run with one on bar" }] }, "Decision needed: bring Priya in for 11 AM–5 PM today?"),
+    present("choice", { question: "Bring Priya in for 11 AM–5 PM today?", detail: "$138 for 6 hours · Priya stays under her weekly hours", options: [{ label: "Yes, bring Priya in" }, { label: "Ask Tom instead" }, { label: "Run with one on bar" }] }, "Decision needed: bring Priya in for 11 AM–5 PM today?"),
   ],
   Luna: ({ text, present }) => [
     text("assistant", "Good morning. Last week took **$9,846**, up 3% on the week before. Margin held at **64%** after the milk price increase."),
@@ -44,7 +44,7 @@ const ownerConversations = [
   { employee: "Luna", title: "Ready for Saturday's rush?", input: "Luna, are we ready for Saturday's morning rush?" },
 ];
 
-function respond({ agent, session, input, text, present }) {
+function respond({ agent, session, input, text, present, referenceOf }) {
   const name = agent?.name;
   if (session.metadata.kind === "work" && input.startsWith("Start your standing work")) return (proactive[name] ?? (() => [text("assistant", "I've started on my standing work and will share findings here.")]))({ text, present });
   if (input.startsWith("Owner interaction: ")) {
@@ -58,7 +58,7 @@ function respond({ agent, session, input, text, present }) {
     if (/\b(yes|go ahead|bring her)\b/i.test(input)) {
       return [
         text("assistant", "Done. I've messaged Priya and added her to today's rota, 11 AM–5 PM."),
-        present("resolved", { key: "priya-shift", outcome: "Priya is in for 11 AM–5 PM" }, "The shift decision is settled: Priya is in for 11 AM–5 PM."),
+        present("resolved", { reference: referenceOf("choice"), outcome: "Priya is in for 11 AM–5 PM" }, "The shift decision is settled: Priya is in for 11 AM–5 PM."),
       ];
     }
   }

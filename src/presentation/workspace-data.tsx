@@ -85,17 +85,17 @@ export function actionableDecision(component: string, props: Record<string, unkn
 
 /** How each decision in a history was settled, keyed by presentation ID.
  * Only explicit evidence settles a decision: the owner's typed interaction with that decision, or the
- * employee who raised it presenting `resolved` with the decision's key. Ordinary chat never settles a
- * decision by itself, because only the employee can tell whether a reply answered it. */
+ * employee who raised it presenting `resolved` with the reference the server assigned to it. Ordinary
+ * chat never settles a decision by itself, because only the employee can tell whether a reply answered it. */
 export function answeredInteractions(history: ConversationHistory | undefined) {
   const answered = new Map<string, OwnerInteraction>();
-  const keyed = new Map<string, { id: string; component: string }>();
+  const decisions = new Map<string, { id: string; component: string }>();
   for (const item of history?.items ?? []) {
     if (item.type === "presentation") {
       const { component, props } = item.content;
-      if (actionableDecision(component, props) && text(props.key)) keyed.set(text(props.key), { id: item.id, component });
+      if (actionableDecision(component, props) && item.reference) decisions.set(item.reference, { id: item.id, component });
       if (component === "resolved") {
-        const decision = keyed.get(text(props.key));
+        const decision = decisions.get(text(props.reference));
         if (decision && !answered.has(decision.id)) {
           answered.set(decision.id, { presentation: decision.id, component: decision.component, action: "resolved", label: text(props.outcome) || "Settled in the conversation" });
         }
@@ -124,8 +124,12 @@ type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Pro
 /** Derives the decisions waiting for the owner, and whether that answer is complete. */
 export function deriveDecisions(
   state: Pick<State, "catalog" | "historyGaps" | "conversations" | "employees" | "histories">,
+  /** Answers the provider acknowledged that saved history doesn't show yet. They no longer wait for the owner,
+   * but they are kept apart from confirmed history and dropped once a read shows them. */
+  acknowledged: ReadonlySet<string> = new Set(),
 ): Decisions {
-  const all = state.conversations.flatMap((c) => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history));
+  const all = state.conversations.flatMap((c) => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history))
+    .filter((p) => !acknowledged.has(p.item.id));
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   return {
@@ -162,31 +166,43 @@ export function routineView(state: Pick<State, "catalog" | "routineGaps" | "rout
 }
 
 /**
- * The single owner of saved conversation history in the workspace. Live native events and polled
- * snapshots both write here. A snapshot is committed only if no live write for that conversation
- * happened after its read began, so an older response can never replace newer confirmed state.
+ * The workspace's saved conversation history. It holds only authoritative snapshots read from the
+ * server; nothing else writes here. An open conversation renders its own live stream and, when that
+ * stream records a settled change, invalidates its entry so the next read replaces it. Reads are
+ * sequenced: a read that started earlier can never replace one that started later.
  */
 export class HistoryCache {
   readonly entries: Record<string, HistoryEntry> = {};
-  private readonly versions = new Map<string, number>();
-  private clock = 0;
+  /** For each invalidated conversation, the first read sequence that can satisfy the invalidation. */
+  private readonly invalidUntil = new Map<string, number>();
+  private readonly committed = new Map<string, number>();
+  private sequence = 0;
 
-  /** Marks the start of a snapshot read and returns its token. */
-  begin(id: string) {
-    return this.versions.get(id) ?? 0;
+  /** Whether a conversation needs reading, given the catalog's latest activity time for it. */
+  needsRead(id: string, lastActiveAt: number | undefined) {
+    const entry = this.entries[id];
+    return !entry || lastActiveAt == null || entry.lastActiveAt !== lastActiveAt || this.invalidUntil.has(id);
   }
 
-  /** Commits a snapshot read started with `token`. Returns false when newer live state already exists. */
-  commit(id: string, token: number, lastActiveAt: number | undefined, history: ConversationHistory) {
-    if ((this.versions.get(id) ?? 0) !== token) return false;
+  /** Marks a conversation's saved history as superseded by native activity seen elsewhere.
+   * Only a read that begins after this call can satisfy it. */
+  invalidate(id: string) {
+    this.invalidUntil.set(id, this.sequence + 1);
+  }
+
+  /** Marks the start of a read and returns its sequence number. */
+  begin() {
+    return ++this.sequence;
+  }
+
+  /** Commits a read. Returns false when a read that started later has already been committed. */
+  commit(id: string, sequence: number, lastActiveAt: number | undefined, history: ConversationHistory) {
+    if ((this.committed.get(id) ?? 0) > sequence) return false;
+    this.committed.set(id, sequence);
     this.entries[id] = { lastActiveAt, history };
+    const until = this.invalidUntil.get(id);
+    if (until !== undefined && sequence >= until) this.invalidUntil.delete(id);
     return true;
-  }
-
-  /** Records history delivered by the native event stream or an acknowledged owner answer. */
-  live(id: string, history: ConversationHistory) {
-    this.versions.set(id, ++this.clock);
-    this.entries[id] = { lastActiveAt: this.entries[id]?.lastActiveAt, history };
   }
 
   snapshot() {
@@ -222,17 +238,13 @@ export async function readWorkspace(
   // so a decision raised long ago still reaches Home and Work. A conversation without an activity
   // time can't show that it changed, so its history is read on every refresh.
   const ordered = [...catalog.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
-  const stale = ordered.filter((c) => {
-    const entry = histories.entries[c.id];
-    return !entry || c.lastActiveAt == null || entry.lastActiveAt !== c.lastActiveAt;
-  });
+  const stale = ordered.filter((c) => histories.needsRead(c.id, c.lastActiveAt));
   const historyGaps: string[] = [];
   for (let i = 0; i < stale.length; i += 4) {
     await Promise.all(stale.slice(i, i + 4).map(async (c) => {
-      const token = histories.begin(c.id);
+      const sequence = histories.begin();
       try {
-        // A newer live write wins; its conversation is re-read on a later refresh.
-        histories.commit(c.id, token, c.lastActiveAt, await request<ConversationHistory>(conversationEndpoint(c.id)));
+        histories.commit(c.id, sequence, c.lastActiveAt, await request<ConversationHistory>(conversationEndpoint(c.id)));
       } catch {
         // Keep the last confirmed history and report the gap, so nothing claims there are no decisions.
         historyGaps.push(c.id);
@@ -324,13 +336,13 @@ function useWorkspaceState(account: Account) {
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", wake); };
   }, [load]);
 
-  // A first visit treats existing conversations as already seen.
+  // A first visit treats existing conversations as already seen, once the catalog is confirmed.
   useEffect(() => {
-    if (!state.loaded || readLocal<Record<string, number> | null>("aicafe:seen", null)) return;
+    if (state.catalog !== "confirmed" || readLocal<Record<string, number> | null>("aicafe:seen", null)) return;
     const initial = Object.fromEntries(state.conversations.map((c) => [c.id, c.lastActiveAt ?? 0]));
     writeLocal("aicafe:seen", initial);
     setSeen(initial);
-  }, [state.loaded, state.conversations]);
+  }, [state.catalog, state.conversations]);
 
   const markSeen = useCallback((conversation: ConversationSummary) => {
     setSeen((current) => {
@@ -340,10 +352,11 @@ function useWorkspaceState(account: Account) {
     });
   }, []);
 
-  const recordHistory = useCallback((id: string, history: ConversationHistory) => {
-    histories.current.live(id, history);
-    setState((s) => ({ ...s, histories: histories.current.snapshot() }));
-  }, []);
+  /** Called when an open conversation's live stream records a settled change: re-read its saved history. */
+  const invalidate = useCallback((id: string) => {
+    histories.current.invalidate(id);
+    void load();
+  }, [load]);
 
   const flash = useCallback((employeeId: string) => {
     setFlashes((f) => ({ ...f, [employeeId]: Date.now() }));
@@ -354,7 +367,17 @@ function useWorkspaceState(account: Account) {
     }), 3600);
   }, []);
 
-  const decisions = useMemo(() => deriveDecisions(state), [state]);
+  // Answers the provider acknowledged, until saved history shows them.
+  const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    setAcknowledged((current) => {
+      if (!current.size) return current;
+      const shown = new Set(state.conversations.flatMap((c) => [...answeredInteractions(state.histories[c.id]?.history).keys()]));
+      const next = new Set([...current].filter((id) => !shown.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [state.conversations, state.histories]);
+  const decisions = useMemo(() => deriveDecisions(state, acknowledged), [state, acknowledged]);
   const pending = decisions.actionable;
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
 
@@ -365,18 +388,10 @@ function useWorkspaceState(account: Account) {
     }], window.sessionStorage);
     const conversation = state.conversations.find((c) => c.id === conversationId);
     if (conversation) flash(conversation.employee.id);
-    const entry = histories.current.entries[conversationId];
-    if (entry) {
-      // The provider acknowledged this answer, so it is shown at once; the next refresh replaces it with saved history.
-      recordHistory(conversationId, {
-        ...entry.history,
-        items: [...entry.history.items, {
-          type: "message", id: "local-" + interaction.presentation, turn_id: "local", role: "user", status: "completed", phase: null,
-          content: [{ type: "input_text", text: ownerInteractionPrefix + JSON.stringify(interaction) }],
-        }],
-      });
-    }
-  }, [fetchAuthorized, flash, recordHistory, state.conversations]);
+    // The provider acknowledged the answer: it stops waiting at once, and saved history confirms it on the next read.
+    setAcknowledged((current) => new Set(current).add(interaction.presentation));
+    invalidate(conversationId);
+  }, [fetchAuthorized, flash, invalidate, state.conversations]);
 
   const creating = useRef(new Map<string, string>());
   const startConversation = useCallback(async (employeeId: string, input: string) => {
@@ -424,7 +439,7 @@ function useWorkspaceState(account: Account) {
   // Routines and gaps are exposed only with their certainty, so no surface can mistake unknown for empty.
   const { routines: _routines, historyGaps: _historyGaps, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, recordHistory, flash, respond, startConversation, employeeMood,
+    ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, flash, respond, startConversation, employeeMood,
     refresh: load, request, mutate,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),

@@ -3,8 +3,9 @@ import type { Owner } from "../business/workforce-store";
 import type { AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, type Workforce } from "./workforce";
 import { authorized, failure, json, noCache } from "./http";
-import type {
-  ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
+import {
+  readPresentationReference,
+  type ConversationArtifact, type ConversationEvent, type ConversationHistory, type ConversationItem,
 } from "./conversation-contract";
 
 const submittedInput = z.object({
@@ -38,7 +39,10 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
       try { input = JSON.parse(input); } catch { return; }
     }
     const rich = presentation.safeParse(input);
-    if (rich.success) return { type: "presentation", id: item.id, turn_id: item.turn_id, content: rich.data };
+    if (rich.success) {
+      const reference = readPresentationReference(item.output);
+      return { type: "presentation", id: item.id, turn_id: item.turn_id, content: rich.data, ...(reference ? { reference } : {}) };
+    }
   }
 }
 

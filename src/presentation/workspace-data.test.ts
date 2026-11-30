@@ -45,12 +45,14 @@ it("gives every employee a stable default look and honours the owner's choice", 
   expect(resolveLook(id, { kind: "unknown-kind" }).kindId).toBe(defaultKind(id));
 });
 
-const decision = (id: string, key?: string) => ({
-  type: "presentation" as const, id, turn_id: "t1",
-  content: { component: "choice", props: { question: id + "?", options: [{ label: "Approve" }], ...(key ? { key } : {}) }, fallback: id + "?" },
+// Every presentation carries the reference the present tool assigned; the employee settles a decision by naming it.
+const decision = (id: string) => ({
+  type: "presentation" as const, id, turn_id: "t1", reference: "ref-" + id,
+  content: { component: "choice", props: { question: id + "?", options: [{ label: "Approve" }] }, fallback: id + "?" },
 });
-const resolved = (id: string, key: string, outcome = "Settled") => ({
-  type: "presentation" as const, id, turn_id: "t3", content: { component: "resolved", props: { key, outcome }, fallback: outcome },
+const resolved = (id: string, decisionId: string, outcome = "Settled") => ({
+  type: "presentation" as const, id, turn_id: "t3", reference: "ref-" + id,
+  content: { component: "resolved", props: { reference: "ref-" + decisionId, outcome }, fallback: outcome },
 });
 const said = (id: string, text: string) => ({
   type: "message" as const, id, turn_id: "t2", role: "user" as const, status: "completed" as const, phase: null,
@@ -61,20 +63,24 @@ const historyOf = (...items: ConversationHistory["items"]): ConversationHistory 
 const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map((p) => p.item.id);
 
 it("keeps every decision open when the owner asks a question or says something unrelated", () => {
-  const history = historyOf(decision("supplier", "supplier"), decision("campaign", "campaign"),
+  const history = historyOf(decision("supplier"), decision("campaign"),
     said("u1", "How much will the supplier charge?"), said("u2", "Thanks, back in an hour."));
   expect(open(history)).toEqual(["supplier", "campaign"]);
 });
 
 it("settles only the decision its employee explicitly resolves, or the owner answers", () => {
-  const history = historyOf(decision("supplier", "supplier"), decision("campaign", "campaign"), decision("hours"),
+  const history = historyOf(decision("supplier"), decision("campaign"), decision("hours"),
     said("u1", "Go with the cheaper supplier."), resolved("r1", "supplier", "Cheaper supplier chosen"));
   expect(open(history)).toEqual(["campaign", "hours"]);
   expect(answeredInteractions(history).get("supplier")).toMatchObject({ action: "resolved", label: "Cheaper supplier chosen" });
   // A typed answer settles its own decision only.
   expect(open(historyOf(...history.items, chose("u2", "hours")))).toEqual(["campaign"]);
-  // A resolution can't settle a decision without its key, one in the future, or an unknown key.
-  expect(open(historyOf(resolved("r0", "later"), decision("later", "later"), resolved("r2", "missing")))).toEqual(["later"]);
+  // A resolution can't settle a decision presented after it, or one it doesn't reference.
+  expect(open(historyOf(resolved("r0", "later"), decision("later"), resolved("r2", "missing")))).toEqual(["later"]);
+  // A decision whose tool output carried no reference can still be answered on its card.
+  const unreferenced = { ...decision("old"), reference: undefined };
+  expect(open(historyOf(unreferenced, resolved("r3", "old")))).toEqual(["old"]);
+  expect(open(historyOf(unreferenced, chose("u3", "old")))).toEqual([]);
 });
 
 const employees = [{ id: "e1", state: "active" }, { id: "e2", state: "paused" }] as never[];
@@ -145,19 +151,38 @@ it("reports routines as unavailable, not empty, when the first read fails", asyn
   expect(routineView({ catalog: "confirmed", ...read }, "e1")).toEqual({ certainty: "unavailable", routines: [] });
 });
 
-it("keeps newer live history when an older snapshot finishes after it", async () => {
+it("never lets an older read replace a newer one", () => {
+  const cache = new HistoryCache();
+  const older = cache.begin();
+  const newer = cache.begin();
+  const answeredHistory = historyOf(decision("a"), chose("u1", "a"));
+  expect(cache.commit("c1", newer, 2, answeredHistory)).toBe(true);
+  // The older read finishes last and is refused.
+  expect(cache.commit("c1", older, 1, historyOf(decision("a")))).toBe(false);
+  expect(open(cache.entries.c1.history)).toEqual([]);
+});
+
+it("re-reads a conversation after live activity, even when a read was already in flight", async () => {
   const api = fixture();
   const cache = new HistoryCache();
-  const live = historyOf(decision("polled"), chose("u1", "polled"));
-  // The live stream records the owner's answer while the snapshot read is in flight.
-  api.during(() => cache.live("c1", live));
   await readWorkspace(api.request, cache, {});
-  expect(cache.entries.c1.history).toBe(live);
-  expect(open(cache.entries.c1.history)).toEqual([]);
-  // A snapshot that starts after the live write is committed normally.
+  expect(cache.needsRead("c1", 1)).toBe(false);
+  // The open conversation's stream records activity while a read is in flight; that read can't satisfy it.
+  api.during(() => cache.invalidate("c1"));
+  cache.invalidate("c1");
+  await readWorkspace(api.request, cache, {});
+  expect(cache.needsRead("c1", 1)).toBe(true);
   api.during(undefined);
-  const token = cache.begin("c1");
-  expect(cache.commit("c1", token, 3, historyOf())).toBe(true);
+  await readWorkspace(api.request, cache, {});
+  expect(cache.needsRead("c1", 1)).toBe(false);
+});
+
+it("treats an acknowledged answer as no longer waiting, separately from confirmed history", () => {
+  const state = { catalog: "confirmed" as const, historyGaps: [], conversations, employees, histories };
+  expect(deriveDecisions(state).actionable.map((p) => p.item.id)).toEqual(["a"]);
+  expect(deriveDecisions(state, new Set(["a"])).actionable).toEqual([]);
+  // Confirmed history is unchanged: the answer is not written into it.
+  expect(open(histories.c1.history)).toEqual(["a"]);
 });
 
 it("runs refreshes one at a time and coalesces calls made during a run", async () => {

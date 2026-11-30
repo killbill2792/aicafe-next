@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { AccessError } from "./workforce";
 import { authorized } from "./http";
-import { managedConversationRequest } from "./conversations";
+import { conversationHistory, managedConversationRequest } from "./conversations";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -95,4 +95,29 @@ it("does not replay deltas already represented by a partial snapshot", async () 
   ]);
   expect(frames[1]).toMatchObject({ item_id: "new", text: "First new fragment" });
   expect(frames[2]).toMatchObject({ item_id: "existing", text: "Repeated fragment and more" });
+});
+
+it("carries each presentation's server-assigned reference from the native tool output into history", async () => {
+  const reference = "0b3c6f2a-1d2e-4f5a-8b9c-0d1e2f3a4b5c";
+  const tool = JSON.stringify({ reference });
+  const call = (id: string, output: unknown) => ({
+    type: "mcp_call", id, turn_id: "turn", server_label: "aicafe", name: "present", status: "completed",
+    arguments: JSON.stringify({ component: "choice", props: { question: "Approve?", options: [{ label: "Yes" }] }, fallback: "Approve?" }),
+    output,
+  });
+  const workforce = {
+    agents: {
+      session: async () => ({ id: "s", status: "idle", environment: { type: "none" } }),
+      async *items() {
+        yield call("text", tool);
+        yield call("content", [{ type: "text", text: tool }]);
+        yield call("escaped", JSON.stringify(JSON.stringify([{ type: "text", text: tool }])));
+        yield call("none", null);
+      },
+    },
+  } as unknown as Parameters<typeof conversationHistory>[0];
+  const history = await conversationHistory(workforce, "s");
+  expect(history.items.map((item) => item.type === "presentation" ? [item.id, item.reference] : [])).toEqual([
+    ["text", reference], ["content", reference], ["escaped", reference], ["none", undefined],
+  ]);
 });

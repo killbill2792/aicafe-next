@@ -130,7 +130,10 @@ export function Profile({ id }: { id: string }) {
   const mood = data.employeeMood(employee);
   const conversations = data.conversations.filter((c) => c.employee.id === id);
   const active = conversations.filter((c) => c.status === "in_progress" || c.status === "requires_action");
-  const needs = data.pending.filter((p) => p.employeeId === id);
+  const needs = [...data.decisions.actionable, ...data.decisions.paused].filter((p) => p.employeeId === id);
+  // Files and decisions come from saved histories; say so when some of this employee's couldn't be read.
+  const unread = data.catalog !== "confirmed" || data.decisions.unchecked.some((cid) => data.conversations.find((c) => c.id === cid)?.employee.id === id)
+    || data.conversations.some((c) => c.employee.id === id && !data.histories[c.id]);
   const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
   const { certainty: routineCertainty, routines } = data.routinesOf(id);
   const files = conversations.flatMap((c) => {
@@ -185,11 +188,12 @@ export function Profile({ id }: { id: string }) {
           ))}</div>
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && <p className="foot">{employee.name} keeps these across conversations. Each shows where it came from, and forgetting one takes effect straight away.</p>}
-      {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span>{f.title}</span><span className="v"><Icon n="right" sm /></span></button>)}</div> : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>)}
+      {(sub === "files" || sub === "needs") && unread && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span>{f.title}</span><span className="v"><Icon n="right" sm /></span></button>)}</div> : (unread ? null : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>))}
       {sub === "history" && list(conversations, "No conversations yet.")}
       {sub === "active" && list(active, "Nothing in progress right now.")}
       {sub === "finished" && list(finished, "Nothing finished this week.")}
-      {sub === "needs" && (needs.length ? <ul className="row-list">{needs.map((p) => <li key={p.item.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: p.conversationId })}><StatusIcon s="needs" /><span className="tt"><b>{String((p.item.content.props as Record<string, unknown>).question ?? (p.item.content.props as Record<string, unknown>).subject ?? p.item.content.fallback)}</b><small>Open the conversation to answer</small></span><span /></button></li>)}</ul> : <p className="foot">Nothing needs you.</p>)}
+      {sub === "needs" && (needs.length ? <ul className="row-list">{needs.map((p) => <li key={p.item.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: p.conversationId })}><StatusIcon s="needs" /><span className="tt"><b>{String((p.item.content.props as Record<string, unknown>).question ?? (p.item.content.props as Record<string, unknown>).subject ?? p.item.content.fallback)}</b><small>Open the conversation to answer</small></span><span /></button></li>)}</ul> : unread ? null : <p className="foot">Nothing needs you.</p>)}
       {sub === "team" && <>
         <div className="group">{colleagues.map((c) => <button className="g-row" key={c.id} onClick={() => nav.go({ name: "employee", id: c.id })}><EmployeeMark employee={c} size={30} status state={data.employeeMood(c)} /><span className="tt"><b>{c.name}</b><small>{c.role}</small></span><span className="v"><Icon n="right" sm /></span></button>)}</div>
         <p className="foot">{employee.name} brings colleagues in when they can help. You don&apos;t need to set up a chain of command.</p>

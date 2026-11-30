@@ -976,7 +976,7 @@
         },
         {
           "path": "src/presentation/workspace-data.tsx",
-          "observation": "HistoryCache is the single writer of saved history; Certainty, Decisions and RoutineView keep stale or unavailable state from being shown as confirmed. workspace-data.test.ts covers ambiguous replies, multiple decisions, partial, whole-workspace and first-load failures and a live write during a snapshot read; the owner-app journey drives the decision lifecycle through the running app."
+          "observation": "HistoryCache holds only sequenced server snapshots; the open thread invalidates it on settled live changes; acknowledged answers are a separate set until saved history shows them; Certainty, Decisions and RoutineView keep stale or unavailable state from being shown as confirmed."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -984,7 +984,7 @@
         {
           "id": "artifact:DESIGN.md",
           "before": null,
-          "after": "80ff563d1919b10eb72f589466f277b6e3c1ff213348fdcca90b03f34be848e1"
+          "after": "7afb1261c85fc8476f388400f62ab8e28e86d20191589be319dca43c82359d6e"
         },
         {
           "id": "artifact:src/presentation/avatar.tsx",
@@ -1019,17 +1019,17 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": null,
-          "after": "873e4689dd30c255d2e8942409d117522fb1e709480b714797db52c24e076213"
+          "after": "cdf5a52aa10e5986b27a4fe6555d15e72cbb3833d1083278fd7841fbfb5f072f"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": null,
-          "after": "d6e0d9221e04267cdd9421f14bdc2c0c3892834733dc38ed74b877770c76d773"
+          "after": "e7609d9f8171c4175a2dac5f21c2a9f5cdae3dc9f62aba26b877ab2fb4c18614"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": null,
-          "after": "99c17c5512b110bb08d4036dae576e422401db44389608eca783137979de8ebc"
+          "after": "21c910974900c03e07780a4f421ec483f82e44582f5ebdc29eb70ec2311e6758"
         },
         {
           "id": "artifact:src/presentation/ui.tsx",
@@ -1044,7 +1044,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "6869eb3e6a2bc57ab7da7153cdfe5673d231e483d4d532a061a7d0064358a370"
+          "after": "7d4e84e862c5c97e6457c1597aa633fbce539ef66143dbb805eb9e78fb3bf318"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -1104,7 +1104,7 @@
         {
           "id": "native-capability-candidate:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "03177f731fe2cc78602efaa73085e34a1f67300bdcfb800362e4b7ed4e1ba15e"
+          "after": "7b6f04b4a0d99b77d67fb7f48f8177d67b60ad53d833b1cdb2041850a628da5f"
         },
         {
           "id": "native-capability-candidate:src/presentation/workspace.tsx",
@@ -1139,7 +1139,7 @@
         {
           "id": "unclassified-artifact:DESIGN.md",
           "before": null,
-          "after": "98375ff25b3711eb546fa9dc814a436fd8d4d1c3a85cf2db865630bceff7a695"
+          "after": "da6c29071e808ae19d619ebf783359a40e4b11a0d173f871b82a7d33ee2842b9"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
@@ -1204,7 +1204,7 @@
         },
         {
           "path": "src/application/conversation-contract.ts",
-          "observation": "presentationCatalog adds an optional decision key and a resolved component on the existing present tool. The employee that raised a decision declares it settled natively; no new tool, protocol, service or reasoning rule. Every catalog component has a renderer (rich.test.tsx contract test)."
+          "observation": "presentationCatalog adds the resolved component on the existing present tool, naming a decision by its server-assigned reference; conversations.ts reads that reference from the native mcp_call output into history. Every catalog component has a renderer (rich.test.tsx contract test)."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1217,7 +1217,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287",
-          "after": "cfcd68c5fe46147383145e4f80fe051ca2f0e3f5c679a68358279d1c5b3107ec"
+          "after": "6c2f76b15340f4d8400733ad7771c27391d32ed77305fc4eb44da1c519cccf33"
         },
         {
           "id": "artifact:README.md",
@@ -1267,7 +1267,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287",
-          "after": "cfcd68c5fe46147383145e4f80fe051ca2f0e3f5c679a68358279d1c5b3107ec"
+          "after": "6c2f76b15340f4d8400733ad7771c27391d32ed77305fc4eb44da1c519cccf33"
         },
         {
           "id": "artifact:package-lock.json",
@@ -1282,7 +1282,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "47cd6dc4e1398a073eee7a4324f4a7f84fbc2d7d5e461af454c2f49f02c913bf",
-          "after": "a306af3bbe322bf8b2d976be03978857aa2157d5bb9aff9e97cb93e3ce6f24de"
+          "after": "ffd612790a7fcabde9d1dd23a63e1744dd08cf0e0d7ed69f7e2e5c07a03b4371"
         },
         {
           "id": "artifact:src/application/http.ts",
@@ -1372,7 +1372,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "afbccf213873071713f5bf210b949323e05e42c9c1223ed489f68586841eb4e7",
-          "after": "cb0252d6bb485dca3b6f55e679cbc35980ace127603e9186cd5524f5fb89c4b4"
+          "after": "35119567bc8a55d8efc6632a0ae633facd4083b72066eceda1014cc5bfd2cdec"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
@@ -1418,6 +1418,11 @@
           "id": "unclassified-artifact:app/fonts/OFL.txt",
           "before": null,
           "after": "96466afb269cf604491afa7b3ab247eef8e7d93998b056ca4c9dd6549d52bc89"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "0299019a4649ff6b3f19341b080af498194e6e1cb1d7d15f0a2980be3e9e32c7",
+          "after": "ed4f9167be6f50c8fea951ea3ac286047f7b6fe78ddc850813eb590fa3a55fce"
         }
       ]
     },
@@ -1509,6 +1514,10 @@
         {
           "path": "src/integration/business-mcp.ts",
           "observation": "Tool description concatenates presentationCatalog entries; schema and handler unchanged."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "The existing present tool returns a server-assigned reference for every presentation, so an employee can later settle a choice or draft it raised. No new tool or protocol; the official MCP transport test checks distinct references."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1516,7 +1525,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "bb62af0fedd378fc5b50f2971d784bcee28996b21aeef2db60d9b4bb5c33bd9d",
-          "after": "9cbfc9e5770e6788e76041e9b279e0c7cded0326578ef76dafc7879e3f172f58"
+          "after": "11c7f5e11da931851a9f753545fe18d7964a186db7fa2a296d5fcb3bcadc0eb4"
         },
         {
           "id": "contract:integration->src/application/conversation-contract.ts",
@@ -1526,12 +1535,17 @@
         {
           "id": "cross-block-use:integration->src/application/conversation-contract.ts",
           "before": null,
-          "after": "7043eaf77ce1124d3a1046ec134503a0667509986e59f98c7482a11ef91ddc8d"
+          "after": "ad5a7fdfc7775613fdd04ee6298a3598ff2f74f97c35d886e005857830e1c5aa"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "318e2b75891cfc6c63c6b955d4c39f773caf9faeb8794e73be16bb51b243d2f0",
-          "after": "af8e79ce766be2bcd815c69a63cb8047a2f48afd0d8162d41bfb742b243b75d5"
+          "after": "60b9b240c6473de82f3438a09dd863c3c18be2d5703e56c1e70b296ef9007507"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "9f288c5a0985d8a484ce140d69f50d9129a5e87486e8b82cdc1f6a18d63c5bc9",
+          "after": "30d2031a624123275eea14a5c9b394bf50a6bcb42b4856f34a53529254a3ae4c"
         }
       ]
     },
@@ -1568,12 +1582,12 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": null,
-          "after": "725773161a4cb4a2f2a6603dcb1608d7c11cccec36d83049fb4a0d7c4d2b99d3"
+          "after": "abc72599bedce08caa7f6f945ff44d835b479bc6daa4c8c9f136f4f2aece2185"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": null,
-          "after": "d65fa851ff507c75839ff8839d8bd0322c7700478ea384db4936cd93b3bd81d9"
+          "after": "ba481905a5fbd037540bf53510d3fcbe4b999a954673c5d41b5f6d5dfa6744fc"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -1598,7 +1612,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "0e8eaa4e50b542b26e8f1c8737bdc135d266bd2f7fc241df001a94675f5c6f5a",
-          "after": "42e6f996795e2052c5eef5130374f4de878e2c87f307fa4d595294777bd10d90"
+          "after": "490cff9d5aba619dfbf9af81d710c2b81e4b292fc98577dc2b5a73b61c123038"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -1618,17 +1632,17 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": null,
-          "after": "2a0e32a85eb98696d0b605002755acf12afe6b08d8431581d1c62f48f6d07bca"
+          "after": "fc6d75f0fc0f39ba88324463a54cc3ab2ddd1b1c58076cbdbcd9c8df20ff7943"
         },
         {
           "id": "artifact:AGENTS.md",
           "before": "e8b7f20dfd25d74d017913701530499c1c31db24572f23a2de0971ad00ae5e08",
-          "after": "cc9229b7de79f6521ddd764225870c039e7a708e0799d17086c7989e9ee60c10"
+          "after": "de14c6ded425ad9ca9e15a831da40f2d8b9e1a3cc5cb43872e1ad7b9919d127a"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "7585fc16329784a6487b78a5e0e7d1cfe97b968c7e7568894cf421fb0f5ebf36",
-          "after": "6966986e2d17e619b9f533ca6c503414dd40942b2b88fa34eb95ec012761bd4a"
+          "after": "f9404841f6ff2c8dee27fda15d7951634c004ebf4b45caf63539b3ac12d0d2e4"
         }
       ]
     }

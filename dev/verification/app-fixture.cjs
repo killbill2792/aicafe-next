@@ -129,13 +129,23 @@ function emulator() {
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
-  const present = (turn, component, props, fallback) => ({ type: "mcp_call", id: id("mcp"), turn_id: turn, server_label: "aicafe", name: "present", status: "completed", arguments: JSON.stringify({ component, props, fallback }) });
+  // Like the business MCP server, every presentation gets a server-assigned reference in the tool output.
+  const present = (turn, component, props, fallback) => ({
+    type: "mcp_call", id: id("mcp"), turn_id: turn, server_label: "aicafe", name: "present", status: "completed",
+    arguments: JSON.stringify({ component, props, fallback }),
+    output: JSON.stringify([{ type: "text", text: JSON.stringify({ reference: require("node:crypto").randomUUID() }) }]),
+  });
+  // What an employee would read back from its own earlier tool result.
+  const referenceOf = (s, component) => {
+    const call = [...s.items].reverse().find((i) => i.type === "mcp_call" && i.name === "present" && JSON.parse(i.arguments).component === component);
+    return call && JSON.parse(JSON.parse(call.output)[0].text).reference;
+  };
 
   function reply(s, input) {
     const turn = id("turn");
     const agent = agents.get(s.agentId);
     const script = require("./app-fixture-script.cjs");
-    return { turn, items: script.respond({ agent, session: s, input, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a) }) };
+    return { turn, items: script.respond({ agent, session: s, input, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), referenceOf: (component) => referenceOf(s, component) }) };
   }
 
   function completeTurn(s, input, { stream }) {
