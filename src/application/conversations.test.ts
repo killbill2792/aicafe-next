@@ -196,7 +196,10 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
   const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((frame) => JSON.parse(frame.slice(6)));
   expect(frames).toMatchObject([
-    { history: { activeTurnId: turn.id, items: [{ type: "function_call", id: prompt.id, call_id: prompt.call_id }] } },
+    { history: { activeTurnId: turn.id, items: [
+      { type: "function_call", id: prompt.id, call_id: prompt.call_id },
+      { type: "function_call", id: unrelated.id, call_id: unrelated.call_id, name: unrelated.name },
+    ] } },
   ]);
   expect(JSON.stringify(frames)).not.toContain("private payload");
 
@@ -214,6 +217,7 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
   expect((await send(prompt.call_id)).status).toBe(409);
   expect((await conversationHistory(workforce, session.id)).items).toMatchObject([
     { type: "function_call", id: prompt.id, call_id: prompt.call_id, output: answer },
+    { type: "function_call", id: unrelated.id, call_id: unrelated.call_id },
   ]);
 });
 
