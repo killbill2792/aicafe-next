@@ -203,13 +203,14 @@ test("approves an edited draft and opens a document beside the conversation", as
   // Maya's draft is a prompt_user form: the owner edits it and approves, and the edited values are the answer.
   const draft = page.locator('form[data-aui="card"]', { hasText: "Email to Coastline Dairy" });
   await expect(draft.locator('textarea[name="body"]')).toHaveValue(/Hi Jess/);
-  // The message field shows five full lines of text, measured inside its padding.
-  const lines = await draft.locator('textarea[name="body"]').evaluate((field) => {
+  // The message field shows five full lines of text, measured inside its padding. The card can re-render as the live
+  // conversation replaces its saved copy, so wait for the settled field rather than measure one that is replaced.
+  const measure = () => draft.locator('textarea[name="body"]').evaluate((field) => {
     const style = getComputedStyle(field);
     return (field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
   });
-  expect(lines).toBeGreaterThanOrEqual(4.95);
-  expect(lines).toBeLessThanOrEqual(5.05);
+  await expect.poll(measure).toBeGreaterThanOrEqual(4.95);
+  expect(await measure()).toBeLessThanOrEqual(5.05);
   await draft.locator('textarea[name="body"]').fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
   await draft.getByRole("button", { name: "Approve and send" }).click();
   await expect(page.locator(".bubble").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
@@ -379,9 +380,11 @@ test("native remote thread lifecycle and feedback persist across reload", async 
     await actions.click();
   }
   await openActions(initial);
-  page.once("dialog", (dialog) => dialog.accept(renamed));
-  const rename = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
   await page.getByRole("menuitem", { name: "Rename" }).click();
+  const naming = page.getByRole("dialog", { name: "Rename conversation" });
+  await naming.getByRole("textbox", { name: "Conversation name" }).fill(renamed);
+  const rename = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
+  await naming.getByRole("button", { name: "Save" }).click();
   expect((await rename).ok()).toBeTruthy();
   await page.reload();
   await openActions(renamed);
@@ -395,9 +398,9 @@ test("native remote thread lifecycle and feedback persist across reload", async 
   await page.getByRole("menuitem", { name: "Unarchive" }).click();
   expect((await unarchive).ok()).toBeTruthy();
   await openActions(renamed);
-  page.once("dialog", (dialog) => dialog.accept());
-  const deletion = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "DELETE");
   await page.getByRole("menuitem", { name: "Delete" }).click();
+  const deletion = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "DELETE");
+  await page.getByRole("alertdialog", { name: "Delete this conversation?" }).getByRole("button", { name: "Delete" }).click();
   expect((await deletion).status()).toBe(204);
   await expect(page.getByRole("button", { name: "Actions for " + renamed, exact: true })).toHaveCount(0);
 });

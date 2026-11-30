@@ -2,7 +2,7 @@
 
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
+import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
 import { Markdown } from "./rich";
@@ -106,6 +106,9 @@ function ConversationItem() {
   const title = useAuiState((s) => s.threadListItem.title);
   const archived = useAuiState((s) => s.threadListItem.status === "archived");
   const custom = useAuiState((s) => s.threadListItem.custom);
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [name, setName] = useState("");
   const conversation = data.conversations.find((c) => c.id === id);
   const employee = data.employees.find((e) => e.id === (conversation?.employee.id ?? custom?.employeeId));
   const kind = conversation?.kind ?? custom?.kind;
@@ -123,19 +126,39 @@ function ConversationItem() {
         <DropdownMenu.Trigger asChild><button className="icon-btn conv-actions" aria-label={"Actions for " + (title ?? "conversation")}><Icon n="more" sm /></button></DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className="menu-pop" align="end" sideOffset={6} aria-label="Conversation actions">
-            <DropdownMenu.Item className="menu-item" onSelect={() => {
-              const next = window.prompt("Rename conversation", title ?? "");
-              if (next?.trim()) aui.threadListItem.rename(next.trim());
-            }}>Rename</DropdownMenu.Item>
+            <DropdownMenu.Item className="menu-item" onSelect={() => { setName(title ?? ""); setRenaming(true); }}>Rename</DropdownMenu.Item>
             {archived
               ? <DropdownMenu.Item className="menu-item" onSelect={() => aui.threadListItem.unarchive()}>Unarchive</DropdownMenu.Item>
               : <DropdownMenu.Item className="menu-item" onSelect={() => aui.threadListItem.archive()}>Archive</DropdownMenu.Item>}
-            <DropdownMenu.Item className="menu-item" onSelect={() => {
-              if (window.confirm("Permanently delete this conversation?")) aui.threadListItem.delete();
-            }}>Delete</DropdownMenu.Item>
+            <DropdownMenu.Item className="menu-item danger" onSelect={() => setDeleting(true)}>Delete</DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>}
+      <Dialog.Root open={renaming} onOpenChange={setRenaming}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="scrim" />
+          <Dialog.Content className="modal small" aria-describedby={undefined}>
+            <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) { aui.threadListItem.rename(name.trim()); setRenaming(false); } }}>
+              <Dialog.Title className="h">Rename conversation</Dialog.Title>
+              <input className="field-input" aria-label="Conversation name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoFocus />
+              <div className="btnrow"><Dialog.Close asChild><button type="button" className="btn">Cancel</button></Dialog.Close><button className="btn primary" disabled={!name.trim()}>Save</button></div>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <AlertDialog.Root open={deleting} onOpenChange={setDeleting}>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="scrim" />
+          <AlertDialog.Content className="modal small">
+            <AlertDialog.Title className="h">Delete this conversation?</AlertDialog.Title>
+            <AlertDialog.Description>It is removed for good, for you and for {employee?.name ?? "the employee"}.</AlertDialog.Description>
+            <div className="btnrow">
+              <AlertDialog.Cancel asChild><button className="btn">Cancel</button></AlertDialog.Cancel>
+              <AlertDialog.Action asChild><button className="btn danger" onClick={() => aui.threadListItem.delete()}>Delete</button></AlertDialog.Action>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </ThreadListItemPrimitive.Root>
   );
 }

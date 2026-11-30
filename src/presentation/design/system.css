@@ -751,6 +751,11 @@ html{scrollbar-color:var(--line-strong) transparent}
 .conv-row{display:flex;align-items:center;gap:2px;min-width:0}
 .conv-row .conv-item{flex:1;min-width:0}
 .conv-actions{flex:0 0 auto;width:34px;min-height:34px}
+.menu-item.danger{color:var(--bad)}
+.modal.small{width:min(420px,calc(100vw - 32px));height:auto;display:block;padding:20px}
+.modal.small .h{font-size:16px;font-weight:650;margin:0 0 12px}
+.modal.small .field-input{width:100%;margin:0 0 16px}
+.modal.small .btnrow{justify-content:flex-end}
 .attachments{display:flex;flex-wrap:wrap;gap:8px}
 .attachments:empty{display:none}
 .composer .attachments{padding:12px 14px 0}
