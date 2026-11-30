@@ -37,7 +37,7 @@ describe("business MCP over the official HTTP transport", () => {
       ]));
       const sql = "with current as (select sum(net_sales_cents) total from orders) select * from current";
       const result = await client.callTool({ name: "query_business", arguments: { sql } });
-      expect(query).toHaveBeenCalledWith(sql);
+      expect(query).toHaveBeenCalledWith(sql, expect.any(AbortSignal));
       expect(result).toMatchObject({ content: [{ type: "text", text: expect.stringContaining("237") }] });
       expect(await client.callTool({ name: "query_business", arguments: { sql: "select unavailable" } })).toMatchObject({ isError: true });
       revokeAfterQuery = true;

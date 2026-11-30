@@ -8,7 +8,7 @@ type Learning = { topic: string; lesson: string; source: string };
 export type EmployeeTools = {
   releaseResponse: (response: Response) => Promise<Response>;
   profile: () => Promise<unknown>;
-  query: (sql: string) => Promise<unknown>;
+  query: (sql: string, signal?: AbortSignal) => Promise<unknown>;
   lessons: () => Promise<unknown>;
   learn: (id: string, learning: Learning) => Promise<unknown>;
   revise: (id: string, revision: number, learning?: Learning) => Promise<unknown>;
@@ -50,7 +50,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     description: "Run native read-only PostgreSQL against the authorized business. Discover relations, columns and reusable functions in aicafe_records with PostgreSQL catalog queries. Join business records, provider evidence and history as needed. Source and coverage fields describe what was actually observed.",
     inputSchema: { sql: z.string().min(1) },
     annotations: { readOnlyHint: true },
-  }, ({ sql }) => result(() => tools.query(sql)));
+  }, ({ sql }, { signal }) => result(() => tools.query(sql, AbortSignal.any([request.signal, signal]))));
   server.registerTool("employee_lessons", {
     description: "Read your retained lessons and owner corrections from previous work.",
     annotations: { readOnlyHint: true },

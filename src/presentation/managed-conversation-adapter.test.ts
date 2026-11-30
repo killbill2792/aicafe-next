@@ -39,8 +39,13 @@ it("recovers proactive text and structured content by native ID without resubmit
   expect(history.status).toBe("idle");
 });
 
-it("reuses the native input key when retrying an ambiguous send", async () => {
+it("reuses the native input key when retrying an ambiguous send after reload", async () => {
   const pending = new Map<string, string>();
+  const storage = () => ({
+    getItem: (key: string) => pending.get(key) ?? null,
+    setItem: (key: string, value: string) => { pending.set(key, value); },
+    removeItem: (key: string) => { pending.delete(key); },
+  });
   const content: ConversationInput["content"] = [{ type: "input_text", text: "Check the revised delivery window." }];
   const requests: ConversationInput[] = [];
   const fetchAuthorized = async (_endpoint: string, init?: RequestInit) => {
@@ -48,8 +53,9 @@ it("reuses the native input key when retrying an ambiguous send", async () => {
     if (requests.length === 1) throw new Error("Connection lost after acceptance");
     return new Response(null, { status: 202 });
   };
-  const send = (id: string) => submitConversationInput(fetchAuthorized, id, content, pending);
+  const send = (id: string) => submitConversationInput(fetchAuthorized, id, content, storage());
   await expect(send("/first")).rejects.toThrow("Connection lost");
+  expect([...pending.keys()].join()).not.toContain("Check the revised delivery window.");
   await send("/second");
   await send("/first");
   await send("/first");

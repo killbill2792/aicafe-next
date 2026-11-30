@@ -153,6 +153,11 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         });
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.type === "presentation" || item.status !== "in_progress").map((item) => item.id));
+        // Native deltas have no persisted cursor or character offset. A part
+        // already present in the snapshot waits for its authoritative full text.
+        const snapshotText = new Map(snapshot.items.flatMap((item) => item.type === "message" && item.status === "in_progress"
+          ? [[item.id, new Set(item.content.flatMap((part, index) => part?.type === "output_text" && part.text ? [index] : []))] as const]
+          : []));
         for await (const event of stream) {
           if (signal.aborted) break;
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
@@ -162,6 +167,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (visible) {
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
             if (itemId && complete.has(itemId)) continue;
+            if (visible.type === "agent.session.turn.output_text.delta"
+                && snapshotText.get(visible.item_id)?.has(visible.content_index)) continue;
             if (visible.type === "agent.session.turn.item.done") complete.add(visible.item.id);
             await workforce.withEmployeeRead(owner, employeeId, async () => emit(visible));
           }

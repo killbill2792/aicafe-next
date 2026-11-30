@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
 import {
   ownerInteractionPrefix,
@@ -127,11 +127,14 @@ export async function submitConversationInput(
   fetchAuthorized: BrowserFetch,
   endpoint: string,
   content: ConversationInput["content"],
-  pending: Map<string, string>,
+  pending: Pick<Storage, "getItem" | "setItem" | "removeItem">,
 ) {
-  const signature = JSON.stringify([endpoint, content]);
-  const key = pending.get(signature) ?? crypto.randomUUID();
-  pending.set(signature, key);
+  // Store only a digest and the native key. Saved history cannot identify which
+  // submission produced identical text. A retry uses the native acknowledgement.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([endpoint, content])));
+  const signature = "aicafe.input." + Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const key = pending.getItem(signature) ?? crypto.randomUUID();
+  pending.setItem(signature, key);
   const response = await fetchAuthorized(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -140,7 +143,7 @@ export async function submitConversationInput(
   if (!response.ok) throw new Error("Managed input was not confirmed.");
   // Only provider acknowledgement, including acknowledgement of a retry,
   // can distinguish this input from identical text in another turn.
-  if (pending.get(signature) === key) pending.delete(signature);
+  if (pending.getItem(signature) === key) pending.removeItem(signature);
 }
 
 export function useManagedConversation(
@@ -149,7 +152,6 @@ export function useManagedConversation(
   initial?: ConversationHistory,
 ) {
   const endpoint = conversationEndpoint(id);
-  const pending = useRef(new Map<string, string>());
   const [view, setView] = useState(() => newView(id, initial));
   const visible = view.id === id ? view : newView(id, initial);
   // A mounted host may switch IDs without remounting its provider.
@@ -228,7 +230,7 @@ export function useManagedConversation(
 
   async function send(content: ConversationInput["content"]) {
     try {
-      await submitConversationInput(fetchAuthorized, endpoint, content, pending.current);
+      await submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage);
     } catch (error) {
       report("The message was not confirmed. Check the saved conversation or retry the same message.");
       throw error;

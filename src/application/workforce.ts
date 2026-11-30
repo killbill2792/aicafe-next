@@ -47,11 +47,20 @@ export class Workforce {
     return createHash("sha256").update(token).digest("hex");
   }
 
+  private async verifyOwner(connection: WorkforceConnection, owner: Owner) {
+    if (!await this.store.ownerAuthorized(connection, owner)) {
+      throw new AccessError(403, "This account cannot access the owner workforce.");
+    }
+  }
+
+  private async markDispatched(connection: WorkforceConnection, request: WorkRequest, employeeId: string, digest: string, reserved: boolean) {
+    if ((!reserved && !await this.store.reserveRequest(connection, request, employeeId, digest))
+        || !await this.store.dispatchRequest(connection, request)) throw conflict();
+  }
+
   async withOwnerAuthority<T>(connection: WorkforceConnection, owner: Owner, run: () => Promise<T>) {
     return this.store.transaction(connection, async () => {
-      if (!await this.store.ownerAuthorized(connection, owner)) {
-        throw new AccessError(403, "This account cannot access the owner workforce.");
-      }
+      await this.verifyOwner(connection, owner);
       return run();
     });
   }
@@ -65,14 +74,13 @@ export class Workforce {
       if (!employee || employee.state === "paused" || employee.state === "removed") throw missing();
       if (!employee.agent_id) {
         const { name, autonomous } = employee;
-        const agent = await this.withOwnerAuthority(connection, owner, () => this.agents.saveEmployee({
-          id, businessId: owner.businessId, name, instructions: employeeInstructions, autonomous,
-        }));
-        employee = await this.store.providerReference(connection, employee, "agent_id", agent.id);
+        employee = await this.provisionResource(connection, owner, employee, "agent_id", "agent",
+          () => this.agents.saveEmployee({ id, businessId: owner.businessId, name, instructions: employeeInstructions, autonomous }),
+          () => this.agents.agentForEmployee(owner.businessId, id));
       }
       if (!employee.vault_id) {
-        const vault = await this.withOwnerAuthority(connection, owner, () => this.agents.createVault(id));
-        employee = await this.store.providerReference(connection, employee, "vault_id", vault.id);
+        employee = await this.provisionResource(connection, owner, employee, "vault_id", "vault",
+          () => this.agents.createVault(id, owner.businessId), () => this.agents.vaultForEmployee(owner.businessId, id));
       }
       if (employee.state === "provisioning") {
         const provisioned = employee;
@@ -82,34 +90,41 @@ export class Workforce {
         });
       }
       if (ready(employee) && employee.autonomous && !employee.work_session_id) {
-        const { agent_id: agentId, vault_id: vaultId } = employee;
         const initial = "Start your standing work from your current responsibilities and objectives. Investigate what matters now and share useful findings here. Establish and adapt recurring observation and follow-ups using your native scheduling tools. Choose timing and evidence that fit the business and verify outcomes without waiting for owner messages.";
-        const metadata = { ...scope(employee), kind: "work", title: "Ongoing work" };
-        let session;
-        if (employee.work_session_pending) {
-          const previous = await this.agents.sessions(agentId, metadata);
-          session = previous.data[0];
-          if (!session) throw new AccessError(409, "Ongoing work is awaiting provider confirmation.");
-        } else {
-          // A missing response cannot authorize a second autonomous start.
-          await this.store.setWorkSessionPending(connection, employee, true);
-          try {
-            session = await this.withOwnerAuthority(connection, owner, () => this.agents.createSession({
-              agentId, vaultId, metadata, input: initial,
-            }));
-          } catch (error) {
-            if (error instanceof AccessError || definitivelyRejected(error)) {
-              await this.store.setWorkSessionPending(connection, employee, false);
-            }
-            throw error;
-          }
-        }
+        const session = await this.requestedSession(connection, {
+          businessId: owner.businessId, kind: "work", requesterId: owner.userId, id,
+        }, employee, { input: initial, title: "Ongoing work", digest: this.digest(initial) }, () => this.verifyOwner(connection, owner));
         employee = await this.store.providerReference(connection, employee, "work_session_id", session.id);
       }
       return employee;
     });
     if (!work) throw conflict();
     return work;
+  }
+
+  private async provisionResource(
+    connection: WorkforceConnection, owner: Owner, employee: Employee,
+    field: "agent_id" | "vault_id", kind: "agent" | "vault",
+    create: () => Promise<{ id: string }>, recover: () => Promise<{ id: string } | undefined>,
+  ) {
+    const request: WorkRequest = { businessId: owner.businessId, kind, requesterId: owner.userId, id: employee.id };
+    const receipt = await this.store.workRequest(connection, request);
+    if (receipt?.native_id) return this.store.providerReference(connection, employee, field, receipt.native_id);
+    let native;
+    if (receipt?.dispatched) {
+      native = await this.withOwnerAuthority(connection, owner, recover);
+      if (!native) throw new AccessError(409, "Employee setup is awaiting provider confirmation. Retry setup with the same employee ID.");
+    } else {
+      await this.markDispatched(connection, request, employee.id, kind, receipt !== undefined);
+      try {
+        native = await this.withOwnerAuthority(connection, owner, create);
+      } catch (error) {
+        if (error instanceof AccessError || definitivelyRejected(error)) await this.store.releaseRequest(connection, request);
+        throw error;
+      }
+    }
+    await this.store.recordRequest(connection, request, native.id);
+    return this.store.providerReference(connection, employee, field, native.id);
   }
 
   async employee(owner: Owner, id: string, connection?: WorkforceConnection) {
@@ -149,13 +164,14 @@ export class Workforce {
         let updated = await this.withOwnerAuthority(connection, owner, () => this.store.setState(connection, employee, state));
         if (!employee.agent_id) return updated;
         const requests = await this.store.employeeRequests(connection, employee);
-        const known = new Set(requests.flatMap(({ native_id, kind }) => kind !== "routine" && native_id ? [native_id] : []));
+        const sessions = requests.filter(({ kind }) => kind === "work" || kind === "conversation" || kind === "peer");
+        const known = new Set(sessions.flatMap(({ native_id }) => native_id ? [native_id] : []));
         if (employee.work_session_id) known.add(employee.work_session_id);
-        const pending = new Map(requests.filter((request) => request.kind !== "routine" && !request.native_id)
+        const pending = new Map(sessions.filter((request) => request.dispatched && !request.native_id)
           .map((request) => [`${request.kind}:${request.requester_id}:${request.request_id}`, request]));
         const routineReceipts = requests.filter((request) => request.kind === "routine" && request.requester_id === owner.userId);
         const knownRoutines = new Set(routineReceipts.flatMap(({ native_id }) => native_id ? [native_id] : []));
-        const pendingRoutines = new Map(routineReceipts.filter(({ native_id }) => !native_id).map((request) => [request.request_id, request]));
+        const pendingRoutines = new Map(routineReceipts.filter(({ native_id, dispatched }) => dispatched && !native_id).map((request) => [request.request_id, request]));
         const stop = (session: AgentSession) => this.withOwnerAuthority(connection, owner, async () => {
           if (employee.autonomous) {
             await this.agents.setScheduling(session, false);
@@ -212,7 +228,7 @@ export class Workforce {
             }
           });
         }
-        if (updated.work_session_pending || pending.size || pendingRoutines.size) {
+        if (pending.size || pendingRoutines.size) {
           throw new AccessError(409, "Employee access is revoked. Retry to reconcile pending native cleanup.");
         }
         return updated;
@@ -220,7 +236,7 @@ export class Workforce {
       if (!employee.agent_id || (employee.autonomous && !employee.work_session_id)) throw conflict();
       return this.withOwnerAuthority(connection, owner, async () => {
         const requests = await this.store.employeeRequests(connection, employee);
-        if (requests.some(({ kind, native_id, requester_id }) => kind === "routine" && requester_id === owner.userId && !native_id)) {
+        if (requests.some(({ kind, native_id, requester_id, dispatched }) => kind === "routine" && requester_id === owner.userId && dispatched && !native_id)) {
           throw new AccessError(409, "Retry pausing to reconcile pending routine cleanup before resuming.");
         }
         if (employee.autonomous) {
@@ -242,7 +258,7 @@ export class Workforce {
     const ids = new Set<string>();
     if (employee.work_session_id) ids.add(employee.work_session_id);
     for (const { native_id, kind } of await this.store.employeeRequests(connection, employee)) {
-      if (kind !== "routine" && native_id) ids.add(native_id);
+      if ((kind === "work" || kind === "conversation" || kind === "peer") && native_id) ids.add(native_id);
     }
     for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) ids.add(session.id);
     yield* ids;
@@ -266,11 +282,11 @@ export class Workforce {
       const sessionId = employee.work_session_id;
       if (!employee.autonomous || !sessionId) throw new AccessError(409, "The ongoing-work session is unavailable.");
       const receipt = await this.store.workRequest(connection, request);
-      if (receipt) {
+      if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== digest)) {
+        throw new AccessError(409, "This request ID already belongs to a different routine.");
+      }
+      if (receipt?.dispatched) {
         return this.withOwnerAuthority(connection, owner, async () => {
-          if (receipt.recipient_id !== employee.id || receipt.input_digest !== digest) {
-            throw new AccessError(409, "This request ID already belongs to a different routine.");
-          }
           let routine: Automation | undefined;
           if (receipt.native_id) {
             routine = await this.agents.routine(receipt.native_id);
@@ -290,7 +306,7 @@ export class Workforce {
           return routine;
         });
       }
-      if (!await this.store.reserveRequest(connection, request, employee.id, digest)) throw conflict();
+      await this.markDispatched(connection, request, employee.id, digest, receipt !== undefined);
       let routine: Automation;
       try {
         routine = await this.withOwnerAuthority(connection, owner, async () => {
@@ -330,7 +346,7 @@ export class Workforce {
       throw new AccessError(409, "This request ID already belongs to a different assignment.");
     }
     const metadata = { ...scope(employee), kind: request.kind, requester: request.requesterId, request: request.id };
-    if (receipt) {
+    if (receipt?.dispatched) {
       // Authority is checked before the provider read and again before anything is recorded or returned.
       // No transaction, and so no membership row lock, is held while waiting for the provider.
       await this.store.transaction(connection, verifyRequester);
@@ -343,9 +359,7 @@ export class Workforce {
         return session;
       });
     }
-    if (!await this.store.reserveRequest(connection, request, employee.id, assignment.digest)) {
-      throw new AccessError(409, "The assignment is being submitted. Reuse the same request ID.");
-    }
+    await this.markDispatched(connection, request, employee.id, assignment.digest, receipt !== undefined);
     let session;
     try {
       session = await this.store.transaction(connection, async () => {
@@ -381,11 +395,7 @@ export class Workforce {
       if (!employee || employee.state === "removed") throw missing();
       return this.requestedSession(connection, {
         businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
-      }, employee, { input, title, hosted, digest: this.digest(JSON.stringify([input, title, hosted])) }, async () => {
-        if (!await this.store.ownerAuthorized(connection, owner)) {
-          throw new AccessError(403, "This account cannot access the owner workforce.");
-        }
-      });
+      }, employee, { input, title, hosted, digest: this.digest(JSON.stringify([input, title, hosted])) }, () => this.verifyOwner(connection, owner));
     });
     if (!session) throw conflict();
     return session;
@@ -519,9 +529,9 @@ export class Workforce {
     return {
       releaseResponse: (response) => withCurrent(async () => response),
       profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives })),
-      query: (sql) => withCurrent(async (employee) => {
+      query: (sql, signal) => withCurrent(async (employee) => {
         try {
-          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by }, sql);
+          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by }, sql, signal);
         } catch (error) {
           if (error instanceof Error && "code" in error && typeof error.code === "string" &&
               /^(22|25|42)[0-9A-Z]{3}$/.test(error.code)) {

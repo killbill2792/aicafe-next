@@ -14,7 +14,6 @@ export type Employee = {
   agent_id: string | null;
   vault_id: string | null;
   work_session_id: string | null;
-  work_session_pending: boolean;
   autonomous: boolean;
   appearance: Appearance;
 };
@@ -32,13 +31,14 @@ export type Lesson = {
   updated_at: string;
 };
 export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
-export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine"; requesterId: string; id: string };
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
   requester_id: string;
   request_id: string;
   recipient_id: string;
   input_digest: string;
+  dispatched: boolean;
   native_id: string | null;
 };
 const requestKeys = (request: WorkRequest) => [request.businessId, request.kind, request.requesterId, request.id];
@@ -192,18 +192,11 @@ export class WorkforceStore {
   async providerReference(connection: PoolClient, employee: Employee, field: "agent_id" | "vault_id" | "work_session_id", value: string) {
     await connection.query(
       `update aicafe_workforce.employees
-       set ${field} = $1, work_session_pending = case when $4 = 'work_session_id' then false else work_session_pending end
+       set ${field} = $1
        where id = $2 and business_id = $3`,
-      [value, employee.id, employee.business_id, field],
+      [value, employee.id, employee.business_id],
     );
-    return { ...employee, [field]: value, work_session_pending: field !== "work_session_id" && employee.work_session_pending };
-  }
-
-  async setWorkSessionPending(connection: PoolClient, employee: Employee, pending: boolean) {
-    await connection.query(
-      "update aicafe_workforce.employees set work_session_pending = $1 where id = $2 and business_id = $3",
-      [pending, employee.id, employee.business_id],
-    );
+    return { ...employee, [field]: value };
   }
 
   async setState(connection: PoolClient, employee: Employee, state: Employee["state"]) {
@@ -251,6 +244,15 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+  async dispatchRequest(connection: PoolClient, request: WorkRequest) {
+    const result = await connection.query(
+      `update aicafe_workforce.work_requests set dispatched = true
+       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and not dispatched and native_id is null`,
+      requestKeys(request),
+    );
+    return result.rowCount === 1;
+  }
+
   async employeeRequests(connection: PoolClient | undefined, employee: Employee) {
     return (await (connection ?? this.pool).query<WorkReceipt>(
       `select * from aicafe_workforce.work_requests where business_id = $1 and recipient_id = $2`,
@@ -268,7 +270,7 @@ export class WorkforceStore {
 
   async recordRequest(connection: PoolClient, request: WorkRequest, nativeId: string) {
     await connection.query(
-      `update aicafe_workforce.work_requests set native_id = $5
+      `update aicafe_workforce.work_requests set native_id = $5, dispatched = true
        where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4`,
       [...requestKeys(request), nativeId],
     );

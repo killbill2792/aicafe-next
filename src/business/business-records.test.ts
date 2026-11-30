@@ -354,11 +354,44 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
   });
 
+  it("recovers one saved agent and vault after either creation response is lost", async () => {
+    const id = "99999999-9999-4999-8999-999999999991";
+    const agent = { id: "saved-employee-agent", metadata: { business_id: businessId, employee_id: id } };
+    const vault = { id: "saved-employee-vault", metadata: agent.metadata };
+    const created = { agent: 0, vault: 0 };
+    const indexed = { agent: false, vault: false };
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const route = new URL(String(request)).pathname;
+        const kind = route.endsWith("/agents") ? "agent" : route.endsWith("/vaults") ? "vault" : undefined;
+        if (!kind) return Response.json(init?.method === "GET" ? { data: [], has_more: false } : {});
+        if (init?.method === "POST") {
+          created[kind]++;
+          expect(JSON.parse(String(init.body)).metadata).toEqual(agent.metadata);
+          return Response.json({ error: { message: `${kind} response lost` } }, { status: 503 });
+        }
+        const unrelated = { id: "unrelated", metadata: { business_id: otherBusiness, employee_id: id } };
+        return Response.json({ data: indexed[kind] ? [unrelated, kind === "agent" ? agent : vault] : [unrelated], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const provision = () => workforce.provision(owner, id, { name: "Stock lead", role: "Stock", objectives: "Observe stock variance.", autonomous: false });
+    await expect(provision()).rejects.toThrow();
+    await expect(provision()).rejects.toMatchObject({ status: 409 });
+    indexed.agent = true;
+    await expect(provision()).rejects.toThrow();
+    await expect(provision()).rejects.toMatchObject({ status: 409 });
+    indexed.vault = true;
+    expect(await provision()).toMatchObject({ agent_id: agent.id, vault_id: vault.id, state: "active" });
+    expect(created).toEqual({ agent: 1, vault: 1 });
+  });
+
   it.each(["retry", "pause"])("reconciles unconfirmed ongoing work during %s", async (operation) => {
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     const id = operation === "retry" ? "99999999-9999-4999-8999-999999999999" : "88888888-8888-4888-8888-888888888888";
     const session = {
-      id: "native-ongoing-" + operation, status: "in_progress", metadata: { kind: "work" },
+      id: "native-ongoing-" + operation, status: "in_progress", metadata: {} as Record<string, string>,
       agent: { tools: [{ type: "automations" }] },
     };
     let starts = 0;
@@ -372,6 +405,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             return Response.json({ data: indexed ? [session] : [], has_more: false });
           }
           starts++;
+          session.metadata = JSON.parse(String(init.body)).metadata;
           return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
         }
         return init?.method === "POST"
@@ -411,6 +445,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employee = await store.providerReference(connection, employee, "agent_id", "owner-agent-" + operation);
       employee = await store.providerReference(connection, employee, "vault_id", "owner-vault-" + operation);
       await store.setState(connection, employee, "active");
+      if (operation === "retry") {
+        const digest = createHash("sha256").update(JSON.stringify(["Review the latest sales.", "Daily sales", false])).digest("hex");
+        await store.reserveRequest(connection, { businessId, kind: "conversation", requesterId: owner.userId, id: requestId }, id, digest);
+      }
     });
     const session = {
       id: "native-owner-conversation-" + operation, status: "in_progress",
@@ -592,6 +630,45 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
     await expect(run()).rejects.toThrow("inactive or revoked");
     await expect(tools.releaseResponse(new Response("Private evidence already materialized"))).rejects.toThrow("inactive or revoked");
+  });
+
+  it("ends an abandoned reader backend before releasing its authorization locks", async () => {
+    const id = "33333333-2222-4333-8333-333333333339";
+    const token = `${id}.cancel-read`;
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Stock lead", role: "Stock", objectives: "Verify stock against deliveries.", autonomous: false,
+      }, createHash("sha256").update(token).digest("hex"));
+      employee = await store.providerReference(connection, employee, "agent_id", `cancel-agent-${id}`);
+      employee = await store.providerReference(connection, employee, "vault_id", `cancel-vault-${id}`);
+      await store.setState(connection, employee, "active");
+    });
+    const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const tools = (await workforce.tools(token))!;
+    const controller = new AbortController();
+    const sql = "select pg_sleep(60) /* abandoned-workforce-fixture */";
+    const pending = tools.query(sql, controller.signal);
+    const outcome = pending.catch((error: unknown) => error);
+    let pid: number | undefined;
+    try {
+      await expect.poll(async () => {
+        const activity = await admin.query<{ pid: number }>(
+          "select pid from pg_stat_activity where query = $1 and wait_event = 'PgSleep'", [sql],
+        );
+        pid = activity.rows[0]?.pid;
+        return pid;
+      }, { timeout: 4_000 }).toBeTypeOf("number");
+      await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
+        .rejects.toMatchObject({ code: "55P03" });
+    } finally {
+      controller.abort();
+    }
+    expect(await outcome).toMatchObject({ name: "AbortError" });
+    expect((await admin.query("select pid from pg_stat_activity where pid = $1", [pid])).rowCount).toBe(0);
+    await admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]);
+    await admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
   });
 
   it("carries an unfamiliar business objective into native work and a named handoff", async () => {

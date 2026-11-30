@@ -263,11 +263,11 @@ function useWorkspaceState(account: Account) {
     pendingItems(c.id, c.employee.id, state.histories[c.id]?.history)), [state.conversations, state.histories]);
   const { pending, pausedPending } = useMemo(() => splitPending(allPending, state.employees), [allPending, state.employees]);
 
-  const answerKeys = useRef(new Map<string, string>());
   const respond = useCallback(async (conversationId: string, interaction: OwnerInteraction) => {
     await submitConversationInput(fetchAuthorized, conversationEndpoint(conversationId), [{
       type: "input_text", text: ownerInteractionPrefix + JSON.stringify(interaction),
-    }], answerKeys.current);
+    // The native idempotency key survives a reload, so retrying an unconfirmed answer can't submit it twice.
+    }], window.sessionStorage);
     const conversation = state.conversations.find((c) => c.id === conversationId);
     if (conversation) flash(conversation.employee.id);
     const entry = histories.current[conversationId];
