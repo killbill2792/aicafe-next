@@ -254,24 +254,3 @@ insert into public.external_record_changes (id, business_id, provider, restauran
   (4, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333332', '[{"path":"private","after":51}]'),
   (5, '11111111-1111-4111-8111-111111111111', 'other', '33333333-3333-4333-8333-333333333331', '[{"path":"private","after":52}]');
 grant select on all tables in schema public to authenticated;
-
--- Disposable stand-ins for the native Vault and pg_net interfaces.
-create schema vault;
-create table vault.decrypted_secrets (name text primary key, decrypted_secret text not null);
-create schema net;
-grant usage on schema net to public;
-create table net.http_request_queue (
-  id bigint generated always as identity primary key,
-  url text not null,
-  headers jsonb not null,
-  body jsonb not null
-);
-create function net.http_post(
-  url text,
-  body jsonb default '{}'::jsonb,
-  params jsonb default '{}'::jsonb,
-  headers jsonb default '{"Content-Type":"application/json"}'::jsonb,
-  timeout_milliseconds integer default 2000
-) returns bigint language sql security definer set search_path = '' as $$
-  insert into net.http_request_queue (url, headers, body) values ($1, $4, $2) returning id
-$$;

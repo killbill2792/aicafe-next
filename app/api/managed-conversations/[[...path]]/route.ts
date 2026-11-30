@@ -7,4 +7,4 @@ async function conversations(request: Request, context: Context) {
   return managedConversationRequest(request, path ?? []);
 }
 
-export { conversations as GET, conversations as POST };
+export { conversations as GET, conversations as POST, conversations as PATCH, conversations as DELETE };

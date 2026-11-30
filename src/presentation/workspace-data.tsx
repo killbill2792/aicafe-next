@@ -126,6 +126,12 @@ export function deriveDecisions(
   };
 }
 
+/** A decision can be answered only while its saved copy is confirmed: a copy that is behind (unreadable on the latest
+ * refresh, or older than known native activity) may show a question the session has since settled. */
+export function canAnswer(decisions: Pick<Decisions, "unchecked" | "reconciling">, pending: PendingItem) {
+  return !decisions.unchecked.includes(pending.conversationId) && !decisions.reconciling.includes(pending.conversationId);
+}
+
 /** What may honestly be said about waiting decisions. Nothing is called clear, and no team is called
  * empty, unless every source was confirmed on the latest refresh. */
 export type DecisionSummary =
@@ -521,7 +527,7 @@ function useWorkspaceState(account: Account) {
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, flash, respond, startConversation, employeeMood,
-    refresh: load, request, mutate,
+    refresh: load, refreshCatalog: changed, request, mutate,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>

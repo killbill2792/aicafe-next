@@ -303,3 +303,30 @@ it("groups native child turns and only the receipt-authorized coworker transcrip
   expect(items[2]).not.toHaveProperty("messages");
   expect(readPeerSession.mock.calls.map(([, id]) => id)).toEqual(["authorized", "unrelated"]);
 });
+
+it("exposes the native thread and feedback adapter operations without altering existing history routes", async () => {
+  const owner = { businessId: "fixture-business", userId: "fixture-owner" };
+  const thread = { id: "native-session", title: "Before", kind: "conversation", status: "regular" };
+  const workforce = {
+    conversationPage: vi.fn(async () => ({ conversations: [thread], nextCursor: thread.id })),
+    conversationThread: vi.fn(async () => thread),
+    updateConversationThread: vi.fn(async (_owner, _id, change) => ({ ...thread, ...change })),
+    deleteConversationThread: vi.fn(async () => ({ deleted: true })),
+    conversationFeedback: vi.fn(async () => [{ messageId: "reply", rating: "positive", comment: null }]),
+    saveConversationFeedback: vi.fn(async (_owner, _id, feedback) => feedback),
+  } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const call = (method: string, path: string[], body?: object, search = "") => managedConversationRequest(
+    new Request("https://example.test/api/managed-conversations" + search, { method, ...(body ? { body: JSON.stringify(body) } : {}) }), path);
+  expect(await (await call("GET", [], undefined, "?limit=2&after=previous")).json()).toMatchObject({ nextCursor: thread.id });
+  expect(workforce.conversationPage).toHaveBeenCalledWith(owner, { limit: 2, after: "previous" }, expect.any(AbortSignal));
+  expect(await (await call("GET", [thread.id, "thread"])).json()).toEqual(thread);
+  expect(await (await call("PATCH", [thread.id, "thread"], { title: "After", status: "archived" })).json()).toMatchObject({ title: "After", status: "archived" });
+  expect((await call("PATCH", [thread.id, "thread"], {})).status).toBe(400);
+  expect(await (await call("POST", [thread.id, "feedback"], { messageId: "reply", rating: "positive" })).json()).toMatchObject({ rating: "positive" });
+  expect(await (await call("GET", [thread.id, "feedback"])).json()).toMatchObject({ feedback: [{ messageId: "reply", rating: "positive" }] });
+  expect((await call("DELETE", [thread.id, "thread"])).status).toBe(204);
+  vi.mocked(authorized).mockRejectedValue(new AccessError(403, "Revoked"));
+  expect((await call("DELETE", [thread.id, "thread"])).status).toBe(403);
+  expect(workforce.deleteConversationThread).toHaveBeenCalledTimes(1);
+});

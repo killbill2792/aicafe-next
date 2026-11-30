@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import {
-  applyConversationEvent, conversationInput, quotedInput, readConversationEvents, retryConversationInput,
+  applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
   submitConversationInput, toAssistantMessages,
 } from "./managed-conversation-adapter";
 
@@ -172,4 +172,27 @@ it("preserves native turn cancellation when the session returns to idle", () => 
   history = applyConversationEvent(history, { type: "agent.session.turn.cancelled", turn: { id: "new", status: "cancelled" } });
   history = applyConversationEvent(history, { type: "agent.session.idle" });
   expect(history).toMatchObject({ status: "idle", latestTurn: { id: "new", status: "cancelled" } });
+});
+
+it("hydrates the official message feedback metadata using the completed native message, not the leading tool ID", () => {
+  const history = { ...initial, items: [presentation, completed] };
+  expect(toAssistantMessages(history, {}, {}, [{ messageId: "m1", rating: "positive", comment: "Useful" }])[0]).toMatchObject({
+    id: "art-1", metadata: { custom: { feedbackItemId: "m1" }, submittedFeedback: { type: "positive", comment: "Useful" } },
+  });
+  expect(toAssistantMessages({ ...history, status: "in_progress" })[0].metadata?.custom?.feedbackItemId).toBeUndefined();
+  expect(toAssistantMessages({ ...initial, items: [presentation] })[0].metadata?.custom?.feedbackItemId).toBeUndefined();
+});
+
+it("uses the existing authorized feedback endpoints and rejects failed persistence", async () => {
+  const rating = { messageId: "m1", rating: "negative" as const };
+  const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
+  const fetch = async (url: string, init?: RequestInit) => {
+    calls.push({ url, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    return Response.json(init?.method === "POST" ? rating : { feedback: [rating] });
+  };
+  expect(await readConversationFeedback(fetch, "/conversation")).toEqual([rating]);
+  expect(await writeConversationFeedback(fetch, "/conversation", rating)).toEqual(rating);
+  expect(calls).toEqual([{ url: "/conversation/feedback", method: undefined, body: undefined },
+    { url: "/conversation/feedback", method: "POST", body: rating }]);
+  await expect(writeConversationFeedback(async () => new Response(null, { status: 403 }), "/conversation", rating)).rejects.toThrow("not confirmed");
 });

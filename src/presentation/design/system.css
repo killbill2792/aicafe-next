@@ -706,7 +706,14 @@ html{scrollbar-color:var(--line-strong) transparent}
 .g-row .v .vt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-flex;align-items:center}
 
 /* ---------- native Assistant UI parts: thread list, attachments, quotes, dictation, approvals ---------- */
-.conv-row{display:contents}
+.conv-row{display:flex;align-items:center;gap:2px;min-width:0}
+.conv-row .conv-item{flex:1;min-width:0}
+.conv-actions{flex:0 0 auto;width:34px;min-height:34px}
+.menu-item.danger{color:var(--bad)}
+.modal.small{width:min(420px,calc(100vw - 32px));height:auto;display:block;padding:20px}
+.modal.small .h{font-size:16px;font-weight:650;margin:0 0 12px}
+.modal.small .field-input{width:100%;margin:0 0 16px}
+.modal.small .btnrow{justify-content:flex-end}
 .attachments{display:flex;flex-wrap:wrap;gap:8px}
 .attachments:empty{display:none}
 .composer .attachments{padding:12px 14px 0}
@@ -729,3 +736,13 @@ html{scrollbar-color:var(--line-strong) transparent}
 .composer-wrap .col{position:relative}
 .scroll-down{position:absolute;top:-48px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 4px 14px -6px rgba(0,0,0,.25);z-index:2}
 .closed-prompt { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset.plain{border:0;margin:0;padding:0;min-width:0}
+fieldset.plain:disabled{opacity:.6}
+/* Radix positions its popper wrapper, so the menu itself stays in flow. */
+.menu-pop{position:relative;z-index:80}
+.menu-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:var(--r-sm);text-align:left;font-size:14px;cursor:pointer;outline:0}
+.menu-item[data-highlighted]{background:var(--raised)}
+.menu-item small{color:var(--fg-3);font-size:12px;display:block}
+.menu-check{margin-left:auto;display:inline-flex}
+/* Radix Toast's viewport is a landmark with no layout of its own; each toast positions itself. */
+.toast-viewport{position:fixed;left:0;bottom:0;width:0;height:0;margin:0;padding:0;list-style:none;z-index:70}

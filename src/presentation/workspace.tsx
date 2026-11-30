@@ -2,6 +2,7 @@
 
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
 import { Markdown } from "./rich";
@@ -10,7 +11,7 @@ import { Home } from "./home";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, failed, useAccount, useWorkspace, type Account } from "./workspace-data";
-import { ThreadListItemPrimitive, ThreadListPrimitive, useAuiState } from "@assistant-ui/react";
+import { ThreadListItemPrimitive, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider } from "./conversation-runtime";
 import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
@@ -100,21 +101,94 @@ function initials(name: string | null | undefined) {
 function ConversationItem() {
   const data = useWorkspace();
   const nav = useNav();
-  const id = useAuiState((s) => s.threadListItem.id);
+  const aui = useAui();
+  const id = useAuiState((s) => s.threadListItem.remoteId);
+  const title = useAuiState((s) => s.threadListItem.title);
+  const archived = useAuiState((s) => s.threadListItem.status === "archived");
+  const custom = useAuiState((s) => s.threadListItem.custom);
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [name, setName] = useState("");
   const conversation = data.conversations.find((c) => c.id === id);
-  if (!conversation) return null;
-  const employee = data.employees.find((e) => e.id === conversation.employee.id);
+  const employee = data.employees.find((e) => e.id === (conversation?.employee.id ?? custom?.employeeId));
+  const kind = conversation?.kind ?? custom?.kind;
   const open = nav.view.name === "thread" && nav.view.id === id;
-  const unread = !!conversation.lastActiveAt && (data.seen[id] ?? 0) < conversation.lastActiveAt && !open;
+  const unread = !!id && !!conversation?.lastActiveAt && (data.seen[id] ?? 0) < conversation.lastActiveAt && !open;
+  if (!id) return null;
   return (
     <ThreadListItemPrimitive.Root className="conv-row">
       <ThreadListItemPrimitive.Trigger className={"conv-item" + (unread ? " unread" : "")} aria-current={open ? "page" : undefined}>
         {employee ? <EmployeeMark employee={employee} size={24} /> : <span />}
-        <span className="t"><ThreadListItemPrimitive.Title fallback="Conversation" /></span>
+        <span className="t">{kind === "work" && conversation ? data.titleOf(conversation) : <ThreadListItemPrimitive.Title fallback="Conversation" />}</span>
         {unread && <span className="dot" aria-label="unread" />}
       </ThreadListItemPrimitive.Trigger>
+      {kind === "conversation" && <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild><button className="icon-btn conv-actions" aria-label={"Actions for " + (title ?? "conversation")}><Icon n="more" sm /></button></DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className="menu-pop" align="end" sideOffset={6} aria-label="Conversation actions">
+            <DropdownMenu.Item className="menu-item" onSelect={() => { setName(title ?? ""); setRenaming(true); }}>Rename</DropdownMenu.Item>
+            {archived
+              ? <DropdownMenu.Item className="menu-item" onSelect={() => aui.threadListItem.unarchive()}>Unarchive</DropdownMenu.Item>
+              : <DropdownMenu.Item className="menu-item" onSelect={() => aui.threadListItem.archive()}>Archive</DropdownMenu.Item>}
+            <DropdownMenu.Item className="menu-item danger" onSelect={() => setDeleting(true)}>Delete</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>}
+      <Dialog.Root open={renaming} onOpenChange={setRenaming}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="scrim" />
+          <Dialog.Content className="modal small" aria-describedby={undefined}>
+            <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) { aui.threadListItem.rename(name.trim()); setRenaming(false); } }}>
+              <Dialog.Title className="h">Rename conversation</Dialog.Title>
+              <input className="field-input" aria-label="Conversation name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoFocus />
+              <div className="btnrow"><Dialog.Close asChild><button type="button" className="btn">Cancel</button></Dialog.Close><button className="btn primary" disabled={!name.trim()}>Save</button></div>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <AlertDialog.Root open={deleting} onOpenChange={setDeleting}>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="scrim" />
+          <AlertDialog.Content className="modal small">
+            <AlertDialog.Title className="h">Delete this conversation?</AlertDialog.Title>
+            <AlertDialog.Description>It is removed for good, for you and for {employee?.name ?? "the employee"}.</AlertDialog.Description>
+            <div className="btnrow">
+              <AlertDialog.Cancel asChild><button className="btn">Cancel</button></AlertDialog.Cancel>
+              <AlertDialog.Action asChild><button className="btn danger" onClick={() => aui.threadListItem.delete()}>Delete</button></AlertDialog.Action>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </ThreadListItemPrimitive.Root>
   );
+}
+
+function ConversationList() {
+  const data = useWorkspace();
+  const aui = useAui();
+  const items = useAuiState((s) => s.threads.threadItems);
+  const archived = useAuiState((s) => s.threads.archivedThreadIds);
+  const hasMore = useAuiState((s) => s.threads.hasMore);
+  const loadError = useAuiState((s) => s.threads.loadError);
+  const groups = ["Today", "Yesterday", "Previous 7 days", "Earlier"];
+  const group = (id: string | undefined) => timeGroup(data.conversations.find((c) => c.id === id)?.lastActiveAt);
+  // A visible tab can discover sessions created elsewhere or while it was closed.
+  useEffect(() => {
+    const wake = () => { if (document.visibilityState === "visible") void aui.threads.reload(); };
+    document.addEventListener("visibilitychange", wake);
+    return () => document.removeEventListener("visibilitychange", wake);
+  }, [aui]);
+  return <ThreadListPrimitive.Root aria-label="Conversations">
+    {groups.map((g) => items.some((item) => item.status === "regular" && item.remoteId && group(item.remoteId) === g) && (
+      <div key={g}>
+        <div className="sect"><span>{g}</span></div>
+        <ThreadListPrimitive.Items>{({ threadListItem }) => group(threadListItem.remoteId) === g ? <ConversationItem /> : null}</ThreadListPrimitive.Items>
+      </div>
+    ))}
+    {archived.length > 0 && <div><div className="sect"><span>Archived</span></div><ThreadListPrimitive.Items archived>{() => <ConversationItem />}</ThreadListPrimitive.Items></div>}
+    {hasMore && <ThreadListPrimitive.LoadMore className="nav-item">Load more conversations</ThreadListPrimitive.LoadMore>}
+    {loadError != null && <button className="nav-item" onClick={() => void aui.threads.reload()}>Retry conversation list</button>}
+  </ThreadListPrimitive.Root>;
 }
 
 function Shell() {
@@ -126,16 +200,11 @@ function Shell() {
   const [collapsed, setCollapsed] = useState(false);
   const [settings, setSettings] = useState(false);
   const [search, setSearch] = useState(false);
-  const [toastMessage, setToast] = useState<string | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [toastMessage, setToast] = useState<{ id: number; text: string } | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const family: AvatarFamily = account.preferences.avatarFamily ?? "pantry";
 
-  const toast = useCallback((message: string) => {
-    setToast(message);
-    clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2800);
-  }, []);
+  const toast = useCallback((message: string) => setToast((last) => ({ id: (last?.id ?? 0) + 1, text: message })), []);
   const go = useCallback((next: View) => {
     const hash = viewToHash(next);
     if (location.hash.slice(1) !== hash) history.pushState(null, "", "#" + hash);
@@ -151,8 +220,9 @@ function Shell() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch(true); }
-      if (e.key === "Escape") {
-        if (search) setSearch(false); else if (settings) setSettings(false); else if (drawer) setDrawer(false); else if (panel) setPanel(null);
+      // Radix dialogs close themselves on Escape.
+      if (e.key === "Escape" && !search && !settings) {
+        if (drawer) setDrawer(false); else if (panel) setPanel(null);
       }
     };
     addEventListener("keydown", key);
@@ -164,13 +234,12 @@ function Shell() {
   const conversation = view.name === "thread" ? data.conversations.find((c) => c.id === view.id) : undefined;
   const threadEmployee = conversation ? data.employees.find((e) => e.id === conversation.employee.id) : undefined;
   const unread = data.conversations.filter((c) => c.lastActiveAt && (data.seen[c.id] ?? 0) < c.lastActiveAt && c.id !== conversation?.id).length;
-  const groups = ["Today", "Yesterday", "Previous 7 days", "Earlier"];
-  const sorted = [...data.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
   const needsCount = data.pending.length;
   const isThread = view.name === "thread" && !!conversation && !!threadEmployee;
 
   return (
     <NavContext.Provider value={nav}>
+      <Toast.Provider swipeDirection="down">
       <ConversationRuntimeProvider>
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
@@ -183,7 +252,7 @@ function Shell() {
           </div>
           <div className="rail-scroll">
             <nav className="nav" aria-label="Main">
-              <ThreadListPrimitive.New className="nav-item" aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListPrimitive.New>
+              <ThreadListPrimitive.New className="nav-item" onClick={() => go({ name: "home" })} aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListPrimitive.New>
               <button className="nav-item" onClick={() => { setSearch(true); setDrawer(false); }}><Icon n="search" />Search<span className="kbd only-desktop">⌘K</span></button>
               <button className="nav-item" onClick={() => go({ name: "work" })} aria-current={view.name === "work" ? "page" : undefined}><Icon n="work" />Work{needsCount > 0 && <span className="count attn">{needsCount}</span>}</button>
               <button className="nav-item" onClick={() => go({ name: "connections" })} aria-current={view.name === "connections" ? "page" : undefined}><Icon n="plug" />Connections</button>
@@ -195,19 +264,7 @@ function Shell() {
                 <EmployeeMark employee={e} size={34} status state={data.employeeMood(e)} /><span className="meta"><b>{e.name}</b><small>{employeeActivity(data, e)}</small></span>
               </button>
             ))}
-            <ThreadListPrimitive.Root aria-label="Conversations">
-              {groups.map((g) => sorted.some((c) => timeGroup(c.lastActiveAt) === g) && (
-                <div key={g}>
-                  <div className="sect"><span>{g}</span></div>
-                  <ThreadListPrimitive.Items>
-                    {({ threadListItem }) => {
-                      const c = sorted.find((x) => x.id === threadListItem.id);
-                      return c && timeGroup(c.lastActiveAt) === g ? <ConversationItem /> : null;
-                    }}
-                  </ThreadListPrimitive.Items>
-                </div>
-              ))}
-            </ThreadListPrimitive.Root>
+            <ConversationList />
           </div>
           <div className="rail-foot"><button className="me" onClick={() => { setSettings(true); setDrawer(false); }}><span className="av-me">{initials(account.email?.split("@")[0])}</span><span style={{ minWidth: 0 }}><b>{account.email ?? "Owner"}</b><small>Settings and account</small></span></button></div>
         </aside>
@@ -258,9 +315,15 @@ function Shell() {
 
         {settings && <Settings close={() => setSettings(false)} />}
         {search && <Search close={() => setSearch(false)} />}
-        {toastMessage && <div className="toast" role="status">{toastMessage}</div>}
+        {toastMessage && (
+          <Toast.Root key={toastMessage.id} className="toast" duration={2800} onOpenChange={(open) => { if (!open) setToast(null); }}>
+            <Toast.Description>{toastMessage.text}</Toast.Description>
+          </Toast.Root>
+        )}
+        <Toast.Viewport className="toast-viewport" label="Notifications" />
       </div>
       </ConversationRuntimeProvider>
+      </Toast.Provider>
     </NavContext.Provider>
   );
 }
@@ -332,19 +395,18 @@ function Settings({ close }: { close: () => void }) {
   const [tab, setTab] = useState<"general" | "business" | "account">("general");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => { first.current?.focus(); }, []);
   const tabs: Array<[typeof tab, string, string]> = [["general", "General", "sliders"], ["business", "Business", "store"], ["account", "Account", "user"]];
   async function save(change: Parameters<Account["savePreferences"]>[0]) {
     try { await account.savePreferences(change); } catch { nav.toast("That setting wasn't saved. Try again."); }
   }
   return (
-    <>
-      <div className="scrim" onClick={close} />
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <nav aria-label="Settings sections"><div className="h" id="settings-title">Settings</div>
-          {tabs.map(([k, l, ic], i) => <button key={k} ref={i === 0 ? first : undefined} className="nav-item" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}><Icon n={ic} />{l}</button>)}</nav>
-        <div className="body"><button className="icon-btn close" aria-label="Close settings" onClick={close}><Icon n="x" /></button>
+    <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
+      <Dialog.Portal>
+      <Dialog.Overlay className="scrim" />
+      <Dialog.Content className="modal" aria-describedby={undefined}>
+        <nav aria-label="Settings sections"><Dialog.Title className="h">Settings</Dialog.Title>
+          {tabs.map(([k, l, ic], i) => <button key={k} className="nav-item" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}><Icon n={ic} />{l}</button>)}</nav>
+        <div className="body"><Dialog.Close asChild><button className="icon-btn close" aria-label="Close settings"><Icon n="x" /></button></Dialog.Close>
           {tab === "general" && <>
             <h2>General</h2>
             <div className="toggle-row"><span className="tt"><b>Appearance</b><small>Follows your device unless you choose</small></span>
@@ -371,8 +433,9 @@ function Settings({ close }: { close: () => void }) {
             }}><Icon n="logout" sm />Sign out</button></div>
           </>}
         </div>
-      </div>
-    </>
+      </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -381,8 +444,6 @@ function Search({ close }: { close: () => void }) {
   const nav = useNav();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { input.current?.focus(); }, []);
   type Item = { g: string; label: string; sub?: string; run: () => void; employee?: (typeof data.employees)[number]; ic?: string };
   const items: Item[] = useMemo(() => {
     const all: Item[] = [
@@ -403,10 +464,12 @@ function Search({ close }: { close: () => void }) {
   }
   let last: string | null = null;
   return (
-    <>
-      <div className="scrim" onClick={close} />
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Search">
-        <input ref={input} id="palette-q" placeholder="Search conversations, people and pages" value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} onKeyDown={key} role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={items[sel] ? "palette-" + sel : undefined} />
+    <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
+      <Dialog.Portal>
+      <Dialog.Overlay className="scrim" />
+      <Dialog.Content className="palette" aria-describedby={undefined}>
+        <Dialog.Title asChild><VisuallyHidden.Root>Search</VisuallyHidden.Root></Dialog.Title>
+        <input id="palette-q" placeholder="Search conversations, people and pages" value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} onKeyDown={key} role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={items[sel] ? "palette-" + sel : undefined} />
         <ul id="palette-list" role="listbox">
           {items.flatMap((it, i) => {
             const heading = it.g !== last ? [<li key={"g" + i} className="grp" role="presentation">{it.g}</li>] : [];
@@ -421,7 +484,8 @@ function Search({ close }: { close: () => void }) {
           })}
           {!items.length && <li className="grp">No matches for “{q}”</li>}
         </ul>
-      </div>
-    </>
+      </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

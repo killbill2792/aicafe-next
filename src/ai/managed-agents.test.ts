@@ -129,3 +129,30 @@ it("adds the configured function tools to sessions of employees saved before the
     fetch: async () => Response.json({ id: "agent-id", tools: [mcp, promptUser] }) }), "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id", "token");
   expect(saved.filter((tool) => tool.type === "function")).toHaveLength(1);
 });
+
+it("uses native session pagination, metadata updates and deletion without starting a turn", async () => {
+  const calls: Array<{ method: string; url: URL; body: unknown }> = [];
+  const client = new OpenAI({
+    apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      const url = new URL(String(request));
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ method, url, body });
+      if (method === "GET") return Response.json({ data: [{ id: "session-2" }], has_more: true });
+      if (method === "DELETE") return Response.json({ id: "session-2", deleted: true, object: "agent.session.deleted" });
+      return Response.json({ id: "session-2", metadata: body.metadata });
+    },
+  });
+  const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
+  const page = await agents.sessionPage({ business_id: "business", requester: "owner" }, { after: "session-1", limit: 2 });
+  expect(page.data[0].id).toBe("session-2");
+  expect(page.hasNextPage()).toBe(true);
+  const metadata = { business_id: "business", requester: "owner", title: "Renamed", aicafe_archived: "true" };
+  await agents.updateSessionMetadata("session-2", metadata);
+  expect((await agents.deleteSession("session-2")).deleted).toBe(true);
+  expect(calls[0].url.searchParams.get("after")).toBe("session-1");
+  expect(calls[0].url.searchParams.get("limit")).toBe("2");
+  expect(calls[1].body).toEqual({ metadata });
+  expect(calls.map(({ method }) => method)).toEqual(["GET", "POST", "DELETE"]);
+});

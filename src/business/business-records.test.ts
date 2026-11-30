@@ -39,7 +39,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.connect();
     await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
-    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130100000_workforce_membership_webhook.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -57,46 +56,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
-  });
-
-  it("queues only revocations for the configured business without exposing Vault or pg_net to the reader", async () => {
-    const endpoint = "https://fixture.test/api/managed-lifecycle/supabase";
-    const previous = (userId: string) => ({ business_id: businessId, user_id: userId, role: "owner", can_see_profit: true });
-    await admin.query("begin");
-    try {
-      await admin.query("insert into vault.decrypted_secrets values ('aicafe_membership_webhook', $1)", [
-        JSON.stringify({ business_id: businessId, url: endpoint, secret: "fixture-membership-secret" }),
-      ]);
-      await admin.query("update public.memberships set role = 'owner' where business_id = $1", [businessId]);
-      await admin.query("delete from public.memberships where business_id = $1", [otherBusiness]);
-      await admin.query("update public.memberships set can_see_profit = false where business_id = $1 and user_id = $2", [
-        businessId, owner.userId,
-      ]);
-      await admin.query("delete from public.memberships where business_id = $1 and user_id = $2", [businessId, otherOwner]);
-      const queued = await admin.query("select url, headers, body from net.http_request_queue order by id");
-      expect(queued.rows).toEqual([
-        {
-          url: endpoint,
-          headers: { "Content-Type": "application/json", Authorization: "Bearer fixture-membership-secret" },
-          body: { type: "UPDATE", schema: "public", table: "memberships", old_record: previous(owner.userId) },
-        },
-        {
-          url: endpoint,
-          headers: { "Content-Type": "application/json", Authorization: "Bearer fixture-membership-secret" },
-          body: { type: "DELETE", schema: "public", table: "memberships", old_record: previous(otherOwner) },
-        },
-      ]);
-      const acl = await admin.query(`
-        select has_schema_privilege('aicafe_fixture_read', 'net', 'USAGE') as net,
-          has_schema_privilege('aicafe_fixture_read', 'vault', 'USAGE') as vault,
-          has_function_privilege('aicafe_fixture_auth',
-            'aicafe_workforce.notify_owner_grant_revocation()', 'EXECUTE') as notifier
-      `);
-      expect(acl.rows).toEqual([{ net: false, vault: false, notifier: false }]);
-    } finally {
-      await admin.query("rollback");
-    }
-    expect((await admin.query("select id from net.http_request_queue")).rows).toEqual([]);
   });
 
   it("keeps owner-private session history and peer results within the authorizing workforce", async () => {
@@ -251,6 +210,33 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(reader.query(readerPrincipal, "select name from business")).rejects.toThrow("not scoped");
     await admin.query("revoke select (customer_ref) on public.orders from public");
     expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+  });
+
+  it("restores all caller identity settings after fixed canonical reads", async () => {
+    const readerUrl = new URL(url!);
+    readerUrl.username = "aicafe_fixture_read";
+    const connection = new Client({ connectionString: readerUrl.toString() });
+    await connection.connect();
+    try {
+      await connection.query("begin read only");
+      const names = ["request.jwt.claim.sub","request.jwt.claims","request.jwt.claim.role","request.jwt.claim.email","app.supervisor_research_business_id"];
+      const values = [otherOwner, JSON.stringify({ sub: otherOwner, role: "service_role" }), "service_role",
+        "spoof@example.invalid", otherBusiness];
+      for (let i = 0; i < names.length; i++) {
+        await connection.query("select set_config($1, $2, true)", [names[i], values[i]]);
+      }
+      const scoped = await connection.query("select identity_ref from aicafe_records.cv_customer_visits");
+      expect(scoped.rows).toEqual([{ identity_ref: "visits-a" }]);
+      const ranged = await connection.query("select identity_ref from aicafe_records.customer_visits_for(date '2025-01-01', date '2026-11-29')");
+      expect(ranged.rows).toEqual([{ identity_ref: "visits-a" }]);
+      for (let i = 0; i < names.length; i++) {
+        const restored = await connection.query("select current_setting($1) as value", [names[i]]);
+        expect(restored.rows[0].value).toBe(values[i]);
+      }
+    } finally {
+      await connection.query("rollback").catch(() => {});
+      await connection.end();
+    }
   });
 
   it("finds customer, people, provider and revision evidence without crossing an owner's scope", async () => {
@@ -546,20 +532,25 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     vi.stubEnv("OPENAI_WEBHOOK_SECRET", "whsec_" + signingKey.toString("base64"));
     const timestamp = String(Math.floor(Date.now() / 1000));
     const eventId = "msg_disposable_event";
-    const body = JSON.stringify({ type: "agent.session.in_progress", data: { id: sessionId } });
-    const signature = createHmac("sha256", signingKey).update(`${eventId}.${timestamp}.${body}`).digest("base64");
-    const deliver = (header: string) => managedLifecycleRequest(new Request("https://fixture.test/lifecycle/openai", {
-      method: "POST", body, headers: { "webhook-id": eventId, "webhook-timestamp": timestamp, "webhook-signature": `v1,${header}` },
-    }), "openai");
+    const deliver = (type: string, valid = true) => {
+      const body = JSON.stringify({ type, data: { id: sessionId } });
+      const signature = valid ? createHmac("sha256", signingKey).update(`${eventId}.${timestamp}.${body}`).digest("base64") : "forged";
+      return managedLifecycleRequest(new Request("https://fixture.test/lifecycle/openai", {
+        method: "POST", body, headers: { "webhook-id": eventId, "webhook-timestamp": timestamp, "webhook-signature": `v1,${signature}` },
+      }), "openai");
+    };
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     try {
-      expect((await deliver(signature)).status).toBe(204);
+      expect((await deliver("agent.session.in_progress")).status).toBe(204);
       expect(mutations).toHaveLength(0);
       await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
-      expect((await deliver("forged")).status).toBe(401);
+      expect((await deliver("agent.session.in_progress", false)).status).toBe(401);
+      for (const type of ["agent.session.created", "agent.session.idle", "agent.session.failed"]) {
+        expect((await deliver(type)).status).toBe(204);
+      }
       expect(mutations).toHaveLength(0);
-      expect((await deliver(signature)).status).toBe(204);
-      expect((await deliver(signature)).status).toBe(204);
+      expect((await deliver("agent.session.action_required")).status).toBe(204);
+      expect((await deliver("agent.session.in_progress")).status).toBe(204);
       expect((await store.employee(owner, id)).state).toBe("paused");
       expect(mutations).toEqual([`/v1/agents/automations/${automation.id}/pause`, `/v1/agents/sessions/${sessionId}/events`]);
     } finally {
@@ -1008,6 +999,124 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     await expect(workforce.cancelConversation(owner, requester, "session_1")).rejects.toMatchObject({ status: 403 });
     await expect(workforce.edit(owner, requester, profile)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it.skipIf(!process.env.AICAFE_TEST_PGMQ_SQL)("redelivers a committed revocation without another OpenAI wakeup", async () => {
+    const principal = { businessId, userId: "ceeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" };
+    const id = "cddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const session = { id: "native-queued-work", status: "in_progress", agent: { id: "native-queued-agent" },
+      metadata: { kind: "work", business_id: businessId, employee_id: id } };
+    const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (path.endsWith(`/sessions/${session.id}`)) return Response.json(session);
+        if (path.endsWith("/sessions")) return Response.json({ data: [session], has_more: false });
+        if (path.endsWith("/events") && init?.method === "POST") {
+          session.status = "idle";
+          return new Response(null, { status: 202 });
+        }
+        throw new Error(`Unexpected OpenAI fixture request ${path}`);
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const count = async () => (await admin.query("select count(*)::int as size from pgmq.q_aicafe_membership_revocations")).rows[0].size;
+    const dispatch = () => admin.query("select aicafe_workforce.deliver_membership_revocations()");
+    const delivery = async () => (await admin.query("select id, body, headers from net.http_request_queue order by id desc limit 1")).rows[0];
+    const revoke = () => admin.query("update public.memberships set can_see_profit = false where business_id = $1 and user_id = $2",
+      [principal.businessId, principal.userId]);
+    const configure = (business: string) => admin.query(
+      `insert into vault.decrypted_secrets values ('aicafe_membership_webhook', $1)
+       on conflict (name) do update set decrypted_secret = excluded.decrypted_secret`,
+      [JSON.stringify({ business_id: business, secret: "fixture-webhook-secret", url: "https://fixture.test/lifecycle/supabase" })],
+    );
+    const send = (body: unknown, headers: HeadersInit) => managedLifecycleRequest(new Request("https://fixture.test/lifecycle/supabase", {
+      method: "POST", body: JSON.stringify(body), headers,
+    }), "supabase");
+
+    // This test substitutes Vault and pg_net; PGMQ itself is the pinned upstream SQL.
+    await admin.query(`
+      create schema vault;
+      create table vault.decrypted_secrets (name text primary key, decrypted_secret text);
+      create schema net;
+      grant usage on schema net to public;
+      create table net.http_request_queue (
+        id bigint generated always as identity primary key, url text, headers jsonb, body jsonb, timeout_milliseconds integer
+      );
+      grant select on net.http_request_queue to public;
+      create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
+      returns bigint language sql as $$
+        insert into net.http_request_queue(url, headers, body, timeout_milliseconds)
+        values ($1, $3, $2, $4) returning id
+      $$;
+    `);
+    await admin.query(readFileSync(process.env.AICAFE_TEST_PGMQ_SQL!, "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130100000_workforce_membership_webhook.sql", import.meta.url), "utf8"));
+    await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [principal.businessId, principal.userId]);
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, principal, id, {
+        name: "Stock lead", role: "Stock", objectives: "Observe variance.", autonomous: false,
+      }, createHash("sha256").update(id).digest("hex"));
+      employee = await store.providerReference(connection, employee, "agent_id", session.agent.id);
+      employee = await store.providerReference(connection, employee, "work_session_id", session.id);
+      // Removed employees may still have unsettled native work after an interrupted removal.
+      await store.setState(connection, employee, "removed");
+      await expect(connection.query("select * from net.http_request_queue")).rejects.toMatchObject({ code: "42501" });
+      await expect(connection.query("select * from pgmq.q_aicafe_membership_revocations")).rejects.toMatchObject({ code: "42501" });
+    });
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [principal.userId]);
+    expect(await count()).toBe(0);
+    await admin.query("begin");
+    try {
+      await revoke();
+      expect(await count()).toBe(1);
+    } finally {
+      await admin.query("rollback");
+    }
+    expect(await count()).toBe(0);
+    await revoke();
+    await dispatch();
+    expect(await delivery()).toBeUndefined();
+    await configure(otherBusiness);
+    await dispatch();
+    expect(await delivery()).toBeUndefined();
+    await configure(businessId);
+    await dispatch();
+    const first = await delivery();
+    expect(first.body.old_record).toMatchObject({ business_id: businessId, user_id: principal.userId });
+
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce, membership: {} as Membership });
+    vi.stubEnv("AICAFE_MEMBERSHIP_WEBHOOK_SECRET", "fixture-webhook-secret");
+    try {
+      expect((await send(first.body, {})).status).toBe(401);
+      await store.acknowledgeMembershipRevocation(owner, first.body.queue_id);
+      expect(await count()).toBe(1);
+      await store.lock(id, async () => expect((await send(first.body, first.headers)).status).toBe(503));
+      expect(session.status).toBe("in_progress");
+      expect(await count()).toBe(1);
+      await dispatch();
+      expect((await delivery()).id).toBe(first.id);
+      // Advance native visibility without waiting for the production lease duration.
+      await admin.query("select pgmq.set_vt('aicafe_membership_revocations', $1, 0)", [first.body.queue_id]);
+      await dispatch();
+      const retry = await delivery();
+      expect(retry.id).not.toBe(first.id);
+      expect(retry.body).toEqual(first.body);
+      expect((await send(retry.body, retry.headers)).status).toBe(204);
+      expect(session.status).toBe("idle");
+      expect((await store.employee(principal, id)).state).toBe("removed");
+      expect(await count()).toBe(0);
+      expect((await send(retry.body, retry.headers)).status).toBe(204);
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [principal.userId]);
+      await admin.query("delete from public.memberships where user_id = $1", [principal.userId]);
+      await dispatch();
+      const deleted = await delivery();
+      expect(deleted.body.type).toBe("DELETE");
+      expect((await send(deleted.body, deleted.headers)).status).toBe(204);
+      expect(await count()).toBe(0);
+    } finally {
+      runtime.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
 });
