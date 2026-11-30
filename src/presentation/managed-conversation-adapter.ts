@@ -128,9 +128,12 @@ function assistantParts(
 ): ThreadPart[] {
   if (item.type === "tool_call") {
     const result = item.result !== undefined ? item.result : answered[item.id];
+    const promptState = item.name === "prompt_user" && result === undefined && item.status !== "in_progress"
+      ? pendingPrompt(item, activeTurnId) ? "prompt_ready" : "prompt_closed"
+      : undefined;
     return [{ type: "tool-call", toolCallId: item.id, toolName: item.name, args: item.arguments as never,
       ...(result !== undefined ? { result } : {}),
-      ...(item.name === "prompt_user" && result === undefined && !pendingPrompt(item, activeTurnId) ? { artifact: "prompt_closed" } : {}),
+      ...(promptState !== undefined ? { artifact: promptState } : {}),
     }];
   }
   if (item.type === "reasoning") return item.summary.map((text) => ({ type: "reasoning", text }));

@@ -206,7 +206,9 @@ type HomeChoice = {
  */
 export function ConversationComposer({ home }: { home?: HomeChoice }) {
   const { employee } = useConversationRuntime();
+  const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
+  const canSteer = useAuiState((s) => !s.thread.isDisabled && s.composer.canSend);
   const dictation = useAuiState((s) => s.thread.capabilities.dictation);
   const history = unstable_useComposerInputHistory();
   const [pick, setPick] = useState(false);
@@ -238,7 +240,11 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
         )}
         <span className="grow" />
         {running && !home
-          ? <ComposerPrimitive.Cancel className="send" aria-label="Stop"><Icon n="stop" /></ComposerPrimitive.Cancel>
+          ? <>
+              <ComposerPrimitive.Cancel className="send" aria-label="Stop"><Icon n="stop" /></ComposerPrimitive.Cancel>
+              <button type="button" className="send" aria-label="Send direction" disabled={!canSteer}
+                onClick={() => aui.composer.send({ steer: true })}><Icon n="up" /></button>
+            </>
           : <ComposerPrimitive.Send className="send" aria-label="Send"><Icon n="up" /></ComposerPrimitive.Send>}
       </div>
       {home && pick && (

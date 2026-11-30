@@ -162,7 +162,8 @@ it("reconciles the first live snapshot even when the catalog timestamp is unchan
   // Streaming text alone doesn't supersede it again; a completed item or new status does; a reconnect starts over.
   const streaming = historyOf(...firstSnapshot.items, { ...said("a1", "…"), role: "assistant" as const, status: "in_progress" as const });
   expect(live.observe(true, streaming)).toBe(false);
-  expect(live.observe(true, { ...streaming, status: "in_progress" })).toBe(true);
+  expect(live.observe(true, { ...streaming, status: "requires_action" })).toBe(true);
+  expect(live.observe(true, { ...streaming, status: "requires_action", activeTurnId: undefined })).toBe(true);
   expect(live.observe(false, streaming)).toBe(false);
   expect(live.observe(true, streaming)).toBe(true);
 });

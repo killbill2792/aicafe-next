@@ -1831,7 +1831,7 @@
       "id": "native-owner-prompt-lifecycle-and-capability-audit",
       "title": "Audit native capabilities and connect owner prompts to their active provider turn",
       "owner": "application",
-      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable,. The assistant-ui vocabulary also has an upstream registry stylesheet, while the workspace retains CSS for the removed handwritten cards.",
+      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable,. The assistant-ui vocabulary also has an upstream registry stylesheet, while the workspace retains CSS for the removed handwritten cards. Assistant UI infers pending tool rendering from the message status and disables ordinary composer sends during a run without its queue. The provider can finish prompt arguments while the turn continues, and accepts immediate steering.",
       "nativeAlternatives": [
         {
           "name": "OpenAI async function calls",
@@ -1842,6 +1842,11 @@
           "name": "OpenAI managed SDK",
           "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/agents.ts",
           "result": "The SDK defines live call events, saved result items, summaries, search status and the input result event. Its live output-item union excludes function-call results. The application projects authorized fields and uses the native event; it persists no new execution state."
+        },
+        {
+          "name": "Assistant UI in-flight composer controls",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/d640d5107d1e12d90047768d2bc6ff6ffbfd0e4b/packages/core/src/store/primitive-predicates.ts",
+          "result": "Stock Send and Enter gate active turns on the Assistant UI queue. The workspace uses the native composer method and OpenAI's immediate steering, with no duplicate queue."
         },
         {
           "name": "Assistant UI generative vocabulary",
@@ -1880,7 +1885,7 @@
         {
           "id": "architecture-proposal:docs/assistant-ui-capabilities.md",
           "before": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf",
-          "after": "18074f156bd7bc0a65b7d3b03c1aa2cab6627111a062ba2e42e6410a48fef714"
+          "after": "9c873e9d957dea5d2495e9fefa04211e474c6feb1e5f89c17d8ab4a426e18634"
         },
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
@@ -1905,12 +1910,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "6d862bf72c98d0b6a5043c2fd62b699eee2c362884bb84eda3afc1573b74be03",
-          "after": "d0f48e70adec167821863d4112e1efbe2c888ffcc10b054ede454c5cd10e1ba9"
+          "after": "04b92f4e90fe98ccc7ecc815d6d31f0bfca7fb725768c70b366282203e0b1794"
         },
         {
           "id": "artifact:docs/assistant-ui-capabilities.md",
           "before": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf",
-          "after": "18074f156bd7bc0a65b7d3b03c1aa2cab6627111a062ba2e42e6410a48fef714"
+          "after": "9c873e9d957dea5d2495e9fefa04211e474c6feb1e5f89c17d8ab4a426e18634"
         },
         {
           "id": "artifact:docs/managed-workforce.md",
@@ -1955,22 +1960,27 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "9f56c8de6eb2201a3e92b21e224da406bcd557d45183033704d795d57a415177",
-          "after": "9773229e100972d80ff15d33573d1ee7de08276cfbe45de76916ddf831b96b3d"
+          "after": "ad270e105de6d01b8757569ace4872bd739f6f523ec02817cb47de885979c7e3"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "b28b23a3d39735fe71009f6ff3ce4b4f1d5e9b4f1139949cea7f688357edab46",
-          "after": "1994c7abf11b3701a2f2919599c331122779e0bac3ad9e8bed618b5bb8c98136"
+          "after": "fe0bd66d844b69e225d5e408de707f5c4bafb93ef40fcbc93c5523ef04242b3b"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "c98e963533827a7dcf29a60254bb07fbcaacae4eb426122daa665c15fb1d5458",
-          "after": "1c34f8847969466efa3dda699db63735b03c4acec97d0e849db0ed55a02a10e9"
+          "after": "1aa876a1cc2ae818b2e97f0847f1cf9942959181d89117b8ba1f6925cad5e8d4"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "d74404c357c1db1adb7d2b06bf6819408449d22099750c97a2e79543755ba34f",
+          "after": "6e538d57d774b4db22f9edc86eda7771472e24168aa61f499fef5655c96283bb"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "a45b20ac5a7cd1bc1f26c1d20f17a8d409901ff41dce5714f0388a1b0dd1041c",
-          "after": "ab59ff0c17ae82580bee4408f6d6a470b59065d4bd32db1b0c4e2bc7e2622911"
+          "after": "3c1a0fedf671576707c5799200e4ff5ff18acfadacdf619e1d8421f0460f3dde"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
@@ -2001,6 +2011,11 @@
           "id": "service-or-data-config:vercel.json",
           "before": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2",
           "after": "a23c81eda7f23f7def272fb2eb656e75a260cc958e40e18102d766fe216cab1d"
+        },
+        {
+          "id": "transport:src/presentation/thread.tsx",
+          "before": null,
+          "after": "8f84cddfe35059f1943a367bf5d5a8e5b0e5b327b9de25514f54a9de8bfba818"
         },
         {
           "id": "unclassified-artifact:DESIGN.md",

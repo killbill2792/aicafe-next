@@ -75,14 +75,14 @@ test("a chat reply leaves a decision open; only the owner's answer on it settles
   const composer = page.getByRole("textbox", { name: /Message Olivia/ });
   const yes = page.getByRole("button", { name: "Yes, bring Priya in" });
   await composer.fill("How much would Priya cost for the shift?");
-  await composer.press("Enter");
+  await page.getByRole("button", { name: "Send direction" }).click();
   await expect(page.locator(".bubble").last()).toContainText("still yours", { timeout: 15_000 });
   await expect(yes).toBeEnabled();
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before);
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
   await composer.fill("Yes, bring her in.");
-  await composer.press("Enter");
+  await page.getByRole("button", { name: "Send direction" }).click();
   await expect(page.locator(".bubble").last()).toContainText("Choose", { timeout: 15_000 });
   await expect(yes).toBeEnabled();
   await yes.click();
