@@ -693,7 +693,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "718add2dfdec10dafcb5e28eacfa71fb407487969da0b096cfe6dc893b1d9989"
+          "after": "f8ccce3a1bb927869c90457a7651deb0d134a2e00a0f844121e193e2d0a08b00"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -876,7 +876,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "7132c13302a042793de6476fa864692982d46b220999e7f2a66e15cfa2b88e56"
+          "after": "e2b2134cc6cfdfc13a507cf3e39fec964ca1242b59ae81a8a4c1bb9eaf07f05f"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",

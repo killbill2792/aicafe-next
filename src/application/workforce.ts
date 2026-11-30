@@ -156,6 +156,7 @@ export class Workforce {
   private sessionIfPresent(id: string) {
     return this.agents.session(id).catch((error: unknown) => {
       if (!(error instanceof OpenAI.NotFoundError)) throw error;
+      return undefined;
     });
   }
 
@@ -175,7 +176,7 @@ export class Workforce {
     const pauseRoutines = async (sessionId: string) => {
       for await (const automation of this.agents.routines(sessionId)) {
         if (automation.target.type !== "existing_session" || automation.target.session_id !== sessionId) continue;
-        if (automation.status === "active" && (await this.agents.pauseRoutine(automation.id)).status === "active") unsettled = true;
+        if (automation.status === "active" && (await this.agents.pauseRoutine(automation.id)).status !== "paused") unsettled = true;
         knownRoutines.delete(automation.id);
         const key = automation.metadata?.aicafe_request_id;
         const request = key ? pendingRoutines.get(key) : undefined;
@@ -222,7 +223,7 @@ export class Workforce {
         try {
           const automation = await this.agents.routine(id);
           if (automation.target.type === "existing_session" && automation.target.session_id === employee.work_session_id
-              && automation.status === "active" && (await this.agents.pauseRoutine(id)).status === "active") unsettled = true;
+              && automation.status === "active" && (await this.agents.pauseRoutine(id)).status !== "paused") unsettled = true;
         } catch (error) {
           if (!(error instanceof OpenAI.NotFoundError)) throw error;
         }
