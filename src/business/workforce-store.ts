@@ -129,6 +129,33 @@ export class WorkforceStore {
     return rows.map(({ id }) => id);
   }
 
+  async conversationFeedback(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ messageId: string; rating: "positive" | "negative"; comment: string | null }>(
+      `select message_id as "messageId", rating, comment from aicafe_workforce.conversation_feedback
+       where business_id = $1 and owner_id = $2 and employee_id = $3 and session_id = $4 order by message_id`,
+      [owner.businessId, owner.userId, employeeId, sessionId],
+    )).rows;
+  }
+
+  async saveConversationFeedback(owner: Owner, employeeId: string, sessionId: string,
+    feedback: { messageId: string; rating: "positive" | "negative"; comment?: string | null }, connection: WorkforceConnection) {
+    return (await connection.query<{ messageId: string; rating: "positive" | "negative"; comment: string | null }>(
+      `insert into aicafe_workforce.conversation_feedback (business_id, owner_id, employee_id, session_id, message_id, rating, comment)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (business_id, owner_id, employee_id, session_id, message_id)
+       do update set rating = excluded.rating, comment = excluded.comment, updated_at = now()
+       returning message_id as "messageId", rating, comment`,
+      [owner.businessId, owner.userId, employeeId, sessionId, feedback.messageId, feedback.rating, feedback.comment ?? null],
+    )).rows[0];
+  }
+
+  async deleteConversationFeedback(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
+    await connection.query(
+      "delete from aicafe_workforce.conversation_feedback where business_id = $1 and owner_id = $2 and employee_id = $3 and session_id = $4",
+      [owner.businessId, owner.userId, employeeId, sessionId],
+    );
+  }
+
   async acknowledgeMembershipRevocation(owner: Owner, receipt: string) {
     await this.pool.query("select aicafe_workforce.acknowledge_membership_revocation($1, $2, $3)",
       [receipt, owner.businessId, owner.userId]);

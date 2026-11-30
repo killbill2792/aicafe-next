@@ -212,6 +212,33 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
   });
 
+  it("restores all caller identity settings after fixed canonical reads", async () => {
+    const readerUrl = new URL(url!);
+    readerUrl.username = "aicafe_fixture_read";
+    const connection = new Client({ connectionString: readerUrl.toString() });
+    await connection.connect();
+    try {
+      await connection.query("begin read only");
+      const names = ["request.jwt.claim.sub","request.jwt.claims","request.jwt.claim.role","request.jwt.claim.email","app.supervisor_research_business_id"];
+      const values = [otherOwner, JSON.stringify({ sub: otherOwner, role: "service_role" }), "service_role",
+        "spoof@example.invalid", otherBusiness];
+      for (let i = 0; i < names.length; i++) {
+        await connection.query("select set_config($1, $2, true)", [names[i], values[i]]);
+      }
+      const scoped = await connection.query("select identity_ref from aicafe_records.cv_customer_visits");
+      expect(scoped.rows).toEqual([{ identity_ref: "visits-a" }]);
+      const ranged = await connection.query("select identity_ref from aicafe_records.customer_visits_for(date '2025-01-01', date '2026-11-29')");
+      expect(ranged.rows).toEqual([{ identity_ref: "visits-a" }]);
+      for (let i = 0; i < names.length; i++) {
+        const restored = await connection.query("select current_setting($1) as value", [names[i]]);
+        expect(restored.rows[0].value).toBe(values[i]);
+      }
+    } finally {
+      await connection.query("rollback").catch(() => {});
+      await connection.end();
+    }
+  });
+
   it("finds customer, people, provider and revision evidence without crossing an owner's scope", async () => {
     const identities = await reader.query(readerPrincipal, `
       with supplied_claim as materialized (

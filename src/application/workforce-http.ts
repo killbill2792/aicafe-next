@@ -131,7 +131,7 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (operation === "conversations" && !child && request.method === "POST") {
       const fields = await input(request, z.object({
-        requestId: uuid, title: text, input: z.union([text, conversationInputParts]), hosted: z.boolean().default(false),
+        requestId: uuid, title: text.max(512), input: z.union([text, conversationInputParts]).optional(), hosted: z.boolean().default(false),
       }));
       const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId);
       return json({ id: session.id, status: session.status }, 201);

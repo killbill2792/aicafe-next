@@ -6,7 +6,7 @@ import { ManagedAgents, type AgentInput, type AgentSession, type Automation, typ
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
-import type { ApprovalDecision } from "./conversation-contract";
+import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback } from "./conversation-contract";
 
 export class AccessError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -33,6 +33,11 @@ const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIErro
   && !!error.status && [400, 401, 403, 404, 422, 429].includes(error.status);
 const delegatedOwner = (employee: Employee): Owner => ({ businessId: employee.business_id, userId: employee.authorized_by });
 const scope = (employee: Employee) => ({ business_id: employee.business_id, employee_id: employee.id });
+const threadSummary = (session: AgentSession, employee: Employee): ConversationThread => ({
+  id: session.id, title: session.metadata.title, employee: employeeDisplay(employee),
+  kind: session.metadata.kind === "work" ? "work" : "conversation",
+  status: session.metadata.aicafe_archived === "true" ? "archived" : "regular",
+});
 
 export class Workforce {
   constructor(
@@ -212,8 +217,11 @@ export class Workforce {
     };
     const isWorking = (session: AgentSession | undefined) => session?.status === "in_progress" || session?.status === "requires_action";
     const stop = async (sessionId: string) => {
-      if (employee.autonomous) await pauseRoutines(sessionId);
       const session = await this.sessionIfPresent(sessionId);
+      if (employee.autonomous) {
+        try { await pauseRoutines(sessionId); }
+        catch (error) { if (!(error instanceof OpenAI.NotFoundError) || session) throw error; }
+      }
       if (!isWorking(session)) return;
       await withAuthority(() => this.agents.cancel(sessionId));
       if (isWorking(await this.sessionIfPresent(sessionId))) unsettled = true;
@@ -294,8 +302,13 @@ export class Workforce {
     for (const { native_id, kind } of await this.store.employeeRequests(connection, employee)) {
       if ((kind === "work" || kind === "conversation" || kind === "peer") && native_id) ids.add(native_id);
     }
-    for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) ids.add(session.id);
-    yield* ids;
+    const indexed = new Set<string>();
+    for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
+      indexed.add(session.id);
+      ids.add(session.id);
+    }
+    // A retained creation receipt can refer to a deliberately deleted native session.
+    for (const id of ids) if (indexed.has(id) || await this.sessionIfPresent(id)) yield id;
   }
 
   async verifyRoutineSession(employee: Employee, sessionId: string) {
@@ -370,7 +383,7 @@ export class Workforce {
     connection: WorkforceConnection,
     request: WorkRequest,
     employee: Employee,
-    assignment: { input: string | AgentInput; digest: string; title?: string; hosted?: boolean },
+    assignment: { input?: string | AgentInput; digest: string; title?: string; hosted?: boolean },
     verifyRequester: () => Promise<unknown>,
   ) {
     const agentId = employee.agent_id;
@@ -427,7 +440,8 @@ export class Workforce {
     return session;
   }
 
-  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput, title: string, hosted: boolean, requestId: string) {
+  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string) {
+    if (input === undefined && !hosted) throw new AccessError(400, "Send the first message to start an environment-free session.");
     const session = await this.store.lock(employeeId, async (connection) => {
       const employee = await this.store.employee(owner, employeeId, connection);
       if (!employee || employee.state === "removed") throw missing();
@@ -484,6 +498,21 @@ export class Workforce {
     return this.withOwnerRead(owner, (connection) => this.conversationCatalog(owner, connection, signal));
   }
 
+  async conversationPage(owner: Owner, pagination: { after?: string; limit?: number }, signal?: AbortSignal): Promise<ConversationThreadPage> {
+    return this.withOwnerRead(owner, async (connection) => {
+      const employees = new Map((await this.store.employees(owner, connection, true)).map((employee) => [employee.id, employee]));
+      // The native requester metadata already identifies the owner of work and conversation sessions.
+      const page = await this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, pagination, signal);
+      const conversations = page.data.flatMap((session) => {
+        const employee = employees.get(session.metadata.employee_id);
+        return employee && session.agent.id === employee.agent_id && session.metadata.business_id === owner.businessId
+          && session.metadata.requester === owner.userId && ["work", "conversation"].includes(session.metadata.kind)
+          ? [threadSummary(session, employee)] : [];
+      });
+      return { conversations, nextCursor: page.hasNextPage() ? page.data.at(-1)?.id : undefined };
+    });
+  }
+
   private async conversationCatalog(owner: Owner, connection: WorkforceConnection, signal?: AbortSignal) {
     const employees = await this.store.employees(owner, connection, true);
     const catalog = await Promise.allSettled(employees.map(async (employee) => {
@@ -499,7 +528,9 @@ export class Workforce {
       });
       const sessions = [];
       for await (const session of this.agents.sessions(employee.agent_id, scope(employee), signal)) {
-        if (session.metadata.kind === "peer") continue;
+        if (!["work", "conversation"].includes(session.metadata.kind)
+          || session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
+          || session.metadata.employee_id !== employee.id) continue;
         sessions.push(summarize(session));
       }
       // Session metadata indexing is eventually consistent on OpenAI.
@@ -534,10 +565,75 @@ export class Workforce {
     return this.readConversation(owner, id, async (session, employee) => ({ session, employee }), signal);
   }
 
-  readConversation<T>(owner: Owner, id: string, read: (session: AgentSession, employee: Employee) => Promise<T>, signal?: AbortSignal) {
+  readConversation<T>(owner: Owner, id: string, read: (session: AgentSession, employee: Employee, connection: WorkforceConnection) => Promise<T>, signal?: AbortSignal) {
     return this.withOwnerRead(owner, async (connection) => {
       const { session, employee } = await this.ownedConversation(owner, id, connection, signal);
-      return read(session, employee);
+      return read(session, employee, connection);
+    });
+  }
+
+  conversationThread(owner: Owner, id: string, signal?: AbortSignal) {
+    return this.readConversation(owner, id, async (session, employee) => threadSummary(session, employee), signal);
+  }
+
+  private async mutateConversation<T>(owner: Owner, id: string, run: (session: AgentSession, employee: Employee, connection: WorkforceConnection) => Promise<T>) {
+    const initial = await this.conversation(owner, id);
+    const result = await this.store.lock(initial.employee.id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
+      const { session, employee } = await this.ownedConversation(owner, id, connection);
+      if (employee.id !== initial.employee.id) throw missing();
+      return run(session, employee, connection);
+    }));
+    if (result === undefined) throw conflict();
+    return result;
+  }
+
+  updateConversationThread(owner: Owner, id: string, change: ConversationThreadChange) {
+    return this.mutateConversation(owner, id, async (session, employee) => {
+      if (change.status !== undefined && session.metadata.kind === "work") {
+        throw new AccessError(409, "Manage standing work through the employee's routines.");
+      }
+      // OpenAI replaces metadata rather than merging it. Preserve scope and receipt identity.
+      const metadata = { ...session.metadata };
+      if (change.title !== undefined) metadata.title = change.title;
+      if (change.status === "archived") metadata.aicafe_archived = "true";
+      else if (change.status === "regular") delete metadata.aicafe_archived;
+      return threadSummary(await this.agents.updateSessionMetadata(session.id, metadata), employee);
+    });
+  }
+
+  deleteConversationThread(owner: Owner, id: string) {
+    return this.mutateConversation(owner, id, async (session, employee, connection) => {
+      if (session.metadata.kind !== "conversation" || employee.work_session_id === session.id) {
+        throw new AccessError(409, "Manage standing work through the employee's routines.");
+      }
+      if (session.status === "in_progress" || session.status === "requires_action") {
+        throw new AccessError(409, "Cancel active work before deleting this conversation.");
+      }
+      for await (const routine of this.agents.routines(session.id)) {
+        if (routine.target.type === "existing_session" && routine.target.session_id === session.id) {
+          throw new AccessError(409, "Remove this conversation's native routines before deleting it.");
+        }
+      }
+      const result = await this.agents.deleteSession(session.id);
+      if (!result.deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
+      await this.store.deleteConversationFeedback(owner, employee.id, session.id, connection);
+      return result;
+    });
+  }
+
+  conversationFeedback(owner: Owner, id: string, signal?: AbortSignal) {
+    return this.readConversation(owner, id, (session, employee, connection) =>
+      this.store.conversationFeedback(owner, employee.id, session.id, connection), signal);
+  }
+
+  saveConversationFeedback(owner: Owner, id: string, feedback: ConversationFeedback) {
+    return this.mutateConversation(owner, id, async (session, employee, connection) => {
+      for await (const item of this.agents.items(session.id, undefined, "desc")) {
+        if (item.id !== feedback.messageId) continue;
+        if (item.type !== "message" || item.role !== "assistant" || item.status !== "completed") break;
+        return this.store.saveConversationFeedback(owner, employee.id, session.id, feedback, connection);
+      }
+      throw new AccessError(404, "Assistant message unavailable.");
     });
   }
 

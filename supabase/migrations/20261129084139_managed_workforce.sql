@@ -285,14 +285,17 @@ join aicafe_records.reader_context s on s.business_id = r.business_id;
 
 -- Existing Supabase canonical views are security_invoker. Use an owner-RLS
 -- reader with a claim derived solely from the immutable PostgreSQL login.
--- These fixed functions never run employee-provided SQL. Function SET clauses
--- restore GUCs (including caller-supplied values) on return.
+-- These fixed functions never run employee-provided SQL. Transaction-local settings are saved and restored in each fixed wrapper;
+-- PostgreSQL rolls back changes on error. Managed Supabase rejects custom GUC
+-- names in CREATE FUNCTION SET clauses for its restricted postgres role.
 create function aicafe_records.canonical_business()
 returns uuid language plpgsql set search_path = '' as $scope$
 declare principal record;
 begin
   select * into principal from aicafe_records.reader_context;
   if not found then return null; end if;
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config('request.jwt.claim.email', '', true);
   perform set_config('request.jwt.claim.sub', principal.owner_id::text, true);
   perform set_config('request.jwt.claims',
     json_build_object('sub', principal.owner_id, 'role', 'authenticated')::text, true);
@@ -319,14 +322,20 @@ begin
     execute format($function$
       create function aicafe_records.%1$I()
       returns setof public.%1$I language plpgsql security definer
-      set search_path = '' set request.jwt.claim.sub = '' set request.jwt.claims = '{}'
-      set request.jwt.claim.role = 'authenticated' set request.jwt.claim.email = ''
-      set app.supervisor_research_business_id = ''
+      set search_path = ''
       as $read$
-      declare cafe uuid := aicafe_records.canonical_business();
+      declare
+        saved_claims text[] := array[current_setting('request.jwt.claim.sub', true), current_setting('request.jwt.claims', true), current_setting('request.jwt.claim.role', true), current_setting('request.jwt.claim.email', true), current_setting('app.supervisor_research_business_id', true)];
+        cafe uuid;
       begin
+        cafe := aicafe_records.canonical_business();
         if cafe is null then return; end if;
         return query select r.* from public.%1$I r where r.business_id = cafe;
+        perform set_config('request.jwt.claim.sub', coalesce(saved_claims[1], ''), true);
+        perform set_config('request.jwt.claims', coalesce(saved_claims[2], ''), true);
+        perform set_config('request.jwt.claim.role', coalesce(saved_claims[3], ''), true);
+        perform set_config('request.jwt.claim.email', coalesce(saved_claims[4], ''), true);
+        perform set_config('app.supervisor_research_business_id', coalesce(saved_claims[5], ''), true);
       end
       $read$
     $function$, relation);
@@ -349,14 +358,20 @@ begin
     execute format($function$
       create function aicafe_records.%1$I(from_day date default null, to_day date default null)
       returns setof public.%2$I language plpgsql security definer
-      set search_path = '' set request.jwt.claim.sub = '' set request.jwt.claims = '{}'
-      set request.jwt.claim.role = 'authenticated' set request.jwt.claim.email = ''
-      set app.supervisor_research_business_id = ''
+      set search_path = ''
       as $read$
-      declare cafe uuid := aicafe_records.canonical_business();
+      declare
+        saved_claims text[] := array[current_setting('request.jwt.claim.sub', true), current_setting('request.jwt.claims', true), current_setting('request.jwt.claim.role', true), current_setting('request.jwt.claim.email', true), current_setting('app.supervisor_research_business_id', true)];
+        cafe uuid;
       begin
+        cafe := aicafe_records.canonical_business();
         if cafe is null then return; end if;
         return query select * from public.%1$I(cafe, from_day, to_day);
+        perform set_config('request.jwt.claim.sub', coalesce(saved_claims[1], ''), true);
+        perform set_config('request.jwt.claims', coalesce(saved_claims[2], ''), true);
+        perform set_config('request.jwt.claim.role', coalesce(saved_claims[3], ''), true);
+        perform set_config('request.jwt.claim.email', coalesce(saved_claims[4], ''), true);
+        perform set_config('app.supervisor_research_business_id', coalesce(saved_claims[5], ''), true);
       end
       $read$
     $function$, entry.function_name, entry.relation);
@@ -377,3 +392,22 @@ group by business_date, source, status;
 
 revoke create on schema aicafe_records from aicafe_canonical_reader;
 grant select on all tables in schema aicafe_records to aicafe_business_reader;
+
+-- Assistant UI has a feedback adapter, but managed session items have no native
+-- rating mutation. Retain only the owner rating and native message reference.
+create table aicafe_workforce.conversation_feedback (
+  business_id uuid not null,
+  owner_id uuid not null,
+  employee_id uuid not null,
+  session_id text not null,
+  message_id text not null,
+  rating text not null check (rating in ('positive', 'negative')),
+  comment text,
+  updated_at timestamptz not null default now(),
+  primary key (business_id, owner_id, employee_id, session_id, message_id),
+  foreign key (business_id, employee_id) references aicafe_workforce.employees (business_id, id)
+);
+alter table aicafe_workforce.conversation_feedback enable row level security;
+grant select, insert, update, delete on aicafe_workforce.conversation_feedback to aicafe_workforce_app;
+create policy workforce_application on aicafe_workforce.conversation_feedback
+  to aicafe_workforce_app using (true) with check (true);
