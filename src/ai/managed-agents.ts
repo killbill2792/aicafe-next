@@ -25,7 +25,7 @@ type ConversationInput = {
   agentId: string;
   tools: AgentToolParam[];
   metadata: Record<string, string>;
-  input: string | AgentInput;
+  input?: string | AgentInput;
   hosted?: boolean;
 };
 
@@ -104,7 +104,7 @@ export class ManagedAgents {
       agent: { tools: input.tools },
       environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
       metadata: input.metadata,
-      input: typeof input.input === "string" ? input.input : [message(input.input)],
+      ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });
   }
 
@@ -114,6 +114,18 @@ export class ManagedAgents {
 
   sessions(agentId: string, metadata: Record<string, string>, signal?: AbortSignal) {
     return this.api.sessions.list({ agent_id: agentId, metadata }, { signal });
+  }
+
+  sessionPage(metadata: Record<string, string>, pagination: { after?: string; limit?: number }, signal?: AbortSignal) {
+    return this.api.sessions.list({ metadata, ...pagination }, { signal });
+  }
+
+  updateSessionMetadata(id: string, metadata: Record<string, string>) {
+    return this.api.sessions.update(id, { metadata }, { maxRetries: 0 });
+  }
+
+  deleteSession(id: string) {
+    return this.api.sessions.delete(id, { maxRetries: 0 });
   }
 
   items(sessionId: string, signal?: AbortSignal, order: "asc" | "desc" = "asc") {

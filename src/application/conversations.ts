@@ -12,6 +12,10 @@ const submittedInput = z.object({
   content: conversationInputParts,
 });
 const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
+const threadChange = z.object({ title: z.string().trim().min(1).max(512).optional(), status: z.enum(["regular", "archived"]).optional() })
+  .refine((change) => change.title !== undefined || change.status !== undefined);
+const feedbackInput = z.object({ messageId: z.string().min(1), rating: z.enum(["positive", "negative"]), comment: z.string().nullable().optional() });
+const pageInput = z.object({ after: z.string().min(1).optional(), limit: z.coerce.number().int().positive().optional() });
 
 const presentation = z.object({
   component: z.string(),
@@ -267,8 +271,34 @@ export async function managedConversationRequest(request: Request, path: string[
     const { owner, workforce } = await authorized(request);
     const [id, operation, artifact, ...rest] = path;
     if (rest.length || (artifact && operation !== "artifacts")) throw new AccessError(404, "Conversation unavailable.");
-    if (!id && request.method === "GET") return json({ conversations: await workforce.conversations(owner, request.signal) });
+    if (!id && request.method === "GET") {
+      const params = new URL(request.url).searchParams;
+      if (!params.has("after") && !params.has("limit")) return json({ conversations: await workforce.conversations(owner, request.signal) });
+      const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });
+      if (!page.success) throw new AccessError(400, "Invalid conversation page.");
+      return json(await workforce.conversationPage(owner, page.data, request.signal));
+    }
     if (!id) throw new AccessError(405, "Select a conversation.");
+    if (operation === "thread") {
+      if (request.method === "GET") return json(await workforce.conversationThread(owner, id, request.signal));
+      if (request.method === "PATCH") {
+        const change = threadChange.safeParse(await request.json().catch(() => null));
+        if (!change.success) throw new AccessError(400, "Send a valid thread change.");
+        return json(await workforce.updateConversationThread(owner, id, change.data));
+      }
+      if (request.method === "DELETE") {
+        await workforce.deleteConversationThread(owner, id);
+        return new Response(null, { status: 204, headers: noCache });
+      }
+    }
+    if (operation === "feedback") {
+      if (request.method === "GET") return json({ feedback: await workforce.conversationFeedback(owner, id, request.signal) });
+      if (request.method === "POST") {
+        const feedback = feedbackInput.safeParse(await request.json().catch(() => null));
+        if (!feedback.success) throw new AccessError(400, "Send valid assistant message feedback.");
+        return json(await workforce.saveConversationFeedback(owner, id, feedback.data));
+      }
+    }
     if (request.method === "GET") {
       return await workforce.readConversation(owner, id, async (session, employee) => {
         if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request);

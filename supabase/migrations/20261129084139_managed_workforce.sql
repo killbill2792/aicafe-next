@@ -392,3 +392,22 @@ group by business_date, source, status;
 
 revoke create on schema aicafe_records from aicafe_canonical_reader;
 grant select on all tables in schema aicafe_records to aicafe_business_reader;
+
+-- Assistant UI has a feedback adapter, but managed session items have no native
+-- rating mutation. Retain only the owner rating and native message reference.
+create table aicafe_workforce.conversation_feedback (
+  business_id uuid not null,
+  owner_id uuid not null,
+  employee_id uuid not null,
+  session_id text not null,
+  message_id text not null,
+  rating text not null check (rating in ('positive', 'negative')),
+  comment text,
+  updated_at timestamptz not null default now(),
+  primary key (business_id, owner_id, employee_id, session_id, message_id),
+  foreign key (business_id, employee_id) references aicafe_workforce.employees (business_id, id)
+);
+alter table aicafe_workforce.conversation_feedback enable row level security;
+grant select, insert, update, delete on aicafe_workforce.conversation_feedback to aicafe_workforce_app;
+create policy workforce_application on aicafe_workforce.conversation_feedback
+  to aicafe_workforce_app using (true) with check (true);

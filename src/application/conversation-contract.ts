@@ -69,3 +69,16 @@ export type ConversationInput = {
     { type: "input_text"; text: string } | { type: "input_image"; image_url: string }
   >;
 };
+
+/** Thread metadata is projected from native OpenAI sessions, never a second transcript store. */
+export type ConversationThread = {
+  id: string;
+  title?: string;
+  employee: { id: string; name: string; role: string };
+  kind: "work" | "conversation";
+  status: "regular" | "archived";
+};
+
+export type ConversationThreadPage = { conversations: ConversationThread[]; nextCursor?: string };
+export type ConversationThreadChange = { title?: string; status?: "regular" | "archived" };
+export type ConversationFeedback = { messageId: string; rating: "positive" | "negative"; comment?: string | null };
