@@ -34,7 +34,7 @@ it("uses native session authorization, automations and input idempotency", async
     "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events",
   ]);
   expect(calls[0].body).toMatchObject({ name: "Luna", model: "configured-model", multi_agent: { enabled: true } });
-  expect(calls[0].body.tools).toEqual(expect.arrayContaining([{ type: "automations" }]));
+  expect(calls[0].body.tools).toEqual(expect.arrayContaining([{ type: "automations" }, { type: "web_search" }]));
   expect(calls[0].body.tools).not.toEqual(expect.arrayContaining([{ type: "programmatic_tool_calling", enabled: false }]));
   expect(JSON.stringify(calls[0].body)).not.toContain("employee-token");
   expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "none" } });
@@ -42,7 +42,7 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[2].body.agent).toEqual({ tools: [
     { type: "mcp", server_label: "aicafe", required: true, connection_origin: "service",
       transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp", authorization: "Bearer employee-token" } },
-    { type: "automations" }, connector,
+    { type: "web_search" }, { type: "automations" }, connector,
   ] });
   expect(calls[3].body).toMatchObject({ target: { type: "existing_session", session_id: "session-id", instructions: "Follow up" } });
   expect(calls[4].headers.get("idempotency-key")).toBe("input-key");

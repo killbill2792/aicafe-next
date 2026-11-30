@@ -4,7 +4,7 @@ import type { AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, type Workforce } from "./workforce";
 import { authorized, failure, json, noCache } from "./http";
 import type {
-  ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
+  ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem, ConversationTurn,
 } from "./conversation-contract";
 
 const submittedInput = z.object({
@@ -56,16 +56,16 @@ export async function conversationHistory(workforce: Workforce, id: string, sign
       files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes });
     }
   }
-  let activeTurnId;
-  if (session.status === "in_progress" || session.status === "requires_action") {
-    for await (const turn of workforce.agents.turns(id)) {
-      if (!turn.subagent_id && ["queued", "in_progress", "waiting"].includes(turn.status)) {
-        activeTurnId = turn.id;
-        break;
-      }
-    }
+  let latestTurn: ConversationTurn | undefined;
+  for await (const turn of workforce.agents.turns(id)) {
+    if (turn.subagent_id) continue;
+    latestTurn = { id: turn.id, status: turn.status };
+    break;
   }
-  return { status: session.status, activeTurnId, items: messages, artifacts: files };
+  const active = session.status === "in_progress" || session.status === "requires_action";
+  const activeTurnId = active && latestTurn && ["queued", "in_progress", "waiting"].includes(latestTurn.status)
+    ? latestTurn.id : undefined;
+  return { status: session.status, activeTurnId, latestTurn, items: messages, artifacts: files };
 }
 
 function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
@@ -87,8 +87,15 @@ function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
     case "agent.session.turn.in_progress":
       if (!event.turn.subagent_id) return { type: event.type, turn_id: event.turn_id };
       return;
+    case "agent.session.turn.completed":
+    case "agent.session.turn.failed":
+    case "agent.session.turn.cancelled":
+      if (!event.turn.subagent_id) return { type: event.type, turn: { id: event.turn.id, status: event.turn.status } };
+      return;
     case "agent.session.idle":
     case "agent.session.failed":
+    case "agent.session.requires_action":
+    case "agent.session.budget_reached":
       return { type: event.type };
   }
 }

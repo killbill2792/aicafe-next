@@ -45,11 +45,21 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       return { ...history, items: upsert(history.items, { ...item, content }) };
     }
     case "agent.session.turn.in_progress":
-      return { ...history, status: "in_progress", activeTurnId: event.turn_id };
+      return { ...history, status: "in_progress", activeTurnId: event.turn_id,
+        latestTurn: { id: event.turn_id, status: "in_progress" } };
+    case "agent.session.turn.completed":
+    case "agent.session.turn.failed":
+    case "agent.session.turn.cancelled":
+      if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
+      return { ...history, activeTurnId: undefined, latestTurn: event.turn };
     case "agent.session.idle":
       return { ...history, status: "idle", activeTurnId: undefined };
     case "agent.session.failed":
       return { ...history, status: "failed", activeTurnId: undefined };
+    case "agent.session.requires_action":
+      return { ...history, status: "requires_action" };
+    case "agent.session.budget_reached":
+      return { ...history, status: "budget_reached", activeTurnId: undefined };
     default:
       return history;
   }
@@ -81,6 +91,13 @@ export function toAssistantMessages(history: ConversationHistory): ThreadMessage
     };
   });
   return messages;
+}
+
+function managedNotice(history: ConversationHistory) {
+  if (history.status === "budget_reached") return "Work paused at this session’s OpenAI spending limit.";
+  if (history.status === "requires_action") return "OpenAI is waiting for a required action.";
+  if (history.latestTurn?.status === "failed") return "The latest turn failed. Saved work is still available.";
+  if (history.latestTurn?.status === "cancelled") return "The latest turn was cancelled.";
 }
 
 export async function* readConversationEvents(response: Response): AsyncGenerator<ConversationEvent> {
@@ -273,6 +290,7 @@ export function useManagedConversation(
   return {
     runtime,
     failure,
+    notice: managedNotice(history),
     unconfirmed: visible.unconfirmed.map(({ key }) => key),
     retryInput: (key: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, key, window.sessionStorage)),
     artifacts: history.artifacts,

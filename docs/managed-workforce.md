@@ -103,6 +103,10 @@ The PostgreSQL integration test uses a fresh disposable loopback database named 
 
 ## Requirement reconciliation
 
+The latest root turn is read from native history even when the session is idle. The owner stream forwards native completion, failure, cancellation, required-action and spending-limit states. An idle session indicates readiness for input. Inspect the root turn and saved tool results to verify whether a task succeeded. [Native observability](https://developers.openai.com/api/docs/guides/agents-api/observability)
+
+Employees can use native web search for public research and service-origin MCP for private business evidence. OpenAI owns contextual compaction and discovery of supported MCP tools. Hosted work uses native files, artifacts and skill discovery when configured. The pinned Managed Agents tool contract does not expose the Responses API image-generation tool. Creative image generation and weekly allowance metering require verified provider capabilities and approved live acceptance. [Managed Agents tools and environments](https://developers.openai.com/api/docs/guides/agents-api/overview) · [Images API](https://developers.openai.com/api/docs/guides/image-generation)
+
 | Requirement | Evidence and status |
 | --- | --- |
 | Employee identity, dynamic roles and objectives, durable sessions, native routines, peer execution, cancellation and recovery | Application and native SDK implementations. Deterministic fixture checks provider requests, ownership, receipt recovery, and native root-turn progress. Live execution and off-browser routine delivery require the approved production setup. |

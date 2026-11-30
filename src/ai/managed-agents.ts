@@ -52,7 +52,7 @@ export class ManagedAgents {
       required: true,
       connection_origin: "service",
       transport: { type: "http", server_url: this.mcpUrl },
-    }];
+    }, { type: "web_search" }];
     if (autonomous) tools.push({ type: "automations" });
     return tools;
   }

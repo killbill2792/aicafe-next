@@ -151,12 +151,12 @@
         {
           "name": "OpenAI saved agents and native automations",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
-          "result": "Selected. Employee follow-up executes within its native session, including owner and peer sessions when autonomy is authorized. Scheduling controls use native pause and cancellation. Authority restoration reconciles native completion without rewriting session tools."
+          "result": "Selected. Employee follow-up executes within its native session, including owner and peer sessions when autonomy is authorized. Scheduling controls use native pause and cancellation. Authority restoration reconciles native completion without rewriting session tools. Membership locks protect mutations and release before read-only confirmation."
         },
         {
           "name": "OpenAI native delegation",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/multi-agent",
-          "result": "Selected inside a session. Its inherited parent credentials do not implement an independent saved employee with its own scope."
+          "result": "Selected inside a session. Its inherited parent credentials do not implement an independent saved employee with its own scope. The provider also supplies public web search, native context compaction, tool discovery and hosted artifact support."
         }
       ],
       "ownership": "OpenAI owns session and tool configuration, execution, events, schedules and credentials. The pinned official SDK owns retries for reads and native keyed input events. Non-idempotent mutations are attempted once. The saved employee mapping remains application-owned.",
@@ -169,7 +169,7 @@
       "evidence": [
         {
           "path": "src/ai/managed-agents.ts",
-          "observation": "Official managed API calls cover native lifecycles. Only the verified service-origin MCP receives inline credentials. Other native saved tools are carried forward."
+          "observation": "Official managed API calls cover native lifecycles and native web search. Only the verified service-origin MCP receives inline credentials. Other native saved tools are carried forward."
         },
         {
           "path": "src/ai/managed-agents.test.ts",
@@ -181,7 +181,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "0153e13dad5a964b9e0d3a5d31ab43733b52c2461cbc35898d6158e7002847b7"
+          "after": "33f147bfbf09f0c8d8635e3a7786d27a7f0a9d26b99250bd3b80195b82cc6b28"
         },
         {
           "id": "contract:application->src/ai/managed-agents.ts",
@@ -221,7 +221,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "2d4d5a5f298fcc793429c16a3a83edfa6391ff9c43d94da73de755a70a0f0fa1"
+          "after": "8477e5f6a2f89a9287869ab84736ba8e0e0ee4faaee131fdb554752c2e70c743"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -458,7 +458,7 @@
         {
           "name": "OpenAI native session events and items",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
-          "result": "Selected for native history and event recovery. The application supplies authorization and limits exposed event fields, then Assistant UI maps them to visible content."
+          "result": "Selected for native history, root-turn outcomes and event recovery. The application supplies authorization and shares the safe parts of native events, then Assistant UI maps them to visible content."
         }
       ],
       "ownership": "OpenAI retains durable history. The application owns the authorized route contract and safe stream projection. Assistant UI and React own presentation state and rendering.",
@@ -492,17 +492,17 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": null,
-          "after": "31f1c27303067f3921c563edfd6ee244e3cf61d1404dce9333c8ea77daa7e1bc"
+          "after": "54b57ca1b14e19ff325e6f83abcb83949d96cf9b8f0a55c9a67439bc503076ce"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": null,
-          "after": "8ebd0d2a782458c307d61d80b727e35f625e684d7f0f70845d0ff999d06b2171"
+          "after": "c9c1cb4a210e0878a4abfceb9cefcf807fa895c7b36cfa29be7ebf8f86c18604"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "e34661cdd94992b0ca082794d69bed0e95b7026f22527efb69509282777c3474"
+          "after": "5a90e55ce5dc67eb0d41e8d9a1fa550002e8752d791f26b97039201e0b59775a"
         },
         {
           "id": "contract:presentation->src/application/conversation-contract.ts",
@@ -552,7 +552,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": null,
-          "after": "6eba2eadfa08adec67052f041a72399fca9b7b49ac39fb83e06b7fda6e9e25b3"
+          "after": "d79a2bbcdb4ab6ffbe9727b113a79ac837a2b5becfcdd1950241d28e7faff654"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react",
@@ -658,7 +658,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "a84b278a7f22c8ec7e83d0251f62bd45c9989acde7b2292f70e03545975d138b"
+          "after": "e953e883ee5b363049795d4eb196eabfe4dc55ad3fbf649191e917797e400a73"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -673,7 +673,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "a84b278a7f22c8ec7e83d0251f62bd45c9989acde7b2292f70e03545975d138b"
+          "after": "e953e883ee5b363049795d4eb196eabfe4dc55ad3fbf649191e917797e400a73"
         },
         {
           "id": "artifact:next.config.ts",
@@ -703,7 +703,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "82e251c712bb719e30ae3ae5ecf56d7b19504b71835873bd9fd905af6ba210d5"
+          "after": "beaf40dc63ca9a49763aa7581e20c9ed1f14c4b0c6ad2eb1f62a6ded42234771"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -886,7 +886,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "803db4b03b54390cc7fa3c5e7d72a541400515141a8bc81b2ad046f182798da8"
+          "after": "640439c380b37b8bd56fd74f5c2c3e2a580214a46fbd6c05bcdd9590ccc204fa"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -896,17 +896,17 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": null,
-          "after": "212ea1707713c96dbf9d08286ed9c364c8918526de57c4aaa75f35d189572377"
+          "after": "0b29f7fe29ecebb4fc8e5c0245dd9ca44e415f6d52f830449196d9c88895684d"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": null,
-          "after": "55d3d1144a5e461bc55f5adc03287acb3249887bcdb345cede4ab8a90e0c4277"
+          "after": "983aac5a5ae5977b13e0906fc8c97e01745036ff68fffbbc3110dd97cdfb0b39"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "9066d133fcfb62eb128b037861b4fb9180c48c64680bd227bc7b6c0caf5b6fc5"
+          "after": "aef08fa973f5fcf7c83611c91e4f884f6dd701ad4946da0030aab8b83488cd3c"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
@@ -921,7 +921,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": null,
-          "after": "c6f8fd853aa5bea82de08dccfba393118234acf388aab8c4a83ac2c573998276"
+          "after": "0d483e1a89049d4c742702e7401d13b4bda572d695dcaba8a07598e8affc70ca"
         },
         {
           "id": "unclassified-artifact:.gitignore",

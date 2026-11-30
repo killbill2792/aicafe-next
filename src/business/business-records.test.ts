@@ -454,6 +454,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (isSavedAgentRead(path, init?.method)) return Response.json({ tools: [businessTool] });
         if (!path.endsWith("/sessions") && init?.method === "POST") {
           cancels++;
+          await expect(admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]))
+            .rejects.toMatchObject({ code: "55P03" });
           session.status = "idle";
           return Response.json({});
         }
@@ -463,6 +465,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
         }
         providerReads++;
+        if (operation === "remove") {
+          await admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+        }
         if (path.endsWith(`/${session.id}`)) return Response.json(session);
         return Response.json({ data: indexed ? [session] : [], has_more: false });
       },

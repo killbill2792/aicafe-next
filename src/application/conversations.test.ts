@@ -33,6 +33,7 @@ it.each([
       },
       session: async () => session,
       async *items() {},
+      async *turns() {},
     },
   } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
   vi.mocked(authorized).mockImplementation(async () => {
@@ -81,6 +82,7 @@ it.each([false, true])("recovers partial output with native saved progress %s", 
         yield { type: "agent.session.turn.output_text.done", turn_id, item_id: "existing", content_index: 0, text: "Repeated fragment and more" };
       },
       session: async () => session,
+      async *turns() {},
       async *items(_id: string, _signal?: AbortSignal, order?: "asc" | "desc") {
         yield { id: "existing", type: "message", role: "assistant", turn_id, status: "in_progress",
           content: [{ type: "output_text", text: advanced && order === "desc" ? "Repeated fragment and new text" : "Repeated fragment" }] };
@@ -97,4 +99,32 @@ it.each([false, true])("recovers partial output with native saved progress %s", 
   if (advanced) expect(frames[1]).toMatchObject({ item_id: "existing", text: "Repeated fragment and new text" });
   expect(frames.at(-2)).toMatchObject({ item_id: "new", text: "First new fragment" });
   expect(frames.at(-1)).toMatchObject({ item_id: "existing", text: "Repeated fragment and more" });
+});
+
+it("uses the saved and live root turn outcome when the native session is idle", async () => {
+  const session = { id: "outcome", status: "idle", environment: { type: "none" } };
+  const owner = { businessId: "fixture-business", userId: "fixture-owner" };
+  const employee = { id: "fixture-employee" };
+  const child = { id: "subagent", status: "completed", subagent_id: "helper" };
+  const root = { id: "root", status: "failed", subagent_id: null, error: { message: "Provider error detail" } };
+  const workforce = {
+    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
+    withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
+    agents: {
+      async *subscribe() {
+        yield { type: "agent.session.turn.completed", turn: child };
+        yield { type: "agent.session.turn.failed", turn: root };
+      },
+      session: async () => session,
+      async *items() {},
+      async *turns() { yield child; yield root; },
+    },
+  } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
+  const frames = (await response.text()).trim().split("\n\n").map((data) => JSON.parse(data.slice(6)));
+  expect(frames).toEqual([
+    { type: "aicafe.session.snapshot", history: { status: "idle", latestTurn: { id: "root", status: "failed" }, items: [], artifacts: [] } },
+    { type: "agent.session.turn.failed", turn: { id: "root", status: "failed" } },
+  ]);
 });

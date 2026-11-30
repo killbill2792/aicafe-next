@@ -74,3 +74,12 @@ it("reads standard SSE frames across chunk boundaries", async () => {
   for await (const event of readConversationEvents(new Response(input))) decoded.push(event);
   expect(decoded).toEqual([{ type: "agent.session.idle" }]);
 });
+
+it("preserves native turn cancellation when the session returns to idle", () => {
+  let history = applyConversationEvent(initial, { type: "agent.session.turn.in_progress", turn_id: "new" });
+  history = applyConversationEvent(history, { type: "agent.session.turn.failed", turn: { id: "older", status: "failed" } });
+  expect(history.activeTurnId).toBe("new");
+  history = applyConversationEvent(history, { type: "agent.session.turn.cancelled", turn: { id: "new", status: "cancelled" } });
+  history = applyConversationEvent(history, { type: "agent.session.idle" });
+  expect(history).toMatchObject({ status: "idle", latestTurn: { id: "new", status: "cancelled" } });
+});
