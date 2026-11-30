@@ -263,7 +263,7 @@
         {
           "id": "artifact:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "7dfcbfb7717b08d368096deaf34b37054da8e22749cc289e7e17bd64dd6e3c0c"
+          "after": "2b3e3692a8c1e9e93c53fc6a01fb12073bddd485818f7875667c533ba269b878"
         },
         {
           "id": "contract:application->src/business/business-records.ts",
@@ -313,7 +313,7 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261129084139_managed_workforce.sql",
           "before": null,
-          "after": "7dfcbfb7717b08d368096deaf34b37054da8e22749cc289e7e17bd64dd6e3c0c"
+          "after": "2b3e3692a8c1e9e93c53fc6a01fb12073bddd485818f7875667c533ba269b878"
         },
         {
           "id": "transport:src/business/business-records.ts",
@@ -957,7 +957,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "bd99bf065b0beb1f83fb19c6e54a4d111094fc112abc788d544ca635ec1e176b"
+          "after": "b499e2b95d159822719f6d2a741aa149bda3a9b42349b0001d3faad91c80f4c1"
         },
         {
           "id": "artifact:.github/workflows/development-verification.yml",
@@ -967,7 +967,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "bd99bf065b0beb1f83fb19c6e54a4d111094fc112abc788d544ca635ec1e176b"
+          "after": "b499e2b95d159822719f6d2a741aa149bda3a9b42349b0001d3faad91c80f4c1"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
@@ -987,7 +987,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "1e302b4c998ed99524dbafe9ce83142140c0a8dbf24065268b4775a327e68934"
+          "after": "38e8876fc8da2564a4e37552b5e753fb878dac3e44e74cecb339053439da4986"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
