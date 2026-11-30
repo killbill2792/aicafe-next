@@ -39,6 +39,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.connect();
     await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130100000_workforce_membership_webhook.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -56,6 +57,46 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
+  });
+
+  it("queues only revocations for the configured business without exposing Vault or pg_net to the reader", async () => {
+    const endpoint = "https://fixture.test/api/managed-lifecycle/supabase";
+    const previous = (userId: string) => ({ business_id: businessId, user_id: userId, role: "owner", can_see_profit: true });
+    await admin.query("begin");
+    try {
+      await admin.query("insert into vault.decrypted_secrets values ('aicafe_membership_webhook', $1)", [
+        JSON.stringify({ business_id: businessId, url: endpoint, secret: "fixture-membership-secret" }),
+      ]);
+      await admin.query("update public.memberships set role = 'owner' where business_id = $1", [businessId]);
+      await admin.query("delete from public.memberships where business_id = $1", [otherBusiness]);
+      await admin.query("update public.memberships set can_see_profit = false where business_id = $1 and user_id = $2", [
+        businessId, owner.userId,
+      ]);
+      await admin.query("delete from public.memberships where business_id = $1 and user_id = $2", [businessId, otherOwner]);
+      const queued = await admin.query("select url, headers, body from net.http_request_queue order by id");
+      expect(queued.rows).toEqual([
+        {
+          url: endpoint,
+          headers: { "Content-Type": "application/json", Authorization: "Bearer fixture-membership-secret" },
+          body: { type: "UPDATE", schema: "public", table: "memberships", old_record: previous(owner.userId) },
+        },
+        {
+          url: endpoint,
+          headers: { "Content-Type": "application/json", Authorization: "Bearer fixture-membership-secret" },
+          body: { type: "DELETE", schema: "public", table: "memberships", old_record: previous(otherOwner) },
+        },
+      ]);
+      const acl = await admin.query(`
+        select has_schema_privilege('aicafe_fixture_read', 'net', 'USAGE') as net,
+          has_schema_privilege('aicafe_fixture_read', 'vault', 'USAGE') as vault,
+          has_function_privilege('aicafe_fixture_auth',
+            'aicafe_workforce.notify_owner_grant_revocation()', 'EXECUTE') as notifier
+      `);
+      expect(acl.rows).toEqual([{ net: false, vault: false, notifier: false }]);
+    } finally {
+      await admin.query("rollback");
+    }
+    expect((await admin.query("select id from net.http_request_queue")).rows).toEqual([]);
   });
 
   it("keeps owner-private session history and peer results within the authorizing workforce", async () => {

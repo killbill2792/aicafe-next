@@ -1,0 +1,69 @@
+/* How AI Cafe uses Assistant UI's generative UI stylesheet (generative-ui.css). Everything is scoped to the
+ * generative UI root, so nothing here touches the rest of the app. */
+
+/* 1. Our design tokens, under the variable names the official stylesheet reads. */
+[data-aui="root"] {
+  --background: var(--surface);
+  --foreground: var(--fg);
+  --card: var(--surface);
+  --card-foreground: var(--fg);
+  --popover: var(--surface);
+  --primary: var(--ink);
+  --primary-foreground: var(--on-ink);
+  --secondary: var(--fill);
+  --secondary-foreground: var(--fg);
+  --muted: var(--raised);
+  --muted-foreground: var(--fg-2);
+  /* shadcn's --accent is a subtle hover fill; ours is the brand colour. Redefined here only, never elsewhere. */
+  --accent: var(--hover);
+  --accent-foreground: var(--fg);
+  --destructive: var(--bad);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--fg-3);
+  --radius: var(--r-sm);
+  --chart-1: var(--series-a);
+  --chart-2: var(--series-c);
+  --chart-3: var(--series-d);
+  --chart-4: var(--series-b);
+  --chart-5: var(--fg-3);
+}
+
+/* 2. The entry's own theme variables (success and warning colours, the Card panel fill), light and dark. */
+[data-aui="root"] {
+  --aui-success: oklch(0.6 0.15 149);
+  --aui-warning: oklch(0.68 0.16 70);
+  --aui-panel: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+:root[data-theme="dark"] [data-aui="root"] {
+  --aui-success: oklch(0.72 0.17 149);
+  --aui-warning: oklch(0.8 0.17 75);
+  --aui-panel: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-aui="root"] {
+    --aui-success: oklch(0.72 0.17 149);
+    --aui-warning: oklch(0.8 0.17 75);
+    --aui-panel: color-mix(in oklab, var(--foreground) 6%, transparent);
+  }
+}
+
+/* 3. Adjustments, each through the documented styling route (an attribute selector or a documented variable). */
+
+/* The multi-line Input has no size prop, and its official minimum is a single line. Draft emails and other
+ * long answers need a few lines in view: five full lines of text plus the field's own padding and border, which
+ * scales with the font. The field still resizes vertically. */
+[data-aui="input"][data-aui-multiline] {
+  min-height: calc(5 * 1.5em + 1.25rem + 2px);
+}
+
+/* On Home the deck already is the card, so Assistant UI's Card renders plain inside it, which is what the
+ * official stylesheet does for any Card nested in a surface. It is done through the Card's own documented
+ * --aui-card-padding and --aui-panel variables, set on the Card itself so the theme's values on the root
+ * (light or dark) can't win, rather than by overriding the stylesheet's rules. */
+.deck [data-aui="card"] {
+  --aui-card-padding: 0;
+  --aui-panel: transparent;
+}

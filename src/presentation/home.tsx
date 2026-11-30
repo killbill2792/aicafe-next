@@ -15,6 +15,17 @@ function greeting() {
   return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
+/** An approval the session is waiting on, drawn with the same vocabulary as every other prompt. The gate itself is
+ * answered in the conversation, where its native controls are. */
+const approvalCard = (employee: string, message: string) => ({
+  _type: "Card",
+  children: [
+    { _type: "Text", value: `${employee} needs your approval to continue`, weight: "semibold" },
+    { _type: "Text", value: message, color: "secondary" },
+    { _type: "Button", label: "Review in the conversation", buttonStyle: "primary", _action: { type: "open" } },
+  ],
+});
+
 function lastVisitKey() { return "aicafe:last-home-visit"; }
 
 export function Home({ preselect }: { preselect?: string }) {
@@ -86,10 +97,11 @@ export function Home({ preselect }: { preselect?: string }) {
           {deck.length > 2 && <div className="ghost g2" />}{deck.length > 1 && <div className="ghost g1" />}
           <div className={"rich choice" + (leaving && top.kind === "prompt" && leaving === top.call.id ? " leaving" : "")} key={pendingKey(top)}>
             {header}
-            {top.kind === "prompt"
-              ? <div data-aui="root">{renderGenerativeUI(top.call.arguments, ownerComponentLibrary, { status: "done", dispatch: answer })}</div>
-              : <><b>{topEmployee.name} needs your approval to continue</b><p>{pendingTitle(top)}</p>
-                  <div className="btnrow"><button className="btn primary" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Review in the conversation</button></div></>}
+            <div data-aui="root">{renderGenerativeUI(
+              top.kind === "prompt" ? top.call.arguments : approvalCard(topEmployee.name, pendingTitle(top)),
+              ownerComponentLibrary,
+              { status: "done", dispatch: top.kind === "prompt" ? answer : () => nav.go({ name: "thread", id: top.conversationId }) },
+            )}</div>
           </div>
         </div>
       )}

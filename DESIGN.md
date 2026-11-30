@@ -19,6 +19,8 @@ The approved visual reference is the AI Cafe prototype artifact (v6). Production
 
 All colour, material and motion tokens are on `:root` in `src/presentation/design/system.css`. They are redefined for system dark mode (`prefers-color-scheme`) and for an explicit choice (`[data-theme]`). Components use tokens only.
 
+Rich content from employees is drawn by Assistant UI's generative UI vocabulary and styled by its official stylesheet, `src/presentation/design/generative-ui.css`, which is vendored unchanged (its header records the source and checksum). Don't edit it: take a newer registry entry. `generative-ui-tokens.css` maps our tokens onto the variable names that stylesheet reads, so it follows both themes, and holds the few adjustments we make through its documented hooks: attribute selectors and the `--aui-*` variables.
+
 | Group | Tokens |
 | --- | --- |
 | Canvas and text | `--bg`, `--rail`, `--surface`, `--raised`, `--bubble`, `--fg`, `--fg-2`, `--fg-3`, `--line`, `--line-strong` |
@@ -42,8 +44,6 @@ All colour, material and motion tokens are on `:root` in `src/presentation/desig
 | Rich content and decisions | `rich.tsx` | Assistant UI's generative UI vocabulary (`@assistant-ui/generative-ui`), registered as the `present` and `prompt_user` tools, plus `Document`, which opens beside the conversation. What employees see is `src/application/generative-ui.ts`. |
 | Shell | `workspace.tsx` | Sidebar, floating title pill, side panel, Settings, Search and toast. |
 | Management lists | `work.tsx`, `team.tsx` | Linear-style grouped rows (`.lrow`) with status icons, grouped native rows (`.g-row`) on profiles. |
-
-The vocabulary uses the stylesheet emitted by Assistant UI's registry source at the pinned package release. The workspace supplies its existing theme tokens and control size.
 
 Prefer a composition of the vocabulary's components. To add one only when the vocabulary can't express it: add its description and zod schema to `src/application/generative-ui.ts` and its render under the same name in `ownerComponentLibrary` in `rich.tsx`, Assistant UI's documented way to extend the vocabulary.
 
