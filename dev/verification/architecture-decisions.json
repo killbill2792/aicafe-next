@@ -1915,7 +1915,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "6d862bf72c98d0b6a5043c2fd62b699eee2c362884bb84eda3afc1573b74be03",
-          "after": "dfa46a9b45b31b5f1f42e4477a96469aea4443581f21632c8fdc0fadaf66d242"
+          "after": "26fd0a025f0f2ba429cb4d2efaa64247f5fba290b7dc90718e5dc8889ec86d19"
         },
         {
           "id": "artifact:docs/assistant-ui-capabilities.md",

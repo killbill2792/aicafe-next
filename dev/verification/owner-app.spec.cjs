@@ -251,7 +251,7 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const answer = page.getByRole("button", { name: "Tuesday", exact: true });
   await expect(answer).toBeEnabled();
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.locator(".composer").getByRole("button", { name: "Stop", exact: true }).click();
   await expect(answer).toBeDisabled();
   await expect(page.getByText("This question has closed.")).toBeVisible();
   await page.reload();
