@@ -64,9 +64,10 @@ const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, action
 const promptUser = generative.promptUser();
 const RenderPrompt = promptUser.render;
 
-function OwnerPrompt(props: React.ComponentProps<typeof RenderPrompt>) {
+function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt>>) {
   const disabled = useAuiState((state) => state.thread.isDisabled);
   const closed = props.artifact === "prompt_closed";
+  if (!RenderPrompt) return null;
   if (!closed && !disabled) return <RenderPrompt {...props} />;
   return <fieldset className="closed-prompt" disabled>
     <RenderPrompt {...props} />

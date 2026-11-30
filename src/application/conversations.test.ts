@@ -163,7 +163,7 @@ it("maps generative UI calls by native call ID, answering a prompt only with its
   ]);
 });
 
-it("accepts only the active, unanswered native prompt and streams its result without exposing unrelated tools", async () => {
+it("accepts only the active, unanswered native prompt and recovers its matching result from saved items", async () => {
   const session = { id: "native-session", status: "in_progress", environment: { type: "none" }, required_actions: [] };
   const turn = { id: "native-turn", status: "in_progress", subagent_id: null };
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
@@ -174,7 +174,7 @@ it("accepts only the active, unanswered native prompt and streams its result wit
   const answer = { type: "answer", label: "Tuesday" };
   const result = { type: "function_call_output", id: "result", call_id: prompt.call_id, turn_id: turn.id,
     status: "completed", output: JSON.stringify(answer) };
-  const saved: unknown[] = [prompt, unrelated];
+  const saved: unknown[] = [prompt, unrelated, { ...result, turn_id: "other-turn", output: "private payload" }];
   const submitToolResult = vi.fn(async () => { saved.push(result); });
   const workforce = {
     conversation: async () => ({ session, employee }),
@@ -185,8 +185,7 @@ it("accepts only the active, unanswered native prompt and streams its result wit
       async *items() { yield* saved; },
       async *turns() { yield turn; },
       async *subscribe() {
-        yield { type: "agent.session.turn.item.done", item: { ...result, turn_id: "other-turn", output: "private payload" } };
-        yield { type: "agent.session.turn.item.done", item: result };
+        yield { type: "agent.session.turn.item.done", item: prompt };
       },
     },
     submitToolResult,
@@ -197,7 +196,6 @@ it("accepts only the active, unanswered native prompt and streams its result wit
   const frames = (await response.text()).trim().split("\n\n").map((frame) => JSON.parse(frame.slice(6)));
   expect(frames).toMatchObject([
     { history: { activeTurnId: turn.id, items: [{ type: "tool_call", id: prompt.call_id }] } },
-    { type: "agent.session.turn.item.done", item: { id: prompt.call_id, result: answer } },
   ]);
   expect(JSON.stringify(frames)).not.toContain("private payload");
 
@@ -213,6 +211,9 @@ it("accepts only the active, unanswered native prompt and streams its result wit
     callId: prompt.call_id, turnId: turn.id, output: JSON.stringify(answer),
   });
   expect((await send(prompt.call_id)).status).toBe(409);
+  expect((await conversationHistory(workforce, session.id)).items).toMatchObject([
+    { type: "tool_call", id: prompt.call_id, result: answer },
+  ]);
 });
 
 it("projects native search and business tool status and provider summaries without copying private tool data", async () => {

@@ -1831,7 +1831,7 @@
       "id": "native-owner-prompt-lifecycle-and-capability-audit",
       "title": "Audit native capabilities and connect owner prompts to their active provider turn",
       "owner": "application",
-      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable, and connected clients only learn about the result on a later snapshot. The assistant-ui vocabulary also has an upstream registry stylesheet, while the workspace retains CSS for the removed handwritten cards.",
+      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable,. The assistant-ui vocabulary also has an upstream registry stylesheet, while the workspace retains CSS for the removed handwritten cards.",
       "nativeAlternatives": [
         {
           "name": "OpenAI async function calls",
@@ -1841,7 +1841,7 @@
         {
           "name": "OpenAI managed SDK",
           "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/agents.ts",
-          "result": "The SDK defines call and result items, summaries, search status and the result event. The application projects authorized fields and uses the native event; it persists no new execution state."
+          "result": "The SDK defines live call events, saved result items, summaries, search status and the input result event. Its live output-item union excludes function-call results. The application projects authorized fields and uses the native event; it persists no new execution state."
         },
         {
           "name": "Assistant UI generative vocabulary",
@@ -1865,7 +1865,7 @@
         },
         {
           "path": "src/application/conversations.test.ts",
-          "observation": "Exercises active native call matching, wrong tool/turn refusal, native result delivery before idle, and safe provider summaries and tool status."
+          "observation": "Exercises active native call matching, wrong tool/turn refusal, native result recovery from saved items, and safe provider summaries and tool status."
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
@@ -1880,12 +1880,12 @@
         {
           "id": "architecture-proposal:docs/assistant-ui-capabilities.md",
           "before": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf",
-          "after": "606943ceabba8eb1358bd0c9641195f817f3e814c88d1e828db8c47ffd8f5b78"
+          "after": "18074f156bd7bc0a65b7d3b03c1aa2cab6627111a062ba2e42e6410a48fef714"
         },
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "d91499b667dfa6d1e425cdf3ce4d063668bb3e453d50e32214bac7989819aed0",
-          "after": "b06c9efa76fea3eeb7687d2d0eab35406ec49c63a9192c16e2cc38ba310168cd"
+          "after": "7a441c73ebd8ca66f1cb98ab539b730fd10909e30fae18705034ead69986d8b5"
         },
         {
           "id": "artifact:DESIGN.md",
@@ -1895,12 +1895,12 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "194643cc9b286f1d54a7b538fdda4348a0a05737a016a529ea29d0bdcc82e0df",
-          "after": "e51bbc1515dbc8fabddc5a5d411da1a12f38a08ace2005d7d7ddbedef5a76a75"
+          "after": "c209b45c0a432b216a97d789b11e3309e809a43f693e9608a6e72f44077c73e6"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "d46623eab8ac0171c9955fcb6c659cae19661f2e70ec3e97e2bd79bf6476d99c",
-          "after": "93c3afe6521afd41ace012883b5ee64492cdbcd2be4654a408f129419f5f4230"
+          "after": "5ae06eff28f820d40824b9df2f603973c6a82712b7364dc39d51572ed88b7e5e"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -1910,12 +1910,12 @@
         {
           "id": "artifact:docs/assistant-ui-capabilities.md",
           "before": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf",
-          "after": "606943ceabba8eb1358bd0c9641195f817f3e814c88d1e828db8c47ffd8f5b78"
+          "after": "18074f156bd7bc0a65b7d3b03c1aa2cab6627111a062ba2e42e6410a48fef714"
         },
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "d91499b667dfa6d1e425cdf3ce4d063668bb3e453d50e32214bac7989819aed0",
-          "after": "b06c9efa76fea3eeb7687d2d0eab35406ec49c63a9192c16e2cc38ba310168cd"
+          "after": "7a441c73ebd8ca66f1cb98ab539b730fd10909e30fae18705034ead69986d8b5"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
@@ -1935,12 +1935,12 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "18fec33e95963abd0dae4bc7ce323215438481de3ad7e08b06af2646b8bce37a",
-          "after": "4a4505dcd59711f111b95b754603302b27179f48de8b1593d8032c7671d37b41"
+          "after": "a3f52ef772e74f2a25585a3d66fbe1d288353b5dbba3da1744a755dbe265dcda"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "65acb0f7dc72c9a687e438f87b1001de76cfb5b40f81443b4158377f861c627e",
-          "after": "5df93c5b04fcc53f93f183965838071cd49f83d1fa6a4a908d26f3751abb4893"
+          "after": "2d14393246afdc87ad674c3cbbdd2209118315acabd8282d733dca3066bb6923"
         },
         {
           "id": "artifact:src/presentation/design/assistant-ui-vocabulary.css",
@@ -1965,7 +1965,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "c98e963533827a7dcf29a60254bb07fbcaacae4eb426122daa665c15fb1d5458",
-          "after": "0d4d964eb648da8ad91ffd4829bcf253c013aacdd5994bb72f10cf8db40372d6"
+          "after": "1c34f8847969466efa3dda699db63735b03c4acec97d0e849db0ed55a02a10e9"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",

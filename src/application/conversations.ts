@@ -15,7 +15,7 @@ const submittedInput = z.object({
 });
 const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
 
-const toolResult = z.object({ callId: z.string().min(1).max(512), turnId: z.string().min(1).max(512), output: z.json() });
+const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
 
 /** The readable text a saved presentation from before the generative UI vocabulary carried for any client. */
 const legacyPresentation = z.object({ component: z.string(), props: z.record(z.string(), z.unknown()), fallback: z.string().min(1) });
@@ -216,8 +216,6 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           return { stream, snapshot };
         });
         if (snapshot.status === "failed") return;
-        const prompts = new Map(snapshot.items.flatMap((item) =>
-          item.type === "tool_call" && item.name === "prompt_user" ? [[callKey(item.turn_id, item.id), item] as const] : []));
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
         // A native delta has no snapshot-relative offset. Recover an ambiguous
         // part from saved items or the provider's full-text completion event.
@@ -230,16 +228,6 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
           else await checking;
           if (signal.aborted) break;
-          if (event.type === "agent.session.turn.item.done" && event.item.type === "function_call_output"
-              && event.item.status !== "in_progress") {
-            const key = callKey(event.item.turn_id, event.item.call_id);
-            const prompt = prompts.get(key);
-            if (prompt && prompt.result === undefined) {
-              const answered = { ...prompt, result: functionOutput(event.item.output) ?? null };
-              prompts.set(key, answered);
-              await workforce.withEmployeeRead(owner, employeeId, async () => emit({ type: event.type, item: answered }));
-            }
-          }
           const visible = visibleEvent(event);
           if (visible) {
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
@@ -266,12 +254,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
                 continue;
               }
             }
-            if (visible.type === "agent.session.turn.item.done") {
-              complete.add(visible.item.id);
-              if (visible.item.type === "tool_call" && visible.item.name === "prompt_user") {
-                prompts.set(callKey(visible.item.turn_id, visible.item.id), visible.item);
-              }
-            }
+            if (visible.type === "agent.session.turn.item.done") complete.add(visible.item.id);
             await workforce.withEmployeeRead(owner, employeeId, async () => emit(visible));
           }
           if (event.type === "agent.session.idle") {

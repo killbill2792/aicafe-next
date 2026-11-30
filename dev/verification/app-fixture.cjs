@@ -266,7 +266,6 @@ function emulator() {
             const output = JSON.parse(event.output);
             const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
             s.items.push(result);
-            emit(s.id, { type: "agent.session.turn.item.done", item: result });
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             continue;
           }
