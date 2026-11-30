@@ -385,7 +385,7 @@
         {
           "id": "artifact:app/api/employee-mcp/route.ts",
           "before": null,
-          "after": "1b2bfb290dbe1d4b232e9ced3cf4ca008f4f15b75bf3dacbae60b6232fadd78e"
+          "after": "4feeaccec65d9df9ecc8120dcbed8bd3a67d8eeee6b4de9a90227ea78c310bb1"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -405,7 +405,7 @@
         {
           "id": "endpoint:app/api/employee-mcp/route.ts",
           "before": null,
-          "after": "67786e6193b3dab24d8239a6816afddb00a53ec3da2cbf809f829737dbdf3787"
+          "after": "c7ba24cbd3fe4cec08d4e8bd44a83fcf8a0332f05f48c3c5e151b264066f7d2b"
         },
         {
           "id": "external-interface:integration:@modelcontextprotocol/sdk/server/mcp.js",
@@ -431,6 +431,11 @@
           "id": "runtime-dependency:package.json:@modelcontextprotocol/sdk",
           "before": null,
           "after": "d59b130b87a7609421803888dddae370dde061f19a943fb7f1ff002540675392"
+        },
+        {
+          "id": "transport:app/api/employee-mcp/route.ts",
+          "before": null,
+          "after": "b4bc57beefa899f161cd31f1dae455e9f9ebce9a09e1f818d6b42d72827330e1"
         },
         {
           "id": "transport:src/integration/business-mcp.ts",
@@ -603,6 +608,11 @@
           "result": "Use the existing application framework and Web Request/Response interface. The deployment supports the endpoints independently of the presentation. Do not add a second service or a duplicate Vercel entrypoint."
         },
         {
+          "name": "Native Node.js function cancellation",
+          "reference": "https://vercel.com/docs/functions/functions-api-reference#cancel-requests",
+          "result": "Opt in only for the MCP route. Next.js after keeps the read cleanup alive after a disconnect. PostgreSQL terminates the dedicated reader through the same scoped login."
+        },
+        {
           "name": "Vercel Git branch deployment controls",
           "reference": "https://vercel.com/docs/project-configuration/git-configuration",
           "result": "Disable automatic deployment for both PR branches. Existing GitHub Actions jobs supply deterministic evidence."
@@ -630,7 +640,7 @@
         },
         {
           "path": "vercel.json",
-          "observation": "Exact branch-only settings prevent auto previews while GitHub Actions checks the branches."
+          "observation": "Exact branch-only settings prevent auto previews. The employee MCP function opts into native request cancellation."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -638,7 +648,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38"
+          "after": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -653,7 +663,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38"
+          "after": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287"
         },
         {
           "id": "artifact:next.config.ts",
@@ -693,7 +703,7 @@
         {
           "id": "artifact:vercel.json",
           "before": null,
-          "after": "8100ef5e203fe5ea0b4cd4553a9eb67b61685c2dfe6319dfc25bbc7e1d88029a"
+          "after": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2"
         },
         {
           "id": "endpoint:app/api/workforce/[[...path]]/route.ts",
@@ -714,6 +724,11 @@
           "id": "external-interface:application:next",
           "before": null,
           "after": "4f24823761087015696769705f0bf8e4492dedf998c8e6789b044a87928a2849"
+        },
+        {
+          "id": "external-interface:application:next/server",
+          "before": null,
+          "after": "af135d19c1a1017822a34a2d31c6b74ae127abd9df179ac789fe772e6427869f"
         },
         {
           "id": "external-interface:application:node:crypto",
@@ -808,7 +823,7 @@
         {
           "id": "service-or-data-config:vercel.json",
           "before": null,
-          "after": "8100ef5e203fe5ea0b4cd4553a9eb67b61685c2dfe6319dfc25bbc7e1d88029a"
+          "after": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2"
         },
         {
           "id": "transport:src/application/workforce.ts",
@@ -958,10 +973,6 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Nine official Playwright journeys passed locally on desktop and mobile against the real application, disposable PostgreSQL and the Agents API emulator."
-        },
-        {
-          "path": "src/presentation/workspace-data.tsx",
-          "observation": "HistoryCache is the single writer of saved history; Certainty, Decisions and RoutineView keep stale or unavailable state from being shown as confirmed. workspace-data.test.ts covers ambiguous replies, multiple decisions, partial, whole-workspace and first-load failures and a live write during a snapshot read; the owner-app journey drives the decision lifecycle through the running app."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -969,7 +980,7 @@
         {
           "id": "artifact:DESIGN.md",
           "before": null,
-          "after": "80ff563d1919b10eb72f589466f277b6e3c1ff213348fdcca90b03f34be848e1"
+          "after": "ac8ae3a8be7ca9f3f9b97d605394f4381e280ca85399043a603537044088a379"
         },
         {
           "id": "artifact:src/presentation/avatar.tsx",
@@ -989,7 +1000,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": null,
-          "after": "723bab88c2373569ea03eacda72effe52c9f4993e4a4db41649b246fcc5b08d6"
+          "after": "f504f51512aa3f0c58a38afcf84c63c96b0b7e100e08b929e2486610a8611da2"
         },
         {
           "id": "artifact:src/presentation/icons.tsx",
@@ -1004,12 +1015,12 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": null,
-          "after": "873e4689dd30c255d2e8942409d117522fb1e709480b714797db52c24e076213"
+          "after": "e7030c36a338c3f2c6882e71d89416f93701704f9660e5e2fd88d1aaf3629ed7"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": null,
-          "after": "d6e0d9221e04267cdd9421f14bdc2c0c3892834733dc38ed74b877770c76d773"
+          "after": "8df512ca66aeb3e2bccdf8df267ebf5989a3949700b5c17511bb261d7ab05087"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -1024,17 +1035,17 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": null,
-          "after": "b0dcd15bcadf6453ef44d2c96b761b3ed7c3152fdc3f52589cb040eb315de70a"
+          "after": "fbec936f5b3816248af371557f7a84d77a95d06d583362e4a6abee2666ac7049"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "6869eb3e6a2bc57ab7da7153cdfe5673d231e483d4d532a061a7d0064358a370"
+          "after": "2970605b4bcc4f045135efe2125cdc6740f1b03a698efcb9018b178c807eb9d9"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": null,
-          "after": "7fd9fbde7791427220c6e8641c45c24dcacc3a3a44a4b900342d65cac9ce4c23"
+          "after": "b17aecab4c048fbcc7cf710266083020e8af6e3795991216acc0aff0977ae55f"
         },
         {
           "id": "contract:presentation->src/application/workspace-contract.ts",
@@ -1099,7 +1110,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": null,
-          "after": "8a3be39708b82a51bd3216086f153ea91217125599f7399de7868da135b0de96"
+          "after": "bc2dcf82661ff5109a3fcce48f8b1a665d59ced79850eaead6a687817602ce66"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react-markdown",
@@ -1124,7 +1135,7 @@
         {
           "id": "unclassified-artifact:DESIGN.md",
           "before": null,
-          "after": "98375ff25b3711eb546fa9dc814a436fd8d4d1c3a85cf2db865630bceff7a695"
+          "after": "ea72a095f46c50a01754535343944f74b63ff7651bce693ce7bc804ff4fe4ab9"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
@@ -1186,10 +1197,6 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "An owner conversation retry with an existing receipt checks authority, releases the membership row lock while waiting for the provider, and checks again before recording the receipt or returning the session. The PostgreSQL retry test proves the row is unlocked during the provider read and that a revocation in that window is refused without recording."
-        },
-        {
-          "path": "src/application/conversation-contract.ts",
-          "observation": "presentationCatalog adds an optional decision key and a resolved component on the existing present tool. The employee that raised a decision declares it settled natively; no new tool, protocol, service or reasoning rule. Every catalog component has a renderer (rich.test.tsx contract test)."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1201,8 +1208,8 @@
         },
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
-          "before": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38",
-          "after": "e4c390f68b0bc7ac0d33aa1cf119b505cfeb3c7b07f1147373c87b99689d6a26"
+          "before": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287",
+          "after": "1a05aac11df0a37aab84fe64a3366a38a8205bd424dd4eff4776cffaf5d1096a"
         },
         {
           "id": "artifact:README.md",
@@ -1251,8 +1258,8 @@
         },
         {
           "id": "artifact:docs/managed-workforce.md",
-          "before": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38",
-          "after": "e4c390f68b0bc7ac0d33aa1cf119b505cfeb3c7b07f1147373c87b99689d6a26"
+          "before": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287",
+          "after": "1a05aac11df0a37aab84fe64a3366a38a8205bd424dd4eff4776cffaf5d1096a"
         },
         {
           "id": "artifact:package-lock.json",
@@ -1267,7 +1274,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "47cd6dc4e1398a073eee7a4324f4a7f84fbc2d7d5e461af454c2f49f02c913bf",
-          "after": "a306af3bbe322bf8b2d976be03978857aa2157d5bb9aff9e97cb93e3ce6f24de"
+          "after": "844eb8333b43c852e727b5d8f4eae493ce8243264ab998a401dbd765b7b8b86f"
         },
         {
           "id": "artifact:src/application/http.ts",
@@ -1357,7 +1364,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "afbccf213873071713f5bf210b949323e05e42c9c1223ed489f68586841eb4e7",
-          "after": "cb0252d6bb485dca3b6f55e679cbc35980ace127603e9186cd5524f5fb89c4b4"
+          "after": "7fd97e964531ade88f7bdd1578bff67a0ecf74994499a61f046618699760ebcd"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
@@ -1553,7 +1560,7 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": null,
-          "after": "725773161a4cb4a2f2a6603dcb1608d7c11cccec36d83049fb4a0d7c4d2b99d3"
+          "after": "2fdf377ee2d87bbfc3e8b607923c7d6a6b18423d5e1eb072ff3cf0a53c9636d8"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
@@ -1578,7 +1585,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": null,
-          "after": "25b14a84d406e33bcc046a572118aa7986e9f61125efcafe9aa1d158d526047d"
+          "after": "8772a6b1009ef27fd090ba7fb538c9ebabb9119f885f94d3ac1d1a9bda99e941"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -1598,22 +1605,12 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": null,
-          "after": "0642c85a2ddf11919c9192dcf5c2f07c1ef76b819700e25c66ae7903b9a67f62"
+          "after": "f1cc1d6fbe8c268ac08c2d968bad3cc0754fad58050d00267453ec6fa09e126d"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": null,
-          "after": "2a0e32a85eb98696d0b605002755acf12afe6b08d8431581d1c62f48f6d07bca"
-        },
-        {
-          "id": "artifact:AGENTS.md",
-          "before": "e8b7f20dfd25d74d017913701530499c1c31db24572f23a2de0971ad00ae5e08",
-          "after": "cc9229b7de79f6521ddd764225870c039e7a708e0799d17086c7989e9ee60c10"
-        },
-        {
-          "id": "artifact:dev/verification/CORRECTIONS.md",
-          "before": "7585fc16329784a6487b78a5e0e7d1cfe97b968c7e7568894cf421fb0f5ebf36",
-          "after": "6966986e2d17e619b9f533ca6c503414dd40942b2b88fa34eb95ec012761bd4a"
+          "after": "0efbd5ada9d34befe5fa533297f8b15e537f93ab5be74d0ea941edf7d40b44e4"
         }
       ]
     }
