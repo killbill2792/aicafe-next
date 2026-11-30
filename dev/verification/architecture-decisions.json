@@ -638,7 +638,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "a6cef1d5616504fe86eb2d87507367b01e863ee3b8377ca185167ff4d0e9fe6a"
+          "after": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -648,12 +648,12 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "e4c03845dda86720c66ffcae2748372b209b7cdd11f567f5e9c361c9e46ff2b1",
-          "after": "3a5ca2bd772a39024e9db7f2bd1b9550f05470103a68ad7e4586a89f3874d4d7"
+          "after": "1a7d2ad80ee5c5aca1b44d3ed801748c6fb5593650dec0f2c86fcdc54179b85d"
         },
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "a6cef1d5616504fe86eb2d87507367b01e863ee3b8377ca185167ff4d0e9fe6a"
+          "after": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38"
         },
         {
           "id": "artifact:next.config.ts",
