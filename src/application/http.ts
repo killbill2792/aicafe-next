@@ -1,8 +1,14 @@
 import OpenAI from "openai";
+import { z } from "zod";
 import { AccessError, configuredWorkforce } from "./workforce";
 
 export const noCache = { "Cache-Control": "private, no-store" };
 export const json = (data: unknown, status = 200) => Response.json(data, { status, headers: noCache });
+
+export const conversationInputParts = z.array(z.discriminatedUnion("type", [
+  z.object({ type: z.literal("input_text"), text: z.string() }),
+  z.object({ type: z.literal("input_image"), image_url: z.string() }),
+])).min(1);
 
 export function bearer(request: Request) {
   const authorization = request.headers.get("authorization");

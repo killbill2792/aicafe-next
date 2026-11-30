@@ -2,21 +2,17 @@ import { z } from "zod";
 import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, type Workforce } from "./workforce";
-import { authorized, failure, json, noCache } from "./http";
+import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import {
   readPresentationReference,
-  type ConversationApproval, type ConversationArtifact, type ConversationEvent, type ConversationHistory, type ConversationItem, type WorkKind,
+  type ConversationApproval, type ConversationArtifact, type ConversationEvent, type ConversationHistory, type ConversationItem, type ConversationTurn,
 } from "./conversation-contract";
 
 const submittedInput = z.object({
   key: z.string().min(1),
-  content: z.array(z.discriminatedUnion("type", [
-    z.object({ type: z.literal("input_text"), text: z.string() }),
-    z.object({ type: z.literal("input_image"), image_url: z.string() }),
-  ])).min(1),
+  content: conversationInputParts,
 });
-
-const approvalAnswer = z.object({ requestId: z.string().min(1).max(512), decision: z.enum(["approve", "deny"]) });
+const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
 
 const presentation = z.object({
   component: z.string(),
@@ -45,55 +41,17 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
       const reference = readPresentationReference(item.output);
       return { type: "presentation", id: item.id, turn_id: item.turn_id, content: rich.data, ...(reference ? { reference } : {}) };
     }
-    return;
-  }
-  return workItem(item);
-}
-
-const workStatus = (status: string | null | undefined): "in_progress" | "completed" | "failed" =>
-  status === "completed" ? "completed" : status === "failed" || status === "incomplete" ? "failed" : "in_progress";
-const clip = (text: string, length = 120) => text.length > length ? text.slice(0, length - 1).trimEnd() + "…" : text;
-
-/** The employee's native work as a visible step. Only a short label leaves the server: tool arguments,
- * command output and colleague content stay with the provider. */
-function workItem(item: AgentSessionItem): ConversationItem | undefined {
-  // A step without a native ID can't be matched between snapshots and live events, so it isn't shown.
-  const id = item.id;
-  if (!id) return;
-  const step = (kind: WorkKind, label: string, status: string | null | undefined) =>
-    label ? { type: "work" as const, id, turn_id: item.turn_id, kind, label: clip(label), status: workStatus(status) } : undefined;
-  switch (item.type) {
-    case "reasoning":
-      return step("reasoning", item.summary.map((part) => part.text).join(" ").trim(), item.status);
-    case "mcp_call":
-      return step("tool", item.name, item.status);
-    case "function_call":
-      return step("tool", item.name, item.status);
-    case "web_search_call": {
-      const action = item.action;
-      const label = action?.type === "search" ? action.query ?? action.queries?.join(", ") ?? "the web"
-        : action?.type === "open_page" || action?.type === "find_in_page" ? action.url ?? "a page" : "the web";
-      return step("search", label, item.status);
-    }
-    case "command_execution":
-      return step("command", item.command, item.status);
-    case "create_subagent_call":
-    case "send_subagent_input_call":
-    case "wait_for_subagents_call":
-      return step("colleague", item.type, item.status);
   }
 }
 
-/** Native approval requests the owner can answer; other required actions are counted, not hidden. */
-function requiredActions(session: AgentSession): Pick<ConversationHistory, "approvals" | "unsupportedActions"> {
+function requiredActions(session: AgentSession) {
   const approvals: ConversationApproval[] = [];
   let unsupportedActions = 0;
   for (const action of session.required_actions ?? []) {
     if (action.type === "mcp_approval_request") {
-      approvals.push({ id: action.request_id, turnId: action.turn_id, tool: action.request.name, server: action.request.server_label, message: action.request.message });
-    } else {
-      unsupportedActions++;
-    }
+      approvals.push({ id: action.request_id, turnId: action.turn_id, tool: action.request.name,
+        server: action.request.server_label, message: action.request.message });
+    } else unsupportedActions++;
   }
   return { approvals, unsupportedActions };
 }
@@ -112,16 +70,16 @@ export async function conversationHistory(workforce: Workforce, id: string, sign
       files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes });
     }
   }
-  let activeTurnId;
-  if (session.status === "in_progress" || session.status === "requires_action") {
-    for await (const turn of workforce.agents.turns(id)) {
-      if (!turn.subagent_id && ["queued", "in_progress", "waiting"].includes(turn.status)) {
-        activeTurnId = turn.id;
-        break;
-      }
-    }
+  let latestTurn: ConversationTurn | undefined;
+  for await (const turn of workforce.agents.turns(id)) {
+    if (turn.subagent_id) continue;
+    latestTurn = { id: turn.id, status: turn.status };
+    break;
   }
-  return { status: session.status, activeTurnId, items: messages, artifacts: files, ...requiredActions(session) };
+  const active = session.status === "in_progress" || session.status === "requires_action";
+  const activeTurnId = active && latestTurn && ["queued", "in_progress", "waiting"].includes(latestTurn.status)
+    ? latestTurn.id : undefined;
+  return { status: session.status, activeTurnId, latestTurn, items: messages, artifacts: files, ...requiredActions(session) };
 }
 
 function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
@@ -143,8 +101,16 @@ function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
     case "agent.session.turn.in_progress":
       if (!event.turn.subagent_id) return { type: event.type, turn_id: event.turn_id };
       return;
+    case "agent.session.turn.completed":
+    case "agent.session.turn.failed":
+    case "agent.session.turn.cancelled":
+      if (!event.turn.subagent_id) return { type: event.type, turn: { id: event.turn.id, status: event.turn.status } };
+      return;
+    case "agent.session.requires_action":
+      return { type: event.type, ...requiredActions(event.session) };
     case "agent.session.idle":
     case "agent.session.failed":
+    case "agent.session.budget_reached":
       return { type: event.type };
   }
 }
@@ -249,8 +215,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
             if (visible.type === "agent.session.turn.item.done") complete.add(visible.item.id);
             await workforce.withEmployeeRead(owner, employeeId, async () => emit(visible));
           }
-          if (event.type === "agent.session.idle" || event.type === "agent.session.requires_action") {
-            // The durable snapshot includes completed files, input that had no live item ID and pending approvals.
+          if (event.type === "agent.session.idle") {
+            // The durable snapshot includes completed files and input that had no live item ID.
             await workforce.withEmployeeRead(owner, employeeId, async () => {
               const history = await conversationHistory(workforce, id, signal);
               emit({ type: "aicafe.session.snapshot", history });
@@ -319,15 +285,15 @@ export async function managedConversationRequest(request: Request, path: string[
       }, request.signal);
     }
     const { session, employee } = await workforce.conversation(owner, id, request.signal);
-    if (request.method === "POST" && operation === "cancel") {
-      await workforce.cancelConversation(owner, employee.id, session.id);
-      return new Response(null, { status: 202, headers: noCache });
-    }
     if (request.method === "POST" && operation === "approvals") {
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
-      const decoded = approvalAnswer.safeParse(await request.json().catch(() => null));
-      if (!decoded.success) throw new AccessError(400, "Answer the approval with approve or deny.");
+      const decoded = approvalInput.safeParse(await request.json().catch(() => null));
+      if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
       await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
+      return new Response(null, { status: 202, headers: noCache });
+    }
+    if (request.method === "POST" && operation === "cancel") {
+      await workforce.cancelConversation(owner, employee.id, session.id);
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && !operation) {

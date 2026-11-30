@@ -121,6 +121,14 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+  async ownerOfNativeEmployee(agentId: string, businessId: string, employeeId: string) {
+    return (await this.pool.query<Owner>(
+      `select business_id as "businessId", authorized_by as "userId"
+       from aicafe_workforce.employees where agent_id = $1 and business_id = $2 and id = $3`,
+      [agentId, businessId, employeeId],
+    )).rows[0];
+  }
+
   async authorizedEmployee(owner: Owner, id: string, connection = this.pool as Pool | PoolClient) {
     return (await connection.query<Employee>(
       `select * from aicafe_workforce.employees

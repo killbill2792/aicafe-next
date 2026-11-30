@@ -33,6 +33,7 @@ it.each([
       },
       session: async () => session,
       async *items() {},
+      async *turns() {},
     },
   } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
   vi.mocked(authorized).mockImplementation(async () => {
@@ -81,6 +82,7 @@ it.each([false, true])("recovers partial output with native saved progress %s", 
         yield { type: "agent.session.turn.output_text.done", turn_id, item_id: "existing", content_index: 0, text: "Repeated fragment and more" };
       },
       session: async () => session,
+      async *turns() {},
       async *items(_id: string, _signal?: AbortSignal, order?: "asc" | "desc") {
         yield { id: "existing", type: "message", role: "assistant", turn_id, status: "in_progress",
           content: [{ type: "output_text", text: advanced && order === "desc" ? "Repeated fragment and new text" : "Repeated fragment" }] };
@@ -97,6 +99,41 @@ it.each([false, true])("recovers partial output with native saved progress %s", 
   if (advanced) expect(frames[1]).toMatchObject({ item_id: "existing", text: "Repeated fragment and new text" });
   expect(frames.at(-2)).toMatchObject({ item_id: "new", text: "First new fragment" });
   expect(frames.at(-1)).toMatchObject({ item_id: "existing", text: "Repeated fragment and more" });
+});
+
+it("uses the saved and live root turn outcome when the native session is idle", async () => {
+  const session = { id: "outcome", status: "idle", environment: { type: "none" } };
+  const owner = { businessId: "fixture-business", userId: "fixture-owner" };
+  const employee = { id: "fixture-employee" };
+  const child = { id: "subagent", status: "completed", subagent_id: "helper" };
+  const root = { id: "root", status: "failed", subagent_id: null, error: { message: "Provider error detail" } };
+  const workforce = {
+    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
+    withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
+    agents: {
+      async *subscribe() {
+        yield { type: "agent.session.turn.completed", turn: child };
+        yield { type: "agent.session.requires_action", session: { required_actions: [
+          { type: "mcp_approval_request", request_id: "request", turn_id: "root", request: {
+            name: "query_business", server_label: "aicafe", message: "Approve the query?", arguments: "Private SQL",
+          } },
+        ] } };
+        yield { type: "agent.session.turn.failed", turn: root };
+      },
+      session: async () => session,
+      async *items() {},
+      async *turns() { yield child; yield root; },
+    },
+  } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
+  const frames = (await response.text()).trim().split("\n\n").map((data) => JSON.parse(data.slice(6)));
+  expect(frames).toEqual([
+    { type: "aicafe.session.snapshot", history: { status: "idle", latestTurn: { id: "root", status: "failed" }, items: [], artifacts: [], approvals: [], unsupportedActions: 0 } },
+    { type: "agent.session.requires_action", approvals: [{ id: "request", turnId: "root", tool: "query_business",
+      server: "aicafe", message: "Approve the query?" }], unsupportedActions: 0 },
+    { type: "agent.session.turn.failed", turn: { id: "root", status: "failed" } },
+  ]);
 });
 
 it("carries each presentation's server-assigned reference from the native tool output into history", async () => {
@@ -116,60 +153,11 @@ it("carries each presentation's server-assigned reference from the native tool o
         yield call("escaped", JSON.stringify(JSON.stringify([{ type: "text", text: tool }])));
         yield call("none", null);
       },
+      async *turns() {},
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
   const history = await conversationHistory(workforce, "s");
   expect(history.items.map((item) => item.type === "presentation" ? [item.id, item.reference] : [])).toEqual([
     ["text", reference], ["content", reference], ["escaped", reference], ["none", undefined],
   ]);
-});
-
-it("shows native work as labelled steps without arguments or output, and lists the approvals a session waits on", async () => {
-  const workforce = {
-    agents: {
-      session: async () => ({
-        id: "s", status: "requires_action", environment: { type: "none" },
-        required_actions: [
-          { type: "mcp_approval_request", request_id: "req-1", turn_id: "turn", request: { name: "query_business", server_label: "aicafe", message: "Run a query?", arguments: { sql: "select secret" }, type: "mcp_tool_call" } },
-          { type: "environment_connection", turn_id: "turn" },
-        ],
-      }),
-      async *items() {
-        yield { type: "reasoning", id: "r", turn_id: "turn", status: "completed", summary: [{ type: "summary_text", text: "Comparing weeks" }] };
-        yield { type: "mcp_call", id: "m", turn_id: "turn", server_label: "aicafe", name: "query_business", status: "completed", arguments: { sql: "select secret" }, output: "rows" };
-        yield { type: "web_search_call", id: "w", turn_id: "turn", status: "completed", action: { type: "search", query: "oat milk prices", queries: null } };
-        yield { type: "command_execution", id: "c", turn_id: "turn", status: "failed", command: "python report.py", output: "secret output", cwd: null, duration_ms: 1, exit_code: 1 };
-        yield { type: "create_subagent_call", id: "a", turn_id: "turn", status: "in_progress", agent_id: "agent", content: [{ type: "input_text", text: "private brief" }], model: null, reasoning_effort: null };
-        yield { type: "reasoning", id: "empty", turn_id: "turn", status: "completed", summary: [] };
-      },
-      async *turns() { yield { id: "turn", status: "waiting", subagent_id: null }; },
-    },
-  } as unknown as Parameters<typeof conversationHistory>[0];
-  const history = await conversationHistory(workforce, "s");
-  expect(history.items).toEqual([
-    { type: "work", id: "r", turn_id: "turn", kind: "reasoning", label: "Comparing weeks", status: "completed" },
-    { type: "work", id: "m", turn_id: "turn", kind: "tool", label: "query_business", status: "completed" },
-    { type: "work", id: "w", turn_id: "turn", kind: "search", label: "oat milk prices", status: "completed" },
-    { type: "work", id: "c", turn_id: "turn", kind: "command", label: "python report.py", status: "failed" },
-    { type: "work", id: "a", turn_id: "turn", kind: "colleague", label: "create_subagent_call", status: "in_progress" },
-  ]);
-  expect(JSON.stringify(history)).not.toMatch(/secret|private brief/);
-  expect(history).toMatchObject({
-    activeTurnId: "turn", unsupportedActions: 1,
-    approvals: [{ id: "req-1", turnId: "turn", tool: "query_business", server: "aicafe", message: "Run a query?" }],
-  });
-});
-
-it("answers an approval only with a valid decision, for an active employee, through the workforce authority", async () => {
-  const answerApproval = vi.fn(async () => {});
-  const employee = { id: "fixture-employee", state: "active" };
-  const workforce = { conversation: async () => ({ session: { id: "s" }, employee }), answerApproval };
-  vi.mocked(authorized).mockResolvedValue({ owner: { businessId: "b", userId: "u" }, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
-  const post = (body: unknown) => managedConversationRequest(new Request("https://example.test/s/approvals", { method: "POST", body: JSON.stringify(body) }), ["s", "approvals"]);
-  expect((await post({ requestId: "req-1", decision: "approve" })).status).toBe(202);
-  expect(answerApproval).toHaveBeenCalledWith({ businessId: "b", userId: "u" }, "fixture-employee", "s", "req-1", "approve");
-  expect((await post({ requestId: "req-1", decision: "maybe" })).status).toBe(400);
-  employee.state = "paused";
-  expect((await post({ requestId: "req-1", decision: "deny" })).status).toBe(409);
-  expect(answerApproval).toHaveBeenCalledTimes(1);
 });

@@ -55,11 +55,21 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     }
     // A session that is working, idle or failed is no longer waiting on any required action.
     case "agent.session.turn.in_progress":
-      return { ...history, status: "in_progress", activeTurnId: event.turn_id, approvals: [], unsupportedActions: 0 };
+      return { ...history, status: "in_progress", activeTurnId: event.turn_id,
+        latestTurn: { id: event.turn_id, status: "in_progress" }, approvals: [], unsupportedActions: 0 };
+    case "agent.session.turn.completed":
+    case "agent.session.turn.failed":
+    case "agent.session.turn.cancelled":
+      if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
+      return { ...history, activeTurnId: undefined, latestTurn: event.turn, approvals: [], unsupportedActions: 0 };
     case "agent.session.idle":
       return { ...history, status: "idle", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "agent.session.failed":
-      return { ...history, status: "failed", approvals: [], unsupportedActions: 0 };
+      return { ...history, status: "failed", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
+    case "agent.session.requires_action":
+      return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
+    case "agent.session.budget_reached":
+      return { ...history, status: "budget_reached", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     default:
       return history;
   }
@@ -122,15 +132,6 @@ function assistantParts(item: Exclude<ConversationItem, { role: "user" }>): Thre
     // The registry renders known components; unknown ones show the fallback text.
     return [{ type: "generative-ui", id: item.id, spec: { root: { component, props: { ...props, [presentationKey]: context } } } }];
   }
-  if (item.type === "work") {
-    if (item.kind === "reasoning") return [{ type: "reasoning", text: item.label }];
-    return [{
-      type: "tool-call", toolCallId: item.id,
-      toolName: item.kind === "tool" ? item.label : item.kind,
-      args: item.kind === "tool" ? {} : { detail: item.label },
-      ...(item.status === "in_progress" ? {} : { result: item.status, isError: item.status === "failed" }),
-    }];
-  }
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
       : item.phase === "commentary" ? { type: "reasoning", text: part.text }
@@ -172,7 +173,8 @@ export function toAssistantMessages(history: ConversationHistory, answeredApprov
     const turn = last && "parts" in last ? last : turnFor("required-action", history.activeTurnId ?? "required-action");
     turn.parts.push({ type: "tool-call", toolCallId: "required-action", toolName: "required_action", args: { count: history.unsupportedActions } });
   }
-  const ended = history.status === "failed" || history.status === "budget_reached";
+  const turnEnded = history.status === "idle" && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
+  const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded;
   if (ended && !(order.at(-1) && "parts" in order.at(-1)!)) {
     order.push({ id: "ended:" + (history.activeTurnId ?? history.items.at(-1)?.id ?? "session"), turnId: history.activeTurnId ?? "", parts: [], pendingApproval: false });
   }
@@ -181,8 +183,13 @@ export function toAssistantMessages(history: ConversationHistory, answeredApprov
     if (!("parts" in entry)) return entry;
     const last = index === order.length - 1;
     const status: MessageStatus = last && ended
-      ? { type: "incomplete", reason: history.status === "budget_reached" ? "length" : "error",
-          error: history.status === "budget_reached" ? "This employee reached its work budget for now." : "Managed execution failed. Your saved conversation is still available." }
+      ? history.status === "budget_reached"
+        ? { type: "incomplete", reason: "length", error: "Work paused at this session's OpenAI spending limit." }
+        : history.status === "idle" && history.latestTurn?.status === "cancelled"
+          ? { type: "incomplete", reason: "cancelled" }
+          : { type: "incomplete", reason: "error", error: history.status === "failed"
+              ? "Managed execution failed. Your saved conversation is still available."
+              : "The latest turn failed. Saved work is still available." }
       : entry.pendingApproval ? { type: "requires-action", reason: "tool-calls" }
       : last && running ? { type: "running" }
       : { type: "complete", reason: "unknown" };

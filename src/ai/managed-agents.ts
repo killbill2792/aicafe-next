@@ -25,7 +25,7 @@ type ConversationInput = {
   agentId: string;
   tools: AgentToolParam[];
   metadata: Record<string, string>;
-  input: string;
+  input: string | AgentInput;
   hosted?: boolean;
 };
 
@@ -38,7 +38,7 @@ export class ManagedAgents {
   private readonly api;
 
   constructor(
-    client: OpenAI,
+    private readonly client: OpenAI,
     private readonly model: string,
     private readonly mcpUrl: string,
   ) {
@@ -52,7 +52,7 @@ export class ManagedAgents {
       required: true,
       connection_origin: "service",
       transport: { type: "http", server_url: this.mcpUrl },
-    }];
+    }, { type: "web_search" }];
     if (autonomous) tools.push({ type: "automations" });
     return tools;
   }
@@ -104,7 +104,7 @@ export class ManagedAgents {
       agent: { tools: input.tools },
       environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
       metadata: input.metadata,
-      input: input.input,
+      input: typeof input.input === "string" ? input.input : [message(input.input)],
     }, { maxRetries: 0 });
   }
 
@@ -136,6 +136,10 @@ export class ManagedAgents {
     return this.api.sessions.events.stream(sessionId, { include_obfuscation: false }, { signal });
   }
 
+  verifyWebhook(payload: string, headers: Headers, secret: string) {
+    return this.client.webhooks.verifySignature(payload, headers, secret);
+  }
+
   async steer(sessionId: string, input: AgentInput, key: string) {
     await this.api.sessions.events.create(sessionId, {
       "Idempotency-Key": key,
@@ -143,11 +147,11 @@ export class ManagedAgents {
     });
   }
 
-  /** Answers a native MCP approval request; the session continues or skips the tool call. */
-  async answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny") {
-    await this.api.sessions.events.create(sessionId, {
-      events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId, response: { type: "mcp_tool_call", decision } }],
-    });
+  answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny" | "cancel") {
+    return this.api.sessions.events.create(sessionId, {
+      events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId,
+        response: { type: "mcp_tool_call", decision } }],
+    }, { maxRetries: 0 });
   }
 
   cancel(sessionId: string) {

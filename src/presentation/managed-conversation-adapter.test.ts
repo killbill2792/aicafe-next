@@ -84,29 +84,29 @@ it("shows commentary as working steps and round-trips owner interactions", () =>
   expect(parseOwnerInteraction("Approve")).toBeNull();
 });
 
-it("maps a turn's native work, approvals and failure onto Assistant UI's own parts and statuses", () => {
+it("maps a turn's commentary, approvals and outcome onto Assistant UI's own parts and statuses", () => {
   const user: ConversationItem = { id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content: [{ type: "input_text", text: "Check stock" }] };
-  const thinking: ConversationItem = { id: "r1", type: "work", turn_id: "t1", kind: "reasoning", label: "Comparing counts", status: "completed" };
-  const lookup: ConversationItem = { id: "w1", type: "work", turn_id: "t1", kind: "tool", label: "query_business", status: "completed" };
-  const failedLookup: ConversationItem = { ...lookup, id: "w2", status: "failed" };
+  const progress: ConversationItem = { id: "c1", type: "message", turn_id: "t1", status: "completed", role: "assistant", phase: "commentary", content: [{ type: "output_text", text: "Comparing counts" }] };
   const approval = { id: "req_1", turnId: "t1", tool: "remember_lesson", server: "aicafe", message: "Save this lesson?" };
-  const waiting: ConversationHistory = { status: "requires_action", activeTurnId: "t1", artifacts: [], items: [user, thinking, lookup, failedLookup], approvals: [approval] };
+  const waiting: ConversationHistory = { status: "requires_action", activeTurnId: "t1", artifacts: [], items: [user, progress], approvals: [approval] };
   const [, reply] = toAssistantMessages(waiting);
   expect(reply).toMatchObject({
-    id: "r1", role: "assistant", status: { type: "requires-action", reason: "tool-calls" },
+    id: "c1", role: "assistant", status: { type: "requires-action", reason: "tool-calls" },
     content: [
       { type: "reasoning", text: "Comparing counts" },
-      { type: "tool-call", toolCallId: "w1", toolName: "query_business", result: "completed", isError: false },
-      { type: "tool-call", toolCallId: "w2", isError: true },
       { type: "tool-call", toolCallId: "approval:req_1", toolName: "remember_lesson", approval: { id: "req_1", prompt: "Save this lesson?" } },
     ],
   });
   // Once answered, the gate records the decision and no longer holds the reply.
   const [, answered] = toAssistantMessages(waiting, { req_1: false });
-  expect(answered).toMatchObject({ status: { type: "complete" }, content: [{}, {}, {}, { approval: { approved: false } }] });
+  expect(answered).toMatchObject({ status: { type: "complete" }, content: [{}, { approval: { approved: false } }] });
   // A failed session ends its last reply with the native error status, even when it produced nothing.
   const failed = toAssistantMessages({ status: "failed", activeTurnId: "t1", artifacts: [], items: [user] });
   expect(failed).toMatchObject([{ id: "u1" }, { role: "assistant", content: [], status: { type: "incomplete", reason: "error" } }]);
+  // A failed or cancelled latest turn on an idle session is the reply's native outcome too.
+  const idle = (status: "failed" | "cancelled"): ConversationHistory => ({ status: "idle", latestTurn: { id: "t1", status }, artifacts: [], items: [user, progress] });
+  expect(toAssistantMessages(idle("cancelled"))[1]).toMatchObject({ status: { type: "incomplete", reason: "cancelled" } });
+  expect(toAssistantMessages(idle("failed"))[1]).toMatchObject({ status: { type: "incomplete", reason: "error" } });
   expect(applyConversationEvent(waiting, { type: "agent.session.turn.in_progress", turn_id: "t1" }).approvals).toEqual([]);
 });
 
@@ -144,4 +144,13 @@ it("reads standard SSE frames across chunk boundaries", async () => {
   const decoded = [];
   for await (const event of readConversationEvents(new Response(input))) decoded.push(event);
   expect(decoded).toEqual([{ type: "agent.session.idle" }]);
+});
+
+it("preserves native turn cancellation when the session returns to idle", () => {
+  let history = applyConversationEvent(initial, { type: "agent.session.turn.in_progress", turn_id: "new" });
+  history = applyConversationEvent(history, { type: "agent.session.turn.failed", turn: { id: "older", status: "failed" } });
+  expect(history.activeTurnId).toBe("new");
+  history = applyConversationEvent(history, { type: "agent.session.turn.cancelled", turn: { id: "new", status: "cancelled" } });
+  history = applyConversationEvent(history, { type: "agent.session.idle" });
+  expect(history).toMatchObject({ status: "idle", latestTurn: { id: "new", status: "cancelled" } });
 });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
-import { authorized, failure, json, noCache } from "./http";
+import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { AccessError, employeeDisplay, type Workforce } from "./workforce";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation } from "../ai/managed-agents";
@@ -130,7 +130,9 @@ export async function workforceRequest(request: Request, path: string[]) {
       return json(employeeSummary(await workforce.changeState(owner, id, state)));
     }
     if (operation === "conversations" && !child && request.method === "POST") {
-      const fields = await input(request, z.object({ requestId: uuid, title: text, input: text, hosted: z.boolean().default(false) }));
+      const fields = await input(request, z.object({
+        requestId: uuid, title: text, input: z.union([text, conversationInputParts]), hosted: z.boolean().default(false),
+      }));
       const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId);
       return json({ id: session.id, status: session.status }, 201);
     }

@@ -151,15 +151,15 @@
         {
           "name": "OpenAI saved agents and native automations",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
-          "result": "Selected. Employee follow-up executes within its native session, including owner and peer sessions when autonomy is authorized. Scheduling controls use native pause and cancellation. Authority restoration reconciles native completion without rewriting session tools."
+          "result": "Selected. Employee follow-up executes within its native session, including owner and peer sessions when autonomy is authorized. Scheduling controls use native pause and cancellation. Authority restoration reconciles native completion without rewriting session tools. Membership locks protect mutations and release before read-only confirmation."
         },
         {
           "name": "OpenAI native delegation",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/multi-agent",
-          "result": "Selected inside a session. Its inherited parent credentials do not implement an independent saved employee with its own scope."
+          "result": "Selected inside a session. Its inherited parent credentials do not implement an independent saved employee with its own scope. The provider also supplies public web search, native context compaction, tool discovery and hosted artifact support."
         }
       ],
-      "ownership": "OpenAI owns session and tool configuration, execution, events, schedules and credentials. The pinned official SDK owns retries for reads and native keyed input events. Non-idempotent mutations are attempted once. The saved employee mapping remains application-owned.",
+      "ownership": "OpenAI owns session and tool configuration, execution, approvals, events, schedules, and credentials. The pinned official SDK owns retries for reads and native keyed input events. Non-idempotent mutations are attempted once. The saved employee mapping remains application-owned.",
       "capabilities": [
         "managed-execution",
         "managed-scheduling-and-recovery",
@@ -169,11 +169,11 @@
       "evidence": [
         {
           "path": "src/ai/managed-agents.ts",
-          "observation": "Official managed API calls cover native lifecycles. Only the verified service-origin MCP receives inline credentials. Other native saved tools are carried forward."
+          "observation": "Official managed API calls cover native lifecycles and native web search. Only the verified service-origin MCP receives inline credentials. Other native saved tools are carried forward."
         },
         {
           "path": "src/ai/managed-agents.test.ts",
-          "observation": "Simulated SDK transport asserts the beta headers, credential and routine payloads, preservation of a separate provider MCP configuration, and transport retry behavior per native idempotency contract."
+          "observation": "Simulated SDK transport asserts the beta headers, credential and routine payloads, preservation of a separate provider MCP configuration, and transport retry behavior per native idempotency contract. Native initial text and image parts, plus MCP approval results use the same SDK."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -181,7 +181,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "0153e13dad5a964b9e0d3a5d31ab43733b52c2461cbc35898d6158e7002847b7"
+          "after": "3acf145a2f54482d029db71fdc2ea681a3d512611c41f904a99f2ab5ebfc3ad4"
         },
         {
           "id": "contract:application->src/ai/managed-agents.ts",
@@ -191,7 +191,7 @@
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
           "before": null,
-          "after": "1bab9f80d56cb31caa118a70b65ce83d7752addeffcfea4a67a0ebfe80d2ec0e"
+          "after": "f459d39518d7bd818e443930f96d491dee39a46a490cdc8223ea8cf081ccc366"
         },
         {
           "id": "external-interface:ai:openai",
@@ -221,7 +221,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "2d4d5a5f298fcc793429c16a3a83edfa6391ff9c43d94da73de755a70a0f0fa1"
+          "after": "a81696abd99e128661ec938e4f589e1e783974e3f2892da8cf2691e27b83ee90"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -273,7 +273,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": null,
-          "after": "70f69931fbe8c688b417481fa826c1aec7545cb1450dafcd804e4c8b10c91da0"
+          "after": "095c54711c4fea61194eeae3ff0d479f627bbae45eee2c3735013e214f915500"
         },
         {
           "id": "artifact:supabase/migrations/20261129084139_managed_workforce.sql",
@@ -318,7 +318,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": null,
-          "after": "0edf36653da32370276a814ba779545a8649f94c50a54d876e94a520238acc3c"
+          "after": "490a26002a93abb6c8edad1c53d88e3e14c5bdc9e4ee37ca10b092dd97d2c0bb"
         },
         {
           "id": "runtime-dependency:package.json:@supabase/supabase-js",
@@ -343,7 +343,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": null,
-          "after": "33207a17c8631857330812351f0efa52f5a9ee362fd760cef1d0c6a0dbeca1de"
+          "after": "165597c96462cb2d53b30032a0cebb129ac41ac0c4ae0fb67cfafae97e3b3ccd"
         }
       ]
     },
@@ -458,7 +458,7 @@
         {
           "name": "OpenAI native session events and items",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
-          "result": "Selected for native history and event recovery. The application supplies authorization and limits exposed event fields, then Assistant UI maps them to visible content."
+          "result": "Selected for native history, root-turn outcomes and event recovery. The application supplies authorization and shares the safe parts of native events, then Assistant UI maps them to visible content."
         }
       ],
       "ownership": "OpenAI retains durable history. The application owns the authorized route contract and safe stream projection. Assistant UI and React own presentation state and rendering.",
@@ -492,17 +492,17 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": null,
-          "after": "31f1c27303067f3921c563edfd6ee244e3cf61d1404dce9333c8ea77daa7e1bc"
+          "after": "6e6b952bcf8621d5feb4df3f6b8799c03eb62b57bfe193878a731edb3d388207"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": null,
-          "after": "8ebd0d2a782458c307d61d80b727e35f625e684d7f0f70845d0ff999d06b2171"
+          "after": "8a34072b82ca30e80b16c2ec58ef62713d15148177c1f1242b137081bff2a794"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "e34661cdd94992b0ca082794d69bed0e95b7026f22527efb69509282777c3474"
+          "after": "80105dc85926701f53132ed95b2820f931ebde664a7c7417ed8d5f9f289b80d7"
         },
         {
           "id": "contract:presentation->src/application/conversation-contract.ts",
@@ -552,7 +552,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": null,
-          "after": "6eba2eadfa08adec67052f041a72399fca9b7b49ac39fb83e06b7fda6e9e25b3"
+          "after": "62f2fab7c3cc9543d10dcbe1eca6243a7b2f27b8f31260e6765c3f1c97eaa1e7"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react",
@@ -623,6 +623,11 @@
           "result": "Opt in only for the MCP route. Next.js after keeps the read cleanup alive after a disconnect. PostgreSQL terminates the dedicated reader through the same scoped login."
         },
         {
+          "name": "Native platform webhooks",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks",
+          "result": "Selected. Supabase Database Webhooks deliver membership changes, and signed OpenAI wakeups with native delivery retries close missed transitions. OpenAI does not know whether a Supabase membership was revoked. The receiver uses the existing native pause/cancel path and has no autonomous schedule or execution queue."
+        },
+        {
           "name": "Vercel Git branch deployment controls",
           "reference": "https://vercel.com/docs/project-configuration/git-configuration",
           "result": "Disable automatic deployment for both PR branches. Existing GitHub Actions jobs supply deterministic evidence."
@@ -642,7 +647,11 @@
         },
         {
           "path": "src/application/workforce-http.ts",
-          "observation": "Workforce endpoints and owner routine controls for authorised native sessions."
+          "observation": "Workforce endpoints and owner routine controls for authorized native sessions."
+        },
+        {
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "Native database membership notifications and SDK-verified OpenAI wakeups only stop work for currently revoked owners. No delivery service or timer is implemented."
         },
         {
           "path": "package.json",
@@ -658,7 +667,12 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "a84b278a7f22c8ec7e83d0251f62bd45c9989acde7b2292f70e03545975d138b"
+          "after": "d5ad98a0b1f7329fb014743f2a11d08d7bd216f6c8171558e521e8dfc7af8888"
+        },
+        {
+          "id": "artifact:app/api/managed-lifecycle/[source]/route.ts",
+          "before": null,
+          "after": "6da65b400d39ff5f712a254afb08aa3d2b142e8e89c5674ea24a6e7f6a9903fe"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -673,7 +687,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "a84b278a7f22c8ec7e83d0251f62bd45c9989acde7b2292f70e03545975d138b"
+          "after": "d5ad98a0b1f7329fb014743f2a11d08d7bd216f6c8171558e521e8dfc7af8888"
         },
         {
           "id": "artifact:next.config.ts",
@@ -693,17 +707,22 @@
         {
           "id": "artifact:src/application/http.ts",
           "before": null,
-          "after": "9d0741e4748e8607104023ff18a72b4e6005a5fa486cc17344159e17f93fe878"
+          "after": "25c659428ada4e82f5b1d1d40c9a947546afae98634cd5603ea6ca98ccde38f7"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": null,
+          "after": "d30479f2f3b3b28630211b3af6ad3e2751a6444f2a9574c864fb79fb0b71e2c2"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": null,
-          "after": "ff002946b892d93ef6e93711323370d6677de5ef845a5e82bfdb01c1bcdeec60"
+          "after": "f00f981fe6e325d37d5300cfc849ecfc138bd30380da70ef36ac766bd4b889f4"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "82e251c712bb719e30ae3ae5ecf56d7b19504b71835873bd9fd905af6ba210d5"
+          "after": "8f22d10c506a7e6786f4ccc24d8ad1a486f3f7d9607297f5e955d5a868f6e24a"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -714,6 +733,11 @@
           "id": "artifact:vercel.json",
           "before": null,
           "after": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2"
+        },
+        {
+          "id": "endpoint:app/api/managed-lifecycle/[source]/route.ts",
+          "before": null,
+          "after": "11bf8a0e8770c2ce326b516daa254e368f6840c15f14ced98d6e0b4cc4bef15f"
         },
         {
           "id": "endpoint:app/api/workforce/[[...path]]/route.ts",
@@ -743,7 +767,7 @@
         {
           "id": "external-interface:application:node:crypto",
           "before": null,
-          "after": "d096e08e2da1213985309dfe1b95b1edda75278ff0d114ac1e9153c5c17d915c"
+          "after": "d80d81d81e8feb91f95940d6a2677a241acf9c4b63f652655b029ed503d93d41"
         },
         {
           "id": "external-interface:application:openai",
@@ -753,7 +777,7 @@
         {
           "id": "external-interface:application:zod",
           "before": null,
-          "after": "67cc6df7b86203960e939c51a68652b2c4dc87987498172c32141e6574f751e3"
+          "after": "5ff47cb6c5d03a9fff0e4785dc1a839ff6656058dc3f6eda2868657b0c0a688f"
         },
         {
           "id": "external-interface:integration:zod",
@@ -761,9 +785,19 @@
           "after": "07f470a9ea505f3d45fce0a0ad97d3d9d81216496af850483670276ecfaeb4ef"
         },
         {
+          "id": "framework-entrypoint:app/api/managed-lifecycle/[source]/route.ts",
+          "before": null,
+          "after": "dac6c6ffd487acebd5e01bda2da75f6a662b14c888530e33bef7a43626d011dd"
+        },
+        {
           "id": "framework-entrypoint:app/api/workforce/[[...path]]/route.ts",
           "before": null,
           "after": "a028def1176ab485d1cc37ef64ec59fc83f9ab081ac2f7957bd19ec1c54ab900"
+        },
+        {
+          "id": "native-capability-candidate:src/application/managed-lifecycle.ts",
+          "before": null,
+          "after": "6cf453da0137a73c22e8de0fe0b5fa2e798ec21cc6efd5b78f11d7ca1e0e399c"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
@@ -814,6 +848,16 @@
           "id": "runtime-dependency:package.json:zod",
           "before": null,
           "after": "82dc741e0086ae6a3b9c5f2103ac99c604bc11b457fd2e3b3df478c12d0defba"
+        },
+        {
+          "id": "runtime-env:application:AICAFE_MEMBERSHIP_WEBHOOK_SECRET",
+          "before": null,
+          "after": "124c3d2c54a852b8c3d3f877434c32c51a44723e161bc31fe60b9c5d535448da"
+        },
+        {
+          "id": "runtime-env:application:OPENAI_WEBHOOK_SECRET",
+          "before": null,
+          "after": "d098cddabce418739d445f712e31fbe3c707e7a4d56c5353ef9433d50c68a77b"
         },
         {
           "id": "runtime-env:application:object",
@@ -886,7 +930,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "803db4b03b54390cc7fa3c5e7d72a541400515141a8bc81b2ad046f182798da8"
+          "after": "ac3ef4778bff794c34e6b3bca3fc75042823a867d15552af8e18d3eade6a36eb"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -896,17 +940,17 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": null,
-          "after": "212ea1707713c96dbf9d08286ed9c364c8918526de57c4aaa75f35d189572377"
+          "after": "a6e6775931b3bc74614dc0758e0bc844b41d46d52df99e5d738d0058b7fa428e"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": null,
-          "after": "55d3d1144a5e461bc55f5adc03287acb3249887bcdb345cede4ab8a90e0c4277"
+          "after": "b89c20511b3cbe7d9750a325139234a52358af8ee549e8f6c53d73b60fee4722"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "9066d133fcfb62eb128b037861b4fb9180c48c64680bd227bc7b6c0caf5b6fc5"
+          "after": "a1bcd5900a79c334f9c993a237eea3b83f8959eab4d2e1627e2361b9534759be"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
@@ -921,7 +965,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": null,
-          "after": "c6f8fd853aa5bea82de08dccfba393118234acf388aab8c4a83ac2c573998276"
+          "after": "0d483e1a89049d4c742702e7401d13b4bda572d695dcaba8a07598e8affc70ca"
         },
         {
           "id": "unclassified-artifact:.gitignore",

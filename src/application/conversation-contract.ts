@@ -19,21 +19,15 @@ export type ConversationItem =
       content: { component: string; props: Record<string, unknown>; fallback: string };
       /** The identity the `present` tool assigned, read from its native output. */
       reference?: string;
-    }
-  | {
-      /** A step of the employee's native work: reasoning, a tool call, a search, a command or a colleague call.
-       * Only a short label is exposed; tool arguments, outputs and raw content stay server-side. */
-      type: "work";
-      id: string;
-      turn_id: string;
-      kind: WorkKind;
-      label: string;
-      status: "in_progress" | "completed" | "failed";
     };
 
-export type WorkKind = "reasoning" | "tool" | "search" | "command" | "colleague";
+export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
 
-/** A native request for the owner to approve a tool call before the employee continues. */
+export type ConversationTurn = {
+  id: string;
+  status: "queued" | "in_progress" | "waiting" | "completed" | "failed" | "cancelled";
+};
+
 export type ConversationApproval = {
   id: string;
   turnId: string;
@@ -42,19 +36,16 @@ export type ConversationApproval = {
   message: string;
 };
 
-export type ApprovalDecision = "approve" | "deny";
-
-export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
+export type ApprovalDecision = "approve" | "deny" | "cancel";
 
 export type ConversationHistory = {
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
+  latestTurn?: ConversationTurn;
+  approvals?: ConversationApproval[];
+  unsupportedActions?: number;
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
-  /** Approval requests the session is waiting on. */
-  approvals?: ConversationApproval[];
-  /** Required actions of a kind the owner can't answer from this app; the session waits on them. */
-  unsupportedActions?: number;
 };
 
 export type ConversationEvent =
@@ -70,7 +61,9 @@ export type ConversationEvent =
       text: string;
     }
   | { type: "agent.session.turn.in_progress"; turn_id: string }
-  | { type: "agent.session.idle" | "agent.session.failed" };
+  | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn }
+  | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }
+  | { type: "agent.session.idle" | "agent.session.failed" | "agent.session.budget_reached" };
 
 export type ConversationInput = {
   key: string;
