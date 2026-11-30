@@ -23,7 +23,7 @@ export type Routine = Omit<
 
 type ConversationInput = {
   agentId: string;
-  vaultId: string;
+  tools: AgentToolParam[];
   metadata: Record<string, string>;
   input: string;
   hosted?: boolean;
@@ -50,6 +50,7 @@ export class ManagedAgents {
       type: "mcp",
       server_label: "aicafe",
       required: true,
+      connection_origin: "service",
       transport: { type: "http", server_url: this.mcpUrl },
     }];
     if (autonomous) tools.push({ type: "automations" });
@@ -57,6 +58,8 @@ export class ManagedAgents {
   }
 
   saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string; autonomous: boolean }) {
+    // Native creates have no documented idempotency key. Let receipts reconcile
+    // an uncertain acknowledgement instead of letting the transport repeat it.
     return this.api.create({
       name: profile.name,
       instructions: profile.instructions,
@@ -64,11 +67,11 @@ export class ManagedAgents {
       metadata: { employee_id: profile.id, business_id: profile.businessId },
       tools: this.tools(profile.autonomous),
       multi_agent: { enabled: true },
-    });
+    }, { maxRetries: 0 });
   }
 
   editEmployee(id: string, name: string) {
-    return this.api.update(id, { name });
+    return this.api.update(id, { name }, { maxRetries: 0 });
   }
 
   async agentForEmployee(businessId: string, employeeId: string) {
@@ -77,37 +80,32 @@ export class ManagedAgents {
     }
   }
 
-  createVault(employeeId: string, businessId: string) {
-    return this.api.vaults.create({
-      name: "AI Cafe employee access",
-      metadata: { employee_id: employeeId, business_id: businessId },
+  async sessionTools(agentId: string, businessToken: string): Promise<AgentToolParam[]> {
+    const saved = await this.api.retrieve(agentId);
+    // Session tool overrides replace the whole native list. Only the verified
+    // AI Cafe service origin receives this employee's business credential.
+    let connected = false;
+    const tools = saved.tools.map((tool) => {
+      if (tool.type !== "mcp" || tool.server_label !== "aicafe") return tool;
+      if (tool.transport.type !== "http" || tool.transport.server_url !== this.mcpUrl || tool.credential_id) {
+        throw new Error("The saved employee does not have the configured business MCP origin.");
+      }
+      connected = true;
+      return { ...tool, connection_origin: "service" as const,
+        transport: { ...tool.transport, authorization: `Bearer ${businessToken}` } };
     });
+    if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
+    return tools;
   }
 
-  async vaultForEmployee(businessId: string, employeeId: string) {
-    for await (const vault of this.api.vaults.list({ metadata: { business_id: businessId, employee_id: employeeId } })) {
-      if (vault.metadata?.business_id === businessId && vault.metadata?.employee_id === employeeId) return vault;
-    }
-  }
-
-  async grantVault(vaultId: string, token: string) {
-    for await (const credential of this.api.vaults.credentials.list(vaultId, { status: "active" })) {
-      if (credential.auth.type === "static_bearer" && credential.auth.mcp_server_url === this.mcpUrl) return;
-    }
-    await this.api.vaults.credentials.create(vaultId, {
-      name: "AI Cafe business MCP",
-      auth: { type: "static_bearer", mcp_server_url: this.mcpUrl, token },
-    });
-  }
-
-  async createSession(input: ConversationInput) {
+  createSession(input: ConversationInput) {
     return this.api.sessions.create({
       agent_id: input.agentId,
-      vault_ids: [input.vaultId],
+      agent: { tools: input.tools },
       environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
       metadata: input.metadata,
       input: input.input,
-    });
+    }, { maxRetries: 0 });
   }
 
   session(id: string, signal?: AbortSignal) {
@@ -118,8 +116,8 @@ export class ManagedAgents {
     return this.api.sessions.list({ agent_id: agentId, metadata }, { signal });
   }
 
-  items(sessionId: string, signal?: AbortSignal) {
-    return this.api.sessions.items.list(sessionId, { order: "asc" }, { signal });
+  items(sessionId: string, signal?: AbortSignal, order: "asc" | "desc" = "asc") {
+    return this.api.sessions.items.list(sessionId, { order }, { signal });
   }
 
   turns(sessionId: string) {
@@ -148,16 +146,7 @@ export class ManagedAgents {
   cancel(sessionId: string) {
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.cancel" }],
-    });
-  }
-
-  setScheduling(session: AgentSession, enabled: boolean) {
-    if (session.agent.tools.some(({ type }) => type === "automations") === enabled) return;
-    const tools: AgentToolParam[] = session.agent.tools.filter(({ type }) => type !== "automations");
-    if (enabled) tools.push({ type: "automations" });
-    return this.api.sessions.update(session.id, {
-      agent: { tools },
-    });
+    }, { maxRetries: 0 });
   }
 
   routines(sessionId: string) {
@@ -172,23 +161,23 @@ export class ManagedAgents {
     return this.api.automations.create({
       ...schedule,
       target: { type: "existing_session", session_id: sessionId, instructions },
-    });
+    }, { maxRetries: 0 });
   }
 
   editRoutine(id: string, fields: AutomationUpdateParams) {
-    return this.api.automations.update(id, fields);
+    return this.api.automations.update(id, fields, { maxRetries: 0 });
   }
 
   pauseRoutine(id: string) {
-    return this.api.automations.pause(id);
+    return this.api.automations.pause(id, { maxRetries: 0 });
   }
 
   resumeRoutine(id: string) {
-    return this.api.automations.resume(id);
+    return this.api.automations.resume(id, { maxRetries: 0 });
   }
 
   deleteRoutine(id: string) {
-    return this.api.automations.delete(id);
+    return this.api.automations.delete(id, { maxRetries: 0 });
   }
 
 }

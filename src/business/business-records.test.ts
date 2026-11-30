@@ -19,6 +19,10 @@ const otherOwner = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const employeeId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const colleagueId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const lessonId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const businessTool = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://fixture.test/mcp" } };
+const isSavedAgentRead = (path: string, method?: string) =>
+  method === "GET" && /\/agents\/(?!sessions$|automations$)[^/]+$/.test(path);
+
 
 describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   let admin: Client;
@@ -67,7 +71,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           name: "Delivery verifier", role: "Vendor terms", objectives: "Verify case counts after receiving.", autonomous: true,
         }, createHash("sha256").update(id === requester ? token : id).digest("hex"));
         employee = await store.providerReference(connection, employee, "agent_id", `agent-${id}`);
-        employee = await store.providerReference(connection, employee, "vault_id", `vault-${id}`);
         employee = await store.providerReference(connection, employee, "work_session_id", `work-${id}`);
         await store.setState(connection, employee, "active");
       });
@@ -317,7 +320,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     for (const id of [employeeId, colleagueId]) {
       await admin.query(
         `update aicafe_workforce.employees
-         set agent_id = 'agent_' || id, vault_id = 'vault_' || id, state = 'active'
+         set agent_id = 'agent_' || id, state = 'active'
          where id = $1`,
         [id],
       );
@@ -328,7 +331,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let starts = 0;
     const client = new OpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
-      fetch: async (_request, init) => {
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (isSavedAgentRead(path, init?.method)) return Response.json({ tools: [businessTool] });
         if (init?.method === "POST") starts++;
         return Response.json({ id: "native_" + requestId, status: "idle" });
       },
@@ -354,37 +359,33 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
   });
 
-  it("recovers one saved agent and vault after either creation response is lost", async () => {
+  it("recovers the saved agent after a lost response and never creates a business vault", async () => {
     const id = "99999999-9999-4999-8999-999999999991";
     const agent = { id: "saved-employee-agent", metadata: { business_id: businessId, employee_id: id } };
-    const vault = { id: "saved-employee-vault", metadata: agent.metadata };
-    const created = { agent: 0, vault: 0 };
-    const indexed = { agent: false, vault: false };
+    let created = 0;
+    let indexed = false;
     const client = new OpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
-        const route = new URL(String(request)).pathname;
-        const kind = route.endsWith("/agents") ? "agent" : route.endsWith("/vaults") ? "vault" : undefined;
-        if (!kind) return Response.json(init?.method === "GET" ? { data: [], has_more: false } : {});
+        expect(new URL(String(request)).pathname).toMatch(/\/agents$/);
         if (init?.method === "POST") {
-          created[kind]++;
+          created++;
           expect(JSON.parse(String(init.body)).metadata).toEqual(agent.metadata);
-          return Response.json({ error: { message: `${kind} response lost` } }, { status: 503 });
+          return Response.json({ error: { message: "Saved agent acknowledgement lost" } }, { status: 503 });
         }
         const unrelated = { id: "unrelated", metadata: { business_id: otherBusiness, employee_id: id } };
-        return Response.json({ data: indexed[kind] ? [unrelated, kind === "agent" ? agent : vault] : [unrelated], has_more: false });
+        return Response.json({ data: indexed ? [unrelated, agent] : [unrelated], has_more: false });
       },
     });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
     const provision = () => workforce.provision(owner, id, { name: "Stock lead", role: "Stock", objectives: "Observe stock variance.", autonomous: false });
     await expect(provision()).rejects.toThrow();
-    await expect(provision()).rejects.toMatchObject({ status: 409 });
-    indexed.agent = true;
-    await expect(provision()).rejects.toThrow();
-    await expect(provision()).rejects.toMatchObject({ status: 409 });
-    indexed.vault = true;
-    expect(await provision()).toMatchObject({ agent_id: agent.id, vault_id: vault.id, state: "active" });
-    expect(created).toEqual({ agent: 1, vault: 1 });
+    expect(await workforce.changeState(owner, id, "paused")).toMatchObject({ state: "paused" });
+    await expect(workforce.changeState(owner, id, "active")).rejects.toMatchObject({ status: 409 });
+    expect((await store.employee(owner, id)).state).toBe("paused");
+    indexed = true;
+    expect(await workforce.changeState(owner, id, "active")).toMatchObject({ agent_id: agent.id, state: "active" });
+    expect(created).toBe(1);
   });
 
   it.each(["retry", "pause"])("reconciles unconfirmed ongoing work during %s", async (operation) => {
@@ -400,6 +401,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
+        if (isSavedAgentRead(path, init?.method)) return Response.json({ tools: [businessTool, { type: "automations" }] });
+        if (path.endsWith(`/${session.id}/events`)) {
+          session.status = "idle";
+          return new Response(null, { status: 202 });
+        }
+        if (path.endsWith(`/${session.id}`)) return Response.json(session);
         if (path.endsWith("/sessions")) {
           if (init?.method !== "POST") {
             return Response.json({ data: indexed ? [session] : [], has_more: false });
@@ -409,7 +416,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
         }
         return init?.method === "POST"
-          ? Response.json({ id: (path.endsWith("/vaults") ? "fixture-vault-" : "fixture-agent-") + operation })
+          ? Response.json({ id: "fixture-agent-" + operation })
           : Response.json({ data: [], has_more: false });
       },
     });
@@ -423,8 +430,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     if (operation === "pause") {
       await expect(workforce.changeState(owner, id, "paused")).rejects.toMatchObject({ status: 409 });
       expect((await store.employee(owner, id)).state).toBe("paused");
+      await expect(workforce.changeState(owner, id, "active")).rejects.toMatchObject({ status: 409 });
       indexed = true;
-      expect(await workforce.changeState(owner, id, "paused")).toMatchObject({ state: "paused", work_session_id: session.id });
+      expect(await workforce.changeState(owner, id, "active")).toMatchObject({ state: "active", work_session_id: session.id });
       expect(starts).toBe(1);
       return;
     }
@@ -443,7 +451,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         name: "Sales lead", role: "Sales", objectives: "Look for trends in sales.", autonomous: false,
       }, id);
       employee = await store.providerReference(connection, employee, "agent_id", "owner-agent-" + operation);
-      employee = await store.providerReference(connection, employee, "vault_id", "owner-vault-" + operation);
       await store.setState(connection, employee, "active");
       if (operation === "retry") {
         const digest = createHash("sha256").update(JSON.stringify(["Review the latest sales.", "Daily sales", false])).digest("hex");
@@ -463,8 +470,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
+        if (isSavedAgentRead(path, init?.method)) return Response.json({ tools: [businessTool] });
         if (!path.endsWith("/sessions") && init?.method === "POST") {
           cancels++;
+          session.status = "idle";
           return Response.json({});
         }
         if (init?.method === "POST") {
@@ -524,6 +533,47 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(starts).toBe(1);
   });
 
+  it.each(["conversation", "peer"] as const)("requires native cleanup of an unindexed %s before restoring authority", async (kind) => {
+    const id = kind === "peer" ? "11111111-7141-4111-8111-111111111111" : "11111111-7141-4111-8111-111111111112";
+    const request = { businessId, kind, requesterId: kind === "peer" ? colleagueId : owner.userId, id };
+    const standing = { id: `standing-${kind}`, status: "idle", metadata: { kind: "work" } };
+    const hidden = { id: `unindexed-${kind}`, status: "in_progress",
+      metadata: { kind, requester: request.requesterId, request: request.id } };
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Stock lead", role: "Stock", objectives: "Investigate deliveries.", autonomous: true,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", `agent-${kind}`);
+      employee = await store.providerReference(connection, employee, "work_session_id", standing.id);
+      await store.setState(connection, employee, "active");
+      await store.reserveRequest(connection, request, id, "accepted-before-indexing");
+      await store.dispatchRequest(connection, request);
+    });
+    let indexed = false;
+    const calls: string[] = [];
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (init?.method === "POST") { calls.push(path); return new Response(null, { status: 202 }); }
+        if (path.endsWith("/sessions")) return Response.json({ data: indexed ? [standing, hidden] : [standing], has_more: false });
+        if (path.endsWith(`/${hidden.id}`)) return Response.json(hidden);
+        if (path.endsWith(`/${standing.id}`)) return Response.json(standing);
+        return Response.json({ data: [], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    await expect(workforce.changeState(owner, id, "paused")).rejects.toMatchObject({ status: 409 });
+    await expect(workforce.changeState(owner, id, "active")).rejects.toMatchObject({ status: 409 });
+    indexed = true;
+    await expect(workforce.changeState(owner, id, "active")).rejects.toMatchObject({ status: 409 });
+    expect((await store.employee(owner, id)).state).toBe("paused");
+    expect(calls).toEqual([`/v1/agents/sessions/${hidden.id}/events`]);
+    hidden.status = "idle";
+    expect(await workforce.changeState(owner, id, "active")).toMatchObject({ state: "active" });
+    expect(calls).toHaveLength(1);
+  });
+
   it("reconciles an accepted native routine before a retry or pause can create duplicate work", async () => {
     const id = "33663333-2222-4333-8333-333333333336";
     const requestId = "33663333-2222-4333-8333-333333333337";
@@ -536,7 +586,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         name: "Purchasing lead", role: "Delivery verification", objectives: "Follow up on changes to original supplier invoices.", autonomous: true,
       }, id);
       employee = await store.providerReference(connection, employee, "agent_id", "native-purchasing-agent");
-      employee = await store.providerReference(connection, employee, "vault_id", "native-purchasing-vault");
       employee = await store.providerReference(connection, employee, "work_session_id", session.id);
       await store.setState(connection, employee, "active");
     });
@@ -592,7 +641,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         name: "Inventory lead", role: "Inventory", objectives: "Verify supply coverage.", autonomous: true,
       }, createHash("sha256").update(token).digest("hex"));
       employee = await store.providerReference(connection, employee, "agent_id", "read-agent-" + id);
-      employee = await store.providerReference(connection, employee, "vault_id", "read-vault-" + id);
       await store.setState(connection, employee, "active");
     });
     const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
@@ -632,8 +680,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(tools.releaseResponse(new Response("Private evidence already materialized"))).rejects.toThrow("inactive or revoked");
   });
 
-  it("ends an abandoned reader backend before releasing its authorization locks", async () => {
-    const id = "33333333-2222-4333-8333-333333333339";
+  it.each(["confirmed", "denied"])("holds authorization until PostgreSQL finishes when termination is %s", async (termination) => {
+    const id = termination === "confirmed" ? "33333333-2222-4333-8333-333333333339" : "33333333-2222-4333-8333-333333333338";
     const token = `${id}.cancel-read`;
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     await store.lock(id, async (connection) => {
@@ -641,7 +689,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         name: "Stock lead", role: "Stock", objectives: "Verify stock against deliveries.", autonomous: false,
       }, createHash("sha256").update(token).digest("hex"));
       employee = await store.providerReference(connection, employee, "agent_id", `cancel-agent-${id}`);
-      employee = await store.providerReference(connection, employee, "vault_id", `cancel-vault-${id}`);
       await store.setState(connection, employee, "active");
     });
     const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
@@ -649,6 +696,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const tools = (await workforce.tools(token))!;
     const controller = new AbortController();
     const sql = "select pg_sleep(60) /* abandoned-workforce-fixture */";
+    if (termination === "denied") await admin.query("revoke execute on function pg_catalog.pg_terminate_backend(integer, bigint) from public");
     const pending = tools.query(sql, controller.signal);
     const outcome = pending.catch((error: unknown) => error);
     let pid: number | undefined;
@@ -662,11 +710,24 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }, { timeout: 4_000 }).toBeTypeOf("number");
       await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
         .rejects.toMatchObject({ code: "55P03" });
+      controller.abort();
+      if (termination === "denied") {
+        // Wait for the scoped termination attempt to fail before testing the grant.
+        const stoppedEarly = await Promise.race([outcome.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 250))]);
+        expect(stoppedEarly).toBe(false);
+        await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
+          .rejects.toMatchObject({ code: "55P03" });
+        await admin.query("select pg_cancel_backend($1)", [pid]);
+      }
     } finally {
       controller.abort();
+      if (termination === "denied") {
+        if (pid) await admin.query("select pg_cancel_backend($1)", [pid]);
+        await admin.query("grant execute on function pg_catalog.pg_terminate_backend(integer, bigint) to public");
+      }
     }
     expect(await outcome).toMatchObject({ name: "AbortError" });
-    expect((await admin.query("select pid from pg_stat_activity where pid = $1", [pid])).rowCount).toBe(0);
+    if (termination === "confirmed") expect((await admin.query("select pid from pg_stat_activity where pid = $1", [pid])).rowCount).toBe(0);
     await admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]);
     await admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
   });
@@ -685,6 +746,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
         if (init?.method === "GET") {
+          if (isSavedAgentRead(path, init?.method)) return Response.json({ tools: savedTools.get(path.split("/agent_").at(-1)!) });
           if (path.endsWith("/sessions/session_3")) return Response.json({ id: "session_3", status: "in_progress", metadata: starts[2].metadata });
           if (path.endsWith("/session_3/turns")) return Response.json({ data: [
             { id: "delegate", subagent_id: "delegate", status: "completed" },
@@ -699,12 +761,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           savedTools.set(body.metadata.employee_id, body.tools);
           return Response.json({ id: `agent_${body.metadata.employee_id}` });
         }
-        if (path.endsWith("/vaults")) return Response.json({ id: `vault_${body.metadata.employee_id}` });
-        if (path.endsWith("/credentials")) {
-          tokens.set(body.auth.token.split(".")[0], body.auth.token);
-          return Response.json({ id: "credential" });
-        }
         if (path.endsWith("/sessions")) {
+          const token = body.agent.tools.find((tool: { server_label?: string }) => tool.server_label === "aicafe").transport.authorization.slice("Bearer ".length);
+          tokens.set(token.split(".")[0], token);
           starts.push(body);
           return Response.json({ id: `session_${starts.length}`, status: "in_progress" });
         }
@@ -723,7 +782,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.edit(owner, requester, { ...profile, objectives: assignment });
     const tools = (await workforce.tools(tokens.get(requester)!))!;
     expect(await tools.profile()).toMatchObject({ role: profile.role, objectives: assignment });
-    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" } });
+    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, input: expect.stringContaining(profile.objectives) });
     expect(await tools.query(`
       select o.business_date::text, l.name, sum(l.net_sales_cents)
       from order_lines l join orders o on o.id = l.order_id
@@ -734,9 +793,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // These calls exercise the provider boundary. Model-selected delegation and scheduling are live acceptance.
     expect(await tools.askCoworker(colleague, requestId, assignment)).toMatchObject({ sessionId: "session_3" });
     expect(starts[2]).toMatchObject({
-      agent_id: `agent_${colleague}`, vault_ids: [`vault_${colleague}`], input: expect.stringContaining(assignment),
+      agent_id: `agent_${colleague}`, input: expect.stringContaining(assignment),
+      agent: { tools: expect.arrayContaining([expect.objectContaining({ server_label: "aicafe",
+        transport: expect.objectContaining({ authorization: expect.stringMatching(`^Bearer ${colleague}`) }) })]) },
     });
-    expect(starts[2]).not.toHaveProperty("agent");
+    expect(starts[2]).not.toHaveProperty("vault_ids");
     expect(savedTools.get(colleague)).toEqual(expect.arrayContaining([{ type: "automations" }]));
     expect(await tools.coworkerResult("session_3")).toMatchObject({ status: "in_progress" });
     const indexed = [];

@@ -36,7 +36,7 @@ export type ConversationEvent =
   | { type: "aicafe.stream.access_revoked"; status: 401 | 403 }
   | { type: "agent.session.turn.item.added" | "agent.session.turn.item.done"; item: ConversationItem }
   | {
-      type: "agent.session.turn.output_text.delta" | "agent.session.turn.output_text.done";
+      type: "agent.session.turn.output_text.delta" | "agent.session.turn.output_text.done" | "aicafe.session.saved_text";
       item_id: string;
       turn_id: string;
       content_index: number;

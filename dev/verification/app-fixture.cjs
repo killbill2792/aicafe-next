@@ -118,13 +118,17 @@ const id = (prefix) => prefix + "_" + crypto.randomBytes(8).toString("hex");
 const now = () => Math.floor(Date.now() / 1000);
 
 function emulator() {
-  const agents = new Map(), vaults = new Map(), sessions = new Map(), automations = new Map();
+  const agents = new Map(), sessions = new Map(), automations = new Map();
   const subscribers = new Map();
   const emit = (sessionId, event) => {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
   const sessionView = (s) => ({
-    id: s.id, object: "agent.session", agent: { id: s.agentId, tools: s.tools }, created_at: s.created, last_active_at: s.active,
+    id: s.id, object: "agent.session", agent: { id: s.agentId, tools: s.tools.map((tool) => {
+      if (tool.type !== "mcp" || tool.transport.type !== "http") return tool;
+      const { authorization, headers, ...transport } = tool.transport;
+      return { ...tool, transport };
+    }) }, created_at: s.created, last_active_at: s.active,
     environment: { type: s.hosted ? "openai_hosted" : "none" }, error: null, metadata: s.metadata, required_actions: [],
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
@@ -197,14 +201,8 @@ function emulator() {
     let m;
     if (p === "/agents" && req.method === "POST") { const a = { id: id("agent"), object: "agent", ...body }; agents.set(a.id, a); return send(200, a); }
     if ((m = p.match(/^\/agents\/(agent_[a-f0-9]+)$/))) { const a = agents.get(m[1]); if (!a) return send(404, { error: { message: "No agent" } }); Object.assign(a, body); return send(200, a); }
-    if (p === "/vaults" && req.method === "POST") { const v = { id: id("vault"), credentials: [], ...body }; vaults.set(v.id, v); return send(200, v); }
-    if ((m = p.match(/^\/vaults\/([^/]+)\/credentials$/))) {
-      const v = vaults.get(m[1]);
-      if (req.method === "POST") { const c = { id: id("cred"), status: "active", ...body }; v.credentials.push(c); return send(200, c); }
-      return list(v?.credentials ?? []);
-    }
     if (p === "/agents/sessions" && req.method === "POST") {
-      const s = { id: id("sess"), agentId: body.agent_id, vaultIds: body.vault_ids ?? [], hosted: body.environment?.type === "openai_hosted", metadata: body.metadata ?? {}, tools: agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
+      const s = { id: id("sess"), agentId: body.agent_id, vaultIds: body.vault_ids ?? [], hosted: body.environment?.type === "openai_hosted", metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
       sessions.set(s.id, s);
       const input = typeof body.input === "string" ? body.input : JSON.stringify(body.input);
       s.items.push(text("t0", "user", input));
@@ -282,7 +280,7 @@ function emulator() {
     }
     send(404, { error: { message: "Emulator route not implemented: " + req.method + " " + p } });
   };
-  return { handler, sessions, automations, agents, vaults };
+  return { handler, sessions, automations, agents };
 }
 
 async function startAgents() {
@@ -363,12 +361,12 @@ async function seed(app) {
   return { bearer, ids };
 }
 
-/** Drives the deployed application handler with the SDK and a fixture vault grant. */
+/** Drives the deployed application handler with the SDK and the native session’s inline fixture credential. */
 async function verifyEmployeeMcp(app) {
   const assert = require("node:assert/strict");
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
-  const bearer = [...app.agents.api.vaults.values()][0]?.credentials[0]?.auth?.token;
+  const bearer = [...app.agents.api.sessions.values()][0]?.tools.find((tool) => tool.server_label === "aicafe")?.transport.authorization?.replace(/^Bearer /, "");
   assert.ok(bearer, "The provider emulator received an employee credential");
   const client = new Client({ name: "owner-app-fixture", version: "1.0.0" });
   const url = new URL("/api/employee-mcp", app.url);

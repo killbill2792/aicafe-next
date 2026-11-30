@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
+import { EventSourceParserStream } from "eventsource-parser/stream";
 import {
   ownerInteractionPrefix,
   type ConversationEvent, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerInteraction,
@@ -32,6 +33,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     case "agent.session.turn.item.done":
       return { ...history, items: upsert(history.items, event.item) };
     case "agent.session.turn.output_text.delta":
+    case "aicafe.session.saved_text":
     case "agent.session.turn.output_text.done": {
       const existing = history.items.find(({ id }) => id === event.item_id);
       if (existing?.type === "presentation" || existing?.status === "completed") return history;
@@ -90,19 +92,15 @@ export function toAssistantMessages(history: ConversationHistory): ThreadMessage
 
 export async function* readConversationEvents(response: Response): AsyncGenerator<ConversationEvent> {
   if (!response.ok || !response.body) throw new Error("Unable to connect to this conversation.");
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
+  const reader = response.body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new EventSourceParserStream())
+    .getReader();
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) return;
-      buffer += value;
-      for (let boundary = buffer.indexOf("\n\n"); boundary !== -1; boundary = buffer.indexOf("\n\n")) {
-        const frame = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-        const data = frame.split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6));
-        if (data.length) yield JSON.parse(data.join("\n")) as ConversationEvent;
-      }
+      yield JSON.parse(value.data) as ConversationEvent;
     }
   } finally {
     await reader.cancel().catch(() => {});
@@ -117,33 +115,53 @@ type ConversationView = {
   history: ConversationHistory;
   connected: boolean;
   failure: string | null;
+  unconfirmed: ConversationInput[];
 };
 
 function newView(id: string, initial?: ConversationHistory): ConversationView {
-  return { id, history: initial ?? emptyHistory, connected: false, failure: null };
+  return { id, history: initial ?? emptyHistory, connected: false, failure: null, unconfirmed: [] };
 }
 
-export async function submitConversationInput(
-  fetchAuthorized: BrowserFetch,
-  endpoint: string,
-  content: ConversationInput["content"],
-  pending: Pick<Storage, "getItem" | "setItem" | "removeItem">,
-) {
-  // Store only a digest and the native key. Saved history cannot identify which
-  // submission produced identical text. A retry uses the native acknowledgement.
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([endpoint, content])));
-  const signature = "aicafe.input." + Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const key = pending.getItem(signature) ?? crypto.randomUUID();
-  pending.setItem(signature, key);
+type SubmissionStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const submissionStoragePrefix = "aicafe.unconfirmed.";
+const submissionStorageKey = (endpoint: string) => submissionStoragePrefix + endpoint;
+
+export function clearUnconfirmedConversationInputs(storage: Storage) {
+  for (let index = storage.length - 1; index >= 0; index--) {
+    const key = storage.key(index);
+    if (key?.startsWith(submissionStoragePrefix)) storage.removeItem(key);
+  }
+}
+
+function pendingSubmissions(endpoint: string, storage: SubmissionStorage): ConversationInput[] {
+  return JSON.parse(storage.getItem(submissionStorageKey(endpoint)) ?? "[]") as ConversationInput[];
+}
+
+async function postSubmission(fetchAuthorized: BrowserFetch, endpoint: string, input: ConversationInput, storage: SubmissionStorage) {
   const response = await fetchAuthorized(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key, content } satisfies ConversationInput),
+    body: JSON.stringify(input),
   });
+  if (response.ok || [400, 401, 403, 404, 405].includes(response.status)) {
+    const remaining = pendingSubmissions(endpoint, storage).filter(({ key }) => key !== input.key);
+    const slot = submissionStorageKey(endpoint);
+    if (remaining.length) storage.setItem(slot, JSON.stringify(remaining));
+    else storage.removeItem(slot);
+  }
   if (!response.ok) throw new Error("Managed input was not confirmed.");
-  // Only provider acknowledgement, including acknowledgement of a retry,
-  // can distinguish this input from identical text in another turn.
-  if (pending.getItem(signature) === key) pending.removeItem(signature);
+}
+
+export function submitConversationInput(fetchAuthorized: BrowserFetch, endpoint: string, content: ConversationInput["content"], storage: SubmissionStorage) {
+  const input = { key: crypto.randomUUID(), content };
+  storage.setItem(submissionStorageKey(endpoint), JSON.stringify([...pendingSubmissions(endpoint, storage), input]));
+  return postSubmission(fetchAuthorized, endpoint, input, storage);
+}
+
+export function retryConversationInput(fetchAuthorized: BrowserFetch, endpoint: string, key: string, storage: SubmissionStorage) {
+  const input = pendingSubmissions(endpoint, storage).find((submission) => submission.key === key);
+  if (!input) throw new Error("This submission is no longer awaiting acknowledgement.");
+  return postSubmission(fetchAuthorized, endpoint, input, storage);
 }
 
 export function useManagedConversation(
@@ -158,7 +176,7 @@ export function useManagedConversation(
   if (view.id !== id) setView(visible);
   const { history, connected, failure } = visible;
 
-  const report = (message: string) =>
+  const report = (message: string | null) =>
     setView((state) => state.id === id ? { ...state, failure: message } : state);
   useEffect(() => {
     const lifetime = new AbortController();
@@ -169,10 +187,12 @@ export function useManagedConversation(
       if (!signal.aborted) setView((state) => state.id === id ? change(state) : state);
     };
     function showAccessFailure() {
+      if (!signal.aborted) window.sessionStorage.removeItem(submissionStorageKey(endpoint));
       update((state) => ({
         ...state,
         connected: false,
         history: emptyHistory,
+        unconfirmed: [],
         failure: "This conversation is unavailable. Check your sign-in and workspace access.",
       }));
     }
@@ -220,6 +240,7 @@ export function useManagedConversation(
         delay = Math.min(delay * 2, 8_000);
       }
     }
+    update((state) => ({ ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) }));
     void connect();
     return () => {
       lifetime.abort();
@@ -228,14 +249,20 @@ export function useManagedConversation(
     };
   }, [endpoint, fetchAuthorized, id]);
 
-  async function send(content: ConversationInput["content"]) {
+  async function submit(work: () => Promise<void>) {
     try {
-      await submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage);
+      await work();
+      report(null);
     } catch (error) {
-      report("The message was not confirmed. Check the saved conversation or retry the same message.");
+      report("The submission was not confirmed. Check saved history or retry the original submission.");
       throw error;
+    } finally {
+      setView((state) => state.id === id ? { ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) } : state);
     }
   }
+
+  const send = (content: ConversationInput["content"]) =>
+    submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage));
 
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages: toAssistantMessages(history),
@@ -261,6 +288,8 @@ export function useManagedConversation(
   return {
     runtime,
     failure,
+    unconfirmed: visible.unconfirmed.map(({ key }) => key),
+    retryInput: (key: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, key, window.sessionStorage)),
     artifacts: history.artifacts,
     history,
     connected,

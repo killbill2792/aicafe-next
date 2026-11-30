@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import { ownerInteractionPrefix } from "../application/conversation-contract";
-import { applyConversationEvent, parseOwnerInteraction, readConversationEvents, submitConversationInput, toAssistantMessages } from "./managed-conversation-adapter";
+import { applyConversationEvent, parseOwnerInteraction, readConversationEvents, retryConversationInput, submitConversationInput, toAssistantMessages } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 const presentation: ConversationItem = {
@@ -55,12 +55,12 @@ it("reuses the native input key when retrying an ambiguous send after reload", a
   };
   const send = (id: string) => submitConversationInput(fetchAuthorized, id, content, storage());
   await expect(send("/first")).rejects.toThrow("Connection lost");
-  expect([...pending.keys()].join()).not.toContain("Check the revised delivery window.");
   await send("/second");
   await send("/first");
-  await send("/first");
-  expect(requests[2]).toEqual(requests[0]);
-  expect(new Set([requests[0].key, requests[1].key, requests[3].key]).size).toBe(3);
+  expect(requests[2].key).not.toBe(requests[0].key);
+  await retryConversationInput(fetchAuthorized, "/first", requests[0].key, storage());
+  expect(requests[3]).toEqual(requests[0]);
+  expect(pending.size).toBe(0);
 });
 
 it("shows commentary as working steps and round-trips owner interactions", () => {
@@ -75,4 +75,17 @@ it("shows commentary as working steps and round-trips owner interactions", () =>
   expect(parseOwnerInteraction(ownerInteractionPrefix + JSON.stringify(interaction))).toEqual(interaction);
   expect(parseOwnerInteraction("Owner interaction: not json")).toBeNull();
   expect(parseOwnerInteraction("Approve")).toBeNull();
+});
+
+it("reads standard SSE frames across chunk boundaries", async () => {
+  const input = new ReadableStream<Uint8Array>({ start(controller) {
+    const encoder = new TextEncoder();
+    for (const chunk of [": keepalive\r", "\ndata: {\r\nda", 'ta: "type":"agent.session.idle"}\r\n\r', "\n"]) {
+      controller.enqueue(encoder.encode(chunk));
+    }
+    controller.close();
+  } });
+  const decoded = [];
+  for await (const event of readConversationEvents(new Response(input))) decoded.push(event);
+  expect(decoded).toEqual([{ type: "agent.session.idle" }]);
 });

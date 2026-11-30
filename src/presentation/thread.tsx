@@ -185,6 +185,15 @@ export function ThreadView({ conversation, employee, headerSlot }: {
               {managed.failure && (
                 <div className={"banner" + (managed.failure.startsWith("Reconnecting") ? "" : " bad")} role="status"><Icon n="alert" /><span>{managed.failure}</span></div>
               )}
+              {managed.connected && employee.state === "active" && managed.unconfirmed.length > 0 && (
+                <div className="btnrow" aria-label="Unconfirmed submissions">
+                  {managed.unconfirmed.map((key, index) => (
+                    <button className="btn" key={key} onClick={() => void managed.retryInput(key).catch(() => {})}>
+                      {managed.unconfirmed.length === 1 ? "Retry unconfirmed submission" : `Retry submission ${index + 1}`}
+                    </button>
+                  ))}
+                </div>
+              )}
               <ThreadPrimitive.Messages components={{
                 UserMessage,
                 AssistantMessage: () => <AssistantMessage employee={employee} proactiveIds={proactiveIds} />,
