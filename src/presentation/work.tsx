@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { Icon, StatusIcon } from "./icons";
-import { describeSchedule, failed, useWorkspace } from "./workspace-data";
+import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 
 type Row = { key: string; s: "needs" | "progress" | "routine" | "done" | "paused"; title: string; why: string; side: string; employeeId: string; open: () => void };
@@ -16,16 +16,15 @@ export function useWorkRows() {
   const rows: Row[] = [];
   const { actionable, paused: pausedDecisions } = data.decisions;
   for (const p of [...actionable, ...pausedDecisions]) {
-    const props = p.item.content.props as Record<string, unknown>;
-    const title = typeof props.question === "string" ? props.question : typeof props.subject === "string" ? props.subject : p.item.content.fallback;
     const paused = pausedDecisions.includes(p) ? data.employees.find((e) => e.id === p.employeeId) : undefined;
     const why = paused ? `Waiting · ${paused.name} is paused`
+      : p.kind === "approval" ? "Waiting for your approval to continue"
       : p.item.content.component === "draft" ? "Waiting for your approval" : "Waiting for your decision";
-    rows.push({ key: "p" + p.item.id, s: "needs", title, why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
+    rows.push({ key: "p" + pendingKey(p), s: "needs", title: pendingTitle(p), why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
   }
   for (const c of data.conversations) {
     if (c.status === "in_progress" || c.status === "requires_action") {
-      rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Waiting for a confirmation" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
+      rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Waiting for you" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs && !data.pending.some((p) => p.conversationId === c.id)) {
       rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : "Finished", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     }

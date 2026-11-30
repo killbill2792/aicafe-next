@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
+import {
+  CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter, WebSpeechDictationAdapter,
+  WebSpeechSynthesisAdapter, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
+  type ThreadMessageLike,
+} from "@assistant-ui/react";
 import {
   ownerInteractionPrefix,
   type ConversationEvent, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerInteraction,
@@ -35,7 +39,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     case "aicafe.session.saved_text":
     case "agent.session.turn.output_text.done": {
       const existing = history.items.find(({ id }) => id === event.item_id);
-      if (existing?.type === "presentation" || existing?.status === "completed") return history;
+      if ((existing && existing.type !== "message") || existing?.status === "completed") return history;
       const item = existing ?? {
         type: "message", id: event.item_id, turn_id: event.turn_id, role: "assistant",
         status: "in_progress", content: [], phase: null,
@@ -48,45 +52,141 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       content[event.content_index] = { type: "output_text", text };
       return { ...history, items: upsert(history.items, { ...item, content }) };
     }
+    // A session that is working, idle or failed is no longer waiting on any required action.
     case "agent.session.turn.in_progress":
-      return { ...history, status: "in_progress", activeTurnId: event.turn_id };
+      return { ...history, status: "in_progress", activeTurnId: event.turn_id, approvals: [], unsupportedActions: 0 };
     case "agent.session.idle":
-      return { ...history, status: "idle", activeTurnId: undefined };
+      return { ...history, status: "idle", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "agent.session.failed":
-      return { ...history, status: "failed", activeTurnId: undefined };
+      return { ...history, status: "failed", approvals: [], unsupportedActions: 0 };
     default:
       return history;
   }
 }
 
-export function toAssistantMessages(history: ConversationHistory): ThreadMessageLike[] {
-  const messages: ThreadMessageLike[] = history.items.map((item) => {
-    if (item.type === "presentation") {
-      const { fallback, component, props } = item.content;
-      const context: PresentationContext = { id: item.id, fallback };
-      // The registry renders known components; unknown ones show the fallback text.
-      return {
-        id: item.id, role: "assistant", metadata: { runId: item.turn_id },
-        content: [{ type: "generative-ui", spec: { root: { component, props: { ...props, [presentationKey]: context } } } }],
-      };
+type ThreadPart = Exclude<ThreadMessageLike["content"], string>[number];
+type ThreadAttachment = NonNullable<ThreadMessageLike["attachments"]>[number];
+type Turn = { id: string; turnId: string; parts: ThreadPart[]; pendingApproval: boolean };
+
+/** Text files travel as text: Assistant UI's `SimpleTextAttachmentAdapter` wraps each in this envelope, and the
+ * managed session stores it as ordinary input text. Reading the envelope back restores the attachment. */
+const fileEnvelope = /^<attachment name="([^"]*)">\n([\s\S]*)\n<\/attachment>$/;
+const unescapeName = (name: string) =>
+  name.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
+
+/** A composer quote travels as a Markdown block quote ahead of the owner's words, the only form the native
+ * session accepts; reading it back restores the message's native quote. */
+export function quotedInput(quote: string, text: string) {
+  return quote.split("\n").map((line) => "> " + line).join("\n") + "\n\n" + text;
+}
+
+function readQuote(text: string): { quote?: string; text: string } {
+  const lines = text.split("\n");
+  const end = lines.findIndex((line) => !line.startsWith(">"));
+  if (end <= 0 || lines[end] !== "") return { text };
+  return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), text: lines.slice(end + 1).join("\n") };
+}
+
+function userMessage(item: Extract<ConversationItem, { type: "message" }>): ThreadMessageLike {
+  const content: ThreadPart[] = [];
+  const attachments: ThreadAttachment[] = [];
+  let quote: string | undefined;
+  item.content.forEach((part, index) => {
+    const id = `${item.id}:${index}`;
+    if (part.type === "input_image") {
+      attachments.push({ id, type: "image", name: "Image", contentType: "image/*", status: { type: "complete" }, content: [{ type: "image", image: part.image_url }] });
+      return;
     }
-    return {
-      id: item.id,
-      role: item.role,
-      metadata: { runId: item.turn_id },
-      ...(item.role === "assistant" && item.status === "in_progress"
-        ? { status: { type: "running" as const } }
-        : {}),
-      content: item.content.filter(Boolean).map((part) =>
-        part.type === "input_image"
-          ? { type: "image", image: part.image_url }
-          // Progress commentary is shown as the employee's working steps.
-          : item.role === "assistant" && item.phase === "commentary"
-            ? { type: "reasoning", text: part.text }
-            : { type: "text", text: part.text }),
-    };
+    const file = fileEnvelope.exec(part.text);
+    if (file) {
+      attachments.push({ id, type: "document", name: unescapeName(file[1]), contentType: "text/plain", status: { type: "complete" }, content: [{ type: "text", text: part.text }] });
+      return;
+    }
+    const read = content.length || quote !== undefined ? { text: part.text } : readQuote(part.text);
+    quote ??= read.quote;
+    if (read.text) content.push({ type: "text", text: read.text });
   });
-  return messages;
+  return {
+    id: item.id, role: "user", content, attachments,
+    metadata: { runId: item.turn_id, ...(quote !== undefined ? { custom: { quote: { text: quote, messageId: "" } } } : {}) },
+  };
+}
+
+/** One employee item as native message parts: progress commentary and reasoning summaries become reasoning,
+ * tool calls become tool-call parts, presentations become generative UI, and final words stay text. */
+function assistantParts(item: Exclude<ConversationItem, { role: "user" }>): ThreadPart[] {
+  if (item.type === "presentation") {
+    const { fallback, component, props } = item.content;
+    const context: PresentationContext = { id: item.id, fallback };
+    // The registry renders known components; unknown ones show the fallback text.
+    return [{ type: "generative-ui", id: item.id, spec: { root: { component, props: { ...props, [presentationKey]: context } } } }];
+  }
+  if (item.type === "work") {
+    if (item.kind === "reasoning") return [{ type: "reasoning", text: item.label }];
+    return [{
+      type: "tool-call", toolCallId: item.id,
+      toolName: item.kind === "tool" ? item.label : item.kind,
+      args: item.kind === "tool" ? {} : { detail: item.label },
+      ...(item.status === "in_progress" ? {} : { result: item.status, isError: item.status === "failed" }),
+    }];
+  }
+  return item.content.filter(Boolean).map((part): ThreadPart =>
+    part.type === "input_image" ? { type: "image", image: part.image_url }
+      : item.phase === "commentary" ? { type: "reasoning", text: part.text }
+      : { type: "text", text: part.text });
+}
+
+/** Each employee turn is one assistant message, so a reply's working steps, presentations and words read as
+ * one answer with one action bar. Native approval requests are tool-call parts carrying the approval gate. */
+export function toAssistantMessages(history: ConversationHistory, answeredApprovals: Readonly<Record<string, boolean>> = {}): ThreadMessageLike[] {
+  const order: Array<ThreadMessageLike | Turn> = [];
+  let current: Turn | undefined;
+  const turnFor = (id: string, turnId: string) => {
+    if (current?.turnId !== turnId) {
+      current = { id, turnId, parts: [], pendingApproval: false };
+      order.push(current);
+    }
+    return current;
+  };
+  for (const item of history.items) {
+    if (item.type === "message" && item.role === "user") {
+      order.push(userMessage(item));
+      current = undefined;
+      continue;
+    }
+    turnFor(item.id, item.turn_id).parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>));
+  }
+  for (const approval of history.approvals ?? []) {
+    const turn = [...order].reverse().find((entry): entry is Turn => "parts" in entry && entry.turnId === approval.turnId)
+      ?? turnFor("approval:" + approval.id, approval.turnId);
+    const approved = answeredApprovals[approval.id];
+    turn.pendingApproval ||= approved === undefined;
+    turn.parts.push({
+      type: "tool-call", toolCallId: "approval:" + approval.id, toolName: approval.tool ?? "approval", args: {},
+      approval: { id: approval.id, prompt: approval.message, ...(approved === undefined ? {} : { approved }) },
+    });
+  }
+  if (history.unsupportedActions) {
+    const last = order.at(-1);
+    const turn = last && "parts" in last ? last : turnFor("required-action", history.activeTurnId ?? "required-action");
+    turn.parts.push({ type: "tool-call", toolCallId: "required-action", toolName: "required_action", args: { count: history.unsupportedActions } });
+  }
+  const ended = history.status === "failed" || history.status === "budget_reached";
+  if (ended && !(order.at(-1) && "parts" in order.at(-1)!)) {
+    order.push({ id: "ended:" + (history.activeTurnId ?? history.items.at(-1)?.id ?? "session"), turnId: history.activeTurnId ?? "", parts: [], pendingApproval: false });
+  }
+  const running = history.status === "in_progress";
+  return order.map((entry, index): ThreadMessageLike => {
+    if (!("parts" in entry)) return entry;
+    const last = index === order.length - 1;
+    const status: MessageStatus = last && ended
+      ? { type: "incomplete", reason: history.status === "budget_reached" ? "length" : "error",
+          error: history.status === "budget_reached" ? "This employee reached its work budget for now." : "Managed execution failed. Your saved conversation is still available." }
+      : entry.pendingApproval ? { type: "requires-action", reason: "tool-calls" }
+      : last && running ? { type: "running" }
+      : { type: "complete", reason: "unknown" };
+    return { id: entry.id, role: "assistant", content: entry.parts, status, metadata: { runId: entry.turnId } };
+  });
 }
 
 export async function* readConversationEvents(response: Response): AsyncGenerator<ConversationEvent> {
@@ -159,27 +259,69 @@ export function retryConversationInput(fetchAuthorized: BrowserFetch, endpoint: 
   return postSubmission(fetchAuthorized, endpoint, input, storage);
 }
 
+/** Native composer adapters. Speech and dictation use the browser's Web Speech APIs where they exist. */
+function composerAdapters() {
+  const browser = typeof window !== "undefined";
+  return {
+    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new SimpleTextAttachmentAdapter()]),
+    ...(browser && "speechSynthesis" in window ? { speech: new WebSpeechSynthesisAdapter() } : {}),
+    ...(browser && WebSpeechDictationAdapter.isSupported() ? { dictation: new WebSpeechDictationAdapter() } : {}),
+  };
+}
+
+/** The owner's submitted message as native input: text, images, text files (already text) and a quote. */
+export function conversationInput(message: Pick<AppendMessage, "content" | "attachments" | "metadata">): ConversationInput["content"] {
+  const content: ConversationInput["content"] = [];
+  const parts = [...message.content, ...(message.attachments ?? []).flatMap((attachment) => attachment.content ?? [])];
+  for (const part of parts) {
+    if (part.type === "text") content.push({ type: "input_text", text: part.text });
+    else if (part.type === "image") content.push({ type: "input_image", image_url: part.image });
+    else throw new Error("This attachment is not supported by the managed session.");
+  }
+  const quote = (message.metadata?.custom as { quote?: { text?: unknown } } | undefined)?.quote?.text;
+  if (typeof quote === "string" && quote) {
+    const first = content.findIndex((part) => part.type === "input_text" && !fileEnvelope.test(part.text));
+    if (first === -1) content.unshift({ type: "input_text", text: quotedInput(quote, "") });
+    else content[first] = { type: "input_text", text: quotedInput(quote, (content[first] as { text: string }).text) };
+  }
+  return content;
+}
+
+export type ManagedConversationOptions = {
+  /** The conversation can't take input now (its employee is paused or not provisioned). */
+  disabled?: boolean;
+  /** The workspace's conversations as Assistant UI's native thread list. */
+  threadList?: ExternalStoreThreadListAdapter;
+  /** Starts a new conversation from the composer when no conversation is open. */
+  start?: (content: ConversationInput["content"]) => Promise<void>;
+};
+
 export function useManagedConversation(
-  id: string,
+  id: string | null,
   fetchAuthorized: BrowserFetch,
   initial?: ConversationHistory,
+  options: ManagedConversationOptions = {},
 ) {
-  const endpoint = conversationEndpoint(id);
-  const [view, setView] = useState(() => newView(id, initial));
-  const visible = view.id === id ? view : newView(id, initial);
+  const key = id ?? "";
+  const endpoint = id ? conversationEndpoint(id) : "";
+  const [view, setView] = useState(() => newView(key, initial));
+  const visible = view.id === key ? view : newView(key, initial);
   // A mounted host may switch IDs without remounting its provider.
-  if (view.id !== id) setView(visible);
+  if (view.id !== key) setView(visible);
   const { history, connected, failure } = visible;
+  const [answeredApprovals, setAnsweredApprovals] = useState<Record<string, boolean>>({});
+  const [adapters] = useState(composerAdapters);
 
   const report = (message: string | null) =>
-    setView((state) => state.id === id ? { ...state, failure: message } : state);
+    setView((state) => state.id === key ? { ...state, failure: message } : state);
   useEffect(() => {
+    if (!id) return;
     const lifetime = new AbortController();
     let wait: ReturnType<typeof setTimeout>;
     let wake: (() => void) | undefined;
     const signal = lifetime.signal;
     const update = (change: (state: ConversationView) => ConversationView) => {
-      if (!signal.aborted) setView((state) => state.id === id ? change(state) : state);
+      if (!signal.aborted) setView((state) => state.id === key ? change(state) : state);
     };
     function showAccessFailure() {
       if (!signal.aborted) window.sessionStorage.removeItem(submissionStorageKey(endpoint));
@@ -217,11 +359,9 @@ export function useManagedConversation(
               history: applyConversationEvent(state.history, event),
               ...(event.type === "aicafe.session.snapshot" ? { connected: true, failure: null } : {}),
             }));
+            // A failed session ends the stream; the failed reply carries the error as its native status.
             if (event.type === "agent.session.failed"
-                || (event.type === "aicafe.session.snapshot" && event.history.status === "failed")) {
-              update((state) => ({ ...state, failure: "Managed execution failed. Your saved conversation is still available." }));
-              return;
-            }
+                || (event.type === "aicafe.session.snapshot" && event.history.status === "failed")) return;
           }
         } catch {
           if (signal.aborted) return;
@@ -242,7 +382,7 @@ export function useManagedConversation(
       clearTimeout(wait);
       wake?.();
     };
-  }, [endpoint, fetchAuthorized, id]);
+  }, [endpoint, fetchAuthorized, id, key]);
 
   async function submit(work: () => Promise<void>) {
     try {
@@ -252,7 +392,7 @@ export function useManagedConversation(
       report("The submission was not confirmed. Check saved history or retry the original submission.");
       throw error;
     } finally {
-      setView((state) => state.id === id ? { ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) } : state);
+      setView((state) => state.id === key ? { ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) } : state);
     }
   }
 
@@ -260,31 +400,44 @@ export function useManagedConversation(
     submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage));
 
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages: toAssistantMessages(history),
+    messages: id ? toAssistantMessages(history, answeredApprovals) : [],
     convertMessage: (message) => message,
-    isLoading: !initial && !connected && !failure,
-    isRunning: history.status === "in_progress" || history.status === "requires_action",
+    isLoading: !!id && !initial && !connected && !failure,
+    isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
+    isDisabled: options.disabled,
     activeRunId: history.activeTurnId,
+    adapters: { ...adapters, threadList: options.threadList },
     onNew: async (message) => {
-      const content: ConversationInput["content"] = [];
-      for (const part of message.content) {
-        if (part.type === "text") content.push({ type: "input_text", text: part.text });
-        else if (part.type === "image") content.push({ type: "input_image", image_url: part.image });
-        else throw new Error("This attachment is not supported by the managed session.");
+      const content = conversationInput(message);
+      if (!content.length) return;
+      if (!id) {
+        if (!options.start) throw new Error("Choose a conversation first.");
+        await options.start(content);
+        return;
       }
-      if (content.length) await send(content);
+      await send(content);
     },
     onCancel: async () => {
       const response = await fetchAuthorized(endpoint + "/cancel", { method: "POST" });
       if (!response.ok) report("Cancellation was not confirmed. Check current work before trying again.");
+    },
+    // Native MCP approval requests are answered in place; the runtime keeps the controls retryable on failure.
+    onRespondToToolApproval: async ({ approvalId, approved }) => {
+      const response = await fetchAuthorized(endpoint + "/approvals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny" }),
+      });
+      if (!response.ok) throw new Error("The approval was not confirmed. Try again.");
+      setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
     },
   });
 
   return {
     runtime,
     failure,
-    unconfirmed: visible.unconfirmed.map(({ key }) => key),
-    retryInput: (key: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, key, window.sessionStorage)),
+    unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
+    retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
     artifacts: history.artifacts,
     history,
     connected,
@@ -298,6 +451,8 @@ export function useManagedConversation(
     },
   };
 }
+
+export type ManagedConversation = ReturnType<typeof useManagedConversation>;
 
 /** Reads an owner interaction back from a submitted input text, if it is one. */
 export function parseOwnerInteraction(text: string): OwnerInteraction | null {

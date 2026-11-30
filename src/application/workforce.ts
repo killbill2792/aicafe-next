@@ -407,6 +407,18 @@ export class Workforce {
     if (!submitted) throw conflict();
   }
 
+  /** Answers a native approval request under the same authority as owner input: the employee's grant must be
+   * active, because approving lets a tool run with it. */
+  async answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: "approve" | "deny") {
+    const answered = await this.store.lock(employeeId, (connection) => this.withOwnerAuthority(connection, owner, async () => {
+      const employee = await this.store.authorizedEmployee(owner, employeeId, connection);
+      if (!ready(employee)) throw new AccessError(409, "This employee's grant is inactive.");
+      await this.agents.answerApproval(sessionId, requestId, decision);
+      return true;
+    }));
+    if (!answered) throw conflict();
+  }
+
   async cancelConversation(owner: Owner, employeeId: string, sessionId: string) {
     const cancelled = await this.store.lock(employeeId, (connection) => this.withOwnerAuthority(connection, owner, async () => {
       const employee = await this.store.employee(owner, employeeId, connection);

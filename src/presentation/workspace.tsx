@@ -10,7 +10,9 @@ import { Home } from "./home";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, failed, useAccount, useWorkspace, type Account } from "./workspace-data";
+import { ThreadListItemPrimitive, ThreadListPrimitive, useAuiState } from "@assistant-ui/react";
 import { conversationEndpoint } from "./managed-conversation-adapter";
+import { ConversationRuntimeProvider } from "./conversation-runtime";
 import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 
 export type { Account } from "./workspace-data";
@@ -94,6 +96,27 @@ function initials(name: string | null | undefined) {
   return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "AI").slice(0, 2)).toUpperCase();
 }
 
+/** A conversation in the sidebar: a native thread-list item, marked unread when it changed since last seen. */
+function ConversationItem() {
+  const data = useWorkspace();
+  const nav = useNav();
+  const id = useAuiState((s) => s.threadListItem.id);
+  const conversation = data.conversations.find((c) => c.id === id);
+  if (!conversation) return null;
+  const employee = data.employees.find((e) => e.id === conversation.employee.id);
+  const open = nav.view.name === "thread" && nav.view.id === id;
+  const unread = !!conversation.lastActiveAt && (data.seen[id] ?? 0) < conversation.lastActiveAt && !open;
+  return (
+    <ThreadListItemPrimitive.Root className="conv-row">
+      <ThreadListItemPrimitive.Trigger className={"conv-item" + (unread ? " unread" : "")} aria-current={open ? "page" : undefined}>
+        {employee ? <EmployeeMark employee={employee} size={24} /> : <span />}
+        <span className="t"><ThreadListItemPrimitive.Title fallback="Conversation" /></span>
+        {unread && <span className="dot" aria-label="unread" />}
+      </ThreadListItemPrimitive.Trigger>
+    </ThreadListItemPrimitive.Root>
+  );
+}
+
 function Shell() {
   const data = useWorkspace();
   const account = useAccount();
@@ -148,6 +171,7 @@ function Shell() {
 
   return (
     <NavContext.Provider value={nav}>
+      <ConversationRuntimeProvider>
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
         {drawer && <div className="scrim only-mobile" style={{ zIndex: 54 }} onClick={() => setDrawer(false)} />}
@@ -159,7 +183,7 @@ function Shell() {
           </div>
           <div className="rail-scroll">
             <nav className="nav" aria-label="Main">
-              <button className="nav-item" onClick={() => go({ name: "home" })} aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</button>
+              <ThreadListPrimitive.New className="nav-item" aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListPrimitive.New>
               <button className="nav-item" onClick={() => { setSearch(true); setDrawer(false); }}><Icon n="search" />Search<span className="kbd only-desktop">⌘K</span></button>
               <button className="nav-item" onClick={() => go({ name: "work" })} aria-current={view.name === "work" ? "page" : undefined}><Icon n="work" />Work{needsCount > 0 && <span className="count attn">{needsCount}</span>}</button>
               <button className="nav-item" onClick={() => go({ name: "connections" })} aria-current={view.name === "connections" ? "page" : undefined}><Icon n="plug" />Connections</button>
@@ -171,24 +195,19 @@ function Shell() {
                 <EmployeeMark employee={e} size={34} status state={data.employeeMood(e)} /><span className="meta"><b>{e.name}</b><small>{employeeActivity(data, e)}</small></span>
               </button>
             ))}
-            {groups.map((g) => {
-              const list = sorted.filter((c) => timeGroup(c.lastActiveAt) === g);
-              if (!list.length) return null;
-              return (
+            <ThreadListPrimitive.Root aria-label="Conversations">
+              {groups.map((g) => sorted.some((c) => timeGroup(c.lastActiveAt) === g) && (
                 <div key={g}>
                   <div className="sect"><span>{g}</span></div>
-                  {list.map((c) => {
-                    const e = data.employees.find((x) => x.id === c.employee.id);
-                    const isUnread = !!c.lastActiveAt && (data.seen[c.id] ?? 0) < c.lastActiveAt && c.id !== conversation?.id;
-                    return (
-                      <button key={c.id} className={"conv-item" + (isUnread ? " unread" : "")} onClick={() => go({ name: "thread", id: c.id })} aria-current={conversation?.id === c.id ? "page" : undefined}>
-                        {e ? <EmployeeMark employee={e} size={24} /> : <span />}<span className="t">{data.titleOf(c)}</span>{isUnread && <span className="dot" aria-label="unread" />}
-                      </button>
-                    );
-                  })}
+                  <ThreadListPrimitive.Items>
+                    {({ threadListItem }) => {
+                      const c = sorted.find((x) => x.id === threadListItem.id);
+                      return c && timeGroup(c.lastActiveAt) === g ? <ConversationItem /> : null;
+                    }}
+                  </ThreadListPrimitive.Items>
                 </div>
-              );
-            })}
+              ))}
+            </ThreadListPrimitive.Root>
           </div>
           <div className="rail-foot"><button className="me" onClick={() => { setSettings(true); setDrawer(false); }}><span className="av-me">{initials(account.email?.split("@")[0])}</span><span style={{ minWidth: 0 }}><b>{account.email ?? "Owner"}</b><small>Settings and account</small></span></button></div>
         </aside>
@@ -241,6 +260,7 @@ function Shell() {
         {search && <Search close={() => setSearch(false)} />}
         {toastMessage && <div className="toast" role="status">{toastMessage}</div>}
       </div>
+      </ConversationRuntimeProvider>
     </NavContext.Provider>
   );
 }

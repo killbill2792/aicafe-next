@@ -123,3 +123,53 @@ it("carries each presentation's server-assigned reference from the native tool o
     ["text", reference], ["content", reference], ["escaped", reference], ["none", undefined],
   ]);
 });
+
+it("shows native work as labelled steps without arguments or output, and lists the approvals a session waits on", async () => {
+  const workforce = {
+    agents: {
+      session: async () => ({
+        id: "s", status: "requires_action", environment: { type: "none" },
+        required_actions: [
+          { type: "mcp_approval_request", request_id: "req-1", turn_id: "turn", request: { name: "query_business", server_label: "aicafe", message: "Run a query?", arguments: { sql: "select secret" }, type: "mcp_tool_call" } },
+          { type: "environment_connection", turn_id: "turn" },
+        ],
+      }),
+      async *items() {
+        yield { type: "reasoning", id: "r", turn_id: "turn", status: "completed", summary: [{ type: "summary_text", text: "Comparing weeks" }] };
+        yield { type: "mcp_call", id: "m", turn_id: "turn", server_label: "aicafe", name: "query_business", status: "completed", arguments: { sql: "select secret" }, output: "rows" };
+        yield { type: "web_search_call", id: "w", turn_id: "turn", status: "completed", action: { type: "search", query: "oat milk prices", queries: null } };
+        yield { type: "command_execution", id: "c", turn_id: "turn", status: "failed", command: "python report.py", output: "secret output", cwd: null, duration_ms: 1, exit_code: 1 };
+        yield { type: "create_subagent_call", id: "a", turn_id: "turn", status: "in_progress", agent_id: "agent", content: [{ type: "input_text", text: "private brief" }], model: null, reasoning_effort: null };
+        yield { type: "reasoning", id: "empty", turn_id: "turn", status: "completed", summary: [] };
+      },
+      async *turns() { yield { id: "turn", status: "waiting", subagent_id: null }; },
+    },
+  } as unknown as Parameters<typeof conversationHistory>[0];
+  const history = await conversationHistory(workforce, "s");
+  expect(history.items).toEqual([
+    { type: "work", id: "r", turn_id: "turn", kind: "reasoning", label: "Comparing weeks", status: "completed" },
+    { type: "work", id: "m", turn_id: "turn", kind: "tool", label: "query_business", status: "completed" },
+    { type: "work", id: "w", turn_id: "turn", kind: "search", label: "oat milk prices", status: "completed" },
+    { type: "work", id: "c", turn_id: "turn", kind: "command", label: "python report.py", status: "failed" },
+    { type: "work", id: "a", turn_id: "turn", kind: "colleague", label: "create_subagent_call", status: "in_progress" },
+  ]);
+  expect(JSON.stringify(history)).not.toMatch(/secret|private brief/);
+  expect(history).toMatchObject({
+    activeTurnId: "turn", unsupportedActions: 1,
+    approvals: [{ id: "req-1", turnId: "turn", tool: "query_business", server: "aicafe", message: "Run a query?" }],
+  });
+});
+
+it("answers an approval only with a valid decision, for an active employee, through the workforce authority", async () => {
+  const answerApproval = vi.fn(async () => {});
+  const employee = { id: "fixture-employee", state: "active" };
+  const workforce = { conversation: async () => ({ session: { id: "s" }, employee }), answerApproval };
+  vi.mocked(authorized).mockResolvedValue({ owner: { businessId: "b", userId: "u" }, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const post = (body: unknown) => managedConversationRequest(new Request("https://example.test/s/approvals", { method: "POST", body: JSON.stringify(body) }), ["s", "approvals"]);
+  expect((await post({ requestId: "req-1", decision: "approve" })).status).toBe(202);
+  expect(answerApproval).toHaveBeenCalledWith({ businessId: "b", userId: "u" }, "fixture-employee", "s", "req-1", "approve");
+  expect((await post({ requestId: "req-1", decision: "maybe" })).status).toBe(400);
+  employee.state = "paused";
+  expect((await post({ requestId: "req-1", decision: "deny" })).status).toBe(409);
+  expect(answerApproval).toHaveBeenCalledTimes(1);
+});

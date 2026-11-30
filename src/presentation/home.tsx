@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
 import { ChoiceCard, DraftCard, FallbackCard, PresentationHostContext, type PresentationHost } from "./rich";
-import { decisionSummary, useWorkspace } from "./workspace-data";
-import { EmployeeMark, HomeComposer, relativeTime, useNav } from "./ui";
+import { decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
+import { EmployeeMark, relativeTime, useNav } from "./ui";
+import { ConversationComposer } from "./thread";
+import { useConversationRuntime } from "./conversation-runtime";
 
 function greeting() {
   const h = new Date().getHours();
@@ -18,9 +20,9 @@ export function Home({ preselect }: { preselect?: string }) {
   const data = useWorkspace();
   const nav = useNav();
   const active = data.employees.filter((e) => e.state === "active");
-  const [selectedId, setSelectedId] = useState<string | undefined>(preselect);
-  useEffect(() => { if (preselect) setSelectedId(preselect); }, [preselect]);
-  const selected = active.find((e) => e.id === selectedId) ?? active[0];
+  // Home is the native thread list's new thread; its composer starts a conversation with the chosen employee.
+  const { employee: selected, chooseEmployee } = useConversationRuntime();
+  useEffect(() => { if (preselect) chooseEmployee(preselect); }, [preselect, chooseEmployee]);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [since] = useState(() => {
@@ -84,7 +86,10 @@ export function Home({ preselect }: { preselect?: string }) {
         <PresentationHostContext.Provider value={host}>
           <div className="deck">
             {deck.length > 2 && <div className="ghost g2" />}{deck.length > 1 && <div className="ghost g1" />}
-            {top.item.content.component === "choice"
+            {top.kind === "approval"
+              ? <div className="rich choice" key={pendingKey(top)}>{header}<b>{topEmployee?.name ?? "Your employee"} needs your approval to continue</b><p>{pendingTitle(top)}</p>
+                  <div className="btnrow"><button className="btn primary" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Review in the conversation</button></div></div>
+              : top.item.content.component === "choice"
               ? <ChoiceCard key={top.item.id} props={{ ...top.item.content.props, aicafePresentation: { id: top.item.id, fallback: top.item.content.fallback } }} leaving={leaving === top.item.id} header={header} />
               : top.item.content.component === "draft"
                 ? <DraftCard key={top.item.id} props={{ ...top.item.content.props, aicafePresentation: { id: top.item.id, fallback: top.item.content.fallback } }} header={header} />
@@ -95,9 +100,10 @@ export function Home({ preselect }: { preselect?: string }) {
 
       <div style={{ marginTop: top ? 30 : 0 }}>
         {active.length > 0
-          ? <HomeComposer employees={data.employees} selected={selected} onSelect={setSelectedId} autoFocus={!top}
-              placeholder={selected ? `Ask ${selected.name} anything, or give the team a goal` : "Message your team"}
-              onSend={async (text) => { if (!selected) return; const id = await data.startConversation(selected.id, text); nav.go({ name: "thread", id }); }} />
+          ? <ConversationComposer home={{
+              employees: data.employees, selected, onSelect: chooseEmployee, autoFocus: !top,
+              placeholder: selected ? `Ask ${selected.name} anything, or give the team a goal` : "Message your team",
+            }} />
           : data.catalog === "confirmed" && <div className="notice plain"><Icon n="userplus" /><div><b style={{ fontWeight: 600 }}>No employees yet.</b> Add an employee, or start from a suggested role, to begin. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Open Team</button></div></div>}
       </div>
 

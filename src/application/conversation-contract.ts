@@ -19,7 +19,30 @@ export type ConversationItem =
       content: { component: string; props: Record<string, unknown>; fallback: string };
       /** The identity the `present` tool assigned, read from its native output. */
       reference?: string;
+    }
+  | {
+      /** A step of the employee's native work: reasoning, a tool call, a search, a command or a colleague call.
+       * Only a short label is exposed; tool arguments, outputs and raw content stay server-side. */
+      type: "work";
+      id: string;
+      turn_id: string;
+      kind: WorkKind;
+      label: string;
+      status: "in_progress" | "completed" | "failed";
     };
+
+export type WorkKind = "reasoning" | "tool" | "search" | "command" | "colleague";
+
+/** A native request for the owner to approve a tool call before the employee continues. */
+export type ConversationApproval = {
+  id: string;
+  turnId: string;
+  tool: string | null;
+  server: string;
+  message: string;
+};
+
+export type ApprovalDecision = "approve" | "deny";
 
 export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
 
@@ -28,6 +51,10 @@ export type ConversationHistory = {
   activeTurnId?: string;
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
+  /** Approval requests the session is waiting on. */
+  approvals?: ConversationApproval[];
+  /** Required actions of a kind the owner can't answer from this app; the session waits on them. */
+  unsupportedActions?: number;
 };
 
 export type ConversationEvent =

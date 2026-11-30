@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ownerInteractionPrefix, type ConversationHistory, type ConversationItem, type OwnerInteraction } from "../application/conversation-contract";
+import { ownerInteractionPrefix, type ConversationApproval, type ConversationHistory, type ConversationItem, type OwnerInteraction } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -24,12 +24,20 @@ export type Account = {
   fetch: AuthorizedFetch;
 };
 
-/** A presented component that still waits for the owner. */
-export type PendingItem = {
-  conversationId: string;
-  employeeId: string;
-  item: Extract<ConversationItem, { type: "presentation" }>;
-};
+/** Something that still waits for the owner: a presented decision, or a native approval request that holds the
+ * employee's session until the owner answers it in the conversation. */
+export type PendingItem = { conversationId: string; employeeId: string } & (
+  | { kind: "presentation"; item: Extract<ConversationItem, { type: "presentation" }> }
+  | { kind: "approval"; approval: ConversationApproval }
+);
+
+export const pendingKey = (pending: PendingItem) => pending.kind === "approval" ? "approval:" + pending.approval.id : pending.item.id;
+
+export function pendingTitle(pending: PendingItem) {
+  if (pending.kind === "approval") return pending.approval.message || "Approve a step before it runs";
+  const props = pending.item.content.props;
+  return typeof props.question === "string" ? props.question : typeof props.subject === "string" ? props.subject : pending.item.content.fallback;
+}
 
 type HistoryEntry = { lastActiveAt?: number; history: ConversationHistory };
 
@@ -125,9 +133,11 @@ export function answeredInteractions(history: ConversationHistory | undefined) {
 
 export function pendingItems(conversationId: string, employeeId: string, history: ConversationHistory | undefined): PendingItem[] {
   const answered = answeredInteractions(history);
-  return (history?.items ?? []).flatMap((item) =>
+  const decisions = (history?.items ?? []).flatMap((item): PendingItem[] =>
     item.type === "presentation" && actionableDecision(item.content.component, item.content.props) && !answered.has(item.id)
-      ? [{ conversationId, employeeId, item }] : []);
+      ? [{ kind: "presentation", conversationId, employeeId, item }] : []);
+  const approvals = (history?.approvals ?? []).map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
+  return [...decisions, ...approvals];
 }
 
 type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
@@ -140,7 +150,7 @@ export function deriveDecisions(
   acknowledged: ReadonlySet<string> = new Set(),
 ): Decisions {
   const all = state.conversations.flatMap((c) => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history))
-    .filter((p) => !acknowledged.has(p.item.id));
+    .filter((p) => p.kind === "approval" || !acknowledged.has(p.item.id));
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   return {
@@ -210,7 +220,7 @@ export class LiveReconciler {
       this.last = null;
       return false;
     }
-    const settled = history.status + "|" + history.items
+    const settled = history.status + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
       .filter((item) => item.type === "presentation" || item.status !== "in_progress").map((item) => item.id).join(",");
     const superseded = this.last !== settled;
     this.last = settled;

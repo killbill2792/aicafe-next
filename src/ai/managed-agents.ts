@@ -141,6 +141,13 @@ export class ManagedAgents {
     });
   }
 
+  /** Answers a native MCP approval request; the session continues or skips the tool call. */
+  async answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny") {
+    await this.api.sessions.events.create(sessionId, {
+      events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId, response: { type: "mcp_tool_call", decision } }],
+    });
+  }
+
   cancel(sessionId: string) {
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.cancel" }],

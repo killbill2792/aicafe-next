@@ -1,7 +1,10 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import { ownerInteractionPrefix } from "../application/conversation-contract";
-import { applyConversationEvent, parseOwnerInteraction, readConversationEvents, retryConversationInput, submitConversationInput, toAssistantMessages } from "./managed-conversation-adapter";
+import {
+  applyConversationEvent, conversationInput, parseOwnerInteraction, quotedInput, readConversationEvents, retryConversationInput,
+  submitConversationInput, toAssistantMessages,
+} from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 const presentation: ConversationItem = {
@@ -24,10 +27,14 @@ it("recovers proactive text and structured content by native ID without resubmit
   let history = initial;
   for await (const event of read) history = applyConversationEvent(history, event);
   expect(history.activeTurnId).toBe("t1");
-  expect(toAssistantMessages(history)).toMatchObject([
-    { id: "m1", content: [{ type: "text", text: "Stock **verified**." }] },
-    { id: "art-1", content: [{ type: "generative-ui", spec: { root: { component: "UnknownControl", props: { value: 4, aicafePresentation: { id: "art-1", fallback: "Four found." } } } } }] },
-  ]);
+  // One turn is one native message: its words and its presented component are parts of the same reply.
+  expect(toAssistantMessages(history)).toMatchObject([{
+    id: "m1", status: { type: "running" }, metadata: { runId: "t1" },
+    content: [
+      { type: "text", text: "Stock **verified**." },
+      { type: "generative-ui", id: "art-1", spec: { root: { component: "UnknownControl", props: { value: 4, aicafePresentation: { id: "art-1", fallback: "Four found." } } } } },
+    ],
+  }]);
 
   history = applyConversationEvent(history, {
     type: "aicafe.session.snapshot", history: { ...initial, items: [completed, presentation] },
@@ -75,4 +82,53 @@ it("shows commentary as working steps and round-trips owner interactions", () =>
   expect(parseOwnerInteraction(ownerInteractionPrefix + JSON.stringify(interaction))).toEqual(interaction);
   expect(parseOwnerInteraction("Owner interaction: not json")).toBeNull();
   expect(parseOwnerInteraction("Approve")).toBeNull();
+});
+
+it("maps a turn's native work, approvals and failure onto Assistant UI's own parts and statuses", () => {
+  const user: ConversationItem = { id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content: [{ type: "input_text", text: "Check stock" }] };
+  const thinking: ConversationItem = { id: "r1", type: "work", turn_id: "t1", kind: "reasoning", label: "Comparing counts", status: "completed" };
+  const lookup: ConversationItem = { id: "w1", type: "work", turn_id: "t1", kind: "tool", label: "query_business", status: "completed" };
+  const failedLookup: ConversationItem = { ...lookup, id: "w2", status: "failed" };
+  const approval = { id: "req_1", turnId: "t1", tool: "remember_lesson", server: "aicafe", message: "Save this lesson?" };
+  const waiting: ConversationHistory = { status: "requires_action", activeTurnId: "t1", artifacts: [], items: [user, thinking, lookup, failedLookup], approvals: [approval] };
+  const [, reply] = toAssistantMessages(waiting);
+  expect(reply).toMatchObject({
+    id: "r1", role: "assistant", status: { type: "requires-action", reason: "tool-calls" },
+    content: [
+      { type: "reasoning", text: "Comparing counts" },
+      { type: "tool-call", toolCallId: "w1", toolName: "query_business", result: "completed", isError: false },
+      { type: "tool-call", toolCallId: "w2", isError: true },
+      { type: "tool-call", toolCallId: "approval:req_1", toolName: "remember_lesson", approval: { id: "req_1", prompt: "Save this lesson?" } },
+    ],
+  });
+  // Once answered, the gate records the decision and no longer holds the reply.
+  const [, answered] = toAssistantMessages(waiting, { req_1: false });
+  expect(answered).toMatchObject({ status: { type: "complete" }, content: [{}, {}, {}, { approval: { approved: false } }] });
+  // A failed session ends its last reply with the native error status, even when it produced nothing.
+  const failed = toAssistantMessages({ status: "failed", activeTurnId: "t1", artifacts: [], items: [user] });
+  expect(failed).toMatchObject([{ id: "u1" }, { role: "assistant", content: [], status: { type: "incomplete", reason: "error" } }]);
+  expect(applyConversationEvent(waiting, { type: "agent.session.turn.in_progress", turn_id: "t1" }).approvals).toEqual([]);
+});
+
+it("round-trips composer quotes, images and text files through native input", () => {
+  const file = '<attachment name="stock &amp; counts.csv">\nsku,qty\n</attachment>';
+  const content = conversationInput({
+    content: [{ type: "text", text: "Is this right?" }],
+    attachments: [
+      { id: "a", type: "image", name: "shelf.png", contentType: "image/png", status: { type: "complete" }, content: [{ type: "image", image: "data:image/png;base64,AA" }] },
+      { id: "b", type: "document", name: "stock & counts.csv", contentType: "text/csv", status: { type: "complete" }, content: [{ type: "text", text: file }] },
+    ],
+    metadata: { custom: { quote: { text: "Flour is low.\nOrder Monday.", messageId: "m1" } } },
+  } as never);
+  expect(content).toEqual([
+    { type: "input_text", text: quotedInput("Flour is low.\nOrder Monday.", "Is this right?") },
+    { type: "input_image", image_url: "data:image/png;base64,AA" },
+    { type: "input_text", text: file },
+  ]);
+  const [message] = toAssistantMessages({ ...initial, items: [{ id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content }] });
+  expect(message).toMatchObject({
+    content: [{ type: "text", text: "Is this right?" }],
+    attachments: [{ type: "image", content: [{ image: "data:image/png;base64,AA" }] }, { type: "document", name: "stock & counts.csv" }],
+    metadata: { custom: { quote: { text: "Flour is low.\nOrder Monday." } } },
+  });
 });

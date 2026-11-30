@@ -757,3 +757,30 @@ html{scrollbar-color:var(--line-strong) transparent}
 .g-row .v > :not(svg){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .g-row .v{white-space:nowrap;text-overflow:ellipsis}
 .g-row .v .vt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-flex;align-items:center}
+
+/* ---------- native Assistant UI parts: thread list, attachments, quotes, dictation, approvals ---------- */
+.conv-row{display:contents}
+.attachments{display:flex;flex-wrap:wrap;gap:8px}
+.attachments:empty{display:none}
+.composer .attachments{padding:12px 14px 0}
+.attachment{display:inline-flex;align-items:center;gap:6px;max-width:240px;height:36px;padding:0 6px 0 10px;border-radius:12px;background:var(--raised);font-size:13.5px;color:var(--fg-2)}
+.attachment > span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attachment.image{height:auto;padding:0;background:none;position:relative}
+.attachment.image img{display:block;max-width:220px;max-height:180px;border-radius:14px;object-fit:cover}
+.attachment.image .icon-btn{position:absolute;top:4px;right:4px;background:var(--surface)}
+.attachment .icon-btn{width:26px;height:26px}
+.msg-user .attachment:not(.image){background:rgba(255,255,255,.18);color:inherit}
+.composer-quote{display:flex;align-items:flex-start;gap:8px;margin:12px 14px 0;padding:8px 6px 8px 12px;border-left:3px solid var(--line-strong);background:var(--raised);border-radius:10px;font-size:14px;color:var(--fg-2)}
+.composer-quote > span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.composer-quote .icon-btn{width:26px;height:26px}
+.msg-quote{margin:0 0 6px;padding:2px 0 2px 10px;border-left:3px solid rgba(255,255,255,.55);opacity:.9;font-size:14px;white-space:pre-wrap}
+.dictation{display:block;padding:0 18px;color:var(--fg-3);font-size:14px;font-style:italic}
+.dropzone{border-radius:inherit}
+.dropzone[data-dragging="true"]{outline:2px dashed color-mix(in oklab,var(--accent) 60%,transparent);outline-offset:-4px}
+.selection-toolbar{background:var(--surface);border:1px solid var(--line-strong);border-radius:999px;padding:3px;box-shadow:0 6px 20px -8px rgba(0,0,0,.25)}
+.selection-toolbar .chip-btn{height:30px;padding:0 12px}
+.composer-wrap .col{position:relative}
+.scroll-down{position:absolute;top:-48px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 4px 14px -6px rgba(0,0,0,.25);z-index:2}
+.trace li.approval{display:block;padding:8px 0}
+.trace li.approval .rich{padding:14px 16px}
+.trace li.approval p{margin:6px 0 10px;color:var(--fg-2)}

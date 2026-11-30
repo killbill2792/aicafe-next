@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import type { EmployeeSummary, EmployeeTemplate, LessonSummary } from "../application/workspace-contract";
 import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
 import { Icon, StatusIcon } from "./icons";
-import { failed, describeSchedule, useWorkspace } from "./workspace-data";
+import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 
 function activity(data: ReturnType<typeof useWorkspace>, e: EmployeeSummary) {
@@ -194,7 +194,7 @@ export function Profile({ id }: { id: string }) {
       {sub === "history" && list(conversations, "No conversations yet.")}
       {sub === "active" && list(active, "Nothing in progress right now.")}
       {sub === "finished" && list(finished, "Nothing finished this week.")}
-      {sub === "needs" && (needs.length ? <ul className="row-list">{needs.map((p) => <li key={p.item.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: p.conversationId })}><StatusIcon s="needs" /><span className="tt"><b>{String((p.item.content.props as Record<string, unknown>).question ?? (p.item.content.props as Record<string, unknown>).subject ?? p.item.content.fallback)}</b><small>Open the conversation to answer</small></span><span /></button></li>)}</ul> : unread ? null : <p className="foot">Nothing needs you.</p>)}
+      {sub === "needs" && (needs.length ? <ul className="row-list">{needs.map((p) => <li key={pendingKey(p)}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: p.conversationId })}><StatusIcon s="needs" /><span className="tt"><b>{pendingTitle(p)}</b><small>Open the conversation to answer</small></span><span /></button></li>)}</ul> : unread ? null : <p className="foot">Nothing needs you.</p>)}
       {sub === "team" && <>
         <div className="group">{colleagues.map((c) => <button className="g-row" key={c.id} onClick={() => nav.go({ name: "employee", id: c.id })}><EmployeeMark employee={c} size={30} status state={data.employeeMood(c)} /><span className="tt"><b>{c.name}</b><small>{c.role}</small></span><span className="v"><Icon n="right" sm /></span></button>)}</div>
         <p className="foot">{employee.name} brings colleagues in when they can help. You don&apos;t need to set up a chain of command.</p>

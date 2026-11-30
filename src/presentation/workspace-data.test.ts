@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { ownerInteractionPrefix, type ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, answeredInteractions, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, readWorkspace, routineView,
+  HistoryCache, LiveReconciler, answeredInteractions, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -22,8 +22,8 @@ const history = (answered: boolean): ConversationHistory => ({
 });
 
 it("derives decisions that still wait for the owner from saved history", () => {
-  expect(pendingItems("c1", "e1", history(false)).map((p) => p.item.id)).toEqual(["p1", "p3"]);
-  expect(pendingItems("c1", "e1", history(true)).map((p) => p.item.id)).toEqual(["p3"]);
+  expect(pendingItems("c1", "e1", history(false)).map(pendingKey)).toEqual(["p1", "p3"]);
+  expect(pendingItems("c1", "e1", history(true)).map(pendingKey)).toEqual(["p3"]);
   expect(answeredInteractions(history(true)).get("p1")?.label).toBe("Yes");
   expect(pendingItems("c1", "e1", undefined)).toEqual([]);
 });
@@ -60,7 +60,7 @@ const said = (id: string, text: string) => ({
 });
 const chose = (id: string, presentation: string) => said(id, ownerInteractionPrefix + JSON.stringify({ presentation, component: "choice", action: "choose", label: "Approve" }));
 const historyOf = (...items: ConversationHistory["items"]): ConversationHistory => ({ status: "idle", artifacts: [], items });
-const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map((p) => p.item.id);
+const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map(pendingKey);
 
 it("keeps every decision open when the owner asks a question or says something unrelated", () => {
   const history = historyOf(decision("supplier"), decision("campaign"),
@@ -91,8 +91,8 @@ const histories = { c1: { history: historyOf(decision("a")) }, c2: { history: hi
 
 it("lists a paused employee's decisions without letting them block actionable ones", () => {
   const decisions = deriveDecisions({ catalog: "confirmed", historyGaps: [], superseded: [], conversations, employees, histories });
-  expect(decisions.actionable.map((p) => p.item.id)).toEqual(["a"]);
-  expect(decisions.paused.map((p) => p.item.id)).toEqual(["b"]);
+  expect(decisions.actionable.map(pendingKey)).toEqual(["a"]);
+  expect(decisions.paused.map(pendingKey)).toEqual(["b"]);
   expect(decisions.complete).toBe(true);
 });
 
@@ -235,7 +235,7 @@ it("never publishes a catalog read that began before the owner's change as curre
 
 it("treats an acknowledged answer as no longer waiting, separately from confirmed history", () => {
   const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations, employees, histories };
-  expect(deriveDecisions(state).actionable.map((p) => p.item.id)).toEqual(["a"]);
+  expect(deriveDecisions(state).actionable.map(pendingKey)).toEqual(["a"]);
   expect(deriveDecisions(state, new Set(["a"])).actionable).toEqual([]);
   // Confirmed history is unchanged: the answer is not written into it.
   expect(open(histories.c1.history)).toEqual(["a"]);
@@ -259,3 +259,15 @@ it("runs refreshes one at a time and coalesces calls made during a run", async (
   expect(order).toEqual(["start 1", "end 1", "start 2", "end 2"]);
 });
 
+
+it("lists native approval requests as waiting for the owner until the session moves on", () => {
+  const waiting: ConversationHistory = {
+    status: "requires_action", artifacts: [], items: [],
+    approvals: [{ id: "req_1", turnId: "t1", tool: "query_business", server: "aicafe", message: "Allow a business query?" }],
+  };
+  expect(pendingItems("c1", "e1", waiting).map(pendingKey)).toEqual(["approval:req_1"]);
+  expect(pendingItems("c1", "e1", { ...waiting, status: "in_progress", approvals: [] })).toEqual([]);
+  const reconciler = new LiveReconciler();
+  reconciler.observe(true, { ...waiting, approvals: [] });
+  expect(reconciler.observe(true, waiting)).toBe(true);
+});
