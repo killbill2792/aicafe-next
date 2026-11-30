@@ -822,7 +822,7 @@
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
           "before": null,
-          "after": "04f8e270411a7d44c6818676434f31a81e0cff0e678b61fd6d8b0b752a3075f7"
+          "after": "7158b808ec11653ef312171d2a7fc79292a2c55bcf883c3f94452fc85757220e"
         },
         {
           "id": "artifact:supabase/migrations/20261130095959_workforce_delivery_extensions.sql",
@@ -832,7 +832,7 @@
         {
           "id": "artifact:supabase/migrations/20261130100000_workforce_membership_webhook.sql",
           "before": null,
-          "after": "78a7d9f295b2a9f69ef24d8e3408d8dfad0f1db1268851fd905c474109c2e113"
+          "after": "a8f0649ff145e255b852d4c225504267a6370801cee2fcb8fa1635fc4bf262cc"
         },
         {
           "id": "native-capability-candidate:src/application/managed-lifecycle.ts",
@@ -847,7 +847,7 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261130100000_workforce_membership_webhook.sql",
           "before": null,
-          "after": "78a7d9f295b2a9f69ef24d8e3408d8dfad0f1db1268851fd905c474109c2e113"
+          "after": "a8f0649ff145e255b852d4c225504267a6370801cee2fcb8fa1635fc4bf262cc"
         }
       ]
     },
@@ -1681,7 +1681,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "53eb724a85fa4dcaeddab194dcfc1270ba3392192698fb12734fe2dc120784be"
+          "after": "d867971c8fb36136a49e9dc698f045c35ec7a73632d8e0d6526051cecdc0cab4"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -1853,7 +1853,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": null,
-          "after": "508fcbbeb2fe546f652fea6e6b3a32a77a4413307b4a6d5b0e863ffcdf685d88"
+          "after": "d3b3e03bdf6c976562192cd24fe9c7afbe80a14b4a0b796d5a6b350e1602b22c"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",

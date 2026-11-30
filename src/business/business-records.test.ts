@@ -960,6 +960,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       method: "POST", body: JSON.stringify(body), headers,
     }), "supabase");
 
+    // This test substitutes Vault and pg_net; PGMQ itself is the pinned upstream SQL.
+    await admin.query(`
+      create schema vault;
+      create table vault.decrypted_secrets (name text primary key, decrypted_secret text);
+      create schema net;
+      grant usage on schema net to public;
+      create table net.http_request_queue (
+        id bigint generated always as identity primary key, url text, headers jsonb, body jsonb, timeout_milliseconds integer
+      );
+      grant select on net.http_request_queue to public;
+      create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
+      returns bigint language sql as $$
+        insert into net.http_request_queue(url, headers, body, timeout_milliseconds)
+        values ($1, $3, $2, $4) returning id
+      $$;
+    `);
     await admin.query(readFileSync(process.env.AICAFE_TEST_PGMQ_SQL!, "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130100000_workforce_membership_webhook.sql", import.meta.url), "utf8"));
     await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [principal.businessId, principal.userId]);
@@ -1017,6 +1033,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await store.employee(principal, id)).state).toBe("removed");
       expect(await count()).toBe(0);
       expect((await send(retry.body, retry.headers)).status).toBe(204);
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [principal.userId]);
+      await admin.query("delete from public.memberships where user_id = $1", [principal.userId]);
+      await dispatch();
+      const deleted = await delivery();
+      expect(deleted.body.type).toBe("DELETE");
+      expect((await send(deleted.body, deleted.headers)).status).toBe(204);
+      expect(await count()).toBe(0);
     } finally {
       runtime.mockRestore();
       vi.unstubAllEnvs();
