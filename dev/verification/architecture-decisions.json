@@ -1193,8 +1193,8 @@
         },
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
-          "before": "a6cef1d5616504fe86eb2d87507367b01e863ee3b8377ca185167ff4d0e9fe6a",
-          "after": "1c6c73c266451ffbea55d7b915ef9034b0424fc854ac9638800ad749fe31f1c3"
+          "before": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38",
+          "after": "bbda2d1c83045efe073bf41c0ddac3b3993c18cf6566d4c624d7706069ee0869"
         },
         {
           "id": "artifact:README.md",
@@ -1238,13 +1238,13 @@
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
-          "before": "3a5ca2bd772a39024e9db7f2bd1b9550f05470103a68ad7e4586a89f3874d4d7",
-          "after": "6e27b55040d28623e7b33287711eda7fc37868485740a388a5d02a7e88e6a2af"
+          "before": "1a7d2ad80ee5c5aca1b44d3ed801748c6fb5593650dec0f2c86fcdc54179b85d",
+          "after": "4ac7ce486d03241ebf2e66bfa6f540c69bcedb58a237e3f05237937607738b45"
         },
         {
           "id": "artifact:docs/managed-workforce.md",
-          "before": "a6cef1d5616504fe86eb2d87507367b01e863ee3b8377ca185167ff4d0e9fe6a",
-          "after": "1c6c73c266451ffbea55d7b915ef9034b0424fc854ac9638800ad749fe31f1c3"
+          "before": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38",
+          "after": "bbda2d1c83045efe073bf41c0ddac3b3993c18cf6566d4c624d7706069ee0869"
         },
         {
           "id": "artifact:package-lock.json",
