@@ -1,3 +1,4 @@
+import { postgresConnection } from "./postgres-connection";
 import { createClient } from "@supabase/supabase-js";
 import { Pool, type PoolClient } from "pg";
 
@@ -79,7 +80,7 @@ export class WorkforceStore {
   private readonly pool: Pool;
 
   constructor(connectionString: string) {
-    this.pool = new Pool({ connectionString });
+    this.pool = new Pool(postgresConnection(connectionString));
   }
 
   close() {

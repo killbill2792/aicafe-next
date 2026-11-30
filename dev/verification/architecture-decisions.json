@@ -2223,7 +2223,7 @@
       "id": "native-owner-prompt-lifecycle-and-capability-audit",
       "title": "Carry native execution and nested transcripts to Assistant UI",
       "owner": "application",
-      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable. PR #11 vendors the official Assistant UI registry stylesheet, and the workspace still has CSS selectors for the removed handwritten cards. Assistant UI infers pending tool rendering from the message status and disables ordinary composer sends during a run without its queue. The provider can finish prompt arguments while the turn continues, and accepts immediate steering. PR #11 also brought native tool cards that need the authorized MCP result and approval arguments. The former wire discarded native kinds and delegation. Owner approval, steering and session-start connections could prevent revocation while OpenAI acknowledged the request. Live migration verification also exposed immutable Supabase PUBLIC pg_net grants, which violate the scoped SQL reader boundary. Durable revocation must retain native queue leases without database HTTP credentials. The latest review also requires first-page receipt reconciliation, removal of the agent-create 10s abort and both signed lifecycle events.",
+      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable. PR #11 vendors the official Assistant UI registry stylesheet, and the workspace still has CSS selectors for the removed handwritten cards. Assistant UI infers pending tool rendering from the message status and disables ordinary composer sends during a run without its queue. The provider can finish prompt arguments while the turn continues, and accepts immediate steering. PR #11 also brought native tool cards that need the authorized MCP result and approval arguments. The former wire discarded native kinds and delegation. Owner approval, steering and session-start connections could prevent revocation while OpenAI acknowledged the request. Live migration verification also exposed immutable Supabase PUBLIC pg_net grants, which violate the scoped SQL reader boundary. Durable revocation must retain native queue leases without database HTTP credentials. The latest review also requires first-page receipt reconciliation, removal of the agent-create 10s abort and both signed lifecycle events. Credential-free Vercel network preflight reproduced SELF_SIGNED_CERT_IN_CHAIN on both regional Supabase session pooler hosts; direct IPv6 connection was unreachable. Supplying the published Supabase Root 2021 CA verified both pooler hostnames with TLS 1.3. The pinned pg driver also demonstrably lets URL sslmode override an explicit CA, requiring a narrow connection configuration correction.",
       "nativeAlternatives": [
         {
           "name": "OpenAI async function calls",
@@ -2264,6 +2264,11 @@
           "name": "Vercel Cron Jobs",
           "reference": "https://vercel.com/docs/cron-jobs/manage-cron-jobs",
           "result": "Use the platform schedule and bearer authorization; PGMQ owns durable retries via visibility leases."
+        },
+        {
+          "name": "Supabase verified PostgreSQL TLS",
+          "reference": "https://supabase.com/docs/guides/platform/ssl-enforcement",
+          "result": "Selected pg native TLS options and published Supabase Root 2021 CA; retain full hostname and chain checks, existing session pooling and role scope. No new runtime service, no credential retrieval, and no disabling verification."
         }
       ],
       "ownership": "OpenAI owns session, turn and call identity, status and results. The application verifies the active call and current owner grant. Assistant UI owns rich components, tool rendering and grouping. Workspace business UI supplies theme tokens and current authorization presentation. PGMQ owns the committed revocation receipt, native visibility lease and retry; Vercel Cron owns only the wakeup. Restricted application SQL can claim and acknowledge, but neither role can access the raw queue. OpenAI owns pause and cancel outcomes.",
@@ -2336,6 +2341,14 @@
         {
           "path": "dev/verification/app-fixture.cjs",
           "observation": "Browser fixture runs on stock PostgreSQL without Supabase delivery extensions. Exclude the exact four queue-specific historical and corrective migration files; deterministic PostgreSQL suite loads pinned PGMQ and tests the queue chain separately. Latest deterministic CI passed all 105 tests; owner-app fixture startup was corrected after it attempted to drop a transport it had not installed."
+        },
+        {
+          "path": "src/business/postgres-connection.ts",
+          "observation": "Credential-free TLS preflight from Vercel iad1: both regional IPv4 pooler hosts reached but failed default trust, direct IPv6 unreachable; published CA fingerprint 80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA verified both with TLS 1.3. Pinned pg 8.23.1 URL overrides CA, so helper supplies explicit equivalent strict options for the verified Supabase URL shape only. No password-based login tested."
+        },
+        {
+          "path": "src/business/postgres-connection.test.ts",
+          "observation": "Native driver configuration checks verify CA fingerprint, rejectUnauthorized, hostname and preservation of fixture or alternate configuration. TypeScript and 80 local tests pass; 27 database tests await CI."
         }
       ],
       "changes": [
@@ -2425,9 +2438,24 @@
           "after": "ccdd5db75ef5a4cc2f99fc563828a56ad2418fe58ab8e64e77e113251fbae22d"
         },
         {
+          "id": "artifact:src/business/business-records.ts",
+          "before": "d615d6aa921a9032dcb3aaaa2eee06afbf873924466ee750a468a85cf53a4e45",
+          "after": "4f4964a2c67e0ba7e8e33f1a2a1f0983c5212a3faf83ad2bbffa4b6e4c5100f9"
+        },
+        {
+          "id": "artifact:src/business/postgres-connection.test.ts",
+          "before": null,
+          "after": "18f05f9788194d78f22458cd3e8e11356416823c28bd895d271417cc6e45cd3b"
+        },
+        {
+          "id": "artifact:src/business/postgres-connection.ts",
+          "before": null,
+          "after": "5273e5c82ad236e9e2edb113defc871844815b0f7b5cc3f7fd5a86d65629024d"
+        },
+        {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "06bc32e2b42173eebeb574d5920e7d107da1aeb5ce5858b546fba1374396c73f",
-          "after": "0f637af39bf0c806473a1bb0d0cbfebe3a377a985c4b52d4fbfe755f0b835209"
+          "after": "b91e7c972265fae46a363255a2ccba1ae2ede3766203f100f212663163070210"
         },
         {
           "id": "artifact:src/presentation/design/generative-ui.css",
@@ -2520,9 +2548,29 @@
           "after": "7efa7a1d8c5d1549046a54b1bbfc948baca097e0094a5cd27f275169fdca4998"
         },
         {
+          "id": "external-interface:business:node:crypto",
+          "before": null,
+          "after": "5cf76b792c8da283cebd76119dda690a21fe82b328c0f8c2c09f9a9a0b74064f"
+        },
+        {
+          "id": "external-interface:business:pg",
+          "before": "3f7a5407cf3d54f15012ed585bda7b9f6718f729bab04890322b505d7e540c45",
+          "after": "32733b8ad551246967946b54dcf81b295601903478ea98494fc578aed8fed4d2"
+        },
+        {
+          "id": "external-interface:business:vitest",
+          "before": null,
+          "after": "f8e190ec9fdf1c7179a22ba21b1b4a2fc53a1dc3dd042f99c8597362b119833d"
+        },
+        {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "2b249ec9b60e6ea89890a3ddd9266473b0218503fb40cd28a9826e905acf80c4",
           "after": "6ab8b487584157b99aac1bf700bef05ed6aa5ffa21c58ecbac1a392067e66ddc"
+        },
+        {
+          "id": "native-capability-candidate:src/business/postgres-connection.ts",
+          "before": null,
+          "after": "78f2f86c780e74262be1406688e97f3081c80fa6632cf45f959b5240c4e307a0"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
@@ -2535,9 +2583,14 @@
           "after": "150282b3340ad27da9c6d3faa88a83f6c4f38fe3d5c8570c75ed18a14ae8a769"
         },
         {
+          "id": "public-interface:src/business/business-records.ts",
+          "before": "9f92e5583983bd122a5ada0491558199c6f2fb77318f0f92f6cf309afad3941d",
+          "after": "054995a7144d03c26264c949c6ee1fef1ee3c280969a8b39a9ef3dd799fbf89e"
+        },
+        {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "83e7e8ca4c1eaeee8c38e5286dac66cb91da9075c4b7e898a2c56aa08cf03266",
-          "after": "1c0ae164001c706057dd2260b4e299a1f333f721e11471b192bfeb8e40fe2200"
+          "after": "cc4949d03c486ec4c17d671c3b1f619b8af59e14ceb743b47c44c0674ec8ecc7"
         },
         {
           "id": "runtime-env:application:AICAFE_MEMBERSHIP_WEBHOOK_SECRET",
@@ -2568,6 +2621,16 @@
           "id": "service-or-data-config:vercel.json",
           "before": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2",
           "after": "61e12feb9fe308136decb82c431c255335442cb585c07d1744de480aece01c23"
+        },
+        {
+          "id": "transport:src/business/postgres-connection.test.ts",
+          "before": null,
+          "after": "cefb57225cd5aae00a53cd08c9f7899b30d9140e5ee2a8980ddbf86287bbaa12"
+        },
+        {
+          "id": "transport:src/business/postgres-connection.ts",
+          "before": null,
+          "after": "eba4259893756352904765e5c14e7e52c7a449985fb899457973dcb3b0fb3dcc"
         },
         {
           "id": "transport:src/business/workforce-store.ts",

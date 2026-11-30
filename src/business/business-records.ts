@@ -1,10 +1,11 @@
+import { postgresConnection } from "./postgres-connection";
 import { Client, Pool, type QueryArrayConfig } from "pg";
 
 type ScopeCheck = { business_id: string | null; owner_id: string | null; safe_role: boolean };
 type ReaderBackend = { pid: number; backend_start: string };
 
 async function stopReader(connectionString: string, backend: ReaderBackend) {
-  const control = new Client({ connectionString, connectionTimeoutMillis: 5_000 });
+  const control = new Client({ ...postgresConnection(connectionString), connectionTimeoutMillis: 5_000 });
   try {
     await control.connect();
     const { rows: [result] } = await control.query<{ stopped: boolean }>(`
@@ -24,9 +25,9 @@ export class BusinessRecords {
   private readonly scopedReaders: ReadonlyMap<string, BusinessRecords["reader"]>;
 
   constructor(connectionString: string, scopedConnections: Readonly<Record<string, string>> = {}) {
-    this.reader = { pool: new Pool({ connectionString }), connectionString };
+    this.reader = { pool: new Pool(postgresConnection(connectionString)), connectionString };
     this.scopedReaders = new Map(Object.entries(scopedConnections).map(([scope, connectionString]) =>
-      [scope.toLowerCase(), { pool: new Pool({ connectionString }), connectionString }],
+      [scope.toLowerCase(), { pool: new Pool(postgresConnection(connectionString)), connectionString }],
     ));
   }
 
