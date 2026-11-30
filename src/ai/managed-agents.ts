@@ -58,6 +58,8 @@ export class ManagedAgents {
   }
 
   saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string; autonomous: boolean }) {
+    // Native creates have no documented idempotency key. Let receipts reconcile
+    // an uncertain acknowledgement instead of letting the transport repeat it.
     return this.api.create({
       name: profile.name,
       instructions: profile.instructions,
@@ -65,11 +67,11 @@ export class ManagedAgents {
       metadata: { employee_id: profile.id, business_id: profile.businessId },
       tools: this.tools(profile.autonomous),
       multi_agent: { enabled: true },
-    });
+    }, { maxRetries: 0 });
   }
 
   editEmployee(id: string, name: string) {
-    return this.api.update(id, { name });
+    return this.api.update(id, { name }, { maxRetries: 0 });
   }
 
   async agentForEmployee(businessId: string, employeeId: string) {
@@ -103,7 +105,7 @@ export class ManagedAgents {
       environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
       metadata: input.metadata,
       input: input.input,
-    });
+    }, { maxRetries: 0 });
   }
 
   session(id: string, signal?: AbortSignal) {
@@ -144,7 +146,7 @@ export class ManagedAgents {
   cancel(sessionId: string) {
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.cancel" }],
-    });
+    }, { maxRetries: 0 });
   }
 
   routines(sessionId: string) {
@@ -159,23 +161,23 @@ export class ManagedAgents {
     return this.api.automations.create({
       ...schedule,
       target: { type: "existing_session", session_id: sessionId, instructions },
-    });
+    }, { maxRetries: 0 });
   }
 
   editRoutine(id: string, fields: AutomationUpdateParams) {
-    return this.api.automations.update(id, fields);
+    return this.api.automations.update(id, fields, { maxRetries: 0 });
   }
 
   pauseRoutine(id: string) {
-    return this.api.automations.pause(id);
+    return this.api.automations.pause(id, { maxRetries: 0 });
   }
 
   resumeRoutine(id: string) {
-    return this.api.automations.resume(id);
+    return this.api.automations.resume(id, { maxRetries: 0 });
   }
 
   deleteRoutine(id: string) {
-    return this.api.automations.delete(id);
+    return this.api.automations.delete(id, { maxRetries: 0 });
   }
 
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
+import { EventSourceParserStream } from "eventsource-parser/stream";
 import type {
   ConversationEvent, ConversationHistory, ConversationInput, ConversationItem,
 } from "../application/conversation-contract";
@@ -84,19 +85,15 @@ export function toAssistantMessages(history: ConversationHistory): ThreadMessage
 
 export async function* readConversationEvents(response: Response): AsyncGenerator<ConversationEvent> {
   if (!response.ok || !response.body) throw new Error("Unable to connect to this conversation.");
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
+  const reader = response.body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new EventSourceParserStream())
+    .getReader();
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) return;
-      buffer += value;
-      for (let boundary = buffer.indexOf("\n\n"); boundary !== -1; boundary = buffer.indexOf("\n\n")) {
-        const frame = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-        const data = frame.split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6));
-        if (data.length) yield JSON.parse(data.join("\n")) as ConversationEvent;
-      }
+      yield JSON.parse(value.data) as ConversationEvent;
     }
   } finally {
     await reader.cancel().catch(() => {});

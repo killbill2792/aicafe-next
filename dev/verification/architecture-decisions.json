@@ -159,7 +159,7 @@
           "result": "Selected inside a session. Its inherited parent credentials do not implement an independent saved employee with its own scope."
         }
       ],
-      "ownership": "OpenAI owns session and tool configuration, execution, events, schedules and credentials. The pinned official SDK is a client and the saved employee mapping remains application-owned.",
+      "ownership": "OpenAI owns session and tool configuration, execution, events, schedules and credentials. The pinned official SDK owns retries for reads and native keyed input events. Non-idempotent mutations are attempted once. The saved employee mapping remains application-owned.",
       "capabilities": [
         "managed-execution",
         "managed-scheduling-and-recovery",
@@ -173,7 +173,7 @@
         },
         {
           "path": "src/ai/managed-agents.test.ts",
-          "observation": "Simulated SDK transport asserts the beta headers, credential and routine payloads, and preservation of a separate provider MCP configuration."
+          "observation": "Simulated SDK transport asserts the beta headers, credential and routine payloads, preservation of a separate provider MCP configuration, and transport retry behavior per native idempotency contract."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -181,7 +181,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "1096b8f783ef7141088bdd056817def61c064e68a7cbf74e0f8eb8118d7f6901"
+          "after": "0153e13dad5a964b9e0d3a5d31ab43733b52c2461cbc35898d6158e7002847b7"
         },
         {
           "id": "contract:application->src/ai/managed-agents.ts",
@@ -216,12 +216,12 @@
         {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
           "before": null,
-          "after": "bf1cd61bb07453258b9144c3431db524f72cf396d884fed7b01516287e083f52"
+          "after": "807bbe434acef9905f72285a49d0fb3bfbc430eaf2bb53528c62a4b5ea2671b1"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "7934e095c06abd22f737337401751d81ae827697220916dc93a06687d4a34cfd"
+          "after": "2d4d5a5f298fcc793429c16a3a83edfa6391ff9c43d94da73de755a70a0f0fa1"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -475,7 +475,7 @@
         },
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
-          "observation": "Deterministic projection, authoritative text after snapshot overlap, fallback and logical native-key persistence across browser reloads and distinct intentional submissions."
+          "observation": "Uses the spec-compliant parser already locked by the MCP SDK for authorized SSE. Regression covers standard framing, authoritative text after snapshot overlap, fallback and native-key persistence across browser reloads and intentional new submissions."
         },
         {
           "path": "docs/managed-workforce.md",
@@ -502,7 +502,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "f644ad009073ca5e68eef9cfc11ac0729da64f30265c0684dc5bf873b7ed9f8e"
+          "after": "e34661cdd94992b0ca082794d69bed0e95b7026f22527efb69509282777c3474"
         },
         {
           "id": "contract:presentation->src/application/conversation-contract.ts",
@@ -523,6 +523,11 @@
           "id": "external-interface:presentation:@assistant-ui/react",
           "before": null,
           "after": "40015091c3e6823523906940af560e522a9b74f54c2eb91d21e1fbfa49815760"
+        },
+        {
+          "id": "external-interface:presentation:eventsource-parser/stream",
+          "before": null,
+          "after": "94898efb4cda0b73632902295677d29e8cac41429bd1b90ccfec11d8427efc2a"
         },
         {
           "id": "external-interface:presentation:react",
@@ -553,6 +558,11 @@
           "id": "runtime-dependency:package.json:@assistant-ui/react",
           "before": null,
           "after": "7ae9fd4de4b09897380a082301c0aebe54a2d2a69724b6746562ee2d4e7304d7"
+        },
+        {
+          "id": "runtime-dependency:package.json:eventsource-parser",
+          "before": null,
+          "after": "cd3e752bcb45428a4dd7f6920332096a46d8871c3310ecbd888f717becf169ea"
         },
         {
           "id": "runtime-dependency:package.json:react",
@@ -648,7 +658,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "576e97226c7a8885d743f6b4ed30c840180fcd0a18408a9b9c57f4244d95d4c7"
+          "after": "a84b278a7f22c8ec7e83d0251f62bd45c9989acde7b2292f70e03545975d138b"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -663,7 +673,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "576e97226c7a8885d743f6b4ed30c840180fcd0a18408a9b9c57f4244d95d4c7"
+          "after": "a84b278a7f22c8ec7e83d0251f62bd45c9989acde7b2292f70e03545975d138b"
         },
         {
           "id": "artifact:next.config.ts",
@@ -673,12 +683,12 @@
         {
           "id": "artifact:package-lock.json",
           "before": null,
-          "after": "8c41c031411dd7b64753c34ad98740df91e063aa0a2814e29e6e97c5424e9939"
+          "after": "1540b0707fb645aa8d9f4619b2a6c540686094f06dfe96506c0c90169fc9d0d7"
         },
         {
           "id": "artifact:package.json",
           "before": null,
-          "after": "3a92725a95987867e273367fab8b9ab2c8b3995b0a3e4a08e8fa5145f85e10c3"
+          "after": "74f38f488cdd6f451ee8c047b67be7bb6ec9c589b282d4c5f795db21a393cc42"
         },
         {
           "id": "artifact:src/application/http.ts",
@@ -693,7 +703,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "f8ccce3a1bb927869c90457a7651deb0d134a2e00a0f844121e193e2d0a08b00"
+          "after": "82e251c712bb719e30ae3ae5ecf56d7b19504b71835873bd9fd905af6ba210d5"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -876,7 +886,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "e2b2134cc6cfdfc13a507cf3e39fec964ca1242b59ae81a8a4c1bb9eaf07f05f"
+          "after": "803db4b03b54390cc7fa3c5e7d72a541400515141a8bc81b2ad046f182798da8"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -886,7 +896,7 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": null,
-          "after": "4bf0ee6af955483bb5df38aa87ca14db16b6db4d0ae23a805203122110447d4c"
+          "after": "212ea1707713c96dbf9d08286ed9c364c8918526de57c4aaa75f35d189572377"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -911,7 +921,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": null,
-          "after": "3fe4caf1dcfc6e60f584372e6a5926e350de5f21d3596a767583dda84bbbe9aa"
+          "after": "c6f8fd853aa5bea82de08dccfba393118234acf388aab8c4a83ac2c573998276"
         },
         {
           "id": "unclassified-artifact:.gitignore",

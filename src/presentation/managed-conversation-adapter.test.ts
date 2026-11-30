@@ -61,3 +61,16 @@ it("reuses the native input key when retrying an ambiguous send after reload", a
   expect(requests[3]).toEqual(requests[0]);
   expect(pending.size).toBe(0);
 });
+
+it("reads standard SSE frames across chunk boundaries", async () => {
+  const input = new ReadableStream<Uint8Array>({ start(controller) {
+    const encoder = new TextEncoder();
+    for (const chunk of [": keepalive\r", "\ndata: {\r\nda", 'ta: "type":"agent.session.idle"}\r\n\r', "\n"]) {
+      controller.enqueue(encoder.encode(chunk));
+    }
+    controller.close();
+  } });
+  const decoded = [];
+  for await (const event of readConversationEvents(new Response(input))) decoded.push(event);
+  expect(decoded).toEqual([{ type: "agent.session.idle" }]);
+});
