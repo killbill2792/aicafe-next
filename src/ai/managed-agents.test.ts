@@ -156,3 +156,25 @@ it("uses native session pagination, metadata updates and deletion without starti
   expect(calls[1].body).toEqual({ metadata });
   expect(calls.map(({ method }) => method)).toEqual(["GET", "POST", "DELETE"]);
 });
+
+it("uses the native Vercel machine header only on the verified business MCP in staging", async () => {
+  const canonical = "https://cafe.test/api/employee-mcp";
+  const staging = "https://cafe-git-test.vercel.app/api/employee-mcp";
+  const unrelated = { type: "mcp", server_label: "unrelated", transport: { type: "http", server_url: "https://unrelated.test/mcp" } };
+  const api = new OpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1",
+    fetch: async () => Response.json({ tools: [
+      { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: canonical } }, unrelated,
+    ] }) });
+  const agents = new ManagedAgents(api, "fixture-model", canonical, [], { url: staging, protectionSecret: "fixture-bypass" });
+  expect(await agents.sessionTools("agent", "employee-token")).toEqual([
+    { type: "mcp", server_label: "aicafe", connection_origin: "service",
+      transport: { type: "http", server_url: staging, authorization: "Bearer employee-token",
+        headers: { "x-vercel-protection-bypass": "fixture-bypass" } } },
+    unrelated,
+  ]);
+  const prod = new ManagedAgents(api, "fixture-model", canonical);
+  expect(await prod.sessionTools("agent", "employee-token")).toEqual([
+    { type: "mcp", server_label: "aicafe", connection_origin: "service",
+      transport: { type: "http", server_url: canonical, authorization: "Bearer employee-token" } }, unrelated,
+  ]);
+});

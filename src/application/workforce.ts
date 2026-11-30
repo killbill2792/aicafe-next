@@ -497,6 +497,13 @@ export class Workforce {
         input: assignment.input, hosted: assignment.hosted,
       });
     } catch (error) {
+      if (error instanceof OpenAI.APIError) {
+        const safeField = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_.\[\]-]{1,128}$/.test(value) ? value : undefined;
+        console.error("Managed session creation failed", {
+          status: error.status, requestId: error.requestID, code: safeField(error.code), param: safeField(error.param),
+          category: /mcp|server_url|connection_origin/i.test(error.message) ? "MCP configuration" : /environment|sandbox/i.test(error.message) ? "environment configuration" : /model/i.test(error.message) ? "model configuration" : /tool|function/i.test(error.message) ? "tool configuration" : /metadata/i.test(error.message) ? "metadata configuration" : "provider rejection",
+        });
+      }
       if (definitivelyRejected(error)) {
         await this.store.withConnection((connection) => this.store.releaseRequest(connection, request));
         throw new AccessError(502, "The provider rejected this assignment.");
@@ -875,9 +882,17 @@ export function configuredWorkforce() {
   } catch {
     throw new AccessError(503, "The owner-scoped database readers are being configured.");
   }
+  // Vercel stages a production-target build on its branch alias. The provider needs
+  // native machine authentication there, not a browser cookie or a public exception.
+  // Keep the configured canonical MCP URL in saved agents; only override session transport.
+  const stagingMcp = env.VERCEL_GIT_COMMIT_REF && env.VERCEL_GIT_COMMIT_REF !== "main"
+    && env.VERCEL_BRANCH_URL && env.VERCEL_AUTOMATION_BYPASS_SECRET
+    && /^[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_BRANCH_URL)
+    ? { url: new URL("/api/employee-mcp", `https://${env.VERCEL_BRANCH_URL}`).toString(), protectionSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET }
+    : undefined;
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }]),
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp),
       new WorkforceStore(controlUrl),
       new BusinessRecords(readerUrl, scopedReaders),
       grantSecret,

@@ -88,7 +88,7 @@ export function Home({ preselect }: { preselect?: string }) {
     incomplete: <><b>Some of your workspace couldn&apos;t be checked.</b> There may be decisions waiting.</>,
     paused: summary.kind === "paused" && <><b>Nothing needs you right now.</b> {summary.count === 1 ? "One decision waits" : `${summary.count} decisions wait`} for a paused employee.</>,
     "no-team": <>Add your first employee to get started.</>,
-    clear: <><b>You&apos;re all caught up.</b> Your team is handling the rest.</>,
+    clear: data.startupFailure ? <><b>Your team is saved.</b> Standing work has not finished starting.</> : <><b>You&apos;re all caught up.</b> Your team is handling the rest.</>,
   }[summary.kind];
   const gaps = data.decisions.unchecked.length;
 
@@ -170,6 +170,7 @@ export function Home({ preselect }: { preselect?: string }) {
         </>
       )}
       {gaps > 0 && !data.failure && <div className="banner warn" role="status"><Icon n="alert" /><span>{gaps === 1 ? "1 conversation" : `${gaps} conversations`} couldn&apos;t be checked for decisions.</span><button onClick={() => void data.refresh()}>Retry</button></div>}
+      {data.startupFailure && <div className="banner warn" role="alert"><Icon n="alert" /><span>Starter workforce setup: {data.startupFailure}</span><button onClick={() => void data.retryStartup()}>Retry setup</button></div>}
       {data.failure && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.failure}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
     </div></div>
   );

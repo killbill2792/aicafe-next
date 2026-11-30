@@ -43,6 +43,7 @@ export class ManagedAgents {
     private readonly mcpUrl: string,
     /** Native function tools the owner's client answers, such as Assistant UI's `prompt_user`. */
     private readonly functionTools: Extract<PersistedAgentToolParam, { type: "function" }>[] = [],
+    private readonly stagingMcp?: { url: string; protectionSecret: string },
   ) {
     this.api = client.beta.agents;
   }
@@ -94,7 +95,9 @@ export class ManagedAgents {
       }
       connected = true;
       return { ...tool, connection_origin: "service" as const,
-        transport: { ...tool.transport, authorization: `Bearer ${businessToken}` } };
+        transport: { ...tool.transport, authorization: `Bearer ${businessToken}`,
+          ...(this.stagingMcp ? { server_url: this.stagingMcp.url,
+            headers: { ...tool.transport.headers, "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } } : {}) } };
     });
     if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
     // Employees saved before a function tool existed never persisted it. The session list is the whole list, so any

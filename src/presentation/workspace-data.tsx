@@ -76,6 +76,7 @@ export type RoutineView = { certainty: Certainty; routines: RoutineSummary[] };
 type State = {
   loaded: boolean;
   failure: string | null;
+  startupFailure: string | null;
   /** The employee and conversation catalog: confirmed, the last confirmed copy, or never read. */
   catalog: Certainty;
   historyGaps: string[];
@@ -269,6 +270,16 @@ export class HistoryCache {
   }
 }
 
+/** A failed provider startup must never prevent the owner from reading the saved team. */
+export async function initializeWorkspace(request: Request): Promise<string | null> {
+  try {
+    await request<null>(endpoints.initialize, { method: "POST" });
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : "Starter workforce setup could not finish.";
+  }
+}
+
 /** Reads the workspace once. A history or routine read that fails keeps the last confirmed value and is
  * reported as a gap instead of as "none". A failed catalog read throws, and the caller keeps the last copy. */
 export async function readWorkspace(
@@ -361,7 +372,7 @@ function writeLocal(key: string, value: unknown) {
 function useWorkspaceState(account: Account) {
   const fetchAuthorized = account.fetch;
   const [state, setState] = useState<State>({
-    loaded: false, failure: null, catalog: "unavailable", historyGaps: [], superseded: [], routineGaps: [], business: null, employees: [], conversations: [], routines: {}, histories: {},
+    loaded: false, failure: null, startupFailure: null, catalog: "unavailable", historyGaps: [], superseded: [], routineGaps: [], business: null, employees: [], conversations: [], routines: {}, histories: {},
   });
   const histories = useRef(new HistoryCache());
   const [flashes, setFlashes] = useState<Record<string, number>>({});
@@ -383,25 +394,33 @@ function useWorkspaceState(account: Account) {
   }, [fetchAuthorized]);
 
   const confirmedRoutines = useRef<Record<string, RoutineSummary[]>>({});
-  const initialized = useRef(false);
+  const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
   const loadOnce = useCallback(async () => {
+    if (!startup.current.attempted) {
+      startup.current.attempted = true;
+      startup.current.failure = await initializeWorkspace(request);
+    }
     try {
-      if (!initialized.current) {
-        await request<null>(endpoints.initialize, { method: "POST" });
-        initialized.current = true;
-      }
       const read = await readWorkspace(request, histories.current, confirmedRoutines.current);
-      setState({ loaded: true, failure: null, ...read, histories: histories.current.snapshot() });
+      setState({ loaded: true, failure: null, startupFailure: startup.current.failure, ...read, histories: histories.current.snapshot() });
     } catch (error) {
+      // A provider catalog outage must not hide the independently persisted employee list.
+      const team = await request<{ employees: EmployeeSummary[] }>(endpoints.employees).catch(() => null);
       // Keep the last confirmed copy, but never present it as current.
       setState((s) => ({
         ...s, loaded: true, catalog: s.catalog === "unavailable" ? "unavailable" : "stale",
+        startupFailure: startup.current.failure,
+        ...(team ? { employees: team.employees } : {}),
         failure: error instanceof Error ? error.message : "The workspace is unavailable.",
       }));
     }
   }, [request]);
   // One refresh runs at a time, so an older response can never replace newer state.
   const load = useMemo(() => coalesced(loadOnce), [loadOnce]);
+  const retryStartup = useCallback(() => {
+    if (startup.current.failure) startup.current.attempted = false;
+    return load();
+  }, [load]);
 
   useEffect(() => {
     void load();
@@ -532,7 +551,7 @@ function useWorkspaceState(account: Account) {
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, flash, respond, startConversation, employeeMood,
-    refresh: load, refreshCatalog: changed, request, mutate,
+    refresh: load, retryStartup, refreshCatalog: changed, request, mutate,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>

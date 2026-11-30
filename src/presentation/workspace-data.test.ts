@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView, initializeWorkspace,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -273,4 +273,17 @@ it("lets a decision be answered only while its saved copy is confirmed", () => {
   expect(canAnswer({ unchecked: ["c1"], reconciling: [] }, pending)).toBe(false);
   expect(canAnswer({ unchecked: [], reconciling: ["c1"] }, pending)).toBe(false);
   expect(canAnswer({ unchecked: ["c2"], reconciling: ["c3"] }, pending)).toBe(true);
+});
+
+it("retains the existing team when native standing-work initialization is rejected", async () => {
+  const api = fixture();
+  const request = (async (path: string) => {
+    if (path.endsWith("/initialize")) throw new Error("The provider rejected this assignment.");
+    return (api.request as Parameters<typeof initializeWorkspace>[0])(path);
+  }) as Parameters<typeof initializeWorkspace>[0];
+  const startupFailure = await initializeWorkspace(request);
+  expect(startupFailure).toBe("The provider rejected this assignment.");
+  const read = await readWorkspace(request, new HistoryCache(), {});
+  expect(read.employees.map((employee) => employee.id)).toEqual(["e1"]);
+  expect(read.catalog).toBe("confirmed");
 });

@@ -10,6 +10,7 @@ import { EmployeeMark, relativeTime, useNav } from "./ui";
 function activity(data: ReturnType<typeof useWorkspace>, e: EmployeeSummary) {
   if (e.state === "paused") return "Paused";
   if (e.state === "provisioning") return "Getting set up";
+  if (e.autonomous && !e.conversationId) return e.role + " · Standing work not started";
   const running = data.conversations.find((c) => c.employee.id === e.id && (c.status === "in_progress" || c.status === "requires_action"));
   if (running) return "Working on " + data.titleOf(running);
   if (data.pending.some((p) => p.employeeId === e.id)) return "Waiting for you";
@@ -40,8 +41,9 @@ export function Team() {
         <button className="btn sm" onClick={() => setAdding(true)}><Icon n="userplus" sm />Add employee</button>
         <p>Each employee has their own conversations, responsibilities and access. Employees can propose new roles when the business needs them.</p></div>
       {!data.loaded && <div className="skeleton" style={{ height: 200 }} />}
-      {data.loaded && failed(data.catalog) && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.catalog === "unavailable" ? "Your team couldn't be loaded." : "Your team couldn't be refreshed. This is the last known list."}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
-      {data.catalog === "confirmed" && !data.employees.length && <div className="empty"><b>No employees yet</b>Add your first employee to start delegating work.</div>}
+      {data.loaded && failed(data.catalog) && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.employees.length ? "Some workspace information could not be loaded. Your saved team is shown." : "Your team could not be loaded."}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
+      {data.startupFailure && <div className="banner warn" role="alert"><Icon n="alert" /><span>Starter workforce setup: {data.startupFailure}</span><button onClick={() => void data.retryStartup()}>Retry setup</button></div>}
+      {data.catalog === "confirmed" && !data.startupFailure && !data.employees.length && <div className="empty"><b>No employees yet</b>Add your first employee to start delegating work.</div>}
       <ul className="row-list">{data.employees.map((e) => (
         <li key={e.id}><button className="lrow" style={{ gridTemplateColumns: "44px minmax(0,1fr) auto auto" }} onClick={() => nav.go({ name: "employee", id: e.id })}>
           <EmployeeMark employee={e} size={40} status state={data.employeeMood(e)} />
