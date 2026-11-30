@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
+  "functions": {
+    "app/api/employee-mcp/route.ts": {
+      "supportsCancellation": true
+    }
+  },
   "git": {
     "deploymentEnabled": {
       "intelligence/managed-workforce": false,

@@ -385,7 +385,7 @@
         {
           "id": "artifact:app/api/employee-mcp/route.ts",
           "before": null,
-          "after": "1b2bfb290dbe1d4b232e9ced3cf4ca008f4f15b75bf3dacbae60b6232fadd78e"
+          "after": "4feeaccec65d9df9ecc8120dcbed8bd3a67d8eeee6b4de9a90227ea78c310bb1"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -405,7 +405,7 @@
         {
           "id": "endpoint:app/api/employee-mcp/route.ts",
           "before": null,
-          "after": "67786e6193b3dab24d8239a6816afddb00a53ec3da2cbf809f829737dbdf3787"
+          "after": "c7ba24cbd3fe4cec08d4e8bd44a83fcf8a0332f05f48c3c5e151b264066f7d2b"
         },
         {
           "id": "external-interface:integration:@modelcontextprotocol/sdk/server/mcp.js",
@@ -431,6 +431,11 @@
           "id": "runtime-dependency:package.json:@modelcontextprotocol/sdk",
           "before": null,
           "after": "d59b130b87a7609421803888dddae370dde061f19a943fb7f1ff002540675392"
+        },
+        {
+          "id": "transport:app/api/employee-mcp/route.ts",
+          "before": null,
+          "after": "b4bc57beefa899f161cd31f1dae455e9f9ebce9a09e1f818d6b42d72827330e1"
         },
         {
           "id": "transport:src/integration/business-mcp.ts",
@@ -603,6 +608,11 @@
           "result": "Use the existing application framework and Web Request/Response interface. The deployment supports the endpoints independently of the presentation. Do not add a second service or a duplicate Vercel entrypoint."
         },
         {
+          "name": "Native Node.js function cancellation",
+          "reference": "https://vercel.com/docs/functions/functions-api-reference#cancel-requests",
+          "result": "Opt in only for the MCP route. Next.js after keeps the read cleanup alive after a disconnect. PostgreSQL terminates the dedicated reader through the same scoped login."
+        },
+        {
           "name": "Vercel Git branch deployment controls",
           "reference": "https://vercel.com/docs/project-configuration/git-configuration",
           "result": "Disable automatic deployment for both PR branches. Existing GitHub Actions jobs supply deterministic evidence."
@@ -630,7 +640,7 @@
         },
         {
           "path": "vercel.json",
-          "observation": "Exact branch-only settings prevent auto previews while GitHub Actions checks the branches."
+          "observation": "Exact branch-only settings prevent auto previews. The employee MCP function opts into native request cancellation."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -638,7 +648,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38"
+          "after": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -653,7 +663,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38"
+          "after": "a31a317e6c2618d22497edb449ae681f3f501b301fe9c5ea3ff8defd6d793287"
         },
         {
           "id": "artifact:next.config.ts",
@@ -693,7 +703,7 @@
         {
           "id": "artifact:vercel.json",
           "before": null,
-          "after": "8100ef5e203fe5ea0b4cd4553a9eb67b61685c2dfe6319dfc25bbc7e1d88029a"
+          "after": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2"
         },
         {
           "id": "endpoint:app/api/workforce/[[...path]]/route.ts",
@@ -714,6 +724,11 @@
           "id": "external-interface:application:next",
           "before": null,
           "after": "4f24823761087015696769705f0bf8e4492dedf998c8e6789b044a87928a2849"
+        },
+        {
+          "id": "external-interface:application:next/server",
+          "before": null,
+          "after": "af135d19c1a1017822a34a2d31c6b74ae127abd9df179ac789fe772e6427869f"
         },
         {
           "id": "external-interface:application:node:crypto",
@@ -808,7 +823,7 @@
         {
           "id": "service-or-data-config:vercel.json",
           "before": null,
-          "after": "8100ef5e203fe5ea0b4cd4553a9eb67b61685c2dfe6319dfc25bbc7e1d88029a"
+          "after": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2"
         },
         {
           "id": "transport:src/application/workforce.ts",
