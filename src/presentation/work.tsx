@@ -14,10 +14,13 @@ export function useWorkRows() {
   const data = useWorkspace();
   const nav = useNav();
   const rows: Row[] = [];
-  for (const p of data.pending) {
+  for (const p of [...data.pending, ...data.pausedPending]) {
     const props = p.item.content.props as Record<string, unknown>;
     const title = typeof props.question === "string" ? props.question : typeof props.subject === "string" ? props.subject : p.item.content.fallback;
-    rows.push({ key: "p" + p.item.id, s: "needs", title, why: p.item.content.component === "draft" ? "Waiting for your approval" : "Waiting for your decision", side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
+    const paused = data.pausedPending.includes(p) ? data.employees.find((e) => e.id === p.employeeId) : undefined;
+    const why = paused ? `Waiting · ${paused.name} is paused`
+      : p.item.content.component === "draft" ? "Waiting for your approval" : "Waiting for your decision";
+    rows.push({ key: "p" + p.item.id, s: "needs", title, why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
   }
   for (const c of data.conversations) {
     if (c.status === "in_progress" || c.status === "requires_action") {
@@ -51,6 +54,14 @@ export function Work() {
         {data.employees.map((e) => <button key={e.id} aria-pressed={filter === e.id} onClick={() => setFilter(e.id)}><EmployeeMark employee={e} size={20} />{e.name}</button>)}
       </div>
       {!data.loaded && <div className="skeleton" style={{ height: 160, marginTop: 16 }} />}
+      {data.loaded && (data.historyGaps.length > 0 || data.routineGaps.length > 0) && (
+        <div className="banner warn" role="status" style={{ marginTop: 16 }}><Icon n="alert" />
+          <span>{[
+            data.historyGaps.length ? `${data.historyGaps.length === 1 ? "1 conversation" : `${data.historyGaps.length} conversations`} couldn't be checked for decisions` : "",
+            data.routineGaps.length ? `routines for ${data.routineGaps.map((id) => data.employees.find((e) => e.id === id)?.name ?? "an employee").join(", ")} couldn't be refreshed, so the last known schedule is shown` : "",
+          ].filter(Boolean).join("; ")}.</span>
+          <button onClick={() => void data.refresh()}>Retry</button></div>
+      )}
       {data.loaded && !rows.length && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {
         const list = rows.filter((r) => r.s === g);

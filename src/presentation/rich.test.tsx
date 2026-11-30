@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { ChartCard, ChoiceCard, DraftCard } from "./rich";
+import { ChartCard, ChoiceCard, DraftCard, PresentationHostContext, TableCard } from "./rich";
 
 const context = (fallback: string) => ({ aicafePresentation: { id: "p1", fallback } });
 
@@ -43,4 +43,20 @@ it("shows values that aren't numbers as supplied instead of charting them as zer
   expect(mixed).toContain(">N/A<");
   const text = renderToStaticMarkup(<ChartCard props={{ title: "Notes", categories: ["Mon"], series: [{ name: "A", values: [3] }, { name: "B", values: ["closed"] }], ...context("Notes") }} />);
   expect(text).toContain(">closed<");
+});
+
+it("keeps every table cell when rows are wider than the headings", () => {
+  const html = renderToStaticMarkup(<TableCard props={{ columns: ["Item", "Qty"], rows: [["Milk", 4, "reorder"]], ...context("Stock") }} />);
+  expect(html).toContain(">reorder<");
+  expect((html.match(/<th[ >]/g) ?? []).length).toBe(3);
+});
+
+it("shows a draft answered in the chat as resolved, not approved", () => {
+  const props = { to: "Supplier", body: "Hi", ...context("Draft") };
+  const host = { employee: { id: "e1", name: "Maya", accent: "#000" }, family: "pantry", inThread: true, openDocument: () => {}, respond: async () => {},
+    answered: () => ({ presentation: "p1", component: "draft", action: "reply", label: "Answered in chat" }) };
+  const html = renderToStaticMarkup(<PresentationHostContext.Provider value={host as never}><DraftCard props={props} /></PresentationHostContext.Provider>);
+  expect(html).toContain("Answered in chat");
+  expect(html).not.toContain("Approved");
+  expect(html).not.toContain(">Send<");
 });

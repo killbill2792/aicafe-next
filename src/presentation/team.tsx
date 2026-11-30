@@ -172,6 +172,7 @@ export function Profile({ id }: { id: string }) {
           <div className="btnrow"><button className="btn emp" disabled={busy || (form.name === employee.name && form.role === employee.role && form.objectives === employee.objectives)}>Save</button></div>
         </form>
       )}
+      {sub === "routines" && data.routineGaps.includes(id) && <p className="foot" role="status">These routines couldn&apos;t be refreshed just now. This is the last known schedule. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
       {sub === "routines" && (routines.length
         ? <ul className="row-list">{routines.map((r) => <li key={r.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { nav.go({ name: "work" }); nav.openPanel({ kind: "routine", employeeId: id, routineId: r.id }); }}><StatusIcon s={r.status === "paused" ? "paused" : "routine"} /><span className="tt"><b>{r.name}</b><small>{describeSchedule(r)}</small></span><span className="side">{r.created_by?.type === "agent" ? "Set up by " + employee.name : "Set up by you"}</span></button></li>)}</ul>
         : <p className="foot">{employee.autonomous ? `${employee.name} hasn't set up any routines yet.` : `${employee.name} works when given an assignment and doesn't run routines.`}</p>)}

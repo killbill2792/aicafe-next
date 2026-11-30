@@ -36,6 +36,10 @@ type HistoryEntry = { lastActiveAt?: number; history: ConversationHistory };
 type State = {
   loaded: boolean;
   failure: string | null;
+  /** Conversations whose saved history couldn't be read on the latest refresh. */
+  historyGaps: string[];
+  /** Employees whose routines couldn't be read on the latest refresh; their last confirmed routines are kept. */
+  routineGaps: string[];
   business: WorkspaceSummary["business"];
   employees: EmployeeSummary[];
   conversations: ConversationSummary[];
@@ -58,15 +62,31 @@ export function actionableDecision(component: string, props: Record<string, unkn
   return false;
 }
 
-/** Owner interactions answered in a history, keyed by presentation ID. */
+/** How the owner answered each decision in a history, keyed by presentation ID.
+ * A typed interaction answers its own decision. Decision cards invite the owner to answer in the chat
+ * instead, so a plain owner message answers every decision still open before it; the employee reads
+ * that message natively and presents a new decision if it still needs one. */
 export function answeredInteractions(history: ConversationHistory | undefined) {
   const answered = new Map<string, OwnerInteraction>();
+  const open: Array<{ id: string; component: string }> = [];
   for (const item of history?.items ?? []) {
+    if (item.type === "presentation") {
+      if (actionableDecision(item.content.component, item.content.props)) open.push({ id: item.id, component: item.content.component });
+      continue;
+    }
     if (item.type !== "message" || item.role !== "user") continue;
     for (const part of item.content) {
       if (part.type !== "input_text") continue;
       const interaction = parseOwnerInteraction(part.text);
-      if (interaction) answered.set(interaction.presentation, interaction);
+      if (interaction) {
+        answered.set(interaction.presentation, interaction);
+      } else if (part.text.trim()) {
+        for (const decision of open) {
+          if (!answered.has(decision.id)) {
+            answered.set(decision.id, { presentation: decision.id, component: decision.component, action: "reply", label: "Answered in chat" });
+          }
+        }
+      }
     }
   }
   return answered;
@@ -77,6 +97,81 @@ export function pendingItems(conversationId: string, employeeId: string, history
   return (history?.items ?? []).flatMap((item) =>
     item.type === "presentation" && actionableDecision(item.content.component, item.content.props) && !answered.has(item.id)
       ? [{ conversationId, employeeId, item }] : []);
+}
+
+type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
+
+/** A paused employee can't receive an answer, so their decisions wait separately and never block the others. */
+export function splitPending(all: PendingItem[], employees: Pick<EmployeeSummary, "id" | "state">[]) {
+  const active = new Set(employees.filter((e) => e.state === "active").map((e) => e.id));
+  return { pending: all.filter((p) => active.has(p.employeeId)), pausedPending: all.filter((p) => !active.has(p.employeeId)) };
+}
+
+/** Reads the workspace once. Saved histories and confirmed routines are caches updated in place:
+ * a read that fails keeps the last confirmed value and is reported as a gap instead of as "none". */
+export async function readWorkspace(
+  request: Request,
+  histories: Record<string, HistoryEntry>,
+  confirmedRoutines: Record<string, RoutineSummary[]>,
+) {
+  const [workspace, team, catalog] = await Promise.all([
+    // The business profile is display data; its absence never blocks the workspace.
+    request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
+    request<{ employees: EmployeeSummary[] }>(endpoints.employees),
+    request<{ conversations: ConversationSummary[] }>(endpoints.conversations),
+  ]);
+  const routines: Record<string, RoutineSummary[]> = {};
+  const routineGaps: string[] = [];
+  await Promise.all(team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused")).map(async (e) => {
+    try {
+      routines[e.id] = confirmedRoutines[e.id] = (await request<{ routines: RoutineSummary[] }>(endpoints.employee(e.id) + "/routines")).routines;
+    } catch {
+      // An unavailable list is not an empty one: keep what was last confirmed.
+      routineGaps.push(e.id);
+      if (confirmedRoutines[e.id]) routines[e.id] = confirmedRoutines[e.id];
+    }
+  }));
+  // Every conversation's saved history is read once and refreshed only when its activity changes,
+  // so a decision raised long ago still reaches Home and Work. A conversation without an activity
+  // time can't show that it changed, so its history is read on every refresh.
+  const ordered = [...catalog.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
+  const stale = ordered.filter((c) => !histories[c.id] || c.lastActiveAt == null || histories[c.id].lastActiveAt !== c.lastActiveAt);
+  const historyGaps: string[] = [];
+  for (let i = 0; i < stale.length; i += 4) {
+    await Promise.all(stale.slice(i, i + 4).map(async (c) => {
+      try {
+        histories[c.id] = { lastActiveAt: c.lastActiveAt, history: await request<ConversationHistory>(conversationEndpoint(c.id)) };
+      } catch {
+        // Keep the last confirmed history and report the gap, so nothing claims there are no decisions.
+        historyGaps.push(c.id);
+      }
+    }));
+  }
+  return { business: workspace.business, employees: team.employees, conversations: catalog.conversations, routines, routineGaps, historyGaps };
+}
+
+/** Runs `task` one call at a time. Calls made while it runs share one more run afterwards,
+ * and every caller resolves only after a run that started after its call has finished. */
+export function coalesced(task: () => Promise<void>) {
+  let running: Promise<void> | null = null;
+  let again = false;
+  return (): Promise<void> => {
+    if (running) {
+      again = true;
+      return running;
+    }
+    running = (async () => {
+      try {
+        do {
+          again = false;
+          await task();
+        } while (again);
+      } finally {
+        running = null;
+      }
+    })();
+    return running;
+  };
 }
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -94,7 +189,7 @@ function writeLocal(key: string, value: unknown) {
 function useWorkspaceState(account: Account) {
   const fetchAuthorized = account.fetch;
   const [state, setState] = useState<State>({
-    loaded: false, failure: null, business: null, employees: [], conversations: [], routines: {}, histories: {},
+    loaded: false, failure: null, historyGaps: [], routineGaps: [], business: null, employees: [], conversations: [], routines: {}, histories: {},
   });
   const histories = useRef<Record<string, HistoryEntry>>({});
   const [flashes, setFlashes] = useState<Record<string, number>>({});
@@ -113,42 +208,17 @@ function useWorkspaceState(account: Account) {
     return (response.status === 204 ? null : await response.json()) as T;
   }, [fetchAuthorized]);
 
-  const load = useCallback(async () => {
+  const confirmedRoutines = useRef<Record<string, RoutineSummary[]>>({});
+  const loadOnce = useCallback(async () => {
     try {
-      const [workspace, team, catalog] = await Promise.all([
-        // The business profile is display data; its absence never blocks the workspace.
-        request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
-        request<{ employees: EmployeeSummary[] }>(endpoints.employees),
-        request<{ conversations: ConversationSummary[] }>(endpoints.conversations),
-      ]);
-      const routines: Record<string, RoutineSummary[]> = {};
-      await Promise.all(team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused")).map(async (e) => {
-        try {
-          routines[e.id] = (await request<{ routines: RoutineSummary[] }>(endpoints.employee(e.id) + "/routines")).routines;
-        } catch {
-          routines[e.id] = [];
-        }
-      }));
-      // Every conversation's saved history is read once and refreshed only when its activity changes,
-      // so a decision raised long ago still reaches Home and Work.
-      const ordered = [...catalog.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
-      // A conversation without an activity time can't show that it changed, so its history is read on every refresh.
-      const stale = ordered.filter((c) => !histories.current[c.id] || c.lastActiveAt == null || histories.current[c.id].lastActiveAt !== c.lastActiveAt);
-      for (let i = 0; i < stale.length; i += 4) {
-        await Promise.all(stale.slice(i, i + 4).map(async (c) => {
-          try {
-            histories.current[c.id] = { lastActiveAt: c.lastActiveAt, history: await request<ConversationHistory>(conversationEndpoint(c.id)) };
-          } catch { /* the conversation stays available from the catalog */ }
-        }));
-      }
-      setState({
-        loaded: true, failure: null, business: workspace.business,
-        employees: team.employees, conversations: catalog.conversations, routines, histories: { ...histories.current },
-      });
+      const read = await readWorkspace(request, histories.current, confirmedRoutines.current);
+      setState({ loaded: true, failure: null, ...read, histories: { ...histories.current } });
     } catch (error) {
       setState((s) => ({ ...s, loaded: true, failure: error instanceof Error ? error.message : "The workspace is unavailable." }));
     }
   }, [request]);
+  // One refresh runs at a time, so an older response can never replace newer state.
+  const load = useMemo(() => coalesced(loadOnce), [loadOnce]);
 
   useEffect(() => {
     void load();
@@ -189,8 +259,9 @@ function useWorkspaceState(account: Account) {
     }), 3600);
   }, []);
 
-  const pending = useMemo(() => state.conversations.flatMap((c) =>
+  const allPending = useMemo(() => state.conversations.flatMap((c) =>
     pendingItems(c.id, c.employee.id, state.histories[c.id]?.history)), [state.conversations, state.histories]);
+  const { pending, pausedPending } = useMemo(() => splitPending(allPending, state.employees), [allPending, state.employees]);
 
   const answerKeys = useRef(new Map<string, string>());
   const respond = useCallback(async (conversationId: string, interaction: OwnerInteraction) => {
@@ -256,7 +327,7 @@ function useWorkspaceState(account: Account) {
   }, [state.histories]);
 
   return {
-    ...state, pending, seen, markSeen, titleOf, recordHistory, flash, respond, startConversation, employeeMood,
+    ...state, pending, pausedPending, seen, markSeen, titleOf, recordHistory, flash, respond, startConversation, employeeMood,
     refresh: load, request, mutate,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),

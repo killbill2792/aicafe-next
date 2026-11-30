@@ -985,7 +985,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": null,
-          "after": "cefdebc5e7658c616613a618fbd2ac6b72770e95fdea35ec4c1bc557fe7aba40"
+          "after": "f504f51512aa3f0c58a38afcf84c63c96b0b7e100e08b929e2486610a8611da2"
         },
         {
           "id": "artifact:src/presentation/icons.tsx",
@@ -1000,12 +1000,12 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": null,
-          "after": "0796d7d85be9a480658c7106182907f33bf99389ca396111f554a72a99709423"
+          "after": "e7030c36a338c3f2c6882e71d89416f93701704f9660e5e2fd88d1aaf3629ed7"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": null,
-          "after": "ce445c2413905d73fd0db64076cce134bc3fb1e758284258cf881e36e2cd1a09"
+          "after": "8df512ca66aeb3e2bccdf8df267ebf5989a3949700b5c17511bb261d7ab05087"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -1020,12 +1020,12 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": null,
-          "after": "f9a5141989250a340f17f4ec1b76551ae2c2e2ab5721e13dfacd132f6de1b6e4"
+          "after": "fbec936f5b3816248af371557f7a84d77a95d06d583362e4a6abee2666ac7049"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "ae52e3d00a3db7f709267ad423332cd778b2ff86dd09a7fb20f85883b563b580"
+          "after": "f4bf09cc9e9ba8ee0fc8bb7f07d735c45aaa2212865ae52c95890b52e9cf15bd"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -1194,7 +1194,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "9d4234d7acef95b876314dfd234592c617a336e430c99588fc24163f25b45701",
-          "after": "3ed96bae44c26a7fecc9f2de3452082e3310c3e5d2902c50645d26eac7558a0a"
+          "after": "f3373851eda79410cd2e53203f987c3ea601d0f598e2f4b0c6e247132a007930"
         },
         {
           "id": "artifact:README.md",
@@ -1244,7 +1244,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "9d4234d7acef95b876314dfd234592c617a336e430c99588fc24163f25b45701",
-          "after": "3ed96bae44c26a7fecc9f2de3452082e3310c3e5d2902c50645d26eac7558a0a"
+          "after": "f3373851eda79410cd2e53203f987c3ea601d0f598e2f4b0c6e247132a007930"
         },
         {
           "id": "artifact:package-lock.json",
@@ -1590,12 +1590,12 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": null,
-          "after": "adcd843aadd80afcc59cc574efb9fc9d803dd8800ade9b4ecc0799fabb9eca52"
+          "after": "f1cc1d6fbe8c268ac08c2d968bad3cc0754fad58050d00267453ec6fa09e126d"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": null,
-          "after": "48382a08eab15c04eb1833d1a494abd523a1a8d9581995e62c985b9af5caaa0b"
+          "after": "0efbd5ada9d34befe5fa533297f8b15e537f93ab5be74d0ea941edf7d40b44e4"
         }
       ]
     }

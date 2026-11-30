@@ -116,9 +116,11 @@ export function DraftCard({ props, header, onPicked }: { props: Record<string, u
   const answer = host?.answered(id);
   const channel = str(props.channel) || "Message";
   const email = /mail/i.test(channel);
-  const approved = !!answer;
+  // A draft is approved only by its Send action; a reply in the chat resolves it without approving it.
+  const resolved = !!answer;
+  const approved = answer?.action === "approve";
   // Without a recipient and a body there is nothing to approve; show the readable fallback.
-  if (!approved && !actionableDecision("draft", props)) return <FallbackCard props={props} />;
+  if (!resolved && !actionableDecision("draft", props)) return <FallbackCard props={props} />;
   const shown = approved && answer?.value && typeof answer.value === "object" && "body" in answer.value
     ? str((answer.value as { body: unknown }).body) : body;
   async function approve() {
@@ -138,12 +140,12 @@ export function DraftCard({ props, header, onPicked }: { props: Record<string, u
     <div className="draft" style={{ "--emp": host?.employee.accent } as CSSProperties}>
       {header && <div style={{ padding: "14px 18px 0" }}>{header}</div>}
       <div className="draft-h"><Icon n={email ? "mail" : "phone"} sm /><b>{channel} to {str(props.to)}</b>
-        <span className={"tag " + (approved ? "ok" : "mute")} style={{ marginLeft: "auto" }}>{approved ? "Approved" : "Draft"}</span></div>
+        <span className={"tag " + (approved ? "ok" : "mute")} style={{ marginLeft: "auto" }}>{approved ? "Approved" : resolved ? answer?.label ?? "Answered" : "Draft"}</span></div>
       {str(props.subject) && <div className="subj">{str(props.subject)}</div>}
       {edit
         ? <div style={{ padding: "8px 14px 0" }}><textarea id={"draft-" + id} className="input" rows={7} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Edit draft" /></div>
-        : <div className={"body" + (approved ? " full" : "")}>{shown}</div>}
-      {!approved && (
+        : <div className={"body" + (resolved ? " full" : "")}>{shown}</div>}
+      {!resolved && (
         <div className="acts">
           <button className="btn emp" onClick={approve} disabled={busy}><Icon n="up" sm />Send</button>
           <button className="btn" onClick={() => setEdit(!edit)}>{edit ? "Done" : "Edit"}</button>
@@ -255,9 +257,11 @@ export function ChartCard({ props }: { props: Record<string, unknown> }) {
 
 /* ---------------- table ---------------- */
 export function TableCard({ props }: { props: Record<string, unknown> }) {
-  const columns = arr<unknown>(props.columns).map(str);
   const rows = arr<unknown>(props.rows).map((r) => arr<unknown>(r));
-  if (!columns.length) return <FallbackCard props={props} />;
+  const declared = arr<unknown>(props.columns).map(str);
+  if (!declared.length) return <FallbackCard props={props} />;
+  // Rows wider than the headings keep every supplied cell under an unnamed column.
+  const columns = [...declared, ...Array(Math.max(0, ...rows.map((r) => r.length - declared.length))).fill("")];
   const numeric = columns.map((_, j) => rows.length > 0 && rows.every((r) => typeof r[j] === "number" || /^[−\-+]?[$£€¥]?\s?[\d,.]+%?$/.test(str(r[j]).trim())));
   return (
     <div className="rich tbl-wrap">

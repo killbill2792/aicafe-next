@@ -58,8 +58,13 @@ export function Home({ preselect }: { preselect?: string }) {
       <button className="link" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Open chat</button></div>
   ) : null;
 
+  // Never claim there's nothing to decide while some saved history couldn't be read.
+  const gaps = data.historyGaps.length;
+  const waiting = data.pausedPending.length;
   const lede = !data.loaded ? null : deck.length
-    ? <><b>{deck.length === 1 ? "One decision needs you." : `${deck.length} decisions need you.`}</b> Everything else is handled.</>
+    ? <><b>{deck.length === 1 ? "One decision needs you." : `${deck.length} decisions need you.`}</b>{gaps ? "" : " Everything else is handled."}</>
+    : gaps ? <><b>Some conversations couldn&apos;t be checked.</b> There may be decisions waiting.</>
+    : waiting ? <><b>Nothing needs you right now.</b> {waiting === 1 ? "One decision waits" : `${waiting} decisions wait`} for a paused employee.</>
     : active.length ? <><b>You&apos;re all caught up.</b> Your team is handling the rest.</> : <>Add your first employee to get started.</>;
 
   return (
@@ -125,6 +130,7 @@ export function Home({ preselect }: { preselect?: string }) {
           )}
         </>
       )}
+      {gaps > 0 && !data.failure && <div className="banner warn" role="status"><Icon n="alert" /><span>{gaps === 1 ? "1 conversation" : `${gaps} conversations`} couldn&apos;t be checked for decisions.</span><button onClick={() => void data.refresh()}>Retry</button></div>}
       {data.failure && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.failure}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
     </div></div>
   );
