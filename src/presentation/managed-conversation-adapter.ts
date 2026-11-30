@@ -6,6 +6,7 @@ import {
   WebSpeechSynthesisAdapter, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
+import { EventSourceParserStream } from "eventsource-parser/stream";
 import {
   ownerInteractionPrefix,
   type ConversationEvent, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerInteraction,
@@ -191,19 +192,15 @@ export function toAssistantMessages(history: ConversationHistory, answeredApprov
 
 export async function* readConversationEvents(response: Response): AsyncGenerator<ConversationEvent> {
   if (!response.ok || !response.body) throw new Error("Unable to connect to this conversation.");
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
+  const reader = response.body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new EventSourceParserStream())
+    .getReader();
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) return;
-      buffer += value;
-      for (let boundary = buffer.indexOf("\n\n"); boundary !== -1; boundary = buffer.indexOf("\n\n")) {
-        const frame = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-        const data = frame.split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6));
-        if (data.length) yield JSON.parse(data.join("\n")) as ConversationEvent;
-      }
+      yield JSON.parse(value.data) as ConversationEvent;
     }
   } finally {
     await reader.cancel().catch(() => {});
@@ -226,7 +223,15 @@ function newView(id: string, initial?: ConversationHistory): ConversationView {
 }
 
 type SubmissionStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-const submissionStorageKey = (endpoint: string) => `aicafe.unconfirmed.${endpoint}`;
+const submissionStoragePrefix = "aicafe.unconfirmed.";
+const submissionStorageKey = (endpoint: string) => submissionStoragePrefix + endpoint;
+
+export function clearUnconfirmedConversationInputs(storage: Storage) {
+  for (let index = storage.length - 1; index >= 0; index--) {
+    const key = storage.key(index);
+    if (key?.startsWith(submissionStoragePrefix)) storage.removeItem(key);
+  }
+}
 
 function pendingSubmissions(endpoint: string, storage: SubmissionStorage): ConversationInput[] {
   return JSON.parse(storage.getItem(submissionStorageKey(endpoint)) ?? "[]") as ConversationInput[];

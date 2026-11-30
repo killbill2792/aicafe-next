@@ -11,7 +11,7 @@ import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, failed, useAccount, useWorkspace, type Account } from "./workspace-data";
 import { ThreadListItemPrimitive, ThreadListPrimitive, useAuiState } from "@assistant-ui/react";
-import { conversationEndpoint } from "./managed-conversation-adapter";
+import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider } from "./conversation-runtime";
 import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 
@@ -365,7 +365,10 @@ function Settings({ close }: { close: () => void }) {
               <label htmlFor="new-password">Change password</label>
               <div className="add-row" style={{ marginTop: 0 }}><input id="new-password" className="input" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /><button className="btn" disabled={busy || password.length < 8}><Icon n="lock" sm />Save</button></div>
             </form>
-            <div className="btnrow"><button className="btn" onClick={() => void account.signOut()}><Icon n="logout" sm />Sign out</button></div>
+            <div className="btnrow"><button className="btn" onClick={() => {
+              clearUnconfirmedConversationInputs(window.sessionStorage);
+              void account.signOut();
+            }}><Icon n="logout" sm />Sign out</button></div>
           </>}
         </div>
       </div>

@@ -20,7 +20,8 @@ const employeeId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const colleagueId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const lessonId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const businessTool = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://fixture.test/mcp" } };
-const isSavedAgentRead = (path: string, method?: string) => method === "GET" && /\/agents\/[^/]+$/.test(path);
+const isSavedAgentRead = (path: string, method?: string) =>
+  method === "GET" && /\/agents\/(?!sessions$|automations$)[^/]+$/.test(path);
 
 
 describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {

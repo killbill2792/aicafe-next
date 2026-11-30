@@ -647,7 +647,7 @@ export function configuredWorkforce() {
   }
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key, maxRetries: 0 }), model, url.toString()),
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString()),
       new WorkforceStore(controlUrl),
       new BusinessRecords(readerUrl, scopedReaders),
       grantSecret,

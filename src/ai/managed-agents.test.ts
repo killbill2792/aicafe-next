@@ -59,3 +59,32 @@ it("never attaches the business credential to a changed MCP origin", async () =>
   const agents = new ManagedAgents(client, "configured-model", "https://cafe.test/api/employee-mcp");
   await expect(agents.sessionTools("agent-id", "employee-token")).rejects.toThrow("configured business MCP origin");
 });
+
+it("uses SDK retries for safe reads and keyed messages but never repeats an uncertain create", async () => {
+  const attempted = new Map<string, number>();
+  const submissions: string[] = [];
+  const client = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1",
+    fetch: async (request, init) => {
+      const path = new URL(String(request)).pathname;
+      const number = (attempted.get(path) ?? 0) + 1;
+      attempted.set(path, number);
+      if (path.endsWith("/events")) submissions.push(new Headers(init?.headers).get("idempotency-key")!);
+      if (number === 1) return Response.json({ error: { message: "Provider acknowledgement unavailable" } }, {
+        status: 503, headers: { "retry-after-ms": "1" },
+      });
+      return path.endsWith("/events") ? new Response(null, { status: 202 }) : Response.json({ id: "existing-session" });
+    },
+  });
+  const agents = new ManagedAgents(client, "configured-model", "https://cafe.test/api/employee-mcp");
+  await expect(agents.session("existing-session")).resolves.toMatchObject({ id: "existing-session" });
+  await agents.steer("existing-session", [{ type: "input_text", text: "Check deliveries." }], "original-key");
+  await expect(agents.createSession({ agentId: "saved-agent", tools: [], metadata: {}, input: "New assignment" }))
+    .rejects.toMatchObject({ status: 503 });
+  expect(Object.fromEntries(attempted)).toEqual({
+    "/v1/agents/sessions/existing-session": 2,
+    "/v1/agents/sessions/existing-session/events": 2,
+    "/v1/agents/sessions": 1,
+  });
+  expect(submissions).toEqual(["original-key", "original-key"]);
+});
