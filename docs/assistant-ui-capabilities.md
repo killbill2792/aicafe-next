@@ -18,7 +18,7 @@ Status: **used** (wired today), **adopting** (in progress on this branch), **not
 | Run status, cancel, steer while running | used | `isRunning`, `onCancel`; sends during a run steer the native session. |
 | Message error status (`MessagePrimitive.Error`, `ErrorPrimitive`) | used | Failed and budget-limited sessions end their last reply with the native error status. |
 | `isDisabled` | used | A paused employee's conversation disables the composer natively. |
-| Thread list over conversations | used (external store) | `ExternalStoreThreadListAdapter` over the owner's conversations, the documented fit for `useExternalStoreRuntime` with our own store. The remote thread list (`useRemoteThreadListRuntime` + `RemoteThreadListAdapter`) is **blocked on PR #9**: it needs create-empty-conversation, rename, archive, delete, fetch-one and paginated list endpoints from the managed workforce API (written up on that PR). |
+| Thread list over conversations | implemented; acceptance pending | Official `useRemoteThreadListRuntime` and `RemoteThreadListAdapter` over PR #9's native cursor list, fetch-one and metadata endpoints. `initialize` waits for the first composer input because an environment-free OpenAI session needs it; draft selection alone does not create a session. OpenAI is the only history store. |
 | `ThreadListPrimitive` / `ThreadListItemPrimitive` in the sidebar | used | Native items, `New`, `Title`, active state. |
 
 ## Messages and parts
@@ -32,7 +32,7 @@ Status: **used** (wired today), **adopting** (in progress on this branch), **not
 | Nested sub-agent conversations (`MessagePartPrimitive.Messages`) | adopting | Employees run with native multi-agent enabled and ask coworkers; both map to tool-call `messages`. |
 | Empty and stalled states | used | The runtime's optimistic message renders `Empty`; `unstable_useMessageStallDetection` shows "still working". |
 | Action bar: copy, speak, export Markdown | used | `ActionBarPrimitive.Copy/Speak/StopSpeaking/ExportMarkdown`, Web Speech synthesis adapter. |
-| Feedback (`FeedbackPositive/Negative`) | blocked on PR #9 | Needs a feedback endpoint with a persisted rating, so the control is not drawn until a reply's rating can be saved and read back. |
+| Feedback (`FeedbackPositive/Negative`) | implemented; acceptance pending | Official feedback primitives and adapter submit the completed native assistant item ID to PR #9's persisted rating endpoint; saved ratings hydrate `submittedFeedback`. |
 | Message timing (`useMessageTiming`) | not applicable | Native session items carry no timing to report. |
 | Edit, reload, branch picker | not applicable | Native sessions are append-only; there is no edit or regenerate operation to call. |
 | Sources | not applicable | Employees have no web search tool, and native output text carries no citations. |

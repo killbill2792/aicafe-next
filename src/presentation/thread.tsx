@@ -11,7 +11,8 @@ import {
 } from "@assistant-ui/react";
 import type { ConversationHistory } from "../application/conversation-contract";
 import { workspaceEndpoints, type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
-import { useConversationRuntime } from "./conversation-runtime";
+import { useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
+import type { ManagedConversation } from "./managed-conversation-adapter";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
 import { MessageMarkdown } from "./rich";
@@ -263,12 +264,19 @@ function proactiveMessages(history: ConversationHistory) {
   return ids;
 }
 
-export function ThreadView({ conversation, employee, headerSlot }: {
+type ThreadViewProps = {
   conversation: ConversationSummary; employee: EmployeeSummary; headerSlot: HTMLElement | null;
-}) {
+};
+
+export function ThreadView(props: ThreadViewProps) {
+  const managed = useManagedConversationView(props.conversation.id);
+  if (!managed) return <div className="scroll" role="status"><div className="col mgmt">Opening conversation…</div></div>;
+  return <ThreadViewContent {...props} managed={managed} />;
+}
+
+function ThreadViewContent({ conversation, employee, headerSlot, managed }: ThreadViewProps & { managed: ManagedConversation }) {
   const data = useWorkspace();
   const nav = useNav();
-  const { managed } = useConversationRuntime();
   const { history } = managed;
   const look = resolveLook(employee.id, employee.appearance, nav.family);
   const [downloading, setDownloading] = useState<string | null>(null);

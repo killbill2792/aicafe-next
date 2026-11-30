@@ -519,7 +519,7 @@ function useWorkspaceState(account: Account) {
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, flash, respond, startConversation, employeeMood,
-    refresh: load, request, mutate,
+    refresh: load, refreshCatalog: changed, request, mutate,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>

@@ -342,3 +342,62 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await noHorizontalScroll(page);
   await capture(page, "profile-dark", testInfo);
 });
+
+
+test("native remote thread lifecycle and feedback persist across reload", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const initial = "Remote thread acceptance check";
+  const renamed = "Remote thread acceptance renamed";
+  const composer = page.locator(".composer textarea");
+  await composer.fill(initial);
+  await composer.press("Enter");
+  await expect(page.locator(".msg-user").first()).toContainText(initial, { timeout: 20_000 });
+  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });
+  const positive = page.getByRole("button", { name: "Good response" }).last();
+  const negative = page.getByRole("button", { name: "Bad response" }).last();
+  await expect(positive).toBeVisible();
+  const saved = page.waitForResponse((r) => r.url().endsWith("/feedback") && r.request().method() === "POST");
+  await positive.click();
+  expect((await saved).ok()).toBeTruthy();
+  await page.reload();
+  await expect(positive).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+  const changed = page.waitForResponse((r) => r.url().endsWith("/feedback") && r.request().method() === "POST");
+  await negative.click();
+  expect((await changed).ok()).toBeTruthy();
+  await page.reload();
+  await expect(negative).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+
+  async function openActions(title) {
+    const actions = page.getByRole("button", { name: "Actions for " + title, exact: true });
+    const more = page.getByRole("button", { name: "Load more conversations" });
+    for (let i = 0; i < 10 && !(await actions.isVisible()); i++) {
+      if (!(await more.isVisible()) || !(await more.isEnabled())) break;
+      await more.click();
+      await page.waitForTimeout(100);
+    }
+    await actions.click();
+  }
+  await openActions(initial);
+  page.once("dialog", (dialog) => dialog.accept(renamed));
+  const rename = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  expect((await rename).ok()).toBeTruthy();
+  await page.reload();
+  await openActions(renamed);
+  const archive = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+  expect((await archive).ok()).toBeTruthy();
+  await expect(page.locator(".sect", { hasText: "Archived" })).toBeVisible();
+  await page.reload();
+  await openActions(renamed);
+  const unarchive = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
+  await page.getByRole("menuitem", { name: "Unarchive" }).click();
+  expect((await unarchive).ok()).toBeTruthy();
+  await openActions(renamed);
+  page.once("dialog", (dialog) => dialog.accept());
+  const deletion = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "DELETE");
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  expect((await deletion).status()).toBe(204);
+  await expect(page.getByRole("button", { name: "Actions for " + renamed, exact: true })).toHaveCount(0);
+});

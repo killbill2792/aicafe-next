@@ -234,14 +234,20 @@ function emulator() {
     }
     if (p === "/agents/sessions" && req.method === "GET") {
       const filters = [...url.searchParams].filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]);
-      return list([...sessions.values()].filter((s) => (!url.searchParams.get("agent_id") || s.agentId === url.searchParams.get("agent_id")) && filters.every(([k, v]) => s.metadata[k] === v)).map(sessionView));
+      const matches = [...sessions.values()].filter((s) => (!url.searchParams.get("agent_id") || s.agentId === url.searchParams.get("agent_id")) && filters.every(([k, v]) => s.metadata[k] === v));
+      const after = url.searchParams.get("after");
+      const start = after ? matches.findIndex((s) => s.id === after) + 1 : 0;
+      const limit = Number(url.searchParams.get("limit")) || matches.length || 1;
+      const data = matches.slice(start, start + limit).map(sessionView);
+      return send(200, { object: "list", data, has_more: start + limit < matches.length, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
     }
     if ((m = p.match(/^\/agents\/sessions\/(sess_[a-f0-9]+)(?:\/(.*))?$/))) {
       const s = sessions.get(m[1]);
       if (!s) return send(404, { error: { message: "No such session" } });
       const rest = m[2] ?? "";
       if (!rest && req.method === "GET") return send(200, sessionView(s));
-      if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; return send(200, sessionView(s)); }
+      if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
+      if (!rest && req.method === "DELETE") { sessions.delete(s.id); return send(200, { id: s.id, deleted: true, object: "agent.session.deleted" }); }
       if (rest === "items") return list(s.items);
       if (rest === "turns") return list([...s.turns].reverse());
       if (rest === "artifacts") return list(s.artifacts ?? []);

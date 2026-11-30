@@ -1,90 +1,126 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AssistantRuntimeProvider, AuiConfig, Suggestions, Tools, type ExternalStoreThreadListAdapter } from "@assistant-ui/react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AssistantRuntimeProvider, AuiConfig, Suggestions, Tools, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
 import { generativeToolkit } from "./rich";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
-import { LiveReconciler, useAccount, useWorkspace } from "./workspace-data";
-import { useNav } from "./ui";
+import { createManagedThreadListAdapter, type ManagedThreadListAdapter } from "./managed-thread-list-adapter";
+import { LiveReconciler, useAccount, useWorkspace, type Account, type WorkspaceData } from "./workspace-data";
+import { useNav, type Nav } from "./ui";
+
+/** References to the mounted native per-thread runtimes, not a second history store.
+ * ThreadView reads only the runtime matching its selected native session. */
+class ManagedViews {
+  private views = new Map<string, { owner: symbol; value: ManagedConversation }>();
+  private listeners = new Set<() => void>();
+  subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+  read = (id: string) => this.views.get(id)?.value;
+  publish(id: string, owner: symbol, value: ManagedConversation) {
+    this.views.set(id, { owner, value });
+    for (const listener of this.listeners) listener();
+  }
+  remove(id: string, owner: symbol) {
+    if (this.views.get(id)?.owner !== owner) return;
+    this.views.delete(id);
+    for (const listener of this.listeners) listener();
+  }
+}
 
 type ConversationRuntime = {
-  managed: ManagedConversation;
-  /** The employee of the open conversation, or the one chosen on Home for a new conversation. */
+  views: ManagedViews;
   employee: EmployeeSummary | undefined;
-  /** Home chooses who a new conversation starts with. */
   chooseEmployee: (id: string | undefined) => void;
 };
-
 const ConversationContext = createContext<ConversationRuntime | null>(null);
-
 export function useConversationRuntime() {
   const value = useContext(ConversationContext);
   if (!value) throw new Error("useConversationRuntime must be used within ConversationRuntimeProvider");
   return value;
 }
 
-/**
- * One Assistant UI runtime for the workspace. The owner's conversations are its native thread list: the sidebar
- * renders them with the thread-list primitives, switching opens a conversation, and the new thread is Home,
- * whose composer starts a conversation with the chosen employee. The open conversation streams through the
- * managed adapter; the workspace keeps only saved snapshots.
- */
-export function ConversationRuntimeProvider({ children }: { children: ReactNode }) {
-  const account = useAccount();
-  const data = useWorkspace();
-  const nav = useNav();
-  const [homeEmployee, chooseEmployee] = useState<string | undefined>();
-  const view = nav.view;
-  const conversation = view.name === "thread" ? data.conversations.find((c) => c.id === view.id) : undefined;
-  const active = data.employees.filter((e) => e.state === "active");
-  const employee = conversation
-    ? data.employees.find((e) => e.id === conversation.employee.id)
-    : active.find((e) => e.id === homeEmployee) ?? active[0];
-  const id = conversation && employee ? conversation.id : null;
+export function useManagedConversationView(id: string) {
+  const { views } = useConversationRuntime();
+  const selected = useAuiState((s) => s.threadListItem.remoteId);
+  const view = useSyncExternalStore(views.subscribe, () => views.read(id), () => undefined);
+  return selected === id ? view : undefined;
+}
 
-  const threadList = useMemo<ExternalStoreThreadListAdapter>(() => ({
-    threadId: id ?? undefined,
-    isLoading: !data.loaded,
-    threads: [...data.conversations]
-      .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0))
-      .map((c) => ({ status: "regular" as const, id: c.id, title: data.titleOf(c) })),
-    onSwitchToThread: (threadId) => nav.go({ name: "thread", id: threadId }),
-    onSwitchToNewThread: () => nav.go({ name: "home" }),
-  }), [id, data.loaded, data.conversations, data.titleOf, nav.go]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The composer has already cleared its draft when a start fails, so the words are put back.
+function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views }: {
+  account: Account; data: WorkspaceData; nav: Nav; homeEmployee: EmployeeSummary | undefined;
+  remote: ManagedThreadListAdapter; views: ManagedViews;
+}) {
+  const aui = useAui();
+  const localId = useAuiState((s) => s.threadListItem.id);
+  const id = useAuiState((s) => s.threadListItem.remoteId) ?? null;
+  const employeeId = useAuiState((s) => s.threadListItem.custom?.employeeId);
+  const conversation = id ? data.conversations.find((c) => c.id === id) : undefined;
+  const employee = id ? data.employees.find((e) => e.id === (conversation?.employee.id ?? employeeId)) : homeEmployee;
+  const owner = useRef(Symbol("native thread runtime"));
   const restore = useRef<(text: string) => void>(() => {});
+  const [starting, setStarting] = useState(false);
+
   const start = async (content: ConversationInput["content"]) => {
     try {
       if (!employee || employee.state !== "active") throw new Error("Choose who to ask first.");
-      const created = await data.startConversation(employee.id, content);
-      nav.go({ name: "thread", id: created });
+      setStarting(true);
+      // ExternalStoreRuntime can initiate native initialization before dispatching
+      // onNew. Supply the input to that same draft, and await the same result.
+      remote.provideFirstInput(localId, { employeeId: employee.id, content });
+      await aui.threadListItem.initialize();
     } catch (error) {
       restore.current(content.map((part) => part.type === "input_text" ? part.text : "").filter(Boolean).join("\n\n"));
       nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Try again.");
+    } finally {
+      setStarting(false);
     }
   };
 
   const managed = useManagedConversation(id, account.fetch, id ? data.histories[id]?.history : undefined, {
-    disabled: !employee || employee.state !== "active",
-    threadList,
+    disabled: !employee || employee.state !== "active" || starting,
     start,
   });
   restore.current = (text) => managed.runtime.thread.composer.setText(text);
 
-  // Each authoritative snapshot the stream connects with, and each settled change after it, supersedes the saved
-  // copy, so the workspace marks it as reconciling and re-reads it. The first snapshot is never assumed to match.
+  useEffect(() => { if (id) views.publish(id, owner.current, managed); });
+  useEffect(() => {
+    const token = owner.current;
+    return () => { if (id) views.remove(id, token); remote.abandonUnsubmitted(localId); };
+  }, [id, localId, remote, views]);
+
+  // The workspace's cross-conversation decisions reconcile from native saved history.
   const reconciler = useRef(new LiveReconciler());
   useEffect(() => { reconciler.current = new LiveReconciler(); }, [id]);
   useEffect(() => {
     if (id && reconciler.current.observe(managed.connected, managed.history)) data.invalidate(id);
-  }, [managed.history, managed.connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, managed.history, managed.connected, data.invalidate]);
+  return managed.runtime;
+}
 
-  const value = useMemo(() => ({ managed, employee, chooseEmployee }), [managed, employee]);
-  // Assistant UI's generative UI tools render the employees' `present` and `prompt_user` calls by name.
-  // Starter prompts for a new conversation, sent as its first message when chosen.
+/** Assistant UI owns the remote list and each hosted runtime's lifetime.
+ * OpenAI continues executing after the browser switches or closes a thread. */
+export function ConversationRuntimeProvider({ children }: { children: ReactNode }) {
+  const account = useAccount();
+  const data = useWorkspace();
+  const nav = useNav();
+  const [selectedEmployee, chooseEmployee] = useState<string | undefined>();
+  const [views] = useState(() => new ManagedViews());
+  const active = data.employees.filter((e) => e.state === "active");
+  const homeEmployee = active.find((e) => e.id === selectedEmployee) ?? active[0];
+  const view = nav.view;
+  const conversation = view.name === "thread" ? data.conversations.find((c) => c.id === view.id) : undefined;
+  const employee = conversation ? data.employees.find((e) => e.id === conversation.employee.id) : homeEmployee;
+  const remote = useMemo(() => createManagedThreadListAdapter(data.request, data.startConversation, data.refreshCatalog, nav.toast),
+    [data.request, data.startConversation, data.refreshCatalog, nav.toast]);
+
+  const runtime = useRemoteThreadListRuntime({
+    adapter: remote.adapter,
+    threadId: view.name === "thread" ? view.id : undefined,
+    onThreadIdChange: (id) => nav.go(id ? { name: "thread", id } : { name: "home" }),
+    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views }),
+  });
+  const value = useMemo(() => ({ views, employee, chooseEmployee }), [views, employee]);
   const config = AuiConfig({
     tools: Tools({ toolkit: generativeToolkit }),
     suggestions: Suggestions([
@@ -94,7 +130,7 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
     ]),
   });
   return (
-    <AssistantRuntimeProvider runtime={managed.runtime} config={config}>
+    <AssistantRuntimeProvider runtime={runtime} config={config}>
       <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>
     </AssistantRuntimeProvider>
   );

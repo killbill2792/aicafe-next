@@ -748,7 +748,9 @@ html{scrollbar-color:var(--line-strong) transparent}
 .g-row .v .vt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-flex;align-items:center}
 
 /* ---------- native Assistant UI parts: thread list, attachments, quotes, dictation, approvals ---------- */
-.conv-row{display:contents}
+.conv-row{display:flex;align-items:center;gap:2px;min-width:0}
+.conv-row .conv-item{flex:1;min-width:0}
+.conv-actions{flex:0 0 auto;width:34px;min-height:34px}
 .attachments{display:flex;flex-wrap:wrap;gap:8px}
 .attachments:empty{display:none}
 .composer .attachments{padding:12px 14px 0}
