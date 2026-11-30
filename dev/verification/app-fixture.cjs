@@ -126,7 +126,7 @@ const id = (prefix) => prefix + "_" + crypto.randomBytes(8).toString("hex");
 const now = () => Math.floor(Date.now() / 1000);
 
 function emulator() {
-  const agents = new Map(), sessions = new Map(), automations = new Map();
+  const agents = new Map(), sessions = new Map(), automations = new Map(), vaults = new Map(), credentials = new Map();
   const subscribers = new Map();
   const emit = (sessionId, event) => {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
@@ -230,10 +230,39 @@ function emulator() {
     const send = (status, value) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
     const list = (data) => send(200, { object: "list", data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
     let m;
+    const matchesMetadata = (value) => [...url.searchParams].filter(([k]) => k.startsWith("metadata["))
+      .every(([k, v]) => value.metadata?.[k.slice(9, -1)] === v);
+    if (p === "/vaults" && req.method === "POST") {
+      const vault = { id: id("vault"), object: "vault", ...body }; vaults.set(vault.id, vault); return send(200, vault);
+    }
+    if (p === "/vaults" && req.method === "GET") return list([...vaults.values()].filter(matchesMetadata));
+    if ((m = p.match(/^\/vaults\/(vault_[a-f0-9]+)\/credentials$/))) {
+      if (!vaults.has(m[1])) return send(404, { error: { message: "Missing Vault" } });
+      if (req.method === "POST") {
+        const credential = { id: id("cred"), vault_id: m[1], ...body };
+        credentials.set(credential.id, credential);
+        const { token, ...auth } = credential.auth; return send(200, { ...credential, auth });
+      }
+      return list([...credentials.values()].filter(c => c.vault_id === m[1] && matchesMetadata(c)).map(c => {
+        const { token, ...auth } = c.auth; return { ...c, auth };
+      }));
+    }
+    if ((m = p.match(/^\/vaults\/(vault_[a-f0-9]+)$/)) && req.method === "DELETE") {
+      vaults.delete(m[1]); for (const c of credentials.values()) if (c.vault_id === m[1]) credentials.delete(c.id);
+      return send(200, { id: m[1], deleted: true });
+    }
     if (p === "/agents" && req.method === "POST") { const a = { id: id("agent"), object: "agent", ...body }; agents.set(a.id, a); return send(200, a); }
     if ((m = p.match(/^\/agents\/(agent_[a-f0-9]+)$/))) { const a = agents.get(m[1]); if (!a) return send(404, { error: { message: "No agent" } }); Object.assign(a, body); return send(200, a); }
     if (p === "/agents/sessions" && req.method === "POST") {
       const s = { id: id("sess"), agentId: body.agent_id, vaultIds: body.vault_ids ?? [], hosted: body.environment?.type === "openai_hosted", metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
+      const mcp = s.tools.find(t => t.type === "mcp" && t.server_label === "aicafe");
+      const credential = credentials.get(mcp?.credential_id);
+      if (mcp?.transport.authorization || !credential || !s.vaultIds.includes(credential.vault_id) ||
+          credential.auth.mcp_server_url !== mcp.transport.server_url ||
+          credential.metadata.employee_id !== s.metadata.employee_id ||
+          credential.metadata.business_id !== s.metadata.business_id) {
+        return send(400, { error: { message: "MCP credentials must come from the scoped session Vault" } });
+      }
       sessions.set(s.id, s);
       const input = typeof body.input === "string" ? body.input : JSON.stringify(body.input);
       s.items.push(text("t0", "user", input));
@@ -342,7 +371,7 @@ function emulator() {
     }
     send(404, { error: { message: "Emulator route not implemented: " + req.method + " " + p } });
   };
-  return { handler, sessions, automations, agents };
+  return { handler, sessions, automations, agents, vaults, credentials };
 }
 
 async function startAgents() {
@@ -407,6 +436,7 @@ async function seed(app) {
   const repeated = (await call("/api/workforce")).employees;
   if (repeated.length !== employees.length || repeated.some((employee) => ids[employee.name] !== employee.id)) throw new Error("Starter workforce was duplicated on retry");
   if (app.agents.api.agents.size !== employees.length) throw new Error("Starter workforce native identity count changed on retry");
+  if (app.agents.api.vaults.size !== employees.length || app.agents.api.credentials.size !== employees.length) throw new Error("Starter workforce native credentials were missing or duplicated");
   const { ownerConversations } = require("./app-fixture-script.cjs");
   for (const c of ownerConversations) {
     await call(`/api/workforce/${ids[c.employee]}/conversations`, { method: "POST", body: JSON.stringify({ requestId: crypto.randomUUID(), title: c.title, input: c.input }) });
@@ -425,12 +455,14 @@ async function seed(app) {
   return { bearer, ids };
 }
 
-/** Drives the deployed application handler with the SDK and the native session’s inline fixture credential. */
+/** Drives the deployed application handler with the SDK and the native session’s Vault-backed fixture credential. */
 async function verifyEmployeeMcp(app) {
   const assert = require("node:assert/strict");
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
-  const bearer = [...app.agents.api.sessions.values()][0]?.tools.find((tool) => tool.server_label === "aicafe")?.transport.authorization?.replace(/^Bearer /, "");
+  const session = [...app.agents.api.sessions.values()][0];
+  const tool = session?.tools.find((tool) => tool.server_label === "aicafe");
+  const bearer = app.agents.api.credentials.get(tool?.credential_id)?.auth.token;
   assert.ok(bearer, "The provider emulator received an employee credential");
   const client = new Client({ name: "owner-app-fixture", version: "1.0.0" });
   const url = new URL("/api/employee-mcp", app.url);

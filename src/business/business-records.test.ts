@@ -26,6 +26,23 @@ const isSavedAgentRead = (path: string, method?: string) =>
   method === "GET" && /\/agents\/(?!sessions$|automations$)[^/]+$/.test(path);
 
 
+function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCredential?: (employee: string, token: string) => void) {
+  const original = options?.fetch;
+  return new OpenAI({ ...options, fetch: async (request, init) => {
+    const path = new URL(String(request)).pathname;
+    if (path.includes("/vaults")) {
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (init?.method === "GET") return Response.json({ data: [], has_more: false });
+      if (init?.method === "DELETE") return Response.json({ deleted: true });
+      if (path.endsWith("/credentials")) onCredential?.(body.metadata.employee_id, body.auth.token);
+      const suffix = createHash("sha256").update(JSON.stringify(body.metadata)).digest("hex");
+      return Response.json({ id: (path.endsWith("/credentials") ? "cred_" : "vault_") + suffix, metadata: body.metadata });
+    }
+    if (!original) throw new Error("Unexpected fixture request");
+    return original(request, init);
+  } });
+}
+
 describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   let admin: Client;
   let reader: BusinessRecords;
@@ -39,6 +56,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.connect();
     await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -72,7 +90,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const existingPrincipal = { businessId, userId: "12345678-1234-4234-8234-123456789abd" };
     await admin.query("insert into public.memberships values ($1, $2, 'owner', true), ($1, $3, 'owner', true)",
       [businessId, principal.userId, existingPrincipal.userId]);
-    const workforce = new Workforce(new ManagedAgents(new OpenAI({ apiKey: "disposable-key" }), "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const workforce = new Workforce(new ManagedAgents(fixtureOpenAI({ apiKey: "disposable-key" }), "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
     let fail = true;
     const provision = vi.spyOn(workforce, "provision").mockImplementation(async (scope, id, profile) => {
       if (profile.name === "Luna" && fail) throw new Error("provider temporarily unavailable");
@@ -115,6 +133,83 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     provision.mockRestore();
   });
 
+  it("provisions and reuses native Vault resources for arbitrary employees, including a lost create response", async () => {
+    const principal = { businessId, userId: "12345678-1234-4234-8234-123456789ac1" };
+    await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [businessId, principal.userId]);
+    const firstId = "12345678-1234-4234-8234-123456789ac2";
+    const secondId = "12345678-1234-4234-8234-123456789ac3";
+    const vaults = new Map<string, { id: string; metadata: Record<string, string> }>();
+    const credentials = new Map<string, { id: string; vault_id: string; metadata: Record<string, string>; auth: { type: string; mcp_server_url: string } }>();
+    const attached: string[] = [];
+    let lost = true;
+    let vaultCreates = 0;
+    let credentialCreates = 0;
+    const client = new OpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        const method = init?.method ?? "GET";
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        if (path === "/v1/agents" && method === "POST") return Response.json({ id: "agent_" + body.metadata.employee_id });
+        if (path === "/v1/vaults" && method === "POST") {
+          vaultCreates++;
+          const vault = { id: "vault_" + body.metadata.employee_id, metadata: body.metadata };
+          vaults.set(vault.id, vault);
+          if (lost) {
+            lost = false;
+            return Response.json({ error: { message: "Response lost after creation" } }, { status: 503 });
+          }
+          return Response.json(vault);
+        }
+        if (path === "/v1/vaults" && method === "GET") return Response.json({ data: [...vaults.values()], has_more: false });
+        if (path.endsWith("/credentials") && method === "POST") {
+          credentialCreates++;
+          const vault_id = path.split("/").at(-2)!;
+          const { token, ...auth } = body.auth;
+          expect(token.startsWith(body.metadata.employee_id + ".")).toBe(true);
+          const credential = { id: "credential_" + body.metadata.employee_id, vault_id, metadata: body.metadata, auth };
+          credentials.set(credential.id, credential);
+          return Response.json(credential);
+        }
+        if (path === "/v1/agents/sessions" && method === "POST") {
+          const tool = body.agent.tools.find((t: { server_label: string }) => t.server_label === "aicafe");
+          const credential = credentials.get(tool.credential_id)!;
+          expect(body.vault_ids).toEqual([credential.vault_id]);
+          expect(credential.metadata.employee_id).toBe(body.metadata.employee_id);
+          expect(credential.metadata.owner_id).toBe(principal.userId);
+          expect(credential.auth.mcp_server_url).toBe(tool.transport.server_url);
+          expect(tool.transport).not.toHaveProperty("authorization");
+          attached.push(credential.vault_id);
+          return Response.json({ id: "native_session_" + attached.length, status: "idle" });
+        }
+        if (path === "/v1/agents/sessions") return Response.json({ data: [], has_more: false });
+        if (path.startsWith("/v1/agents/sessions/")) return Response.json({ status: "idle", metadata: {} });
+        if (path.startsWith("/v1/agents/")) return Response.json({ tools: [businessTool] });
+        if (path.startsWith("/v1/vaults/") && method === "DELETE") {
+          vaults.delete(path.split("/").at(-1)!);
+          return Response.json({ deleted: true });
+        }
+        throw new Error("Unexpected native route " + path);
+      } });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const profile = { name: "Custom purchasing specialist", role: "Custom owner role", objectives: "Verify supplier terms", autonomous: false };
+    await workforce.provision(principal, firstId, profile);
+    await workforce.provision(principal, secondId, { ...profile, name: "Custom events specialist" });
+    const start = (id: string, request: string) => workforce.createConversation(principal, id, "Check terms", "Work", false, request);
+    const firstRequest = "12345678-1234-4234-8234-123456789ac4";
+    await expect(start(firstId, firstRequest)).rejects.toMatchObject({ status: 503 });
+    expect(vaultCreates).toBe(1);
+    await start(firstId, firstRequest);
+    await start(firstId, "12345678-1234-4234-8234-123456789ac5");
+    await start(secondId, "12345678-1234-4234-8234-123456789ac6");
+    expect(vaultCreates).toBe(2);
+    expect(credentialCreates).toBe(2);
+    expect(attached).toEqual(["vault_" + firstId, "vault_" + firstId, "vault_" + secondId]);
+    await workforce.changeState(principal, firstId, "removed");
+    expect(vaults.has("vault_" + firstId)).toBe(false);
+    expect(vaults.has("vault_" + secondId)).toBe(true);
+    await expect(start(firstId, "12345678-1234-4234-8234-123456789ac7")).rejects.toMatchObject({ status: 404 });
+  });
+
   it("keeps owner-private session history and peer results within the authorizing workforce", async () => {
     const requester = "88888888-1111-4888-8888-888888888881";
     const colleague = "88888888-1111-4888-8888-888888888882";
@@ -138,7 +233,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.recordRequest(connection, request, "receiving-check");
     });
     let receiptIndexed = false;
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         expect(init?.method).toBe("GET");
@@ -208,7 +303,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       "select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId],
     )).rejects.toMatchObject({ code: "55P03" });
     let providerCalls = 0;
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request) => {
         providerCalls++;
@@ -403,7 +498,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employeeId, createHash("sha256").update(token).digest("hex"),
     ]);
     let starts = 0;
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -449,7 +544,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let finishSend!: () => void;
     const dispatching = new Promise<void>((resolve) => { acknowledgeStall = resolve; });
     const stalled = new Promise<void>((resolve) => { finishSend = resolve; });
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session/events");
@@ -493,7 +588,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.setState(connection, employee, "active");
     });
     const sent: unknown[] = [];
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session/events");
@@ -528,7 +623,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.providerReference(connection, employee, "agent_id", "saved-stock-agent");
       await store.setState(connection, employee, "active");
     });
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (url, init) => {
         if (isSavedAgentRead(new URL(String(url)).pathname, init?.method)) return Response.json({ tools: [businessTool] });
@@ -568,7 +663,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const automation = { id: "native-revoked-routine", status: "active",
       target: { type: "existing_session", session_id: sessionId } };
     const mutations: string[] = [];
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -623,12 +718,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
   });
 
-  it("recovers the saved agent after a lost response and never creates a business vault", async () => {
+  it("recovers the saved agent after a lost response before the first authorized session", async () => {
     const id = "99999999-9999-4999-8999-999999999991";
     const agent = { id: "saved-employee-agent", metadata: { business_id: businessId, employee_id: id } };
     let created = 0;
     let indexed = false;
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         expect(new URL(String(request)).pathname).toMatch(/\/agents$/);
@@ -661,7 +756,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     let starts = 0;
     let indexed = false;
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -729,7 +824,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let cancels = 0;
     let indexed = false;
     let providerReads = 0;
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -805,7 +900,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
     let indexed = false;
     const calls: string[] = [];
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -848,7 +943,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let indexed = false;
     let automation = { id: "native-invoice-verification", status: "active" };
     const timing = { type: "periodic", name: "Confirm invoice revisions", expression: "30 9 * * 1", timezone: "America/New_York" } as const;
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -897,7 +992,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employee = await store.providerReference(connection, employee, "agent_id", "read-agent-" + id);
       await store.setState(connection, employee, "active");
     });
-    const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
+    const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, reader, "disposable-secret");
     const tools = (await workforce.tools(token))!;
@@ -945,7 +1040,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employee = await store.providerReference(connection, employee, "agent_id", `cancel-agent-${id}`);
       await store.setState(connection, employee, "active");
     });
-    const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
+    const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
     const tools = (await workforce.tools(token))!;
     const controller = new AbortController();
@@ -995,7 +1090,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const savedTools = new Map<string, unknown>();
     const starts: Array<Record<string, unknown>> = [];
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
-    const client = new OpenAI({
+    const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -1017,14 +1112,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         if (path.endsWith("/sessions")) {
           await admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
-          const token = body.agent.tools.find((tool: { server_label?: string }) => tool.server_label === "aicafe").transport.authorization.slice("Bearer ".length);
-          tokens.set(token.split(".")[0], token);
+          expect(body.agent.tools.find((tool: { server_label?: string }) => tool.server_label === "aicafe").transport).not.toHaveProperty("authorization");
           starts.push(body);
           return Response.json({ id: `session_${starts.length}`, status: "in_progress" });
         }
         return Response.json({ id: path.split("/").at(-1) });
       },
-    });
+    }, (employee, token) => tokens.set(employee, token));
     const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
     const workforce = new Workforce(agents, store, reader, "disposable-secret");
     const profile = {
@@ -1050,9 +1144,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(starts[2]).toMatchObject({
       agent_id: `agent_${colleague}`, input: expect.stringContaining(assignment),
       agent: { tools: expect.arrayContaining([expect.objectContaining({ server_label: "aicafe",
-        transport: expect.objectContaining({ authorization: expect.stringMatching(`^Bearer ${colleague}`) }) })]) },
+        credential_id: expect.any(String), transport: { type: "http", server_url: "https://fixture.test/mcp" } })]) },
     });
-    expect(starts[2]).not.toHaveProperty("vault_ids");
+    expect(starts[2].vault_ids).toEqual(starts[1].vault_ids);
+    expect(starts[2].vault_ids).not.toEqual(starts[0].vault_ids);
     expect(savedTools.get(colleague)).toEqual(expect.arrayContaining([{ type: "automations" }]));
     expect(await tools.coworkerResult("session_3")).toMatchObject({ status: "in_progress" });
     const indexed = [];
@@ -1069,7 +1164,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = "cddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const session = { id: "native-queued-work", status: "in_progress", agent: { id: "native-queued-agent" },
       metadata: { kind: "work", business_id: businessId, employee_id: id } };
-    const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
         if (path.endsWith(`/sessions/${session.id}`)) return Response.json(session);

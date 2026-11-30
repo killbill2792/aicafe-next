@@ -40,7 +40,7 @@ const threadSummary = (session: AgentSession, employee: Employee): ConversationT
   status: session.metadata.aicafe_archived === "true" ? "archived" : "regular",
 });
 
-// Stable UUIDv5 for the initial roster only. Ordinary employee identities remain owner-selected.
+// Stable UUIDv5 for starter identities and endpoint-scoped provider receipts. Ordinary employees remain owner-selected.
 function starterId(owner: Owner, key: string) {
   const bytes = createHash("sha1")
     .update(Buffer.from(owner.businessId.replaceAll("-", ""), "hex"))
@@ -320,6 +320,18 @@ export class Workforce {
     if (pending.size || pendingRoutines.size || unsettled) {
       throw new AccessError(409, "Business access is revoked. OpenAI has not confirmed all native work has stopped; retry to reconcile.");
     }
+    // A paused employee keeps the Vault for native session resumption; the MCP grant
+    // rejects it while paused. Removal cancels work first, then removes stored credentials.
+    if (employee.state === "removed") {
+      const vaultReceipt = requests.find((request) => request.kind === "vault");
+      let vaultId = vaultReceipt?.native_id;
+      if (vaultReceipt?.dispatched && !vaultId) {
+        const vault = await this.agents.findEmployeeVault({ ...scope(employee), owner_id: owner.userId });
+        if (!vault) throw new AccessError(409, "OpenAI has not confirmed the employee Vault. Retry removal to reconcile.");
+        vaultId = vault.id;
+      }
+      if (vaultId) await withAuthority(() => this.agents.deleteEmployeeVault(vaultId));
+    }
     return withAuthority(async () => updated);
   }
 
@@ -452,6 +464,53 @@ export class Workforce {
     return result;
   }
 
+  /** Reuse existing dispatch receipts for native Vault resources. The employee lock serializes
+   * provisioning and revocation; a lost provider response is reconciled, never blindly replayed. */
+  private async businessVault(employee: Employee, verifyRequester: (connection: WorkforceConnection) => Promise<unknown>) {
+    const owner = delegatedOwner(employee);
+    const result = await this.store.lock(employee.id, async (connection) => {
+      const authorize = () => this.store.transaction(connection, async () => {
+        await verifyRequester(connection);
+        await this.dispatchEmployee(connection, owner, employee.id);
+      });
+      const native = async (kind: "vault" | "credential", id: string, digest: string,
+        create: () => Promise<{ id: string }>, find: () => Promise<{ id: string } | undefined>) => {
+        const request: WorkRequest = { businessId: owner.businessId, requesterId: owner.userId, kind, id };
+        await authorize();
+        const receipt = await this.store.workRequest(connection, request);
+        if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== digest)) throw conflict();
+        if (receipt?.native_id) return receipt.native_id;
+        let resource;
+        if (receipt?.dispatched) {
+          resource = await find();
+          if (!resource) throw new AccessError(409, "Employee credentials are awaiting OpenAI confirmation. Retry the same employee.");
+        } else {
+          await this.markDispatched(connection, request, employee.id, digest, !!receipt);
+          try { resource = await create(); }
+          catch (error) {
+            if (definitivelyRejected(error)) await this.store.releaseRequest(connection, request);
+            throw error;
+          }
+        }
+        await this.store.recordRequest(connection, request, resource.id);
+        return resource.id;
+      };
+      const metadata = { ...scope(employee), owner_id: owner.userId };
+      const vaultId = await native("vault", employee.id, "vault",
+        () => this.agents.createEmployeeVault(metadata), () => this.agents.findEmployeeVault(metadata));
+      const endpoint = this.agents.businessMcpUrl;
+      const key = starterId(owner, "credential:" + employee.id + ":" + endpoint);
+      const credentialMetadata = { ...metadata, endpoint };
+      const credentialId = await native("credential", key, this.digest(endpoint),
+        () => this.agents.createBusinessCredential(vaultId, credentialMetadata, this.token(employee.id)),
+        () => this.agents.findBusinessCredential(vaultId, credentialMetadata));
+      await authorize();
+      return { vaultId, credentialId };
+    });
+    if (!result) throw conflict();
+    return result;
+  }
+
   private async requestedSession(
     request: WorkRequest,
     employee: Employee,
@@ -480,7 +539,8 @@ export class Workforce {
         return session;
       });
     }
-    const tools = await this.agents.sessionTools(agentId, this.token(employee.id));
+    const tools = await this.agents.sessionTools(agentId);
+    const businessVault = await this.businessVault(employee, verifyRequester);
     const owner = delegatedOwner(employee);
     await this.transaction(async (connection) => {
       await verifyRequester(connection);
@@ -492,7 +552,7 @@ export class Workforce {
       // The committed receipt prevents duplicate dispatch and lets revocation
       // reconcile the native session even if the provider response is lost.
       session = await this.agents.createSession({
-        agentId, tools,
+        agentId, tools, businessVault,
         metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
         input: assignment.input, hosted: assignment.hosted,
       });

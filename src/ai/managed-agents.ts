@@ -24,6 +24,7 @@ export type Routine = Omit<
 type ConversationInput = {
   agentId: string;
   tools: AgentToolParam[];
+  businessVault?: { vaultId: string; credentialId: string };
   metadata: Record<string, string>;
   input?: string | AgentInput;
   hosted?: boolean;
@@ -83,7 +84,40 @@ export class ManagedAgents {
     }
   }
 
-  async sessionTools(agentId: string, businessToken: string): Promise<AgentToolParam[]> {
+  get businessMcpUrl() { return this.stagingMcp?.url ?? this.mcpUrl; }
+
+  createEmployeeVault(metadata: Record<string, string>) {
+    return this.api.vaults.create({ name: "AI Cafe employee MCP", metadata }, { maxRetries: 0 });
+  }
+
+  async findEmployeeVault(metadata: Record<string, string>) {
+    // Metadata search can lag; the application receipt forbids another create after an uncertain response.
+    for await (const vault of this.api.vaults.list({ metadata })) {
+      if (Object.entries(metadata).every(([key, value]) => vault.metadata[key] === value)) return vault;
+    }
+  }
+
+  createBusinessCredential(vaultId: string, metadata: Record<string, string>, token: string) {
+    return this.api.vaults.credentials.create(vaultId, {
+      name: "AI Cafe scoped business MCP",
+      metadata,
+      auth: { type: "static_bearer", mcp_server_url: this.businessMcpUrl, token },
+    }, { maxRetries: 0 });
+  }
+
+  async findBusinessCredential(vaultId: string, metadata: Record<string, string>) {
+    for await (const credential of this.api.vaults.credentials.list(vaultId, { metadata })) {
+      if (credential.auth.type === "static_bearer" && credential.auth.mcp_server_url === this.businessMcpUrl &&
+          Object.entries(metadata).every(([key, value]) => credential.metadata[key] === value)) return credential;
+    }
+  }
+
+  async deleteEmployeeVault(vaultId: string) {
+    try { await this.api.vaults.delete(vaultId, { maxRetries: 0 }); }
+    catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
+  }
+
+  async sessionTools(agentId: string): Promise<AgentToolParam[]> {
     const saved = await this.api.retrieve(agentId);
     // Session tool overrides replace the whole native list. Only the verified
     // AI Cafe service origin receives this employee's business credential.
@@ -95,9 +129,8 @@ export class ManagedAgents {
       }
       connected = true;
       return { ...tool, connection_origin: "service" as const,
-        transport: { ...tool.transport, authorization: `Bearer ${businessToken}`,
-          ...(this.stagingMcp ? { server_url: this.stagingMcp.url,
-            headers: { ...tool.transport.headers, "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } } : {}) } };
+        transport: { type: "http" as const, server_url: this.businessMcpUrl,
+          ...(this.stagingMcp ? { headers: { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } } : {}) } };
     });
     if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
     // Employees saved before a function tool existed never persisted it. The session list is the whole list, so any
@@ -109,7 +142,9 @@ export class ManagedAgents {
   createSession(input: ConversationInput) {
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { tools: input.tools },
+      agent: { tools: input.tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+        ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
+      ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),

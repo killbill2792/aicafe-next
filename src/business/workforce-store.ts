@@ -31,7 +31,7 @@ export type Lesson = {
   updated_at: string;
 };
 export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
-export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent"; requesterId: string; id: string };
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
   requester_id: string;

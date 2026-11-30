@@ -20,11 +20,11 @@ it("uses native session authorization, automations and input idempotency", async
   });
   const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp");
   await agents.saveEmployee({ id: "employee", businessId: "tenant", name: "Luna", instructions: "Current responsibilities", autonomous: true });
-  const tools = await agents.sessionTools("agent-id", "employee-token");
+  const tools = await agents.sessionTools("agent-id");
   const input = [{ type: "input_text", text: "Investigate this delivery" },
     { type: "input_image", image_url: "https://cafe.test/delivery.jpg" }] as const;
   await agents.createSession({
-    agentId: "agent-id", tools, metadata: { employee_id: "employee" }, input: [...input],
+    agentId: "agent-id", tools, businessVault: { vaultId: "vault-1", credentialId: "cred-1" }, metadata: { employee_id: "employee" }, input: [...input],
   });
   await agents.schedule("session-id", { type: "once", name: "Verify", run_at: 1_801_999_000 }, "Follow up");
   await agents.steer("session-id", [{ type: "input_text", text: "Check stock" }], "input-key");
@@ -41,10 +41,11 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[0].body.tools).not.toEqual(expect.arrayContaining([{ type: "programmatic_tool_calling", enabled: false }]));
   expect(JSON.stringify(calls[0].body)).not.toContain("employee-token");
   expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "none" }, input: [{ role: "user", content: input }] });
-  expect(calls[2].body).not.toHaveProperty("vault_ids");
+  expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
+  expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
   expect(calls[2].body.agent).toEqual({ tools: [
     { type: "mcp", server_label: "aicafe", required: true, connection_origin: "service",
-      transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp", authorization: "Bearer employee-token" } },
+      credential_id: "cred-1", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
     { type: "web_search" }, { type: "automations" }, connector,
   ] });
   expect(calls[3].body).toMatchObject({ target: { type: "existing_session", session_id: "session-id", instructions: "Follow up" } });
@@ -62,7 +63,7 @@ it("never attaches the business credential to a changed MCP origin", async () =>
       transport: { type: "http", server_url: "https://unrelated.test/mcp" } }] }),
   });
   const agents = new ManagedAgents(client, "configured-model", "https://cafe.test/api/employee-mcp");
-  await expect(agents.sessionTools("agent-id", "employee-token")).rejects.toThrow("configured business MCP origin");
+  await expect(agents.sessionTools("agent-id")).rejects.toThrow("configured business MCP origin");
 });
 
 it("uses SDK retries for safe reads and keyed messages but never repeats an uncertain create", async () => {
@@ -110,7 +111,7 @@ it("saves Assistant UI's prompt_user as an async native function tool and return
   const promptUser = { type: "function" as const, async: true, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
   const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp", [promptUser]);
   await agents.saveEmployee({ id: "employee", businessId: "tenant", name: "Luna", instructions: "Plan events", autonomous: false });
-  expect(await agents.sessionTools("existing-profile", "scoped-token")).toEqual(expect.arrayContaining([promptUser, { type: "web_search" }]));
+  expect(await agents.sessionTools("existing-profile")).toEqual(expect.arrayContaining([promptUser, { type: "web_search" }]));
   await agents.submitToolResult("session-id", { callId: "call_1", turnId: "turn_1", output: '{"label":"Yes"}' });
   expect(bodies[0].tools).toEqual(expect.arrayContaining([promptUser]));
   expect(bodies[1]).toEqual({ events: [{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true, output: '{"label":"Yes"}' }] });
@@ -123,10 +124,10 @@ it("adds the configured function tools to sessions of employees saved before the
     fetch: async () => Response.json({ id: "agent-id", tools: [mcp] }),
   });
   const promptUser = { type: "function" as const, async: true, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
-  const tools = await new ManagedAgents(api, "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id", "token");
+  const tools = await new ManagedAgents(api, "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id");
   expect(tools.filter((tool) => tool.type === "function")).toEqual([promptUser]);
   const saved = await new ManagedAgents(new OpenAI({ apiKey: "k", baseURL: "https://fixture.test/v1", maxRetries: 0,
-    fetch: async () => Response.json({ id: "agent-id", tools: [mcp, promptUser] }) }), "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id", "token");
+    fetch: async () => Response.json({ id: "agent-id", tools: [mcp, promptUser] }) }), "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id");
   expect(saved.filter((tool) => tool.type === "function")).toHaveLength(1);
 });
 
@@ -166,15 +167,47 @@ it("uses the native Vercel machine header only on the verified business MCP in s
       { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: canonical } }, unrelated,
     ] }) });
   const agents = new ManagedAgents(api, "fixture-model", canonical, [], { url: staging, protectionSecret: "fixture-bypass" });
-  expect(await agents.sessionTools("agent", "employee-token")).toEqual([
+  expect(await agents.sessionTools("agent")).toEqual([
     { type: "mcp", server_label: "aicafe", connection_origin: "service",
-      transport: { type: "http", server_url: staging, authorization: "Bearer employee-token",
+      transport: { type: "http", server_url: staging,
         headers: { "x-vercel-protection-bypass": "fixture-bypass" } } },
     unrelated,
   ]);
   const prod = new ManagedAgents(api, "fixture-model", canonical);
-  expect(await prod.sessionTools("agent", "employee-token")).toEqual([
+  expect(await prod.sessionTools("agent")).toEqual([
     { type: "mcp", server_label: "aicafe", connection_origin: "service",
-      transport: { type: "http", server_url: canonical, authorization: "Bearer employee-token" } }, unrelated,
+      transport: { type: "http", server_url: canonical } }, unrelated,
   ]);
+});
+
+it("uses the official Vault and credential API with scoped metadata and exact MCP URL", async () => {
+  const calls: Array<{ path: string; method: string; body: Record<string, unknown> }> = [];
+  const metadata = { business_id: "tenant", owner_id: "owner", employee_id: "employee" };
+  const canonical = "https://cafe.test/api/employee-mcp";
+  const staging = "https://cafe-git-test.vercel.app/api/employee-mcp";
+  const credentialMetadata = { ...metadata, endpoint: staging };
+  const vault = { id: "vault_1", metadata };
+  const credential = { id: "cred_1", metadata: credentialMetadata, auth: { type: "static_bearer", mcp_server_url: staging } };
+  const api = new OpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      const path = new URL(String(request)).pathname;
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      calls.push({ path, method, body });
+      const item = path.includes("credentials") ? credential : vault;
+      if (method === "GET") return Response.json({ data: [item], has_more: false });
+      return Response.json(item);
+    } });
+  const agents = new ManagedAgents(api, "m", canonical, [], { url: staging, protectionSecret: "fixture-bypass" });
+  expect((await agents.createEmployeeVault(metadata)).id).toBe(vault.id);
+  expect((await agents.createBusinessCredential(vault.id, credentialMetadata, "fixture-token")).id).toBe(credential.id);
+  expect((await agents.findEmployeeVault(metadata))?.id).toBe(vault.id);
+  expect((await agents.findBusinessCredential(vault.id, credentialMetadata))?.id).toBe(credential.id);
+  expect(await agents.findEmployeeVault({ ...metadata, employee_id: "unrelated" })).toBeUndefined();
+  await agents.deleteEmployeeVault(vault.id);
+  expect(calls[0]).toMatchObject({ path: "/v1/vaults", method: "POST", body: { metadata } });
+  expect(calls[1]).toMatchObject({ path: "/v1/vaults/vault_1/credentials", method: "POST", body: {
+    metadata: credentialMetadata, auth: { type: "static_bearer", mcp_server_url: staging, token: "fixture-token" },
+  } });
+  expect(calls.at(-1)).toMatchObject({ path: "/v1/vaults/vault_1", method: "DELETE" });
 });
