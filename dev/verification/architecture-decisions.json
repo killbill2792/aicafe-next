@@ -1975,7 +1975,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "d74404c357c1db1adb7d2b06bf6819408449d22099750c97a2e79543755ba34f",
-          "after": "6e538d57d774b4db22f9edc86eda7771472e24168aa61f499fef5655c96283bb"
+          "after": "85fd9c909452854e1abfe5aa1f24d04d5a2d33f3d54f8f742b3aefec6caa80c3"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",

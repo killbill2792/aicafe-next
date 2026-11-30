@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
   ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
-  ThreadPrimitive, groupPartByType, unstable_useComposerInputHistory, unstable_useMessageStallDetection, useAuiState,
+  ThreadPrimitive, groupPartByType, unstable_useComposerInputHistory, unstable_useMessageStallDetection, useAui, useAuiState,
   type ToolCallMessagePartProps,
 } from "@assistant-ui/react";
 import type { ConversationHistory } from "../application/conversation-contract";
