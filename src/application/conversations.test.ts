@@ -78,7 +78,7 @@ it("does not replay deltas already represented by a partial snapshot", async () 
       async *subscribe() {
         yield textEvent("existing", "Repeated fragment");
         yield textEvent("new", "First new fragment");
-        yield { ...textEvent("existing", ""), type: "agent.session.turn.output_text.done", text: "Repeated fragment and more" };
+        yield { type: "agent.session.turn.output_text.done", turn_id, item_id: "existing", content_index: 0, text: "Repeated fragment and more" };
       },
       session: async () => session,
       async *items() {

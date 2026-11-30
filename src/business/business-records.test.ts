@@ -296,9 +296,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const request = { businessId, kind: "peer" as const, requesterId: employee.id, id: lessonId };
       expect(await store.reserveRequest(connection, request, colleague.id, "fixture digest")).toBe(true);
       expect(await store.reserveRequest(connection, request, colleague.id, "fixture digest")).toBe(false);
-      expect(await store.workRequest(connection, request)).toMatchObject({ recipient_id: colleague.id, native_id: null });
+      expect(await store.workRequest(connection, request)).toMatchObject({ recipient_id: colleague.id, native_id: null, dispatched: false });
       await store.recordRequest(connection, request, "managed-peer-session");
-      expect(await store.workRequest(connection, request)).toMatchObject({ native_id: "managed-peer-session" });
+      expect(await store.workRequest(connection, request)).toMatchObject({ native_id: "managed-peer-session", dispatched: true });
     });
     expect(await store.ownsPeerSession(employee, "managed-peer-session")).toBe(true);
     expect(await store.ownsPeerSession(colleague, "managed-peer-session")).toBe(false);

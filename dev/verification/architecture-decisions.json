@@ -492,7 +492,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": null,
-          "after": "3f70918f810045310cab8251cf092ba1aab03b7a41f722d8a3658ea849805cdd"
+          "after": "0299019a4649ff6b3f19341b080af498194e6e1cb1d7d15f0a2980be3e9e32c7"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
@@ -876,12 +876,12 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": null,
-          "after": "55245aedfbbc13ebba410d44e63afe8b8baad5a808a43925c76d789bcb9f56c6"
+          "after": "0e8eaa4e50b542b26e8f1c8737bdc135d266bd2f7fc241df001a94675f5c6f5a"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "6583d32f6cb2a59fbd9f3c9fb20e8b76ddda57b22159a6bb741278bd0d9835ff"
+          "after": "dc1f1b0dbeaf61a7fb4163c42ed279ae77ade32cf09cfb9286380a2486baa628"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
