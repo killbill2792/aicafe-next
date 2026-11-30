@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ownerInteractionPrefix, type ConversationApproval, type ConversationHistory, type ConversationItem, type OwnerInteraction } from "../application/conversation-contract";
+import { ownerInteractionPrefix, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerInteraction } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -495,11 +495,14 @@ function useWorkspaceState(account: Account) {
   }, [fetchAuthorized, flash, invalidate, state.conversations]);
 
   const creating = useRef(new Map<string, string>());
-  const startConversation = useCallback(async (employeeId: string, input: string) => {
-    const signature = employeeId + "\0" + input;
+  const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"]) => {
+    // The same composer submission reuses its request ID, so a retried start creates one conversation.
+    const signature = employeeId + "\0" + JSON.stringify(input);
     const requestId = creating.current.get(signature) ?? crypto.randomUUID();
     creating.current.set(signature, requestId);
-    const title = input.length > 60 ? input.slice(0, 57).trimEnd() + "…" : input;
+    const words = input.map((part) => part.type === "input_text" ? part.text : "").join(" ").replace(/\s+/g, " ").trim();
+    const summary = words || "Shared an image";
+    const title = summary.length > 60 ? summary.slice(0, 57).trimEnd() + "…" : summary;
     const created = await request<{ id: string }>(endpoints.employee(employeeId) + "/conversations", {
       method: "POST", json: { requestId, title, input },
     });

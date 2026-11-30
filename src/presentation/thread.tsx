@@ -201,8 +201,8 @@ type HomeChoice = {
 };
 
 /**
- * The native composer, for an open conversation or, on Home, the thread list's new thread. In a conversation it
- * takes images and text files (dropped, pasted or picked), a quote of selected reply text, and dictation.
+ * The native composer, for an open conversation or, on Home, the thread list's new thread. Both take images and
+ * text files (dropped, pasted or picked), a quote of selected reply text, and dictation.
  */
 export function ConversationComposer({ home }: { home?: HomeChoice }) {
   const { employee } = useConversationRuntime();
@@ -219,7 +219,7 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
         <Icon n="quote" sm /><ComposerPrimitive.QuoteText />
         <ComposerPrimitive.QuoteDismiss className="icon-btn" aria-label="Remove quote"><Icon n="x" sm /></ComposerPrimitive.QuoteDismiss>
       </ComposerPrimitive.Quote>
-      {!home && <div className="attachments"><ComposerPrimitive.Attachments components={{ Attachment: () => <AttachmentTile removable /> }} /></div>}
+      <div className="attachments"><ComposerPrimitive.Attachments components={{ Attachment: () => <AttachmentTile removable /> }} /></div>
       <ComposerPrimitive.Input className="composer-input" rows={1} aria-label={"Message " + name} placeholder={placeholder}
         autoFocus={home?.autoFocus} {...history} />
       <ComposerPrimitive.If dictation><ComposerPrimitive.DictationTranscript className="dictation" /></ComposerPrimitive.If>
@@ -229,7 +229,7 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
             <EmployeeMark employee={home.selected} size={22} />{home.selected.name}<Icon n="down" sm />
           </button>
         )}
-        {!home && <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Attach an image or text file"><Icon n="clip" /></ComposerPrimitive.AddAttachment>}
+        <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Attach an image or text file"><Icon n="clip" /></ComposerPrimitive.AddAttachment>
         {dictation && (
           <>
             <ComposerPrimitive.If dictation={false}><ComposerPrimitive.Dictate className="icon-btn" aria-label="Dictate"><Icon n="mic" /></ComposerPrimitive.Dictate></ComposerPrimitive.If>
@@ -255,7 +255,7 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
   );
   return (
     <ComposerPrimitive.Root className={"composer" + (home ? "" : " compact") + (running && !home ? " live" : "")} style={{ position: "relative" }}>
-      {home ? body : <ComposerPrimitive.AttachmentDropzone className="dropzone">{body}</ComposerPrimitive.AttachmentDropzone>}
+      <ComposerPrimitive.AttachmentDropzone className="dropzone">{body}</ComposerPrimitive.AttachmentDropzone>
     </ComposerPrimitive.Root>
   );
 }

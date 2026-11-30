@@ -53,17 +53,15 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
     onSwitchToNewThread: () => nav.go({ name: "home" }),
   }), [id, data.loaded, data.conversations, data.titleOf, nav.go]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The composer has already cleared its draft when a start fails, so the draft is put back.
+  // The composer has already cleared its draft when a start fails, so the words are put back.
   const restore = useRef<(text: string) => void>(() => {});
   const start = async (content: ConversationInput["content"]) => {
-    const text = content.map((part) => part.type === "input_text" ? part.text : "").filter(Boolean).join("\n\n");
     try {
       if (!employee || employee.state !== "active") throw new Error("Choose who to ask first.");
-      if (content.some((part) => part.type !== "input_text")) throw new Error("Open a conversation to share images.");
-      const created = await data.startConversation(employee.id, text);
+      const created = await data.startConversation(employee.id, content);
       nav.go({ name: "thread", id: created });
     } catch (error) {
-      restore.current(text);
+      restore.current(content.map((part) => part.type === "input_text" ? part.text : "").filter(Boolean).join("\n\n"));
       nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Try again.");
     }
   };

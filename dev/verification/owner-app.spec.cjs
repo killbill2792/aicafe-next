@@ -91,7 +91,11 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await signIn(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.locator(".rich .tbl")).toContainText("Espresso bar");
-  await expect(page.locator(".status-line")).toContainText("Checked Saturday's rota");
+  // Saved working steps sit in the native chain-of-thought trace, collapsed once the turn is done.
+  const trace = page.locator(".trace").first();
+  await expect(trace.getByRole("button")).toContainText("1 step");
+  await trace.getByRole("button").click();
+  await expect(trace.locator("li")).toContainText("Checked Saturday's rota");
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("Can you check pastry waste for the last two weeks?");
   await input.press("Enter");
@@ -111,7 +115,7 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   await signIn(page);
   await page.locator(".composer .chip-btn").click();
   await page.getByRole("option", { name: /Maya/ }).click();
-  await page.fill("#composer-home", "Which supplier deliveries are due this week?");
+  await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
   await page.keyboard.press("Enter");
   await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
   await expect(page.locator(".msg-user").first()).toContainText("supplier deliveries");
