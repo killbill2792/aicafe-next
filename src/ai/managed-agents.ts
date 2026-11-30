@@ -34,10 +34,6 @@ const message = (input: AgentInput): AgentSessionInputMessageParam => ({
   content: input,
 });
 
-// These HTTP acknowledgements can be awaited while holding a membership lock.
-// Bound the transport independently of the native turn or automation's runtime.
-const dispatchSignal = () => AbortSignal.timeout(10_000);
-
 export class ManagedAgents {
   private readonly api;
 
@@ -73,7 +69,7 @@ export class ManagedAgents {
       metadata: { employee_id: profile.id, business_id: profile.businessId },
       tools: this.tools(profile.autonomous),
       multi_agent: { enabled: true },
-    }, { signal: dispatchSignal(), maxRetries: 0 });
+    }, { maxRetries: 0 });
   }
 
   editEmployee(id: string, name: string) {
@@ -87,7 +83,7 @@ export class ManagedAgents {
   }
 
   async sessionTools(agentId: string, businessToken: string): Promise<AgentToolParam[]> {
-    const saved = await this.api.retrieve(agentId, { signal: dispatchSignal() });
+    const saved = await this.api.retrieve(agentId);
     // Session tool overrides replace the whole native list. Only the verified
     // AI Cafe service origin receives this employee's business credential.
     let connected = false;
@@ -114,7 +110,7 @@ export class ManagedAgents {
       environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
       metadata: input.metadata,
       input: typeof input.input === "string" ? input.input : [message(input.input)],
-    }, { signal: dispatchSignal(), maxRetries: 0 });
+    }, { maxRetries: 0 });
   }
 
   session(id: string, signal?: AbortSignal) {
@@ -153,21 +149,21 @@ export class ManagedAgents {
     await this.api.sessions.events.create(sessionId, {
       "Idempotency-Key": key,
       events: [{ type: "agent.session.input.message", input: [message(input)] }],
-    }, { signal: dispatchSignal() });
+    });
   }
 
   answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny" | "cancel") {
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId,
         response: { type: "mcp_tool_call", decision } }],
-    }, { signal: dispatchSignal(), maxRetries: 0 });
+    }, { maxRetries: 0 });
   }
 
   /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
   submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }) {
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],
-    }, { signal: dispatchSignal(), maxRetries: 0 });
+    }, { maxRetries: 0 });
   }
 
   cancel(sessionId: string) {

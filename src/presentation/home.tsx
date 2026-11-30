@@ -55,7 +55,7 @@ export function Home({ preselect }: { preselect?: string }) {
   // action returns as the call's native tool result.
   const answer = async (action: unknown) => {
     if (!top || top.kind !== "prompt" || !topEmployee || !answerable) return;
-    setLeaving(top.call.id);
+    setLeaving(top.call.call_id);
     try {
       await data.respond(top.conversationId, top.call, action);
       nav.toast(`Answered. ${topEmployee.name} is on it.`);
@@ -97,7 +97,7 @@ export function Home({ preselect }: { preselect?: string }) {
       {top && topEmployee && (
         <div className="deck">
           {deck.length > 2 && <div className="ghost g2" />}{deck.length > 1 && <div className="ghost g1" />}
-          <div className={"rich choice" + (leaving && top.kind === "prompt" && leaving === top.call.id ? " leaving" : "")} key={pendingKey(top)}>
+          <div className={"rich choice" + (leaving && top.kind === "prompt" && leaving === top.call.call_id ? " leaving" : "")} key={pendingKey(top)}>
             {header}
             <fieldset className="closed-prompt" disabled={top.kind === "prompt" && !answerable}>
               <div data-aui="root">{renderGenerativeUI(

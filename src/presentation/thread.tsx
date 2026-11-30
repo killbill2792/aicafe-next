@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
-  ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
+  ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePartPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
   ThreadPrimitive, defaultDirectiveFormatter, groupPartByType, unstable_useComposerInputHistory, unstable_useMessageStallDetection,
   unstable_useSlashCommandAdapter, useAui, useAuiState, type TriggerAdapter, type Unstable_SlashCommand,
 } from "@assistant-ui/react";
@@ -95,7 +95,14 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
             case "text": return <div className="bubble"><MessageMarkdown /></div>;
             case "reasoning": return <Reasoning {...part} />;
             case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
-            case "tool-call": return part.toolUI ?? <ToolFallback {...part} toolName={toolLabel(part.toolName)} />;
+            case "tool-call": return part.toolUI ?? <>
+              <ToolFallback {...part} toolName={toolLabel(part.toolName)} />
+              <MessagePartPrimitive.Messages>
+                {({ message }) => message.role === "user" ? <UserMessage /> : (
+                  <MessagePrimitive.Root className="msg-ai"><MessagePrimitive.Parts components={{ Text: MessageMarkdown }} /></MessagePrimitive.Root>
+                )}
+              </MessagePartPrimitive.Messages>
+            </>;
             default: return null;
           }
         }}

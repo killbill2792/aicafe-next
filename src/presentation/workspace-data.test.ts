@@ -10,10 +10,10 @@ import { defaultKind, resolveLook } from "./avatar";
 // An unanswered, completed prompt is actionable while its native turn is active.
 const question = { _type: "Card", title: "Approve the order?", children: [{ _type: "Button", label: "Approve", _action: { type: "approve" } }] };
 const decision = (id: string, result?: unknown) => ({
-  type: "tool_call" as const, id, turn_id: "t1", name: "prompt_user" as const, arguments: question, status: "completed" as const,
-  ...(result === undefined ? {} : { result }),
+  type: "function_call" as const, id, call_id: id, turn_id: "t1", name: "prompt_user" as const, arguments: question, status: "completed" as const,
+  ...(result === undefined ? {} : { output: result }),
 });
-const shown = (id: string) => ({ type: "tool_call" as const, id, turn_id: "t1", name: "present" as const, arguments: question, status: "completed" as const, result: "Shown to the owner." });
+const shown = (id: string) => ({ type: "mcp_call" as const, id, server_label: "aicafe", turn_id: "t1", name: "present" as const, arguments: question, status: "completed" as const, output: "Shown to the owner." });
 
 it("derives decisions that still wait for the owner from saved history", () => {
   const history: ConversationHistory = { status: "in_progress", activeTurnId: "t1", artifacts: [], items: [decision("p1"), shown("p2"), decision("p3", { type: "approve" })] };

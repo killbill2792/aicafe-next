@@ -119,7 +119,7 @@ The PostgreSQL integration test uses a fresh disposable loopback database named 
 
 ## Requirement reconciliation
 
-The owner dispatch check and the native write remain ordered with membership revocation. Releasing the SQL lock before dispatch would admit a write after revocation. The client hands the OpenAI SDK a native abort signal for the acknowledgement. It expires after ten seconds and does not cancel an OpenAI turn. A timed-out session start preserves its existing receipt. A timed-out input keeps its native input key. Reading the saved tool configuration no longer holds the membership row lock. The grant is checked again before dispatch.
+Owner input, approval and prompt-result calls check membership and the active grant in a short PostgreSQL transaction. The transaction and connection are released before sending the native event. New conversation, standing-work and coworker sessions commit the dispatch receipt before calling OpenAI and record the native ID before rechecking authority for the response. Revocation can commit while the provider is still responding. The native membership and signed session webhooks reconcile accepted work, including wakeups for paused or removed employees. Business data and authorized conversation reads remain protected at delivery. Keyed message retries use the existing OpenAI event key.
 
 The latest root turn is read from native history even when the session is idle. The owner stream forwards native completion, failure, cancellation, required-action and spending-limit states. An idle session indicates readiness for input. Inspect the root turn and saved tool results to verify whether a task succeeded. [Native observability](https://developers.openai.com/api/docs/guides/agents-api/observability)
 

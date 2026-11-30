@@ -68,6 +68,17 @@ export class Workforce {
     });
   }
 
+  private transaction<T>(run: (connection: WorkforceConnection) => Promise<T>) {
+    return this.store.withConnection((connection) => this.store.transaction(connection, () => run(connection)));
+  }
+
+  private async dispatchEmployee(connection: WorkforceConnection, owner: Owner, id: string) {
+    await this.verifyOwner(connection, owner);
+    const employee = await this.store.employee(owner, id, connection, true);
+    if (!ready(employee)) throw new AccessError(409, "This employee's grant is inactive.");
+    return employee;
+  }
+
   async provision(owner: Owner, id: string, profile: EmployeeProfile) {
     id = id.toLowerCase();
     const work = await this.store.lock(id, async (connection) => {
@@ -77,11 +88,10 @@ export class Workforce {
       return this.activateEmployee(connection, owner, employee);
     });
     if (!work) throw conflict();
-    return work;
+    return this.ensureStandingWork(owner, work);
   }
 
   private async activateEmployee(connection: WorkforceConnection, owner: Owner, employee: Employee) {
-    const { id, name, autonomous, objectives } = employee;
     if (!employee.agent_id) {
       employee = await this.saveEmployee(connection, owner, employee);
     }
@@ -89,14 +99,23 @@ export class Workforce {
       const current = employee;
       employee = await this.withOwnerAuthority(connection, owner, () => this.store.setState(connection, current, "active"));
     }
-    if (autonomous && !employee.work_session_id) {
-      const initial = `Start your standing work as ${name}. Your current objectives are:\n${objectives}\n\nInvestigate what matters now, share useful findings and use native follow-ups where appropriate. Use your employee profile for updated responsibilities.`;
-      const session = await this.requestedSession(connection, {
-        businessId: owner.businessId, kind: "work", requesterId: owner.userId, id,
-      }, employee, { input: initial, title: "Ongoing work", digest: this.digest("standing work") }, () => this.verifyOwner(connection, owner));
-      employee = await this.store.providerReference(connection, employee, "work_session_id", session.id);
-    }
     return employee;
+  }
+
+  private async ensureStandingWork(owner: Owner, employee: Employee) {
+    if (!employee.autonomous || employee.work_session_id || employee.state !== "active") return employee;
+    const { id, name, objectives } = employee;
+    const input = `Start your standing work as ${name}. Your current objectives are:\n${objectives}\n\nInvestigate what matters now, share useful findings and use native follow-ups where appropriate. Use your employee profile for updated responsibilities.`;
+    const session = await this.requestedSession({
+      businessId: owner.businessId, kind: "work", requesterId: owner.userId, id,
+    }, employee, { input, title: "Ongoing work", digest: this.digest("standing work") }, (connection) => this.verifyOwner(connection, owner));
+    const updated = await this.store.lock(id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
+      const current = await this.store.employee(owner, id, connection);
+      if (!ready(current)) throw conflict();
+      return this.store.providerReference(connection, current, "work_session_id", session.id);
+    }));
+    if (!updated) throw conflict();
+    return updated;
   }
 
   private async saveEmployee(connection: WorkforceConnection, owner: Owner, employee: Employee) {
@@ -163,11 +182,11 @@ export class Workforce {
       return this.reconcilePause(connection, owner, employee);
     });
     if (!result) throw conflict();
-    return result;
+    return state === "active" ? this.ensureStandingWork(owner, result) : result;
   }
 
-  private sessionIfPresent(id: string) {
-    return this.agents.session(id).catch((error: unknown) => {
+  private sessionIfPresent(id: string, signal?: AbortSignal) {
+    return this.agents.session(id, signal).catch((error: unknown) => {
       if (!(error instanceof OpenAI.NotFoundError)) throw error;
       return undefined;
     });
@@ -254,22 +273,32 @@ export class Workforce {
 
   async stopRevokedOwner(owner: Owner, employeeId?: string) {
     const ids = await this.store.withConnection(async (connection) => {
-      if (await this.store.ownerAuthorized(connection, owner)) return [];
+      if (await this.store.ownerAuthorized(connection, owner)) {
+        // A signed wakeup can also follow an input accepted during an
+        // employee pause, after the original cancellation has finished.
+        if (!employeeId) return [];
+        const employee = await this.store.employee(owner, employeeId, connection);
+        return employee?.state === "paused" || employee?.state === "removed" ? [employeeId] : [];
+      }
       return employeeId ? [employeeId] : (await this.store.employees(owner, connection)).map(({ id }) => id);
     });
     // One uncertain employee must not prevent other employees from being stopped.
     const outcomes = await Promise.allSettled(ids.map(async (id) => {
       const stopped = await this.store.lock(id, async (connection) => {
-        const verify = async () => {
-          if (await this.store.ownerAuthorized(connection, owner)) throw conflict();
+        const mayStop = async (employee: Employee) => {
+          return !await this.store.ownerAuthorized(connection, owner)
+            || (employeeId !== undefined && (employee.state === "paused" || employee.state === "removed"));
         };
         const employee = await this.store.transaction(connection, async () => {
-          await verify();
           const current = await this.store.employee(owner, id, connection);
-          if (!current || current.state === "removed" || current.state === "paused") return current;
+          if (!current || !await mayStop(current)) return;
+          if (current.state === "removed" || current.state === "paused") return current;
           return this.store.setState(connection, current, "paused");
         });
-        if (employee) await this.reconcilePause(connection, owner, employee, verify);
+        if (employee) await this.reconcilePause(connection, owner, employee, async () => {
+          const current = await this.store.employee(owner, id, connection);
+          if (!current || !await mayStop(current)) throw conflict();
+        });
         return true;
       });
       if (!stopped) throw conflict();
@@ -367,15 +396,17 @@ export class Workforce {
   }
 
   private async requestedSession(
-    connection: WorkforceConnection,
     request: WorkRequest,
     employee: Employee,
     assignment: { input: string | AgentInput; digest: string; title?: string; hosted?: boolean },
-    verifyRequester: () => Promise<unknown>,
+    verifyRequester: (connection: WorkforceConnection) => Promise<unknown>,
   ) {
     const agentId = employee.agent_id;
     if (!agentId) throw missing();
-    const receipt = await this.store.workRequest(connection, request);
+    const receipt = await this.transaction(async (connection) => {
+      await verifyRequester(connection);
+      return this.store.workRequest(connection, request);
+    });
     if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== assignment.digest)) {
       throw new AccessError(409, "This request ID already belongs to a different assignment.");
     }
@@ -383,58 +414,52 @@ export class Workforce {
     if (receipt?.dispatched) {
       // Authority is checked before the provider read and again before anything is recorded or returned.
       // No transaction, and so no membership row lock, is held while waiting for the provider.
-      await this.store.transaction(connection, verifyRequester);
       const confirmed = receipt.native_id;
       const session = confirmed ? await this.agents.session(confirmed) : (await this.agents.sessions(agentId, metadata)).data[0];
       if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
-      return this.store.transaction(connection, async () => {
-        await verifyRequester();
+      return this.transaction(async (connection) => {
+        await verifyRequester(connection);
         if (!confirmed) await this.store.recordRequest(connection, request, session.id);
         return session;
       });
     }
-    await this.store.transaction(connection, verifyRequester);
     const tools = await this.agents.sessionTools(agentId, this.token(employee.id));
-    await this.markDispatched(connection, request, employee.id, assignment.digest, receipt !== undefined);
+    const owner = delegatedOwner(employee);
+    await this.transaction(async (connection) => {
+      await verifyRequester(connection);
+      await this.dispatchEmployee(connection, owner, employee.id);
+      await this.markDispatched(connection, request, employee.id, assignment.digest, receipt !== undefined);
+    });
     let session;
     try {
-      session = await this.store.transaction(connection, async () => {
-        await verifyRequester();
-        const authorized = await this.store.authorizedEmployee(delegatedOwner(employee), employee.id, connection);
-        if (!ready(authorized)) throw new AccessError(409, "This employee's grant is inactive.");
-        return this.agents.createSession({
-          agentId: authorized.agent_id,
-          tools,
-          metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
-          input: assignment.input,
-          hosted: assignment.hosted,
-        });
+      // The committed receipt prevents duplicate dispatch and lets revocation
+      // reconcile the native session even if the provider response is lost.
+      session = await this.agents.createSession({
+        agentId, tools,
+        metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
+        input: assignment.input, hosted: assignment.hosted,
       });
     } catch (error) {
-      if (error instanceof AccessError || error instanceof ToolFailure) {
-        await this.store.releaseRequest(connection, request);
-        throw error;
-      }
       if (definitivelyRejected(error)) {
-        await this.store.releaseRequest(connection, request);
+        await this.store.withConnection((connection) => this.store.releaseRequest(connection, request));
         throw new AccessError(502, "The provider rejected this assignment.");
       }
       throw new AccessError(502, "The provider did not confirm the assignment. Reuse the same request ID.");
     }
-    await this.store.recordRequest(connection, request, session.id);
+    await this.store.withConnection((connection) => this.store.recordRequest(connection, request, session.id));
+    await this.transaction(async (connection) => {
+      await verifyRequester(connection);
+      await this.dispatchEmployee(connection, owner, employee.id);
+    });
     return session;
   }
 
   async createConversation(owner: Owner, employeeId: string, input: string | AgentInput, title: string, hosted: boolean, requestId: string) {
-    const session = await this.store.lock(employeeId, async (connection) => {
-      const employee = await this.store.employee(owner, employeeId, connection);
-      if (!employee || employee.state === "removed") throw missing();
-      return this.requestedSession(connection, {
-        businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
-      }, employee, { input, title, hosted, digest: this.digest(JSON.stringify([input, title, hosted])) }, () => this.verifyOwner(connection, owner));
-    });
-    if (!session) throw conflict();
-    return session;
+    const employee = await this.employee(owner, employeeId);
+    return this.requestedSession({
+      businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
+    }, employee, { input, title, hosted, digest: this.digest(JSON.stringify([input, title, hosted])) },
+    (connection) => this.verifyOwner(connection, owner));
   }
 
   submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string) {
@@ -451,23 +476,20 @@ export class Workforce {
   }
 
   private async submitOwnerInput(owner: Owner, employeeId: string, send: () => Promise<unknown>) {
-    const submitted = await this.store.lock(employeeId, (connection) => this.withOwnerAuthority(connection, owner, async () => {
-      const employee = await this.store.authorizedEmployee(owner, employeeId, connection);
-      if (!ready(employee)) throw new AccessError(409, "This employee's grant is inactive.");
-      await send();
-      return true;
-    }));
-    if (!submitted) throw conflict();
+    const verify = (connection: WorkforceConnection) => this.dispatchEmployee(connection, owner, employeeId);
+    await this.transaction(verify);
+    await send();
+    // Native wakeups and the membership webhook handle accepted work that
+    // raced revocation. Never acknowledge an input to a now-revoked caller.
+    await this.transaction(verify);
   }
 
   async cancelConversation(owner: Owner, employeeId: string, sessionId: string) {
-    const cancelled = await this.store.lock(employeeId, (connection) => this.withOwnerAuthority(connection, owner, async () => {
-      const employee = await this.store.employee(owner, employeeId, connection);
-      if (!employee || employee.state === "removed") throw missing();
-      await this.agents.cancel(sessionId);
-      return true;
-    }));
-    if (!cancelled) throw conflict();
+    await this.transaction(async (connection) => {
+      await this.verifyOwner(connection, owner);
+      await this.employee(owner, employeeId, connection);
+    });
+    await this.agents.cancel(sessionId);
   }
 
   withOwnerRead<T>(owner: Owner, run: (connection: WorkforceConnection) => Promise<T>) {
@@ -529,30 +551,43 @@ export class Workforce {
   }
 
   async conversation(owner: Owner, id: string, signal?: AbortSignal) {
-    return this.readConversation(owner, id, async (session, employee) => ({ session, employee }), signal);
+    await this.transaction((connection) => this.verifyOwner(connection, owner));
+    const session = await this.sessionIfPresent(id, signal);
+    if (!session) throw missing();
+    return this.transaction(async (connection) => {
+      await this.verifyOwner(connection, owner);
+      return this.ownedSession(owner, session, connection);
+    });
   }
 
-  readConversation<T>(owner: Owner, id: string, read: (session: AgentSession, employee: Employee) => Promise<T>, signal?: AbortSignal) {
+  readConversation<T>(owner: Owner, id: string,
+    read: (session: AgentSession, employee: Employee, connection: WorkforceConnection) => Promise<T>, signal?: AbortSignal) {
     return this.withOwnerRead(owner, async (connection) => {
       const { session, employee } = await this.ownedConversation(owner, id, connection, signal);
-      return read(session, employee);
+      return read(session, employee, connection);
     });
   }
 
   private async ownedConversation(owner: Owner, id: string, connection: WorkforceConnection, signal?: AbortSignal) {
-    let session: AgentSession;
-    try {
-      session = await this.agents.session(id, signal);
-    } catch (error) {
-      if (error instanceof OpenAI.NotFoundError) throw missing();
-      throw error;
-    }
+    const session = await this.sessionIfPresent(id, signal);
+    if (!session) throw missing();
+    return this.ownedSession(owner, session, connection);
+  }
+
+  private async ownedSession(owner: Owner, session: AgentSession, connection: WorkforceConnection) {
     if (session.metadata.business_id !== owner.businessId
         || !["work", "conversation"].includes(session.metadata.kind)
         || !session.metadata.employee_id) throw missing();
     const employee = await this.employee(owner, session.metadata.employee_id, connection);
     if (session.agent.id !== employee.agent_id) throw missing();
     return { session, employee };
+  }
+
+  async readPeerSession(requester: Employee, id: string, connection: WorkforceConnection, signal?: AbortSignal) {
+    if (!await this.store.ownsPeerSession(requester, id, connection)) return;
+    const session = await this.sessionIfPresent(id, signal);
+    if (session?.metadata.kind === "peer" && session.metadata.business_id === requester.business_id
+      && session.metadata.requester === requester.id) return session;
   }
 
   async tools(bearer: string): Promise<EmployeeTools | null> {
@@ -610,38 +645,25 @@ export class Workforce {
       askCoworker: async (employeeId, requestId, objective) => {
         const target = employeeId.toLowerCase();
         if (target === id.toLowerCase()) throw new ToolFailure("Choose a colleague for this handoff.");
-        const result = await this.store.lock([id, target], async (connection) => {
-          const employee = await current(connection);
-          const colleague = await this.store.employee(delegatedOwner(employee), target, connection);
-          if (!colleague) throw new ToolFailure("This colleague is unavailable.");
-          try {
-            const session = await this.requestedSession(connection, {
-              businessId: employee.business_id, kind: "peer", requesterId: employee.id, id: requestId.toLowerCase(),
-            }, colleague, {
-              input: `Colleague request from ${employee.name} (${employee.role}):\n${objective}`,
-              digest: this.digest(objective),
-            }, () => current(connection));
-            return { sessionId: session.id, status: session.status, employee: employeeDisplay(colleague) };
-          } catch (error) {
-            if (error instanceof AccessError) throw new ToolFailure(error.message);
-            throw error;
-          }
-        });
-        if (!result) throw new ToolFailure("An employee is being updated. Retry using the same request ID.");
-        return result;
-      },
-      coworkerResult: (sessionId) => withCurrent(async (employee, connection) => {
-        if (!await this.store.ownsPeerSession(employee, sessionId, connection)) throw new ToolFailure("This handoff is unavailable.");
-        let session;
+        const employee = await current();
+        const colleague = await this.store.employee(delegatedOwner(employee), target);
+        if (!colleague) throw new ToolFailure("This colleague is unavailable.");
         try {
-          session = await this.agents.session(sessionId);
+          const session = await this.requestedSession({
+            businessId: employee.business_id, kind: "peer", requesterId: employee.id, id: requestId.toLowerCase(),
+          }, colleague, {
+            input: `Colleague request from ${employee.name} (${employee.role}):\n${objective}`,
+            digest: this.digest(objective),
+          }, current);
+          return { sessionId: session.id, status: session.status, employee: employeeDisplay(colleague) };
         } catch (error) {
-          if (error instanceof OpenAI.NotFoundError) throw new ToolFailure("This handoff is unavailable.");
+          if (error instanceof AccessError) throw new ToolFailure(error.message);
           throw error;
         }
-        if (session.metadata.business_id !== employee.business_id
-            || session.metadata.requester !== employee.id
-            || session.metadata.kind !== "peer") throw new ToolFailure("This handoff is unavailable.");
+      },
+      coworkerResult: (sessionId) => withCurrent(async (employee, connection) => {
+        const session = await this.readPeerSession(employee, sessionId, connection);
+        if (!session) throw new ToolFailure("This handoff is unavailable.");
         let status: AgentSession["status"] | Turn["status"] = session.status;
         for await (const turn of this.agents.turns(session.id)) {
           if (turn.subagent_id) continue;

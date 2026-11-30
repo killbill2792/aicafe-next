@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { pendingPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
+import { pendingPrompt, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -27,11 +27,11 @@ export type Account = {
 /** Something that still waits for the owner: an employee's native `prompt_user` call without a result, or a native
  * approval request that holds the employee's session until the owner answers it in the conversation. */
 export type PendingItem = { conversationId: string; employeeId: string } & (
-  | { kind: "prompt"; call: Extract<ConversationItem, { type: "tool_call" }> }
+  | { kind: "prompt"; call: OwnerPrompt }
   | { kind: "approval"; approval: ConversationApproval }
 );
 
-export const pendingKey = (pending: PendingItem) => pending.kind === "approval" ? "approval:" + pending.approval.id : pending.call.id;
+export const pendingKey = (pending: PendingItem) => pending.kind === "approval" ? "approval:" + pending.approval.id : pending.call.call_id;
 
 /** A short name for what waits: the prompt's own title or label, or the approval's native message. */
 export function pendingTitle(pending: PendingItem) {
@@ -114,7 +114,7 @@ export function deriveDecisions(
   acknowledged: ReadonlySet<string> = new Set(),
 ): Decisions {
   const all = state.conversations.flatMap((c) => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history))
-    .filter((p) => p.kind === "approval" || !acknowledged.has(p.call.id));
+    .filter((p) => p.kind === "approval" || !acknowledged.has(p.call.call_id));
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   return {
@@ -191,7 +191,7 @@ export class LiveReconciler {
     }
     const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
       .filter((item) => item.status !== "in_progress")
-      .map((item) => item.type === "tool_call" && item.result !== undefined ? item.id + ":answered" : item.id).join(",");
+      .map((item) => item.type === "function_call" && item.output !== undefined ? item.id + ":answered" : item.id).join(",");
     const superseded = this.last !== settled;
     this.last = settled;
     return superseded;
@@ -446,7 +446,7 @@ function useWorkspaceState(account: Account) {
     setAcknowledged((current) => {
       if (!current.size) return current;
       const answered = new Set(state.conversations.flatMap((c) => (state.histories[c.id]?.history.items ?? [])
-        .flatMap((item) => item.type === "tool_call" && item.result !== undefined ? [item.id] : [])));
+        .flatMap((item) => item.type === "function_call" && item.call_id && item.output !== undefined ? [item.call_id] : [])));
       const next = new Set([...current].filter((id) => !answered.has(id)));
       return next.size === current.size ? current : next;
     });
@@ -456,18 +456,18 @@ function useWorkspaceState(account: Account) {
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
 
   /** Answers a `prompt_user` call outside its conversation (Home), as the call's native tool result. */
-  const respond = useCallback(async (conversationId: string, call: { id: string; turn_id: string }, output: unknown) => {
+  const respond = useCallback(async (conversationId: string, call: { call_id: string; turn_id: string }, output: unknown) => {
     if (histories.current.catalogSuperseded() || histories.current.superseded().includes(conversationId)
       || !canAnswerDecision(conversationId, decisions, state.catalog)) {
       throw new Error("Refresh this decision before answering.");
     }
     await request(conversationEndpoint(conversationId) + "/tool-results", {
-      method: "POST", json: { callId: call.id, turnId: call.turn_id, output },
+      method: "POST", json: { callId: call.call_id, turnId: call.turn_id, output },
     });
     const conversation = state.conversations.find((c) => c.id === conversationId);
     if (conversation) flash(conversation.employee.id);
     // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
-    setAcknowledged((current) => new Set(current).add(call.id));
+    setAcknowledged((current) => new Set(current).add(call.call_id));
     invalidate(conversationId);
   }, [decisions, flash, invalidate, request, state.catalog, state.conversations]);
 

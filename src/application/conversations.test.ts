@@ -156,9 +156,10 @@ it("maps generative UI calls by native call ID, answering a prompt only with its
   } as unknown as Parameters<typeof conversationHistory>[0];
   const history = await conversationHistory(workforce, "s");
   expect(history.items).toEqual([
-    { type: "tool_call", id: "shown", turn_id: "turn", name: "present", arguments: tree, status: "completed", result: "Shown to the owner." },
-    { type: "tool_call", id: "answered", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed", result: { type: "answer", label: "Yes" } },
-    { type: "tool_call", id: "open", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed" },
+    { type: "mcp_call", id: "shown", turn_id: "turn", name: "present", server_label: "aicafe",
+      arguments: tree, status: "completed", failed: false, output: "Shown to the owner." },
+    { type: "function_call", id: "item-answered", call_id: "answered", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed", failed: false, output: { type: "answer", label: "Yes" } },
+    { type: "function_call", id: "item-open", call_id: "open", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed" },
     { type: "message", id: "legacy", role: "assistant", turn_id: "turn", phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "Approve the order?" }] },
   ]);
 });
@@ -195,7 +196,7 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
   const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((frame) => JSON.parse(frame.slice(6)));
   expect(frames).toMatchObject([
-    { history: { activeTurnId: turn.id, items: [{ type: "tool_call", id: prompt.call_id }] } },
+    { history: { activeTurnId: turn.id, items: [{ type: "function_call", id: prompt.id, call_id: prompt.call_id }] } },
   ]);
   expect(JSON.stringify(frames)).not.toContain("private payload");
 
@@ -212,11 +213,11 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
   });
   expect((await send(prompt.call_id)).status).toBe(409);
   expect((await conversationHistory(workforce, session.id)).items).toMatchObject([
-    { type: "tool_call", id: prompt.call_id, result: answer },
+    { type: "function_call", id: prompt.id, call_id: prompt.call_id, output: answer },
   ]);
 });
 
-it("projects the native business MCP envelope and keeps unrelated provider details private", async () => {
+it("preserves native execution items and keeps provider-only fields private", async () => {
   const item = { id: "step", turn_id: "turn", status: "completed" };
   const workforce = {
     agents: {
@@ -230,14 +231,71 @@ it("projects the native business MCP envelope and keeps unrelated provider detai
           output: { content: [{ type: "text", text: '[{"count":4}]' }] } };
         yield { ...item, id: "outside", type: "mcp_call", server_label: "unverified", name: "external",
           arguments: { authorization: "private" }, output: { content: [{ type: "text", text: "private" }] } };
+        yield { ...item, id: "spawn", type: "create_subagent_call", agent_id: "root",
+          content: [{ type: "output_text", text: "Check deliveries." }, { type: "encrypted_content", encrypted_content: "private" }] };
+        yield { ...item, id: "wait", type: "wait_for_subagents_call", sender_agent_id: "root", recipient_agent_ids: ["delegate"] };
+        yield { ...item, id: "reply", type: "agent_message", sender_agent_id: "delegate", recipient_agent_id: "root",
+          content: [{ type: "output_text", text: "Delivery confirmed." }] };
+        yield { ...item, id: "shell", type: "command_execution", command: "private", output: "private", exit_code: 2, duration_ms: 3 };
+        yield { ...item, id: "auth", type: "browser_authentication_request", fields: ["private"] };
+        yield { ...item, id: "fn", call_id: "call", type: "function_call", name: "verify", arguments: '{"day":"Tuesday"}' };
+        yield { ...item, id: "fn-result", call_id: "call", type: "function_call_output", output: '{"verified":true}' };
       },
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
-  expect((await conversationHistory(workforce, "native-session")).items).toEqual([
-    { ...item, type: "reasoning", summary: ["Compared stock levels."] },
-    { ...item, id: "search", type: "tool_status", name: "search" },
-    { ...item, id: "db", type: "tool_call", name: "query_business",
-      arguments: { sql: "select count(*) from orders" }, result: [{ count: 4 }], isError: false },
-    { ...item, id: "outside", type: "tool_status", name: "external" },
+  const { items } = await conversationHistory(workforce, "native-session");
+  expect(items).toMatchObject([
+    { ...item, type: "reasoning", summary: [{ type: "summary_text", text: "Compared stock levels." }] },
+    { ...item, id: "search", type: "web_search_call", action: { type: "search", query: "private context" } },
+    { ...item, id: "db", type: "mcp_call", name: "query_business", server_label: "aicafe",
+      arguments: { sql: "select count(*) from orders" }, output: [{ count: 4 }], failed: false },
+    { ...item, id: "outside", type: "mcp_call", name: "external", server_label: "unverified" },
+    { ...item, id: "spawn", type: "create_subagent_call", content: [{ type: "output_text", text: "Check deliveries." }] },
+    { ...item, id: "wait", type: "wait_for_subagents_call", recipient_agent_ids: ["delegate"] },
+    { ...item, id: "reply", type: "agent_message", content: [{ type: "output_text", text: "Delivery confirmed." }] },
+    { ...item, id: "shell", type: "command_execution", exit_code: 2, duration_ms: 3, failed: true },
+    { ...item, id: "auth", type: "browser_authentication_request" },
+    { ...item, id: "fn", type: "function_call", call_id: "call", arguments: { day: "Tuesday" }, output: { verified: true } },
   ]);
+  expect(JSON.stringify(items)).not.toContain('"private"');
+});
+
+it("groups native child turns and only the receipt-authorized coworker transcript", async () => {
+  const childMessage = { id: "child-text", type: "message", turn_id: "child", role: "assistant", phase: "final_answer",
+    status: "completed", content: [{ type: "output_text", text: "Native child result" }] };
+  const peerMessage = { ...childMessage, id: "peer-text", turn_id: "peer-turn", content: [{ type: "output_text", text: "Coworker result" }] };
+  const peerCall = (id: string) => ({ type: "mcp_call", id, turn_id: "root", status: "completed",
+    server_label: "aicafe", name: "ask_coworker", output: { structuredContent: { sessionId: id } } });
+  const readPeerSession = vi.fn(async (_employee: unknown, id: string) => id === "authorized" ? { id } : undefined);
+  const workforce = {
+    readPeerSession,
+    agents: {
+      session: async () => ({ status: "idle", environment: { type: "none" } }),
+      async *turns() {
+        yield { id: "child", subagent_id: "agent-2", status: "completed" };
+        yield { id: "root", subagent_id: null, status: "completed" };
+      },
+      async *items(id: string) {
+        if (id !== "parent") {
+          expect(id).toBe("authorized");
+          yield peerMessage;
+          return;
+        }
+        yield { type: "wait_for_subagents_call", id: "wait", turn_id: "root", status: "completed",
+          sender_agent_id: "agent-1", recipient_agent_ids: ["agent-2"] };
+        yield childMessage;
+        yield peerCall("authorized");
+        yield peerCall("unrelated");
+      },
+    },
+  } as unknown as Parameters<typeof conversationHistory>[0];
+  const scope = { employee: {}, connection: {} } as NonNullable<Parameters<typeof conversationHistory>[3]>;
+  const { items } = await conversationHistory(workforce, "parent", undefined, scope);
+  expect(items).toMatchObject([
+    { id: "wait", messages: [childMessage] },
+    { id: "authorized", messages: [peerMessage] },
+    { id: "unrelated" },
+  ]);
+  expect(items[2]).not.toHaveProperty("messages");
+  expect(readPeerSession.mock.calls.map(([, id]) => id)).toEqual(["authorized", "unrelated"]);
 });

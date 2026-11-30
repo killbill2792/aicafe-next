@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter, WebSpeechDictationAdapter,
-  WebSpeechSynthesisAdapter, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
+  WebSpeechSynthesisAdapter, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
@@ -126,22 +126,24 @@ function assistantParts(
   answered: Readonly<Record<string, unknown>>,
   activeTurnId: string | undefined,
 ): ThreadPart[] {
-  if (item.type === "tool_call") {
-    const result = item.result !== undefined ? item.result : answered[item.id];
-    const promptState = item.name === "prompt_user" && result === undefined && item.status !== "in_progress"
+  if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
+  if (item.type !== "message") {
+    const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
+    const toolName = type === "mcp_call" && server_label !== "aicafe"
+      ? `${server_label}/${name ?? type}` : name ?? type;
+    const prompt = type === "function_call" && name === "prompt_user";
+    const result = output === undefined && prompt && call_id ? answered[call_id] : output;
+    const promptState = prompt && result === undefined && status !== "in_progress"
       ? pendingPrompt(item, activeTurnId) ? "prompt_ready" : "prompt_closed"
       : undefined;
-    return [{ type: "tool-call", toolCallId: item.id, toolName: item.name, args: item.arguments as never,
-      ...(result !== undefined ? { result } : {}),
-      ...(item.isError ? { isError: true } : {}),
-      ...(promptState !== undefined ? { artifact: promptState } : {}),
+    return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
+      ...(result !== undefined || (!prompt && status !== "in_progress") ? { result: result ?? null } : {}),
+      ...(status === "incomplete" || failed === true ? { isError: true } : {}),
+      ...(promptState ? { artifact: promptState } : {}),
+      ...(messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] })
+        .map((message, index) => fromThreadMessageLike(message, `${id}:${index}`, { type: "complete", reason: "unknown" })) } : {}),
     }];
   }
-  if (item.type === "reasoning") return item.summary.map((text) => ({ type: "reasoning", text }));
-  if (item.type === "tool_status") return [{
-    type: "tool-call", toolCallId: item.id, toolName: item.name, args: {},
-    ...(item.status !== "in_progress" ? { result: null, isError: item.status === "incomplete" } : {}),
-  }];
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
       : item.phase === "commentary" ? { type: "reasoning", text: part.text }
@@ -430,7 +432,7 @@ export function useManagedConversation(
     submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage));
 
   async function answerPrompt(callId: string, output: unknown) {
-    const call = history.items.find((item) => item.type === "tool_call" && item.id === callId);
+    const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
     if (!call || !pendingPrompt(call, history.activeTurnId)) throw new Error("This question is no longer waiting for an answer.");
     const response = await fetchAuthorized(endpoint + "/tool-results", {
       method: "POST",

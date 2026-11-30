@@ -1,30 +1,48 @@
+import type { AgentSessionItem } from "../ai/managed-agents";
+
 export type MessagePart =
   | { type: "input_text" | "output_text"; text: string }
   | { type: "input_image"; image_url: string };
 
+export type ConversationMessage = {
+  type: "message";
+  id: string;
+  turn_id: string;
+  role: "user" | "assistant";
+  status: ItemStatus;
+  content: MessagePart[];
+  phase: "commentary" | "final_answer" | null;
+};
+
 export type ConversationItem =
-  | {
-      type: "message";
-      id: string;
-      turn_id: string;
-      role: "user" | "assistant";
-      status: "in_progress" | "completed" | "incomplete";
-      content: MessagePart[];
-      phase: "commentary" | "final_answer" | null;
-    }
-  | {
-      /** Native tool identity and owner-visible details. For `prompt_user`, the result is the owner's answer. */
-      type: "tool_call";
-      id: string;
-      turn_id: string;
-      name: string;
-      arguments: Record<string, unknown>;
-      status: "in_progress" | "completed" | "incomplete";
-      result?: unknown;
-      isError?: boolean;
-    }
-  | { type: "reasoning"; id: string; turn_id: string; status: "in_progress" | "completed" | "incomplete"; summary: string[] }
-  | { type: "tool_status"; id: string; turn_id: string; status: "in_progress" | "completed" | "incomplete"; name: string };
+  | ConversationMessage
+  | (Extract<AgentSessionItem, { type: "reasoning" }> & { status: ItemStatus })
+  | NativeTraceItem;
+
+type ItemStatus = "in_progress" | "completed" | "incomplete";
+type NativeTrace = Exclude<AgentSessionItem, { type: "message" | "reasoning" | "function_call_output" }>;
+
+/** Preserve native identities and fields at the owner boundary. Some provider
+ * items contain private authentication or hosted execution material. */
+export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
+  status: ItemStatus;
+  name?: string | null;
+  server_label?: string;
+  call_id?: string;
+  arguments?: Record<string, unknown>;
+  output?: unknown;
+  failed?: boolean;
+  recipient_agent_id?: string;
+  recipient_agent_ids?: string[];
+  messages?: ConversationMessage[];
+} & Record<string, unknown>;
+
+export type OwnerPrompt = NativeTraceItem & {
+  type: "function_call";
+  name: "prompt_user";
+  call_id: string;
+  arguments: Record<string, unknown>;
+};
 
 export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
 
@@ -55,9 +73,9 @@ export type ConversationHistory = {
 };
 
 /** Async questions are answerable while their provider turn is active, even before a blocking action exists. */
-export function pendingPrompt(item: ConversationItem, activeTurnId: string | undefined): item is Extract<ConversationItem, { type: "tool_call" }> & { name: "prompt_user"; status: "completed"; result?: undefined } {
-  return item.type === "tool_call" && item.name === "prompt_user" && item.status === "completed"
-    && item.turn_id === activeTurnId && item.result === undefined;
+export function pendingPrompt(item: ConversationItem, activeTurnId: string | undefined): item is OwnerPrompt {
+  return item.type === "function_call" && item.name === "prompt_user" && item.status === "completed"
+    && !!item.call_id && !!item.arguments && item.turn_id === activeTurnId && item.output === undefined;
 }
 
 export type ConversationEvent =

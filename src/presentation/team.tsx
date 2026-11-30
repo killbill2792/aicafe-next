@@ -154,7 +154,7 @@ export function Profile({ id }: { id: string }) {
   const { certainty: routineCertainty, routines } = data.routinesOf(id);
   const files = conversations.flatMap((c) => {
     const history = data.histories[c.id]?.history;
-    const docs = (history?.items ?? []).flatMap((i) => i.type === "tool_call" ? documentsIn(i.arguments).map((doc, n) => ({
+    const docs = (history?.items ?? []).flatMap((i) => i.type === "mcp_call" && i.server_label === "aicafe" && i.name === "present" && i.arguments ? documentsIn(i.arguments).map((doc, n) => ({
       key: i.id + ":" + n, title: doc.title, open: () => nav.openPanel({ kind: "document", ...doc }),
     })) : []);
     const artifacts = (history?.artifacts ?? []).map((a) => ({ key: a.id, title: a.name, open: () => nav.go({ name: "thread", id: c.id }) }));

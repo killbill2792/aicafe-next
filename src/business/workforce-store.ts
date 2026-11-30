@@ -288,7 +288,8 @@ export class WorkforceStore {
       `select 1 from aicafe_workforce.work_requests r
        join aicafe_workforce.employees recipient on recipient.business_id = r.business_id and recipient.id = r.recipient_id
        where r.business_id = $1 and r.kind = 'peer' and r.requester_id = $2 and r.native_id = $3
-         and recipient.authorized_by = $4`,
+         and recipient.authorized_by = $4 and recipient.state <> 'removed'
+       for share of recipient`,
       [requester.business_id, requester.id, sessionId, requester.authorized_by],
     )).rowCount === 1;
   }

@@ -7,13 +7,26 @@ import {
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 const presentation: ConversationItem = {
-  id: "art-1", type: "tool_call", turn_id: "t1", name: "present", status: "completed",
-  arguments: { _type: "Fact", label: "Found", value: "4" }, result: "Shown to the owner.",
+  id: "art-1", type: "mcp_call", turn_id: "t1", name: "present", server_label: "aicafe", status: "completed",
+  arguments: { _type: "Fact", label: "Found", value: "4" }, output: "Shown to the owner.",
 };
 const completed: ConversationItem = {
   id: "m1", type: "message", turn_id: "t1", status: "completed", role: "assistant",
   phase: "final_answer", content: [{ type: "output_text", text: "Stock **verified**." }],
 };
+
+it("connects native tool activity received on the stream to Assistant UI parts", () => {
+  const item = { id: "wait", turn_id: "t1", type: "wait_for_subagents_call" as const,
+    status: "completed" as const, recipient_agent_ids: ["delegate"] };
+  const history = applyConversationEvent(initial, { type: "agent.session.turn.item.done", item });
+  expect(toAssistantMessages(history)).toMatchObject([{ content: [{
+    type: "tool-call", toolCallId: "wait", toolName: "wait_for_subagents_call",
+    args: { recipient_agent_ids: ["delegate"] },
+  }] }]);
+  expect(toAssistantMessages({ ...history, items: [{ ...item, messages: [completed] }] })).toMatchObject([{
+    content: [{ type: "tool-call", messages: [{ role: "assistant", content: [{ type: "text", text: "Stock **verified**." }] }] }],
+  }]);
+});
 
 it("recovers proactive text and structured content by native ID without resubmitting input", async () => {
   const events = [
@@ -77,13 +90,13 @@ it("shows commentary as working steps and an accepted answer on its prompt until
   expect(toAssistantMessages({ ...initial, items: [commentary] })).toMatchObject([
     { id: "c1", content: [{ type: "reasoning", text: "Checking supplier invoices." }] },
   ]);
-  const prompt: ConversationItem = { id: "call_1", type: "tool_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Approve" } };
+  const prompt: ConversationItem = { id: "native-item-1", call_id: "call_1", type: "function_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Approve" } };
   const [waiting] = toAssistantMessages({ ...initial, status: "in_progress", activeTurnId: "t2", items: [prompt] });
   expect(waiting.content).toEqual([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user", args: { _type: "Button", label: "Approve" }, artifact: "prompt_ready" }]);
   const [accepted] = toAssistantMessages({ ...initial, items: [prompt] }, {}, { call_1: { type: "approve" } });
   expect(accepted.content).toMatchObject([{ toolCallId: "call_1", result: { type: "approve" } }]);
   // The saved native result wins over the local record.
-  const [saved] = toAssistantMessages({ ...initial, items: [{ ...prompt, result: { type: "decline" } }] }, {}, { call_1: { type: "approve" } });
+  const [saved] = toAssistantMessages({ ...initial, items: [{ ...prompt, output: { type: "decline" } }] }, {}, { call_1: { type: "approve" } });
   expect(saved.content).toMatchObject([{ result: { type: "decline" } }]);
 });
 
