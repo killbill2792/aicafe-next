@@ -81,7 +81,8 @@ function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
       if (!event.turn_id) return;
       return {
         type: event.type, turn_id: event.turn_id, item_id: event.item_id,
-        content_index: event.content_index, text: "delta" in event ? event.delta : event.text,
+        // A done event carries the complete text; only a delta event carries a fragment.
+        content_index: event.content_index, text: event.type === "agent.session.turn.output_text.done" ? event.text : event.delta,
       };
     }
     case "agent.session.turn.in_progress":
