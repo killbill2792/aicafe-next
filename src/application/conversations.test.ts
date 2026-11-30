@@ -63,7 +63,7 @@ it.each([
   }
 });
 
-it("does not replay deltas already represented by a partial snapshot", async () => {
+it.each([false, true])("recovers partial output with native saved progress %s", async (advanced) => {
   const session = { id: "partial", status: "idle", environment: { type: "none" } };
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
   const employee = { id: "fixture-employee" };
@@ -81,9 +81,9 @@ it("does not replay deltas already represented by a partial snapshot", async () 
         yield { type: "agent.session.turn.output_text.done", turn_id, item_id: "existing", content_index: 0, text: "Repeated fragment and more" };
       },
       session: async () => session,
-      async *items() {
+      async *items(_id: string, _signal?: AbortSignal, order?: "asc" | "desc") {
         yield { id: "existing", type: "message", role: "assistant", turn_id, status: "in_progress",
-          content: [{ type: "output_text", text: "Repeated fragment" }] };
+          content: [{ type: "output_text", text: advanced && order === "desc" ? "Repeated fragment and new text" : "Repeated fragment" }] };
       },
     },
   } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
@@ -91,8 +91,10 @@ it("does not replay deltas already represented by a partial snapshot", async () 
   const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((data) => JSON.parse(data.slice(6)));
   expect(frames.map(({ type }) => type)).toEqual([
-    "aicafe.session.snapshot", "agent.session.turn.output_text.delta", "agent.session.turn.output_text.done",
+    "aicafe.session.snapshot", ...(advanced ? ["aicafe.session.saved_text"] : []),
+    "agent.session.turn.output_text.delta", "agent.session.turn.output_text.done",
   ]);
-  expect(frames[1]).toMatchObject({ item_id: "new", text: "First new fragment" });
-  expect(frames[2]).toMatchObject({ item_id: "existing", text: "Repeated fragment and more" });
+  if (advanced) expect(frames[1]).toMatchObject({ item_id: "existing", text: "Repeated fragment and new text" });
+  expect(frames.at(-2)).toMatchObject({ item_id: "new", text: "First new fragment" });
+  expect(frames.at(-1)).toMatchObject({ item_id: "existing", text: "Repeated fragment and more" });
 });

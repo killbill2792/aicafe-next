@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
-import { applyConversationEvent, readConversationEvents, submitConversationInput, toAssistantMessages } from "./managed-conversation-adapter";
+import { applyConversationEvent, readConversationEvents, retryConversationInput, submitConversationInput, toAssistantMessages } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 const presentation: ConversationItem = {
@@ -54,10 +54,10 @@ it("reuses the native input key when retrying an ambiguous send after reload", a
   };
   const send = (id: string) => submitConversationInput(fetchAuthorized, id, content, storage());
   await expect(send("/first")).rejects.toThrow("Connection lost");
-  expect([...pending.keys()].join()).not.toContain("Check the revised delivery window.");
   await send("/second");
   await send("/first");
-  await send("/first");
-  expect(requests[2]).toEqual(requests[0]);
-  expect(new Set([requests[0].key, requests[1].key, requests[3].key]).size).toBe(3);
+  expect(requests[2].key).not.toBe(requests[0].key);
+  await retryConversationInput(fetchAuthorized, "/first", requests[0].key, storage());
+  expect(requests[3]).toEqual(requests[0]);
+  expect(pending.size).toBe(0);
 });

@@ -22,8 +22,8 @@ export const employeeInstructions = [
 ].join("\n");
 
 export const employeeDisplay = (e: Employee) => ({ id: e.id, name: e.name, role: e.role });
-const ready = (employee: Employee | undefined): employee is Employee & { agent_id: string; vault_id: string } =>
-  employee?.state === "active" && !!employee.agent_id && !!employee.vault_id;
+const ready = (employee: Employee | undefined): employee is Employee & { agent_id: string } =>
+  employee?.state === "active" && !!employee.agent_id;
 const missing = () => new AccessError(404, "Employee or conversation unavailable.");
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
 const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIError
@@ -68,63 +68,55 @@ export class Workforce {
   async provision(owner: Owner, id: string, profile: EmployeeProfile) {
     id = id.toLowerCase();
     const work = await this.store.lock(id, async (connection) => {
-      const token = this.token(id);
-      let employee = await this.withOwnerAuthority(connection, owner,
-        () => this.store.reserve(connection, owner, id, profile, this.digest(token)));
+      const employee = await this.withOwnerAuthority(connection, owner,
+        () => this.store.reserve(connection, owner, id, profile, this.digest(this.token(id))));
       if (!employee || employee.state === "paused" || employee.state === "removed") throw missing();
-      if (!employee.agent_id) {
-        const { name, autonomous } = employee;
-        employee = await this.provisionResource(connection, owner, employee, "agent_id", "agent",
-          () => this.agents.saveEmployee({ id, businessId: owner.businessId, name, instructions: employeeInstructions, autonomous }),
-          () => this.agents.agentForEmployee(owner.businessId, id));
-      }
-      if (!employee.vault_id) {
-        employee = await this.provisionResource(connection, owner, employee, "vault_id", "vault",
-          () => this.agents.createVault(id, owner.businessId), () => this.agents.vaultForEmployee(owner.businessId, id));
-      }
-      if (employee.state === "provisioning") {
-        const provisioned = employee;
-        employee = await this.withOwnerAuthority(connection, owner, async () => {
-          await this.agents.grantVault(provisioned.vault_id!, token);
-          return this.store.setState(connection, provisioned, "active");
-        });
-      }
-      if (ready(employee) && employee.autonomous && !employee.work_session_id) {
-        const initial = "Start your standing work from your current responsibilities and objectives. Investigate what matters now and share useful findings here. Establish and adapt recurring observation and follow-ups using your native scheduling tools. Choose timing and evidence that fit the business and verify outcomes without waiting for owner messages.";
-        const session = await this.requestedSession(connection, {
-          businessId: owner.businessId, kind: "work", requesterId: owner.userId, id,
-        }, employee, { input: initial, title: "Ongoing work", digest: this.digest(initial) }, () => this.verifyOwner(connection, owner));
-        employee = await this.store.providerReference(connection, employee, "work_session_id", session.id);
-      }
-      return employee;
+      return this.activateEmployee(connection, owner, employee);
     });
     if (!work) throw conflict();
     return work;
   }
 
-  private async provisionResource(
-    connection: WorkforceConnection, owner: Owner, employee: Employee,
-    field: "agent_id" | "vault_id", kind: "agent" | "vault",
-    create: () => Promise<{ id: string }>, recover: () => Promise<{ id: string } | undefined>,
-  ) {
-    const request: WorkRequest = { businessId: owner.businessId, kind, requesterId: owner.userId, id: employee.id };
+  private async activateEmployee(connection: WorkforceConnection, owner: Owner, employee: Employee) {
+    const { id, name, autonomous, objectives } = employee;
+    if (!employee.agent_id) {
+      employee = await this.saveEmployee(connection, owner, employee);
+    }
+    if (employee.state !== "active") {
+      const current = employee;
+      employee = await this.withOwnerAuthority(connection, owner, () => this.store.setState(connection, current, "active"));
+    }
+    if (autonomous && !employee.work_session_id) {
+      const initial = `Start your standing work as ${name}. Your current objectives are:\n${objectives}\n\nInvestigate what matters now, share useful findings and use native follow-ups where appropriate. Use your employee profile for updated responsibilities.`;
+      const session = await this.requestedSession(connection, {
+        businessId: owner.businessId, kind: "work", requesterId: owner.userId, id,
+      }, employee, { input: initial, title: "Ongoing work", digest: this.digest("standing work") }, () => this.verifyOwner(connection, owner));
+      employee = await this.store.providerReference(connection, employee, "work_session_id", session.id);
+    }
+    return employee;
+  }
+
+  private async saveEmployee(connection: WorkforceConnection, owner: Owner, employee: Employee) {
+    const { id, name, autonomous } = employee;
+    const request: WorkRequest = { businessId: owner.businessId, kind: "agent", requesterId: owner.userId, id };
     const receipt = await this.store.workRequest(connection, request);
-    if (receipt?.native_id) return this.store.providerReference(connection, employee, field, receipt.native_id);
-    let native;
+    if (receipt?.native_id) return this.store.providerReference(connection, employee, "agent_id", receipt.native_id);
+    let agent;
     if (receipt?.dispatched) {
-      native = await this.withOwnerAuthority(connection, owner, recover);
-      if (!native) throw new AccessError(409, "Employee setup is awaiting provider confirmation. Retry setup with the same employee ID.");
+      agent = await this.withOwnerAuthority(connection, owner, () => this.agents.agentForEmployee(owner.businessId, id));
+      if (!agent) throw new AccessError(409, "Employee setup is awaiting OpenAI confirmation. Retry with the same employee ID.");
     } else {
-      await this.markDispatched(connection, request, employee.id, kind, receipt !== undefined);
+      await this.markDispatched(connection, request, id, "agent", receipt !== undefined);
       try {
-        native = await this.withOwnerAuthority(connection, owner, create);
+        agent = await this.withOwnerAuthority(connection, owner, () =>
+          this.agents.saveEmployee({ id, businessId: owner.businessId, name, instructions: employeeInstructions, autonomous }));
       } catch (error) {
         if (error instanceof AccessError || definitivelyRejected(error)) await this.store.releaseRequest(connection, request);
         throw error;
       }
     }
-    await this.store.recordRequest(connection, request, native.id);
-    return this.store.providerReference(connection, employee, field, native.id);
+    await this.store.recordRequest(connection, request, agent.id);
+    return this.store.providerReference(connection, employee, "agent_id", agent.id);
   }
 
   async employee(owner: Owner, id: string, connection?: WorkforceConnection) {
@@ -146,101 +138,100 @@ export class Workforce {
 
   async changeState(owner: Owner, id: string, state: "paused" | "active" | "removed") {
     const result = await this.store.lock(id, async (connection) => {
-      const employee = await this.store.employee(owner, id, connection);
+      let employee = await this.store.employee(owner, id, connection);
       if (!employee || (employee.state === "removed" && state !== "removed")) throw missing();
-      if (state !== "active") {
-        // Revoke tool access before performing native cleanup. Repeating the
-        // same state change reconciles any partially completed cleanup.
-        let updated = await this.withOwnerAuthority(connection, owner, () => this.store.setState(connection, employee, state));
-        if (!employee.agent_id) return updated;
-        const requests = await this.store.employeeRequests(connection, employee);
-        const sessions = requests.filter(({ kind }) => kind === "work" || kind === "conversation" || kind === "peer");
-        const known = new Set(sessions.flatMap(({ native_id }) => native_id ? [native_id] : []));
-        if (employee.work_session_id) known.add(employee.work_session_id);
-        const pending = new Map(sessions.filter((request) => request.dispatched && !request.native_id)
-          .map((request) => [`${request.kind}:${request.requester_id}:${request.request_id}`, request]));
-        const routineReceipts = requests.filter((request) => request.kind === "routine" && request.requester_id === owner.userId);
-        const knownRoutines = new Set(routineReceipts.flatMap(({ native_id }) => native_id ? [native_id] : []));
-        const pendingRoutines = new Map(routineReceipts.filter(({ native_id, dispatched }) => dispatched && !native_id).map((request) => [request.request_id, request]));
-        const stop = (session: AgentSession) => this.withOwnerAuthority(connection, owner, async () => {
-          if (employee.autonomous) {
-            await this.agents.setScheduling(session, false);
-          }
-          if (session.status === "in_progress" || session.status === "requires_action") {
-            await this.agents.cancel(session.id);
-          }
-          if (employee.autonomous) {
-            for await (const automation of this.agents.routines(session.id)) {
-              if (automation.target.type !== "existing_session" || automation.target.session_id !== session.id) continue;
-              if (automation.status === "active") await this.agents.pauseRoutine(automation.id);
-              knownRoutines.delete(automation.id);
-              const key = automation.metadata?.aicafe_request_id;
-              const request = key ? pendingRoutines.get(key) : undefined;
-              if (request && automation.metadata?.aicafe_request_digest === request.input_digest) {
-                await this.store.recordRequest(connection, {
-                  businessId: employee.business_id, kind: "routine", requesterId: owner.userId, id: request.request_id,
-                }, automation.id);
-                pendingRoutines.delete(request.request_id);
-              }
-            }
-          }
-        });
-        for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
-          await stop(session);
-          known.delete(session.id);
-          if (!updated.work_session_id && session.metadata.kind === "work") {
-            updated = await this.store.providerReference(connection, updated, "work_session_id", session.id);
-          }
-          const key = `${session.metadata.kind}:${session.metadata.requester}:${session.metadata.request}`;
-          const request = pending.get(key);
-          if (request) {
-            await this.store.recordRequest(connection, {
-              businessId: employee.business_id, kind: request.kind, requesterId: request.requester_id, id: request.request_id,
-            }, session.id);
-            pending.delete(key);
-          }
-        }
-        // Known IDs can already be retrieved before metadata search finds them.
-        for (const sessionId of known) {
-          const session = await this.agents.session(sessionId).catch((error: unknown) => {
-            if (!(error instanceof OpenAI.NotFoundError)) throw error;
-          });
-          if (session) await stop(session);
-        }
-        for (const id of knownRoutines) {
-          await this.withOwnerAuthority(connection, owner, async () => {
-            try {
-              const automation = await this.agents.routine(id);
-              if (automation.target.type === "existing_session" && automation.target.session_id === employee.work_session_id
-                  && automation.status === "active") await this.agents.pauseRoutine(id);
-            } catch (error) {
-              if (!(error instanceof OpenAI.NotFoundError)) throw error;
-            }
-          });
-        }
-        if (pending.size || pendingRoutines.size) {
-          throw new AccessError(409, "Employee access is revoked. Retry to reconcile pending native cleanup.");
-        }
-        return updated;
+      if (state === "active") {
+        await this.withOwnerAuthority(connection, owner, async () => {});
+        if (employee.state === "paused") employee = await this.reconcilePause(connection, owner, employee);
+        return this.activateEmployee(connection, owner, employee);
       }
-      if (!employee.agent_id || (employee.autonomous && !employee.work_session_id)) throw conflict();
-      return this.withOwnerAuthority(connection, owner, async () => {
-        const requests = await this.store.employeeRequests(connection, employee);
-        if (requests.some(({ kind, native_id, requester_id, dispatched }) => kind === "routine" && requester_id === owner.userId && dispatched && !native_id)) {
-          throw new AccessError(409, "Retry pausing to reconcile pending routine cleanup before resuming.");
-        }
-        if (employee.autonomous) {
-          for await (const sessionId of this.employeeSessionIds(employee, connection)) {
-            await this.agents.session(sessionId).then((session) => this.agents.setScheduling(session, true)).catch((error: unknown) => {
-              if (!(error instanceof OpenAI.NotFoundError)) throw error;
-            });
-          }
-        }
-        return this.store.setState(connection, employee, state);
-      });
+      const current = employee;
+      employee = await this.withOwnerAuthority(connection, owner, () => this.store.setState(connection, current, state));
+      return this.reconcilePause(connection, owner, employee);
     });
     if (!result) throw conflict();
     return result;
+  }
+
+  private sessionIfPresent(id: string) {
+    return this.agents.session(id).catch((error: unknown) => {
+      if (!(error instanceof OpenAI.NotFoundError)) throw error;
+    });
+  }
+
+  private async reconcilePause(connection: WorkforceConnection, owner: Owner, employee: Employee) {
+    if (!employee.agent_id) return employee;
+    let updated = employee;
+    const requests = await this.store.employeeRequests(connection, employee);
+    const sessions = requests.filter(({ kind }) => kind === "work" || kind === "conversation" || kind === "peer");
+    const known = new Set(sessions.flatMap(({ native_id }) => native_id ? [native_id] : []));
+    if (employee.work_session_id) known.add(employee.work_session_id);
+    const pending = new Map(sessions.filter((request) => request.dispatched && !request.native_id)
+      .map((request) => [`${request.kind}:${request.requester_id}:${request.request_id}`, request]));
+    const routineReceipts = requests.filter((request) => request.kind === "routine" && request.requester_id === owner.userId);
+    const knownRoutines = new Set(routineReceipts.flatMap(({ native_id }) => native_id ? [native_id] : []));
+    const pendingRoutines = new Map(routineReceipts.filter(({ native_id, dispatched }) => dispatched && !native_id).map((request) => [request.request_id, request]));
+    let unsettled = false;
+    const pauseRoutines = async (sessionId: string) => {
+      for await (const automation of this.agents.routines(sessionId)) {
+        if (automation.target.type !== "existing_session" || automation.target.session_id !== sessionId) continue;
+        if (automation.status === "active" && (await this.agents.pauseRoutine(automation.id)).status === "active") unsettled = true;
+        knownRoutines.delete(automation.id);
+        const key = automation.metadata?.aicafe_request_id;
+        const request = key ? pendingRoutines.get(key) : undefined;
+        if (request && automation.metadata?.aicafe_request_digest === request.input_digest) {
+          await this.store.recordRequest(connection, {
+            businessId: employee.business_id, kind: "routine", requesterId: owner.userId, id: request.request_id,
+          }, automation.id);
+          pendingRoutines.delete(request.request_id);
+        }
+      }
+    };
+    const isWorking = (session: AgentSession | undefined) => session?.status === "in_progress" || session?.status === "requires_action";
+    const stop = (sessionId: string) => this.withOwnerAuthority(connection, owner, async () => {
+      if (employee.autonomous) await pauseRoutines(sessionId);
+      const session = await this.sessionIfPresent(sessionId);
+      if (!isWorking(session)) return;
+      await this.agents.cancel(sessionId);
+      if (isWorking(await this.sessionIfPresent(sessionId))) unsettled = true;
+      // A running turn may have already created another native automation.
+      if (employee.autonomous) await pauseRoutines(sessionId);
+    });
+    for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
+      await stop(session.id);
+      known.delete(session.id);
+      if (!updated.work_session_id && session.metadata.kind === "work") {
+        updated = await this.store.providerReference(connection, updated, "work_session_id", session.id);
+      }
+      const key = `${session.metadata.kind}:${session.metadata.requester}:${session.metadata.request}`;
+      const request = pending.get(key);
+      if (request) {
+        await this.store.recordRequest(connection, {
+          businessId: employee.business_id, kind: request.kind, requesterId: request.requester_id, id: request.request_id,
+        }, session.id);
+        pending.delete(key);
+      }
+    }
+    // Known IDs can already be retrieved before metadata search finds them.
+    for (const sessionId of known) {
+      const session = await this.sessionIfPresent(sessionId);
+      if (session) await stop(session.id);
+    }
+    for (const id of knownRoutines) {
+      await this.withOwnerAuthority(connection, owner, async () => {
+        try {
+          const automation = await this.agents.routine(id);
+          if (automation.target.type === "existing_session" && automation.target.session_id === employee.work_session_id
+              && automation.status === "active" && (await this.agents.pauseRoutine(id)).status === "active") unsettled = true;
+        } catch (error) {
+          if (!(error instanceof OpenAI.NotFoundError)) throw error;
+        }
+      });
+    }
+    if (pending.size || pendingRoutines.size || unsettled) {
+      throw new AccessError(409, "Business access is revoked. OpenAI has not confirmed all native work has stopped; retry to reconcile.");
+    }
+    return updated;
   }
 
   async *employeeSessionIds(employee: Employee, connection?: WorkforceConnection) {
@@ -348,6 +339,10 @@ export class Workforce {
         return session;
       });
     }
+    const tools = await this.store.transaction(connection, async () => {
+      await verifyRequester();
+      return this.agents.sessionTools(agentId, this.token(employee.id));
+    });
     await this.markDispatched(connection, request, employee.id, assignment.digest, receipt !== undefined);
     let session;
     try {
@@ -357,7 +352,7 @@ export class Workforce {
         if (!ready(authorized)) throw new AccessError(409, "This employee's grant is inactive.");
         return this.agents.createSession({
           agentId: authorized.agent_id,
-          vaultId: authorized.vault_id,
+          tools,
           metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
           input: assignment.input,
           hosted: assignment.hosted,

@@ -34,7 +34,7 @@
       "block": "ai",
       "status": "active",
       "paths": [],
-      "evidence": "Official OpenAI SDK for saved agents, session events, automations, vaults and artifacts. Disposable tests prove retries cannot start duplicate ongoing work and streams close on revoked access. Live acceptance is tracked in docs/managed-workforce.md.",
+      "evidence": "Official OpenAI SDK for saved agents, session events, automations, direct service-origin MCP and artifacts. Disposable tests prove retries cannot start duplicate ongoing work and streams close on revoked access. Live acceptance is tracked in docs/managed-workforce.md.",
       "journey": "Proactive work, persistence and recovery",
       "roots": [
         "src/ai/"

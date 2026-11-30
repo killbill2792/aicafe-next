@@ -12,7 +12,6 @@ export type Employee = {
   objectives: string;
   state: "provisioning" | "active" | "paused" | "removed";
   agent_id: string | null;
-  vault_id: string | null;
   work_session_id: string | null;
   autonomous: boolean;
 };
@@ -27,7 +26,7 @@ export type Lesson = {
   updated_at: string;
 };
 export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
-export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault"; requesterId: string; id: string };
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
   requester_id: string;
@@ -173,7 +172,7 @@ export class WorkforceStore {
     return this.employee(owner, id, connection);
   }
 
-  async providerReference(connection: PoolClient, employee: Employee, field: "agent_id" | "vault_id" | "work_session_id", value: string) {
+  async providerReference(connection: PoolClient, employee: Employee, field: "agent_id" | "work_session_id", value: string) {
     await connection.query(
       `update aicafe_workforce.employees
        set ${field} = $1
