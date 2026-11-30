@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
+import { SuggestionPrimitive, ThreadPrimitive } from "@assistant-ui/react";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary } from "./rich";
 import { decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
@@ -108,10 +109,19 @@ export function Home({ preselect }: { preselect?: string }) {
 
       <div style={{ marginTop: top ? 30 : 0 }}>
         {active.length > 0
-          ? <ConversationComposer home={{
+          ? <><ConversationComposer home={{
               employees: data.employees, selected, onSelect: chooseEmployee, autoFocus: !top,
               placeholder: selected ? `Ask ${selected.name} anything, or give the team a goal` : "Message your team",
             }} />
+          <div className="suggest" aria-label="Suggestions">
+            <ThreadPrimitive.Suggestions>
+              {() => (
+                <SuggestionPrimitive.Trigger send asChild>
+                  <button type="button"><SuggestionPrimitive.Title /></button>
+                </SuggestionPrimitive.Trigger>
+              )}
+            </ThreadPrimitive.Suggestions>
+          </div></>
           : data.catalog === "confirmed" && <div className="notice plain"><Icon n="userplus" /><div><b style={{ fontWeight: 600 }}>No employees yet.</b> Add an employee, or start from a suggested role, to begin. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Open Team</button></div></div>}
       </div>
 

@@ -19,7 +19,8 @@
       "status": "active",
       "paths": [
         "lib/luna/workforce/roster.ts",
-        "next.config.ts"
+        "next.config.ts",
+        "postcss.config.mjs"
       ],
       "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation.",
       "journey": "Sign-in and editable employee identity",

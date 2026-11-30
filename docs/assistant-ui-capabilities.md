@@ -18,7 +18,7 @@ Status: **used** (wired today), **adopting** (in progress on this branch), **not
 | Run status, cancel, steer while running | used | `isRunning`, `onCancel`; sends during a run steer the native session. |
 | Message error status (`MessagePrimitive.Error`, `ErrorPrimitive`) | used | Failed and budget-limited sessions end their last reply with the native error status. |
 | `isDisabled` | used | A paused employee's conversation disables the composer natively. |
-| Thread list over conversations | adopting | Move from `ExternalStoreThreadListAdapter` to `useRemoteThreadListRuntime` + `RemoteThreadListAdapter`: `list` = conversations, `initialize` = start a conversation lazily on the first message, `fetch`, custom metadata for employee and unread. This replaces the Home "new conversation" bridge. Rename, archive and delete only if the workforce API offers them. |
+| Thread list over conversations | used (external store) | `ExternalStoreThreadListAdapter` over the owner's conversations, the documented fit for `useExternalStoreRuntime` with our own store. The remote thread list (`useRemoteThreadListRuntime` + `RemoteThreadListAdapter`) is **blocked on PR #9**: it needs create-empty-conversation, rename, archive, delete, fetch-one and paginated list endpoints from the managed workforce API (written up on that PR). |
 | `ThreadListPrimitive` / `ThreadListItemPrimitive` in the sidebar | used | Native items, `New`, `Title`, active state. |
 
 ## Messages and parts
@@ -26,13 +26,13 @@ Status: **used** (wired today), **adopting** (in progress on this branch), **not
 | Capability | Status | Notes |
 | --- | --- | --- |
 | Markdown (`@assistant-ui/react-markdown`) | used | `MarkdownTextPrimitive` with GFM. `react-streamdown` (code, math, Mermaid) evaluated with the vocabulary's `Markdown`/`Diagram`. |
-| Chain of thought | used | `MessagePrimitive.GroupedParts` groups reasoning and tool calls into one collapsible trace that opens while the employee works or an approval waits. |
-| Tool calls with results | adopting | Today only a label leaves the server. Native: the tool-call part carries arguments and result, and a render-only toolkit (`defineToolkit({ name: { type: "backend", render } })`) draws each business tool. |
-| Server-side approval gates | used | Native MCP approval requests become tool-call parts with `approval`, answered through `onRespondToToolApproval`. |
+| Chain of thought, reasoning | used | `MessagePrimitive.GroupedParts` groups reasoning and tool calls; the registry `Reasoning*` and `ToolGroup*` render them and open while the employee works or an approval waits. |
+| Tool cards (`ToolFallback`, `ToolGroup*`) | used | The registry cards are vendored under `src/presentation/assistant-ui/` and render every tool call: arguments, result, error and the approval gate (allow, deny, select, text, questions). Real arguments and results, and a render-only toolkit per business tool, need PR #9 to send them; the card shows them as soon as they arrive. |
+| Server-side approval gates | used | Native MCP approval requests become tool-call parts with `approval`, answered through `onRespondToToolApproval`, and drawn by the registry `ToolFallback` approval card. Journeys cover allow and deny. |
 | Nested sub-agent conversations (`MessagePartPrimitive.Messages`) | adopting | Employees run with native multi-agent enabled and ask coworkers; both map to tool-call `messages`. |
 | Empty and stalled states | used | The runtime's optimistic message renders `Empty`; `unstable_useMessageStallDetection` shows "still working". |
 | Action bar: copy, speak, export Markdown | used | `ActionBarPrimitive.Copy/Speak/StopSpeaking/ExportMarkdown`, Web Speech synthesis adapter. |
-| Feedback (`FeedbackPositive/Negative`) | adopting | The owner's feedback on a reply has a real destination: the employee's lessons. |
+| Feedback (`FeedbackPositive/Negative`) | blocked on PR #9 | Needs a feedback endpoint with a persisted rating, so the control is not drawn until a reply's rating can be saved and read back. |
 | Message timing (`useMessageTiming`) | not applicable | Native session items carry no timing to report. |
 | Edit, reload, branch picker | not applicable | Native sessions are append-only; there is no edit or regenerate operation to call. |
 | Sources | not applicable | Employees have no web search tool, and native output text carries no citations. |
@@ -59,9 +59,9 @@ Status: **used** (wired today), **adopting** (in progress on this branch), **not
 | Quotes (`SelectionToolbarPrimitive.Quote`, `ComposerPrimitive.Quote`, `MessagePrimitive.Quote`) | used | A quote travels as a Markdown block quote, the only form native input accepts, and reads back as the message's quote. |
 | Dictation | used | `WebSpeechDictationAdapter` where the browser supports it. |
 | Input history | used | `unstable_useComposerInputHistory`. |
-| Mentions (`unstable_useMentionAdapter`, `TriggerPopover`) | adopting | @-mention coworkers, whom employees can already ask through the business MCP tools. |
-| Slash commands | adopting | Real owner operations exist: pause or resume the employee, open routines and lessons. |
-| Suggestions | adopting | Starter prompts from the employee's role and objectives in an empty conversation. |
+| Mentions (`ComposerTriggerPopover`, `TriggerAdapter`, directives) | used | `@` lists active colleagues; the choice is a directive that arrives as a chip (`DirectiveText`). |
+| Slash commands (`unstable_useSlashCommandAdapter`) | used | `/new`, `/work`, `/pause` or `/resume`, `/profile` run real owner operations. |
+| Suggestions (`Suggestions`, `ThreadPrimitive.Suggestions`) | used | Starter prompts on Home start a conversation with the prompt. |
 | Queue (`QueueItemPrimitive`) | not applicable | Native steering applies input immediately; there is nothing to hold in a queue. |
 
 ## Scrolling, voice, copilots
@@ -74,3 +74,11 @@ Status: **used** (wired today), **adopting** (in progress on this branch), **not
 | Model context, interactables, `makeAssistantVisible`, frontend tools, WebMCP | not applicable | They give a browser-side model state and tools; our model never runs in the browser. |
 | Assistant Cloud, DevTools | not applicable | Conversations live in the provider's sessions and our database; DevTools is a development aid only. |
 | `react-o11y` trace views | not applicable now | Native items carry no span timing. |
+
+## Registry kit and Tailwind
+
+The registry UI (tool cards, reasoning, trigger popover, directive text) is shadcn and Tailwind based, so the project
+carries Tailwind 4 (`tailwindcss`, `@tailwindcss/postcss`) plus `radix-ui`, `lucide-react`, `class-variance-authority`,
+`clsx`, `tailwind-merge`, `tw-animate-css` and `tw-shimmer`. Isolation: no Tailwind preflight, our CSS sits in the
+`app` layer below `utilities`, utilities are generated only from `src/presentation/assistant-ui`, and the kit's
+colours map onto our tokens. A before/after pixel comparison of the existing screens showed no change beyond noise.

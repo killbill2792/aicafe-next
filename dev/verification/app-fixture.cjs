@@ -129,7 +129,7 @@ function emulator() {
       const { authorization, headers, ...transport } = tool.transport;
       return { ...tool, transport };
     }) }, created_at: s.created, last_active_at: s.active,
-    environment: { type: s.hosted ? "openai_hosted" : "none" }, error: null, metadata: s.metadata, required_actions: [],
+    environment: { type: s.hosted ? "openai_hosted" : "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
@@ -144,15 +144,23 @@ function emulator() {
     arguments: JSON.stringify(tree),
   });
 
+  // A native MCP approval request: the session holds it as a required action until the owner answers.
+  const approvalRequest = (turn, request) => ({ type: "__approval", action: {
+    type: "mcp_approval_request", request_id: id("req"), turn_id: turn,
+    request: { type: "mcp_tool_call", server_label: "aicafe", ...request },
+  } });
+
   function reply(s, input, answer) {
     const turn = id("turn");
     const agent = agents.get(s.agentId);
     const script = require("./app-fixture-script.cjs");
-    return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), prompt: (...a) => prompt(turn, ...a) }) };
+    return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), prompt: (...a) => prompt(turn, ...a), approve: (...a) => approvalRequest(turn, ...a) }) };
   }
 
   function completeTurn(s, input, { stream, answer }) {
-    const { turn, items } = reply(s, input, answer);
+    const { turn, items: scripted } = reply(s, input, answer);
+    const pendingApproval = scripted.find((item) => item.type === "__approval");
+    const items = scripted.filter((item) => item.type !== "__approval");
     s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
     s.status = "in_progress"; s.active = now();
     const finish = () => {
@@ -188,6 +196,15 @@ function emulator() {
         setTimeout(() => { s.items.push(item); emit(s.id, { type: "agent.session.turn.item.done", item }); }, at);
         delay = at + 600;
       }
+    }
+    if (pendingApproval) {
+      setTimeout(() => {
+        s.required = [pendingApproval.action];
+        s.turns.at(-1).status = "waiting";
+        s.status = "requires_action"; s.active = now();
+        emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
+      }, delay + 120);
+      return;
     }
     setTimeout(finish, delay + 120);
   }
@@ -242,6 +259,14 @@ function emulator() {
         for (const event of body.events ?? []) {
           if (event.type === "agent.session.input.cancel") {
             s.status = "idle"; s.holdOpen = false; emit(s.id, { type: "agent.session.idle" });
+            continue;
+          }
+          if (event.type === "agent.session.input.mcp_approval_request_result") {
+            const asked = (s.required ?? []).find((action) => action.request_id === event.request_id);
+            if (!asked) return send(400, { error: { message: "No such approval request" } });
+            s.required = [];
+            s.turns.at(-1).status = "completed";
+            completeTurn(s, "", { stream: true, answer: { approval: event.response?.decision, tool: asked.request.name } });
             continue;
           }
           if (event.type === "agent.session.input.tool_result") {

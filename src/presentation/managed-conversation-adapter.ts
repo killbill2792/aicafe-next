@@ -162,14 +162,14 @@ export function toAssistantMessages(
     const approved = answeredApprovals[approval.id];
     turn.pendingApproval ||= approved === undefined;
     turn.parts.push({
-      type: "tool-call", toolCallId: "approval:" + approval.id, toolName: approval.tool ?? "approval", args: {},
+      type: "tool-call", toolCallId: "approval:" + approval.id, toolName: approval.tool ?? "approval", args: {}, argsText: "",
       approval: { id: approval.id, prompt: approval.message, ...(approved === undefined ? {} : { approved }) },
     });
   }
   if (history.unsupportedActions) {
     const last = order.at(-1);
     const turn = last && "parts" in last ? last : turnFor("required-action", history.activeTurnId ?? "required-action");
-    turn.parts.push({ type: "tool-call", toolCallId: "required-action", toolName: "required_action", args: { count: history.unsupportedActions } });
+    turn.parts.push({ type: "tool-call", toolCallId: "required-action", toolName: "required_action", args: { count: history.unsupportedActions }, argsText: "" });
   }
   const turnEnded = history.status === "idle" && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
   const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded;

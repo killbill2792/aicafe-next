@@ -1,0 +1,81 @@
+/*
+ * The presentation block's stylesheet entry.
+ *
+ * Assistant UI's registry components (src/presentation/assistant-ui) are written with Tailwind utilities, so
+ * Tailwind runs here, and only for them: the theme and the utilities, with no reset, scanning only that folder.
+ * Our design system and the generative UI vocabulary stylesheet sit in the `app` layer, below the utilities.
+ * Unlayered CSS would beat every utility, including our own `button` reset overriding the registry Button.
+ */
+@layer theme, base, app, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "./system.css" layer(app);
+@import "./generative-ui.css" layer(app);
+@import "./generative-ui-tokens.css" layer(app);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "tw-animate-css";
+@import "tw-shimmer";
+
+@source "../assistant-ui";
+
+/* The default border colour shadcn's setup gives its components (Tailwind's `border` takes the text colour
+ * otherwise). Scoped to the regions that hold registry components, so no global rule is introduced. */
+@layer base {
+  :where(.aui-kit, .aui-kit *) {
+    border-color: var(--color-border);
+  }
+}
+
+/* Tailwind's colour names, resolved to our design tokens, so utilities follow light and dark themes with us. */
+@theme inline {
+  --color-background: var(--surface);
+  --color-foreground: var(--fg);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--fg);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--on-ink);
+  --color-secondary: var(--fill);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--raised);
+  --color-muted-foreground: var(--fg-2);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--fg);
+  --color-destructive: var(--bad);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--fg-3);
+}
+
+/* `dark:` follows the app's theme: an explicit choice, else the system setting. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
+/* Required by the registry's collapsible components (their published CSS). */
+@custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
+@custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
+
+@keyframes collapsible-down {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height, var(--collapsible-panel-height, auto));
+  }
+}
+
+@keyframes collapsible-up {
+  from {
+    height: var(--radix-collapsible-content-height, var(--collapsible-panel-height, auto));
+  }
+  to {
+    height: 0;
+  }
+}

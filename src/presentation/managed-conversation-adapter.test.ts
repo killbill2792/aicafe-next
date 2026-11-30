@@ -97,7 +97,7 @@ it("maps a turn's commentary, approvals and outcome onto Assistant UI's own part
     id: "c1", role: "assistant", status: { type: "requires-action", reason: "tool-calls" },
     content: [
       { type: "reasoning", text: "Comparing counts" },
-      { type: "tool-call", toolCallId: "approval:req_1", toolName: "remember_lesson", approval: { id: "req_1", prompt: "Save this lesson?" } },
+      { type: "tool-call", toolCallId: "approval:req_1", toolName: "remember_lesson", argsText: "", approval: { id: "req_1", prompt: "Save this lesson?" } },
     ],
   });
   // Once answered, the gate records the decision and no longer holds the reply.

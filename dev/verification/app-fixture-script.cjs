@@ -65,9 +65,22 @@ function answered(output) {
   return `Thanks. I'll go ahead with **${output?.choice ?? "that"}** and update you here once it's done.`;
 }
 
-function respond({ agent, session, input, answer, text, present, prompt }) {
+function respond({ agent, session, input, answer, text, present, prompt, approve }) {
   const name = agent?.name;
+  // The owner's answer to a native approval request, as the employee reads it.
+  if (answer?.approval) {
+    return [text("assistant", answer.approval === "approve"
+      ? "Saved. I'll plan Saturday openings with two people from now on."
+      : "Understood, I won't save that.")];
+  }
   if (answer) return [text("assistant", answered(answer.output))];
+  // Saving a lesson needs the owner's approval first: the session holds a native approval request.
+  if (/\bremember\b/i.test(input)) {
+    return [
+      text("assistant", "Checking whether I already have a lesson on this", "commentary"),
+      approve({ name: "remember_lesson", message: "Save a lesson: Saturdays need two people opening.", arguments: { topic: "Saturday staffing", lesson: "Saturdays need two people opening." } }),
+    ];
+  }
   if (session.metadata.kind === "work" && input.startsWith("Start your standing work")) return (proactive[name] ?? (() => [text("assistant", "I've started on my standing work and will share findings here.")]))({ text, present, prompt });
   // A chat reply doesn't answer Olivia's open shift question: only the owner's answer on it does.
   if (name === "Olivia" && session.metadata.kind === "work") {

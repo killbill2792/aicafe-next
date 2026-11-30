@@ -1,8 +1,6 @@
 "use client";
 
-import "./design/system.css";
-import "./design/generative-ui.css";
-import "./design/generative-ui-tokens.css";
+import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";

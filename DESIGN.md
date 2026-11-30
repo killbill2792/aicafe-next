@@ -19,6 +19,8 @@ The approved visual reference is the AI Cafe prototype artifact (v6). Production
 
 All colour, material and motion tokens are on `:root` in `src/presentation/design/system.css`. They are redefined for system dark mode (`prefers-color-scheme`) and for an explicit choice (`[data-theme]`). Components use tokens only.
 
+Anything Assistant UI provides is used, not redrawn. Its registry components (tool and approval cards, tool groups, reasoning, the mention and slash popover, directive chips) live unmodified in `src/presentation/assistant-ui/`, styled by Tailwind utilities generated only from that folder. `src/presentation/design/index.css` sets the layer order (`theme, base, app, utilities`), maps the kit's colour names onto our tokens and skips Tailwind's preflight, so our own screens are unchanged. Give a surface the `aui-kit` class when it hosts kit components.
+
 Rich content from employees is drawn by Assistant UI's generative UI vocabulary and styled by its official stylesheet, `src/presentation/design/generative-ui.css`, which is vendored unchanged (its header records the source and checksum). Don't edit it: take a newer registry entry. `generative-ui-tokens.css` maps our tokens onto the variable names that stylesheet reads, so it follows both themes, and holds the few adjustments we make through its documented hooks: attribute selectors and the `--aui-*` variables.
 
 | Group | Tokens |
@@ -40,7 +42,7 @@ Rich content from employees is drawn by Assistant UI's generative UI vocabulary 
 | Avatar families | `avatar.tsx` | Bakery & café items start in their natural colour; Ceramics use glaze colours. Add a kind by drawing it on the 64-unit grid with `sil`, `det`, eye positions and a glint. |
 | `EmployeeMark` | `ui.tsx` | `Mark` with the stored appearance and the owner's family preference. Use it everywhere an employee appears. |
 | Composer | `thread.tsx`, `ui.tsx` | Assistant UI `ComposerPrimitive` in conversations; `HomeComposer` starts a conversation with a chosen employee. Both glow while work is running. |
-| Messages | `thread.tsx` | Assistant UI `ThreadPrimitive` and `MessagePrimitive`. User messages use the employee colour. Employee text sits in grey bubbles. Commentary renders as working steps. |
+| Messages | `thread.tsx` | Assistant UI `ThreadPrimitive` and `MessagePrimitive`. User messages use the employee colour. Employee text sits in grey bubbles. Reasoning and tool calls render in the registry `Reasoning` and `ToolGroup` cards, and a pending approval is its `ToolFallback` approval card. |
 | Rich content and decisions | `rich.tsx` | Assistant UI's generative UI vocabulary (`@assistant-ui/generative-ui`), registered as the `present` and `prompt_user` tools, plus `Document`, which opens beside the conversation. What employees see is `src/application/generative-ui.ts`. |
 | Shell | `workspace.tsx` | Sidebar, floating title pill, side panel, Settings, Search and toast. |
 | Management lists | `work.tsx`, `team.tsx` | Linear-style grouped rows (`.lrow`) with status icons, grouped native rows (`.g-row`) on profiles. |
