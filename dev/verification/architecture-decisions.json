@@ -1285,7 +1285,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": null,
-          "after": "7f96bdf205a76b59c821b0f2932e05ef0f7624758746c176d2623cf4059bd5cb"
+          "after": "909020e3e1945b0e21a24de7fbcc9c33584c018ab2612508b5ae79848cb55e84"
         },
         {
           "id": "artifact:src/presentation/home.tsx",
@@ -1301,6 +1301,11 @@
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "80105dc85926701f53132ed95b2820f931ebde664a7c7417ed8d5f9f289b80d7",
           "after": "d89c387e8c4ce57f8f06e4c4af40ec7d3a5065337b62945925d32b892ebefa80"
+        },
+        {
+          "id": "artifact:src/presentation/managed-thread-list-adapter.ts",
+          "before": null,
+          "after": "d1ee31236f8aecaab99a04373d81c53fc524e2f2bf9db047b1d87681ccd85fce"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -1345,7 +1350,7 @@
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": null,
-          "after": "8af3d0a2128672fa730097a3719ae3a89b80797f028e708c5e68277420a841dd"
+          "after": "7e1ce97b513b2d335d0588f3325f8582a96edfe3293b1ec95d69aa664de31ac7"
         },
         {
           "id": "contract:presentation->src/application/generative-ui.ts",
@@ -1386,6 +1391,11 @@
           "id": "external-interface:presentation:@assistant-ui/react-markdown",
           "before": null,
           "after": "cea5ed5d704404f009b3d66b5195b7926664f7714516f7d3c041d2bde3f2fed1"
+        },
+        {
+          "id": "external-interface:presentation:assistant-stream",
+          "before": null,
+          "after": "9634b62818d25ee18f182bf36baaf332e4847e22b09c2cc8c117ed3a7cd127a0"
         },
         {
           "id": "external-interface:presentation:class-variance-authority",
@@ -1433,6 +1443,11 @@
           "after": "6d4a2fd0375d0e72a51f99f6a456d778b845c5159b254201709798326f1862c4"
         },
         {
+          "id": "native-capability-candidate:src/presentation/conversation-runtime.tsx",
+          "before": null,
+          "after": "31324b053b7138c3a335a2fce292bc0f893c30044d9e44ef8785ce361be979ee"
+        },
+        {
           "id": "native-capability-candidate:src/presentation/home.tsx",
           "before": null,
           "after": "dcd00163e669f519126712ea990b208b3599432ad3e9beb4f77f9fbbaefae6fa"
@@ -1441,6 +1456,11 @@
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
           "before": "d137fb2a23dd2104ab1fe76981aa6d41dd8ef7c9454c3b9b33b9a6033300d668",
           "after": "d57e171c9c425b431e8aea4a221a86f855ad090387674cd92fe6266bd49f2d6a"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-thread-list-adapter.ts",
+          "before": null,
+          "after": "3d1bbbf37c0f09d7eee18b44ccb8174b74cbff80e36a2b1b80a50c6211f7cd6c"
         },
         {
           "id": "native-capability-candidate:src/presentation/work.tsx",
@@ -1460,7 +1480,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": null,
-          "after": "4d54014062c8dc7be2825ae5e46257db2f5f5497bc4c34ad7d3a5b893c18cab1"
+          "after": "3e877e1f110b9429abc3036e1641b3236ac80ae7d81b3f70d3959a6917e79369"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react-markdown",
@@ -1476,6 +1496,16 @@
           "id": "runtime-env:presentation:NODE_ENV",
           "before": null,
           "after": "b7df4646577cb078f47f9fc83e57528338f4dc0e315b8ca7451a17b3cecd21ca"
+        },
+        {
+          "id": "transport:src/presentation/conversation-runtime.tsx",
+          "before": null,
+          "after": "c694093b3f61f864bb29b55acd8bd358ad57d84874e03c1342e71358f6c61574"
+        },
+        {
+          "id": "transport:src/presentation/managed-thread-list-adapter.ts",
+          "before": null,
+          "after": "f3f015e331ea51fee5e5f61f8b938bb2ada65c689d07e87d5f459f40c9547231"
         },
         {
           "id": "transport:src/presentation/workspace-data.tsx",
@@ -1510,7 +1540,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": null,
-          "after": "02b04f32013295d55685d4c732bf3fc23c05ef3d8a1d31c27f4974cdbe125f84"
+          "after": "7808460b1c01714ecd5b2a0445a083fbffad90dd43cca18c97c1f4d614084644"
         },
         {
           "id": "wire-format:src/presentation/managed-conversation-adapter.ts",
@@ -1521,36 +1551,6 @@
           "id": "wire-format:src/presentation/workspace-data.tsx",
           "before": null,
           "after": "03589d203a681505f0c2d8768007e77d74a5d7ce07ad9a60c9b27e40a135c1fe"
-        },
-        {
-          "id": "artifact:src/presentation/managed-thread-list-adapter.ts",
-          "before": null,
-          "after": "d1ee31236f8aecaab99a04373d81c53fc524e2f2bf9db047b1d87681ccd85fce"
-        },
-        {
-          "id": "external-interface:presentation:assistant-stream",
-          "before": null,
-          "after": "9634b62818d25ee18f182bf36baaf332e4847e22b09c2cc8c117ed3a7cd127a0"
-        },
-        {
-          "id": "native-capability-candidate:src/presentation/conversation-runtime.tsx",
-          "before": null,
-          "after": "31324b053b7138c3a335a2fce292bc0f893c30044d9e44ef8785ce361be979ee"
-        },
-        {
-          "id": "native-capability-candidate:src/presentation/managed-thread-list-adapter.ts",
-          "before": null,
-          "after": "3d1bbbf37c0f09d7eee18b44ccb8174b74cbff80e36a2b1b80a50c6211f7cd6c"
-        },
-        {
-          "id": "transport:src/presentation/conversation-runtime.tsx",
-          "before": null,
-          "after": "c694093b3f61f864bb29b55acd8bd358ad57d84874e03c1342e71358f6c61574"
-        },
-        {
-          "id": "transport:src/presentation/managed-thread-list-adapter.ts",
-          "before": null,
-          "after": "f3f015e331ea51fee5e5f61f8b938bb2ada65c689d07e87d5f459f40c9547231"
         }
       ]
     },
@@ -1848,6 +1848,11 @@
           "after": "16c923ff1c6d3dc612f5843869c66543683272eb267430ee556da5d1631006ca"
         },
         {
+          "id": "runtime-dependency:package.json:assistant-stream",
+          "before": null,
+          "after": "ba56c51894fed3a55463da42ad2d2b2957b4f9a3d7a39d3c827db03c5ceb34ba"
+        },
+        {
           "id": "runtime-dependency:package.json:class-variance-authority",
           "before": null,
           "after": "c658667ea016f69b7d8d839f2f3e20b8b48c760a53643bc8bc85247ddbe07e0a"
@@ -1921,11 +1926,6 @@
           "id": "unclassified-artifact:README.md",
           "before": "835c4f71f3dea40749783ecfc655e7f35cef5d8ca0f6395841b0ac7628c9b223",
           "after": null
-        },
-        {
-          "id": "runtime-dependency:package.json:assistant-stream",
-          "before": null,
-          "after": "ba56c51894fed3a55463da42ad2d2b2957b4f9a3d7a39d3c827db03c5ceb34ba"
         }
       ]
     },
@@ -2175,7 +2175,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": null,
-          "after": "c6d4bcea47589653746e656f4b94710aa3b0219e776d86b9fb1f184518585fa7"
+          "after": "f165a221ff13b672b1e44a3882bb2ff78c0eda14667d925e4e8342ebabf840b5"
         },
         {
           "id": "artifact:docs/assistant-ui-capabilities.md",
@@ -2203,6 +2203,11 @@
           "after": "837f41dcb749f4aea0e2c0cbfc4bb55ff445ca663c9f22f62c7fc71d4cbaf486"
         },
         {
+          "id": "artifact:src/presentation/managed-thread-list-adapter.test.ts",
+          "before": null,
+          "after": "382941278ff39aea9d2adc44e2765aadd1efbea514a7f7b8b445dbb3e93002ca"
+        },
+        {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": null,
           "after": "47bd8a6f0991f07ecc2f82036681ceba5a064a7ecb825fe12303f5eb6d06a389"
@@ -2211,11 +2216,6 @@
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": null,
           "after": "68a583158f593f16de61dd03dc4f6a71556689a652acb3947d4faea6ade8d2df"
-        },
-        {
-          "id": "artifact:src/presentation/managed-thread-list-adapter.test.ts",
-          "before": null,
-          "after": "382941278ff39aea9d2adc44e2765aadd1efbea514a7f7b8b445dbb3e93002ca"
         }
       ]
     }
