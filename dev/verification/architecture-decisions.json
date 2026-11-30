@@ -1958,7 +1958,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "65acb0f7dc72c9a687e438f87b1001de76cfb5b40f81443b4158377f861c627e",
-          "after": "59ce151bbb9dd5004423d585351d9a3d4270a55c32d7c9bcd8a475253e5e15cc"
+          "after": "cc19158a1d57ea83dc3c25b9c4f7d2fa6a6c219effc07ad8fc38a63290d03da3"
         },
         {
           "id": "artifact:src/application/workforce.ts",

@@ -150,7 +150,8 @@ export async function conversationHistory(
     }
   }
   let latestTurn: ConversationTurn | undefined;
-  const delegations = messages.filter((item) => item.type === "send_subagent_input_call" || item.type === "wait_for_subagents_call");
+  const delegations = messages.filter((item): item is NativeTraceItem =>
+    item.type === "send_subagent_input_call" || item.type === "wait_for_subagents_call");
   const agentsByTurn = new Map<string, string | null>();
   for await (const turn of workforce.agents.turns(id)) {
     agentsByTurn.set(turn.id, turn.subagent_id ?? null);
