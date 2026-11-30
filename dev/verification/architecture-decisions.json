@@ -987,12 +987,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "b2892cea07347aaf87ec19e70b765d01784224bcf86d3fe53a350c8722132ab8"
+          "after": "1e302b4c998ed99524dbafe9ce83142140c0a8dbf24065268b4775a327e68934"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
           "before": null,
-          "after": "04f8e270411a7d44c6818676434f31a81e0cff0e678b61fd6d8b0b752a3075f7"
+          "after": "7158b808ec11653ef312171d2a7fc79292a2c55bcf883c3f94452fc85757220e"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -1007,7 +1007,7 @@
         {
           "id": "artifact:supabase/migrations/20261130100000_workforce_membership_webhook.sql",
           "before": null,
-          "after": "78a7d9f295b2a9f69ef24d8e3408d8dfad0f1db1268851fd905c474109c2e113"
+          "after": "a8f0649ff145e255b852d4c225504267a6370801cee2fcb8fa1635fc4bf262cc"
         },
         {
           "id": "native-capability-candidate:src/application/managed-lifecycle.ts",
@@ -1032,7 +1032,7 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261130100000_workforce_membership_webhook.sql",
           "before": null,
-          "after": "78a7d9f295b2a9f69ef24d8e3408d8dfad0f1db1268851fd905c474109c2e113"
+          "after": "a8f0649ff145e255b852d4c225504267a6370801cee2fcb8fa1635fc4bf262cc"
         },
         {
           "id": "transport:src/business/workforce-store.ts",

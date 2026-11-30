@@ -254,18 +254,3 @@ insert into public.external_record_changes (id, business_id, provider, restauran
   (4, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333332', '[{"path":"private","after":51}]'),
   (5, '11111111-1111-4111-8111-111111111111', 'other', '33333333-3333-4333-8333-333333333331', '[{"path":"private","after":52}]');
 grant select on all tables in schema public to authenticated;
-
--- Disposable substitutes for the Vault read and native pg_net transport boundary.
-create schema vault;
-create table vault.decrypted_secrets (name text primary key, decrypted_secret text);
-create schema net;
-grant usage on schema net to public;
-create table net.http_request_queue (
-  id bigint generated always as identity primary key, url text, headers jsonb, body jsonb, timeout_milliseconds integer
-);
-grant select on net.http_request_queue to public;
-create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
-returns bigint language sql as $$
-  insert into net.http_request_queue(url, headers, body, timeout_milliseconds)
-  values ($1, $3, $2, $4) returning id
-$$;

@@ -8,9 +8,11 @@ returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  if tg_op = 'UPDATE' and new.business_id = old.business_id
-    and new.user_id = old.user_id and new.role = 'owner' and new.can_see_profit is true then
-    return null;
+  if tg_op = 'UPDATE' then
+    if new.business_id = old.business_id and new.user_id = old.user_id
+      and new.role = 'owner' and new.can_see_profit is true then
+      return null;
+    end if;
   end if;
   if not exists (
     select 1 from aicafe_workforce.employees
