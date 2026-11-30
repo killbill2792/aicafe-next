@@ -42,7 +42,7 @@ export class ManagedAgents {
     private readonly model: string,
     private readonly mcpUrl: string,
     /** Native function tools the owner's client answers, such as Assistant UI's `prompt_user`. */
-    private readonly functionTools: PersistedAgentToolParam[] = [],
+    private readonly functionTools: Extract<PersistedAgentToolParam, { type: "function" }>[] = [],
   ) {
     this.api = client.beta.agents;
   }
@@ -97,7 +97,8 @@ export class ManagedAgents {
         transport: { ...tool.transport, authorization: `Bearer ${businessToken}` } };
     });
     if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
-    return tools;
+    const savedFunctions = new Set(tools.flatMap((tool) => tool.type === "function" ? [tool.name] : []));
+    return [...tools, ...this.functionTools.filter((tool) => !savedFunctions.has(tool.name))];
   }
 
   createSession(input: ConversationInput) {

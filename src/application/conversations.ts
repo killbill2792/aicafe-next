@@ -4,6 +4,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, type Workforce } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { presentTool, promptUserTool } from "./generative-ui";
+import { pendingPrompt } from "./conversation-contract";
 import type {
   ConversationApproval, ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem, ConversationTurn,
 } from "./conversation-contract";
@@ -25,6 +26,7 @@ const parsed = (value: unknown): unknown => {
 };
 const object = (value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+const callKey = (turnId: string, callId: string) => JSON.stringify([turnId, callId]);
 const callStatus = (status: string | null | undefined) =>
   status === "completed" ? "completed" as const : status === "in_progress" ? "in_progress" as const : "incomplete" as const;
 
@@ -56,6 +58,14 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
     return { type: "tool_call", id: item.id, turn_id: item.turn_id, name: "present", arguments: args, status: callStatus(item.status),
       ...(item.status === "completed" ? { result: functionOutput(item.output) } : {}) };
   }
+  if (item.type === "reasoning" && item.summary.length) {
+    return { type: "reasoning", id: item.id, turn_id: item.turn_id, status: callStatus(item.status),
+      summary: item.summary.map(({ text }) => text) };
+  }
+  if (item.type === "web_search_call" || (item.type === "mcp_call" && item.server_label === "aicafe")) {
+    return { type: "tool_status", id: item.id, turn_id: item.turn_id, status: callStatus(item.status),
+      name: item.type === "web_search_call" ? "search" : item.name };
+  }
   if (item.type === "function_call" && item.name === promptUserTool.name) {
     const args = object(parsed(item.arguments));
     if (!args) return;
@@ -70,7 +80,7 @@ function requiredActions(session: AgentSession) {
     if (action.type === "mcp_approval_request") {
       approvals.push({ id: action.request_id, turnId: action.turn_id, tool: action.request.name,
         server: action.request.server_label, message: action.request.message });
-    } else unsupportedActions++;
+    } else if (action.type !== "function_call" || action.name !== promptUserTool.name) unsupportedActions++;
   }
   return { approvals, unsupportedActions };
 }
@@ -83,7 +93,9 @@ export async function conversationHistory(workforce: Workforce, id: string, sign
   let index = 0;
   for await (const item of workforce.agents.items(id, signal)) {
     if (item.type === "function_call_output") {
-      results.set(item.call_id, functionOutput(item.output));
+      if (item.status !== "in_progress") {
+        results.set(callKey(item.turn_id, item.call_id), functionOutput(item.output) ?? null);
+      }
       continue;
     }
     const visible = visibleItem(item, index++);
@@ -91,9 +103,9 @@ export async function conversationHistory(workforce: Workforce, id: string, sign
   }
   // A `prompt_user` call is answered exactly when the session holds its native result.
   for (const [position, item] of messages.entries()) {
-    if (item.type === "tool_call" && item.name === "prompt_user" && results.has(item.id)) {
-      messages[position] = { ...item, result: results.get(item.id) };
-    }
+    if (item.type !== "tool_call" || item.name !== "prompt_user") continue;
+    const key = callKey(item.turn_id, item.id);
+    if (results.has(key)) messages[position] = { ...item, result: results.get(key) };
   }
   if (session.environment.type === "openai_hosted") {
     for await (const file of workforce.agents.artifacts(id, signal)) {
@@ -204,6 +216,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           return { stream, snapshot };
         });
         if (snapshot.status === "failed") return;
+        const prompts = new Map(snapshot.items.flatMap((item) =>
+          item.type === "tool_call" && item.name === "prompt_user" ? [[callKey(item.turn_id, item.id), item] as const] : []));
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
         // A native delta has no snapshot-relative offset. Recover an ambiguous
         // part from saved items or the provider's full-text completion event.
@@ -216,6 +230,16 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
           else await checking;
           if (signal.aborted) break;
+          if (event.type === "agent.session.turn.item.done" && event.item.type === "function_call_output"
+              && event.item.status !== "in_progress") {
+            const key = callKey(event.item.turn_id, event.item.call_id);
+            const prompt = prompts.get(key);
+            if (prompt && prompt.result === undefined) {
+              const answered = { ...prompt, result: functionOutput(event.item.output) ?? null };
+              prompts.set(key, answered);
+              await workforce.withEmployeeRead(owner, employeeId, async () => emit({ type: event.type, item: answered }));
+            }
+          }
           const visible = visibleEvent(event);
           if (visible) {
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
@@ -242,7 +266,12 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
                 continue;
               }
             }
-            if (visible.type === "agent.session.turn.item.done") complete.add(visible.item.id);
+            if (visible.type === "agent.session.turn.item.done") {
+              complete.add(visible.item.id);
+              if (visible.item.type === "tool_call" && visible.item.name === "prompt_user") {
+                prompts.set(callKey(visible.item.turn_id, visible.item.id), visible.item);
+              }
+            }
             await workforce.withEmployeeRead(owner, employeeId, async () => emit(visible));
           }
           if (event.type === "agent.session.idle") {
@@ -319,9 +348,12 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = toolResult.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
-      await workforce.submitToolResult(owner, employee.id, session.id, {
-        callId: decoded.data.callId, turnId: decoded.data.turnId, output: JSON.stringify(decoded.data.output),
-      });
+      const { callId, turnId, output } = decoded.data;
+      const history = await conversationHistory(workforce, session.id, request.signal);
+      if (!history.items.some((item) => item.id === callId && item.turn_id === turnId && pendingPrompt(item, history.activeTurnId))) {
+        throw new AccessError(409, "This question is no longer waiting for an answer.");
+      }
+      await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && operation === "approvals") {

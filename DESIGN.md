@@ -43,6 +43,8 @@ All colour, material and motion tokens are on `:root` in `src/presentation/desig
 | Shell | `workspace.tsx` | Sidebar, floating title pill, side panel, Settings, Search and toast. |
 | Management lists | `work.tsx`, `team.tsx` | Linear-style grouped rows (`.lrow`) with status icons, grouped native rows (`.g-row`) on profiles. |
 
+The vocabulary uses the stylesheet emitted by Assistant UI's registry source at the pinned package release. The workspace supplies its existing theme tokens and control size.
+
 Prefer a composition of the vocabulary's components. To add one only when the vocabulary can't express it: add its description and zod schema to `src/application/generative-ui.ts` and its render under the same name in `ownerComponentLibrary` in `rich.tsx`, Assistant UI's documented way to extend the vocabulary.
 
 ## Layout and accessibility

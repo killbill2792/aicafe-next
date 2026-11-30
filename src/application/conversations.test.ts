@@ -162,3 +162,76 @@ it("maps generative UI calls by native call ID, answering a prompt only with its
     { type: "message", id: "legacy", role: "assistant", turn_id: "turn", phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "Approve the order?" }] },
   ]);
 });
+
+it("accepts only the active, unanswered native prompt and streams its result without exposing unrelated tools", async () => {
+  const session = { id: "native-session", status: "in_progress", environment: { type: "none" }, required_actions: [] };
+  const turn = { id: "native-turn", status: "in_progress", subagent_id: null };
+  const owner = { businessId: "fixture-business", userId: "fixture-owner" };
+  const employee = { id: "fixture-employee", state: "active" };
+  const prompt = { type: "function_call", id: "item", call_id: "prompt", turn_id: turn.id, name: "prompt_user",
+    status: "completed", arguments: { _type: "Button", label: "Tuesday" } };
+  const unrelated = { ...prompt, id: "private-item", call_id: "private", name: "private_function" };
+  const answer = { type: "answer", label: "Tuesday" };
+  const result = { type: "function_call_output", id: "result", call_id: prompt.call_id, turn_id: turn.id,
+    status: "completed", output: JSON.stringify(answer) };
+  const saved: unknown[] = [prompt, unrelated];
+  const submitToolResult = vi.fn(async () => { saved.push(result); });
+  const workforce = {
+    conversation: async () => ({ session, employee }),
+    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
+    withEmployeeRead: async (_owner: unknown, _employeeId: string, read: () => unknown) => read(),
+    agents: {
+      session: async () => session,
+      async *items() { yield* saved; },
+      async *turns() { yield turn; },
+      async *subscribe() {
+        yield { type: "agent.session.turn.item.done", item: { ...result, turn_id: "other-turn", output: "private payload" } };
+        yield { type: "agent.session.turn.item.done", item: result };
+      },
+    },
+    submitToolResult,
+  } as unknown as Parameters<typeof conversationHistory>[0];
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+
+  const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
+  const frames = (await response.text()).trim().split("\n\n").map((frame) => JSON.parse(frame.slice(6)));
+  expect(frames).toMatchObject([
+    { history: { activeTurnId: turn.id, items: [{ type: "tool_call", id: prompt.call_id }] } },
+    { type: "agent.session.turn.item.done", item: { id: prompt.call_id, result: answer } },
+  ]);
+  expect(JSON.stringify(frames)).not.toContain("private payload");
+
+  const send = (callId: string) => managedConversationRequest(new Request("https://example.test/tool-results", {
+    method: "POST", body: JSON.stringify({ callId, turnId: turn.id, output: answer }),
+  }), [session.id, "tool-results"]);
+  expect((await send(unrelated.call_id)).status).toBe(409);
+  turn.status = "cancelled";
+  expect((await send(prompt.call_id)).status).toBe(409);
+  turn.status = "in_progress";
+  expect((await send(prompt.call_id)).status).toBe(202);
+  expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, employee.id, session.id, {
+    callId: prompt.call_id, turnId: turn.id, output: JSON.stringify(answer),
+  });
+  expect((await send(prompt.call_id)).status).toBe(409);
+});
+
+it("projects native search and business tool status and provider summaries without copying private tool data", async () => {
+  const item = { id: "step", turn_id: "turn", status: "completed" };
+  const workforce = {
+    agents: {
+      session: async () => ({ status: "idle", environment: { type: "none" } }),
+      async *turns() {},
+      async *items() {
+        yield { ...item, type: "reasoning", summary: [{ type: "summary_text", text: "Compared stock levels." }] };
+        yield { ...item, id: "search", type: "web_search_call", action: { type: "search", query: "private context" } };
+        yield { ...item, id: "db", type: "mcp_call", server_label: "aicafe", name: "query_business",
+          arguments: "private SQL", output: "private records" };
+      },
+    },
+  } as unknown as Parameters<typeof conversationHistory>[0];
+  expect((await conversationHistory(workforce, "native-session")).items).toEqual([
+    { ...item, type: "reasoning", summary: ["Compared stock levels."] },
+    { ...item, id: "search", type: "tool_status", name: "search" },
+    { ...item, id: "db", type: "tool_status", name: "query_business" },
+  ]);
+});

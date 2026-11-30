@@ -8,7 +8,7 @@ import {
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import {
-  type ConversationEvent, type ConversationHistory, type ConversationInput, type ConversationItem,
+  pendingPrompt, type ConversationEvent, type ConversationHistory, type ConversationInput, type ConversationItem,
 } from "../application/conversation-contract";
 
 
@@ -121,11 +121,23 @@ function userMessage(item: Extract<ConversationItem, { type: "message" }>): Thre
 
 /** One employee item as native message parts: progress commentary and reasoning summaries become reasoning,
  * generative UI calls become tool-call parts with their native result, and final words stay text. */
-function assistantParts(item: Exclude<ConversationItem, { role: "user" }>, answered: Readonly<Record<string, unknown>>): ThreadPart[] {
+function assistantParts(
+  item: Exclude<ConversationItem, { role: "user" }>,
+  answered: Readonly<Record<string, unknown>>,
+  activeTurnId: string | undefined,
+): ThreadPart[] {
   if (item.type === "tool_call") {
     const result = item.result !== undefined ? item.result : answered[item.id];
-    return [{ type: "tool-call", toolCallId: item.id, toolName: item.name, args: item.arguments as never, ...(result !== undefined ? { result } : {}) }];
+    return [{ type: "tool-call", toolCallId: item.id, toolName: item.name, args: item.arguments as never,
+      ...(result !== undefined ? { result } : {}),
+      ...(item.name === "prompt_user" && result === undefined && !pendingPrompt(item, activeTurnId) ? { artifact: "prompt_closed" } : {}),
+    }];
   }
+  if (item.type === "reasoning") return item.summary.map((text) => ({ type: "reasoning", text }));
+  if (item.type === "tool_status") return [{
+    type: "tool-call", toolCallId: item.id, toolName: item.name, args: {},
+    ...(item.status !== "in_progress" ? { result: null, isError: item.status === "incomplete" } : {}),
+  }];
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
       : item.phase === "commentary" ? { type: "reasoning", text: part.text }
@@ -154,7 +166,7 @@ export function toAssistantMessages(
       current = undefined;
       continue;
     }
-    turnFor(item.id, item.turn_id).parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts));
+    turnFor(item.id, item.turn_id).parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId));
   }
   for (const approval of history.approvals ?? []) {
     const turn = [...order].reverse().find((entry): entry is Turn => "parts" in entry && entry.turnId === approval.turnId)
@@ -413,7 +425,7 @@ export function useManagedConversation(
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "tool_call" && item.id === callId);
-    if (!call) throw new Error("This question is no longer in the conversation.");
+    if (!call || !pendingPrompt(call, history.activeTurnId)) throw new Error("This question is no longer waiting for an answer.");
     const response = await fetchAuthorized(endpoint + "/tool-results", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

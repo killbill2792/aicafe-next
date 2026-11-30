@@ -7,7 +7,7 @@ import {
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
 
-// Employees ask through Assistant UI's `prompt_user`: a decision waits exactly while its native call has no result.
+// An unanswered, completed prompt is actionable while its native turn is active.
 const question = { _type: "Card", title: "Approve the order?", children: [{ _type: "Button", label: "Approve", _action: { type: "approve" } }] };
 const decision = (id: string, result?: unknown) => ({
   type: "tool_call" as const, id, turn_id: "t1", name: "prompt_user" as const, arguments: question, status: "completed" as const,
@@ -16,7 +16,7 @@ const decision = (id: string, result?: unknown) => ({
 const shown = (id: string) => ({ type: "tool_call" as const, id, turn_id: "t1", name: "present" as const, arguments: question, status: "completed" as const, result: "Shown to the owner." });
 
 it("derives decisions that still wait for the owner from saved history", () => {
-  const history: ConversationHistory = { status: "idle", artifacts: [], items: [decision("p1"), shown("p2"), decision("p3", { type: "approve" })] };
+  const history: ConversationHistory = { status: "in_progress", activeTurnId: "t1", artifacts: [], items: [decision("p1"), shown("p2"), decision("p3", { type: "approve" })] };
   expect(pendingItems("c1", "e1", history).map(pendingKey)).toEqual(["p1"]);
   expect(pendingItems("c1", "e1", undefined)).toEqual([]);
 });
@@ -42,13 +42,18 @@ const said = (id: string, text: string) => ({
   type: "message" as const, id, turn_id: "t2", role: "user" as const, status: "completed" as const, phase: null,
   content: [{ type: "input_text" as const, text }],
 });
-const historyOf = (...items: ConversationHistory["items"]): ConversationHistory => ({ status: "idle", artifacts: [], items });
+const historyOf = (...items: ConversationHistory["items"]): ConversationHistory => ({ status: "in_progress", activeTurnId: "t1", artifacts: [], items });
 const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map(pendingKey);
 
 it("keeps every decision open when the owner asks a question or says something unrelated", () => {
   const history = historyOf(decision("supplier"), decision("campaign"),
     said("u1", "How much will the supplier charge?"), said("u2", "Thanks, back in an hour."));
   expect(open(history)).toEqual(["supplier", "campaign"]);
+});
+
+it("drops a question from the pending list when its provider turn ends", () => {
+  const closed = { ...historyOf(decision("expired")), status: "idle" as const, activeTurnId: undefined };
+  expect(open(closed)).toEqual([]);
 });
 
 it("settles a decision only with its own native result", () => {

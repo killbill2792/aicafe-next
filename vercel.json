@@ -9,7 +9,8 @@
   "git": {
     "deploymentEnabled": {
       "intelligence/managed-workforce": false,
-      "claude/trusting-volta-3lkcd6": false
+      "claude/trusting-volta-3lkcd6": false,
+      "intelligence/native-capability-audit": false
     }
   }
 }

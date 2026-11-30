@@ -144,18 +144,25 @@ function emulator() {
     arguments: JSON.stringify(tree),
   });
 
-  function reply(s, input, answer) {
-    const turn = id("turn");
+  function openPrompt(s, turn) {
+    return s.items.some((item) => item.type === "function_call" && item.name === "prompt_user" && item.turn_id === turn
+      && !s.items.some((result) => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn));
+  }
+
+  function reply(s, input, answer, turn = id("turn")) {
     const agent = agents.get(s.agentId);
     const script = require("./app-fixture-script.cjs");
     return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), prompt: (...a) => prompt(turn, ...a) }) };
   }
 
   function completeTurn(s, input, { stream, answer }) {
-    const { turn, items } = reply(s, input, answer);
-    s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
+    const last = s.turns.at(-1);
+    const continuing = last?.status === "in_progress" && (answer || openPrompt(s, last.id));
+    const { turn, items } = reply(s, input, answer, continuing ? last.id : undefined);
+    if (!continuing) s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
     s.status = "in_progress"; s.active = now();
     const finish = () => {
+      if (openPrompt(s, turn)) return;
       s.turns.at(-1).status = "completed";
       s.status = s.holdOpen ? "in_progress" : "idle"; s.active = now();
       emit(s.id, { type: "agent.session.idle" });
@@ -241,16 +248,25 @@ function emulator() {
       if (rest === "events" && req.method === "POST") {
         for (const event of body.events ?? []) {
           if (event.type === "agent.session.input.cancel") {
+            const turn = s.turns.at(-1);
+            if (turn?.status === "in_progress") {
+              turn.status = "cancelled";
+              emit(s.id, { type: "agent.session.turn.cancelled", turn });
+            }
             s.status = "idle"; s.holdOpen = false; emit(s.id, { type: "agent.session.idle" });
             continue;
           }
           if (event.type === "agent.session.input.tool_result") {
             // The owner answered a `prompt_user` call: record its native result, then the employee continues.
             const call = s.items.find((item) => item.type === "function_call" && item.call_id === event.call_id && item.turn_id === event.turn_id);
-            if (!call) return send(400, { error: { message: "No such function call" } });
+            if (!call || s.turns.at(-1)?.id !== event.turn_id || s.turns.at(-1)?.status !== "in_progress") {
+              return send(409, { error: { message: "No pending function call" } });
+            }
             if (s.items.some((item) => item.type === "function_call_output" && item.call_id === event.call_id)) continue;
             const output = JSON.parse(event.output);
-            s.items.push({ type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output });
+            const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
+            s.items.push(result);
+            emit(s.id, { type: "agent.session.turn.item.done", item: result });
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             continue;
           }
@@ -260,9 +276,8 @@ function emulator() {
           if (key && s.keys?.has(key)) continue;
           (s.keys ??= new Set()).add(key);
           const user = text("pending", "user", value);
-          const before = s.turns.length;
           completeTurn(s, value, { stream: true });
-          user.turn_id = s.turns[before]?.id ?? user.turn_id;
+          user.turn_id = s.turns.at(-1)?.id ?? user.turn_id;
           s.items.push(user);
           emit(s.id, { type: "agent.session.turn.item.done", item: user });
         }

@@ -23,7 +23,9 @@ export type ConversationItem =
       arguments: Record<string, unknown>;
       status: "in_progress" | "completed" | "incomplete";
       result?: unknown;
-    };
+    }
+  | { type: "reasoning"; id: string; turn_id: string; status: "in_progress" | "completed" | "incomplete"; summary: string[] }
+  | { type: "tool_status"; id: string; turn_id: string; status: "in_progress" | "completed" | "incomplete"; name: string };
 
 export type GenerativeToolName = "present" | "prompt_user";
 
@@ -53,6 +55,12 @@ export type ConversationHistory = {
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
 };
+
+/** Async questions are answerable while their provider turn is active, even before a blocking action exists. */
+export function pendingPrompt(item: ConversationItem, activeTurnId: string | undefined): item is Extract<ConversationItem, { type: "tool_call" }> & { name: "prompt_user"; status: "completed"; result?: undefined } {
+  return item.type === "tool_call" && item.name === "prompt_user" && item.status === "completed"
+    && item.turn_id === activeTurnId && item.result === undefined;
+}
 
 export type ConversationEvent =
   | { type: "aicafe.session.snapshot"; history: ConversationHistory }

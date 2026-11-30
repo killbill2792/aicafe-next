@@ -243,3 +243,18 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await noHorizontalScroll(page);
   await capture(page, "profile-dark", testInfo);
 });
+
+test("closes a native owner question when the turn is cancelled", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
+  const answer = page.getByRole("button", { name: "Yes, bring Priya in" });
+  await expect(answer).toBeEnabled();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(answer).toBeDisabled();
+  await expect(page.getByText("This question has closed.")).toBeVisible();
+  await page.reload();
+  await expect(answer).toBeDisabled();
+  await page.goto(url() + "/#work");
+  await expect(page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Bring Priya in" })).toHaveCount(0);
+});

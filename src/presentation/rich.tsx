@@ -1,6 +1,6 @@
 "use client";
 
-import { TextMessagePartProvider, defineToolkit } from "@assistant-ui/react";
+import { TextMessagePartProvider, defineToolkit, useAuiState } from "@assistant-ui/react";
 import { MarkdownTextPrimitive, type MarkdownTextPrimitiveProps } from "@assistant-ui/react-markdown";
 import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
@@ -61,9 +61,22 @@ export const ownerAnswers: ActionRegistry = { dispatch: (action) => action, has:
 
 const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, actions: ownerAnswers });
 
+const promptUser = generative.promptUser();
+const RenderPrompt = promptUser.render;
+
+function OwnerPrompt(props: React.ComponentProps<typeof RenderPrompt>) {
+  const disabled = useAuiState((state) => state.thread.isDisabled);
+  const closed = props.artifact === "prompt_closed";
+  if (!closed && !disabled) return <RenderPrompt {...props} />;
+  return <fieldset className="closed-prompt" disabled>
+    <RenderPrompt {...props} />
+    {closed && <p className="form-note">This question has closed.</p>}
+  </fieldset>;
+}
+
 /** Assistant UI's generative UI tools, registered on the runtime by name. */
 export const generativeToolkit = defineToolkit({
   // Presented UI is an answer in its own right, so it renders on its own surface, not inside the working steps.
   present: generative.present({ display: "standalone" }),
-  prompt_user: generative.promptUser(),
+  prompt_user: { ...promptUser, render: OwnerPrompt },
 });

@@ -1826,6 +1826,198 @@
           "after": "a45b20ac5a7cd1bc1f26c1d20f17a8d409901ff41dce5714f0388a1b0dd1041c"
         }
       ]
+    },
+    {
+      "id": "native-owner-prompt-lifecycle-and-capability-audit",
+      "title": "Audit native capabilities and connect owner prompts to their active provider turn",
+      "owner": "application",
+      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable, and connected clients only learn about the result on a later snapshot. The assistant-ui vocabulary also has an upstream registry stylesheet, while the workspace retains CSS for the removed handwritten cards.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI async function calls",
+          "reference": "https://developers.openai.com/blog/time-awareness-and-async-input-for-personal-agents",
+          "result": "Item events expose questions before required_actions. The provider owns turn completion and accepts a tool result against the active turn and call IDs."
+        },
+        {
+          "name": "OpenAI managed SDK",
+          "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/agents.ts",
+          "result": "The SDK defines call and result items, summaries, search status and the result event. The application projects authorized fields and uses the native event; it persists no new execution state."
+        },
+        {
+          "name": "Assistant UI generative vocabulary",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/8903f15e160cabaaf8c50348cb36edee7da25bee/packages/ui/src/lib/generative-ui-vocabulary-css.ts",
+          "result": "The upstream shadcn registry and direct hosts share this generator. The workspace imports its exact CSS output and supplies existing theme variables."
+        }
+      ],
+      "ownership": "OpenAI owns session, turn and call identity, status and results. The application verifies the active call and current owner grant. Assistant UI owns rich components, tool rendering and grouping. Workspace business UI supplies theme tokens and current authorization presentation.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping"
+      ],
+      "replacementImpact": "Provider replacement changes the native items/events adapter and tool result interface. Presentation replacement changes the vocabulary and theme connections. The business MCP transport and storage grant remain at their existing boundaries. The draft branch uses the existing Vercel preview opt-out.",
+      "authorization": "Owner-requested continuation of the native-first audit after the PR #9 to PR #11 handoff.",
+      "evidence": [
+        {
+          "path": "docs/assistant-ui-capabilities.md",
+          "observation": "Checks existing OpenAI and Assistant UI ownership, replacements, remaining application responsibility and live verification scope."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Exercises active native call matching, wrong tool/turn refusal, native result delivery before idle, and safe provider summaries and tool status."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing reply and reload journeys use native-shaped events. A cancellation journey checks the thread controls and Work list after the provider ends the turn."
+        },
+        {
+          "path": "src/presentation/design/assistant-ui-vocabulary.css",
+          "observation": "Pinned upstream registry CSS and MIT notice, with content emitted unchanged by the upstream generator."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/assistant-ui-capabilities.md",
+          "before": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf",
+          "after": "606943ceabba8eb1358bd0c9641195f817f3e814c88d1e828db8c47ffd8f5b78"
+        },
+        {
+          "id": "architecture-proposal:docs/managed-workforce.md",
+          "before": "d91499b667dfa6d1e425cdf3ce4d063668bb3e453d50e32214bac7989819aed0",
+          "after": "b06c9efa76fea3eeb7687d2d0eab35406ec49c63a9192c16e2cc38ba310168cd"
+        },
+        {
+          "id": "artifact:DESIGN.md",
+          "before": "ca4c7fc8010f999f446191166d4b46ffb039de0702bae869e5e719507084379e",
+          "after": "aff7f1e37efb44355be74ec1e7751dd439c65c5cd8b4f26100e41285f4c8fc64"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "194643cc9b286f1d54a7b538fdda4348a0a05737a016a529ea29d0bdcc82e0df",
+          "after": "e51bbc1515dbc8fabddc5a5d411da1a12f38a08ace2005d7d7ddbedef5a76a75"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "d46623eab8ac0171c9955fcb6c659cae19661f2e70ec3e97e2bd79bf6476d99c",
+          "after": "93c3afe6521afd41ace012883b5ee64492cdbcd2be4654a408f129419f5f4230"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "6d862bf72c98d0b6a5043c2fd62b699eee2c362884bb84eda3afc1573b74be03",
+          "after": "d0f48e70adec167821863d4112e1efbe2c888ffcc10b054ede454c5cd10e1ba9"
+        },
+        {
+          "id": "artifact:docs/assistant-ui-capabilities.md",
+          "before": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf",
+          "after": "606943ceabba8eb1358bd0c9641195f817f3e814c88d1e828db8c47ffd8f5b78"
+        },
+        {
+          "id": "artifact:docs/managed-workforce.md",
+          "before": "d91499b667dfa6d1e425cdf3ce4d063668bb3e453d50e32214bac7989819aed0",
+          "after": "b06c9efa76fea3eeb7687d2d0eab35406ec49c63a9192c16e2cc38ba310168cd"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "1c6a4bf3080186d9bd330845ed662c9f0e061046e1744a9b74d77776e27ba747",
+          "after": "0a78bd87b26ffa47fe84ced6426dd44e92fd084462501cd5b85a7fa239868154"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "9ee0fc70fcd72db28e8693854267f2266a17c90a0597a28fa9af12ce076bd8e9",
+          "after": "801630ca522aa848e21204f9b464a35231afe556ca264f8e38fa99a0ac9cf082"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "27130d2a62ee9c5c228d8fa7586ffb78fb72eaf3b34f300a8b4b89e407736d73",
+          "after": "4d36511d5d2cd46fab67903ce685c9f6fe97737d8219afd1e2c1f64eb56af75b"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "18fec33e95963abd0dae4bc7ce323215438481de3ad7e08b06af2646b8bce37a",
+          "after": "4a4505dcd59711f111b95b754603302b27179f48de8b1593d8032c7671d37b41"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "65acb0f7dc72c9a687e438f87b1001de76cfb5b40f81443b4158377f861c627e",
+          "after": "5df93c5b04fcc53f93f183965838071cd49f83d1fa6a4a908d26f3751abb4893"
+        },
+        {
+          "id": "artifact:src/presentation/design/assistant-ui-vocabulary.css",
+          "before": null,
+          "after": "504799d87a289af305626ef0370aeea7c3cbf8b550dd9b7a6ee966e20cf41b25"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "3dfd661689c12ceb533ad01420b80afe82352fc2869de3ac33f48636be0c8d0a",
+          "after": "2061fb88685ce9a2202b427d47fa6834457eace92729960be0d7da32e8afd8fc"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "9f56c8de6eb2201a3e92b21e224da406bcd557d45183033704d795d57a415177",
+          "after": "9773229e100972d80ff15d33573d1ee7de08276cfbe45de76916ddf831b96b3d"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "b28b23a3d39735fe71009f6ff3ce4b4f1d5e9b4f1139949cea7f688357edab46",
+          "after": "1994c7abf11b3701a2f2919599c331122779e0bac3ad9e8bed618b5bb8c98136"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "c98e963533827a7dcf29a60254bb07fbcaacae4eb426122daa665c15fb1d5458",
+          "after": "0d4d964eb648da8ad91ffd4829bcf253c013aacdd5994bb72f10cf8db40372d6"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "a45b20ac5a7cd1bc1f26c1d20f17a8d409901ff41dce5714f0388a1b0dd1041c",
+          "after": "ab59ff0c17ae82580bee4408f6d6a470b59065d4bd32db1b0c4e2bc7e2622911"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "9fface7c9ea10ba4e93382fc7d222128c456267edfaf8d7727c2b88e42b11b2f",
+          "after": "d4c56f4b35a8a59e767235ed2400f81f02202b0e9670a0493aff45b37ca93d96"
+        },
+        {
+          "id": "artifact:vercel.json",
+          "before": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2",
+          "after": "a23c81eda7f23f7def272fb2eb656e75a260cc958e40e18102d766fe216cab1d"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "436e8ca54eaa34b8ed40b6c98b72eabd8fe2c1cb9a600b4677baca211141c1e7",
+          "after": "f149f2bc6ed2c421397ad07bf62c173ccfc1424311f9dfa41d6c28ca74e1b188"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "b159a216dab903d7fa5cdf290312db92cc0fcf991e5ec825d19861ce6edc26a9",
+          "after": "fbedfbb06334ae6eb32aa58b158d8c3e40913c1f354f1b8556f7549f92545851"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "574148ec84054c3dd02f71775c15f2d37e5915d14baf10287ff4739422d549f4",
+          "after": "f4fbe348276512b4a178677672202a2c4175856028b3776fe40bee3fa7c98f58"
+        },
+        {
+          "id": "service-or-data-config:vercel.json",
+          "before": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2",
+          "after": "a23c81eda7f23f7def272fb2eb656e75a260cc958e40e18102d766fe216cab1d"
+        },
+        {
+          "id": "unclassified-artifact:DESIGN.md",
+          "before": "eebc2506168c837b86057762b8d6c69493a514bd60a905b6c67a02cd3c34d57b",
+          "after": "4091d30704763eadc20f2ec5a5d1cb22256fb118ad52e83999157a3cecab8679"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/assistant-ui-vocabulary.css",
+          "before": null,
+          "after": "a801a38ec34fe69f0f8446cd5e08f9b717b00ef0b9b74bae187045b42bdac7c6"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "2c855ed105b8ca1f38d0a62517d08354390a20c91bbee738e18a18f6b3ea2132",
+          "after": "7a2cadc9cba13add6226618987425bddbd9f9cf47d83629cda74a0cbf7b799e5"
+        }
+      ]
     }
   ]
 }

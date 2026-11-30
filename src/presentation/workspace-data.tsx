@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { ConversationApproval, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
+import { pendingPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -95,11 +95,10 @@ export class RequestFailure extends Error {
   }
 }
 
-/** What waits for the owner in one conversation. A prompt waits exactly while the session holds no native result for
- * its call; nothing else (ordinary chat, a later message) settles it. */
+/** What waits for the owner in an active native turn. Ordinary chat does not count as a tool result. */
 export function pendingItems(conversationId: string, employeeId: string, history: ConversationHistory | undefined): PendingItem[] {
   const prompts = (history?.items ?? []).flatMap((item): PendingItem[] =>
-    item.type === "tool_call" && item.name === "prompt_user" && item.result === undefined
+    pendingPrompt(item, history?.activeTurnId)
       ? [{ kind: "prompt", conversationId, employeeId, call: item }] : []);
   const approvals = (history?.approvals ?? []).map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
   return [...prompts, ...approvals];
@@ -185,7 +184,7 @@ export class LiveReconciler {
       this.last = null;
       return false;
     }
-    const settled = history.status + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
+    const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
       .filter((item) => item.status !== "in_progress")
       .map((item) => item.type === "tool_call" && item.result !== undefined ? item.id + ":answered" : item.id).join(",");
     const superseded = this.last !== settled;

@@ -78,7 +78,7 @@ it("shows commentary as working steps and an accepted answer on its prompt until
     { id: "c1", content: [{ type: "reasoning", text: "Checking supplier invoices." }] },
   ]);
   const prompt: ConversationItem = { id: "call_1", type: "tool_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Approve" } };
-  const [waiting] = toAssistantMessages({ ...initial, items: [prompt] });
+  const [waiting] = toAssistantMessages({ ...initial, status: "in_progress", activeTurnId: "t2", items: [prompt] });
   expect(waiting.content).toEqual([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user", args: { _type: "Button", label: "Approve" } }]);
   const [accepted] = toAssistantMessages({ ...initial, items: [prompt] }, {}, { call_1: { type: "approve" } });
   expect(accepted.content).toMatchObject([{ toolCallId: "call_1", result: { type: "approve" } }]);

@@ -99,6 +99,10 @@ it("saves Assistant UI's prompt_user as an async native function tool and return
   const api = new OpenAI({
     apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
     fetch: async (_request, init) => {
+      if (init?.method === "GET") return Response.json({ tools: [
+        { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
+        { type: "web_search" },
+      ] });
       bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return Response.json({ id: "saved", status: "active" });
     },
@@ -106,6 +110,7 @@ it("saves Assistant UI's prompt_user as an async native function tool and return
   const promptUser = { type: "function" as const, async: true, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
   const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp", [promptUser]);
   await agents.saveEmployee({ id: "employee", businessId: "tenant", name: "Luna", instructions: "Plan events", autonomous: false });
+  expect(await agents.sessionTools("existing-profile", "scoped-token")).toEqual(expect.arrayContaining([promptUser, { type: "web_search" }]));
   await agents.submitToolResult("session-id", { callId: "call_1", turnId: "turn_1", output: '{"label":"Yes"}' });
   expect(bodies[0].tools).toEqual(expect.arrayContaining([promptUser]));
   expect(bodies[1]).toEqual({ events: [{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true, output: '{"label":"Yes"}' }] });
