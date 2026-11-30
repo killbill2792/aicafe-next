@@ -6,7 +6,7 @@ import { Icon } from "./icons";
 import { SuggestionPrimitive, ThreadPrimitive } from "@assistant-ui/react";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary } from "./rich";
-import { decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
+import { canAnswer, decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { ConversationComposer } from "./thread";
 import { useConversationRuntime } from "./conversation-runtime";
@@ -65,6 +65,10 @@ export function Home({ preselect }: { preselect?: string }) {
     }
   };
 
+  // A saved copy that is behind (its refresh failed, or newer activity hasn't been re-read) may show a question the
+  // session has since settled, so it can be read and opened but not answered until the copy is confirmed.
+  const unconfirmed = !!top && top.kind === "prompt" && !canAnswer(data.decisions, top);
+
   const header = top && topEmployee ? (
     <div className="choice-who"><EmployeeMark employee={topEmployee} size={28} /><b>{topEmployee.name}</b>
       <span className="tnum">{deck.length > 1 ? `1 of ${deck.length}` : "Needs you"}</span>
@@ -98,11 +102,12 @@ export function Home({ preselect }: { preselect?: string }) {
           {deck.length > 2 && <div className="ghost g2" />}{deck.length > 1 && <div className="ghost g1" />}
           <div className={"rich choice" + (leaving && top.kind === "prompt" && leaving === top.call.id ? " leaving" : "")} key={pendingKey(top)}>
             {header}
-            <div data-aui="root">{renderGenerativeUI(
+            <fieldset className="plain" disabled={unconfirmed}><div data-aui="root">{renderGenerativeUI(
               top.kind === "prompt" ? top.call.arguments : approvalCard(topEmployee.name, pendingTitle(top)),
               ownerComponentLibrary,
-              { status: "done", dispatch: top.kind === "prompt" ? answer : () => nav.go({ name: "thread", id: top.conversationId }) },
-            )}</div>
+              { status: "done", dispatch: top.kind === "prompt" ? (unconfirmed ? undefined : answer) : () => nav.go({ name: "thread", id: top.conversationId }) },
+            )}</div></fieldset>
+            {unconfirmed && <p className="foot" role="status">Checking this against the latest from {topEmployee.name}. You can answer it once that finishes. <button className="link" onClick={() => void data.refresh()}>Check now</button></p>}
           </div>
         </div>
       )}

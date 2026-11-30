@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { DropdownMenu } from "radix-ui";
 import { createPortal } from "react-dom";
 import {
   ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
@@ -136,7 +137,6 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
   const history = unstable_useComposerInputHistory();
   const nav = useNav();
   const data = useWorkspace();
-  const [pick, setPick] = useState(false);
 
   // Slash commands run existing owner operations for the employee in this composer.
   const commandsFor = employee;
@@ -190,9 +190,25 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
       <ComposerPrimitive.If dictation><ComposerPrimitive.DictationTranscript className="dictation" /></ComposerPrimitive.If>
       <div className="bar">
         {home?.selected && (
-          <button type="button" className="chip-btn" aria-haspopup="listbox" aria-expanded={pick} onClick={() => setPick(!pick)}>
-            <EmployeeMark employee={home.selected} size={22} />{home.selected.name}<Icon n="down" sm />
-          </button>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button type="button" className="chip-btn" aria-label={"Ask " + home.selected.name + ". Choose who to ask"}>
+                <EmployeeMark employee={home.selected} size={22} />{home.selected.name}<Icon n="down" sm />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content className="menu-pop" side="top" align="start" sideOffset={8} aria-label="Choose who to ask">
+                <DropdownMenu.RadioGroup value={home.selected.id} onValueChange={home.onSelect}>
+                  {home.employees.filter((e) => e.state === "active").map((e) => (
+                    <DropdownMenu.RadioItem key={e.id} value={e.id} className="menu-item">
+                      <EmployeeMark employee={e} size={28} /><span><b style={{ fontWeight: 550 }}>{e.name}</b><small>{e.role}</small></span>
+                      <DropdownMenu.ItemIndicator className="menu-check"><Icon n="check" sm /></DropdownMenu.ItemIndicator>
+                    </DropdownMenu.RadioItem>
+                  ))}
+                </DropdownMenu.RadioGroup>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         )}
         <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Attach an image or text file"><Icon n="clip" /></ComposerPrimitive.AddAttachment>
         {dictation && (
@@ -206,16 +222,6 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
           ? <ComposerPrimitive.Cancel className="send" aria-label="Stop"><Icon n="stop" /></ComposerPrimitive.Cancel>
           : <ComposerPrimitive.Send className="send" aria-label="Send"><Icon n="up" /></ComposerPrimitive.Send>}
       </div>
-      {home && pick && (
-        <div className="menu-pop" role="listbox" aria-label="Choose who to ask" style={{ left: 44, bottom: 52 }}>
-          {home.employees.filter((e) => e.state === "active").map((e) => (
-            <button key={e.id} type="button" role="option" aria-selected={e.id === home.selected?.id} onClick={() => { home.onSelect(e.id); setPick(false); }}>
-              <EmployeeMark employee={e} size={28} /><span><b style={{ fontWeight: 550 }}>{e.name}</b><small>{e.role}</small></span>
-              {e.id === home.selected?.id && <span style={{ marginLeft: "auto" }}><Icon n="check" sm /></span>}
-            </button>
-          ))}
-        </div>
-      )}
     </>
   );
   return (

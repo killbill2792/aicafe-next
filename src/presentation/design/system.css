@@ -770,3 +770,13 @@ html{scrollbar-color:var(--line-strong) transparent}
 .selection-toolbar .chip-btn{height:30px;padding:0 12px}
 .composer-wrap .col{position:relative}
 .scroll-down{position:absolute;top:-48px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 4px 14px -6px rgba(0,0,0,.25);z-index:2}
+fieldset.plain{border:0;margin:0;padding:0;min-width:0}
+fieldset.plain:disabled{opacity:.6}
+/* Radix positions its popper wrapper, so the menu itself stays in flow. */
+.menu-pop{position:relative;z-index:80}
+.menu-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:var(--r-sm);text-align:left;font-size:14px;cursor:pointer;outline:0}
+.menu-item[data-highlighted]{background:var(--raised)}
+.menu-item small{color:var(--fg-3);font-size:12px;display:block}
+.menu-check{margin-left:auto;display:inline-flex}
+/* Radix Toast's viewport is a landmark with no layout of its own; each toast positions itself. */
+.toast-viewport{position:fixed;left:0;bottom:0;width:0;height:0;margin:0;padding:0;list-style:none;z-index:70}

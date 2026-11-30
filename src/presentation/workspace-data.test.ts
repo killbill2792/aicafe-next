@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory } from "../application/conversation-contract";
 import {
+  canAnswer,
   HistoryCache, LiveReconciler, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView,
   type Decisions,
 } from "./workspace-data";
@@ -244,4 +245,12 @@ it("lists native approval requests as waiting for the owner until the session mo
   const reconciler = new LiveReconciler();
   reconciler.observe(true, { ...waiting, approvals: [] });
   expect(reconciler.observe(true, waiting)).toBe(true);
+});
+
+it("lets a decision be answered only while its saved copy is confirmed", () => {
+  const pending = { kind: "approval", conversationId: "c1", employeeId: "e1", approval: { id: "a", turnId: "t", tool: null, server: "s", message: "m" } } as const;
+  expect(canAnswer({ unchecked: [], reconciling: [] }, pending)).toBe(true);
+  expect(canAnswer({ unchecked: ["c1"], reconciling: [] }, pending)).toBe(false);
+  expect(canAnswer({ unchecked: [], reconciling: ["c1"] }, pending)).toBe(false);
+  expect(canAnswer({ unchecked: ["c2"], reconciling: ["c3"] }, pending)).toBe(true);
 });

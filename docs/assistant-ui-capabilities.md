@@ -82,3 +82,15 @@ carries Tailwind 4 (`tailwindcss`, `@tailwindcss/postcss`) plus `radix-ui`, `luc
 `clsx`, `tailwind-merge`, `tw-animate-css` and `tw-shimmer`. Isolation: no Tailwind preflight, our CSS sits in the
 `app` layer below `utilities`, utilities are generated only from `src/presentation/assistant-ui`, and the kit's
 colours map onto our tokens. A before/after pixel comparison of the existing screens showed no change beyond noise.
+
+## Beyond Assistant UI: libraries the kit already brings
+
+Where Assistant UI has no component, the project uses a library it already ships rather than hand-writing the behaviour.
+
+| Need | Used | Notes |
+| --- | --- | --- |
+| Icons | `lucide-react` | The kit's own icon set. `src/presentation/icons.tsx` only maps the app's icon names to Lucide components; the hand-drawn path table is gone. `StatusIcon` stays: its filled status glyphs have no Lucide equivalent. |
+| Settings and Search overlays | `radix-ui` `Dialog` | Focus trap, Escape, scroll lock and ARIA come from Radix. The Search results list remains our own combobox because neither Assistant UI nor Radix has a command palette, and adding `cmdk` would be a new dependency. |
+| Home "choose who to ask" menu | `radix-ui` `DropdownMenu` (radio group) | Replaced a hand-built listbox. |
+| Toast | `radix-ui` `Toast` | Replaced a timer and a status div. |
+| Answering a decision from a saved copy that is out of date | `<fieldset disabled>` | The question stays readable; its controls are disabled until the copy is confirmed (`canAnswer`). |

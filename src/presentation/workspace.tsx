@@ -2,6 +2,7 @@
 
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Dialog, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
 import { Markdown } from "./rich";
@@ -126,16 +127,11 @@ function Shell() {
   const [collapsed, setCollapsed] = useState(false);
   const [settings, setSettings] = useState(false);
   const [search, setSearch] = useState(false);
-  const [toastMessage, setToast] = useState<string | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [toastMessage, setToast] = useState<{ id: number; text: string } | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const family: AvatarFamily = account.preferences.avatarFamily ?? "pantry";
 
-  const toast = useCallback((message: string) => {
-    setToast(message);
-    clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2800);
-  }, []);
+  const toast = useCallback((message: string) => setToast((last) => ({ id: (last?.id ?? 0) + 1, text: message })), []);
   const go = useCallback((next: View) => {
     const hash = viewToHash(next);
     if (location.hash.slice(1) !== hash) history.pushState(null, "", "#" + hash);
@@ -151,8 +147,9 @@ function Shell() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch(true); }
-      if (e.key === "Escape") {
-        if (search) setSearch(false); else if (settings) setSettings(false); else if (drawer) setDrawer(false); else if (panel) setPanel(null);
+      // Radix dialogs close themselves on Escape.
+      if (e.key === "Escape" && !search && !settings) {
+        if (drawer) setDrawer(false); else if (panel) setPanel(null);
       }
     };
     addEventListener("keydown", key);
@@ -171,6 +168,7 @@ function Shell() {
 
   return (
     <NavContext.Provider value={nav}>
+      <Toast.Provider swipeDirection="down">
       <ConversationRuntimeProvider>
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
@@ -258,9 +256,15 @@ function Shell() {
 
         {settings && <Settings close={() => setSettings(false)} />}
         {search && <Search close={() => setSearch(false)} />}
-        {toastMessage && <div className="toast" role="status">{toastMessage}</div>}
+        {toastMessage && (
+          <Toast.Root key={toastMessage.id} className="toast" duration={2800} onOpenChange={(open) => { if (!open) setToast(null); }}>
+            <Toast.Description>{toastMessage.text}</Toast.Description>
+          </Toast.Root>
+        )}
+        <Toast.Viewport className="toast-viewport" label="Notifications" />
       </div>
       </ConversationRuntimeProvider>
+      </Toast.Provider>
     </NavContext.Provider>
   );
 }
@@ -332,19 +336,18 @@ function Settings({ close }: { close: () => void }) {
   const [tab, setTab] = useState<"general" | "business" | "account">("general");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => { first.current?.focus(); }, []);
   const tabs: Array<[typeof tab, string, string]> = [["general", "General", "sliders"], ["business", "Business", "store"], ["account", "Account", "user"]];
   async function save(change: Parameters<Account["savePreferences"]>[0]) {
     try { await account.savePreferences(change); } catch { nav.toast("That setting wasn't saved. Try again."); }
   }
   return (
-    <>
-      <div className="scrim" onClick={close} />
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <nav aria-label="Settings sections"><div className="h" id="settings-title">Settings</div>
-          {tabs.map(([k, l, ic], i) => <button key={k} ref={i === 0 ? first : undefined} className="nav-item" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}><Icon n={ic} />{l}</button>)}</nav>
-        <div className="body"><button className="icon-btn close" aria-label="Close settings" onClick={close}><Icon n="x" /></button>
+    <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
+      <Dialog.Portal>
+      <Dialog.Overlay className="scrim" />
+      <Dialog.Content className="modal" aria-describedby={undefined}>
+        <nav aria-label="Settings sections"><Dialog.Title className="h">Settings</Dialog.Title>
+          {tabs.map(([k, l, ic], i) => <button key={k} className="nav-item" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}><Icon n={ic} />{l}</button>)}</nav>
+        <div className="body"><Dialog.Close asChild><button className="icon-btn close" aria-label="Close settings"><Icon n="x" /></button></Dialog.Close>
           {tab === "general" && <>
             <h2>General</h2>
             <div className="toggle-row"><span className="tt"><b>Appearance</b><small>Follows your device unless you choose</small></span>
@@ -371,8 +374,9 @@ function Settings({ close }: { close: () => void }) {
             }}><Icon n="logout" sm />Sign out</button></div>
           </>}
         </div>
-      </div>
-    </>
+      </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -381,8 +385,6 @@ function Search({ close }: { close: () => void }) {
   const nav = useNav();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { input.current?.focus(); }, []);
   type Item = { g: string; label: string; sub?: string; run: () => void; employee?: (typeof data.employees)[number]; ic?: string };
   const items: Item[] = useMemo(() => {
     const all: Item[] = [
@@ -403,10 +405,12 @@ function Search({ close }: { close: () => void }) {
   }
   let last: string | null = null;
   return (
-    <>
-      <div className="scrim" onClick={close} />
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Search">
-        <input ref={input} id="palette-q" placeholder="Search conversations, people and pages" value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} onKeyDown={key} role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={items[sel] ? "palette-" + sel : undefined} />
+    <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
+      <Dialog.Portal>
+      <Dialog.Overlay className="scrim" />
+      <Dialog.Content className="palette" aria-describedby={undefined}>
+        <Dialog.Title asChild><VisuallyHidden.Root>Search</VisuallyHidden.Root></Dialog.Title>
+        <input id="palette-q" placeholder="Search conversations, people and pages" value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} onKeyDown={key} role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={items[sel] ? "palette-" + sel : undefined} />
         <ul id="palette-list" role="listbox">
           {items.flatMap((it, i) => {
             const heading = it.g !== last ? [<li key={"g" + i} className="grp" role="presentation">{it.g}</li>] : [];
@@ -421,7 +425,8 @@ function Search({ close }: { close: () => void }) {
           })}
           {!items.length && <li className="grp">No matches for “{q}”</li>}
         </ul>
-      </div>
-    </>
+      </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

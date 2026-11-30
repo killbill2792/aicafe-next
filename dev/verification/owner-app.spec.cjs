@@ -183,7 +183,7 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.locator(".composer .chip-btn").click();
-  await page.getByRole("option", { name: /Maya/ }).click();
+  await page.getByRole("menuitemradio", { name: /Maya/ }).click();
   await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
   await page.keyboard.press("Enter");
   await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
