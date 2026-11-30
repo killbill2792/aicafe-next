@@ -59,6 +59,7 @@ export const workspaceEndpoints = {
   workspace: "/api/workspace",
   employees: "/api/workforce",
   templates: "/api/workforce/templates",
+  initialize: "/api/workforce/initialize",
   conversations: "/api/managed-conversations",
   employee: (id: string) => "/api/workforce/" + encodeURIComponent(id),
 } as const;

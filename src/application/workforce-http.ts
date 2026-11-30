@@ -108,6 +108,10 @@ export async function workforceRequest(request: Request, path: string[]) {
         return json(employeeSummary(await workforce.provision(owner, id, requestProfile)), 201);
       }
     }
+    if (id === "initialize" && !operation && request.method === "POST") {
+      await workforce.initializeStarterWorkforce(owner);
+      return new Response(null, { status: 204, headers: noCache });
+    }
     if (id === "templates" && !operation && request.method === "GET") {
       return json({ templates: workforceRoster().map((template) => ({
         name: template.name, role: template.title, objectives: template.responsibilities.join("\n"),

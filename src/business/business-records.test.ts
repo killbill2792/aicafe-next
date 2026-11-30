@@ -58,6 +58,63 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
+  it("releases native advisory locks before returning even after failed work", async () => {
+    for (let i = 0; i < 12; i++) {
+      await expect(store.lock(["starter-lock-test-a", "starter-lock-test-b"], async () => {
+        throw new Error("interrupted work");
+      })).rejects.toThrow("interrupted work");
+      expect(await store.lock(["starter-lock-test-b", "starter-lock-test-a"], async () => true)).toBe(true);
+    }
+  });
+
+  it("initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes", async () => {
+    const principal = { businessId, userId: "12345678-1234-4234-8234-123456789abc" };
+    const existingPrincipal = { businessId, userId: "12345678-1234-4234-8234-123456789abd" };
+    await admin.query("insert into public.memberships values ($1, $2, 'owner', true), ($1, $3, 'owner', true)",
+      [businessId, principal.userId, existingPrincipal.userId]);
+    const workforce = new Workforce(new ManagedAgents(new OpenAI({ apiKey: "disposable-key" }), "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    let fail = true;
+    const provision = vi.spyOn(workforce, "provision").mockImplementation(async (scope, id, profile) => {
+      if (profile.name === "Luna" && fail) throw new Error("provider temporarily unavailable");
+      const updated = await store.lock(id, async (connection) => {
+        let employee = await store.employee(scope, id, connection);
+        employee = await store.providerReference(connection, employee, "agent_id", `starter-agent-${id}`);
+        employee = await store.providerReference(connection, employee, "work_session_id", `starter-work-${id}`);
+        return store.setState(connection, employee, "active");
+      });
+      if (!updated) throw new Error("fixture employee lock unavailable");
+      return updated;
+    });
+    await expect(workforce.initializeStarterWorkforce(principal)).rejects.toThrow("provider temporarily unavailable");
+    const initial = await store.employees(principal);
+    expect(initial.map((e) => e.name).sort()).toEqual(["Alex", "Leo", "Luna", "Maya", "Olivia"]);
+    expect(initial.filter((e) => e.state === "active")).toHaveLength(4);
+    expect(provision).toHaveBeenCalledTimes(5);
+    const luna = initial.find((e) => e.name === "Luna")!;
+    fail = false;
+    await workforce.initializeStarterWorkforce(principal);
+    expect(provision).toHaveBeenCalledTimes(6);
+    expect(provision.mock.calls.at(-1)?.[1]).toBe(luna.id);
+    const active = await store.employees(principal);
+    expect(new Set(active.map((e) => e.agent_id)).size).toBe(5);
+    expect(active.every((e) => e.state === "active" && e.work_session_id)).toBe(true);
+    const alex = active.find((e) => e.name === "Alex")!;
+    await admin.query("update aicafe_workforce.employees set state = 'removed' where id = $1", [alex.id]);
+    await admin.query("update aicafe_workforce.employees set state = 'paused', name = 'New name' where id = $1", [luna.id]);
+    await workforce.initializeStarterWorkforce(principal);
+    expect(provision).toHaveBeenCalledTimes(6);
+    expect(await store.employee(principal, alex.id)).toMatchObject({ state: "removed" });
+    expect(await store.employee(principal, luna.id)).toMatchObject({ state: "paused", name: "New name" });
+    const customId = "12345678-1234-4234-8234-123456789abe";
+    await store.lock(customId, (connection) => store.reserve(connection, existingPrincipal, customId,
+      { name: "Custom", role: "Owner choice", objectives: "Existing team", autonomous: false }, "fixture-digest"));
+    await workforce.initializeStarterWorkforce(existingPrincipal);
+    expect((await store.employees(existingPrincipal)).map((e) => e.id)).toEqual([customId]);
+    expect(provision).toHaveBeenCalledTimes(6);
+    await expect(workforce.initializeStarterWorkforce({ businessId, userId: "12345678-1234-4234-8234-123456789abf" })).rejects.toMatchObject({ status: 403 });
+    provision.mockRestore();
+  });
+
   it("keeps owner-private session history and peer results within the authorizing workforce", async () => {
     const requester = "88888888-1111-4888-8888-888888888881";
     const colleague = "88888888-1111-4888-8888-888888888882";

@@ -145,6 +145,10 @@ Employees can use native web search for public research and service-origin MCP f
 | Unfamiliar objectives and verification of actions | The deterministic fixture exercises plumbing and independently supplied SQL using provider and business evidence. Live acceptance must show an employee choosing evidence, a colleague or authorized effect, and a follow-up that verifies the outcome with the browser closed. Provider account linking and effects remain owned by the connector assignment. |
 | Presentation and development controls | PR #11 owns the approved presentation and runs the combined owner journeys against a fixture. The exact architecture inventory and decision ledger cover PR #9 changes. Independent Codex review on the exact final head is a merge requirement. |
 
+## Initial workforce
+
+The authenticated workspace calls `POST /api/workforce/initialize` before its first catalog read. The application connects the existing editable starter roster to the existing native provisioning flow. A single transaction reserves the initial five employee identities; provider creation and standing work reuse the same dispatch receipts and native SDK. Previously provisioned, paused or removed employees are not recreated, and existing custom teams are preserved. Failed initialization can be retried without a duplicate native agent.
+
 ## Remote thread list and feedback adapter contract
 
 The presentation PR can adopt Assistant UI's official RemoteThreadListAdapter and FeedbackAdapter without replacing the native session runtime. See [thread adapters](https://www.assistant-ui.com/docs/integrations/persistence/thread-list-adapters) and [feedback](https://www.assistant-ui.com/docs/api-reference/adapters/feedback). OpenAI's pinned session API owns saved sessions, native cursor listing, updates and deletion. No new conversation or message store is introduced.

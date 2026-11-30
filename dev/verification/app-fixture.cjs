@@ -399,12 +399,14 @@ async function seed(app) {
     if (!r.ok) throw new Error(`${init.method ?? "GET"} ${p} -> ${r.status} ${await r.text()}`);
     return r.status === 204 ? null : r.json();
   };
-  const { templates } = await call("/api/workforce/templates");
-  const ids = {};
-  for (const t of templates) {
-    const employee = await call("/api/workforce", { method: "POST", body: JSON.stringify({ id: crypto.randomUUID(), name: t.name, role: t.role, objectives: t.objectives, autonomous: true }) });
-    ids[t.name] = employee.id;
-  }
+  await call("/api/workforce/initialize", { method: "POST" });
+  const { employees } = await call("/api/workforce");
+  const ids = Object.fromEntries(employees.map((employee) => [employee.name, employee.id]));
+  if (Object.keys(ids).sort().join(",") !== "Alex,Leo,Luna,Maya,Olivia" || employees.some((employee) => employee.state !== "active" || !employee.conversationId)) throw new Error("Starter workforce did not initialize native standing work");
+  await call("/api/workforce/initialize", { method: "POST" });
+  const repeated = (await call("/api/workforce")).employees;
+  if (repeated.length !== employees.length || repeated.some((employee) => ids[employee.name] !== employee.id)) throw new Error("Starter workforce was duplicated on retry");
+  if (app.agents.api.agents.size !== employees.length) throw new Error("Starter workforce native identity count changed on retry");
   const { ownerConversations } = require("./app-fixture-script.cjs");
   for (const c of ownerConversations) {
     await call(`/api/workforce/${ids[c.employee]}/conversations`, { method: "POST", body: JSON.stringify({ requestId: crypto.randomUUID(), title: c.title, input: c.input }) });

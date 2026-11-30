@@ -100,8 +100,11 @@ export class WorkforceStore {
       }
       return await run(connection);
     } finally {
-      // The session lock lives on this connection. Closing it also handles interrupted work.
-      connection.release(true);
+      // Release native session locks before returning; socket close alone can leave a short
+      // race before PostgreSQL observes disconnect. Destroy the connection as a fallback.
+      try { await connection.query("select pg_advisory_unlock_all()"); }
+      catch { /* A broken connection is discarded; PostgreSQL releases its session locks. */ }
+      finally { connection.release(true); }
     }
   }
 
@@ -122,7 +125,7 @@ export class WorkforceStore {
     )).rows[0];
   }
 
-  async employeeIdsForRevocation(owner: Owner, connection: WorkforceConnection) {
+  async allEmployeeIds(owner: Owner, connection: WorkforceConnection) {
     const { rows } = await connection.query<{ id: string }>(
       "select id from aicafe_workforce.employees where business_id = $1 and authorized_by = $2",
       [owner.businessId, owner.userId],

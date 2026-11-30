@@ -1,4 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
+import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
 import { promptUserTool } from "./generative-ui";
@@ -38,6 +39,18 @@ const threadSummary = (session: AgentSession, employee: Employee): ConversationT
   kind: session.metadata.kind === "work" ? "work" : "conversation",
   status: session.metadata.aicafe_archived === "true" ? "archived" : "regular",
 });
+
+// Stable UUIDv5 for the initial roster only. Ordinary employee identities remain owner-selected.
+function starterId(owner: Owner, key: string) {
+  const bytes = createHash("sha1")
+    .update(Buffer.from(owner.businessId.replaceAll("-", ""), "hex"))
+    .update(`aicafe:starter:${owner.userId.toLowerCase()}:${key}`)
+    .digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
 
 export class Workforce {
   constructor(
@@ -82,6 +95,37 @@ export class Workforce {
     const employee = await this.store.employee(owner, id, connection, true);
     if (!ready(employee)) throw new AccessError(409, "This employee's grant is inactive.");
     return employee;
+  }
+
+  /** Connect the editable starter templates to existing native provisioning, once per owner workspace.
+   * Reserve the whole initial roster atomically; retries reuse existing employee/dispatch receipts.
+   * An existing roster (including removed employees) is never replaced or re-seeded. */
+  async initializeStarterWorkforce(owner: Owner) {
+    const roster = workforceRoster().map((template) => ({
+      id: starterId(owner, template.key),
+      profile: { name: template.name, role: template.title, objectives: template.responsibilities.join("\n"), autonomous: true },
+    }));
+    const pending = await this.store.lock(`starter:${owner.businessId}:${owner.userId}`, (connection) =>
+      this.withOwnerAuthority(connection, owner, async () => {
+        const existing = await this.store.allEmployeeIds(owner, connection);
+        if (!existing.length) {
+          for (const { id, profile } of roster) {
+            if (!await this.store.reserve(connection, owner, id, profile, this.digest(this.token(id)))) throw conflict();
+          }
+        }
+        const candidates: Employee[] = [];
+        for (const { id } of roster) {
+          const employee = await this.store.employee(owner, id, connection);
+          if (employee && (employee.state === "provisioning" ||
+              (employee.state === "active" && employee.autonomous && !employee.work_session_id))) candidates.push(employee);
+        }
+        return candidates;
+      }));
+    if (!pending) throw conflict();
+    // Use the existing native provisioning flow; it owns provider creation and recovery.
+    const outcomes = await Promise.allSettled(pending.map((employee) => this.provision(owner, employee.id, employee)));
+    const failed = outcomes.find((outcome) => outcome.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
   }
 
   async provision(owner: Owner, id: string, profile: EmployeeProfile) {
@@ -288,7 +332,7 @@ export class Workforce {
         const employee = await this.store.employee(owner, employeeId, connection);
         return employee?.state === "paused" || employee?.state === "removed" ? [employeeId] : [];
       }
-      return employeeId ? [employeeId] : this.store.employeeIdsForRevocation(owner, connection);
+      return employeeId ? [employeeId] : this.store.allEmployeeIds(owner, connection);
     });
     // One uncertain employee must not prevent other employees from being stopped.
     const outcomes = await Promise.allSettled(ids.map(async (id) => {

@@ -383,8 +383,13 @@ function useWorkspaceState(account: Account) {
   }, [fetchAuthorized]);
 
   const confirmedRoutines = useRef<Record<string, RoutineSummary[]>>({});
+  const initialized = useRef(false);
   const loadOnce = useCallback(async () => {
     try {
+      if (!initialized.current) {
+        await request<null>(endpoints.initialize, { method: "POST" });
+        initialized.current = true;
+      }
       const read = await readWorkspace(request, histories.current, confirmedRoutines.current);
       setState({ loaded: true, failure: null, ...read, histories: histories.current.snapshot() });
     } catch (error) {
