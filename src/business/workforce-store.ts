@@ -105,6 +105,19 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+  async employeeIdsForRevocation(owner: Owner, connection: WorkforceConnection) {
+    const { rows } = await connection.query<{ id: string }>(
+      "select id from aicafe_workforce.employees where business_id = $1 and authorized_by = $2",
+      [owner.businessId, owner.userId],
+    );
+    return rows.map(({ id }) => id);
+  }
+
+  async acknowledgeMembershipRevocation(owner: Owner, receipt: string) {
+    await this.pool.query("select aicafe_workforce.acknowledge_membership_revocation($1, $2, $3)",
+      [receipt, owner.businessId, owner.userId]);
+  }
+
   async ownerOfNativeEmployee(agentId: string, businessId: string, employeeId: string) {
     return (await this.pool.query<Owner>(
       `select business_id as "businessId", authorized_by as "userId"

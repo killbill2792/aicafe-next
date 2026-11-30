@@ -56,8 +56,15 @@ jobs:
         run: node dev/verification/kit.cjs setup --core
       - name: Exact architecture change inventory (hashes only)
         run: node dev/verification/kit.cjs architecture-audit --inventory
+      - name: Obtain the production Supabase Queues version for PostgreSQL tests
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://raw.githubusercontent.com/pgmq/pgmq/7fd411d8ffd53b5313039f59167124c861d46430/pgmq-extension/sql/pgmq.sql \
+            --output "$RUNNER_TEMP/aicafe-pgmq.sql"
+          printf '65b9302faa660539584769a572b57f2df76ccf1b3a2153c37cefc57b8db633e9  %s\n' "$RUNNER_TEMP/aicafe-pgmq.sql" | sha256sum --check
       - name: Raw verification
         env:
+          AICAFE_TEST_PGMQ_SQL: ${{ runner.temp }}/aicafe-pgmq.sql
           AICAFE_TEST_POSTGRES_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/aicafe_workforce_test
         run: node dev/verification/kit.cjs check
       - name: Shared context
