@@ -131,10 +131,13 @@ export function Profile({ id }: { id: string }) {
   const [sub, setSub] = useState<Sub | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [lessons, setLessons] = useState<LessonSummary[] | null>(null);
+  const [lessonsFailed, setLessonsFailed] = useState(false);
   const [form, setForm] = useState({ name: "", role: "", objectives: "" });
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (employee) setForm({ name: employee.name, role: employee.role, objectives: employee.objectives }); }, [employee?.id, employee?.name, employee?.role, employee?.objectives]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setSub(null); setLessons(null); data.lessons(id).then((l) => setLessons(l.lessons)).catch(() => setLessons([])); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A failed read is not an empty list: it says so and offers a retry instead of claiming nothing was learned.
+  const loadLessons = () => { setLessons(null); setLessonsFailed(false); data.lessons(id).then((l) => setLessons(l.lessons)).catch(() => setLessonsFailed(true)); };
+  useEffect(() => { setSub(null); loadLessons(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!employee) {
     return <div className="scroll"><div className="col mgmt">{data.loaded && failed(data.catalog) ? <div className="empty"><b>This employee couldn&apos;t be loaded</b><button className="btn" onClick={() => void data.refresh()}>Try again</button></div> : data.catalog === "confirmed" ? <div className="empty"><b>This employee is no longer on the team</b><button className="btn" onClick={() => nav.go({ name: "team" })}>Back to team</button></div> : <div className="skeleton" style={{ height: 300, marginTop: 40 }} />}</div></div>;
@@ -196,13 +199,14 @@ export function Profile({ id }: { id: string }) {
       {sub === "routines" && !(employee.autonomous && routineCertainty === "unavailable") && (routines.length || (employee.autonomous && routineCertainty !== "confirmed")
         ? <ul className="row-list">{routines.map((r) => <li key={r.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { nav.go({ name: "work" }); nav.openPanel({ kind: "routine", employeeId: id, routineId: r.id }); }}><StatusIcon s={r.status === "paused" ? "paused" : "routine"} /><span className="tt"><b>{r.name}</b><small>{describeSchedule(r)}</small></span><span className="side">{r.created_by?.type === "agent" ? "Set up by " + employee.name : "Set up by you"}</span></button></li>)}</ul>
         : <p className="foot">{employee.autonomous ? `${employee.name} hasn't set up any routines yet.` : `${employee.name} works when given an assignment and doesn't run routines.`}</p>)}
-      {sub === "learned" && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
+      {sub === "learned" && lessonsFailed && <p className="foot" role="status">What {employee.name} has learned couldn&apos;t be loaded just now. <button className="link" onClick={loadLessons}>Retry</button></p>}
+      {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
         ? <div className="group">{lessons.map((l) => (
             <div className="g-row static" key={l.id}><Icon n="check" /><span className="tt"><b>{l.lesson}</b><small>{l.topic} · {l.source}{l.author === "owner" ? " · your correction" : ""}</small></span>
               <button className="btn sm ghost" disabled={busy} onClick={async () => { if (await run(`${employee.name} will no longer use that`, `${base}/lessons/${l.id}`, { method: "PATCH", json: { revision: l.revision } })) setLessons(lessons.filter((x) => x.id !== l.id)); }}>Forget</button></div>
           ))}</div>
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
-      {sub === "learned" && <p className="foot">{employee.name} keeps these across conversations. Each shows where it came from, and forgetting one takes effect straight away.</p>}
+      {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Each shows where it came from, and forgetting one takes effect straight away.</p>}
       {(sub === "files" || sub === "needs") && unread && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
       {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span>{f.title}</span><span className="v"><Icon n="right" sm /></span></button>)}</div> : (unread ? null : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>))}
       {sub === "history" && list(conversations, "No conversations yet.")}
@@ -238,7 +242,7 @@ export function Profile({ id }: { id: string }) {
       <p className="foot">{employee.autonomous ? `${employee.name} works on their own, sets up routines and follows up without waiting for a message.` : `${employee.name} works when given an assignment.`}</p>
       <div className="cap">Knowledge</div>
       <div className="group">
-        <Row ic="sliders" label="Learned from you" value={lessons === null ? "…" : lessons.length} onClick={() => setSub("learned")} />
+        <Row ic="sliders" label="Learned from you" value={lessonsFailed ? "Unavailable" : lessons === null ? "…" : lessons.length} onClick={() => setSub("learned")} />
         <Row ic="folder" label="Files" value={files.length || "None"} onClick={() => setSub("files")} />
         <Row ic="compose" label="Conversations" value={conversations.length} onClick={() => setSub("history")} />
       </div>

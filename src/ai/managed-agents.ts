@@ -97,7 +97,10 @@ export class ManagedAgents {
         transport: { ...tool.transport, authorization: `Bearer ${businessToken}` } };
     });
     if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
-    return tools;
+    // Employees saved before a function tool existed never persisted it. The session list is the whole list, so any
+    // configured function tool the saved agent lacks is added here and every conversation reaches it.
+    const present = new Set(tools.flatMap((tool) => tool.type === "function" ? [tool.name] : []));
+    return [...tools, ...this.functionTools.filter((tool) => tool.type === "function" && !present.has(tool.name))];
   }
 
   createSession(input: ConversationInput) {

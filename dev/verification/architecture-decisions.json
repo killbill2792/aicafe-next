@@ -1002,7 +1002,7 @@
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": null,
-          "after": "4cef22bf55d300e3c60eea1bf4c0ff80159a4ab3ca4a107e751a2a9ccc09b768"
+          "after": "ade0080cb2ee7aef520f25790070b6485526c7c98d3a852da45ac463c29a112e"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -1689,12 +1689,12 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": null,
-          "after": "1c6a4bf3080186d9bd330845ed662c9f0e061046e1744a9b74d77776e27ba747"
+          "after": "d84fb7a8b7aa85e3af110d9d07b85d008194da93f5ffae4ee362273b2ed54578"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "9ee0fc70fcd72db28e8693854267f2266a17c90a0597a28fa9af12ce076bd8e9"
+          "after": "2fcee42731d5ffd4357b7beb2a1609aa86724946ad71ed640c9c4acde92f6cc8"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -1724,7 +1724,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "b159a216dab903d7fa5cdf290312db92cc0fcf991e5ec825d19861ce6edc26a9"
+          "after": "abafa8c181aa28cf9f457b18853e509f6e15c7b7e62318e81b58a0801b7799be"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
