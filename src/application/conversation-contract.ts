@@ -56,8 +56,9 @@ export type ConversationInput = {
  * still reaches the owner as its readable fallback text.
  */
 export const presentationCatalog = {
-  choice: "Ask the owner to decide. props: { question: string; detail?: string; options: Array<{ label: string; value?: string }> }. The owner's answer returns as an owner interaction.",
-  draft: "A message or email you prepared for the owner to review before it is sent. props: { channel: string; to: string; subject?: string; body: string }. Approval, including any edits, returns as an owner interaction.",
+  choice: "Ask the owner to decide. props: { question: string; detail?: string; options: Array<{ label: string; value?: string }>; key?: string }. The owner's answer returns as an owner interaction. Give a key, unique in this conversation, if the decision might be settled another way.",
+  draft: "A message or email you prepared for the owner to review before it is sent. props: { channel: string; to: string; subject?: string; body: string; key?: string }. Approval, including any edits, returns as an owner interaction. Give a key, unique in this conversation, if the draft might be settled another way.",
+  resolved: "Tell the owner's client that a choice or draft you presented earlier in this conversation no longer waits for them, for example because the owner answered it in the conversation or you withdrew it. Only you decide this; a question or an unrelated reply does not settle a decision. props: { key: string; outcome: string }.",
   chart: "Compare or trend numbers. props: { title: string; subtitle?: string; kind?: \"bar\" | \"line\"; categories: string[]; series: Array<{ name: string; values: number[] }>; unit?: string }.",
   table: "Rows the owner can scan. props: { title?: string; columns: string[]; rows: Array<Array<string | number>> }.",
   document: "A longer report the owner can open beside the conversation. props: { title: string; byline?: string; markdown: string }.",

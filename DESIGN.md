@@ -13,6 +13,7 @@ The approved visual reference is the AI Cafe prototype artifact (v6). Production
 - **Identity through employees.** Each employee has an avatar mark and a colour. Their conversation, Send button, decision cards and profile use that colour (`--emp`).
 - **Adaptive, never templated.** Employees choose how to answer. Render any structured component through the generative UI allowlist. Unknown components fall back to their readable text. Never hide valid output because no component exists.
 - **Honest states.** Show loading skeletons, empty states with a next step, and recoverable errors in plain language. Never show controls that do nothing.
+- **Confirmed or not, never guessed.** Workspace data carries its certainty (`confirmed`, `stale` or `unavailable`). Say "nothing needs you", "no routines" or "no employees" only from confirmed data; otherwise show the last known state with a retry, or say it couldn't be loaded. A decision stays open until the owner answers it on its card or the employee who raised it presents `resolved` with its key; ordinary chat never settles it by itself.
 
 ## Tokens
 

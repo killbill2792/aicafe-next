@@ -296,12 +296,21 @@ export function FallbackCard({ props }: { props?: unknown }) {
 
 /** The allowlist of components employees can present (Assistant UI generative UI). */
 type SpecProps = Record<string, unknown>;
+/* ---------------- resolved ---------------- */
+/** The employee's note that an earlier decision no longer waits for the owner. */
+export function ResolvedNote({ props }: { props: Record<string, unknown> }) {
+  const outcome = str(props.outcome) || context(props).fallback;
+  if (!outcome) return <FallbackCard props={props} />;
+  return <div className="resolved-line" role="note"><Icon n="check" sm />{outcome}</div>;
+}
+
 export const presentationComponents = {
   choice: (props: SpecProps) => <ChoiceCard props={props} />,
   draft: (props: SpecProps) => <DraftCard props={props} />,
   chart: (props: SpecProps) => <ChartCard props={props} />,
   table: (props: SpecProps) => <TableCard props={props} />,
   document: (props: SpecProps) => <DocumentCard props={props} />,
+  resolved: (props: SpecProps) => <ResolvedNote props={props} />,
 };
 
 export function HostMark({ size = 22 }: { size?: number }) {

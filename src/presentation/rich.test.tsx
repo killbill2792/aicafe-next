@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { ChartCard, ChoiceCard, DraftCard, PresentationHostContext, TableCard } from "./rich";
+import { presentationCatalog } from "../application/conversation-contract";
+import { ChartCard, ChoiceCard, DraftCard, PresentationHostContext, ResolvedNote, TableCard, presentationComponents } from "./rich";
 
 const context = (fallback: string) => ({ aicafePresentation: { id: "p1", fallback } });
 
@@ -51,12 +52,21 @@ it("keeps every table cell when rows are wider than the headings", () => {
   expect((html.match(/<th[ >]/g) ?? []).length).toBe(3);
 });
 
-it("shows a draft answered in the chat as resolved, not approved", () => {
+it("shows a draft its employee settled in the conversation as resolved, not approved", () => {
   const props = { to: "Supplier", body: "Hi", ...context("Draft") };
   const host = { employee: { id: "e1", name: "Maya", accent: "#000" }, family: "pantry", inThread: true, openDocument: () => {}, respond: async () => {},
-    answered: () => ({ presentation: "p1", component: "draft", action: "reply", label: "Answered in chat" }) };
+    answered: () => ({ presentation: "p1", component: "draft", action: "resolved", label: "Sent after the owner confirmed by chat" }) };
   const html = renderToStaticMarkup(<PresentationHostContext.Provider value={host as never}><DraftCard props={props} /></PresentationHostContext.Provider>);
-  expect(html).toContain("Answered in chat");
+  expect(html).toContain("Sent after the owner confirmed by chat");
   expect(html).not.toContain("Approved");
   expect(html).not.toContain(">Send<");
+});
+
+it("renders every component employees are told about", () => {
+  expect(Object.keys(presentationComponents).sort()).toEqual(Object.keys(presentationCatalog).sort());
+});
+
+it("shows an employee's resolution as a note, with its readable fallback when it has no outcome", () => {
+  expect(renderToStaticMarkup(<ResolvedNote props={{ key: "supplier", outcome: "Cheaper supplier chosen", ...context("x") }} />)).toContain("Cheaper supplier chosen");
+  expect(renderToStaticMarkup(<ResolvedNote props={{ key: "supplier", ...context("Supplier settled") }} />)).toContain("Supplier settled");
 });

@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import { ownerInteractionPrefix, type ConversationHistory } from "../application/conversation-contract";
-import { answeredInteractions, coalesced, describeSchedule, pendingItems, readWorkspace, splitPending } from "./workspace-data";
+import {
+  HistoryCache, answeredInteractions, coalesced, decisionSummary, deriveDecisions, describeSchedule, pendingItems, readWorkspace, routineView,
+  type Decisions,
+} from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
 
@@ -42,48 +45,119 @@ it("gives every employee a stable default look and honours the owner's choice", 
   expect(resolveLook(id, { kind: "unknown-kind" }).kindId).toBe(defaultKind(id));
 });
 
-it("counts a plain chat reply as answering the decisions open before it, and only those", () => {
-  const choice = (id: string) => ({ type: "presentation" as const, id, turn_id: "t1", content: { component: "choice", props: { question: "Which?", options: [{ label: "A" }] }, fallback: "Which?" } });
-  const said = (id: string, text: string) => ({ type: "message" as const, id, turn_id: "t2", role: "user" as const, status: "completed" as const, phase: null, content: [{ type: "input_text" as const, text }] });
-  const history: ConversationHistory = { status: "idle", artifacts: [], items: [
-    choice("c1"), choice("c2"),
-    said("u1", ownerInteractionPrefix + JSON.stringify({ presentation: "c1", component: "choice", action: "choose", label: "A" })),
-    said("u2", "Go with the cheaper supplier."),
-    choice("c3"),
-  ] };
-  const answered = answeredInteractions(history);
-  expect(answered.get("c1")).toMatchObject({ action: "choose", label: "A" });
-  expect(answered.get("c2")).toMatchObject({ action: "reply", label: "Answered in chat" });
-  expect(answered.has("c3")).toBe(false);
-  expect(pendingItems("conv", "e1", history).map((p) => p.item.id)).toEqual(["c3"]);
+const decision = (id: string, key?: string) => ({
+  type: "presentation" as const, id, turn_id: "t1",
+  content: { component: "choice", props: { question: id + "?", options: [{ label: "Approve" }], ...(key ? { key } : {}) }, fallback: id + "?" },
+});
+const resolved = (id: string, key: string, outcome = "Settled") => ({
+  type: "presentation" as const, id, turn_id: "t3", content: { component: "resolved", props: { key, outcome }, fallback: outcome },
+});
+const said = (id: string, text: string) => ({
+  type: "message" as const, id, turn_id: "t2", role: "user" as const, status: "completed" as const, phase: null,
+  content: [{ type: "input_text" as const, text }],
+});
+const chose = (id: string, presentation: string) => said(id, ownerInteractionPrefix + JSON.stringify({ presentation, component: "choice", action: "choose", label: "Approve" }));
+const historyOf = (...items: ConversationHistory["items"]): ConversationHistory => ({ status: "idle", artifacts: [], items });
+const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map((p) => p.item.id);
+
+it("keeps every decision open when the owner asks a question or says something unrelated", () => {
+  const history = historyOf(decision("supplier", "supplier"), decision("campaign", "campaign"),
+    said("u1", "How much will the supplier charge?"), said("u2", "Thanks, back in an hour."));
+  expect(open(history)).toEqual(["supplier", "campaign"]);
 });
 
-it("keeps the last confirmed history and routines and reports gaps when a read fails", async () => {
-  const history: ConversationHistory = { status: "idle", artifacts: [], items: [] };
-  const routine = { id: "r1", name: "Morning check", status: "active" } as unknown as RoutineSummary;
+it("settles only the decision its employee explicitly resolves, or the owner answers", () => {
+  const history = historyOf(decision("supplier", "supplier"), decision("campaign", "campaign"), decision("hours"),
+    said("u1", "Go with the cheaper supplier."), resolved("r1", "supplier", "Cheaper supplier chosen"));
+  expect(open(history)).toEqual(["campaign", "hours"]);
+  expect(answeredInteractions(history).get("supplier")).toMatchObject({ action: "resolved", label: "Cheaper supplier chosen" });
+  // A typed answer settles its own decision only.
+  expect(open(historyOf(...history.items, chose("u2", "hours")))).toEqual(["campaign"]);
+  // A resolution can't settle a decision without its key, one in the future, or an unknown key.
+  expect(open(historyOf(resolved("r0", "later"), decision("later", "later"), resolved("r2", "missing")))).toEqual(["later"]);
+});
+
+const employees = [{ id: "e1", state: "active" }, { id: "e2", state: "paused" }] as never[];
+const conversations = [
+  { id: "c1", employee: { id: "e1" } }, { id: "c2", employee: { id: "e2" } },
+] as never[];
+const histories = { c1: { history: historyOf(decision("a")) }, c2: { history: historyOf(decision("b")) } };
+
+it("lists a paused employee's decisions without letting them block actionable ones", () => {
+  const decisions = deriveDecisions({ catalog: "confirmed", historyGaps: [], conversations, employees, histories });
+  expect(decisions.actionable.map((p) => p.item.id)).toEqual(["a"]);
+  expect(decisions.paused.map((p) => p.item.id)).toEqual(["b"]);
+  expect(decisions.complete).toBe(true);
+});
+
+it("never reports that nothing is waiting unless every source was confirmed", () => {
+  const none: Decisions = { actionable: [], paused: [], complete: true, unchecked: [] };
+  expect(decisionSummary(none, "confirmed", 2)).toEqual({ kind: "clear" });
+  expect(decisionSummary(none, "confirmed", 0)).toEqual({ kind: "no-team" });
+  // First load failed: nothing is known, including whether there is a team.
+  expect(decisionSummary({ ...none, complete: false }, "unavailable", 0)).toEqual({ kind: "unknown" });
+  // The whole workspace failed after an earlier success: the last copy is not current.
+  const stale = deriveDecisions({ catalog: "stale", historyGaps: [], conversations: [], employees, histories: {} });
+  expect(decisionSummary(stale, "stale", 1)).toEqual({ kind: "incomplete" });
+  // A partial failure: one conversation couldn't be read.
+  const partial = deriveDecisions({ catalog: "confirmed", historyGaps: ["c3"], conversations: [], employees, histories: {} });
+  expect(decisionSummary(partial, "confirmed", 1)).toEqual({ kind: "incomplete" });
+  // Known decisions still show while others couldn't be checked, flagged as possibly incomplete.
+  const some = deriveDecisions({ catalog: "confirmed", historyGaps: ["c3"], conversations, employees, histories });
+  expect(decisionSummary(some, "confirmed", 1)).toEqual({ kind: "waiting", count: 1, complete: false });
+});
+
+const routine = { id: "r1", name: "Morning check", status: "active" } as unknown as RoutineSummary;
+function fixture() {
   let fail = false;
+  let duringHistory: (() => void) | undefined;
   const request = async <T,>(path: string): Promise<T> => {
     if (path.endsWith("/workspace")) return { business: null } as T;
     if (path.endsWith("/routines")) { if (fail) throw new Error("provider unavailable"); return { routines: [routine] } as T; }
-    if (path.includes("managed-conversations/")) { if (fail) throw new Error("provider unavailable"); return history as T; }
-    if (path.includes("managed-conversations")) return { conversations: [
-      { id: "old", employee: { id: "e1" }, lastActiveAt: fail ? 2 : 1 },
-      { id: "new", employee: { id: "e1" }, lastActiveAt: 5 },
-    ] } as T;
+    if (path.includes("managed-conversations/")) {
+      duringHistory?.();
+      if (fail) throw new Error("provider unavailable");
+      return historyOf(decision("polled")) as T;
+    }
+    if (path.includes("managed-conversations")) return { conversations: [{ id: "c1", employee: { id: "e1" }, lastActiveAt: fail ? 2 : 1 }] } as T;
     return { employees: [{ id: "e1", autonomous: true, state: "active" }] } as T;
   };
-  const histories: Record<string, { lastActiveAt?: number; history: ConversationHistory }> = {};
-  const routines: Record<string, RoutineSummary[]> = {};
-  const first = await readWorkspace(request as never, histories, routines);
-  expect(first).toMatchObject({ historyGaps: [], routineGaps: [], routines: { e1: [routine] } });
-  fail = true;
-  // "new" has no change, so it isn't read again; "old" changed and its read fails.
-  delete histories.new;
-  const second = await readWorkspace(request as never, histories, routines);
-  expect(second.routines.e1).toEqual([routine]);
-  expect(second.routineGaps).toEqual(["e1"]);
-  expect(second.historyGaps.sort()).toEqual(["new", "old"]);
-  expect(histories.old.lastActiveAt).toBe(1);
+  return { request: request as never, fail: (value: boolean) => { fail = value; }, during: (run?: () => void) => { duringHistory = run; } };
+}
+
+it("keeps the last confirmed history and routines, and says when they couldn't be read", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  const confirmed: Record<string, RoutineSummary[]> = {};
+  const first = await readWorkspace(api.request, cache, confirmed);
+  expect(routineView({ catalog: "confirmed", ...first }, "e1")).toEqual({ certainty: "confirmed", routines: [routine] });
+  api.fail(true);
+  const second = await readWorkspace(api.request, cache, confirmed);
+  expect(second.historyGaps).toEqual(["c1"]);
+  expect(cache.entries.c1.lastActiveAt).toBe(1);
+  expect(routineView({ catalog: "confirmed", ...second }, "e1")).toEqual({ certainty: "stale", routines: [routine] });
+});
+
+it("reports routines as unavailable, not empty, when the first read fails", async () => {
+  const api = fixture();
+  api.fail(true);
+  const read = await readWorkspace(api.request, new HistoryCache(), {});
+  expect(routineView({ catalog: "confirmed", ...read }, "e1")).toEqual({ certainty: "unavailable", routines: [] });
+});
+
+it("keeps newer live history when an older snapshot finishes after it", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  const live = historyOf(decision("polled"), chose("u1", "polled"));
+  // The live stream records the owner's answer while the snapshot read is in flight.
+  api.during(() => cache.live("c1", live));
+  await readWorkspace(api.request, cache, {});
+  expect(cache.entries.c1.history).toBe(live);
+  expect(open(cache.entries.c1.history)).toEqual([]);
+  // A snapshot that starts after the live write is committed normally.
+  api.during(undefined);
+  const token = cache.begin("c1");
+  expect(cache.commit("c1", token, 3, historyOf())).toBe(true);
 });
 
 it("runs refreshes one at a time and coalesces calls made during a run", async () => {
@@ -104,9 +178,3 @@ it("runs refreshes one at a time and coalesces calls made during a run", async (
   expect(order).toEqual(["start 1", "end 1", "start 2", "end 2"]);
 });
 
-it("keeps a paused employee's decisions out of the actionable stack without hiding them", () => {
-  const all = pendingItems("c1", "paused", history(false)).concat(pendingItems("c2", "active", history(false)));
-  const { pending, pausedPending } = splitPending(all, [{ id: "paused", state: "paused" }, { id: "active", state: "active" }]);
-  expect(pending.every((p) => p.employeeId === "active")).toBe(true);
-  expect(pausedPending.map((p) => p.employeeId)).toEqual(["paused", "paused"]);
-});

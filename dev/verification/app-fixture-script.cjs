@@ -21,7 +21,7 @@ const proactive = {
   ],
   Olivia: ({ text, present }) => [
     text("assistant", "Daniel can't make today's 11 AM–5 PM shift. Today usually runs **$1,900–2,100** with a lunch peak at 12:30, so we need a second person on bar. **Priya** is available and under her weekly hours."),
-    present("choice", { question: "Bring Priya in for 11 AM–5 PM today?", detail: "$138 for 6 hours · Priya stays under her weekly hours", options: [{ label: "Yes, bring Priya in" }, { label: "Ask Tom instead" }, { label: "Run with one on bar" }] }, "Decision needed: bring Priya in for 11 AM–5 PM today?"),
+    present("choice", { key: "priya-shift", question: "Bring Priya in for 11 AM–5 PM today?", detail: "$138 for 6 hours · Priya stays under her weekly hours", options: [{ label: "Yes, bring Priya in" }, { label: "Ask Tom instead" }, { label: "Run with one on bar" }] }, "Decision needed: bring Priya in for 11 AM–5 PM today?"),
   ],
   Luna: ({ text, present }) => [
     text("assistant", "Good morning. Last week took **$9,846**, up 3% on the week before. Margin held at **64%** after the milk price increase."),
@@ -51,6 +51,16 @@ function respond({ agent, session, input, text, present }) {
     let label = "that";
     try { label = JSON.parse(input.slice(19)).label ?? label; } catch { /* keep default */ }
     return [text("assistant", `Thanks. I'll go ahead with **${label}** and update you here once it's done.`)];
+  }
+  // Olivia reads chat replies to her open shift decision herself: a question leaves it open, a clear yes settles it.
+  if (name === "Olivia" && session.metadata.kind === "work") {
+    if (/\?\s*$/.test(input)) return [text("assistant", "Priya's rate is **$23 an hour**, so six hours is **$138**. The shift decision is still yours whenever you're ready.")];
+    if (/\b(yes|go ahead|bring her)\b/i.test(input)) {
+      return [
+        text("assistant", "Done. I've messaged Priya and added her to today's rota, 11 AM–5 PM."),
+        present("resolved", { key: "priya-shift", outcome: "Priya is in for 11 AM–5 PM" }, "The shift decision is settled: Priya is in for 11 AM–5 PM."),
+      ];
+    }
   }
   if (/saturday/i.test(input)) {
     return [

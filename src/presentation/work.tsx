@@ -14,10 +14,11 @@ export function useWorkRows() {
   const data = useWorkspace();
   const nav = useNav();
   const rows: Row[] = [];
-  for (const p of [...data.pending, ...data.pausedPending]) {
+  const { actionable, paused: pausedDecisions } = data.decisions;
+  for (const p of [...actionable, ...pausedDecisions]) {
     const props = p.item.content.props as Record<string, unknown>;
     const title = typeof props.question === "string" ? props.question : typeof props.subject === "string" ? props.subject : p.item.content.fallback;
-    const paused = data.pausedPending.includes(p) ? data.employees.find((e) => e.id === p.employeeId) : undefined;
+    const paused = pausedDecisions.includes(p) ? data.employees.find((e) => e.id === p.employeeId) : undefined;
     const why = paused ? `Waiting · ${paused.name} is paused`
       : p.item.content.component === "draft" ? "Waiting for your approval" : "Waiting for your decision";
     rows.push({ key: "p" + p.item.id, s: "needs", title, why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
@@ -29,7 +30,9 @@ export function useWorkRows() {
       rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : "Finished", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     }
   }
-  for (const [employeeId, routines] of Object.entries(data.routines)) {
+  for (const employee of data.employees) {
+    const employeeId = employee.id;
+    const { routines } = data.routinesOf(employeeId);
     const owner = data.employees.find((e) => e.id === employeeId);
     const ownerPaused = owner?.state === "paused";
     for (const r of routines) {
@@ -45,6 +48,15 @@ export function Work() {
   const nav = useNav();
   const [filter, setFilter] = useState<string>("all");
   const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
+  // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
+  const unconfirmedRoutines = data.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused") && data.routinesOf(e.id).certainty !== "confirmed");
+  const unchecked = data.decisions.unchecked.length;
+  const notices = [
+    data.catalog === "unavailable" ? "Your team's work couldn't be loaded." : data.catalog === "stale" ? "Work couldn't be refreshed. This is the last known state." : "",
+    data.catalog === "confirmed" && unchecked ? `${unchecked === 1 ? "1 conversation" : `${unchecked} conversations`} couldn't be checked for decisions.` : "",
+    data.catalog === "confirmed" && unconfirmedRoutines.length ? `Routines for ${unconfirmedRoutines.map((e) => e.name).join(", ")} couldn't be confirmed; any that exist keep running.` : "",
+  ].filter(Boolean);
+  const confirmed = notices.length === 0;
   const groups: Array<[Row["s"], string]> = [["needs", "Needs you"], ["progress", "In progress"], ["routine", "Routines"], ["done", "Finished this week"], ["paused", "Paused routines"]];
   return (
     <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
@@ -54,15 +66,12 @@ export function Work() {
         {data.employees.map((e) => <button key={e.id} aria-pressed={filter === e.id} onClick={() => setFilter(e.id)}><EmployeeMark employee={e} size={20} />{e.name}</button>)}
       </div>
       {!data.loaded && <div className="skeleton" style={{ height: 160, marginTop: 16 }} />}
-      {data.loaded && (data.historyGaps.length > 0 || data.routineGaps.length > 0) && (
-        <div className="banner warn" role="status" style={{ marginTop: 16 }}><Icon n="alert" />
-          <span>{[
-            data.historyGaps.length ? `${data.historyGaps.length === 1 ? "1 conversation" : `${data.historyGaps.length} conversations`} couldn't be checked for decisions` : "",
-            data.routineGaps.length ? `routines for ${data.routineGaps.map((id) => data.employees.find((e) => e.id === id)?.name ?? "an employee").join(", ")} couldn't be refreshed, so the last known schedule is shown` : "",
-          ].filter(Boolean).join("; ")}.</span>
+      {data.loaded && notices.length > 0 && (
+        <div className={"banner" + (data.catalog === "confirmed" ? " warn" : " bad")} role={data.catalog === "confirmed" ? "status" : "alert"} style={{ marginTop: 16 }}><Icon n="alert" />
+          <span>{notices.join(" ")}</span>
           <button onClick={() => void data.refresh()}>Retry</button></div>
       )}
-      {data.loaded && !rows.length && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
+      {data.loaded && !rows.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {
         const list = rows.filter((r) => r.s === g);
         if (!list.length) return null;
@@ -90,7 +99,7 @@ export function Work() {
 export function RoutineDetail({ employeeId, routineId }: { employeeId: string; routineId: string }) {
   const data = useWorkspace();
   const nav = useNav();
-  const routine = data.routines[employeeId]?.find((r) => r.id === routineId);
+  const routine = data.routinesOf(employeeId).routines.find((r) => r.id === routineId);
   const employee = data.employees.find((e) => e.id === employeeId);
   const [instructions, setInstructions] = useState(routine?.instructions ?? "");
   const [busy, setBusy] = useState(false);

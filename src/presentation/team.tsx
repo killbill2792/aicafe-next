@@ -27,7 +27,8 @@ export function Team() {
         <button className="btn sm" onClick={() => setAdding(true)}><Icon n="userplus" sm />Add employee</button>
         <p>Each employee has their own conversations, responsibilities and access. Employees can propose new roles when the business needs them.</p></div>
       {!data.loaded && <div className="skeleton" style={{ height: 200 }} />}
-      {data.loaded && !data.employees.length && <div className="empty"><b>No employees yet</b>Add your first employee to start delegating work.</div>}
+      {data.loaded && data.catalog !== "confirmed" && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.catalog === "unavailable" ? "Your team couldn't be loaded." : "Your team couldn't be refreshed. This is the last known list."}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
+      {data.catalog === "confirmed" && !data.employees.length && <div className="empty"><b>No employees yet</b>Add your first employee to start delegating work.</div>}
       <ul className="row-list">{data.employees.map((e) => (
         <li key={e.id}><button className="lrow" style={{ gridTemplateColumns: "44px minmax(0,1fr) auto auto" }} onClick={() => nav.go({ name: "employee", id: e.id })}>
           <EmployeeMark employee={e} size={40} status state={data.employeeMood(e)} />
@@ -123,7 +124,7 @@ export function Profile({ id }: { id: string }) {
   useEffect(() => { setSub(null); setLessons(null); data.lessons(id).then((l) => setLessons(l.lessons)).catch(() => setLessons([])); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!employee) {
-    return <div className="scroll"><div className="col mgmt">{data.loaded ? <div className="empty"><b>This employee is no longer on the team</b><button className="btn" onClick={() => nav.go({ name: "team" })}>Back to team</button></div> : <div className="skeleton" style={{ height: 300, marginTop: 40 }} />}</div></div>;
+    return <div className="scroll"><div className="col mgmt">{data.loaded && data.catalog !== "confirmed" ? <div className="empty"><b>This employee couldn&apos;t be loaded</b><button className="btn" onClick={() => void data.refresh()}>Try again</button></div> : data.loaded ? <div className="empty"><b>This employee is no longer on the team</b><button className="btn" onClick={() => nav.go({ name: "team" })}>Back to team</button></div> : <div className="skeleton" style={{ height: 300, marginTop: 40 }} />}</div></div>;
   }
   const look = resolveLook(employee.id, employee.appearance, nav.family);
   const mood = data.employeeMood(employee);
@@ -131,7 +132,7 @@ export function Profile({ id }: { id: string }) {
   const active = conversations.filter((c) => c.status === "in_progress" || c.status === "requires_action");
   const needs = data.pending.filter((p) => p.employeeId === id);
   const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
-  const routines = data.routines[id] ?? [];
+  const { certainty: routineCertainty, routines } = data.routinesOf(id);
   const files = conversations.flatMap((c) => {
     const history = data.histories[c.id]?.history;
     const docs = (history?.items ?? []).flatMap((i) => i.type === "presentation" && i.content.component === "document"
@@ -172,8 +173,9 @@ export function Profile({ id }: { id: string }) {
           <div className="btnrow"><button className="btn emp" disabled={busy || (form.name === employee.name && form.role === employee.role && form.objectives === employee.objectives)}>Save</button></div>
         </form>
       )}
-      {sub === "routines" && data.routineGaps.includes(id) && <p className="foot" role="status">These routines couldn&apos;t be refreshed just now. This is the last known schedule. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
-      {sub === "routines" && (routines.length
+      {sub === "routines" && routineCertainty === "stale" && <p className="foot" role="status">These routines couldn&apos;t be refreshed just now. This is the last known schedule. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {sub === "routines" && employee.autonomous && routineCertainty === "unavailable" && <p className="foot" role="alert">{employee.name}&apos;s routines couldn&apos;t be loaded, so they aren&apos;t shown here. Any that exist keep running. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {sub === "routines" && !(employee.autonomous && routineCertainty === "unavailable") && (routines.length
         ? <ul className="row-list">{routines.map((r) => <li key={r.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { nav.go({ name: "work" }); nav.openPanel({ kind: "routine", employeeId: id, routineId: r.id }); }}><StatusIcon s={r.status === "paused" ? "paused" : "routine"} /><span className="tt"><b>{r.name}</b><small>{describeSchedule(r)}</small></span><span className="side">{r.created_by?.type === "agent" ? "Set up by " + employee.name : "Set up by you"}</span></button></li>)}</ul>
         : <p className="foot">{employee.autonomous ? `${employee.name} hasn't set up any routines yet.` : `${employee.name} works when given an assignment and doesn't run routines.`}</p>)}
       {sub === "learned" && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
@@ -212,7 +214,7 @@ export function Profile({ id }: { id: string }) {
       <div className="cap">Responsibilities</div>
       <div className="group">
         <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => setSub("brief")} />
-        <Row ic="repeat" label="Routines" value={employee.autonomous ? `${routines.filter((r) => r.status === "active").length} on` : "Off"} onClick={() => setSub("routines")} />
+        <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => setSub("routines")} />
       </div>
       <p className="foot">{employee.autonomous ? `${employee.name} works on their own, sets up routines and follows up without waiting for a message.` : `${employee.name} works when given an assignment.`}</p>
       <div className="cap">Knowledge</div>

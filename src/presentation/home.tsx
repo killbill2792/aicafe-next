@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
 import { ChoiceCard, DraftCard, FallbackCard, PresentationHostContext, type PresentationHost } from "./rich";
-import { useWorkspace } from "./workspace-data";
+import { decisionSummary, useWorkspace } from "./workspace-data";
 import { EmployeeMark, HomeComposer, relativeTime, useNav } from "./ui";
 
 function greeting() {
@@ -58,14 +58,17 @@ export function Home({ preselect }: { preselect?: string }) {
       <button className="link" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Open chat</button></div>
   ) : null;
 
-  // Never claim there's nothing to decide while some saved history couldn't be read.
-  const gaps = data.historyGaps.length;
-  const waiting = data.pausedPending.length;
-  const lede = !data.loaded ? null : deck.length
-    ? <><b>{deck.length === 1 ? "One decision needs you." : `${deck.length} decisions need you.`}</b>{gaps ? "" : " Everything else is handled."}</>
-    : gaps ? <><b>Some conversations couldn&apos;t be checked.</b> There may be decisions waiting.</>
-    : waiting ? <><b>Nothing needs you right now.</b> {waiting === 1 ? "One decision waits" : `${waiting} decisions wait`} for a paused employee.</>
-    : active.length ? <><b>You&apos;re all caught up.</b> Your team is handling the rest.</> : <>Add your first employee to get started.</>;
+  // Only confirmed state may say nothing is waiting or that there is no team.
+  const summary = decisionSummary(data.decisions, data.catalog, active.length);
+  const lede = !data.loaded ? null : {
+    waiting: summary.kind === "waiting" && <><b>{summary.count === 1 ? "One decision needs you." : `${summary.count} decisions need you.`}</b>{summary.complete ? " Everything else is handled." : " Some conversations couldn't be checked, so there may be more."}</>,
+    unknown: <><b>Your workspace couldn&apos;t be loaded.</b> Your team keeps working; try again in a moment.</>,
+    incomplete: <><b>Some of your workspace couldn&apos;t be checked.</b> There may be decisions waiting.</>,
+    paused: summary.kind === "paused" && <><b>Nothing needs you right now.</b> {summary.count === 1 ? "One decision waits" : `${summary.count} decisions wait`} for a paused employee.</>,
+    "no-team": <>Add your first employee to get started.</>,
+    clear: <><b>You&apos;re all caught up.</b> Your team is handling the rest.</>,
+  }[summary.kind];
+  const gaps = data.decisions.unchecked.length;
 
   return (
     <div className="scroll"><div className="col home">
@@ -90,7 +93,7 @@ export function Home({ preselect }: { preselect?: string }) {
           ? <HomeComposer employees={data.employees} selected={selected} onSelect={setSelectedId} autoFocus={!top}
               placeholder={selected ? `Ask ${selected.name} anything, or give the team a goal` : "Message your team"}
               onSend={async (text) => { if (!selected) return; const id = await data.startConversation(selected.id, text); nav.go({ name: "thread", id }); }} />
-          : data.loaded && <div className="notice plain"><Icon n="userplus" /><div><b style={{ fontWeight: 600 }}>No employees yet.</b> Add an employee, or start from a suggested role, to begin. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Open Team</button></div></div>}
+          : data.catalog === "confirmed" && <div className="notice plain"><Icon n="userplus" /><div><b style={{ fontWeight: 600 }}>No employees yet.</b> Add an employee, or start from a suggested role, to begin. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Open Team</button></div></div>}
       </div>
 
       {data.employees.length > 0 && (

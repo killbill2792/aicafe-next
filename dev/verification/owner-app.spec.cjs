@@ -63,6 +63,29 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   await expect(page.locator(".bubble").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
 });
 
+test("a question in the chat leaves a decision open; the employee settles it only when it is answered", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const waiting = async () => Number((await page.locator(".lede b").textContent()).match(/\d+|One/)?.[0].replace("One", "1") ?? 0);
+  const before = await waiting();
+  await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
+  await expect(page.locator(".title-pill")).toContainText("Olivia");
+  const composer = page.locator(".composer textarea");
+  await composer.fill("How much would Priya cost for the shift?");
+  await composer.press("Enter");
+  await expect(page.locator(".bubble").last()).toContainText("still yours", { timeout: 15_000 });
+  await expect(page.locator(".choice:not(.done) .q")).toHaveText("Bring Priya in for 11 AM–5 PM today?");
+  await page.goto(url() + "/");
+  await expect.poll(waiting).toBe(before);
+  await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
+  await composer.fill("Yes, bring her in.");
+  await composer.press("Enter");
+  await expect(page.locator(".resolved-line[role=note]")).toContainText("Priya is in for 11 AM–5 PM", { timeout: 15_000 });
+  await expect(page.locator(".choice.done .resolved-line")).toContainText("Priya is in for 11 AM–5 PM");
+  await page.goto(url() + "/");
+  await expect.poll(waiting).toBe(before - 1);
+});
+
 test("streams a reply, shows working state, and keeps history after reload", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
@@ -100,6 +123,9 @@ test("approves an edited draft and opens a document beside the conversation", as
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.goto(url() + "/#work");
+  const needs = page.locator("section[aria-label='Needs you'] .lrow");
+  await expect(needs.first()).toBeVisible();
+  const before = await needs.count();
   await page.locator(".lrow", { hasText: "Credit for the short oat milk delivery" }).click();
   const draft = page.locator(".draft");
   await expect(draft).toContainText("Email to Coastline Dairy");
@@ -109,7 +135,7 @@ test("approves an edited draft and opens a document beside the conversation", as
   await expect(draft.locator(".tag")).toHaveText("Approved");
   await expect(page.locator(".msg-user").last()).toContainText("Approved the email");
   await page.goto(url() + "/#work");
-  await expect(page.locator("section[aria-label='Needs you'] .lrow")).toHaveCount(1);
+  await expect(needs).toHaveCount(before - 1);
   await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
   await page.getByRole("button", { name: /Files/ }).click();
   await page.getByRole("button", { name: /Weekday morning review/ }).click();

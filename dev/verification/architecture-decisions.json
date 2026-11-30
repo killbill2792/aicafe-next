@@ -958,6 +958,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Nine official Playwright journeys passed locally on desktop and mobile against the real application, disposable PostgreSQL and the Agents API emulator."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "HistoryCache is the single writer of saved history; Certainty, Decisions and RoutineView keep stale or unavailable state from being shown as confirmed. workspace-data.test.ts covers ambiguous replies, multiple decisions, partial, whole-workspace and first-load failures and a live write during a snapshot read; the owner-app journey drives the decision lifecycle through the running app."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -965,7 +969,7 @@
         {
           "id": "artifact:DESIGN.md",
           "before": null,
-          "after": "ac8ae3a8be7ca9f3f9b97d605394f4381e280ca85399043a603537044088a379"
+          "after": "80ff563d1919b10eb72f589466f277b6e3c1ff213348fdcca90b03f34be848e1"
         },
         {
           "id": "artifact:src/presentation/avatar.tsx",
@@ -985,7 +989,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": null,
-          "after": "f504f51512aa3f0c58a38afcf84c63c96b0b7e100e08b929e2486610a8611da2"
+          "after": "723bab88c2373569ea03eacda72effe52c9f4993e4a4db41649b246fcc5b08d6"
         },
         {
           "id": "artifact:src/presentation/icons.tsx",
@@ -1000,12 +1004,12 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": null,
-          "after": "e7030c36a338c3f2c6882e71d89416f93701704f9660e5e2fd88d1aaf3629ed7"
+          "after": "873e4689dd30c255d2e8942409d117522fb1e709480b714797db52c24e076213"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": null,
-          "after": "8df512ca66aeb3e2bccdf8df267ebf5989a3949700b5c17511bb261d7ab05087"
+          "after": "d6e0d9221e04267cdd9421f14bdc2c0c3892834733dc38ed74b877770c76d773"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -1020,17 +1024,17 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": null,
-          "after": "fbec936f5b3816248af371557f7a84d77a95d06d583362e4a6abee2666ac7049"
+          "after": "b0dcd15bcadf6453ef44d2c96b761b3ed7c3152fdc3f52589cb040eb315de70a"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "2970605b4bcc4f045135efe2125cdc6740f1b03a698efcb9018b178c807eb9d9"
+          "after": "6869eb3e6a2bc57ab7da7153cdfe5673d231e483d4d532a061a7d0064358a370"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": null,
-          "after": "b17aecab4c048fbcc7cf710266083020e8af6e3795991216acc0aff0977ae55f"
+          "after": "7fd9fbde7791427220c6e8641c45c24dcacc3a3a44a4b900342d65cac9ce4c23"
         },
         {
           "id": "contract:presentation->src/application/workspace-contract.ts",
@@ -1095,7 +1099,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": null,
-          "after": "bc2dcf82661ff5109a3fcce48f8b1a665d59ced79850eaead6a687817602ce66"
+          "after": "8a3be39708b82a51bd3216086f153ea91217125599f7399de7868da135b0de96"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react-markdown",
@@ -1120,7 +1124,7 @@
         {
           "id": "unclassified-artifact:DESIGN.md",
           "before": null,
-          "after": "ea72a095f46c50a01754535343944f74b63ff7651bce693ce7bc804ff4fe4ab9"
+          "after": "98375ff25b3711eb546fa9dc814a436fd8d4d1c3a85cf2db865630bceff7a695"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
@@ -1182,6 +1186,10 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "An owner conversation retry with an existing receipt checks authority, releases the membership row lock while waiting for the provider, and checks again before recording the receipt or returning the session. The PostgreSQL retry test proves the row is unlocked during the provider read and that a revocation in that window is refused without recording."
+        },
+        {
+          "path": "src/application/conversation-contract.ts",
+          "observation": "presentationCatalog adds an optional decision key and a resolved component on the existing present tool. The employee that raised a decision declares it settled natively; no new tool, protocol, service or reasoning rule. Every catalog component has a renderer (rich.test.tsx contract test)."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1194,7 +1202,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38",
-          "after": "bbda2d1c83045efe073bf41c0ddac3b3993c18cf6566d4c624d7706069ee0869"
+          "after": "e4c390f68b0bc7ac0d33aa1cf119b505cfeb3c7b07f1147373c87b99689d6a26"
         },
         {
           "id": "artifact:README.md",
@@ -1244,7 +1252,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "f6f95b27a7a72bda63ee7595a7d46bdbefae634a9a1b4610ff45bc1b8c6a3c38",
-          "after": "bbda2d1c83045efe073bf41c0ddac3b3993c18cf6566d4c624d7706069ee0869"
+          "after": "e4c390f68b0bc7ac0d33aa1cf119b505cfeb3c7b07f1147373c87b99689d6a26"
         },
         {
           "id": "artifact:package-lock.json",
@@ -1259,7 +1267,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "47cd6dc4e1398a073eee7a4324f4a7f84fbc2d7d5e461af454c2f49f02c913bf",
-          "after": "844eb8333b43c852e727b5d8f4eae493ce8243264ab998a401dbd765b7b8b86f"
+          "after": "a306af3bbe322bf8b2d976be03978857aa2157d5bb9aff9e97cb93e3ce6f24de"
         },
         {
           "id": "artifact:src/application/http.ts",
@@ -1349,7 +1357,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "afbccf213873071713f5bf210b949323e05e42c9c1223ed489f68586841eb4e7",
-          "after": "7fd97e964531ade88f7bdd1578bff67a0ecf74994499a61f046618699760ebcd"
+          "after": "cb0252d6bb485dca3b6f55e679cbc35980ace127603e9186cd5524f5fb89c4b4"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
@@ -1545,7 +1553,7 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": null,
-          "after": "2fdf377ee2d87bbfc3e8b607923c7d6a6b18423d5e1eb072ff3cf0a53c9636d8"
+          "after": "725773161a4cb4a2f2a6603dcb1608d7c11cccec36d83049fb4a0d7c4d2b99d3"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
@@ -1570,7 +1578,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": null,
-          "after": "8772a6b1009ef27fd090ba7fb538c9ebabb9119f885f94d3ac1d1a9bda99e941"
+          "after": "25b14a84d406e33bcc046a572118aa7986e9f61125efcafe9aa1d158d526047d"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -1590,12 +1598,22 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": null,
-          "after": "f1cc1d6fbe8c268ac08c2d968bad3cc0754fad58050d00267453ec6fa09e126d"
+          "after": "0642c85a2ddf11919c9192dcf5c2f07c1ef76b819700e25c66ae7903b9a67f62"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": null,
-          "after": "0efbd5ada9d34befe5fa533297f8b15e537f93ab5be74d0ea941edf7d40b44e4"
+          "after": "2a0e32a85eb98696d0b605002755acf12afe6b08d8431581d1c62f48f6d07bca"
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "e8b7f20dfd25d74d017913701530499c1c31db24572f23a2de0971ad00ae5e08",
+          "after": "cc9229b7de79f6521ddd764225870c039e7a708e0799d17086c7989e9ee60c10"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "7585fc16329784a6487b78a5e0e7d1cfe97b968c7e7568894cf421fb0f5ebf36",
+          "after": "6966986e2d17e619b9f533ca6c503414dd40942b2b88fa34eb95ec012761bd4a"
         }
       ]
     }
