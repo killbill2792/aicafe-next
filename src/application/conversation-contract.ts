@@ -26,10 +26,20 @@ export type ConversationTurn = {
   status: "queued" | "in_progress" | "waiting" | "completed" | "failed" | "cancelled";
 };
 
+export type ConversationApproval = {
+  id: string;
+  turnId: string;
+  tool: string;
+  server: string;
+  message: string;
+};
+
 export type ConversationHistory = {
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
   latestTurn?: ConversationTurn;
+  approvals?: ConversationApproval[];
+  unsupportedActions?: number;
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
 };
@@ -48,7 +58,8 @@ export type ConversationEvent =
     }
   | { type: "agent.session.turn.in_progress"; turn_id: string }
   | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn }
-  | { type: "agent.session.idle" | "agent.session.failed" | "agent.session.requires_action" | "agent.session.budget_reached" };
+  | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }
+  | { type: "agent.session.idle" | "agent.session.failed" | "agent.session.budget_reached" };
 
 export type ConversationInput = {
   key: string;

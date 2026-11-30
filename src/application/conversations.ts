@@ -1,19 +1,17 @@
 import { z } from "zod";
 import type { Owner } from "../business/workforce-store";
-import type { AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
+import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, type Workforce } from "./workforce";
-import { authorized, failure, json, noCache } from "./http";
+import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import type {
-  ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem, ConversationTurn,
+  ConversationApproval, ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem, ConversationTurn,
 } from "./conversation-contract";
 
 const submittedInput = z.object({
   key: z.string().min(1),
-  content: z.array(z.discriminatedUnion("type", [
-    z.object({ type: z.literal("input_text"), text: z.string() }),
-    z.object({ type: z.literal("input_image"), image_url: z.string() }),
-  ])).min(1),
+  content: conversationInputParts,
 });
+const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny"]) });
 
 const presentation = z.object({
   component: z.string(),
@@ -42,6 +40,18 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
   }
 }
 
+function requiredActions(session: AgentSession) {
+  const approvals: ConversationApproval[] = [];
+  let unsupportedActions = 0;
+  for (const action of session.required_actions ?? []) {
+    if (action.type === "mcp_approval_request") {
+      approvals.push({ id: action.request_id, turnId: action.turn_id, tool: action.request.name,
+        server: action.request.server_label, message: action.request.message });
+    } else unsupportedActions++;
+  }
+  return { approvals, unsupportedActions };
+}
+
 export async function conversationHistory(workforce: Workforce, id: string, signal?: AbortSignal): Promise<ConversationHistory> {
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
@@ -65,7 +75,7 @@ export async function conversationHistory(workforce: Workforce, id: string, sign
   const active = session.status === "in_progress" || session.status === "requires_action";
   const activeTurnId = active && latestTurn && ["queued", "in_progress", "waiting"].includes(latestTurn.status)
     ? latestTurn.id : undefined;
-  return { status: session.status, activeTurnId, latestTurn, items: messages, artifacts: files };
+  return { status: session.status, activeTurnId, latestTurn, items: messages, artifacts: files, ...requiredActions(session) };
 }
 
 function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
@@ -92,9 +102,10 @@ function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
     case "agent.session.turn.cancelled":
       if (!event.turn.subagent_id) return { type: event.type, turn: { id: event.turn.id, status: event.turn.status } };
       return;
+    case "agent.session.requires_action":
+      return { type: event.type, ...requiredActions(event.session) };
     case "agent.session.idle":
     case "agent.session.failed":
-    case "agent.session.requires_action":
     case "agent.session.budget_reached":
       return { type: event.type };
   }
@@ -270,6 +281,13 @@ export async function managedConversationRequest(request: Request, path: string[
       }, request.signal);
     }
     const { session, employee } = await workforce.conversation(owner, id, request.signal);
+    if (request.method === "POST" && operation === "approvals") {
+      if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
+      const decoded = approvalInput.safeParse(await request.json().catch(() => null));
+      if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
+      await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
+      return new Response(null, { status: 202, headers: noCache });
+    }
     if (request.method === "POST" && operation === "cancel") {
       await workforce.cancelConversation(owner, employee.id, session.id);
       return new Response(null, { status: 202, headers: noCache });

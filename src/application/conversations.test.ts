@@ -113,6 +113,11 @@ it("uses the saved and live root turn outcome when the native session is idle", 
     agents: {
       async *subscribe() {
         yield { type: "agent.session.turn.completed", turn: child };
+        yield { type: "agent.session.requires_action", session: { required_actions: [
+          { type: "mcp_approval_request", request_id: "request", turn_id: "root", request: {
+            name: "query_business", server_label: "aicafe", message: "Approve the query?", arguments: "Private SQL",
+          } },
+        ] } };
         yield { type: "agent.session.turn.failed", turn: root };
       },
       session: async () => session,
@@ -124,7 +129,9 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((data) => JSON.parse(data.slice(6)));
   expect(frames).toEqual([
-    { type: "aicafe.session.snapshot", history: { status: "idle", latestTurn: { id: "root", status: "failed" }, items: [], artifacts: [] } },
+    { type: "aicafe.session.snapshot", history: { status: "idle", latestTurn: { id: "root", status: "failed" }, items: [], artifacts: [], approvals: [], unsupportedActions: 0 } },
+    { type: "agent.session.requires_action", approvals: [{ id: "request", turnId: "root", tool: "query_business",
+      server: "aicafe", message: "Approve the query?" }], unsupportedActions: 0 },
     { type: "agent.session.turn.failed", turn: { id: "root", status: "failed" } },
   ]);
 });

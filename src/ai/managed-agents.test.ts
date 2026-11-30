@@ -21,23 +21,26 @@ it("uses native session authorization, automations and input idempotency", async
   const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp");
   await agents.saveEmployee({ id: "employee", businessId: "tenant", name: "Luna", instructions: "Current responsibilities", autonomous: true });
   const tools = await agents.sessionTools("agent-id", "employee-token");
+  const input = [{ type: "input_text", text: "Investigate this delivery" },
+    { type: "input_image", image_url: "https://cafe.test/delivery.jpg" }] as const;
   await agents.createSession({
-    agentId: "agent-id", tools, metadata: { employee_id: "employee" }, input: "Investigate business evidence",
+    agentId: "agent-id", tools, metadata: { employee_id: "employee" }, input: [...input],
   });
   await agents.schedule("session-id", { type: "once", name: "Verify", run_at: 1_801_999_000 }, "Follow up");
   await agents.steer("session-id", [{ type: "input_text", text: "Check stock" }], "input-key");
   await agents.cancel("session-id");
+  await agents.answerApproval("session-id", "native-approval", "deny");
 
   expect(calls.every(({ headers }) => headers.get("openai-beta") === "agents=v1")).toBe(true);
   expect(calls.map(({ path }) => path)).toEqual([
     "/v1/agents", "/v1/agents/agent-id", "/v1/agents/sessions", "/v1/agents/automations",
-    "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events",
+    "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events",
   ]);
   expect(calls[0].body).toMatchObject({ name: "Luna", model: "configured-model", multi_agent: { enabled: true } });
   expect(calls[0].body.tools).toEqual(expect.arrayContaining([{ type: "automations" }, { type: "web_search" }]));
   expect(calls[0].body.tools).not.toEqual(expect.arrayContaining([{ type: "programmatic_tool_calling", enabled: false }]));
   expect(JSON.stringify(calls[0].body)).not.toContain("employee-token");
-  expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "none" } });
+  expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "none" }, input: [{ role: "user", content: input }] });
   expect(calls[2].body).not.toHaveProperty("vault_ids");
   expect(calls[2].body.agent).toEqual({ tools: [
     { type: "mcp", server_label: "aicafe", required: true, connection_origin: "service",
@@ -48,6 +51,8 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[4].headers.get("idempotency-key")).toBe("input-key");
   expect(calls[4].body).toMatchObject({ events: [{ type: "agent.session.input.message" }] });
   expect(calls[5].body).toMatchObject({ events: [{ type: "agent.session.input.cancel" }] });
+  expect(calls[6].body).toEqual({ events: [{ type: "agent.session.input.mcp_approval_request_result",
+    request_id: "native-approval", response: { type: "mcp_tool_call", decision: "deny" } }] });
 });
 
 it("never attaches the business credential to a changed MCP origin", async () => {

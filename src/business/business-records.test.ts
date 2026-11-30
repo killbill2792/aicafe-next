@@ -1,7 +1,9 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
+import * as workforceRuntime from "../application/workforce";
+import { managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
 import * as ownerHttp from "../application/http";
 import { readFileSync } from "node:fs";
@@ -338,6 +340,110 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [colleagueId]);
       expect(await call()).toEqual(first);
       expect(starts).toBe(1);
+    }
+  });
+
+  it("answers native approvals only while the owner and employee are authorized", async () => {
+    const id = "764473dd-a4c9-4d9c-b116-33c4d9280ed9";
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Buying lead", role: "Purchasing", objectives: "Check supplier terms.", autonomous: false,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", "native-buying-agent");
+      await store.setState(connection, employee, "active");
+    });
+    let decisions = 0;
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session/events");
+        expect(JSON.parse(String(init?.body)).events[0].request_id).toBe("native-approval");
+        await expect(admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]))
+          .rejects.toMatchObject({ code: "55P03" });
+        decisions++;
+        return new Response(null, { status: 202 });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const answer = () => workforce.answerApproval(owner, id, "native-session", "native-approval", "approve");
+    await answer();
+    await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+    try {
+      await expect(answer()).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    }
+    await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+    await expect(answer()).rejects.toMatchObject({ status: 409 });
+    expect(decisions).toBe(1);
+  });
+
+  it("uses signed native wakeups to stop work after an external membership revocation", async () => {
+    const id = "9621904b-4231-4a5b-aa67-8d6bd79ac43b";
+    const sessionId = "native-revoked-session";
+    const agentId = "saved-revoked-agent";
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Inventory lead", role: "Stock", objectives: "Check spoilage trends.", autonomous: true,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", agentId);
+      employee = await store.providerReference(connection, employee, "work_session_id", sessionId);
+      await store.setState(connection, employee, "active");
+    });
+    const session = { id: sessionId, status: "in_progress", agent: { id: agentId },
+      metadata: { kind: "work", business_id: businessId, employee_id: id } };
+    const automation = { id: "native-revoked-routine", status: "active",
+      target: { type: "existing_session", session_id: sessionId } };
+    const mutations: string[] = [];
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (path.endsWith(`/sessions/${sessionId}`)) return Response.json(session);
+        if (path.endsWith("/sessions")) return Response.json({ data: [session], has_more: false });
+        if (path.endsWith("/automations")) return Response.json({ data: [automation], has_more: false });
+        if (init?.method === "POST") {
+          mutations.push(path);
+          if (path.endsWith("/pause")) {
+            automation.status = "paused";
+            return Response.json(automation);
+          }
+          if (path.endsWith("/events")) {
+            session.status = "idle";
+            return new Response(null, { status: 202 });
+          }
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce, membership: {} as Membership });
+    const signingKey = Buffer.from("disposable-webhook-key");
+    vi.stubEnv("OPENAI_WEBHOOK_SECRET", "whsec_" + signingKey.toString("base64"));
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const eventId = "msg_disposable_event";
+    const body = JSON.stringify({ type: "agent.session.in_progress", data: { id: sessionId } });
+    const signature = createHmac("sha256", signingKey).update(`${eventId}.${timestamp}.${body}`).digest("base64");
+    const deliver = (header: string) => managedLifecycleRequest(new Request("https://fixture.test/lifecycle/openai", {
+      method: "POST", body, headers: { "webhook-id": eventId, "webhook-timestamp": timestamp, "webhook-signature": `v1,${header}` },
+    }), "openai");
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    try {
+      expect((await deliver(signature)).status).toBe(204);
+      expect(mutations).toHaveLength(0);
+      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+      expect((await deliver("forged")).status).toBe(401);
+      expect(mutations).toHaveLength(0);
+      expect((await deliver(signature)).status).toBe(204);
+      expect((await deliver(signature)).status).toBe(204);
+      expect((await store.employee(owner, id)).state).toBe("paused");
+      expect(mutations).toEqual([`/v1/agents/automations/${automation.id}/pause`, `/v1/agents/sessions/${sessionId}/events`]);
+    } finally {
+      runtime.mockRestore();
+      vi.unstubAllEnvs();
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     }
   });
 

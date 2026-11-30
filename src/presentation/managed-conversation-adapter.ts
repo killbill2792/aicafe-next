@@ -46,20 +46,20 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     }
     case "agent.session.turn.in_progress":
       return { ...history, status: "in_progress", activeTurnId: event.turn_id,
-        latestTurn: { id: event.turn_id, status: "in_progress" } };
+        latestTurn: { id: event.turn_id, status: "in_progress" }, approvals: [], unsupportedActions: 0 };
     case "agent.session.turn.completed":
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
       if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
-      return { ...history, activeTurnId: undefined, latestTurn: event.turn };
+      return { ...history, activeTurnId: undefined, latestTurn: event.turn, approvals: [], unsupportedActions: 0 };
     case "agent.session.idle":
-      return { ...history, status: "idle", activeTurnId: undefined };
+      return { ...history, status: "idle", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "agent.session.failed":
-      return { ...history, status: "failed", activeTurnId: undefined };
+      return { ...history, status: "failed", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "agent.session.requires_action":
-      return { ...history, status: "requires_action" };
+      return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
-      return { ...history, status: "budget_reached", activeTurnId: undefined };
+      return { ...history, status: "budget_reached", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     default:
       return history;
   }

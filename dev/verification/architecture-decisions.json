@@ -159,7 +159,7 @@
           "result": "Selected inside a session. Its inherited parent credentials do not implement an independent saved employee with its own scope. The provider also supplies public web search, native context compaction, tool discovery and hosted artifact support."
         }
       ],
-      "ownership": "OpenAI owns session and tool configuration, execution, events, schedules and credentials. The pinned official SDK owns retries for reads and native keyed input events. Non-idempotent mutations are attempted once. The saved employee mapping remains application-owned.",
+      "ownership": "OpenAI owns session and tool configuration, execution, approvals, events, schedules, and credentials. The pinned official SDK owns retries for reads and native keyed input events. Non-idempotent mutations are attempted once. The saved employee mapping remains application-owned.",
       "capabilities": [
         "managed-execution",
         "managed-scheduling-and-recovery",
@@ -173,7 +173,7 @@
         },
         {
           "path": "src/ai/managed-agents.test.ts",
-          "observation": "Simulated SDK transport asserts the beta headers, credential and routine payloads, preservation of a separate provider MCP configuration, and transport retry behavior per native idempotency contract."
+          "observation": "Simulated SDK transport asserts the beta headers, credential and routine payloads, preservation of a separate provider MCP configuration, and transport retry behavior per native idempotency contract. Native initial text and image parts, plus MCP approval results use the same SDK."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -181,7 +181,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "33f147bfbf09f0c8d8635e3a7786d27a7f0a9d26b99250bd3b80195b82cc6b28"
+          "after": "69c0b83c4f221f2b6c9f402ff478c80d60184d239450d6697fb39c242dae43f9"
         },
         {
           "id": "contract:application->src/ai/managed-agents.ts",
@@ -191,7 +191,7 @@
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
           "before": null,
-          "after": "1bab9f80d56cb31caa118a70b65ce83d7752addeffcfea4a67a0ebfe80d2ec0e"
+          "after": "f459d39518d7bd818e443930f96d491dee39a46a490cdc8223ea8cf081ccc366"
         },
         {
           "id": "external-interface:ai:openai",
@@ -221,7 +221,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "8477e5f6a2f89a9287869ab84736ba8e0e0ee4faaee131fdb554752c2e70c743"
+          "after": "d199b2437527758ad49eadf03363900c26981a6e149e0955dff142084d39e265"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -273,7 +273,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": null,
-          "after": "70f69931fbe8c688b417481fa826c1aec7545cb1450dafcd804e4c8b10c91da0"
+          "after": "095c54711c4fea61194eeae3ff0d479f627bbae45eee2c3735013e214f915500"
         },
         {
           "id": "artifact:supabase/migrations/20261129084139_managed_workforce.sql",
@@ -318,7 +318,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": null,
-          "after": "0edf36653da32370276a814ba779545a8649f94c50a54d876e94a520238acc3c"
+          "after": "490a26002a93abb6c8edad1c53d88e3e14c5bdc9e4ee37ca10b092dd97d2c0bb"
         },
         {
           "id": "runtime-dependency:package.json:@supabase/supabase-js",
@@ -343,7 +343,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": null,
-          "after": "33207a17c8631857330812351f0efa52f5a9ee362fd760cef1d0c6a0dbeca1de"
+          "after": "165597c96462cb2d53b30032a0cebb129ac41ac0c4ae0fb67cfafae97e3b3ccd"
         }
       ]
     },
@@ -492,17 +492,17 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": null,
-          "after": "54b57ca1b14e19ff325e6f83abcb83949d96cf9b8f0a55c9a67439bc503076ce"
+          "after": "c2c4ea932c1f34088bb5f09ac739cb449a55061366739764e0ad9af1856f6856"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": null,
-          "after": "c9c1cb4a210e0878a4abfceb9cefcf807fa895c7b36cfa29be7ebf8f86c18604"
+          "after": "80d156bc5917add26baddeddaa0491dc2e2afcc4ff6614e2458b87596a76d167"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": null,
-          "after": "5a90e55ce5dc67eb0d41e8d9a1fa550002e8752d791f26b97039201e0b59775a"
+          "after": "80105dc85926701f53132ed95b2820f931ebde664a7c7417ed8d5f9f289b80d7"
         },
         {
           "id": "contract:presentation->src/application/conversation-contract.ts",
@@ -552,7 +552,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": null,
-          "after": "d79a2bbcdb4ab6ffbe9727b113a79ac837a2b5becfcdd1950241d28e7faff654"
+          "after": "b0872f50abc3aaad3dc36041530a5cc7485966c675f4411126efbbc63a1111c8"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react",
@@ -623,6 +623,11 @@
           "result": "Opt in only for the MCP route. Next.js after keeps the read cleanup alive after a disconnect. PostgreSQL terminates the dedicated reader through the same scoped login."
         },
         {
+          "name": "Native platform webhooks",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks",
+          "result": "Selected. Supabase Database Webhooks deliver membership changes, and signed OpenAI wakeups with native delivery retries close missed transitions. OpenAI does not know whether a Supabase membership was revoked. The receiver uses the existing native pause/cancel path and has no autonomous schedule or execution queue."
+        },
+        {
           "name": "Vercel Git branch deployment controls",
           "reference": "https://vercel.com/docs/project-configuration/git-configuration",
           "result": "Disable automatic deployment for both PR branches. Existing GitHub Actions jobs supply deterministic evidence."
@@ -642,7 +647,11 @@
         },
         {
           "path": "src/application/workforce-http.ts",
-          "observation": "Workforce endpoints and owner routine controls for authorised native sessions."
+          "observation": "Workforce endpoints and owner routine controls for authorized native sessions."
+        },
+        {
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "Native database membership notifications and SDK-verified OpenAI wakeups only stop work for currently revoked owners. No delivery service or timer is implemented."
         },
         {
           "path": "package.json",
@@ -658,7 +667,12 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "e953e883ee5b363049795d4eb196eabfe4dc55ad3fbf649191e917797e400a73"
+          "after": "7ab11dbb1d878c6d3d21cc2519f57c281318c07425bd2059c8c04e0548c173f7"
+        },
+        {
+          "id": "artifact:app/api/managed-lifecycle/[source]/route.ts",
+          "before": null,
+          "after": "6da65b400d39ff5f712a254afb08aa3d2b142e8e89c5674ea24a6e7f6a9903fe"
         },
         {
           "id": "artifact:app/api/workforce/[[...path]]/route.ts",
@@ -673,7 +687,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "e953e883ee5b363049795d4eb196eabfe4dc55ad3fbf649191e917797e400a73"
+          "after": "7ab11dbb1d878c6d3d21cc2519f57c281318c07425bd2059c8c04e0548c173f7"
         },
         {
           "id": "artifact:next.config.ts",
@@ -693,17 +707,22 @@
         {
           "id": "artifact:src/application/http.ts",
           "before": null,
-          "after": "9d0741e4748e8607104023ff18a72b4e6005a5fa486cc17344159e17f93fe878"
+          "after": "25c659428ada4e82f5b1d1d40c9a947546afae98634cd5603ea6ca98ccde38f7"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": null,
+          "after": "d30479f2f3b3b28630211b3af6ad3e2751a6444f2a9574c864fb79fb0b71e2c2"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": null,
-          "after": "ff002946b892d93ef6e93711323370d6677de5ef845a5e82bfdb01c1bcdeec60"
+          "after": "f00f981fe6e325d37d5300cfc849ecfc138bd30380da70ef36ac766bd4b889f4"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "beaf40dc63ca9a49763aa7581e20c9ed1f14c4b0c6ad2eb1f62a6ded42234771"
+          "after": "aef55ead9e09ca99709c0ab9265bdd20e7581f6aa41fb5b38be2ee1f363224af"
         },
         {
           "id": "artifact:tsconfig.json",
@@ -714,6 +733,11 @@
           "id": "artifact:vercel.json",
           "before": null,
           "after": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2"
+        },
+        {
+          "id": "endpoint:app/api/managed-lifecycle/[source]/route.ts",
+          "before": null,
+          "after": "11bf8a0e8770c2ce326b516daa254e368f6840c15f14ced98d6e0b4cc4bef15f"
         },
         {
           "id": "endpoint:app/api/workforce/[[...path]]/route.ts",
@@ -743,7 +767,7 @@
         {
           "id": "external-interface:application:node:crypto",
           "before": null,
-          "after": "d096e08e2da1213985309dfe1b95b1edda75278ff0d114ac1e9153c5c17d915c"
+          "after": "d80d81d81e8feb91f95940d6a2677a241acf9c4b63f652655b029ed503d93d41"
         },
         {
           "id": "external-interface:application:openai",
@@ -753,7 +777,7 @@
         {
           "id": "external-interface:application:zod",
           "before": null,
-          "after": "67cc6df7b86203960e939c51a68652b2c4dc87987498172c32141e6574f751e3"
+          "after": "5ff47cb6c5d03a9fff0e4785dc1a839ff6656058dc3f6eda2868657b0c0a688f"
         },
         {
           "id": "external-interface:integration:zod",
@@ -761,9 +785,19 @@
           "after": "07f470a9ea505f3d45fce0a0ad97d3d9d81216496af850483670276ecfaeb4ef"
         },
         {
+          "id": "framework-entrypoint:app/api/managed-lifecycle/[source]/route.ts",
+          "before": null,
+          "after": "dac6c6ffd487acebd5e01bda2da75f6a662b14c888530e33bef7a43626d011dd"
+        },
+        {
           "id": "framework-entrypoint:app/api/workforce/[[...path]]/route.ts",
           "before": null,
           "after": "a028def1176ab485d1cc37ef64ec59fc83f9ab081ac2f7957bd19ec1c54ab900"
+        },
+        {
+          "id": "native-capability-candidate:src/application/managed-lifecycle.ts",
+          "before": null,
+          "after": "6cf453da0137a73c22e8de0fe0b5fa2e798ec21cc6efd5b78f11d7ca1e0e399c"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
@@ -814,6 +848,16 @@
           "id": "runtime-dependency:package.json:zod",
           "before": null,
           "after": "82dc741e0086ae6a3b9c5f2103ac99c604bc11b457fd2e3b3df478c12d0defba"
+        },
+        {
+          "id": "runtime-env:application:AICAFE_MEMBERSHIP_WEBHOOK_SECRET",
+          "before": null,
+          "after": "124c3d2c54a852b8c3d3f877434c32c51a44723e161bc31fe60b9c5d535448da"
+        },
+        {
+          "id": "runtime-env:application:OPENAI_WEBHOOK_SECRET",
+          "before": null,
+          "after": "d098cddabce418739d445f712e31fbe3c707e7a4d56c5353ef9433d50c68a77b"
         },
         {
           "id": "runtime-env:application:object",
@@ -886,7 +930,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "640439c380b37b8bd56fd74f5c2c3e2a580214a46fbd6c05bcdd9590ccc204fa"
+          "after": "ac3ef4778bff794c34e6b3bca3fc75042823a867d15552af8e18d3eade6a36eb"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -896,17 +940,17 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": null,
-          "after": "0b29f7fe29ecebb4fc8e5c0245dd9ca44e415f6d52f830449196d9c88895684d"
+          "after": "a6e6775931b3bc74614dc0758e0bc844b41d46d52df99e5d738d0058b7fa428e"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": null,
-          "after": "983aac5a5ae5977b13e0906fc8c97e01745036ff68fffbbc3110dd97cdfb0b39"
+          "after": "b89c20511b3cbe7d9750a325139234a52358af8ee549e8f6c53d73b60fee4722"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "aef08fa973f5fcf7c83611c91e4f884f6dd701ad4946da0030aab8b83488cd3c"
+          "after": "a1bcd5900a79c334f9c993a237eea3b83f8959eab4d2e1627e2361b9534759be"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
