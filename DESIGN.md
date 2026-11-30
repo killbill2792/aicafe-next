@@ -19,6 +19,8 @@ The approved visual reference is the AI Cafe prototype artifact (v6). Production
 
 All colour, material and motion tokens are on `:root` in `src/presentation/design/system.css`. They are redefined for system dark mode (`prefers-color-scheme`) and for an explicit choice (`[data-theme]`). Components use tokens only.
 
+Rich content from employees is drawn by Assistant UI's generative UI vocabulary and styled by its official stylesheet, `src/presentation/design/generative-ui.css`, which is vendored unchanged (its header records the source and checksum). Don't edit it: take a newer registry entry. `generative-ui-tokens.css` maps our tokens onto the variable names that stylesheet reads, so it follows both themes, and holds the few adjustments we make through its documented hooks: attribute selectors and the `--aui-*` variables.
+
 | Group | Tokens |
 | --- | --- |
 | Canvas and text | `--bg`, `--rail`, `--surface`, `--raised`, `--bubble`, `--fg`, `--fg-2`, `--fg-3`, `--line`, `--line-strong` |

@@ -1052,6 +1052,14 @@
         {
           "path": "dev/verification/feature-map.json",
           "observation": "Declares src/application/generative-ui.ts as a public interface with a documented presentation connection: the Assistant UI vocabulary names and schemas employees are given."
+        },
+        {
+          "path": "src/presentation/design/generative-ui.css",
+          "observation": "The official Assistant UI generative-ui-style registry entry (Radix variant), vendored unchanged with its source and checksum in the header. It styles the vocabulary's data-aui markup; no component or Tailwind is installed."
+        },
+        {
+          "path": "src/presentation/design/generative-ui-tokens.css",
+          "observation": "Maps our design tokens onto the variable names the official stylesheet reads, scoped to the generative UI root, and makes two adjustments through documented hooks: a five-line minimum for the multi-line Input, and the Card's own --aui-card-padding and --aui-panel variables on Home, where the deck is already the card."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1059,7 +1067,7 @@
         {
           "id": "artifact:DESIGN.md",
           "before": null,
-          "after": "ca4c7fc8010f999f446191166d4b46ffb039de0702bae869e5e719507084379e"
+          "after": "cf16228f9295807ac4bf890d69d0509e0ac21cb07abae939b9f2ade1d94496fa"
         },
         {
           "id": "artifact:src/presentation/avatar.tsx",
@@ -1070,6 +1078,26 @@
           "id": "artifact:src/presentation/conversation-runtime.tsx",
           "before": null,
           "after": "364f4e2202989e0966203ce08dc460dc92244667ff50d162fda672e1213adb30"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": null,
+          "after": "46bf5c1cbf3c411f93b746be611a4c369260bf6c353041fb4625555da723c5cb"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.d.css.ts",
+          "before": null,
+          "after": "b602df69d00da82bce73b0064d3492e145a0ca52c4bb8c03538d8b68349bf34e"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui.css",
+          "before": null,
+          "after": "fa87d2155909ff58ee67b7ebf745a37829a7b1b4c223f0968b1c9b98325e42e0"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui.d.css.ts",
+          "before": null,
+          "after": "002388cbe1c7833c43e88fcfc9a413204c2ef10fa7450399fccd0b65afe36b9e"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
@@ -1084,7 +1112,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": null,
-          "after": "62be29c4b8f8dc7ee5b9822b75df242b1a8b0b955b648af443b66b21330383fd"
+          "after": "4867ed7ae71832e74ed6f56914b11501962aca0f533849ef56f1cab1a534aaff"
         },
         {
           "id": "artifact:src/presentation/icons.tsx",
@@ -1129,7 +1157,7 @@
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": null,
-          "after": "9c0d539a5d3ecb0f2b50dd5ac73ee94295f8e011e4782a869750f1c1228af23d"
+          "after": "d2974e37ecb8bfeef3a12b7b0d5a42bc46fbb9456a2b044b3c8155628a94e456"
         },
         {
           "id": "contract:presentation->src/application/generative-ui.ts",
@@ -1214,7 +1242,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": null,
-          "after": "b1514f9ed9a464161777e9d31eb5f7fedd5e50bc11520997aff500ee80262273"
+          "after": "d291e06306f188cfcf6ab52b160d00fabff7e6575836986985fc43c6c2d6c4ea"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react-markdown",
@@ -1239,7 +1267,17 @@
         {
           "id": "unclassified-artifact:DESIGN.md",
           "before": null,
-          "after": "eebc2506168c837b86057762b8d6c69493a514bd60a905b6c67a02cd3c34d57b"
+          "after": "dea048368fd61a35dc51d271abcfa4d3253c3ac5b61c42e87d830c233dfd7628"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": null,
+          "after": "9a9ad6570cd80b4d474fb16f2dbf7631034d68028ce57b5ac623fb4a3ce29855"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui.css",
+          "before": null,
+          "after": "9c3196f1fbae8f3950f1ec4c567c331a3482ca7692d9a5d2c45e346bd0af9d54"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
@@ -1753,7 +1791,7 @@
         {
           "id": "architecture-proposal:docs/assistant-ui-capabilities.md",
           "before": null,
-          "after": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf"
+          "after": "23672e1606b7a00458e9d5c074e435088fd19027b591986c4805de7aa4055a6c"
         },
         {
           "id": "artifact:.github/workflows/development-verification.yml",
@@ -1798,12 +1836,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": null,
-          "after": "6d862bf72c98d0b6a5043c2fd62b699eee2c362884bb84eda3afc1573b74be03"
+          "after": "34354793008e50442559dc34f00290c73fd30f6e7ad488db60fa54e91f338914"
         },
         {
           "id": "artifact:docs/assistant-ui-capabilities.md",
           "before": null,
-          "after": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf"
+          "after": "23672e1606b7a00458e9d5c074e435088fd19027b591986c4805de7aa4055a6c"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",

@@ -41,6 +41,8 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await noHorizontalScroll(page);
   await capture(page, "home-light", testInfo);
   await page.emulateMedia({ colorScheme: "dark" });
+  // Still one card in dark mode: the theme's panel fill must not come back inside the deck.
+  await expect(page.locator('.deck [data-aui="card"]').first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await capture(page, "home-dark", testInfo);
 });
 
@@ -48,6 +50,11 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   test.skip(!desktop(testInfo));
   await signIn(page);
   const deck = page.locator(".deck");
+  // The deck is already the card, so Assistant UI's Card is plain inside it (no second panel).
+  const deckCard = deck.locator('[data-aui="card"]').first();
+  await expect(deckCard).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(deckCard).toHaveCSS("padding-left", "0px");
+  await expect(deck.locator('[data-aui="button"]').first()).toHaveCSS("background-color", /rgb\(11, 11, 10\)|rgb\(244, 244, 242\)/);
   const question = await deck.locator('[data-aui="card-title"]').first().textContent();
   await deck.locator('[data-aui="button"]').first().click();
   await expect(page.locator(".toast")).toContainText("is on it");
@@ -59,6 +66,8 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
   await expect(page.locator(".title-pill")).toContainText("Leo");
   // The answer is the prompt's native tool result: the conversation shows it answered and locked.
+  // In a conversation the same Card is the panel.
+  await expect(page.locator('[data-aui="root"] [data-aui="card"]').first()).not.toHaveCSS("padding-left", "0px");
   const answered = page.locator('fieldset[data-aui="answered"]', { hasText: question });
   await expect(answered).toBeVisible({ timeout: 15_000 });
   await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
@@ -140,6 +149,13 @@ test("approves an edited draft and opens a document beside the conversation", as
   // Maya's draft is a prompt_user form: the owner edits it and approves, and the edited values are the answer.
   const draft = page.locator('form[data-aui="card"]', { hasText: "Email to Coastline Dairy" });
   await expect(draft.locator('textarea[name="body"]')).toHaveValue(/Hi Jess/);
+  // The message field shows five full lines of text, measured inside its padding.
+  const lines = await draft.locator('textarea[name="body"]').evaluate((field) => {
+    const style = getComputedStyle(field);
+    return (field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
+  });
+  expect(lines).toBeGreaterThanOrEqual(4.95);
+  expect(lines).toBeLessThanOrEqual(5.05);
   await draft.locator('textarea[name="body"]').fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
   await draft.getByRole("button", { name: "Approve and send" }).click();
   await expect(page.locator(".bubble").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
