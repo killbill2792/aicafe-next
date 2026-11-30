@@ -1007,7 +1007,17 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": null,
-          "after": "84acbfc2e9bbbbd60cd709f965e78fc3b35e45e7f69ffce2f3efdd49de12c76d"
+          "after": "206a258e93fe9a44ec245762bffb43dbbc6e2652482179bb6efc68b8febcfe58"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.test.ts",
+          "before": null,
+          "after": "7ceffe389ac66e386eea3275f08599771260aedef7bc59eda17570e985113df7"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": null,
+          "after": "a27d4f9e75e6c61b2579fbf4cdfa0fa5cbff454332599cbc4b59a91c4f038b2f"
         },
         {
           "id": "artifact:src/presentation/ui.tsx",
@@ -1108,6 +1118,11 @@
           "id": "external-interface:presentation:tailwind-merge",
           "before": null,
           "after": "afacb2e4f0213218db537c840c2f14e16d47722f8491a240d7d6d553497dd15b"
+        },
+        {
+          "id": "external-interface:presentation:vitest",
+          "before": null,
+          "after": "6d4a2fd0375d0e72a51f99f6a456d778b845c5159b254201709798326f1862c4"
         },
         {
           "id": "native-capability-candidate:src/presentation/home.tsx",

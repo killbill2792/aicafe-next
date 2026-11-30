@@ -15,6 +15,7 @@ import { Icon } from "./icons";
 import { MessageMarkdown } from "./rich";
 import { Reasoning, ReasoningContent, ReasoningRoot, ReasoningText, ReasoningTrigger } from "./assistant-ui/elements/reasoning.aui";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
+import { toolLabel } from "./tool-labels";
 import { ComposerTriggerPopover } from "./assistant-ui/elements/composer-trigger-popover.aui";
 import { DirectiveText } from "./assistant-ui/elements/directive-text.aui";
 import { ToolGroupContent, ToolGroupRoot, ToolGroupTrigger } from "./assistant-ui/elements/tool-group.aui";
@@ -94,7 +95,7 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
             case "text": return <div className="bubble"><MessageMarkdown /></div>;
             case "reasoning": return <Reasoning {...part} />;
             case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
-            case "tool-call": return part.toolUI ?? <ToolFallback {...part} />;
+            case "tool-call": return part.toolUI ?? <ToolFallback {...part} toolName={toolLabel(part.toolName)} />;
             default: return null;
           }
         }}
