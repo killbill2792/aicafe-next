@@ -174,6 +174,10 @@
         {
           "path": "src/ai/managed-agents.test.ts",
           "observation": "Simulated SDK transport asserts the beta headers, credential and routine payloads, preservation of a separate provider MCP configuration, and transport retry behavior per native idempotency contract. Native initial text and image parts, plus MCP approval results use the same SDK."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Native session pagination, metadata update and deletion are delegated directly to the pinned SDK; no alternate runtime."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -211,7 +215,7 @@
         {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
           "before": null,
-          "after": "807bbe434acef9905f72285a49d0fb3bfbc430eaf2bb53528c62a4b5ea2671b1"
+          "after": "fa7703ae517ba7c660fceb7ee9acaeb468a61a3d9d460ada3a7c4165bd08769f"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -251,6 +255,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Disposable database regression exercises native SQL, tenant and same-tenant owner isolation, original and revision joins, forged claim resistance, PostgreSQL completion evidence, denied termination and grant release, and a new role on fixture facts."
+        },
+        {
+          "path": "supabase/migrations/20261129084139_managed_workforce.sql",
+          "observation": "Native PostgreSQL persists the owner rating and native message reference only because the Managed Agents API has no rating mutation."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -455,6 +463,10 @@
         {
           "path": "docs/managed-workforce.md",
           "observation": "Compares Assistant UI alternatives and records the handoff to PR #11."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Owner-authenticated thread and feedback endpoints expose native session operations to the existing Assistant UI adapter."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -492,7 +504,7 @@
         {
           "id": "endpoint:app/api/managed-conversations/[[...path]]/route.ts",
           "before": null,
-          "after": "8d4c5b6494512f21eea261e1d14ca84d4547ed13d8a06af217a3a3933181d222"
+          "after": "53b74cc43741130f49161afa9912248f47dc2e2296d20749311cbe20e56248ac"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/react",
@@ -527,7 +539,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": null,
-          "after": "62f2fab7c3cc9543d10dcbe1eca6243a7b2f27b8f31260e6765c3f1c97eaa1e7"
+          "after": "cdca2c0c44d2a61bcf8db0d92225e89f0a152c038822cf6e8a77a3fe91ec2bc4"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react",
@@ -552,7 +564,7 @@
         {
           "id": "transport:src/application/conversations.ts",
           "before": null,
-          "after": "16ec2bfd180e8b4529055218a8d81b2bab6c9d9c8c3437646fcccbdb534c8a10"
+          "after": "6445a7ae0fc6b8ddf63453257133f2efa65080e0acd4c3547b432adee5872e80"
         },
         {
           "id": "transport:src/presentation/managed-conversation-adapter.ts",
@@ -635,6 +647,10 @@
         {
           "path": "vercel.json",
           "observation": "Exact branch-only settings prevent auto previews. The employee MCP function opts into native request cancellation."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Retains authorization, protects standing work, and preserves provider metadata identity during native session operations."
         }
       ],
       "authorization": "Existing scope of PR #9 and the native-first five-block requirement in ARCHITECTURE.md. Production activation and changes to existing live database grants require separate authorization.",
@@ -752,7 +768,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": null,
-          "after": "0d2a082761a34109bcc06dcce8e672a3eb47b4bd1087271119b383ff6b47404d"
+          "after": "2b249ec9b60e6ea89890a3ddd9266473b0218503fb40cd28a9826e905acf80c4"
         },
         {
           "id": "ownership:application.identity",
@@ -1017,12 +1033,12 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "f4615d964a2b9b49d4dfac0ba0a9bf41e395f9f90699a0163eaa7a727c9f8a33"
+          "after": "8568670ca74797c04c92f4510815d1b32fb255aeec032d4207ccfbbbf864d191"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": null,
-          "after": "3975d9fb70f1f196ff96665f247c36eebb950e35776fcaa6df9bf1c07117aca3"
+          "after": "046a10ce05e325ba886bbd08ad9f2314822b3011b19fef78637d480d2ebcb5e4"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261130095959_workforce_delivery_extensions.sql",
@@ -1037,7 +1053,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": null,
-          "after": "b1a7d9dd8db8759a2d0c7a676643d85d6064f8bfbd6cec77623ccc62ff77d77d"
+          "after": "9b47df36b8be3af83d15b869df78e64bbd749e9be6d2db1c31270fc461d463ed"
         }
       ]
     },
