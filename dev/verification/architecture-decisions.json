@@ -1178,6 +1178,10 @@
         {
           "path": "app/owner-app.tsx",
           "observation": "Supabase Auth sign-in, recovery, password change, sign-out and preferences are supplied to the Workspace."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "An owner conversation retry with an existing receipt checks authority, releases the membership row lock while waiting for the provider, and checks again before recording the receipt or returning the session. The PostgreSQL retry test proves the row is unlocked during the provider read and that a revocation in that window is refused without recording."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1270,7 +1274,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "d6a90b448a3f57a7cf053f727f98c1c516cbdda0deccb8a341311a4e14acf2b3",
-          "after": "716dbad1303e0b5b716b8522af56d5cf2879b63400c4a333567defb0a4bc2e63"
+          "after": "891aa57823402724deb9faa7a9de84e991b8e139d2fe2502770f046b1c2295f0"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -1576,7 +1580,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "38353d86952d6babf1203124060269e4bad492fe969361919a517ff1f6235821",
-          "after": "fcfae2f609648e7cad741885d6782cbd64a8d6a1ca077973db7e3e84f61475ec"
+          "after": "261613eccf6dc67dd2d663dc6cd56ef65149fce8e822a25ea72f043f7d48fac6"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",

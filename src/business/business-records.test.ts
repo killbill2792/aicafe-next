@@ -296,9 +296,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const request = { businessId, kind: "peer" as const, requesterId: employee.id, id: lessonId };
       expect(await store.reserveRequest(connection, request, colleague.id, "fixture digest")).toBe(true);
       expect(await store.reserveRequest(connection, request, colleague.id, "fixture digest")).toBe(false);
-      expect(await store.workRequest(connection, request)).toMatchObject({ recipient_id: colleague.id, session_id: null });
+      expect(await store.workRequest(connection, request)).toMatchObject({ recipient_id: colleague.id, native_id: null });
       await store.recordRequest(connection, request, "managed-peer-session");
-      expect(await store.workRequest(connection, request)).toMatchObject({ session_id: "managed-peer-session" });
+      expect(await store.workRequest(connection, request)).toMatchObject({ native_id: "managed-peer-session" });
     });
     expect(await store.ownsPeerSession(employee, "managed-peer-session")).toBe(true);
     expect(await store.ownsPeerSession(colleague, "managed-peer-session")).toBe(false);
@@ -420,6 +420,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let cancels = 0;
     let indexed = false;
     let providerReads = 0;
+    let revokeDuringRead = false;
     const client = new OpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
@@ -434,6 +435,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
         }
         providerReads++;
+        // No membership row lock is held while waiting for the provider.
+        await admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+        if (revokeDuringRead) await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
         if (path.endsWith(`/${session.id}`)) return Response.json(session);
         return Response.json({ data: indexed ? [session] : [], has_more: false });
       },
@@ -459,6 +463,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
       };
       await assertRevokedRetry();
+      // A revocation while the provider responds is caught before the receipt is recorded or the session returned.
+      revokeDuringRead = true;
+      try {
+        await expect(start()).rejects.toMatchObject({ status: 403 });
+      } finally {
+        revokeDuringRead = false;
+        await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+      }
+      expect((await store.lock("check-receipt", (connection) => store.workRequest(connection, {
+        businessId, kind: "conversation", requesterId: owner.userId, id: requestId,
+      })))?.native_id).toBeNull();
       expect(await start()).toMatchObject({ id: session.id });
       await assertRevokedRetry();
     } else {

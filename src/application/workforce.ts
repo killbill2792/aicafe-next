@@ -331,14 +331,15 @@ export class Workforce {
     }
     const metadata = { ...scope(employee), kind: request.kind, requester: request.requesterId, request: request.id };
     if (receipt) {
+      // Authority is checked before the provider read and again before anything is recorded or returned.
+      // No transaction, and so no membership row lock, is held while waiting for the provider.
+      await this.store.transaction(connection, verifyRequester);
+      const confirmed = receipt.native_id;
+      const session = confirmed ? await this.agents.session(confirmed) : (await this.agents.sessions(agentId, metadata)).data[0];
+      if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
       return this.store.transaction(connection, async () => {
         await verifyRequester();
-        const confirmed = receipt.native_id;
-        if (confirmed) return this.agents.session(confirmed);
-        const previous = await this.agents.sessions(agentId, metadata);
-        const session = previous.data[0];
-        if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
-        await this.store.recordRequest(connection, request, session.id);
+        if (!confirmed) await this.store.recordRequest(connection, request, session.id);
         return session;
       });
     }
