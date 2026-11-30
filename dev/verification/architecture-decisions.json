@@ -2223,7 +2223,7 @@
       "id": "native-owner-prompt-lifecycle-and-capability-audit",
       "title": "Carry native execution and nested transcripts to Assistant UI",
       "owner": "application",
-      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable. PR #11 vendors the official Assistant UI registry stylesheet, and the workspace still has CSS selectors for the removed handwritten cards. Assistant UI infers pending tool rendering from the message status and disables ordinary composer sends during a run without its queue. The provider can finish prompt arguments while the turn continues, and accepts immediate steering. PR #11 also brought native tool cards that need the authorized MCP result and approval arguments. The former wire discarded native kinds and delegation. Owner approval, steering and session-start connections could prevent revocation while OpenAI acknowledged the request.",
+      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable. PR #11 vendors the official Assistant UI registry stylesheet, and the workspace still has CSS selectors for the removed handwritten cards. Assistant UI infers pending tool rendering from the message status and disables ordinary composer sends during a run without its queue. The provider can finish prompt arguments while the turn continues, and accepts immediate steering. PR #11 also brought native tool cards that need the authorized MCP result and approval arguments. The former wire discarded native kinds and delegation. Owner approval, steering and session-start connections could prevent revocation while OpenAI acknowledged the request. Live migration verification also exposed immutable Supabase PUBLIC pg_net grants, which violate the scoped SQL reader boundary. Durable revocation must retain native queue leases without database HTTP credentials. The latest review also requires first-page receipt reconciliation, removal of the agent-create 10s abort and both signed lifecycle events.",
       "nativeAlternatives": [
         {
           "name": "OpenAI async function calls",
@@ -2251,12 +2251,22 @@
           "result": "The upstream shadcn registry and direct hosts share this generator. The workspace reuses the official stylesheet and token adapter already present in PR #11."
         },
         {
-          "name": "Supabase durable Queues and Cron",
+          "name": "Supabase Queues and Vercel Cron",
           "reference": "https://supabase.com/docs/guides/queues",
-          "result": "Retain the newer base branch's native transactional queue, retry and acknowledgment. Do not add the superseded one-shot webhook trigger or its fixture."
+          "result": "Selected native PGMQ leases and scoped acknowledgment plus the existing Vercel project's native authenticated Cron GET. The production ACL probe showed that the managed pg_net PUBLIC grants cannot be revoked by postgres. Removed the newly installed pg_net transport before activation; the SQL reader now has no unintended relation or definer privileges. No new worker service or scheduler."
+        },
+        {
+          "name": "Managed Supabase pg_net permissions",
+          "reference": "https://supabase.com/kb/troubleshooting/revoking-access-to-pg_net-objects-has-no-effect-0bbc16",
+          "result": "Rejected HTTP delivery through pg_net because every direct login can read queue credentials under managed PUBLIC grants. Vercel Cron requires CRON_SECRET and a minute-schedule-capable plan."
+        },
+        {
+          "name": "Vercel Cron Jobs",
+          "reference": "https://vercel.com/docs/cron-jobs/manage-cron-jobs",
+          "result": "Use the platform schedule and bearer authorization; PGMQ owns durable retries via visibility leases."
         }
       ],
-      "ownership": "OpenAI owns session, turn and call identity, status and results. The application verifies the active call and current owner grant. Assistant UI owns rich components, tool rendering and grouping. Workspace business UI supplies theme tokens and current authorization presentation.",
+      "ownership": "OpenAI owns session, turn and call identity, status and results. The application verifies the active call and current owner grant. Assistant UI owns rich components, tool rendering and grouping. Workspace business UI supplies theme tokens and current authorization presentation. PGMQ owns the committed revocation receipt, native visibility lease and retry; Vercel Cron owns only the wakeup. Restricted application SQL can claim and acknowledge, but neither role can access the raw queue. OpenAI owns pause and cancel outcomes.",
       "capabilities": [
         "conversation-presentation",
         "managed-sessions-and-history",
@@ -2264,8 +2274,8 @@
         "identity-and-session-mapping",
         "business-auth-data-storage-sync"
       ],
-      "replacementImpact": "Provider replacement changes the native items/events adapter and tool result interface. Presentation replacement changes the vocabulary and theme connections. The business MCP transport and storage grant remain at their existing boundaries. The draft branch uses the existing Vercel preview opt-out.",
-      "authorization": "Owner-requested continuation of the native-first audit after the PR #9 to PR #11 handoff.",
+      "replacementImpact": "Provider replacement changes the native items/events adapter and tool result interface. Presentation replacement changes the vocabulary and theme connections. The business MCP transport and storage grant remain at their existing boundaries. The draft branch uses the existing Vercel preview opt-out. The transport correction changes only the lifecycle endpoint, existing store adapter, migration and Vercel schedule. No second queue or application timer.",
+      "authorization": "Owner-requested continuation of the native-first audit after the PR #9 to PR #11 handoff. Explicit owner authorization on Nov 30 to apply production migrations and complete live acceptance, with consolidated review requests.",
       "evidence": [
         {
           "path": "docs/assistant-ui-capabilities.md",
@@ -2298,6 +2308,30 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Both native prompt cancellation and remote thread lifecycle/feedback browser journeys are retained. Combined browser tests pending CI."
+        },
+        {
+          "path": "supabase/migrations/20261130185958_remove_unsafe_workforce_pg_net_transport.sql",
+          "observation": "Applied to production after checking pending HTTP requests and revocations were zero and no other trigger, cron or function used pg_net. Removed only the newly installed extension and superseded function. No production business data changed."
+        },
+        {
+          "path": "supabase/migrations/20261130190422_workforce_native_queue_claim.sql",
+          "observation": "Applied to production. Native PGMQ lease, tenant filter and scoped acknowledgment tested in a rollback-only transaction; both roles denied raw queue, reader/anon/authenticated denied claim function."
+        },
+        {
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "Authenticated native Cron GET checks configured tenant and invokes existing stop reconciliation; failed or busy receipt remains unacknowledged for retry. Both signed OpenAI wakeups retained."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "First page includes receipt-backed sessions verified by native metadata lookups and owned-session authorization; native cursor remains unchanged. Exact metadata lookups are needed for missing receipts until indexing completes."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Removed custom ten-second abort from saved-agent create; provider SDK defaults and no automatic create retry retain uncertain receipt reconciliation."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Added native page receipt visibility before and after index and replaced obsolete HTTP fixture with native queue redelivery. Strict TypeScript and 78 non-PostgreSQL tests passed; 27 database tests still require CI."
         }
       ],
       "changes": [
@@ -2309,7 +2343,12 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "3ffc4b4a396eadb1673aa6d1475bc8adc5b957448e9891d3efd1406c3020be80",
-          "after": "df20232a9dd83176b28865104eab21cdc07d8307fd4b2140fa3f69099720bf65"
+          "after": "a17ed658ac873bdbafd2b600e1d70185cdb206152218ec61ab87a653c5b5656d"
+        },
+        {
+          "id": "artifact:app/api/managed-lifecycle/[source]/route.ts",
+          "before": "6da65b400d39ff5f712a254afb08aa3d2b142e8e89c5674ea24a6e7f6a9903fe",
+          "after": "286ab6f8ce580ea422511e2d1e00c40e2e9892890a62da555a65137e4e0af52c"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -2339,7 +2378,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "3ffc4b4a396eadb1673aa6d1475bc8adc5b957448e9891d3efd1406c3020be80",
-          "after": "df20232a9dd83176b28865104eab21cdc07d8307fd4b2140fa3f69099720bf65"
+          "after": "a17ed658ac873bdbafd2b600e1d70185cdb206152218ec61ab87a653c5b5656d"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
@@ -2349,7 +2388,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "28eef1e2e85be93966a1d5e1052110b1b12b8e2f404c4d8a63326da5b49976a8",
-          "after": "5ae710414731cb652c3d4dc82974096e2d49be8531f3ffe6c9f771ef02464524"
+          "after": "15e4cdfd4c44a8b37c20012b944ce1b3d5e13e1d218fb5e09938f0fc9d15dd65"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -2367,19 +2406,24 @@
           "after": "c39dc29a8876644c9490b46d046d4fc32c12c41639926c2a5c6b31e4bf06de84"
         },
         {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "df14bf080a869f963d21c0d7534eacbd5f0318ba17cd18f3f29d8fb2d2331cf7",
+          "after": "484ef2f280fa82b1ce8522b9a1dd76b17feee9c8caa396b42d21c9a6f1b46c60"
+        },
+        {
           "id": "artifact:src/application/workforce.ts",
           "before": "f8e4197cac6db9c95b4cfad46b1c9831e56e691f452d2998f292185a3af98fdc",
-          "after": "469a3eb1ccc2e1cdc00e152fa3717ecb5f3005cd28331d0fc5d6f2b762af9144"
+          "after": "daba398b94a9e2261c0bdfcb9b84153b52b65c1411b739d69c3ba80474c4a1a5"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "046fe3369a3a31b3336c59828f38d540182af19a8ed34885d033c282b5cbc200",
-          "after": "f5f434d027ccaf22e27d99a88cab2ec3e83f8014fba795f786bd20b936e8a8f8"
+          "after": "ccdd5db75ef5a4cc2f99fc563828a56ad2418fe58ab8e64e77e113251fbae22d"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "06bc32e2b42173eebeb574d5920e7d107da1aeb5ce5858b546fba1374396c73f",
-          "after": "9a3ed0366f4c46d91fbf04f27bd78c21c178b7d9f721e716d3d30504cebe1bc7"
+          "after": "0f637af39bf0c806473a1bb0d0cbfebe3a377a985c4b52d4fbfe755f0b835209"
         },
         {
           "id": "artifact:src/presentation/design/generative-ui.css",
@@ -2432,9 +2476,19 @@
           "after": "07af72e3d7e6a665dbda60c30489caf97f259fc440766e11b6a417d9dd443aa5"
         },
         {
+          "id": "artifact:supabase/migrations/20261130185958_remove_unsafe_workforce_pg_net_transport.sql",
+          "before": null,
+          "after": "f2aedc80134719a2544867ad7e175078f0368481cb3115b7699d02b8c0c298d9"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261130190422_workforce_native_queue_claim.sql",
+          "before": null,
+          "after": "829b36f609e99e2850ae66cab7c26da3c69d5b2e04d2fe699ae8f483399201c4"
+        },
+        {
           "id": "artifact:vercel.json",
           "before": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2",
-          "after": "a23c81eda7f23f7def272fb2eb656e75a260cc958e40e18102d766fe216cab1d"
+          "after": "61e12feb9fe308136decb82c431c255335442cb585c07d1744de480aece01c23"
         },
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
@@ -2452,6 +2506,11 @@
           "after": "d92601962f7f0c7efc1b45a7a6ec77a831c8c0367b13ab98450b0072a8575487"
         },
         {
+          "id": "endpoint:app/api/managed-lifecycle/[source]/route.ts",
+          "before": "11bf8a0e8770c2ce326b516daa254e368f6840c15f14ced98d6e0b4cc4bef15f",
+          "after": "b2d804d3e1b1e3d657ef73d04fe45fdd5d92da488ca76a56c804a17329dea032"
+        },
+        {
           "id": "external-interface:application:@modelcontextprotocol/sdk/types.js",
           "before": null,
           "after": "7efa7a1d8c5d1549046a54b1bbfc948baca097e0094a5cd27f275169fdca4998"
@@ -2464,7 +2523,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "cc03a0c44e06ac11207468abe5fa5dd77fbb9fd7f387fc2a24ff8873cf4020e4",
-          "after": "3a9649679a0d53a7bf1dbfac1eccbfa32932166370392e9a8f614e27c2704bea"
+          "after": "ba625f751152e02c81ac4e3856e8260f949dd68632d05400b27237e1cb9dc096"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
@@ -2474,17 +2533,42 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "83e7e8ca4c1eaeee8c38e5286dac66cb91da9075c4b7e898a2c56aa08cf03266",
-          "after": "da409b0ce585b7485af8034c243fd69a5dba160a24468f936ddfaf05eafea70f"
+          "after": "1c0ae164001c706057dd2260b4e299a1f333f721e11471b192bfeb8e40fe2200"
+        },
+        {
+          "id": "runtime-env:application:AICAFE_MEMBERSHIP_WEBHOOK_SECRET",
+          "before": "124c3d2c54a852b8c3d3f877434c32c51a44723e161bc31fe60b9c5d535448da",
+          "after": null
+        },
+        {
+          "id": "runtime-env:application:CAFE_BUSINESS_ID",
+          "before": null,
+          "after": "11dbfc788a09839009e39b56785ac7fc318c706cfd16bef1ed2f2506903a719b"
+        },
+        {
+          "id": "runtime-env:application:CRON_SECRET",
+          "before": null,
+          "after": "8ce80adfd323f3896da0f7e4751745e6d0b8e073063ffed83feb20e0a26c3167"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261130185958_remove_unsafe_workforce_pg_net_transport.sql",
+          "before": null,
+          "after": "f2aedc80134719a2544867ad7e175078f0368481cb3115b7699d02b8c0c298d9"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261130190422_workforce_native_queue_claim.sql",
+          "before": null,
+          "after": "829b36f609e99e2850ae66cab7c26da3c69d5b2e04d2fe699ae8f483399201c4"
         },
         {
           "id": "service-or-data-config:vercel.json",
           "before": "e4023e83fdda778e1f31a97194dc5cec7f61f22b27bed1ab7b3d95426131eeb2",
-          "after": "a23c81eda7f23f7def272fb2eb656e75a260cc958e40e18102d766fe216cab1d"
+          "after": "61e12feb9fe308136decb82c431c255335442cb585c07d1744de480aece01c23"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "36df724a44c980ab14f10c250165b676f2f4dec65c5ccef025260f82e8aac25f",
-          "after": "d5b56ca03195587faff50a898de823b5fc60a845ab09bd2fe314ebd9573e3a70"
+          "after": "a30d757a8787a3d823e86471478adb4465f1fff393da0c1b59ce5eb03a4a216e"
         },
         {
           "id": "transport:src/presentation/thread.tsx",

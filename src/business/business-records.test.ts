@@ -80,6 +80,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.reserveRequest(connection, request, requester, "confirmed-conversation");
       await store.recordRequest(connection, request, "receiving-check");
     });
+    let receiptIndexed = false;
     const client = new OpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
@@ -87,6 +88,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const url = new URL(String(request));
         const path = url.pathname;
         if (path.endsWith("/sessions")) {
+          if (!url.searchParams.has("agent_id")) return Response.json({ data: receiptIndexed ? [{ id: "receiving-check", status: "idle", agent: { id: `agent-${requester}` }, metadata: { business_id: businessId, employee_id: requester, kind: "conversation", requester: owner.userId, request: openRequestId, title: "Receiving check" } }] : [], has_more: false });
           const id = url.searchParams.get("agent_id")?.replace(/^agent-/, "");
           expect([requester, colleague]).toContain(id);
           await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
@@ -95,7 +97,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         if (path.endsWith("/receiving-check")) return Response.json({
           id: "receiving-check", status: "idle", agent: { id: `agent-${requester}` },
-          metadata: { business_id: businessId, employee_id: requester, kind: "conversation", title: "Receiving check" },
+          metadata: { business_id: businessId, employee_id: requester, kind: "conversation", requester: owner.userId, request: openRequestId, title: "Receiving check" },
         });
         if (path.endsWith(`work-${requester}`)) return Response.json({
           id: `work-${requester}`, status: "idle", agent: { id: `agent-${requester}` },
@@ -107,6 +109,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, reader, "disposable-secret");
     expect(await workforce.conversation(owner, `work-${requester}`)).toMatchObject({ employee: { id: requester } });
+    expect((await workforce.conversationPage(owner, { limit: 1 })).conversations).toMatchObject([{ id: "receiving-check" }]);
+    receiptIndexed = true;
+    expect((await workforce.conversationPage(owner, { limit: 1 })).conversations).toMatchObject([{ id: "receiving-check" }]);
+    receiptIndexed = false;
     expect(await workforce.conversations(owner)).toMatchObject([
       { id: `work-${requester}`, employee: { id: requester } },
       { id: "receiving-check", title: "Receiving check", employee: { id: requester } },
@@ -1020,37 +1026,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
     const count = async () => (await admin.query("select count(*)::int as size from pgmq.q_aicafe_membership_revocations")).rows[0].size;
-    const dispatch = () => admin.query("select aicafe_workforce.deliver_membership_revocations()");
-    const delivery = async () => (await admin.query("select id, body, headers from net.http_request_queue order by id desc limit 1")).rows[0];
     const revoke = () => admin.query("update public.memberships set can_see_profit = false where business_id = $1 and user_id = $2",
       [principal.businessId, principal.userId]);
-    const configure = (business: string) => admin.query(
-      `insert into vault.decrypted_secrets values ('aicafe_membership_webhook', $1)
-       on conflict (name) do update set decrypted_secret = excluded.decrypted_secret`,
-      [JSON.stringify({ business_id: business, secret: "fixture-webhook-secret", url: "https://fixture.test/lifecycle/supabase" })],
-    );
-    const send = (body: unknown, headers: HeadersInit) => managedLifecycleRequest(new Request("https://fixture.test/lifecycle/supabase", {
-      method: "POST", body: JSON.stringify(body), headers,
-    }), "supabase");
+    const send = (headers: HeadersInit) => managedLifecycleRequest(new Request("https://fixture.test/lifecycle/supabase", { headers }), "supabase");
 
-    // This test substitutes Vault and pg_net; PGMQ itself is the pinned upstream SQL.
-    await admin.query(`
-      create schema vault;
-      create table vault.decrypted_secrets (name text primary key, decrypted_secret text);
-      create schema net;
-      grant usage on schema net to public;
-      create table net.http_request_queue (
-        id bigint generated always as identity primary key, url text, headers jsonb, body jsonb, timeout_milliseconds integer
-      );
-      grant select on net.http_request_queue to public;
-      create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
-      returns bigint language sql as $$
-        insert into net.http_request_queue(url, headers, body, timeout_milliseconds)
-        values ($1, $3, $2, $4) returning id
-      $$;
-    `);
+    // PGMQ itself is the pinned upstream SQL. A disposable empty net schema
+    // satisfies the historical migration before applying the corrective drop.
+    await admin.query("create schema net");
     await admin.query(readFileSync(process.env.AICAFE_TEST_PGMQ_SQL!, "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130100000_workforce_membership_webhook.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130185958_remove_unsafe_workforce_pg_net_transport.sql", import.meta.url), "utf8").replace("drop extension pg_net;", "drop schema net;"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130190422_workforce_native_queue_claim.sql", import.meta.url), "utf8"));
     await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [principal.businessId, principal.userId]);
     await store.lock(id, async (connection) => {
       let employee = await store.reserve(connection, principal, id, {
@@ -1060,7 +1046,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employee = await store.providerReference(connection, employee, "work_session_id", session.id);
       // Removed employees may still have unsettled native work after an interrupted removal.
       await store.setState(connection, employee, "removed");
-      await expect(connection.query("select * from net.http_request_queue")).rejects.toMatchObject({ code: "42501" });
       await expect(connection.query("select * from pgmq.q_aicafe_membership_revocations")).rejects.toMatchObject({ code: "42501" });
     });
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [principal.userId]);
@@ -1074,44 +1059,31 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
     expect(await count()).toBe(0);
     await revoke();
-    await dispatch();
-    expect(await delivery()).toBeUndefined();
-    await configure(otherBusiness);
-    await dispatch();
-    expect(await delivery()).toBeUndefined();
-    await configure(businessId);
-    await dispatch();
-    const first = await delivery();
-    expect(first.body.old_record).toMatchObject({ business_id: businessId, user_id: principal.userId });
-
+    expect(await store.claimMembershipRevocations(otherBusiness)).toEqual([]);
     const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce, membership: {} as Membership });
-    vi.stubEnv("AICAFE_MEMBERSHIP_WEBHOOK_SECRET", "fixture-webhook-secret");
+    vi.stubEnv("CRON_SECRET", "fixture-cron-secret");
+    vi.stubEnv("CAFE_BUSINESS_ID", businessId);
+    const headers = { Authorization: "Bearer fixture-cron-secret" };
     try {
-      expect((await send(first.body, {})).status).toBe(401);
-      await store.acknowledgeMembershipRevocation(owner, first.body.queue_id);
+      expect((await send({})).status).toBe(401);
+      const receipt = String((await admin.query("select msg_id from pgmq.q_aicafe_membership_revocations")).rows[0].msg_id);
+      await store.acknowledgeMembershipRevocation(owner, receipt);
       expect(await count()).toBe(1);
-      await store.lock(id, async () => expect((await send(first.body, first.headers)).status).toBe(503));
+      await store.lock(id, async () => expect((await send(headers)).status).toBe(503));
       expect(session.status).toBe("in_progress");
       expect(await count()).toBe(1);
-      await dispatch();
-      expect((await delivery()).id).toBe(first.id);
+      expect(await store.claimMembershipRevocations(businessId)).toEqual([]);
       // Advance native visibility without waiting for the production lease duration.
-      await admin.query("select pgmq.set_vt('aicafe_membership_revocations', $1, 0)", [first.body.queue_id]);
-      await dispatch();
-      const retry = await delivery();
-      expect(retry.id).not.toBe(first.id);
-      expect(retry.body).toEqual(first.body);
-      expect((await send(retry.body, retry.headers)).status).toBe(204);
+      await admin.query("select pgmq.set_vt('aicafe_membership_revocations', $1, 0)", [receipt]);
+      expect((await send(headers)).status).toBe(204);
       expect(session.status).toBe("idle");
       expect((await store.employee(principal, id)).state).toBe("removed");
       expect(await count()).toBe(0);
-      expect((await send(retry.body, retry.headers)).status).toBe(204);
+      expect((await send(headers)).status).toBe(204);
       await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [principal.userId]);
       await admin.query("delete from public.memberships where user_id = $1", [principal.userId]);
-      await dispatch();
-      const deleted = await delivery();
-      expect(deleted.body.type).toBe("DELETE");
-      expect((await send(deleted.body, deleted.headers)).status).toBe(204);
+      expect(await count()).toBe(1);
+      expect((await send(headers)).status).toBe(204);
       expect(await count()).toBe(0);
     } finally {
       runtime.mockRestore();

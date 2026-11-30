@@ -156,6 +156,12 @@ export class WorkforceStore {
     );
   }
 
+  async claimMembershipRevocations(businessId: string) {
+    return (await this.pool.query<{ receipt: string; business_id: string; owner_id: string }>(
+      "select * from aicafe_workforce.claim_membership_revocations($1)", [businessId],
+    )).rows;
+  }
+
   async acknowledgeMembershipRevocation(owner: Owner, receipt: string) {
     await this.pool.query("select aicafe_workforce.acknowledge_membership_revocation($1, $2, $3)",
       [receipt, owner.businessId, owner.userId]);

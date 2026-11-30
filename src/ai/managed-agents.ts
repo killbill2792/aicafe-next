@@ -69,7 +69,7 @@ export class ManagedAgents {
       metadata: { employee_id: profile.id, business_id: profile.businessId },
       tools: this.tools(profile.autonomous),
       multi_agent: { enabled: true },
-    }, { signal: AbortSignal.timeout(10_000), maxRetries: 0 });
+    }, { maxRetries: 0 });
   }
 
   editEmployee(id: string, name: string) {

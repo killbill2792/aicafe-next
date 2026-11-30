@@ -12,5 +12,11 @@
       "claude/trusting-volta-3lkcd6": false,
       "intelligence/native-capability-audit": false
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/managed-lifecycle/supabase",
+      "schedule": "* * * * *"
+    }
+  ]
 }

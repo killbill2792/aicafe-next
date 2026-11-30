@@ -529,6 +529,34 @@ export class Workforce {
           && session.metadata.requester === owner.userId && ["work", "conversation"].includes(session.metadata.kind)
           ? [threadSummary(session, employee)] : [];
       });
+      // A confirmed receipt can precede the provider's metadata index. Include
+      // only unindexed receipts on the first page; indexed history keeps its
+      // native pagination and cursor. A new index entry may race a later page;
+      // Assistant UI identifies threads by their native session IDs.
+      if (!pagination.after) {
+        const found = new Set(conversations.map(({ id }) => id));
+        for (const employee of employees.values()) {
+          if (!employee.agent_id) continue;
+          for (const receipt of await this.store.employeeRequests(connection, employee)) {
+            if (receipt.kind !== "conversation" || receipt.requester_id !== owner.userId
+                || !receipt.native_id || found.has(receipt.native_id)) continue;
+            const indexed = await this.agents.sessionPage({
+              business_id: owner.businessId, requester: owner.userId,
+              employee_id: employee.id, kind: "conversation", request: receipt.request_id,
+            }, { limit: 1 }, signal);
+            if (indexed.data.some(({ id }) => id === receipt.native_id)) continue;
+            try {
+              const { session } = await this.ownedConversation(owner, receipt.native_id, connection, signal);
+              if (session.metadata.kind !== "conversation" || session.metadata.employee_id !== employee.id
+                  || session.metadata.requester !== owner.userId || session.metadata.request !== receipt.request_id) continue;
+              conversations.unshift(threadSummary(session, employee));
+              found.add(session.id);
+            } catch (error) {
+              if (!(error instanceof AccessError && error.status === 404)) throw error;
+            }
+          }
+        }
+      }
       return { conversations, nextCursor: page.hasNextPage() ? page.data.at(-1)?.id : undefined };
     });
   }
