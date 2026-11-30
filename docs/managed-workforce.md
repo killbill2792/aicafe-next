@@ -11,7 +11,7 @@ The OpenAI managed Agents API owns employee execution, durable sessions, schedul
 | `GET /api/managed-conversations/{id}/events` | Subscribe first, load the saved snapshot, then send visible native events. PostgreSQL orders protected snapshots and visible event delivery with revocation. Recheck Supabase Auth before new root turns and every 30 seconds while open. Reconnect with a fresh snapshot. |
 | `POST /api/managed-conversations/{id}` | Submit the latest input parts with their client-generated idempotency key. A 202 means OpenAI accepted the input. |
 | `POST /api/managed-conversations/{id}/cancel` | Request native cancellation of the current turn. The event feed reports its outcome. |
-| `POST /api/managed-conversations/{id}/approvals` | Submit `{ requestId, decision }` for a native MCP approval in the authorized conversation, with `approve` or `deny`. OpenAI owns the request and its outcome. |
+| `POST /api/managed-conversations/{id}/approvals` | Submit `{ requestId, decision }` for a native MCP approval in the authorized conversation, with `approve`, `deny`, or `cancel`. OpenAI owns the request and its outcome. |
 | `GET /api/managed-conversations/{id}/artifacts/{artifactId}` | Download a published artifact from its authorized session |
 | `/api/workforce` | Owner-only employee creation, edits, pause, removal, starter templates, conversation creation, native routine controls, and lesson corrections |
 | `/api/workforce/{employeeId}/routines` | List native routines across the employee's sessions, including ongoing work, owner conversations, and colleague assignments. Owner-created routines target ongoing work. Mutations verify the existing native target belongs to the employee and the business. |

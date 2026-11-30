@@ -147,7 +147,7 @@ export class ManagedAgents {
     });
   }
 
-  answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny") {
+  answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny" | "cancel") {
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId,
         response: { type: "mcp_tool_call", decision } }],

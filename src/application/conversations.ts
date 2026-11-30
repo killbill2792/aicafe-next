@@ -11,7 +11,7 @@ const submittedInput = z.object({
   key: z.string().min(1),
   content: conversationInputParts,
 });
-const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny"]) });
+const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
 
 const presentation = z.object({
   component: z.string(),

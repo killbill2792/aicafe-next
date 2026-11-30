@@ -181,7 +181,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "69c0b83c4f221f2b6c9f402ff478c80d60184d239450d6697fb39c242dae43f9"
+          "after": "3acf145a2f54482d029db71fdc2ea681a3d512611c41f904a99f2ab5ebfc3ad4"
         },
         {
           "id": "contract:application->src/ai/managed-agents.ts",
@@ -221,7 +221,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "d199b2437527758ad49eadf03363900c26981a6e149e0955dff142084d39e265"
+          "after": "a81696abd99e128661ec938e4f589e1e783974e3f2892da8cf2691e27b83ee90"
         },
         {
           "id": "runtime-dependency:package.json:openai",
@@ -492,12 +492,12 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": null,
-          "after": "c2c4ea932c1f34088bb5f09ac739cb449a55061366739764e0ad9af1856f6856"
+          "after": "6e6b952bcf8621d5feb4df3f6b8799c03eb62b57bfe193878a731edb3d388207"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": null,
-          "after": "80d156bc5917add26baddeddaa0491dc2e2afcc4ff6614e2458b87596a76d167"
+          "after": "8a34072b82ca30e80b16c2ec58ef62713d15148177c1f1242b137081bff2a794"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
@@ -552,7 +552,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": null,
-          "after": "b0872f50abc3aaad3dc36041530a5cc7485966c675f4411126efbbc63a1111c8"
+          "after": "62f2fab7c3cc9543d10dcbe1eca6243a7b2f27b8f31260e6765c3f1c97eaa1e7"
         },
         {
           "id": "runtime-dependency:package.json:@assistant-ui/react",
@@ -667,7 +667,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "7ab11dbb1d878c6d3d21cc2519f57c281318c07425bd2059c8c04e0548c173f7"
+          "after": "d5ad98a0b1f7329fb014743f2a11d08d7bd216f6c8171558e521e8dfc7af8888"
         },
         {
           "id": "artifact:app/api/managed-lifecycle/[source]/route.ts",
@@ -687,7 +687,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "7ab11dbb1d878c6d3d21cc2519f57c281318c07425bd2059c8c04e0548c173f7"
+          "after": "d5ad98a0b1f7329fb014743f2a11d08d7bd216f6c8171558e521e8dfc7af8888"
         },
         {
           "id": "artifact:next.config.ts",
@@ -722,7 +722,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "aef55ead9e09ca99709c0ab9265bdd20e7581f6aa41fb5b38be2ee1f363224af"
+          "after": "8f22d10c506a7e6786f4ccc24d8ad1a486f3f7d9607297f5e955d5a868f6e24a"
         },
         {
           "id": "artifact:tsconfig.json",

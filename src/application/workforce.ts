@@ -5,6 +5,7 @@ import { ManagedAgents, type AgentInput, type AgentSession, type Automation, typ
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
+import type { ApprovalDecision } from "./conversation-contract";
 
 export class AccessError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -430,7 +431,7 @@ export class Workforce {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.steer(sessionId, input, key));
   }
 
-  answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: "approve" | "deny") {
+  answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.answerApproval(sessionId, requestId, decision));
   }
 

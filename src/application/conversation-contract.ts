@@ -29,10 +29,12 @@ export type ConversationTurn = {
 export type ConversationApproval = {
   id: string;
   turnId: string;
-  tool: string;
+  tool: string | null;
   server: string;
   message: string;
 };
+
+export type ApprovalDecision = "approve" | "deny" | "cancel";
 
 export type ConversationHistory = {
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
