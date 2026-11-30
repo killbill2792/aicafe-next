@@ -68,6 +68,9 @@ function answered(output) {
 function respond({ agent, session, input, answer, text, present, prompt }) {
   const name = agent?.name;
   if (answer) return [text("assistant", answered(answer.output))];
+  if (input.includes("Ask which day I want deliveries checked")) {
+    return [prompt(choice("Which day should I verify deliveries?", "I can check the supplier records on either day.", ["Tuesday", "Wednesday"]))];
+  }
   if (session.metadata.kind === "work" && input.startsWith("Start your standing work")) return (proactive[name] ?? (() => [text("assistant", "I've started on my standing work and will share findings here.")]))({ text, present, prompt });
   // A chat reply doesn't answer Olivia's open shift question: only the owner's answer on it does.
   if (name === "Olivia" && session.metadata.kind === "work") {

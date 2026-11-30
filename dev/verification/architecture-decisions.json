@@ -1903,6 +1903,11 @@
           "after": "c209b45c0a432b216a97d789b11e3309e809a43f693e9608a6e72f44077c73e6"
         },
         {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "3a4ffc529d0d5686e18cbaf7587d231d18beb5b84b67b05237eb0d0dafedc6ae",
+          "after": "df8773582a8261d5cbba6283d4a60c9754dd7d69ef56fe49874266ac85021dd6"
+        },
+        {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "d46623eab8ac0171c9955fcb6c659cae19661f2e70ec3e97e2bd79bf6476d99c",
           "after": "5ae06eff28f820d40824b9df2f603973c6a82712b7364dc39d51572ed88b7e5e"
@@ -1910,7 +1915,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "6d862bf72c98d0b6a5043c2fd62b699eee2c362884bb84eda3afc1573b74be03",
-          "after": "04b92f4e90fe98ccc7ecc815d6d31f0bfca7fb725768c70b366282203e0b1794"
+          "after": "dfa46a9b45b31b5f1f42e4477a96469aea4443581f21632c8fdc0fadaf66d242"
         },
         {
           "id": "artifact:docs/assistant-ui-capabilities.md",
