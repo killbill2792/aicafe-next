@@ -4,123 +4,29 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
   ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
-  ThreadPrimitive, groupPartByType, unstable_useComposerInputHistory, unstable_useMessageStallDetection, useAui, useAuiState,
-  type ToolCallMessagePartProps,
+  ThreadPrimitive, defaultDirectiveFormatter, groupPartByType, unstable_useComposerInputHistory, unstable_useMessageStallDetection,
+  unstable_useSlashCommandAdapter, useAui, useAuiState, type TriggerAdapter, type Unstable_SlashCommand,
 } from "@assistant-ui/react";
 import type { ConversationHistory } from "../application/conversation-contract";
-import type { ConversationSummary, EmployeeSummary } from "../application/workspace-contract";
+import { workspaceEndpoints, type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
 import { useConversationRuntime } from "./conversation-runtime";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
 import { MessageMarkdown } from "./rich";
+import { Reasoning, ReasoningContent, ReasoningRoot, ReasoningText, ReasoningTrigger } from "./assistant-ui/elements/reasoning.aui";
+import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
+import { toolLabel } from "./tool-labels";
+import { ComposerTriggerPopover } from "./assistant-ui/elements/composer-trigger-popover.aui";
+import { DirectiveText } from "./assistant-ui/elements/directive-text.aui";
+import { ToolGroupContent, ToolGroupRoot, ToolGroupTrigger } from "./assistant-ui/elements/tool-group.aui";
 import { useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
 
-/** How each business tool reads as a working step, while it runs and once done. */
-const toolSteps: Record<string, [string, string]> = {
-  query_business: ["Checking business records", "Checked business records"],
-  employee_profile: ["Reading their brief", "Read their brief"],
-  employee_lessons: ["Reviewing what they've learned", "Reviewed what they've learned"],
-  remember_lesson: ["Saving a lesson", "Saved a lesson"],
-  revise_lesson: ["Updating a lesson", "Updated a lesson"],
-  list_coworkers: ["Looking up colleagues", "Looked up colleagues"],
-  ask_coworker: ["Asking a colleague", "Asked a colleague"],
-  coworker_result: ["Waiting on a colleague", "Heard back from a colleague"],
-};
-
-function stepLabel({ toolName, args, status }: Pick<ToolCallMessagePartProps, "toolName" | "args" | "status">) {
-  const done = status.type !== "running" && status.type !== "requires-action";
-  const detail = typeof (args as { detail?: unknown })?.detail === "string" ? (args as { detail: string }).detail : "";
-  if (toolName === "search") return (done ? "Searched " : "Searching ") + (detail || "the web");
-  if (toolName === "command") return (done ? "Ran " : "Running ") + (detail || "a command");
-  if (toolName === "colleague") return done ? "Worked with a colleague" : "Working with a colleague";
-  const known = toolSteps[toolName];
-  return known ? known[done ? 1 : 0] : (done ? "Used " : "Using ") + toolName.replace(/_/g, " ");
-}
-
-const waitingApproval = (part: { type: string; approval?: { approved?: boolean; resolution?: string } }) =>
-  part.type === "tool-call" && !!part.approval && part.approval.approved === undefined && !part.approval.resolution;
-
-/** A native MCP approval gate: the employee waits until the owner approves or declines this tool call. */
-function ApprovalStep({ toolName, approval, respondToApproval, args, status }: ToolCallMessagePartProps) {
-  const { employee } = useConversationRuntime();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const label = stepLabel({ toolName, args, status: { type: "running" } });
-  if (!approval) return null;
-  if (approval.approved !== undefined || approval.resolution) {
-    return <li><Icon n={approval.approved ? "check" : "x"} sm /><span className="k">{approval.approved ? "You approved: " : approval.resolution ? "No longer needed: " : "You declined: "}{label}</span></li>;
-  }
-  const paused = employee?.state !== "active";
-  async function answer(approved: boolean) {
-    setBusy(true); setError(null);
-    try {
-      await respondToApproval({ approved });
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The approval was not confirmed. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <li className="approval" role="group" aria-label="Approval needed">
-      <div className="rich">
-        <b>{employee?.name ?? "Your employee"} needs your approval</b>
-        <p>{approval.prompt || label}</p>
-        <div className="btnrow">
-          <button className="btn primary" disabled={busy || paused} onClick={() => void answer(true)}>Approve</button>
-          <button className="btn" disabled={busy || paused} onClick={() => void answer(false)}>Decline</button>
-        </div>
-        {paused && <p className="form-note">Resume {employee?.name ?? "this employee"} to answer.</p>}
-        {error && <p className="form-error" role="alert">{error}</p>}
-      </div>
-    </li>
-  );
-}
-
-function WorkStep(props: ToolCallMessagePartProps) {
-  if (props.approval) return <ApprovalStep {...props} />;
-  if (props.toolName === "required_action") {
-    return <li className="run"><Icon n="alert" sm /><span className="k">Waiting on a step that can&apos;t be answered from here</span></li>;
-  }
-  const running = props.status.type === "running";
-  return (
-    <li className={running ? "run" : undefined}>
-      <Icon n={props.isError ? "alert" : running ? "pulse" : "check"} sm />
-      <span className={"k" + (running ? " shimmer" : "")}>{stepLabel(props)}{props.isError ? " (didn't finish)" : ""}</span>
-    </li>
-  );
-}
-
-function ReasoningStep({ text }: { text: string }) {
-  return <li><Icon n="check" sm /><span className="k">{text}</span></li>;
-}
-
-/** Consecutive reasoning and tool calls, grouped natively as one collapsible trace of working steps. It is open
- * while the employee works or while it holds an approval that waits for the owner. Generative UI calls (`present`,
- * `prompt_user`) are standalone, so they render on their own surface outside it. */
-type StepGroup = { status: { type: string }; counts: { requiresAction: number }; indices: readonly number[] };
-
-function WorkingSteps({ part, children }: { part: StepGroup; children: React.ReactNode }) {
-  const waiting = part.counts.requiresAction > 0;
-  const working = part.status.type === "running";
-  const [open, setOpen] = useState<boolean | null>(null);
-  const shown = open ?? (waiting || working);
-  const count = part.indices.length;
-  return (
-    <div className="trace" data-open={shown}>
-      <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)}>
-        <Icon n="right" sm />
-        {waiting ? "Needs your approval" : working ? <span className="shimmer">Working</span> : count === 1 ? "1 step" : `${count} steps`}
-      </button>
-      {shown && <ol>{children}</ol>}
-    </div>
-  );
-}
-
+/** Reasoning and tool calls fold into Assistant UI's own working-steps groups. Generative UI calls (`present`,
+ * `prompt_user`) are standalone, so they render on their own surface outside the groups. */
 const stepGroups = groupPartByType({
-  reasoning: ["group-steps"],
-  "tool-call": ["group-steps"],
+  reasoning: ["group-chainOfThought", "group-reasoning"],
+  "tool-call": ["group-chainOfThought", "group-tool"],
   "standalone-tool-call": [],
 });
 
@@ -141,10 +47,10 @@ function AttachmentTile({ removable }: { removable?: boolean }) {
 
 function UserMessage() {
   return (
-    <MessagePrimitive.Root className="msg-user" aria-label="You">
+    <MessagePrimitive.Root className="msg-user aui-kit" aria-label="You">
       <MessagePrimitive.Quote>{({ text }) => <blockquote className="msg-quote">{text}</blockquote>}</MessagePrimitive.Quote>
       <div className="attachments"><MessagePrimitive.Attachments components={{ Attachment: () => <AttachmentTile /> }} /></div>
-      <MessagePrimitive.Parts components={{ Text: ({ text }) => <>{text}</> }} />
+      <MessagePrimitive.Parts components={{ Text: DirectiveText }} />
     </MessagePrimitive.Root>
   );
 }
@@ -158,19 +64,38 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
   const speech = useAuiState((s) => s.thread.capabilities.speech);
   const { stalled } = unstable_useMessageStallDetection({ thresholdMs: 6000 });
   return (
-    <MessagePrimitive.Root className="msg-ai" aria-label={employee.name}>
+    <MessagePrimitive.Root className="msg-ai aui-kit" aria-label={employee.name}>
       {proactiveIds.has(id) && (
         <div className="meta-line"><EmployeeMark employee={employee} size={22} /><span><b>{employee.name}</b> · Started on their own</span></div>
       )}
       <MessagePrimitive.GroupedParts groupBy={stepGroups} indicator="empty">
         {({ part, children }) => {
           switch (part.type) {
-            case "group-steps": return <WorkingSteps part={part as StepGroup}>{children}</WorkingSteps>;
+            case "group-chainOfThought": return <div>{children}</div>;
+            case "group-reasoning": {
+              const working = part.status.type === "running";
+              return (
+                <ReasoningRoot streaming={working}>
+                  <ReasoningTrigger active={working} />
+                  <ReasoningContent aria-busy={working}><ReasoningText>{children}</ReasoningText></ReasoningContent>
+                </ReasoningRoot>
+              );
+            }
+            case "group-tool": {
+              // A group holding an approval that waits for the owner opens itself.
+              const waiting = part.counts.requiresAction > 0;
+              return (
+                <ToolGroupRoot key={waiting ? "waiting" : "idle"} defaultOpen={waiting}>
+                  <ToolGroupTrigger count={part.indices.length} active={part.status.type === "running"} />
+                  <ToolGroupContent>{children}</ToolGroupContent>
+                </ToolGroupRoot>
+              );
+            }
             case "indicator": return <div className="typing" aria-label="Working"><i /><i /><i /></div>;
             case "text": return <div className="bubble"><MessageMarkdown /></div>;
-            case "reasoning": return <ReasoningStep text={part.text} />;
+            case "reasoning": return <Reasoning {...part} />;
             case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
-            case "tool-call": return part.toolUI ?? <WorkStep {...(part as unknown as ToolCallMessagePartProps)} />;
+            case "tool-call": return part.toolUI ?? <ToolFallback {...part} toolName={toolLabel(part.toolName)} />;
             default: return null;
           }
         }}
@@ -211,7 +136,47 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
   const canSteer = useAuiState((s) => !s.thread.isDisabled && s.composer.canSend);
   const dictation = useAuiState((s) => s.thread.capabilities.dictation);
   const history = unstable_useComposerInputHistory();
+  const nav = useNav();
+  const data = useWorkspace();
   const [pick, setPick] = useState(false);
+
+  // Slash commands run existing owner operations for the employee in this composer.
+  const commandsFor = employee;
+  const commands = useMemo<Unstable_SlashCommand[]>(() => {
+    const list: Unstable_SlashCommand[] = [
+      { id: "new", description: "Start a new conversation", execute: () => nav.go({ name: "home" }) },
+      { id: "work", description: "Open Work", execute: () => nav.go({ name: "work" }) },
+    ];
+    if (!commandsFor) return list;
+    const state = (next: "active" | "paused", message: string) => async () => {
+      try {
+        await data.mutate(workspaceEndpoints.employee(commandsFor.id) + "/state", { method: "POST", json: { state: next } });
+        nav.toast(message);
+      } catch {
+        nav.toast("That change wasn't confirmed. Try again.");
+      }
+    };
+    return [
+      commandsFor.state === "active"
+        ? { id: "pause", description: `Pause ${commandsFor.name}. Routines and ongoing work are on hold.`, execute: state("paused", `${commandsFor.name} is paused.`) }
+        : { id: "resume", description: `Resume ${commandsFor.name}`, execute: state("active", `${commandsFor.name} resumed.`) },
+      { id: "profile", description: `Open ${commandsFor.name}'s profile, routines and lessons`, execute: () => nav.go({ name: "employee", id: commandsFor.id }) },
+      ...list,
+    ];
+  }, [commandsFor, data, nav]);
+  const slash = unstable_useSlashCommandAdapter({ commands });
+
+  // @-mentions of colleagues. The directive carries the colleague's ID, which `ask_coworker` takes.
+  const mentions = useMemo<TriggerAdapter>(() => {
+    const items = data.employees
+      .filter((colleague) => colleague.state === "active" && colleague.id !== employee?.id)
+      .map((colleague) => ({ id: colleague.id, type: "coworker", label: colleague.name, description: colleague.role }));
+    return {
+      categories: () => [],
+      categoryItems: () => [],
+      search: (query: string) => items.filter((item) => item.label.toLowerCase().includes(query.toLowerCase())),
+    };
+  }, [data.employees, employee?.id]);
   const paused = !home && employee?.state !== "active";
   const name = employee?.name ?? "your team";
   const placeholder = home?.placeholder ?? (paused ? `${name} is paused` : running ? `Steer ${name} while they work…` : `Ask ${name}`);
@@ -260,9 +225,13 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
     </>
   );
   return (
-    <ComposerPrimitive.Root className={"composer" + (home ? "" : " compact") + (running && !home ? " live" : "")} style={{ position: "relative" }}>
-      <ComposerPrimitive.AttachmentDropzone className="dropzone">{body}</ComposerPrimitive.AttachmentDropzone>
-    </ComposerPrimitive.Root>
+    <ComposerPrimitive.TriggerPopoverRoot>
+      <ComposerPrimitive.Root className={"composer aui-kit" + (home ? "" : " compact") + (running && !home ? " live" : "")} style={{ position: "relative" }}>
+        <ComposerPrimitive.AttachmentDropzone className="dropzone">{body}</ComposerPrimitive.AttachmentDropzone>
+        <ComposerTriggerPopover char="/" adapter={slash.adapter} action={{ ...slash.action, removeOnExecute: true }} />
+        <ComposerTriggerPopover char="@" adapter={mentions} directive={{ formatter: defaultDirectiveFormatter }} />
+      </ComposerPrimitive.Root>
+    </ComposerPrimitive.TriggerPopoverRoot>
   );
 }
 

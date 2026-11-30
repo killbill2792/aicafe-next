@@ -106,11 +106,11 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await signIn(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.locator('[data-aui="root"] table')).toContainText("Espresso bar");
-  // Saved working steps sit in the native chain-of-thought trace, collapsed once the turn is done.
-  const trace = page.locator(".trace").first();
-  await expect(trace.getByRole("button")).toContainText("1 step");
-  await trace.getByRole("button").click();
-  await expect(trace.locator("li")).toContainText("Checked Saturday's rota");
+  // The employee's progress notes are Assistant UI's own reasoning disclosure, closed once the turn is done.
+  const reasoning = page.getByRole("button", { name: "Reasoning" }).first();
+  await expect(reasoning).toBeVisible();
+  await reasoning.click();
+  await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("Can you check pastry waste for the last two weeks?");
   await input.press("Enter");
@@ -123,6 +123,61 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await page.reload();
   await expect(page.locator(".msg-user", { hasText: "pastry waste" })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(".bubble", { hasText: "I'll post what I find here" })).toBeVisible();
+});
+
+// Native MCP approvals: the session holds the request until the owner answers, in Assistant UI's own approval card.
+for (const { title, conversation, employee, ask, request, decision, outcome } of [
+  { title: "allows", conversation: "Ready for Saturday's rush?", employee: "Luna", ask: "Remember that Saturdays need two people opening.",
+    request: "Save a lesson: Saturdays need two people opening.", decision: "Allow", outcome: "Saved. I'll plan Saturday openings" },
+  { title: "denies", conversation: "Tuesday and Wednesday came in", employee: "Leo", ask: "Remember that Saturdays need two people opening.",
+    request: "Save a lesson: Saturdays need two people opening.", decision: "Deny", outcome: "Understood, I won't save that." },
+]) {
+  test(`a native approval holds the employee until the owner ${title} it`, async ({ page }, testInfo) => {
+    test.skip(!desktop(testInfo));
+    await signIn(page);
+    await page.locator(".conv-item", { hasText: conversation }).click();
+    const composer = page.getByRole("textbox", { name: new RegExp("Message " + employee) });
+    await composer.fill(ask);
+    await composer.press("Enter");
+    const allow = page.getByRole("button", { name: "Allow", exact: true });
+    await expect(allow).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(request)).toBeVisible();
+    await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"topic"\s*:\s*"Saturday staffing"/);
+    // While it waits, the request is listed on Work as needing the owner.
+    await page.goto(url() + "/#work");
+    const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Save a lesson" });
+    await expect(waiting).toContainText("Waiting for your approval to continue");
+    await page.locator(".conv-item", { hasText: conversation }).click();
+    await page.getByRole("button", { name: decision, exact: true }).click();
+    await expect(page.locator(".bubble").last()).toContainText(outcome, { timeout: 20_000 });
+    await expect(allow).toHaveCount(0);
+    await page.goto(url() + "/#work");
+    await expect(waiting).toHaveCount(0);
+  });
+}
+
+test("a suggestion on Home starts a conversation with its prompt", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.getByRole("button", { name: "What needs me?" }).click();
+  await expect(page.locator(".title-pill")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".msg-user").first()).toContainText("What needs my attention right now?");
+});
+
+test("an @-mention inserts the colleague as a directive and arrives as a chip", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  const composer = page.getByRole("textbox", { name: /Message Luna/ });
+  await composer.fill("Please check with @ma");
+  await page.getByRole("option", { name: /Maya/ }).first().click();
+  await expect(composer).toHaveValue(/:coworker\[Maya\]\{name=[0-9a-f-]{36}\}/);
+  await composer.press("End");
+  await composer.pressSequentially(" whether oat milk is low");
+  await composer.press("Enter");
+  const sent = page.locator(".msg-user").last();
+  await expect(sent.locator('[data-slot="directive-text-chip"]')).toContainText("Maya", { timeout: 15_000 });
+  await expect(sent).toContainText("whether oat milk is low");
 });
 
 test("starts a new conversation from home with a chosen employee", async ({ page }, testInfo) => {
@@ -187,6 +242,35 @@ test("pauses and resumes a native routine from Work", async ({ page }, testInfo)
   await capture(page, "work-routine", testInfo);
   await panel.getByRole("button", { name: "Resume" }).click();
   await expect(page.locator("section[aria-label='Routines']")).toContainText("Morning trading check");
+});
+
+// Runs after the routine journey: pausing an employee also puts their routines on hold.
+test("slash commands run owner operations from the composer", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
+  const composer = page.getByRole("textbox", { name: /Message Leo/ });
+  // Match a command by its own name: other commands mention "work" in their descriptions.
+  const command = (name) => page.getByRole("option", { name: new RegExp("^/" + name + "\\b") });
+  try {
+    // A navigation command.
+    await composer.fill("/work");
+    await command("work").click();
+    await expect(page.locator("section[aria-label='Routines']")).toBeVisible();
+    await expect(page.locator(".conv-item[aria-current='page']")).toHaveCount(0);
+    // A command that changes the employee, which the composer then reflects.
+    await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
+    await composer.fill("/pause");
+    await command("pause").click();
+    await expect(page.locator(".toast")).toContainText("Leo is paused");
+    await expect(page.getByRole("textbox", { name: /Message Leo/ })).toBeDisabled();
+  } finally {
+    // Leave Leo active whatever happened, so later journeys start from the same state.
+    await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
+    const resume = page.getByRole("button", { name: /Resume Leo/ });
+    if (await resume.isVisible().catch(() => false)) await resume.click();
+  }
+  await expect(page.locator(".toast")).toContainText("Leo resumed");
 });
 
 test("adds an employee, changes their look and forgets a lesson", async ({ page }, testInfo) => {

@@ -146,6 +146,11 @@ export function decisionCoverage(decisions: Decisions, catalog: Certainty): Cove
   return !failed(catalog) && decisions.unchecked.length === 0 ? "refreshing" : "incomplete";
 }
 
+export function canAnswerDecision(conversationId: string, decisions: Decisions, catalog: Certainty) {
+  return catalog === "confirmed" && !decisions.unchecked.includes(conversationId)
+    && !decisions.reconciling.includes(conversationId);
+}
+
 export function decisionSummary(decisions: Decisions, catalog: Certainty, activeEmployees: number): DecisionSummary {
   const coverage = decisionCoverage(decisions, catalog);
   if (decisions.actionable.length) return { kind: "waiting", count: decisions.actionable.length, coverage };
@@ -452,6 +457,10 @@ function useWorkspaceState(account: Account) {
 
   /** Answers a `prompt_user` call outside its conversation (Home), as the call's native tool result. */
   const respond = useCallback(async (conversationId: string, call: { id: string; turn_id: string }, output: unknown) => {
+    if (histories.current.catalogSuperseded() || histories.current.superseded().includes(conversationId)
+      || !canAnswerDecision(conversationId, decisions, state.catalog)) {
+      throw new Error("Refresh this decision before answering.");
+    }
     await request(conversationEndpoint(conversationId) + "/tool-results", {
       method: "POST", json: { callId: call.id, turnId: call.turn_id, output },
     });
@@ -460,7 +469,7 @@ function useWorkspaceState(account: Account) {
     // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
     setAcknowledged((current) => new Set(current).add(call.id));
     invalidate(conversationId);
-  }, [flash, invalidate, request, state.conversations]);
+  }, [decisions, flash, invalidate, request, state.catalog, state.conversations]);
 
   const creating = useRef(new Map<string, string>());
   const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"]) => {

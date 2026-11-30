@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, type Workforce } from "./workforce";
@@ -62,14 +63,32 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
     return { type: "reasoning", id: item.id, turn_id: item.turn_id, status: callStatus(item.status),
       summary: item.summary.map(({ text }) => text) };
   }
-  if (item.type === "web_search_call" || (item.type === "mcp_call" && item.server_label === "aicafe")) {
+  if (item.type === "mcp_call" && item.server_label === "aicafe") {
+    const status = callStatus(item.status);
+    const response = CallToolResultSchema.safeParse(parsed(item.output));
+    const output = response.success ? response.data : undefined;
+    const isError = status === "incomplete" || item.error != null || output?.isError === true;
+    const content = output?.content.filter((part) => part.type === "text");
+    const result = output?.structuredContent ?? (content?.length ? functionOutput(content) : null);
+    return { type: "tool_call", id: item.id, turn_id: item.turn_id, name: item.name, status,
+      arguments: object(parsed(item.arguments)) ?? {},
+      ...(status === "in_progress" ? {} : {
+        result: isError ? null : result,
+        isError,
+      }),
+    };
+  }
+  if (item.type === "web_search_call" || item.type === "mcp_call" || item.type === "command_execution") {
     return { type: "tool_status", id: item.id, turn_id: item.turn_id, status: callStatus(item.status),
-      name: item.type === "web_search_call" ? "search" : item.name };
+      name: item.type === "web_search_call" ? "search" : item.type === "mcp_call" ? item.name : "command_execution" };
   }
   if (item.type === "function_call" && item.name === promptUserTool.name) {
     const args = object(parsed(item.arguments));
     if (!args) return;
     return { type: "tool_call", id: item.call_id, turn_id: item.turn_id, name: "prompt_user", arguments: args, status: callStatus(item.status) };
+  }
+  if (item.type === "function_call") {
+    return { type: "tool_status", id: item.call_id, turn_id: item.turn_id, status: callStatus(item.status), name: item.name };
   }
 }
 
@@ -78,8 +97,11 @@ function requiredActions(session: AgentSession) {
   let unsupportedActions = 0;
   for (const action of session.required_actions ?? []) {
     if (action.type === "mcp_approval_request") {
+      const args = object(parsed(action.request.arguments));
       approvals.push({ id: action.request_id, turnId: action.turn_id, tool: action.request.name,
-        server: action.request.server_label, message: action.request.message });
+        server: action.request.server_label, message: action.request.message,
+        ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
+      });
     } else if (action.type !== "function_call" || action.name !== promptUserTool.name) unsupportedActions++;
   }
   return { approvals, unsupportedActions };

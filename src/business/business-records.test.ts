@@ -395,6 +395,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.setState(connection, employee, "active");
     });
     let decisions = 0;
+    const stalled = new AbortController();
+    let acknowledgeStall!: () => void;
+    const dispatching = new Promise<void>((resolve) => { acknowledgeStall = resolve; });
+    let stallNext = false;
     const client = new OpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
@@ -402,6 +406,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(JSON.parse(String(init?.body)).events[0].request_id).toBe("native-approval");
         await expect(admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]))
           .rejects.toMatchObject({ code: "55P03" });
+        if (stallNext) {
+          return new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+            acknowledgeStall();
+          });
+        }
         decisions++;
         return new Response(null, { status: 202 });
       },
@@ -410,6 +420,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       store, reader, "disposable-secret");
     const answer = () => workforce.answerApproval(owner, id, "native-session", "native-approval", "approve");
     await answer();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(stalled.signal);
+    try {
+      stallNext = true;
+      const unsettled = expect(answer()).rejects.toThrow();
+      await dispatching;
+      expect(timeout).toHaveBeenCalledWith(10_000);
+      stalled.abort();
+      await unsettled;
+      await expect(admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]))
+        .resolves.toMatchObject({ rowCount: 1 });
+    } finally {
+      stalled.abort();
+      timeout.mockRestore();
+    }
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     try {
       await expect(answer()).rejects.toMatchObject({ status: 403 });

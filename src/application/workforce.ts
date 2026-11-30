@@ -393,10 +393,8 @@ export class Workforce {
         return session;
       });
     }
-    const tools = await this.store.transaction(connection, async () => {
-      await verifyRequester();
-      return this.agents.sessionTools(agentId, this.token(employee.id));
-    });
+    await this.store.transaction(connection, verifyRequester);
+    const tools = await this.agents.sessionTools(agentId, this.token(employee.id));
     await this.markDispatched(connection, request, employee.id, assignment.digest, receipt !== undefined);
     let session;
     try {

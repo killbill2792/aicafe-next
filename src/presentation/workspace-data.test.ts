@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView,
+  HistoryCache, LiveReconciler, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -73,6 +73,21 @@ it("lists a paused employee's decisions without letting them block actionable on
   expect(decisions.actionable.map(pendingKey)).toEqual(["a"]);
   expect(decisions.paused.map(pendingKey)).toEqual(["b"]);
   expect(decisions.complete).toBe(true);
+});
+
+it("keeps saved decisions visible while disabling answers to unchecked or superseded conversations", () => {
+  const state = { catalog: "confirmed" as const, conversations, employees, histories };
+  for (const status of [
+    { historyGaps: ["c1"], superseded: [] },
+    { historyGaps: [], superseded: ["c1"] },
+  ]) {
+    const decisions = deriveDecisions({ ...state, ...status });
+    expect(decisions.actionable.map(pendingKey)).toContain("a");
+    expect(canAnswerDecision("c1", decisions, state.catalog)).toBe(false);
+  }
+  const current = deriveDecisions({ ...state, historyGaps: ["other"], superseded: [] });
+  expect(canAnswerDecision("c1", current, state.catalog)).toBe(true);
+  expect(canAnswerDecision("c1", current, "stale")).toBe(false);
 });
 
 it("never reports that nothing is waiting unless every source was confirmed", () => {

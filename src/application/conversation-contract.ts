@@ -13,21 +13,18 @@ export type ConversationItem =
       phase: "commentary" | "final_answer" | null;
     }
   | {
-      /** An employee's Assistant UI generative UI call: `present` shows a composed UI, `prompt_user` asks the owner
-       * through one. `id` is the native call ID; `result` is the native tool result (for `prompt_user`, the owner's
-       * answer), absent while the owner hasn't answered. */
+      /** Native tool identity and owner-visible details. For `prompt_user`, the result is the owner's answer. */
       type: "tool_call";
       id: string;
       turn_id: string;
-      name: GenerativeToolName;
+      name: string;
       arguments: Record<string, unknown>;
       status: "in_progress" | "completed" | "incomplete";
       result?: unknown;
+      isError?: boolean;
     }
   | { type: "reasoning"; id: string; turn_id: string; status: "in_progress" | "completed" | "incomplete"; summary: string[] }
   | { type: "tool_status"; id: string; turn_id: string; status: "in_progress" | "completed" | "incomplete"; name: string };
-
-export type GenerativeToolName = "present" | "prompt_user";
 
 export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
 
@@ -42,6 +39,7 @@ export type ConversationApproval = {
   tool: string | null;
   server: string;
   message: string;
+  arguments?: Record<string, unknown>;
 };
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";

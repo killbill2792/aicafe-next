@@ -115,7 +115,7 @@ it("uses the saved and live root turn outcome when the native session is idle", 
         yield { type: "agent.session.turn.completed", turn: child };
         yield { type: "agent.session.requires_action", session: { required_actions: [
           { type: "mcp_approval_request", request_id: "request", turn_id: "root", request: {
-            name: "query_business", server_label: "aicafe", message: "Approve the query?", arguments: "Private SQL",
+            name: "query_business", server_label: "aicafe", message: "Approve the query?", arguments: '{"sql":"select 1"}',
           } },
         ] } };
         yield { type: "agent.session.turn.failed", turn: root };
@@ -131,7 +131,7 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   expect(frames).toEqual([
     { type: "aicafe.session.snapshot", history: { status: "idle", latestTurn: { id: "root", status: "failed" }, items: [], artifacts: [], approvals: [], unsupportedActions: 0 } },
     { type: "agent.session.requires_action", approvals: [{ id: "request", turnId: "root", tool: "query_business",
-      server: "aicafe", message: "Approve the query?" }], unsupportedActions: 0 },
+      server: "aicafe", message: "Approve the query?", arguments: { sql: "select 1" } }], unsupportedActions: 0 },
     { type: "agent.session.turn.failed", turn: { id: "root", status: "failed" } },
   ]);
 });
@@ -216,7 +216,7 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
   ]);
 });
 
-it("projects native search and business tool status and provider summaries without copying private tool data", async () => {
+it("projects the native business MCP envelope and keeps unrelated provider details private", async () => {
   const item = { id: "step", turn_id: "turn", status: "completed" };
   const workforce = {
     agents: {
@@ -226,13 +226,18 @@ it("projects native search and business tool status and provider summaries witho
         yield { ...item, type: "reasoning", summary: [{ type: "summary_text", text: "Compared stock levels." }] };
         yield { ...item, id: "search", type: "web_search_call", action: { type: "search", query: "private context" } };
         yield { ...item, id: "db", type: "mcp_call", server_label: "aicafe", name: "query_business",
-          arguments: "private SQL", output: "private records" };
+          arguments: '{"sql":"select count(*) from orders"}',
+          output: { content: [{ type: "text", text: '[{"count":4}]' }] } };
+        yield { ...item, id: "outside", type: "mcp_call", server_label: "unverified", name: "external",
+          arguments: { authorization: "private" }, output: { content: [{ type: "text", text: "private" }] } };
       },
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
   expect((await conversationHistory(workforce, "native-session")).items).toEqual([
     { ...item, type: "reasoning", summary: ["Compared stock levels."] },
     { ...item, id: "search", type: "tool_status", name: "search" },
-    { ...item, id: "db", type: "tool_status", name: "query_business" },
+    { ...item, id: "db", type: "tool_call", name: "query_business",
+      arguments: { sql: "select count(*) from orders" }, result: [{ count: 4 }], isError: false },
+    { ...item, id: "outside", type: "tool_status", name: "external" },
   ]);
 });

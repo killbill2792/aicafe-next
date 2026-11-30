@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
+import { SuggestionPrimitive, ThreadPrimitive } from "@assistant-ui/react";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary } from "./rich";
-import { decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
+import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { ConversationComposer } from "./thread";
 import { useConversationRuntime } from "./conversation-runtime";
@@ -44,6 +45,7 @@ export function Home({ preselect }: { preselect?: string }) {
 
   const deck = data.pending;
   const top = deck[0];
+  const answerable = top ? canAnswerDecision(top.conversationId, data.decisions, data.catalog) : false;
   const topEmployee = top ? data.employees.find((e) => e.id === top.employeeId) : undefined;
   const handled = useMemo(() => data.conversations
     .filter((c) => c.lastActiveAt && c.lastActiveAt * 1000 > since && !deck.some((d) => d.conversationId === c.id))
@@ -52,7 +54,7 @@ export function Home({ preselect }: { preselect?: string }) {
   // The deck answers an employee's prompt outside its conversation: the same vocabulary draws it, and the owner's
   // action returns as the call's native tool result.
   const answer = async (action: unknown) => {
-    if (!top || top.kind !== "prompt" || !topEmployee) return;
+    if (!top || top.kind !== "prompt" || !topEmployee || !answerable) return;
     setLeaving(top.call.id);
     try {
       await data.respond(top.conversationId, top.call, action);
@@ -97,21 +99,33 @@ export function Home({ preselect }: { preselect?: string }) {
           {deck.length > 2 && <div className="ghost g2" />}{deck.length > 1 && <div className="ghost g1" />}
           <div className={"rich choice" + (leaving && top.kind === "prompt" && leaving === top.call.id ? " leaving" : "")} key={pendingKey(top)}>
             {header}
-            <div data-aui="root">{renderGenerativeUI(
+            <fieldset className="closed-prompt" disabled={top.kind === "prompt" && !answerable}>
+              <div data-aui="root">{renderGenerativeUI(
               top.kind === "prompt" ? top.call.arguments : approvalCard(topEmployee.name, pendingTitle(top)),
               ownerComponentLibrary,
               { status: "done", dispatch: top.kind === "prompt" ? answer : () => nav.go({ name: "thread", id: top.conversationId }) },
-            )}</div>
+              )}</div>
+            </fieldset>
+            {top.kind === "prompt" && !answerable && <p role="status">Refresh this decision before answering.</p>}
           </div>
         </div>
       )}
 
       <div style={{ marginTop: top ? 30 : 0 }}>
         {active.length > 0
-          ? <ConversationComposer home={{
+          ? <><ConversationComposer home={{
               employees: data.employees, selected, onSelect: chooseEmployee, autoFocus: !top,
               placeholder: selected ? `Ask ${selected.name} anything, or give the team a goal` : "Message your team",
             }} />
+          <div className="suggest" aria-label="Suggestions">
+            <ThreadPrimitive.Suggestions>
+              {() => (
+                <SuggestionPrimitive.Trigger send asChild>
+                  <button type="button"><SuggestionPrimitive.Title /></button>
+                </SuggestionPrimitive.Trigger>
+              )}
+            </ThreadPrimitive.Suggestions>
+          </div></>
           : data.catalog === "confirmed" && <div className="notice plain"><Icon n="userplus" /><div><b style={{ fontWeight: 600 }}>No employees yet.</b> Add an employee, or start from a suggested role, to begin. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Open Team</button></div></div>}
       </div>
 

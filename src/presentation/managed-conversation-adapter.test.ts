@@ -90,14 +90,17 @@ it("shows commentary as working steps and an accepted answer on its prompt until
 it("maps a turn's commentary, approvals and outcome onto Assistant UI's own parts and statuses", () => {
   const user: ConversationItem = { id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content: [{ type: "input_text", text: "Check stock" }] };
   const progress: ConversationItem = { id: "c1", type: "message", turn_id: "t1", status: "completed", role: "assistant", phase: "commentary", content: [{ type: "output_text", text: "Comparing counts" }] };
-  const approval = { id: "req_1", turnId: "t1", tool: "remember_lesson", server: "aicafe", message: "Save this lesson?" };
+  const approval = { id: "req_1", turnId: "t1", tool: "remember_lesson", server: "aicafe", message: "Save this lesson?",
+    arguments: { lesson: "Schedule two people for opening." } };
   const waiting: ConversationHistory = { status: "requires_action", activeTurnId: "t1", artifacts: [], items: [user, progress], approvals: [approval] };
   const [, reply] = toAssistantMessages(waiting);
   expect(reply).toMatchObject({
     id: "c1", role: "assistant", status: { type: "requires-action", reason: "tool-calls" },
     content: [
       { type: "reasoning", text: "Comparing counts" },
-      { type: "tool-call", toolCallId: "approval:req_1", toolName: "remember_lesson", approval: { id: "req_1", prompt: "Save this lesson?" } },
+      { type: "tool-call", toolCallId: "approval:req_1", toolName: "remember_lesson",
+        args: approval.arguments,
+        approval: { id: "req_1", prompt: "Save this lesson?" } },
     ],
   });
   // Once answered, the gate records the decision and no longer holds the reply.

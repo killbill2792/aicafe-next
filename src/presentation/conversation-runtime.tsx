@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AssistantRuntimeProvider, AuiConfig, Tools, type ExternalStoreThreadListAdapter } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, AuiConfig, Suggestions, Tools, type ExternalStoreThreadListAdapter } from "@assistant-ui/react";
 import { generativeToolkit } from "./rich";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
@@ -84,7 +84,15 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
 
   const value = useMemo(() => ({ managed, employee, chooseEmployee }), [managed, employee]);
   // Assistant UI's generative UI tools render the employees' `present` and `prompt_user` calls by name.
-  const config = AuiConfig({ tools: Tools({ toolkit: generativeToolkit }) });
+  // Starter prompts for a new conversation, sent as its first message when chosen.
+  const config = AuiConfig({
+    tools: Tools({ toolkit: generativeToolkit }),
+    suggestions: Suggestions([
+      { title: "What needs me?", label: "A quick status", prompt: "What needs my attention right now?" },
+      { title: "This week", label: "How it's going", prompt: "How is this week going so far?" },
+      { title: "What you've learned", label: "Anything I should know", prompt: "What have you learned recently that I should know about?" },
+    ]),
+  });
   return (
     <AssistantRuntimeProvider runtime={managed.runtime} config={config}>
       <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>
