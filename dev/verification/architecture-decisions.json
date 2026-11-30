@@ -595,11 +595,6 @@
           "after": "a879df527def1a27c6847b488e28567ce3930a9585720ee50544f2d61fedbca2"
         },
         {
-          "id": "artifact:src/application/managed-lifecycle.ts",
-          "before": null,
-          "after": "d30479f2f3b3b28630211b3af6ad3e2751a6444f2a9574c864fb79fb0b71e2c2"
-        },
-        {
           "id": "artifact:tsconfig.json",
           "before": null,
           "after": "5123e878286416d303216dccf1397794b12ec2ea92ec2413a58888adca8a2b5b"
@@ -658,11 +653,6 @@
           "id": "framework-entrypoint:app/api/workforce/[[...path]]/route.ts",
           "before": null,
           "after": "a028def1176ab485d1cc37ef64ec59fc83f9ab081ac2f7957bd19ec1c54ab900"
-        },
-        {
-          "id": "native-capability-candidate:src/application/managed-lifecycle.ts",
-          "before": null,
-          "after": "6cf453da0137a73c22e8de0fe0b5fa2e798ec21cc6efd5b78f11d7ca1e0e399c"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
@@ -773,14 +763,91 @@
           "after": "77bfaf6e14cf790fd383ebad22b63b5aa81f883ae4992451b5dcebfe077d12d5"
         },
         {
-          "id": "artifact:src/business/test/workforce-fixture.sql",
-          "before": null,
-          "after": "7158b808ec11653ef312171d2a7fc79292a2c55bcf883c3f94452fc85757220e"
-        },
-        {
           "id": "unclassified-artifact:.gitignore",
           "before": null,
           "after": "2274e29016ff5fc69d112b102043baa88b0e76a49daeec421e8e9bb56a7ca392"
+        }
+      ]
+    },
+    {
+      "id": "durable-native-workforce-revocation-delivery",
+      "title": "Persist membership revocation until OpenAI confirms native cleanup",
+      "owner": "business",
+      "necessity": "Codex PR #9 finding 4742003339 reproduced the delivery gap in the contract: pg_net does not retry a network failure or a receiver 503, and an OpenAI session may already be running when owner access is revoked. Business access closes immediately but native work with saved context can continue.",
+      "nativeAlternatives": [
+        {
+          "name": "Supabase Database Webhooks and pg_net",
+          "reference": "https://github.com/supabase/pg_net#retrying-failed-requests",
+          "result": "The native asynchronous HTTP worker does not redeliver an unsuccessful request. Reuse it only for transport."
+        },
+        {
+          "name": "Supabase Queues and Cron",
+          "reference": "https://supabase.com/docs/guides/queues",
+          "result": "The existing project catalog offers pgmq 1.5.1, pg_cron 1.6.4 and pg_net 0.20.4. Native logged enqueue and visibility timeout retain a committed revocation until acknowledged. Supabase Cron invokes the delivery connection. No additional service or application retry store is required."
+        },
+        {
+          "name": "OpenAI signed session webhooks",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks",
+          "result": "OpenAI retries its own deliveries. A session that started before revocation may emit no further in-progress event. Use the SDK’s native webhook verification and parsing. In-progress and action-required events independently recheck membership and the native queue handles redelivery."
+        }
+      ],
+      "ownership": "Supabase owns committed membership changes, durable delivery, the secret and redelivery timing. The application rechecks the grant, requests native cleanup and acknowledges the scoped message after confirmation. OpenAI owns actual pauses, cancellation and employee scheduling.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "identity-and-session-mapping",
+        "managed-scheduling-and-recovery"
+      ],
+      "replacementImpact": "The durable queue replaces the single-shot membership webhook proposed on PR #12. Replacing delivery changes the trigger, SQL connection and acknowledgement, while provider session, automation and business data contracts are stable.",
+      "authorization": "The owner requested that PR #9 fix independent review using existing native infrastructure. Production extension activation and live acceptance are separate release gates.",
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261130100000_workforce_membership_webhook.sql",
+          "observation": "A logged queue receives committed workforce revocations, delivers from Vault and restricts acknowledgement to the existing application database role."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "The disposable test runs the pinned native PGMQ functions for rolled-back and committed membership mutations, scope checks, 503, native visibility, redelivery, cancellation and idempotent acknowledgement. Vault and HTTP are fixture boundaries."
+        },
+        {
+          "path": "docs/managed-workforce.md",
+          "observation": "Records read-only extension preflight, activation order, the native OpenAI event responsibilities and pending production acceptance."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": null,
+          "after": "df14bf080a869f963d21c0d7534eacbd5f0318ba17cd18f3f29d8fb2d2331cf7"
+        },
+        {
+          "id": "artifact:src/business/test/workforce-fixture.sql",
+          "before": null,
+          "after": "04f8e270411a7d44c6818676434f31a81e0cff0e678b61fd6d8b0b752a3075f7"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261130095959_workforce_delivery_extensions.sql",
+          "before": null,
+          "after": "d336a3b5b0a871d165423773b622fdc75f942e6afda01993c8d9a3ce753ff65f"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261130100000_workforce_membership_webhook.sql",
+          "before": null,
+          "after": "78a7d9f295b2a9f69ef24d8e3408d8dfad0f1db1268851fd905c474109c2e113"
+        },
+        {
+          "id": "native-capability-candidate:src/application/managed-lifecycle.ts",
+          "before": null,
+          "after": "a5c49eb3cac824520de7cfd8b4f91a643b2fa0504b41b83035b6330be3d15297"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261130095959_workforce_delivery_extensions.sql",
+          "before": null,
+          "after": "d336a3b5b0a871d165423773b622fdc75f942e6afda01993c8d9a3ce753ff65f"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261130100000_workforce_membership_webhook.sql",
+          "before": null,
+          "after": "78a7d9f295b2a9f69ef24d8e3408d8dfad0f1db1268851fd905c474109c2e113"
         }
       ]
     },
@@ -1288,7 +1355,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": null,
-          "after": "d91499b667dfa6d1e425cdf3ce4d063668bb3e453d50e32214bac7989819aed0"
+          "after": "fee0632d5f90cadc48279ca43d0426965d8789ac4612820bd2d9e8ce5d675486"
         },
         {
           "id": "architecture-proposal:README.md",
@@ -1338,7 +1405,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": null,
-          "after": "d91499b667dfa6d1e425cdf3ce4d063668bb3e453d50e32214bac7989819aed0"
+          "after": "fee0632d5f90cadc48279ca43d0426965d8789ac4612820bd2d9e8ce5d675486"
         },
         {
           "id": "artifact:package-lock.json",
@@ -1383,7 +1450,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "cafa1a8b2867d6d4f0b09d7eb7c5c8c48108d56c04eba4f6cded197df5fbe1ec"
+          "after": "d17223c8cb4787561a478144e3d77074938967a6c60dc76dc01c9b999ca4407f"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -1614,12 +1681,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "90f10b24f8d2181e716e573a02ab61d76de8459bbcc45afb224a15a0641557fe"
+          "after": "53eb724a85fa4dcaeddab194dcfc1270ba3392192698fb12734fe2dc120784be"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": null,
-          "after": "5106fc176935d97c33cf020575ca5d6af8874cb3c053f0619673ecff9ef04f0f"
+          "after": "4f40f6b379f39f957ea5f4e74f497cc75a1839f1bdd2a7bcdc57c3071ad1518c"
         },
         {
           "id": "artifact:supabase/migrations/20261130090000_employee_appearance.sql",
@@ -1634,7 +1701,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": null,
-          "after": "96ed3707d84d3befb44cb90957feb65c14d547f4295cbe9909db781f10e3a0db"
+          "after": "84993a7b27988534970647fe921e99872d207f08569ac96bbb3801246c8dd114"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261130090000_employee_appearance.sql",
@@ -1644,7 +1711,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": null,
-          "after": "39c5af2c37f25d8cf25d4f2c537ef34215d586e334073d2a926500d5b23606ea"
+          "after": "dc7e18cb5ad03ff6d20c12fcb96c5a69d2e19c24b974e4d6cf6319244478cb43"
         }
       ]
     },
@@ -1694,7 +1761,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": null,
-          "after": "2fcee42731d5ffd4357b7beb2a1609aa86724946ad71ed640c9c4acde92f6cc8"
+          "after": "16307c907b9da5ae651ccc7c8c4662c016f1081ea1d22ec7c68093ea58501a62"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -1724,7 +1791,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
-          "after": "abafa8c181aa28cf9f457b18853e509f6e15c7b7e62318e81b58a0801b7799be"
+          "after": "58b6c88028e290acf6f1735c90dc5222eeb92ce051b283cf15cfd19ee53e1f88"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -1764,9 +1831,14 @@
           "after": "d7b23b9b5becb200035b890087df0865909cb3783056a65c4c4e21a010143381"
         },
         {
+          "id": "architecture-proposal:docs/pr9-merge-readiness.md",
+          "before": null,
+          "after": "473bc983b6e1b7888c83c5dd6a12b3d6e48d471ceb3b7f4828684ee06c72e433"
+        },
+        {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "1e466bea846e2de9edd900bbaa61267cd9dbf49706c52ec5d142fb5a1f2f4cae",
-          "after": "642b609007c5cbbf57a357201bd5c02b6c78f319642439995328afb89dfc03a5"
+          "after": "7db9b494ac32fbd0da2b3a839a0beff45496128ea23768921af59eafc15959ee"
         },
         {
           "id": "artifact:AGENTS.md",
@@ -1781,7 +1853,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": null,
-          "after": "611fc6fb7c59f3118167975b7fa0ea046288a39c789b867e336b0c49e4c42bc1"
+          "after": "508fcbbeb2fe546f652fea6e6b3a32a77a4413307b4a6d5b0e863ffcdf685d88"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -1812,6 +1884,11 @@
           "id": "artifact:docs/assistant-ui-capabilities.md",
           "before": null,
           "after": "d7b23b9b5becb200035b890087df0865909cb3783056a65c4c4e21a010143381"
+        },
+        {
+          "id": "artifact:docs/pr9-merge-readiness.md",
+          "before": null,
+          "after": "473bc983b6e1b7888c83c5dd6a12b3d6e48d471ceb3b7f4828684ee06c72e433"
         },
         {
           "id": "artifact:postcss.config.mjs",

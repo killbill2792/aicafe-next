@@ -141,8 +141,8 @@ export class ManagedAgents {
     return this.api.sessions.events.stream(sessionId, { include_obfuscation: false }, { signal });
   }
 
-  verifyWebhook(payload: string, headers: Headers, secret: string) {
-    return this.client.webhooks.verifySignature(payload, headers, secret);
+  unwrapWebhook(payload: string, headers: Headers, secret: string) {
+    return this.client.webhooks.unwrap(payload, headers, secret);
   }
 
   async steer(sessionId: string, input: AgentInput, key: string) {

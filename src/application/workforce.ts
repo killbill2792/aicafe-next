@@ -255,7 +255,7 @@ export class Workforce {
   async stopRevokedOwner(owner: Owner, employeeId?: string) {
     const ids = await this.store.withConnection(async (connection) => {
       if (await this.store.ownerAuthorized(connection, owner)) return [];
-      return employeeId ? [employeeId] : (await this.store.employees(owner, connection)).map(({ id }) => id);
+      return employeeId ? [employeeId] : this.store.employeeIdsForRevocation(owner, connection);
     });
     // One uncertain employee must not prevent other employees from being stopped.
     const outcomes = await Promise.allSettled(ids.map(async (id) => {

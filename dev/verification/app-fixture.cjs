@@ -44,7 +44,13 @@ async function startPostgres() {
   const db = new Client({ host: "127.0.0.1", port, user: "postgres", database: "aicafe_app_fixture" });
   await db.connect();
   await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
-  for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort()) {
+  // The shared fixture opens its pg_net substitute to PUBLIC, which the scoped reader rightly refuses; the owner
+  // journeys never send revocations, so close it as it is on a real project.
+  await db.query("revoke select on net.http_request_queue from public; revoke usage on schema net from public;");
+  // Revocation delivery needs Supabase's pgmq, pg_cron and pg_net, which a disposable PostgreSQL lacks; the owner
+  // journeys don't exercise it (the workforce test suite covers it).
+  const deliveryOnly = /delivery_extensions|membership_webhook/;
+  for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort().filter((name) => !deliveryOnly.test(name))) {
     await db.query(fs.readFileSync(path.join(root, "supabase/migrations", file), "utf8"));
   }
   await db.query(`
