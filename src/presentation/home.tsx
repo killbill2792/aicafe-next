@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
-import { ChoiceCard, DraftCard, FallbackCard, PresentationHostContext, type PresentationHost } from "./rich";
+import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
+import { ownerComponentLibrary } from "./rich";
 import { decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { ConversationComposer } from "./thread";
@@ -37,22 +38,20 @@ export function Home({ preselect }: { preselect?: string }) {
     .filter((c) => c.lastActiveAt && c.lastActiveAt * 1000 > since && !deck.some((d) => d.conversationId === c.id))
     .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)), [data.conversations, deck, since]);
 
-  const host: PresentationHost | null = top && topEmployee ? {
-    employee: { id: topEmployee.id, name: topEmployee.name, appearance: topEmployee.appearance, accent: resolveLook(topEmployee.id, topEmployee.appearance, nav.family).accent },
-    family: nav.family,
-    inThread: false,
-    answered: () => undefined,
-    respond: async (interaction) => {
-      setLeaving(interaction.presentation);
-      try {
-        await data.respond(top.conversationId, interaction);
-        nav.toast(`${interaction.label ?? "Answered"}. ${topEmployee.name} is on it.`);
-      } finally {
-        setLeaving(null);
-      }
-    },
-    openDocument: (doc) => nav.openPanel({ kind: "document", ...doc }),
-  } : null;
+  // The deck answers an employee's prompt outside its conversation: the same vocabulary draws it, and the owner's
+  // action returns as the call's native tool result.
+  const answer = async (action: unknown) => {
+    if (!top || top.kind !== "prompt" || !topEmployee) return;
+    setLeaving(top.call.id);
+    try {
+      await data.respond(top.conversationId, top.call, action);
+      nav.toast(`Answered. ${topEmployee.name} is on it.`);
+    } catch {
+      nav.toast("Your answer wasn't confirmed. Try again.");
+    } finally {
+      setLeaving(null);
+    }
+  };
 
   const header = top && topEmployee ? (
     <div className="choice-who"><EmployeeMark employee={topEmployee} size={28} /><b>{topEmployee.name}</b>
@@ -82,20 +81,17 @@ export function Home({ preselect }: { preselect?: string }) {
       <h1 className="greet">{greeting()}</h1>
       <p className="lede">{lede ?? <span className="skeleton" style={{ display: "inline-block", width: 280, height: 20 }} />}</p>
 
-      {top && host && (
-        <PresentationHostContext.Provider value={host}>
-          <div className="deck">
-            {deck.length > 2 && <div className="ghost g2" />}{deck.length > 1 && <div className="ghost g1" />}
-            {top.kind === "approval"
-              ? <div className="rich choice" key={pendingKey(top)}>{header}<b>{topEmployee?.name ?? "Your employee"} needs your approval to continue</b><p>{pendingTitle(top)}</p>
-                  <div className="btnrow"><button className="btn primary" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Review in the conversation</button></div></div>
-              : top.item.content.component === "choice"
-              ? <ChoiceCard key={top.item.id} props={{ ...top.item.content.props, aicafePresentation: { id: top.item.id, fallback: top.item.content.fallback } }} leaving={leaving === top.item.id} header={header} />
-              : top.item.content.component === "draft"
-                ? <DraftCard key={top.item.id} props={{ ...top.item.content.props, aicafePresentation: { id: top.item.id, fallback: top.item.content.fallback } }} header={header} />
-                : <FallbackCard props={{ aicafePresentation: { id: top.item.id, fallback: top.item.content.fallback } }} />}
+      {top && topEmployee && (
+        <div className="deck">
+          {deck.length > 2 && <div className="ghost g2" />}{deck.length > 1 && <div className="ghost g1" />}
+          <div className={"rich choice" + (leaving && top.kind === "prompt" && leaving === top.call.id ? " leaving" : "")} key={pendingKey(top)}>
+            {header}
+            {top.kind === "prompt"
+              ? <div data-aui="root">{renderGenerativeUI(top.call.arguments, ownerComponentLibrary, { status: "done", dispatch: answer })}</div>
+              : <><b>{topEmployee.name} needs your approval to continue</b><p>{pendingTitle(top)}</p>
+                  <div className="btnrow"><button className="btn primary" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Review in the conversation</button></div></>}
           </div>
-        </PresentationHostContext.Provider>
+        </div>
       )}
 
       <div style={{ marginTop: top ? 30 : 0 }}>

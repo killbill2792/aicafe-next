@@ -1,13 +1,13 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ownerInteractionPrefix, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerInteraction } from "../application/conversation-contract";
+import type { ConversationApproval, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
-import { conversationEndpoint, parseOwnerInteraction, submitConversationInput } from "./managed-conversation-adapter";
+import { conversationEndpoint } from "./managed-conversation-adapter";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -24,19 +24,21 @@ export type Account = {
   fetch: AuthorizedFetch;
 };
 
-/** Something that still waits for the owner: a presented decision, or a native approval request that holds the
- * employee's session until the owner answers it in the conversation. */
+/** Something that still waits for the owner: an employee's native `prompt_user` call without a result, or a native
+ * approval request that holds the employee's session until the owner answers it in the conversation. */
 export type PendingItem = { conversationId: string; employeeId: string } & (
-  | { kind: "presentation"; item: Extract<ConversationItem, { type: "presentation" }> }
+  | { kind: "prompt"; call: Extract<ConversationItem, { type: "tool_call" }> }
   | { kind: "approval"; approval: ConversationApproval }
 );
 
-export const pendingKey = (pending: PendingItem) => pending.kind === "approval" ? "approval:" + pending.approval.id : pending.item.id;
+export const pendingKey = (pending: PendingItem) => pending.kind === "approval" ? "approval:" + pending.approval.id : pending.call.id;
 
+/** A short name for what waits: the prompt's own title or label, or the approval's native message. */
 export function pendingTitle(pending: PendingItem) {
   if (pending.kind === "approval") return pending.approval.message || "Approve a step before it runs";
-  const props = pending.item.content.props;
-  return typeof props.question === "string" ? props.question : typeof props.subject === "string" ? props.subject : pending.item.content.fallback;
+  const args = pending.call.arguments;
+  const named = [args.title, args.label, args.text, args.value].find((value) => typeof value === "string" && value.trim());
+  return (named as string | undefined) ?? "A question for you";
 }
 
 type HistoryEntry = { lastActiveAt?: number; history: ConversationHistory };
@@ -93,51 +95,14 @@ export class RequestFailure extends Error {
   }
 }
 
-const text = (v: unknown) => typeof v === "string" ? v.trim() : "";
-/** A decision the owner can act on: a choice with options, or a draft with a recipient and a body.
- * Anything else is shown as its readable fallback and never waits on the owner. */
-export function actionableDecision(component: string, props: Record<string, unknown>) {
-  if (component === "choice") return Array.isArray(props.options) && props.options.some((o) => !!o && typeof (o as { label?: unknown }).label === "string");
-  if (component === "draft") return !!text(props.to) && !!text(props.body);
-  return false;
-}
-
-/** How each decision in a history was settled, keyed by presentation ID.
- * Only explicit evidence settles a decision: the owner's typed interaction with that decision, or the
- * employee who raised it presenting `resolved` with the reference the server assigned to it. Ordinary
- * chat never settles a decision by itself, because only the employee can tell whether a reply answered it. */
-export function answeredInteractions(history: ConversationHistory | undefined) {
-  const answered = new Map<string, OwnerInteraction>();
-  const decisions = new Map<string, { id: string; component: string }>();
-  for (const item of history?.items ?? []) {
-    if (item.type === "presentation") {
-      const { component, props } = item.content;
-      if (actionableDecision(component, props) && item.reference) decisions.set(item.reference, { id: item.id, component });
-      if (component === "resolved") {
-        const decision = decisions.get(text(props.reference));
-        if (decision && !answered.has(decision.id)) {
-          answered.set(decision.id, { presentation: decision.id, component: decision.component, action: "resolved", label: text(props.outcome) || "Settled in the conversation" });
-        }
-      }
-      continue;
-    }
-    if (item.type !== "message" || item.role !== "user") continue;
-    for (const part of item.content) {
-      if (part.type !== "input_text") continue;
-      const interaction = parseOwnerInteraction(part.text);
-      if (interaction) answered.set(interaction.presentation, interaction);
-    }
-  }
-  return answered;
-}
-
+/** What waits for the owner in one conversation. A prompt waits exactly while the session holds no native result for
+ * its call; nothing else (ordinary chat, a later message) settles it. */
 export function pendingItems(conversationId: string, employeeId: string, history: ConversationHistory | undefined): PendingItem[] {
-  const answered = answeredInteractions(history);
-  const decisions = (history?.items ?? []).flatMap((item): PendingItem[] =>
-    item.type === "presentation" && actionableDecision(item.content.component, item.content.props) && !answered.has(item.id)
-      ? [{ kind: "presentation", conversationId, employeeId, item }] : []);
+  const prompts = (history?.items ?? []).flatMap((item): PendingItem[] =>
+    item.type === "tool_call" && item.name === "prompt_user" && item.result === undefined
+      ? [{ kind: "prompt", conversationId, employeeId, call: item }] : []);
   const approvals = (history?.approvals ?? []).map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
-  return [...decisions, ...approvals];
+  return [...prompts, ...approvals];
 }
 
 type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
@@ -150,7 +115,7 @@ export function deriveDecisions(
   acknowledged: ReadonlySet<string> = new Set(),
 ): Decisions {
   const all = state.conversations.flatMap((c) => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history))
-    .filter((p) => p.kind === "approval" || !acknowledged.has(p.item.id));
+    .filter((p) => p.kind === "approval" || !acknowledged.has(p.call.id));
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   return {
@@ -221,7 +186,8 @@ export class LiveReconciler {
       return false;
     }
     const settled = history.status + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
-      .filter((item) => item.type === "presentation" || item.status !== "in_progress").map((item) => item.id).join(",");
+      .filter((item) => item.status !== "in_progress")
+      .map((item) => item.type === "tool_call" && item.result !== undefined ? item.id + ":answered" : item.id).join(",");
     const superseded = this.last !== settled;
     this.last = settled;
     return superseded;
@@ -401,7 +367,9 @@ function useWorkspaceState(account: Account) {
       const detail = await response.json().catch(() => null) as { error?: string } | null;
       throw new RequestFailure(response.status, detail?.error ?? "The request could not be completed.");
     }
-    return (response.status === 204 ? null : await response.json()) as T;
+    // Accepted inputs (202) and deletions (204) carry no body.
+    const text = await response.text();
+    return (text ? JSON.parse(text) : null) as T;
   }, [fetchAuthorized]);
 
   const confirmedRoutines = useRef<Record<string, RoutineSummary[]>>({});
@@ -468,13 +436,14 @@ function useWorkspaceState(account: Account) {
     }), 3600);
   }, []);
 
-  // Answers the provider acknowledged, until saved history shows them.
+  // Answers the provider accepted, until saved history shows their native results.
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     setAcknowledged((current) => {
       if (!current.size) return current;
-      const shown = new Set(state.conversations.flatMap((c) => [...answeredInteractions(state.histories[c.id]?.history).keys()]));
-      const next = new Set([...current].filter((id) => !shown.has(id)));
+      const answered = new Set(state.conversations.flatMap((c) => (state.histories[c.id]?.history.items ?? [])
+        .flatMap((item) => item.type === "tool_call" && item.result !== undefined ? [item.id] : [])));
+      const next = new Set([...current].filter((id) => !answered.has(id)));
       return next.size === current.size ? current : next;
     });
   }, [state.conversations, state.histories]);
@@ -482,17 +451,17 @@ function useWorkspaceState(account: Account) {
   const pending = decisions.actionable;
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
 
-  const respond = useCallback(async (conversationId: string, interaction: OwnerInteraction) => {
-    await submitConversationInput(fetchAuthorized, conversationEndpoint(conversationId), [{
-      type: "input_text", text: ownerInteractionPrefix + JSON.stringify(interaction),
-    // The native idempotency key survives a reload, so retrying an unconfirmed answer can't submit it twice.
-    }], window.sessionStorage);
+  /** Answers a `prompt_user` call outside its conversation (Home), as the call's native tool result. */
+  const respond = useCallback(async (conversationId: string, call: { id: string; turn_id: string }, output: unknown) => {
+    await request(conversationEndpoint(conversationId) + "/tool-results", {
+      method: "POST", json: { callId: call.id, turnId: call.turn_id, output },
+    });
     const conversation = state.conversations.find((c) => c.id === conversationId);
     if (conversation) flash(conversation.employee.id);
-    // The provider acknowledged the answer: it stops waiting at once, and saved history confirms it on the next read.
-    setAcknowledged((current) => new Set(current).add(interaction.presentation));
+    // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
+    setAcknowledged((current) => new Set(current).add(call.id));
     invalidate(conversationId);
-  }, [fetchAuthorized, flash, invalidate, state.conversations]);
+  }, [flash, invalidate, request, state.conversations]);
 
   const creating = useRef(new Map<string, string>());
   const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"]) => {

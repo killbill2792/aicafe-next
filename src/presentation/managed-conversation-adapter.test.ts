@@ -1,15 +1,14 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
-import { ownerInteractionPrefix } from "../application/conversation-contract";
 import {
-  applyConversationEvent, conversationInput, parseOwnerInteraction, quotedInput, readConversationEvents, retryConversationInput,
+  applyConversationEvent, conversationInput, quotedInput, readConversationEvents, retryConversationInput,
   submitConversationInput, toAssistantMessages,
 } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 const presentation: ConversationItem = {
-  id: "art-1", type: "presentation", turn_id: "t1",
-  content: { component: "UnknownControl", props: { value: 4 }, fallback: "Four found." },
+  id: "art-1", type: "tool_call", turn_id: "t1", name: "present", status: "completed",
+  arguments: { _type: "Fact", label: "Found", value: "4" }, result: "Shown to the owner.",
 };
 const completed: ConversationItem = {
   id: "m1", type: "message", turn_id: "t1", status: "completed", role: "assistant",
@@ -32,7 +31,7 @@ it("recovers proactive text and structured content by native ID without resubmit
     id: "m1", status: { type: "running" }, metadata: { runId: "t1" },
     content: [
       { type: "text", text: "Stock **verified**." },
-      { type: "generative-ui", id: "art-1", spec: { root: { component: "UnknownControl", props: { value: 4, aicafePresentation: { id: "art-1", fallback: "Four found." } } } } },
+      { type: "tool-call", toolCallId: "art-1", toolName: "present", args: { _type: "Fact", label: "Found", value: "4" }, result: "Shown to the owner." },
     ],
   }]);
 
@@ -70,7 +69,7 @@ it("reuses the native input key when retrying an ambiguous send after reload", a
   expect(pending.size).toBe(0);
 });
 
-it("shows commentary as working steps and round-trips owner interactions", () => {
+it("shows commentary as working steps and an accepted answer on its prompt until saved history has it", () => {
   const commentary: ConversationItem = {
     id: "c1", type: "message", turn_id: "t2", status: "completed", role: "assistant",
     phase: "commentary", content: [{ type: "output_text", text: "Checking supplier invoices." }],
@@ -78,10 +77,14 @@ it("shows commentary as working steps and round-trips owner interactions", () =>
   expect(toAssistantMessages({ ...initial, items: [commentary] })).toMatchObject([
     { id: "c1", content: [{ type: "reasoning", text: "Checking supplier invoices." }] },
   ]);
-  const interaction = { presentation: "p1", component: "choice", action: "choose", label: "Approve" };
-  expect(parseOwnerInteraction(ownerInteractionPrefix + JSON.stringify(interaction))).toEqual(interaction);
-  expect(parseOwnerInteraction("Owner interaction: not json")).toBeNull();
-  expect(parseOwnerInteraction("Approve")).toBeNull();
+  const prompt: ConversationItem = { id: "call_1", type: "tool_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Approve" } };
+  const [waiting] = toAssistantMessages({ ...initial, items: [prompt] });
+  expect(waiting.content).toEqual([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user", args: { _type: "Button", label: "Approve" } }]);
+  const [accepted] = toAssistantMessages({ ...initial, items: [prompt] }, {}, { call_1: { type: "approve" } });
+  expect(accepted.content).toMatchObject([{ toolCallId: "call_1", result: { type: "approve" } }]);
+  // The saved native result wins over the local record.
+  const [saved] = toAssistantMessages({ ...initial, items: [{ ...prompt, result: { type: "decline" } }] }, {}, { call_1: { type: "approve" } });
+  expect(saved.content).toMatchObject([{ result: { type: "decline" } }]);
 });
 
 it("maps a turn's commentary, approvals and outcome onto Assistant UI's own parts and statuses", () => {

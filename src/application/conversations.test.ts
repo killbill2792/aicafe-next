@@ -136,28 +136,29 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   ]);
 });
 
-it("carries each presentation's server-assigned reference from the native tool output into history", async () => {
-  const reference = "0b3c6f2a-1d2e-4f5a-8b9c-0d1e2f3a4b5c";
-  const tool = JSON.stringify({ reference });
-  const call = (id: string, output: unknown) => ({
-    type: "mcp_call", id, turn_id: "turn", server_label: "aicafe", name: "present", status: "completed",
-    arguments: JSON.stringify({ component: "choice", props: { question: "Approve?", options: [{ label: "Yes" }] }, fallback: "Approve?" }),
-    output,
-  });
+it("maps generative UI calls by native call ID, answering a prompt only with its native result", async () => {
+  const tree = { _type: "Card", title: "Saturday", children: [{ _type: "Fact", label: "Staff", value: "4" }] };
+  const question = { _type: "Card", title: "Close early?", asForm: true, children: [{ _type: "Button", label: "Yes", _action: { type: "answer" } }] };
+  const prompt = (callId: string) => ({ type: "function_call", id: "item-" + callId, call_id: callId, turn_id: "turn", name: "prompt_user", status: "completed", arguments: JSON.stringify(question) });
   const workforce = {
     agents: {
       session: async () => ({ id: "s", status: "idle", environment: { type: "none" } }),
       async *items() {
-        yield call("text", tool);
-        yield call("content", [{ type: "text", text: tool }]);
-        yield call("escaped", JSON.stringify(JSON.stringify([{ type: "text", text: tool }])));
-        yield call("none", null);
+        yield { type: "mcp_call", id: "shown", turn_id: "turn", server_label: "aicafe", name: "present", status: "completed", arguments: JSON.stringify(tree), output: "Shown to the owner." };
+        yield prompt("answered");
+        yield prompt("open");
+        yield { type: "function_call_output", id: "out", call_id: "answered", turn_id: "turn", status: "completed", error: null, output: JSON.stringify({ type: "answer", label: "Yes" }) };
+        yield { type: "mcp_call", id: "legacy", turn_id: "turn", server_label: "aicafe", name: "present", status: "completed",
+          arguments: JSON.stringify({ component: "choice", props: { question: "Approve?" }, fallback: "Approve the order?" }), output: "{}" };
       },
       async *turns() {},
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
   const history = await conversationHistory(workforce, "s");
-  expect(history.items.map((item) => item.type === "presentation" ? [item.id, item.reference] : [])).toEqual([
-    ["text", reference], ["content", reference], ["escaped", reference], ["none", undefined],
+  expect(history.items).toEqual([
+    { type: "tool_call", id: "shown", turn_id: "turn", name: "present", arguments: tree, status: "completed", result: "Shown to the owner." },
+    { type: "tool_call", id: "answered", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed", result: { type: "answer", label: "Yes" } },
+    { type: "tool_call", id: "open", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed" },
+    { type: "message", id: "legacy", role: "assistant", turn_id: "turn", phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "Approve the order?" }] },
   ]);
 });

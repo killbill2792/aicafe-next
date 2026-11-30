@@ -9,6 +9,7 @@
     "test": "vitest run --exclude \"dev/verification/**\""
   },
   "dependencies": {
+    "@assistant-ui/generative-ui": "0.0.13",
     "@assistant-ui/react": "0.15.38",
     "@assistant-ui/react-markdown": "0.14.26",
     "@modelcontextprotocol/sdk": "1.32.2",

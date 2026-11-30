@@ -13,7 +13,7 @@ The approved visual reference is the AI Cafe prototype artifact (v6). Production
 - **Identity through employees.** Each employee has an avatar mark and a colour. Their conversation, Send button, decision cards and profile use that colour (`--emp`).
 - **Adaptive, never templated.** Employees choose how to answer. Render any structured component through the generative UI allowlist. Unknown components fall back to their readable text. Never hide valid output because no component exists.
 - **Honest states.** Show loading skeletons, empty states with a next step, and recoverable errors in plain language. Never show controls that do nothing.
-- **Confirmed or not, never guessed.** Workspace data carries its certainty: `confirmed`, `refreshing` (known to be superseded by the owner's change or by native activity, with a read due), `stale` (the latest read failed) or `unavailable` (never read). Say "nothing needs you", "no routines" or "no employees" only from confirmed, complete data. While refreshing, say you're checking; when stale or unavailable, show the last known state with a retry, or say it couldn't be loaded. A decision stays open until the owner answers it on its card or the employee who raised it presents `resolved` with the reference the `present` tool assigned to it; ordinary chat never settles it by itself. The workspace stores only server snapshots; an open conversation renders its live stream and asks the workspace to re-read when the stream records a settled change. A paused employee's decisions stay visible without actions.
+- **Confirmed or not, never guessed.** Workspace data carries its certainty: `confirmed`, `refreshing` (known to be superseded by the owner's change or by native activity, with a read due), `stale` (the latest read failed) or `unavailable` (never read). Say "nothing needs you", "no routines" or "no employees" only from confirmed, complete data. While refreshing, say you're checking; when stale or unavailable, show the last known state with a retry, or say it couldn't be loaded. A decision is an employee's `prompt_user` call and stays open exactly until the owner answers it in the rendered prompt, which returns as the call's native tool result; ordinary chat never settles it. The workspace stores only server snapshots; an open conversation renders its live stream and asks the workspace to re-read when the stream records a settled change. A paused employee's decisions stay visible without actions.
 
 ## Tokens
 
@@ -39,11 +39,11 @@ All colour, material and motion tokens are on `:root` in `src/presentation/desig
 | `EmployeeMark` | `ui.tsx` | `Mark` with the stored appearance and the owner's family preference. Use it everywhere an employee appears. |
 | Composer | `thread.tsx`, `ui.tsx` | Assistant UI `ComposerPrimitive` in conversations; `HomeComposer` starts a conversation with a chosen employee. Both glow while work is running. |
 | Messages | `thread.tsx` | Assistant UI `ThreadPrimitive` and `MessagePrimitive`. User messages use the employee colour. Employee text sits in grey bubbles. Commentary renders as working steps. |
-| Rich components | `rich.tsx` | `choice`, `draft`, `chart`, `table` and `document`, registered with Assistant UI generative UI. The catalog employees see is `presentationCatalog` in `src/application/conversation-contract.ts`. |
+| Rich content and decisions | `rich.tsx` | Assistant UI's generative UI vocabulary (`@assistant-ui/generative-ui`), registered as the `present` and `prompt_user` tools, plus `Document`, which opens beside the conversation. What employees see is `src/application/generative-ui.ts`. |
 | Shell | `workspace.tsx` | Sidebar, floating title pill, side panel, Settings, Search and toast. |
 | Management lists | `work.tsx`, `team.tsx` | Linear-style grouped rows (`.lrow`) with status icons, grouped native rows (`.g-row`) on profiles. |
 
-To add a structured component: add it to `presentationCatalog` with its props, implement it in `rich.tsx` using existing tokens and classes, register it in `presentationComponents`, and keep a readable fallback.
+Prefer a composition of the vocabulary's components. To add one only when the vocabulary can't express it: add its description and zod schema to `src/application/generative-ui.ts` and its render under the same name in `ownerComponentLibrary` in `rich.tsx`, Assistant UI's documented way to extend the vocabulary.
 
 ## Layout and accessibility
 

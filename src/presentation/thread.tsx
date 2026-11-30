@@ -3,18 +3,17 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
-  ActionBarPrimitive, AttachmentPrimitive, ChainOfThoughtPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePrimitive,
-  SelectionToolbarPrimitive, ThreadPrimitive, unstable_useComposerInputHistory, unstable_useMessageStallDetection, useAui,
-  useAuiState, type ToolCallMessagePartProps,
+  ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
+  ThreadPrimitive, groupPartByType, unstable_useComposerInputHistory, unstable_useMessageStallDetection, useAuiState,
+  type ToolCallMessagePartProps,
 } from "@assistant-ui/react";
 import type { ConversationHistory } from "../application/conversation-contract";
 import type { ConversationSummary, EmployeeSummary } from "../application/workspace-contract";
-import { parseOwnerInteraction } from "./managed-conversation-adapter";
 import { useConversationRuntime } from "./conversation-runtime";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
-import { FallbackCard, MessageMarkdown, PresentationHostContext, presentationComponents, type PresentationHost } from "./rich";
-import { answeredInteractions, useWorkspace } from "./workspace-data";
+import { MessageMarkdown } from "./rich";
+import { useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
 
 /** How each business tool reads as a working step, while it runs and once done. */
@@ -97,25 +96,33 @@ function ReasoningStep({ text }: { text: string }) {
   return <li><Icon n="check" sm /><span className="k">{text}</span></li>;
 }
 
-/** Consecutive reasoning and tool calls, grouped natively as one collapsible chain of working steps.
- * It opens on its own while it holds an approval that waits for the owner. */
-function WorkingSteps() {
-  const aui = useAui();
-  const collapsed = useAuiState((s) => s.chainOfThought.collapsed);
-  const count = useAuiState((s) => s.chainOfThought.parts.length);
-  const working = useAuiState((s) => s.chainOfThought.status.type === "running");
-  const waiting = useAuiState((s) => s.chainOfThought.parts.some(waitingApproval));
-  useEffect(() => { if (waiting && collapsed) aui.chainOfThought().setCollapsed(false); }, [aui, waiting, collapsed]);
+/** Consecutive reasoning and tool calls, grouped natively as one collapsible trace of working steps. It is open
+ * while the employee works or while it holds an approval that waits for the owner. Generative UI calls (`present`,
+ * `prompt_user`) are standalone, so they render on their own surface outside it. */
+type StepGroup = { status: { type: string }; counts: { requiresAction: number }; indices: readonly number[] };
+
+function WorkingSteps({ part, children }: { part: StepGroup; children: React.ReactNode }) {
+  const waiting = part.counts.requiresAction > 0;
+  const working = part.status.type === "running";
+  const [open, setOpen] = useState<boolean | null>(null);
+  const shown = open ?? (waiting || working);
+  const count = part.indices.length;
   return (
-    <ChainOfThoughtPrimitive.Root className="trace" data-open={!collapsed}>
-      <ChainOfThoughtPrimitive.AccordionTrigger>
+    <div className="trace" data-open={shown}>
+      <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)}>
         <Icon n="right" sm />
         {waiting ? "Needs your approval" : working ? <span className="shimmer">Working</span> : count === 1 ? "1 step" : `${count} steps`}
-      </ChainOfThoughtPrimitive.AccordionTrigger>
-      {!collapsed && <ol><ChainOfThoughtPrimitive.Parts components={{ Reasoning: ReasoningStep, tools: { Fallback: WorkStep } }} /></ol>}
-    </ChainOfThoughtPrimitive.Root>
+      </button>
+      {shown && <ol>{children}</ol>}
+    </div>
   );
 }
+
+const stepGroups = groupPartByType({
+  reasoning: ["group-steps"],
+  "tool-call": ["group-steps"],
+  "standalone-tool-call": [],
+});
 
 /** An attachment in a message or the composer: images show themselves, files show their name. */
 function AttachmentTile({ removable }: { removable?: boolean }) {
@@ -133,15 +140,6 @@ function AttachmentTile({ removable }: { removable?: boolean }) {
 }
 
 function UserMessage() {
-  const parts = useAuiState((s) => s.message.content);
-  const interaction = parts.length === 1 && parts[0].type === "text" ? parseOwnerInteraction(parts[0].text) : null;
-  if (interaction) {
-    return (
-      <MessagePrimitive.Root className="msg-user" aria-label="Your answer">
-        <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}><Icon n="check" sm />{interaction.label ?? "Answered"}</span>
-      </MessagePrimitive.Root>
-    );
-  }
   return (
     <MessagePrimitive.Root className="msg-user" aria-label="You">
       <MessagePrimitive.Quote>{({ text }) => <blockquote className="msg-quote">{text}</blockquote>}</MessagePrimitive.Quote>
@@ -149,10 +147,6 @@ function UserMessage() {
       <MessagePrimitive.Parts components={{ Text: ({ text }) => <>{text}</> }} />
     </MessagePrimitive.Root>
   );
-}
-
-function Pending({ status }: { status: { type: string } }) {
-  return status.type === "running" ? <div className="typing" aria-label="Working"><i /><i /><i /></div> : null;
 }
 
 function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummary; proactiveIds: Set<string> }) {
@@ -168,13 +162,19 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
       {proactiveIds.has(id) && (
         <div className="meta-line"><EmployeeMark employee={employee} size={22} /><span><b>{employee.name}</b> · Started on their own</span></div>
       )}
-      <MessagePrimitive.Parts components={{
-        Empty: Pending,
-        Text: () => <div className="bubble"><MessageMarkdown /></div>,
-        Image: ({ image }) => <img src={image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />,
-        ChainOfThought: WorkingSteps,
-        generativeUI: { components: presentationComponents, Fallback: ({ props }) => <FallbackCard props={props} /> },
-      }} />
+      <MessagePrimitive.GroupedParts groupBy={stepGroups} indicator="empty">
+        {({ part, children }) => {
+          switch (part.type) {
+            case "group-steps": return <WorkingSteps part={part as StepGroup}>{children}</WorkingSteps>;
+            case "indicator": return <div className="typing" aria-label="Working"><i /><i /><i /></div>;
+            case "text": return <div className="bubble"><MessageMarkdown /></div>;
+            case "reasoning": return <ReasoningStep text={part.text} />;
+            case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
+            case "tool-call": return part.toolUI ?? <WorkStep {...(part as unknown as ToolCallMessagePartProps)} />;
+            default: return null;
+          }
+        }}
+      </MessagePrimitive.GroupedParts>
       {running && stalled && <div className="status-line" role="status"><i className="pulse" /><span>{employee.name} is still working</span></div>}
       <MessagePrimitive.Error>
         <ErrorPrimitive.Root className="banner bad" role="alert"><Icon n="alert" /><ErrorPrimitive.Message /></ErrorPrimitive.Root>
@@ -294,19 +294,6 @@ export function ThreadView({ conversation, employee, headerSlot }: {
 
   useEffect(() => { data.markSeen(conversation); }, [conversation.id, conversation.lastActiveAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const answered = useMemo(() => answeredInteractions(history), [history]);
-  const host: PresentationHost = {
-    employee: { id: employee.id, name: employee.name, appearance: employee.appearance, accent: look.accent },
-    family: nav.family,
-    inThread: true,
-    paused: employee.state !== "active",
-    answered: (id) => answered.get(id),
-    respond: async (interaction) => {
-      await managed.sendAction(interaction);
-      data.flash(employee.id);
-    },
-    openDocument: (doc) => nav.openPanel({ kind: "document", ...doc }),
-  };
   const proactiveIds = useMemo(() => proactiveMessages(history), [history]);
 
   async function openFile(artifactId: string, name: string) {
@@ -330,7 +317,7 @@ export function ThreadView({ conversation, employee, headerSlot }: {
 
   const style = { "--emp": look.accent } as CSSProperties;
   return (
-    <PresentationHostContext.Provider value={host}>
+    <>
       {headerSlot && createPortal(<WorkingPill employee={employee} />, headerSlot)}
       <ThreadPrimitive.Root className="thread-root" style={{ display: "contents" }}>
         <ThreadPrimitive.Viewport className="scroll" autoScroll>
@@ -379,6 +366,6 @@ export function ThreadView({ conversation, employee, headerSlot }: {
           </div>
         </div>
       </ThreadPrimitive.Root>
-    </PresentationHostContext.Provider>
+    </>
   );
 }

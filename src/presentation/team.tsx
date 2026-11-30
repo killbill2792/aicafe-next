@@ -17,6 +17,19 @@ function activity(data: ReturnType<typeof useWorkspace>, e: EmployeeSummary) {
 }
 export { activity as employeeActivity };
 
+
+/** The `Document` nodes an employee presented, wherever they sit in the composed tree. */
+function documentsIn(node: unknown): Array<{ title: string; byline?: string; markdown: string }> {
+  if (Array.isArray(node)) return node.flatMap(documentsIn);
+  if (!node || typeof node !== "object") return [];
+  const value = node as Record<string, unknown>;
+  const own = (value._type ?? value.$type) === "Document" && typeof value.markdown === "string"
+    ? [{ title: typeof value.title === "string" && value.title ? value.title : "Document", markdown: value.markdown,
+        ...(typeof value.byline === "string" ? { byline: value.byline } : {}) }]
+    : [];
+  return [...own, ...documentsIn(value.children)];
+}
+
 export function Team() {
   const data = useWorkspace();
   const nav = useNav();
@@ -138,8 +151,9 @@ export function Profile({ id }: { id: string }) {
   const { certainty: routineCertainty, routines } = data.routinesOf(id);
   const files = conversations.flatMap((c) => {
     const history = data.histories[c.id]?.history;
-    const docs = (history?.items ?? []).flatMap((i) => i.type === "presentation" && i.content.component === "document"
-      ? [{ key: i.id, title: String((i.content.props as Record<string, unknown>).title ?? "Document"), open: () => nav.openPanel({ kind: "document", title: String((i.content.props as Record<string, unknown>).title ?? "Document"), markdown: String((i.content.props as Record<string, unknown>).markdown ?? i.content.fallback) }) }] : []);
+    const docs = (history?.items ?? []).flatMap((i) => i.type === "tool_call" ? documentsIn(i.arguments).map((doc, n) => ({
+      key: i.id + ":" + n, title: doc.title, open: () => nav.openPanel({ kind: "document", ...doc }),
+    })) : []);
     const artifacts = (history?.artifacts ?? []).map((a) => ({ key: a.id, title: a.name, open: () => nav.go({ name: "thread", id: c.id }) }));
     return [...docs, ...artifacts];
   });

@@ -988,7 +988,7 @@
         {
           "name": "Assistant UI generative UI allowlist",
           "reference": "https://www.assistant-ui.com/docs/guides/generative-ui",
-          "result": "Selected. MessagePrimitive.Parts generativeUI renders present items through an explicit component registry with a fallback that shows the employee's readable text."
+          "result": "Superseded. The allowlist primitive rendered our hand-drawn catalog; the tool-driven present and prompt_user tools from @assistant-ui/generative-ui replace it."
         },
         {
           "name": "Assistant UI Markdown with remark-gfm",
@@ -1003,7 +1003,7 @@
         {
           "name": "Assistant UI generative UI vocabulary and promptUser",
           "reference": "https://www.assistant-ui.com/docs/tools/generative-ui",
-          "result": "Adopting. JSONGenerativeUI with the default vocabulary and promptUser replaces the hand-drawn presentation catalog and decision protocol once the native present schema and async prompt_user function tool are integrated; the existing protocol stays active until then."
+          "result": "Selected. JSONGenerativeUI with the default vocabulary and promptUser replaced the hand-drawn presentation catalog and decision protocol; MessagePrimitive.GroupedParts replaced the legacy ChainOfThought component."
         }
       ],
       "ownership": "Presentation owns rendering, interaction and client-only conveniences (theme, last-seen markers). It reads typed application responses only and sends mutations to application endpoints. Pending decisions are derived from saved native history; no presentation store becomes a source of truth.",
@@ -1019,7 +1019,7 @@
         },
         {
           "path": "src/presentation/rich.tsx",
-          "observation": "choice, draft, chart, table and document renderers with readable fallback; owner answers return as typed OwnerInteraction input."
+          "observation": "Assistant UI generative UI: JSONGenerativeUI over the default vocabulary plus a Document extension, registered as the present (standalone) and prompt_user tools through Tools({ toolkit }); ownerAnswers implements the ActionRegistry contract so a prompt action is the owner's answer. Markdown uses MarkdownTextPrimitive. No hand-drawn presentation components remain."
         },
         {
           "path": "src/presentation/workspace-data.tsx",
@@ -1048,6 +1048,10 @@
         {
           "path": "docs/assistant-ui-capabilities.md",
           "observation": "Upstream capability audit (assistant-ui repository at 6023113): every Assistant UI capability is used, being adopted, or not applicable with a written reason."
+        },
+        {
+          "path": "dev/verification/feature-map.json",
+          "observation": "Declares src/application/generative-ui.ts as a public interface with a documented presentation connection: the Assistant UI vocabulary names and schemas employees are given."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1055,7 +1059,7 @@
         {
           "id": "artifact:DESIGN.md",
           "before": null,
-          "after": "70d24f17a5cdaa1afd4a1c21823d441d604ab74cfc164028b2584515c9d391b1"
+          "after": "ca4c7fc8010f999f446191166d4b46ffb039de0702bae869e5e719507084379e"
         },
         {
           "id": "artifact:src/presentation/avatar.tsx",
@@ -1065,7 +1069,7 @@
         {
           "id": "artifact:src/presentation/conversation-runtime.tsx",
           "before": null,
-          "after": "24ffbfef1a8aa44e3bea4668cc27c1feab296bc317d3d4c1f0d8aa6d7f5dcd48"
+          "after": "364f4e2202989e0966203ce08dc460dc92244667ff50d162fda672e1213adb30"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
@@ -1080,7 +1084,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": null,
-          "after": "acd9fb9ee17a0e7cf5ada93a6079dba7718c90a302fe53b96b05c0c6f54ab46f"
+          "after": "62be29c4b8f8dc7ee5b9822b75df242b1a8b0b955b648af443b66b21330383fd"
         },
         {
           "id": "artifact:src/presentation/icons.tsx",
@@ -1090,22 +1094,22 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "80105dc85926701f53132ed95b2820f931ebde664a7c7417ed8d5f9f289b80d7",
-          "after": "aae0cab76c46dd9807f5659848d18d8cbdf46171ca4d24c1aecd63afb12320e2"
+          "after": "b28b23a3d39735fe71009f6ff3ce4b4f1d5e9b4f1139949cea7f688357edab46"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": null,
-          "after": "cdf5a52aa10e5986b27a4fe6555d15e72cbb3833d1083278fd7841fbfb5f072f"
+          "after": "c98e963533827a7dcf29a60254bb07fbcaacae4eb426122daa665c15fb1d5458"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": null,
-          "after": "9ae9d0df252c4ceff1aa7fc364d5bd3b1c9be31a09359475008f1785bba01e36"
+          "after": "4cef22bf55d300e3c60eea1bf4c0ff80159a4ab3ca4a107e751a2a9ccc09b768"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": null,
-          "after": "507ba828c50efe4d1c6c63aea6367f6bf74412285060b2c7cdaf4b34aed3493b"
+          "after": "d74404c357c1db1adb7d2b06bf6819408449d22099750c97a2e79543755ba34f"
         },
         {
           "id": "artifact:src/presentation/ui.tsx",
@@ -1115,17 +1119,22 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": null,
-          "after": "cd0fcbf77a850a19e71695e72e13b029046237c83f6e26c10531929c2972b376"
+          "after": "e86f58c158c0f00441fc793f371daf9497b61ef7ab604c66da4b2b2ee366d879"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "3b3c6ad186c102660f342b30080a955e004463385a1b6028490fa6fa9f835357"
+          "after": "9fface7c9ea10ba4e93382fc7d222128c456267edfaf8d7727c2b88e42b11b2f"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": null,
           "after": "9c0d539a5d3ecb0f2b50dd5ac73ee94295f8e011e4782a869750f1c1228af23d"
+        },
+        {
+          "id": "contract:presentation->src/application/generative-ui.ts",
+          "before": null,
+          "after": "1a8ecb860528a0e1db59bc5969861d8cf95306fcc215bbe7ebcda2c6b6b945f8"
         },
         {
           "id": "contract:presentation->src/application/workspace-contract.ts",
@@ -1135,12 +1144,22 @@
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
           "before": "cf76ec637a2e9545ccd039a0f7e36ee2453617563258fa342596fc34560d6677",
-          "after": "4ef9b3b7f65b4aae2ef7a924ae5e44d9e9bb586aed8828bc0410afc3eb0ecba6"
+          "after": "436e8ca54eaa34b8ed40b6c98b72eabd8fe2c1cb9a600b4677baca211141c1e7"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/generative-ui.ts",
+          "before": null,
+          "after": "6012ea2bda109a9c189b516c8f46c189adea39a46891019c5ef504661db91bf3"
         },
         {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
           "before": null,
           "after": "b89c9308bec82b51d9818917d4f79d8fa75fb3e4870bc2ef57d145b02d527caf"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/generative-ui/react",
+          "before": null,
+          "after": "482ec0192fe50b1f5d2ee61ff653b7f75f003de6b3e37db7ce30bc4ec23aaa84"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/react",
@@ -1155,7 +1174,7 @@
         {
           "id": "external-interface:presentation:react",
           "before": "4d4e3292c44951e7b2b24c2c4cd621d52c6d13ccf44709334dc7941d71c0934d",
-          "after": "26f5c6b65bbbeadd2b65d9755aec5effc64d7ef411b3515df000f47752bf3e9d"
+          "after": "f315ef4f794f5c595980eb48819251039d1170997928b6e01eb4b88c41924e32"
         },
         {
           "id": "external-interface:presentation:react-dom",
@@ -1210,7 +1229,7 @@
         {
           "id": "transport:src/presentation/workspace-data.tsx",
           "before": null,
-          "after": "a5d3480102587b73fcd61f9b36a8c548f5742b20ecec2a8cbf8795aa009c88ac"
+          "after": "485d8421bba6c54c3141492f913036d0be4e595b5dbeccec6a41d17cddcbf436"
         },
         {
           "id": "transport:src/presentation/workspace.tsx",
@@ -1220,7 +1239,7 @@
         {
           "id": "unclassified-artifact:DESIGN.md",
           "before": null,
-          "after": "dfbd5181c51fff12d947a2f6792465635aaa424748aa9d61c7e220012e45067a"
+          "after": "eebc2506168c837b86057762b8d6c69493a514bd60a905b6c67a02cd3c34d57b"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
@@ -1230,7 +1249,7 @@
         {
           "id": "wire-format:src/presentation/managed-conversation-adapter.ts",
           "before": "6db9a48f94629934051dd14a56ab1c2386c57a5a661fb15d895ff367877237c6",
-          "after": "cc65f7cea91ad37f8feaf2d60b8177b7d5cec2c0fc52025d58240e7d133b0e00"
+          "after": "e40eb95b45a67cc45a256b708827dcf9a03ac088971f25ab37c12115c6193456"
         },
         {
           "id": "wire-format:src/presentation/workspace-data.tsx",
@@ -1259,6 +1278,11 @@
           "name": "OpenAI session fields",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
           "result": "Selected. The catalog reports native status, created_at and last_active_at instead of an application activity store."
+        },
+        {
+          "name": "Assistant UI promptUser with a native async function tool",
+          "reference": "https://www.assistant-ui.com/docs/tools/generative-ui",
+          "result": "Selected. prompt_user is saved on each employee with async: true; the owner's answer is the native tool result, replacing the owner-interaction text protocol, server-assigned references and the resolved component."
         }
       ],
       "ownership": "The application owns composition, Supabase Auth session wiring and authorized route contracts. Every endpoint reuses PR #9's bearer and owner-membership authorization. Preferences in Supabase user metadata are display data and grant no authority.",
@@ -1291,6 +1315,14 @@
         {
           "path": "src/application/conversation-contract.ts",
           "observation": "presentationCatalog adds the resolved component on the existing present tool, naming a decision by its server-assigned reference; conversations.ts reads that reference from the native mcp_call output into history. Every catalog component has a renderer (rich.test.tsx contract test)."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "The vocabulary employees are given: Assistant UI's defaultGenerativeUILibrary plus Document, with present and prompt_user descriptions and schemas from JSONGenerativeUI and buildPresentParameters, shared by the MCP server, the saved-agent function tool and the client renders."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Native present and prompt_user calls map to tool_call items keyed by native call ID; a prompt is answered exactly when the session holds its function_call_output. POST /tool-results submits the owner's answer as agent.session.input.tool_result under owner authority."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1298,7 +1330,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "d5ad98a0b1f7329fb014743f2a11d08d7bd216f6c8171558e521e8dfc7af8888",
-          "after": "97b501f886d2f8870de6e76cb40839a2af6db7d07fe87d897df2eba96f36539b"
+          "after": "d91499b667dfa6d1e425cdf3ce4d063668bb3e453d50e32214bac7989819aed0"
         },
         {
           "id": "architecture-proposal:README.md",
@@ -1343,22 +1375,22 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "7ee53c27d8f6fce66d4382e12031f11c4456272d9eb3af52b0a516373b940550",
-          "after": "12d9d785cb5b29235dbcfa4be6858c5ff2beb6840213e02f29e4b8faa3f89dcf"
+          "after": "e67c81b890f9209a9094931769bd4d2ec0e9096f8750e128b09c9c6e03bd0181"
         },
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "d5ad98a0b1f7329fb014743f2a11d08d7bd216f6c8171558e521e8dfc7af8888",
-          "after": "97b501f886d2f8870de6e76cb40839a2af6db7d07fe87d897df2eba96f36539b"
+          "after": "d91499b667dfa6d1e425cdf3ce4d063668bb3e453d50e32214bac7989819aed0"
         },
         {
           "id": "artifact:package-lock.json",
           "before": "1540b0707fb645aa8d9f4619b2a6c540686094f06dfe96506c0c90169fc9d0d7",
-          "after": "03d9c6a3dea25c48aa410c83133bf9ade94554b388362a9bd4137cd7f5903b02"
+          "after": "0ffbda7b8c13d27956591e6b197719fa78e3ddc93179bbe75e032e955c23bbd9"
         },
         {
           "id": "artifact:package.json",
           "before": "74f38f488cdd6f451ee8c047b67be7bb6ec9c589b282d4c5f795db21a393cc42",
-          "after": "dfaaa0fb9cb867759cdae17db65eaba6402e97c94f12d132c6c1c611842357a9"
+          "after": "abcedf9ff47725aa8765ebdfb344e6eaed23ff28e579d4a9382ae477ea555a42"
         },
         {
           "id": "artifact:README.md",
@@ -1368,12 +1400,17 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "6e6b952bcf8621d5feb4df3f6b8799c03eb62b57bfe193878a731edb3d388207",
-          "after": "5b95ec012d36270fc1125536b5441111e55ec88449f1ae65be24ce57fa432cd4"
+          "after": "27130d2a62ee9c5c228d8fa7586ffb78fb72eaf3b34f300a8b4b89e407736d73"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "8a34072b82ca30e80b16c2ec58ef62713d15148177c1f1242b137081bff2a794",
-          "after": "912f8042d023ef47141a6d5df234a94f114de01baa99c6119e3bdabcda04327c"
+          "after": "65acb0f7dc72c9a687e438f87b1001de76cfb5b40f81443b4158377f861c627e"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": null,
+          "after": "099c5953f4e5c0ad3b32a9c6264f17ae3774232c9573c1b3e2ad2be538912266"
         },
         {
           "id": "artifact:src/application/http.ts",
@@ -1388,7 +1425,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "8f22d10c506a7e6786f4ccc24d8ad1a486f3f7d9607297f5e955d5a868f6e24a",
-          "after": "f8cfb3ac946d876e71aa0b233e2eff83e069d4f779e3c614d498f3d4385007b9"
+          "after": "cafa1a8b2867d6d4f0b09d7eb7c5c8c48108d56c04eba4f6cded197df5fbe1ec"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -1426,6 +1463,11 @@
           "after": "30472059c864afcb563939bd4a9f5717f5eded46a16348d22ed7802a94e3a096"
         },
         {
+          "id": "external-interface:application:@assistant-ui/generative-ui/react",
+          "before": null,
+          "after": "40d4d5d9ef772f7c12caf5a9f80e9dd8ecf8b54c218fbf0082d1053eb6294969"
+        },
+        {
           "id": "external-interface:application:@supabase/supabase-js",
           "before": null,
           "after": "01568a440af7ebc9dfabaf28690622170804072e4f810f3c7ed3eaa1b7b7edd4"
@@ -1446,6 +1488,11 @@
           "after": "dfaa04393265a25e79e7e7f0e27bea09b3076fcfa25af2bc25fbe4a4c7823f98"
         },
         {
+          "id": "external-interface:application:zod",
+          "before": "5ff47cb6c5d03a9fff0e4785dc1a839ff6656058dc3f6eda2868657b0c0a688f",
+          "after": "4dff09d689ea06f70573a8e85b2d0ece4640e967866b8f3ac78a4e63746c40ce"
+        },
+        {
           "id": "framework-entrypoint:app/api/workspace/route.ts",
           "before": null,
           "after": "d50a56945eaf57333db0aacb739a040f46879f903e1eaa4ff9edf6c29c0ec72f"
@@ -1463,7 +1510,12 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "62f2fab7c3cc9543d10dcbe1eca6243a7b2f27b8f31260e6765c3f1c97eaa1e7",
-          "after": "5c7345aa9812e5723f7d5494c14889852c810daa8fe6fc847efda71a880cc118"
+          "after": "574148ec84054c3dd02f71775c15f2d37e5915d14baf10287ff4739422d549f4"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": null,
+          "after": "5ac6849b8b4502ff6a45273459e24a22a47ab48b6eacd82af201b4d73cbd6e49"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
@@ -1474,6 +1526,11 @@
           "id": "runtime-artifact:app/fonts/Inter-opsz-wght.woff2",
           "before": null,
           "after": "103018e8a948d78cda31627cd7f01fb5dc2e2a7beeb80fbb9c8bb03c39c57626"
+        },
+        {
+          "id": "runtime-dependency:package.json:@assistant-ui/generative-ui",
+          "before": null,
+          "after": "eac014f3c6bf05f831743ad9b8e3fa3c33c5922b7e6bcb1e40baad80412419e9"
         },
         {
           "id": "runtime-env:application:NEXT_PUBLIC_SUPABASE_ANON_KEY",
@@ -1493,7 +1550,7 @@
         {
           "id": "runtime-lock:package-lock.json",
           "before": "4b747023b6c8f026d7171fdfb8664dc32cf2b2a8a11206f21472bda75e471295",
-          "after": "e59ee7be9bcd088bd23a506ed11a78d2403ff0e2fcb2d4e8e1f26e4a051098db"
+          "after": "a19f7eb607c4fa44ef16d4b965186dbcb19c1e9f0aa29471b6068d44c74e983d"
         },
         {
           "id": "transport:app/session.ts",
@@ -1547,6 +1604,11 @@
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized. Applying the migration to production requires approval.",
       "changes": [
         {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "a1bcd5900a79c334f9c993a237eea3b83f8959eab4d2e1627e2361b9534759be",
+          "after": "90f10b24f8d2181e716e573a02ab61d76de8459bbcc45afb224a15a0641557fe"
+        },
+        {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "095c54711c4fea61194eeae3ff0d479f627bbae45eee2c3735013e214f915500",
           "after": "5106fc176935d97c33cf020575ca5d6af8874cb3c053f0619673ecff9ef04f0f"
@@ -1599,24 +1661,42 @@
       "evidence": [
         {
           "path": "src/integration/business-mcp.ts",
-          "observation": "Tool description concatenates presentationCatalog entries; schema and handler unchanged."
+          "observation": "The present tool publishes Assistant UI's vocabulary schema (z.fromJSONSchema of buildPresentParameters, republished by the MCP SDK with its recursion intact) and returns at once."
         },
         {
           "path": "src/integration/business-mcp.ts",
           "observation": "The existing present tool returns a server-assigned reference for every presentation, so an employee can later settle a choice or draft it raised. No new tool or protocol; the official MCP transport test checks distinct references."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Saved employees take injected native function tools (Assistant UI's prompt_user, async), and submitToolResult sends the owner's answer as agent.session.input.tool_result."
+        },
+        {
+          "path": "dev/verification/feature-map.json",
+          "observation": "Declares src/application/generative-ui.ts as a public interface with a documented integration connection: the Assistant UI vocabulary names and schemas employees are given."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
       "changes": [
         {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "a6e6775931b3bc74614dc0758e0bc844b41d46d52df99e5d738d0058b7fa428e",
+          "after": "1c6a4bf3080186d9bd330845ed662c9f0e061046e1744a9b74d77776e27ba747"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "3acf145a2f54482d029db71fdc2ea681a3d512611c41f904a99f2ab5ebfc3ad4",
+          "after": "9ee0fc70fcd72db28e8693854267f2266a17c90a0597a28fa9af12ce076bd8e9"
+        },
+        {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "9f288c5a0985d8a484ce140d69f50d9129a5e87486e8b82cdc1f6a18d63c5bc9",
-          "after": "30d2031a624123275eea14a5c9b394bf50a6bcb42b4856f34a53529254a3ae4c"
+          "after": "ff6cacd11bc4d32244b04add26daa23cc6d7fd05167f19bda446d3d78f95e668"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "bb62af0fedd378fc5b50f2971d784bcee28996b21aeef2db60d9b4bb5c33bd9d",
-          "after": "11c7f5e11da931851a9f753545fe18d7964a186db7fa2a296d5fcb3bcadc0eb4"
+          "after": "84e90301ab517376054ab82072918a28624f198404722b42c147f53a38593eef"
         },
         {
           "id": "contract:integration->src/application/conversation-contract.ts",
@@ -1624,14 +1704,24 @@
           "after": "d82c7ece4be197a88d2cb56d2ba48eb6c26584c38d3ea9fb41665bb4814b9833"
         },
         {
-          "id": "cross-block-use:integration->src/application/conversation-contract.ts",
+          "id": "contract:integration->src/application/generative-ui.ts",
           "before": null,
-          "after": "ad5a7fdfc7775613fdd04ee6298a3598ff2f74f97c35d886e005857830e1c5aa"
+          "after": "09ff79aff1bb1b635565ffc2dba179126bb36f3ca253d4dcebba5a69aafad620"
+        },
+        {
+          "id": "cross-block-use:integration->src/application/generative-ui.ts",
+          "before": null,
+          "after": "ccacbf5b4298490ff0600797c18212b5be96887031b8d23d96ed576da69df63a"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "a81696abd99e128661ec938e4f589e1e783974e3f2892da8cf2691e27b83ee90",
+          "after": "b159a216dab903d7fa5cdf290312db92cc0fcf991e5ec825d19861ce6edc26a9"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "318e2b75891cfc6c63c6b955d4c39f773caf9faeb8794e73be16bb51b243d2f0",
-          "after": "60b9b240c6473de82f3438a09dd863c3c18be2d5703e56c1e70b296ef9007507"
+          "after": "79d47aca227622cff088d73cdf96add146ac1ed88a896d068f574b6017463245"
         }
       ]
     },
@@ -1663,7 +1753,7 @@
         {
           "id": "architecture-proposal:docs/assistant-ui-capabilities.md",
           "before": null,
-          "after": "35a658630e9fe363f2c1c248a5cbdaa8e96f8460df5e305fd2b5451cfd481782"
+          "after": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf"
         },
         {
           "id": "artifact:.github/workflows/development-verification.yml",
@@ -1678,12 +1768,12 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": null,
-          "after": "abc72599bedce08caa7f6f945ff44d835b479bc6daa4c8c9f136f4f2aece2185"
+          "after": "3a4ffc529d0d5686e18cbaf7587d231d18beb5b84b67b05237eb0d0dafedc6ae"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": null,
-          "after": "767b0527cd52bf898c3c0ea761bba3e664d1a2075c2bea0cbfca3a414d1c5fbf"
+          "after": "d46623eab8ac0171c9955fcb6c659cae19661f2e70ec3e97e2bd79bf6476d99c"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -1693,7 +1783,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "ac3ef4778bff794c34e6b3bca3fc75042823a867d15552af8e18d3eade6a36eb",
-          "after": "a24bfedaa5f7a32d67b7e90509478520a3142be0e1da186f03c2586e0f1cafb1"
+          "after": "194643cc9b286f1d54a7b538fdda4348a0a05737a016a529ea29d0bdcc82e0df"
         },
         {
           "id": "artifact:dev/verification/owner-app.config.cjs",
@@ -1708,32 +1798,32 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": null,
-          "after": "5245aa6199e7d64ad44537fffc38041f9a8cfebb93a02d93a8c46889789fcdc7"
+          "after": "6d862bf72c98d0b6a5043c2fd62b699eee2c362884bb84eda3afc1573b74be03"
         },
         {
           "id": "artifact:docs/assistant-ui-capabilities.md",
           "before": null,
-          "after": "35a658630e9fe363f2c1c248a5cbdaa8e96f8460df5e305fd2b5451cfd481782"
+          "after": "d58d869ec07ded76d7349c4ff67a61ca5d8a0b48efac26f8f10d8171170d2aaf"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "b89c20511b3cbe7d9750a325139234a52358af8ee549e8f6c53d73b60fee4722",
-          "after": "5e9630343592e2c023afcb8fa1a86aedf2927385e5040acb8e69b30a56a74d2b"
+          "after": "18fec33e95963abd0dae4bc7ce323215438481de3ad7e08b06af2646b8bce37a"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "0d483e1a89049d4c742702e7401d13b4bda572d695dcaba8a07598e8affc70ca",
-          "after": "1298bafe6d9a3bbe63534ebb9786ad4f69042f09edee8f8166db2adacfa7c418"
+          "after": "9f56c8de6eb2201a3e92b21e224da406bcd557d45183033704d795d57a415177"
         },
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": null,
-          "after": "0642c85a2ddf11919c9192dcf5c2f07c1ef76b819700e25c66ae7903b9a67f62"
+          "after": "47bd8a6f0991f07ecc2f82036681ceba5a064a7ecb825fe12303f5eb6d06a389"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": null,
-          "after": "ac43bd0c3f517e79f488e199c5061bbbdb09f0f528523a8f30de3c4323dcda50"
+          "after": "a45b20ac5a7cd1bc1f26c1d20f17a8d409901ff41dce5714f0388a1b0dd1041c"
         }
       ]
     }

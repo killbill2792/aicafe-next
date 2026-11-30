@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AssistantRuntimeProvider, type ExternalStoreThreadListAdapter } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, AuiConfig, Tools, type ExternalStoreThreadListAdapter } from "@assistant-ui/react";
+import { generativeToolkit } from "./rich";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
@@ -82,8 +83,10 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   }, [managed.history, managed.connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const value = useMemo(() => ({ managed, employee, chooseEmployee }), [managed, employee]);
+  // Assistant UI's generative UI tools render the employees' `present` and `prompt_user` calls by name.
+  const config = AuiConfig({ tools: Tools({ toolkit: generativeToolkit }) });
   return (
-    <AssistantRuntimeProvider runtime={managed.runtime}>
+    <AssistantRuntimeProvider runtime={managed.runtime} config={config}>
       <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>
     </AssistantRuntimeProvider>
   );

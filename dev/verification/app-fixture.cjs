@@ -133,27 +133,26 @@ function emulator() {
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
-  // Like the business MCP server, every presentation gets a server-assigned reference in the tool output.
-  const present = (turn, component, props, fallback) => ({
+  // Assistant UI's generative UI tools: `present` runs on the business MCP server and returns at once; `prompt_user`
+  // is a native async function call whose result is the owner's answer.
+  const present = (turn, tree) => ({
     type: "mcp_call", id: id("mcp"), turn_id: turn, server_label: "aicafe", name: "present", status: "completed",
-    arguments: JSON.stringify({ component, props, fallback }),
-    output: JSON.stringify([{ type: "text", text: JSON.stringify({ reference: require("node:crypto").randomUUID() }) }]),
+    arguments: JSON.stringify(tree), output: "Shown to the owner.", error: null,
   });
-  // What an employee would read back from its own earlier tool result.
-  const referenceOf = (s, component) => {
-    const call = [...s.items].reverse().find((i) => i.type === "mcp_call" && i.name === "present" && JSON.parse(i.arguments).component === component);
-    return call && JSON.parse(JSON.parse(call.output)[0].text).reference;
-  };
+  const prompt = (turn, tree) => ({
+    type: "function_call", id: id("fc"), call_id: id("call"), turn_id: turn, name: "prompt_user", status: "completed",
+    arguments: JSON.stringify(tree),
+  });
 
-  function reply(s, input) {
+  function reply(s, input, answer) {
     const turn = id("turn");
     const agent = agents.get(s.agentId);
     const script = require("./app-fixture-script.cjs");
-    return { turn, items: script.respond({ agent, session: s, input, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), referenceOf: (component) => referenceOf(s, component) }) };
+    return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), prompt: (...a) => prompt(turn, ...a) }) };
   }
 
-  function completeTurn(s, input, { stream }) {
-    const { turn, items } = reply(s, input);
+  function completeTurn(s, input, { stream, answer }) {
+    const { turn, items } = reply(s, input, answer);
     s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
     s.status = "in_progress"; s.active = now();
     const finish = () => {
@@ -243,6 +242,16 @@ function emulator() {
         for (const event of body.events ?? []) {
           if (event.type === "agent.session.input.cancel") {
             s.status = "idle"; s.holdOpen = false; emit(s.id, { type: "agent.session.idle" });
+            continue;
+          }
+          if (event.type === "agent.session.input.tool_result") {
+            // The owner answered a `prompt_user` call: record its native result, then the employee continues.
+            const call = s.items.find((item) => item.type === "function_call" && item.call_id === event.call_id && item.turn_id === event.turn_id);
+            if (!call) return send(400, { error: { message: "No such function call" } });
+            if (s.items.some((item) => item.type === "function_call_output" && item.call_id === event.call_id)) continue;
+            const output = JSON.parse(event.output);
+            s.items.push({ type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output });
+            completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             continue;
           }
           const content = event.input?.[0]?.content;

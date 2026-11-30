@@ -8,13 +8,9 @@ import {
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import {
-  ownerInteractionPrefix,
-  type ConversationEvent, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerInteraction,
+  type ConversationEvent, type ConversationHistory, type ConversationInput, type ConversationItem,
 } from "../application/conversation-contract";
 
-/** Identity and readable fallback attached to each presented component. */
-export type PresentationContext = { id: string; fallback: string };
-export const presentationKey = "aicafePresentation";
 
 type BrowserFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -124,13 +120,11 @@ function userMessage(item: Extract<ConversationItem, { type: "message" }>): Thre
 }
 
 /** One employee item as native message parts: progress commentary and reasoning summaries become reasoning,
- * tool calls become tool-call parts, presentations become generative UI, and final words stay text. */
-function assistantParts(item: Exclude<ConversationItem, { role: "user" }>): ThreadPart[] {
-  if (item.type === "presentation") {
-    const { fallback, component, props } = item.content;
-    const context: PresentationContext = { id: item.id, fallback };
-    // The registry renders known components; unknown ones show the fallback text.
-    return [{ type: "generative-ui", id: item.id, spec: { root: { component, props: { ...props, [presentationKey]: context } } } }];
+ * generative UI calls become tool-call parts with their native result, and final words stay text. */
+function assistantParts(item: Exclude<ConversationItem, { role: "user" }>, answered: Readonly<Record<string, unknown>>): ThreadPart[] {
+  if (item.type === "tool_call") {
+    const result = item.result !== undefined ? item.result : answered[item.id];
+    return [{ type: "tool-call", toolCallId: item.id, toolName: item.name, args: item.arguments as never, ...(result !== undefined ? { result } : {}) }];
   }
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
@@ -140,7 +134,11 @@ function assistantParts(item: Exclude<ConversationItem, { role: "user" }>): Thre
 
 /** Each employee turn is one assistant message, so a reply's working steps, presentations and words read as
  * one answer with one action bar. Native approval requests are tool-call parts carrying the approval gate. */
-export function toAssistantMessages(history: ConversationHistory, answeredApprovals: Readonly<Record<string, boolean>> = {}): ThreadMessageLike[] {
+export function toAssistantMessages(
+  history: ConversationHistory,
+  answeredApprovals: Readonly<Record<string, boolean>> = {},
+  answeredPrompts: Readonly<Record<string, unknown>> = {},
+): ThreadMessageLike[] {
   const order: Array<ThreadMessageLike | Turn> = [];
   let current: Turn | undefined;
   const turnFor = (id: string, turnId: string) => {
@@ -156,7 +154,7 @@ export function toAssistantMessages(history: ConversationHistory, answeredApprov
       current = undefined;
       continue;
     }
-    turnFor(item.id, item.turn_id).parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>));
+    turnFor(item.id, item.turn_id).parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts));
   }
   for (const approval of history.approvals ?? []) {
     const turn = [...order].reverse().find((entry): entry is Turn => "parts" in entry && entry.turnId === approval.turnId)
@@ -322,6 +320,8 @@ export function useManagedConversation(
   if (view.id !== key) setView(visible);
   const { history, connected, failure } = visible;
   const [answeredApprovals, setAnsweredApprovals] = useState<Record<string, boolean>>({});
+  // Answers the provider accepted that saved history doesn't show yet; dropped from view once it does.
+  const [answeredPrompts, setAnsweredPrompts] = useState<Record<string, unknown>>({});
   const [adapters] = useState(composerAdapters);
 
   const report = (message: string | null) =>
@@ -411,8 +411,23 @@ export function useManagedConversation(
   const send = (content: ConversationInput["content"]) =>
     submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage));
 
+  async function answerPrompt(callId: string, output: unknown) {
+    const call = history.items.find((item) => item.type === "tool_call" && item.id === callId);
+    if (!call) throw new Error("This question is no longer in the conversation.");
+    const response = await fetchAuthorized(endpoint + "/tool-results", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ callId, turnId: call.turn_id, output }),
+    });
+    if (!response.ok) {
+      report("Your answer was not confirmed. Try again.");
+      throw new Error("Your answer was not confirmed. Try again.");
+    }
+    setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
+  }
+
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages: id ? toAssistantMessages(history, answeredApprovals) : [],
+    messages: id ? toAssistantMessages(history, answeredApprovals, answeredPrompts) : [],
     convertMessage: (message) => message,
     isLoading: !!id && !initial && !connected && !failure,
     isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
@@ -432,6 +447,10 @@ export function useManagedConversation(
     onCancel: async () => {
       const response = await fetchAuthorized(endpoint + "/cancel", { method: "POST" });
       if (!response.ok) report("Cancellation was not confirmed. Check current work before trying again.");
+    },
+    // An employee's `prompt_user` call is answered through Assistant UI's tool result, sent as the native tool result.
+    onAddToolResult: async ({ toolCallId, result }) => {
+      await answerPrompt(toolCallId, result);
     },
     // Native MCP approval requests are answered in place; the runtime keeps the controls retryable on failure.
     onRespondToToolApproval: async ({ approvalId, approved }) => {
@@ -453,9 +472,7 @@ export function useManagedConversation(
     artifacts: history.artifacts,
     history,
     connected,
-    sendAction: (interaction: OwnerInteraction) => send([{
-      type: "input_text", text: ownerInteractionPrefix + JSON.stringify(interaction),
-    }]),
+    answeredPrompts,
     downloadArtifact: async (artifactId: string) => {
       const response = await fetchAuthorized(endpoint + "/artifacts/" + encodeURIComponent(artifactId));
       if (!response.ok) throw new Error("This artifact is unavailable.");
@@ -465,14 +482,3 @@ export function useManagedConversation(
 }
 
 export type ManagedConversation = ReturnType<typeof useManagedConversation>;
-
-/** Reads an owner interaction back from a submitted input text, if it is one. */
-export function parseOwnerInteraction(text: string): OwnerInteraction | null {
-  if (!text.startsWith(ownerInteractionPrefix)) return null;
-  try {
-    const value = JSON.parse(text.slice(ownerInteractionPrefix.length));
-    return value && typeof value.presentation === "string" && typeof value.action === "string" ? value : null;
-  } catch {
-    return null;
-  }
-}

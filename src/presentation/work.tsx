@@ -18,8 +18,7 @@ export function useWorkRows() {
   for (const p of [...actionable, ...pausedDecisions]) {
     const paused = pausedDecisions.includes(p) ? data.employees.find((e) => e.id === p.employeeId) : undefined;
     const why = paused ? `Waiting · ${paused.name} is paused`
-      : p.kind === "approval" ? "Waiting for your approval to continue"
-      : p.item.content.component === "draft" ? "Waiting for your approval" : "Waiting for your decision";
+      : p.kind === "approval" ? "Waiting for your approval to continue" : "Waiting for your answer";
     rows.push({ key: "p" + pendingKey(p), s: "needs", title: pendingTitle(p), why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
   }
   for (const c of data.conversations) {

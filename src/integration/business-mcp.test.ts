@@ -1,7 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { describe, expect, it, vi } from "vitest";
-import { readPresentationReference } from "../application/conversation-contract";
 import { serveBusinessMcp, ToolFailure, type EmployeeTools } from "./business-mcp";
 
 describe("business MCP over the official HTTP transport", () => {
@@ -41,13 +40,16 @@ describe("business MCP over the official HTTP transport", () => {
       expect(query).toHaveBeenCalledWith(sql, expect.any(AbortSignal));
       expect(result).toMatchObject({ content: [{ type: "text", text: expect.stringContaining("237") }] });
       expect(await client.callTool({ name: "query_business", arguments: { sql: "select unavailable" } })).toMatchObject({ isError: true });
-      // Every presentation gets its own server-assigned reference, readable back from the tool output.
-      const choice = { component: "choice", props: { question: "Approve?", options: [{ label: "Yes" }] }, fallback: "Approve?" };
-      const first = readPresentationReference((await client.callTool({ name: "present", arguments: choice })).content);
-      const second = readPresentationReference((await client.callTool({ name: "present", arguments: choice })).content);
-      expect(first).toMatch(/^[0-9a-f-]{36}$/);
-      expect(second).toMatch(/^[0-9a-f-]{36}$/);
-      expect(second).not.toBe(first);
+      // `present` publishes Assistant UI's generative UI vocabulary, with its recursive children intact.
+      const present = listed.find(({ name }) => name === "present")!;
+      const schema = JSON.stringify(present.inputSchema);
+      for (const component of ["Card", "Chart", "Table", "Form", "Button", "Document"]) expect(schema).toContain(`"${component}"`);
+      expect(schema).toContain("$ref");
+      const tree = { _type: "Card", title: "This week", children: [
+        { _type: "Fact", label: "Net sales", value: "$2,370" },
+        { _type: "Chart", variant: "bar", data: [{ label: "Mon", value: 4 }, { label: "Tue", value: 6 }] },
+      ] };
+      expect(await client.callTool({ name: "present", arguments: tree })).toMatchObject({ content: [{ type: "text", text: "Shown to the owner." }] });
       revokeAfterQuery = true;
       const blocked = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
         method: "POST",

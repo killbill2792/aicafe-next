@@ -41,6 +41,8 @@ export class ManagedAgents {
     private readonly client: OpenAI,
     private readonly model: string,
     private readonly mcpUrl: string,
+    /** Native function tools the owner's client answers, such as Assistant UI's `prompt_user`. */
+    private readonly functionTools: PersistedAgentToolParam[] = [],
   ) {
     this.api = client.beta.agents;
   }
@@ -54,7 +56,7 @@ export class ManagedAgents {
       transport: { type: "http", server_url: this.mcpUrl },
     }, { type: "web_search" }];
     if (autonomous) tools.push({ type: "automations" });
-    return tools;
+    return [...tools, ...this.functionTools];
   }
 
   saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string; autonomous: boolean }) {
@@ -151,6 +153,13 @@ export class ManagedAgents {
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId,
         response: { type: "mcp_tool_call", decision } }],
+    }, { maxRetries: 0 });
+  }
+
+  /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
+  submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }) {
+    return this.api.sessions.events.create(sessionId, {
+      events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],
     }, { maxRetries: 0 });
   }
 

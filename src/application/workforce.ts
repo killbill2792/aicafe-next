@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
 import { z } from "zod";
+import { promptUserTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type AgentSession, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
@@ -442,6 +443,11 @@ export class Workforce {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.steer(sessionId, input, key));
   }
 
+  /** Answers an employee's `prompt_user` call under the same authority as owner input. */
+  submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
+    return this.submitOwnerInput(owner, employeeId, () => this.agents.submitToolResult(sessionId, result));
+  }
+
   answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.answerApproval(sessionId, requestId, decision));
   }
@@ -684,7 +690,7 @@ export function configuredWorkforce() {
   }
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString()),
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }]),
       new WorkforceStore(controlUrl),
       new BusinessRecords(readerUrl, scopedReaders),
       grantSecret,

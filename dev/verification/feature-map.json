@@ -70,7 +70,8 @@
     "src/business/business-records.ts",
     "src/application/conversation-contract.ts",
     "src/application/workspace-contract.ts",
-    "src/presentation/workspace.tsx"
+    "src/presentation/workspace.tsx",
+    "src/application/generative-ui.ts"
   ],
   "connections": [
     {
@@ -152,6 +153,26 @@
       "identity": "None; static catalog text.",
       "errors": "Unknown components still reach the owner as readable fallback text.",
       "replacementImpact": "Changing the catalog changes the tool description; integration internals are unaffected."
+    },
+    {
+      "to": "src/application/generative-ui.ts",
+      "identity": "None; the module is static contract data with no authority",
+      "errors": "Unknown component names are dropped by the Assistant UI renderer; invalid props are rejected by the published schema",
+      "from": "presentation",
+      "reason": "Render employees' present and prompt_user calls with the same Assistant UI vocabulary they were given",
+      "inputs": "Component names and zod schemas, including the Document extension",
+      "outputs": "Client renders registered under the same names",
+      "replacementImpact": "A different client keeps the vocabulary names and schemas; no server change"
+    },
+    {
+      "to": "src/application/generative-ui.ts",
+      "identity": "None; the module is static contract data with no authority",
+      "errors": "Unknown component names are dropped by the Assistant UI renderer; invalid props are rejected by the published schema",
+      "from": "integration",
+      "reason": "Serve Assistant UI's present tool contract from the business MCP server",
+      "inputs": "present description and the schema from buildPresentParameters",
+      "outputs": "MCP tool definition and a plain acknowledgement result",
+      "replacementImpact": "Changing the vocabulary changes the published schema only"
     }
   ],
   "excludedPaths": [

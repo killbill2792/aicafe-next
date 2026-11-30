@@ -1,30 +1,23 @@
 import { expect, it } from "vitest";
-import { ownerInteractionPrefix, type ConversationHistory } from "../application/conversation-contract";
+import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, answeredInteractions, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView,
+  HistoryCache, LiveReconciler, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
 
-const history = (answered: boolean): ConversationHistory => ({
-  status: "idle", artifacts: [],
-  items: [
-    { type: "presentation", id: "p1", turn_id: "t1", content: { component: "choice", props: { question: "Approve?", options: [{ label: "Yes" }] }, fallback: "Approve?" } },
-    { type: "presentation", id: "p2", turn_id: "t1", content: { component: "chart", props: {}, fallback: "Chart" } },
-    { type: "presentation", id: "p3", turn_id: "t1", content: { component: "draft", props: { to: "Supplier", body: "Hi" }, fallback: "Draft" } },
-    // Fallback-only decisions offer no action, so they never wait on the owner.
-    { type: "presentation", id: "p4", turn_id: "t1", content: { component: "draft", props: { body: "Hi" }, fallback: "Draft without recipient" } },
-    { type: "presentation", id: "p5", turn_id: "t1", content: { component: "choice", props: { question: "Which?", options: [] }, fallback: "Choice without options" } },
-    ...(answered ? [{ type: "message" as const, id: "u1", turn_id: "t2", role: "user" as const, status: "completed" as const, phase: null,
-      content: [{ type: "input_text" as const, text: ownerInteractionPrefix + JSON.stringify({ presentation: "p1", component: "choice", action: "choose", label: "Yes" }) }] }] : []),
-  ],
+// Employees ask through Assistant UI's `prompt_user`: a decision waits exactly while its native call has no result.
+const question = { _type: "Card", title: "Approve the order?", children: [{ _type: "Button", label: "Approve", _action: { type: "approve" } }] };
+const decision = (id: string, result?: unknown) => ({
+  type: "tool_call" as const, id, turn_id: "t1", name: "prompt_user" as const, arguments: question, status: "completed" as const,
+  ...(result === undefined ? {} : { result }),
 });
+const shown = (id: string) => ({ type: "tool_call" as const, id, turn_id: "t1", name: "present" as const, arguments: question, status: "completed" as const, result: "Shown to the owner." });
 
 it("derives decisions that still wait for the owner from saved history", () => {
-  expect(pendingItems("c1", "e1", history(false)).map(pendingKey)).toEqual(["p1", "p3"]);
-  expect(pendingItems("c1", "e1", history(true)).map(pendingKey)).toEqual(["p3"]);
-  expect(answeredInteractions(history(true)).get("p1")?.label).toBe("Yes");
+  const history: ConversationHistory = { status: "idle", artifacts: [], items: [decision("p1"), shown("p2"), decision("p3", { type: "approve" })] };
+  expect(pendingItems("c1", "e1", history).map(pendingKey)).toEqual(["p1"]);
   expect(pendingItems("c1", "e1", undefined)).toEqual([]);
 });
 
@@ -45,20 +38,10 @@ it("gives every employee a stable default look and honours the owner's choice", 
   expect(resolveLook(id, { kind: "unknown-kind" }).kindId).toBe(defaultKind(id));
 });
 
-// Every presentation carries the reference the present tool assigned; the employee settles a decision by naming it.
-const decision = (id: string) => ({
-  type: "presentation" as const, id, turn_id: "t1", reference: "ref-" + id,
-  content: { component: "choice", props: { question: id + "?", options: [{ label: "Approve" }] }, fallback: id + "?" },
-});
-const resolved = (id: string, decisionId: string, outcome = "Settled") => ({
-  type: "presentation" as const, id, turn_id: "t3", reference: "ref-" + id,
-  content: { component: "resolved", props: { reference: "ref-" + decisionId, outcome }, fallback: outcome },
-});
 const said = (id: string, text: string) => ({
   type: "message" as const, id, turn_id: "t2", role: "user" as const, status: "completed" as const, phase: null,
   content: [{ type: "input_text" as const, text }],
 });
-const chose = (id: string, presentation: string) => said(id, ownerInteractionPrefix + JSON.stringify({ presentation, component: "choice", action: "choose", label: "Approve" }));
 const historyOf = (...items: ConversationHistory["items"]): ConversationHistory => ({ status: "idle", artifacts: [], items });
 const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map(pendingKey);
 
@@ -68,19 +51,10 @@ it("keeps every decision open when the owner asks a question or says something u
   expect(open(history)).toEqual(["supplier", "campaign"]);
 });
 
-it("settles only the decision its employee explicitly resolves, or the owner answers", () => {
-  const history = historyOf(decision("supplier"), decision("campaign"), decision("hours"),
-    said("u1", "Go with the cheaper supplier."), resolved("r1", "supplier", "Cheaper supplier chosen"));
-  expect(open(history)).toEqual(["campaign", "hours"]);
-  expect(answeredInteractions(history).get("supplier")).toMatchObject({ action: "resolved", label: "Cheaper supplier chosen" });
-  // A typed answer settles its own decision only.
-  expect(open(historyOf(...history.items, chose("u2", "hours")))).toEqual(["campaign"]);
-  // A resolution can't settle a decision presented after it, or one it doesn't reference.
-  expect(open(historyOf(resolved("r0", "later"), decision("later"), resolved("r2", "missing")))).toEqual(["later"]);
-  // A decision whose tool output carried no reference can still be answered on its card.
-  const unreferenced = { ...decision("old"), reference: undefined };
-  expect(open(historyOf(unreferenced, resolved("r3", "old")))).toEqual(["old"]);
-  expect(open(historyOf(unreferenced, chose("u3", "old")))).toEqual([]);
+it("settles a decision only with its own native result", () => {
+  const history = historyOf(decision("supplier"), decision("campaign"), said("u1", "Go with the cheaper supplier."));
+  expect(open(history)).toEqual(["supplier", "campaign"]);
+  expect(open(historyOf(decision("supplier", { type: "approve" }), decision("campaign")))).toEqual(["campaign"]);
 });
 
 const employees = [{ id: "e1", state: "active" }, { id: "e2", state: "paused" }] as never[];
@@ -155,7 +129,7 @@ it("never lets an older read replace a newer one", () => {
   const cache = new HistoryCache();
   const older = cache.begin();
   const newer = cache.begin();
-  const answeredHistory = historyOf(decision("a"), chose("u1", "a"));
+  const answeredHistory = historyOf(decision("a", { type: "approve" }));
   expect(cache.commit("c1", newer, 2, answeredHistory)).toBe(true);
   // The older read finishes last and is refused.
   expect(cache.commit("c1", older, 1, historyOf(decision("a")))).toBe(false);

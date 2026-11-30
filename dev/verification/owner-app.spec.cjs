@@ -48,8 +48,8 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   test.skip(!desktop(testInfo));
   await signIn(page);
   const deck = page.locator(".deck");
-  const question = await deck.locator(".q").textContent();
-  await deck.locator(".opt").first().click();
+  const question = await deck.locator('[data-aui="card-title"]').first().textContent();
+  await deck.locator('[data-aui="button"]').first().click();
   await expect(page.locator(".toast")).toContainText("is on it");
   await expect(page.locator(".deck .choice-who")).toContainText("1 of 2");
   await expect(page.locator(".lede")).toContainText("2 decisions need you");
@@ -58,30 +58,36 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   await page.goto(url() + "/");
   await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
   await expect(page.locator(".title-pill")).toContainText("Leo");
-  await expect(page.locator(".choice.done .q")).toHaveText(question);
-  await expect(page.locator(".msg-user")).toContainText("Approve it for four weeks");
+  // The answer is the prompt's native tool result: the conversation shows it answered and locked.
+  const answered = page.locator('fieldset[data-aui="answered"]', { hasText: question });
+  await expect(answered).toBeVisible({ timeout: 15_000 });
+  await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
   await expect(page.locator(".bubble").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
 });
 
-test("a question in the chat leaves a decision open; the employee settles it only when it is answered", async ({ page }, testInfo) => {
+test("a chat reply leaves a decision open; only the owner's answer on it settles it", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   const waiting = async () => Number((await page.locator(".lede b").textContent()).match(/\d+|One/)?.[0].replace("One", "1") ?? 0);
   const before = await waiting();
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
   await expect(page.locator(".title-pill")).toContainText("Olivia");
-  const composer = page.locator(".composer textarea");
+  const composer = page.getByRole("textbox", { name: /Message Olivia/ });
+  const yes = page.getByRole("button", { name: "Yes, bring Priya in" });
   await composer.fill("How much would Priya cost for the shift?");
   await composer.press("Enter");
   await expect(page.locator(".bubble").last()).toContainText("still yours", { timeout: 15_000 });
-  await expect(page.locator(".choice:not(.done) .q")).toHaveText("Bring Priya in for 11 AM–5 PM today?");
+  await expect(yes).toBeEnabled();
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before);
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
   await composer.fill("Yes, bring her in.");
   await composer.press("Enter");
-  await expect(page.locator(".resolved-line[role=note]")).toContainText("Priya is in for 11 AM–5 PM", { timeout: 15_000 });
-  await expect(page.locator(".choice.done .resolved-line")).toContainText("Priya is in for 11 AM–5 PM");
+  await expect(page.locator(".bubble").last()).toContainText("Choose", { timeout: 15_000 });
+  await expect(yes).toBeEnabled();
+  await yes.click();
+  await expect(page.locator(".bubble").last()).toContainText("Yes, bring Priya in", { timeout: 15_000 });
+  await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Bring Priya in" }).getByRole("button", { name: "Yes, bring Priya in" })).toBeDisabled();
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before - 1);
 });
@@ -90,7 +96,7 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-  await expect(page.locator(".rich .tbl")).toContainText("Espresso bar");
+  await expect(page.locator('[data-aui="root"] table')).toContainText("Espresso bar");
   // Saved working steps sit in the native chain-of-thought trace, collapsed once the turn is done.
   const trace = page.locator(".trace").first();
   await expect(trace.getByRole("button")).toContainText("1 step");
@@ -130,14 +136,14 @@ test("approves an edited draft and opens a document beside the conversation", as
   const needs = page.locator("section[aria-label='Needs you'] .lrow");
   await expect(needs.first()).toBeVisible();
   const before = await needs.count();
-  await page.locator(".lrow", { hasText: "Credit for the short oat milk delivery" }).click();
-  const draft = page.locator(".draft");
-  await expect(draft).toContainText("Email to Coastline Dairy");
-  await draft.getByRole("button", { name: "Edit" }).click();
-  await draft.locator("textarea").fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
-  await draft.getByRole("button", { name: "Send" }).click();
-  await expect(draft.locator(".tag")).toHaveText("Approved");
-  await expect(page.locator(".msg-user").last()).toContainText("Approved the email");
+  await page.locator(".lrow", { hasText: "Email to Coastline Dairy" }).click();
+  // Maya's draft is a prompt_user form: the owner edits it and approves, and the edited values are the answer.
+  const draft = page.locator('form[data-aui="card"]', { hasText: "Email to Coastline Dairy" });
+  await expect(draft.locator('textarea[name="body"]')).toHaveValue(/Hi Jess/);
+  await draft.locator('textarea[name="body"]').fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
+  await draft.getByRole("button", { name: "Approve and send" }).click();
+  await expect(page.locator(".bubble").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
+  await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Email to Coastline Dairy" }).getByRole("button", { name: "Approve and send" })).toBeDisabled();
   await page.goto(url() + "/#work");
   await expect(needs).toHaveCount(before - 1);
   await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
@@ -226,7 +232,7 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await page.getByRole("button", { name: /Open menu/ }).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.locator(".title-pill")).toContainText("Luna");
-  await expect(page.locator(".rich .tbl")).toBeVisible();
+  await expect(page.locator('[data-aui="root"] table')).toBeVisible();
   await noHorizontalScroll(page);
   await capture(page, "thread-light", testInfo);
   await page.emulateMedia({ colorScheme: "dark" });

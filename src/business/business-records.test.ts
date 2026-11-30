@@ -380,6 +380,42 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(decisions).toBe(1);
   });
 
+  it("returns the owner's answers to prompt_user only while the owner and employee are authorized", async () => {
+    const id = "1a7e0f5c-2b6d-4c8e-9f10-3d4b5a6c7e8f";
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Events lead", role: "Bookings", objectives: "Plan private events.", autonomous: false,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", "native-events-agent");
+      await store.setState(connection, employee, "active");
+    });
+    const sent: unknown[] = [];
+    const client = new OpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session/events");
+        await expect(admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]))
+          .rejects.toMatchObject({ code: "55P03" });
+        sent.push(JSON.parse(String(init?.body)).events[0]);
+        return new Response(null, { status: 202 });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const answer = () => workforce.submitToolResult(owner, id, "native-session", { callId: "call_1", turnId: "turn_1", output: '{"label":"Yes"}' });
+    await answer();
+    expect(sent).toEqual([{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true, output: '{"label":"Yes"}' }]);
+    await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+    try {
+      await expect(answer()).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    }
+    await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+    await expect(answer()).rejects.toMatchObject({ status: 409 });
+    expect(sent).toHaveLength(1);
+  });
+
   it("uses signed native wakeups to stop work after an external membership revocation", async () => {
     const id = "9621904b-4231-4a5b-aa67-8d6bd79ac43b";
     const sessionId = "native-revoked-session";
