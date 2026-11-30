@@ -1087,6 +1087,11 @@
           "name": "Assistant UI generative UI vocabulary and promptUser",
           "reference": "https://www.assistant-ui.com/docs/tools/generative-ui",
           "result": "Selected. JSONGenerativeUI with the default vocabulary and promptUser replaced the hand-drawn presentation catalog and decision protocol; MessagePrimitive.GroupedParts replaced the legacy ChainOfThought component."
+        },
+        {
+          "name": "Assistant UI FeedbackAdapter and native ActionBar feedback primitives",
+          "reference": "https://www.assistant-ui.com/docs/api-reference/adapters/feedback",
+          "result": "Selected. The official feedback adapter forwards owner feedback to PR #9's authorized feedback endpoint; Assistant UI's native submittedFeedback metadata is hydrated from that endpoint. No new persistence service or transcript store."
         }
       ],
       "ownership": "Presentation owns rendering, interaction and client-only conveniences (theme, last-seen markers). It reads typed application responses only and sends mutations to application endpoints. Pending decisions are derived from saved native history; no presentation store becomes a source of truth.",
@@ -1143,6 +1148,14 @@
         {
           "path": "src/presentation/design/generative-ui-tokens.css",
           "observation": "Maps our design tokens onto the variable names the official stylesheet reads, scoped to the generative UI root, and makes two adjustments through documented hooks: a five-line minimum for the multi-line Input, and the Card's own --aui-card-padding and --aui-panel variables on Home, where the deck is already the card."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Maps each displayed turn to its completed native assistant output item for feedback, reads saved ratings from the authorized thread endpoint, serializes writes per session and shows an explicit failure on unconfirmed persistence. Native feedback controls remain unavailable until saved ratings are read."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Official ActionBarPrimitive.FeedbackPositive and FeedbackNegative display the feedback controls for completed, rateable replies. Uses the existing Lucide dependency."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1265,7 +1278,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "80105dc85926701f53132ed95b2820f931ebde664a7c7417ed8d5f9f289b80d7",
-          "after": "ec77df62cc001052076e2e89ea83894e262decbb4d8fefa534574cc30ea6e5cc"
+          "after": "d89c387e8c4ce57f8f06e4c4af40ec7d3a5065337b62945925d32b892ebefa80"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -1280,7 +1293,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": null,
-          "after": "d742ae39122e6bd8e037d1ce8fc30f3610dd1441b2c2ea276807cc2558638284"
+          "after": "dee0c042798d64c1a55146b26da7cef6ea81192319ceffb4073c53c92754d359"
         },
         {
           "id": "artifact:src/presentation/tool-labels.test.ts",
@@ -1325,7 +1338,7 @@
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
           "before": "cf76ec637a2e9545ccd039a0f7e36ee2453617563258fa342596fc34560d6677",
-          "after": "436e8ca54eaa34b8ed40b6c98b72eabd8fe2c1cb9a600b4677baca211141c1e7"
+          "after": "5ce7daddc3bd3a7ae162348732bcde525ecb6d681a4695f9e5dbc8066b440846"
         },
         {
           "id": "cross-block-use:presentation->src/application/generative-ui.ts",
@@ -1365,7 +1378,7 @@
         {
           "id": "external-interface:presentation:lucide-react",
           "before": null,
-          "after": "960ac0352101556cb6b07ae16fa77f60d350958837f6dcdf229c06d5a8b6e100"
+          "after": "9806b5498ed7e429c3ceb6a37024fd3c082deca94cdf0a17a3911251461fcbaa"
         },
         {
           "id": "external-interface:presentation:radix-ui",
@@ -1405,7 +1418,7 @@
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
           "before": "d137fb2a23dd2104ab1fe76981aa6d41dd8ef7c9454c3b9b33b9a6033300d668",
-          "after": "4610b8171c6487beda61d0a493db9dce1dfcb309f3735ed0a0885c24d75215e5"
+          "after": "d57e171c9c425b431e8aea4a221a86f855ad090387674cd92fe6266bd49f2d6a"
         },
         {
           "id": "native-capability-candidate:src/presentation/work.tsx",
@@ -1480,7 +1493,7 @@
         {
           "id": "wire-format:src/presentation/managed-conversation-adapter.ts",
           "before": "6db9a48f94629934051dd14a56ab1c2386c57a5a661fb15d895ff367877237c6",
-          "after": "e40eb95b45a67cc45a256b708827dcf9a03ac088971f25ab37c12115c6193456"
+          "after": "59fc9ddb4d6e78055cdd9b90839871ba8d31ed80979cba5193a3a0baeab267ff"
         },
         {
           "id": "wire-format:src/presentation/workspace-data.tsx",
@@ -2028,6 +2041,10 @@
         {
           "path": "dev/verification/app-fixture.cjs",
           "observation": "The owner-app fixture binds the reader to its owner and uses the official MCP client against the real handler and disposable PostgreSQL before desktop and mobile journeys."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Regression tests cover mapping a tool-leading turn to the real completed assistant message, withholding feedback for running/tool-only turns, and authorized GET/POST persistence plus failure behavior. Test execution pending exact-head CI."
         }
       ],
       "changes": [
@@ -2109,7 +2126,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "0d483e1a89049d4c742702e7401d13b4bda572d695dcaba8a07598e8affc70ca",
-          "after": "3df37db7183cf390cbaa0a17f1bc3ca3af1f4d950d39c4e9a7a4e560f948ac5d"
+          "after": "837f41dcb749f4aea0e2c0cbfc4bb55ff445ca663c9f22f62c7fc71d4cbaf486"
         },
         {
           "id": "artifact:src/presentation/rich.test.tsx",
