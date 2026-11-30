@@ -2332,6 +2332,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Added native page receipt visibility before and after index and replaced obsolete HTTP fixture with native queue redelivery. Strict TypeScript and 78 non-PostgreSQL tests passed; 27 database tests still require CI."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Browser fixture runs on stock PostgreSQL without Supabase delivery extensions. Exclude the exact four queue-specific historical and corrective migration files; deterministic PostgreSQL suite loads pinned PGMQ and tests the queue chain separately. Latest deterministic CI passed all 105 tests; owner-app fixture startup was corrected after it attempted to drop a transport it had not installed."
         }
       ],
       "changes": [
@@ -2363,7 +2367,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "71989cdd0d4d91ce69c44637b96c001c099c8f64451fd690ed798e25483018cd",
-          "after": "599135b3ad9003d8575b956dd48406298588b7ce57a325eadd44ba051ccfb422"
+          "after": "7165c4add14eb57e9308b575ede190cbcda62b040e0981113eef37e8f538db28"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",

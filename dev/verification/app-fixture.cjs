@@ -44,10 +44,15 @@ async function startPostgres() {
   const db = new Client({ host: "127.0.0.1", port, user: "postgres", database: "aicafe_app_fixture" });
   await db.connect();
   await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
-  // Revocation delivery needs Supabase's pgmq, pg_cron and pg_net, which a disposable PostgreSQL lacks; the owner
-  // journeys don't exercise it (the workforce test suite covers it).
-  const deliveryOnly = /delivery_extensions|membership_webhook/;
-  for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort().filter((name) => !deliveryOnly.test(name))) {
+  // The owner browser fixture uses stock PostgreSQL. The separate workforce regression
+  // loads upstream PGMQ and exercises the entire revocation migration chain.
+  const deliveryOnly = new Set([
+    "20261130095959_workforce_delivery_extensions.sql",
+    "20261130100000_workforce_membership_webhook.sql",
+    "20261130185958_remove_unsafe_workforce_pg_net_transport.sql",
+    "20261130190422_workforce_native_queue_claim.sql",
+  ]);
+  for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort().filter((name) => !deliveryOnly.has(name))) {
     await db.query(fs.readFileSync(path.join(root, "supabase/migrations", file), "utf8"));
   }
   await db.query(`
