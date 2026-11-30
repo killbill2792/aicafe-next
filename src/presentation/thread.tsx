@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { DropdownMenu } from "radix-ui";
+import { ThumbsUp, ThumbsDown } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
@@ -61,6 +62,7 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
   const running = useAuiState((s) => s.message.status?.type === "running");
   const textual = useAuiState((s) => s.message.content.some((p) => p.type === "text"));
   const copied = useAuiState((s) => s.message.isCopied);
+  const rateable = useAuiState((s) => s.thread.capabilities.feedback && s.message.status?.type === "complete" && typeof s.message.metadata.custom.feedbackItemId === "string");
   const speaking = useAuiState((s) => !!s.message.speech);
   const speech = useAuiState((s) => s.thread.capabilities.speech);
   const { stalled } = unstable_useMessageStallDetection({ thresholdMs: 6000 });
@@ -112,6 +114,10 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
             ? <ActionBarPrimitive.StopSpeaking className="icon-btn" aria-label="Stop reading aloud"><Icon n="stop" /></ActionBarPrimitive.StopSpeaking>
             : <ActionBarPrimitive.Speak className="icon-btn" aria-label="Read aloud"><Icon n="volume" /></ActionBarPrimitive.Speak>)}
           <ActionBarPrimitive.ExportMarkdown className="icon-btn" aria-label="Download as Markdown" filename={`${employee.name} reply.md`}><Icon n="download" /></ActionBarPrimitive.ExportMarkdown>
+          {rateable && <>
+            <ActionBarPrimitive.FeedbackPositive className="icon-btn" aria-label="Good response"><ThumbsUp size={16} /></ActionBarPrimitive.FeedbackPositive>
+            <ActionBarPrimitive.FeedbackNegative className="icon-btn" aria-label="Bad response"><ThumbsDown size={16} /></ActionBarPrimitive.FeedbackNegative>
+          </>}
         </ActionBarPrimitive.Root>
       )}
     </MessagePrimitive.Root>
@@ -304,6 +310,7 @@ export function ThreadView({ conversation, employee, headerSlot }: {
             {managed.failure && (
               <div className={"banner" + (managed.failure.startsWith("Reconnecting") ? "" : " bad")} role="status"><Icon n="alert" /><span>{managed.failure}</span></div>
             )}
+            {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}
             {managed.connected && employee.state === "active" && managed.unconfirmed.length > 0 && (
               <div className="btnrow" aria-label="Unconfirmed submissions">
                 {managed.unconfirmed.map((key, index) => (

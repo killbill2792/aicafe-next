@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter, WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
@@ -8,7 +8,7 @@ import {
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import {
-  type ConversationEvent, type ConversationHistory, type ConversationInput, type ConversationItem,
+  type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem,
 } from "../application/conversation-contract";
 
 
@@ -73,7 +73,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
 
 type ThreadPart = Exclude<ThreadMessageLike["content"], string>[number];
 type ThreadAttachment = NonNullable<ThreadMessageLike["attachments"]>[number];
-type Turn = { id: string; turnId: string; parts: ThreadPart[]; pendingApproval: boolean };
+type Turn = { id: string; turnId: string; parts: ThreadPart[]; pendingApproval: boolean; feedbackItemId?: string };
 
 /** Text files travel as text: Assistant UI's `SimpleTextAttachmentAdapter` wraps each in this envelope, and the
  * managed session stores it as ordinary input text. Reading the envelope back restores the attachment. */
@@ -138,6 +138,7 @@ export function toAssistantMessages(
   history: ConversationHistory,
   answeredApprovals: Readonly<Record<string, boolean>> = {},
   answeredPrompts: Readonly<Record<string, unknown>> = {},
+  feedback: readonly ConversationFeedback[] = [],
 ): ThreadMessageLike[] {
   const order: Array<ThreadMessageLike | Turn> = [];
   let current: Turn | undefined;
@@ -154,7 +155,13 @@ export function toAssistantMessages(
       current = undefined;
       continue;
     }
-    turnFor(item.id, item.turn_id).parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts));
+    const turn = turnFor(item.id, item.turn_id);
+    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts));
+    // A turn may begin with a tool or reasoning item; the feedback API accepts only a completed native assistant message.
+    if (item.type === "message" && item.role === "assistant" && item.status === "completed"
+      && item.phase !== "commentary" && item.content.some((part) => part.type === "output_text" && part.text.trim())) {
+      turn.feedbackItemId = item.id;
+    }
   }
   for (const approval of history.approvals ?? []) {
     const turn = [...order].reverse().find((entry): entry is Turn => "parts" in entry && entry.turnId === approval.turnId)
@@ -191,7 +198,14 @@ export function toAssistantMessages(
       : entry.pendingApproval ? { type: "requires-action", reason: "tool-calls" }
       : last && running ? { type: "running" }
       : { type: "complete", reason: "unknown" };
-    return { id: entry.id, role: "assistant", content: entry.parts, status, metadata: { runId: entry.turnId } };
+    const feedbackItemId = status.type === "complete" && !(last && history.status === "requires_action")
+      ? entry.feedbackItemId : undefined;
+    const saved = feedback.find((rating) => rating.messageId === feedbackItemId);
+    return { id: entry.id, role: "assistant", content: entry.parts, status, metadata: {
+      runId: entry.turnId,
+      ...(feedbackItemId ? { custom: { feedbackItemId } } : {}),
+      ...(saved ? { submittedFeedback: { type: saved.rating, ...(saved.comment ? { comment: saved.comment } : {}) } } : {}),
+    } };
   });
 }
 
@@ -215,12 +229,28 @@ export async function* readConversationEvents(response: Response): AsyncGenerato
 
 const emptyHistory: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 
+export async function readConversationFeedback(fetchAuthorized: BrowserFetch, endpoint: string, signal?: AbortSignal) {
+  const response = await fetchAuthorized(endpoint + "/feedback", { signal });
+  if (!response.ok) throw new Error("Saved feedback could not be read.");
+  return (await response.json() as { feedback: ConversationFeedback[] }).feedback;
+}
+
+export async function writeConversationFeedback(fetchAuthorized: BrowserFetch, endpoint: string, feedback: ConversationFeedback) {
+  const response = await fetchAuthorized(endpoint + "/feedback", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(feedback),
+  });
+  if (!response.ok) throw new Error("Feedback was not confirmed. Try the rating again.");
+  return await response.json() as ConversationFeedback;
+}
+
 type ConversationView = {
   id: string;
   history: ConversationHistory;
   connected: boolean;
   failure: string | null;
   unconfirmed: ConversationInput[];
+  feedback?: ConversationFeedback[];
+  feedbackFailure?: string;
 };
 
 function newView(id: string, initial?: ConversationHistory): ConversationView {
@@ -323,6 +353,7 @@ export function useManagedConversation(
   // Answers the provider accepted that saved history doesn't show yet; dropped from view once it does.
   const [answeredPrompts, setAnsweredPrompts] = useState<Record<string, unknown>>({});
   const [adapters] = useState(composerAdapters);
+  const feedbackWrites = useRef(new Map<string, Promise<void>>());
 
   const report = (message: string | null) =>
     setView((state) => state.id === key ? { ...state, failure: message } : state);
@@ -342,6 +373,8 @@ export function useManagedConversation(
         connected: false,
         history: emptyHistory,
         unconfirmed: [],
+        feedback: undefined,
+        feedbackFailure: undefined,
         failure: "This conversation is unavailable. Check your sign-in and workspace access.",
       }));
     }
@@ -396,6 +429,40 @@ export function useManagedConversation(
     };
   }, [endpoint, fetchAuthorized, id, key]);
 
+  // Only show controls after the server has confirmed this conversation's saved ratings.
+  useEffect(() => {
+    if (!id || !connected) return;
+    const lifetime = new AbortController();
+    const signal = lifetime.signal;
+    void readConversationFeedback(fetchAuthorized, endpoint, signal).then((feedback) => {
+      if (!signal.aborted) setView((state) => state.id === key && state.connected
+        ? { ...state, feedback, feedbackFailure: undefined } : state);
+    }).catch(() => {
+      if (!signal.aborted) setView((state) => state.id === key && state.connected
+        ? { ...state, feedback: undefined, feedbackFailure: "Saved feedback could not be read. Reopen this conversation to retry." } : state);
+    });
+    return () => lifetime.abort();
+  }, [id, connected, endpoint, fetchAuthorized, key]);
+
+  function saveFeedback(feedback: ConversationFeedback) {
+    // Serialize writes for the same session; the last click must be the last saved rating.
+    const previous = feedbackWrites.current.get(key) ?? Promise.resolve();
+    const pending = previous.then(async () => {
+      try {
+        const saved = await writeConversationFeedback(fetchAuthorized, endpoint, feedback);
+        setView((state) => state.id === key && state.connected && state.feedback
+          ? { ...state, feedback: [...state.feedback.filter((entry) => entry.messageId !== saved.messageId), saved], feedbackFailure: undefined } : state);
+      } catch {
+        setView((state) => state.id === key && state.connected
+          ? { ...state, feedbackFailure: "Feedback was not confirmed. Try the rating again." } : state);
+      }
+    });
+    feedbackWrites.current.set(key, pending);
+    void pending.finally(() => {
+      if (feedbackWrites.current.get(key) === pending) feedbackWrites.current.delete(key);
+    });
+  }
+
   async function submit(work: () => Promise<void>) {
     try {
       await work();
@@ -427,13 +494,22 @@ export function useManagedConversation(
   }
 
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages: id ? toAssistantMessages(history, answeredApprovals, answeredPrompts) : [],
+    messages: id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback) : [],
     convertMessage: (message) => message,
     isLoading: !!id && !initial && !connected && !failure,
     isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
     isDisabled: options.disabled,
     activeRunId: history.activeTurnId,
-    adapters: { ...adapters, threadList: options.threadList },
+    adapters: {
+      ...adapters, threadList: options.threadList,
+      ...(id && connected && visible.feedback !== undefined ? {
+        feedback: { submit: ({ message, type, comment }) => {
+          const messageId = message.metadata.custom.feedbackItemId;
+          if (message.role !== "assistant" || message.status.type !== "complete" || typeof messageId !== "string") return;
+          saveFeedback({ messageId, rating: type, ...(comment ? { comment } : {}) });
+        } },
+      } : {}),
+    },
     onNew: async (message) => {
       const content = conversationInput(message);
       if (!content.length) return;
@@ -467,6 +543,7 @@ export function useManagedConversation(
   return {
     runtime,
     failure,
+    feedbackFailure: visible.feedbackFailure,
     unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
     retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
     artifacts: history.artifacts,
