@@ -282,6 +282,11 @@
       "reason": "Deterministic product regression executed by Vitest with disposable services; excluded from the application entrypoints."
     },
     {
+      "path": "src/presentation/managed-thread-list-adapter.test.ts",
+      "role": "test",
+      "reason": "Vitest regressions for the native remote thread adapter against disposable HTTP responses; never imported by the application."
+    },
+    {
       "path": "src/presentation/workspace-data.test.ts",
       "role": "test",
       "reason": "Vitest unit tests for presentation-derived owner decisions, schedules and avatar defaults."
