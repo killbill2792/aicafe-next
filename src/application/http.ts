@@ -20,7 +20,10 @@ export function bearer(request: Request) {
 export async function authorized(request: Request) {
   const token = bearer(request);
   const { membership, workforce } = configuredWorkforce();
-  const access = await membership.authorize(token);
+  const requestedBusiness = request.headers.get("x-aicafe-business-id");
+  const selection = requestedBusiness === null ? undefined : z.uuid().safeParse(requestedBusiness);
+  if (selection && !selection.success) throw new AccessError(400, "Invalid workspace.");
+  const access = await membership.authorize(token, selection?.data);
   if (access === "unauthenticated") throw new AccessError(401, "Sign in to continue.");
   if (access === "forbidden") throw new AccessError(403, "This account cannot access the owner workforce.");
   return { workforce, owner: access, membership, token };
