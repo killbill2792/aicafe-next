@@ -122,6 +122,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       insert into public.toast_api_credentials values ('${businessId}','fixture-original-cipher',3,'verified');
     `);
     await admin.query(readFileSync(new URL("../../docs/pos-cutover-evidence/credential-handoff.sql",import.meta.url),"utf8"));
+    await admin.query(readFileSync(new URL("../../docs/pos-cutover-evidence/credential-handoff-key-agreement.sql",import.meta.url),"utf8"));
     await admin.query("update public.toast_api_credentials set cutover_client_secret_enc='fixture-next-cipher',cutover_configuration_version=3,cutover_validated_at=now() where business_id=$1",[businessId]);
     expect((await admin.query("select client_secret_enc,cutover_client_secret_enc,configuration_version from public.toast_api_credentials")).rows)
       .toEqual([{client_secret_enc:"fixture-original-cipher",cutover_client_secret_enc:"fixture-next-cipher",configuration_version:"3"}]);
