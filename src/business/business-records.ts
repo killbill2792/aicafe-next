@@ -20,30 +20,60 @@ async function stopReader(connectionString: string, backend: ReaderBackend) {
   }
 }
 
-export class BusinessRecords {
-  private readonly reader: { pool: Pool; connectionString: string };
-  private readonly scopedReaders: ReadonlyMap<string, BusinessRecords["reader"]>;
+type ReaderPrincipal = { businessId: string; ownerId: string; employeeId?: string; grantDigest?: string };
+type ReaderConnection = { pool: Pool; connectionString: string };
 
-  constructor(connectionString: string, scopedConnections: Readonly<Record<string, string>> = {}) {
-    const sessionReader = (url: string) => {
-      const connectionString = workforceSessionUrl(url);
-      return { pool: postgresPool(connectionString, "session"), connectionString };
-    };
-    this.reader = sessionReader(connectionString);
+export class BusinessRecords {
+  private readonly reader?: ReaderConnection;
+  private readonly scopedReaders: Map<string, ReaderConnection>;
+
+  // Explicit connections are retained for existing disposable tests. The
+  // configured product uses the service-owned native credential resolver.
+  constructor(connectionString?: string, scopedConnections: Readonly<Record<string, string>> = {},
+    private readonly resolveReader?: (principal: ReaderPrincipal) => Promise<string>) {
+    this.reader = connectionString ? this.sessionReader(connectionString) : undefined;
     this.scopedReaders = new Map(Object.entries(scopedConnections).map(([scope, url]) =>
-      [scope.toLowerCase(), sessionReader(url)],
+      [scope.toLowerCase(), this.sessionReader(url)],
     ));
   }
 
-  close() {
-    return Promise.all([this.reader, ...this.scopedReaders.values()].map(({ pool }) => pool.end()));
+  private sessionReader(url: string) {
+    const connectionString = workforceSessionUrl(url);
+    return { pool: postgresPool(connectionString, "session"), connectionString };
   }
 
-  async query(principal: { businessId: string; ownerId: string }, sql: string, signal?: AbortSignal) {
+  close() {
+    return Promise.all([...(this.reader ? [this.reader] : []), ...this.scopedReaders.values()].map(({ pool }) => pool.end()));
+  }
+
+  async query(principal: ReaderPrincipal, sql: string, signal?: AbortSignal) {
     signal?.throwIfAborted();
     const scopeKey = `${principal.businessId}/${principal.ownerId}`.toLowerCase();
-    const { pool, connectionString } = this.scopedReaders.get(scopeKey) ?? this.reader;
-    const connection = await pool.connect();
+    let reader = this.scopedReaders.get(scopeKey);
+    if (!reader && this.resolveReader) {
+      const url = await this.resolveReader(principal);
+      signal?.throwIfAborted();
+      // Native role creation is transactionally idempotent. Concurrent cold
+      // callers reuse the same local pool once the credentials resolve.
+      reader = this.scopedReaders.get(scopeKey);
+      if (!reader) {
+        reader = this.sessionReader(url);
+        this.scopedReaders.set(scopeKey, reader);
+      }
+    }
+    reader ??= this.reader;
+    if (!reader) throw new Error("Business reader is not scoped to this workspace and authorizing owner.");
+    const { pool, connectionString } = reader;
+    const connection = await pool.connect().catch(async (error: unknown) => {
+      // An operator may rotate a role. Discard stale cached credentials on
+      // authentication failure; a later request can resolve Vault again.
+      if (this.resolveReader && error instanceof Error && "code" in error && error.code === "28P01"
+          && this.scopedReaders.get(scopeKey) === reader) {
+        this.scopedReaders.delete(scopeKey);
+        await pool.end();
+      }
+      throw error;
+    });
     let abort: (() => void) | undefined;
     let cancellation: Promise<boolean> | undefined;
     try {
