@@ -74,7 +74,7 @@ export type ApprovalDecision = "approve" | "deny" | "cancel";
 export type ConversationHistory = {
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
-  environment?: { type: "openai_hosted"; desktop: boolean; status?: string };
+  environment?: { type: "openai_hosted"; desktop: boolean; status?: string; resetCount?: number };
   latestTurn?: ConversationTurn;
   executionError?: NativeExecutionError;
   approvals?: ConversationApproval[];
@@ -103,6 +103,7 @@ export type ConversationEvent =
     }
   | { type: "agent.output.command_execution_output.delta"; item_id: string; turn_id: string; delta: string }
   | { type: "aicafe.environment.status"; status: string }
+  | { type: "agent.session.environment.reset"; resetCount: number }
   | { type: "agent.session.turn.in_progress"; turn_id: string }
   | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn }
   | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }

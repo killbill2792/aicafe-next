@@ -256,6 +256,9 @@ function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEv
     case "agent.output.command_execution_output.delta":
       if (hosted && event.turn_id) return { type: event.type, item_id: event.item_id, turn_id: event.turn_id, delta: event.delta };
       return;
+    case "agent.session.environment.reset":
+      if (hosted) return { type: event.type, resetCount: event.reset_count };
+      return;
     case "agent.session.environment.pending":
     case "agent.session.environment.ready":
     case "agent.session.environment.connected":
@@ -373,7 +376,12 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
           else await checking;
           if (signal.aborted) break;
-          const visible = visibleEvent(event, snapshot.environment?.type === "openai_hosted");
+          // Re-read the current native action set for browser challenges, as the provider guide requires.
+          const visible = event.type === "agent.session.requires_action" && snapshot.environment?.type === "openai_hosted"
+            ? await workforce.withEmployeeRead(owner, employeeId, async () => ({
+                type: event.type, ...requiredActions(await workforce.agents.session(id, signal)),
+              } satisfies ConversationEvent))
+            : visibleEvent(event, snapshot.environment?.type === "openai_hosted");
           if (visible) {
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
             if (itemId && complete.has(itemId)) continue;

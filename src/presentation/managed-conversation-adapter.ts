@@ -29,24 +29,33 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       if (!event.history.environment) return event.history;
       // OpenAI may omit screenshot bytes from history. Preserve only images already
       // received by this authorized, mounted session; never persist them in storage.
-      return { ...event.history, environment: { ...event.history.environment, status: event.history.environment.status ?? history.environment?.status },
+      return { ...event.history, environment: { ...event.history.environment, status: event.history.environment.status ?? history.environment?.status, resetCount: event.history.environment.resetCount ?? history.environment?.resetCount },
         items: event.history.items.map(item => {
           if (item.type !== "computer_use_call" || item.screenshot) return item;
           const previous = history.items.find(old => old.id === item.id && old.type === "computer_use_call");
           return previous?.type === "computer_use_call" && typeof previous.screenshot === "string" ? { ...item, screenshot: previous.screenshot } : item;
         }) };
     }
+    case "agent.session.environment.reset":
+      return history.environment ? { ...history, environment: { ...history.environment, resetCount: event.resetCount, status: "pending" } } : history;
     case "aicafe.environment.status":
       return history.environment ? { ...history, environment: { ...history.environment, status: event.status } } : history;
     case "agent.output.command_execution_output.delta": {
       const existing = history.items.find(item => item.id === event.item_id);
       if (existing && (existing.type !== "command_execution" || existing.status !== "in_progress")) return history;
-      const item = existing ?? { type: "command_execution" as const, id: event.item_id, turn_id: event.turn_id, status: "in_progress" as const };
+      const item = existing ?? { type: "command_execution" as const, id: event.item_id, turn_id: event.turn_id, status: "in_progress" as const, output: undefined };
       return { ...history, items: upsert(history.items, { ...item, output: (typeof item.output === "string" ? item.output : "") + event.delta }) };
     }
-    case "agent.session.turn.item.added":
-      if (history.items.some((item) => item.id === event.item.id)) return history;
+    case "agent.session.turn.item.added": {
+      const existing = history.items.find(item => item.id === event.item.id);
+      if (existing) {
+        if (existing.type === "command_execution" && event.item.type === "command_execution" && existing.status === "in_progress") {
+          return { ...history, items: upsert(history.items, { ...event.item, ...(typeof existing.output === "string" ? { output: existing.output } : {}) }) };
+        }
+        return history;
+      }
       return { ...history, items: upsert(history.items, event.item) };
+    }
     case "agent.session.turn.item.done":
       return { ...history, items: upsert(history.items, event.item) };
     case "agent.session.turn.output_text.delta":

@@ -96,6 +96,14 @@ export function HostedComputerPanel({ managed, employee, active }: { managed: Ma
   const history = managed.history;
   const nativeStatus = history.environment?.status;
   const reader = useRef(managed); reader.current = managed;
+  const fileRead = useRef<AbortController | null>(null);
+  const generation = useRef(0);
+  useEffect(() => {
+    generation.current++;
+    fileRead.current?.abort();
+    setFiles([]); setNext(undefined); setListed(false);
+    return () => { generation.current++; fileRead.current?.abort(); };
+  }, [managed.connected, history.environment?.resetCount]);
   useEffect(() => {
     if (!managed.connected) { setFiles([]); setNext(undefined); setListed(false); setStatus(undefined); return; }
     const controller = new AbortController();
@@ -103,13 +111,18 @@ export function HostedComputerPanel({ managed, employee, active }: { managed: Ma
     return () => controller.abort();
   }, [managed.connected]);
   async function refresh(page?: string) {
+    fileRead.current?.abort();
+    const controller = new AbortController();
+    fileRead.current = controller;
+    const currentGeneration = generation.current;
     setBusy(true); setError("");
     try {
-      const result = await reader.current.listComputerFiles(page);
+      const result = await reader.current.listComputerFiles(page, controller.signal);
+      if (controller.signal.aborted || generation.current !== currentGeneration) return;
       setFiles(current => page ? [...new Map([...current, ...result.files].map(file => [file.path, file])).values()] : result.files);
       setNext(result.next); setListed(true);
-    } catch { setError("Workspace files are not currently available."); }
-    finally { setBusy(false); }
+    } catch { if (!controller.signal.aborted) { setError("Workspace files are not currently available."); setListed(false); } }
+    finally { if (fileRead.current === controller) setBusy(false); }
   }
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,11 +142,12 @@ export function HostedComputerPanel({ managed, employee, active }: { managed: Ma
     <p className="foot" role="status">OpenAI hosted computer · {managed.connected ? nativeStatus ?? status ?? "status unavailable" : "reconnecting"}</p>
     {(history.approvals ?? []).filter(approval => approval.computerRequest).map(approval =>
       <BrowserRequest key={approval.id} approval={approval} employee={employee} enabled={managed.connected && active} answer={managed.answerComputerApproval} />)}
+    {history.environment?.resetCount !== undefined && <p className="foot">OpenAI reset this environment. Previous live workspace files may be gone; published artifacts remain.</p>}
     <details>
       <summary>Workspace files</summary>
       <div className="btnrow"><button type="button" className="btn" disabled={busy || !managed.connected} onClick={() => void refresh()}>Refresh files</button></div>
-      {listed && <FileTree nodes={nodes} visibleCount={nodes.length} totalAdditions={0} totalDeletions={0} workspace />}
-      {next && <button type="button" className="btn" disabled={busy || !managed.connected} onClick={() => void refresh(next)}>Load more files</button>}
+      {managed.connected && listed && <FileTree nodes={nodes} visibleCount={nodes.length} totalAdditions={0} totalDeletions={0} workspace />}
+      {managed.connected && next && <button type="button" className="btn" disabled={busy || !managed.connected} onClick={() => void refresh(next)}>Load more files</button>}
       <form onSubmit={upload}>
         <label>Upload to /workspace (replaces a file with the same name)<input type="file" name="file" required disabled={!active || history.status !== "idle" || busy || !managed.connected} /></label>
         <button type="submit" className="btn" disabled={!active || history.status !== "idle" || busy || !managed.connected}>Upload file</button>

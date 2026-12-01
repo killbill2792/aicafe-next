@@ -367,3 +367,29 @@ it("closes a quiet native event stream before the Vercel invocation deadline", a
     await reader.cancel();
   } finally { vi.useRealTimers(); }
 });
+
+
+it("projects native hosted execution and credential-free approval metadata without exposing submitted secrets", async () => {
+  const base = { turn_id: "turn", status: "completed" };
+  const workforce = { agents: {
+    session: async () => ({ status: "requires_action", environment: { type: "openai_hosted", desktop: { enabled: true } }, required_actions: [
+      { type: "computer_use_approval_request", request_id: "origin", turn_id: "turn", request: { type: "browser_origin_access", origin: "https://example.test", reason: "Read reports" } },
+      { type: "computer_use_approval_request", request_id: "signin", turn_id: "turn", request: { type: "browser_authentication", credential_origin: "https://example.test", fields: [{ id: "password", label: "Password", type: "password", required: true }], options: [], reason: null } },
+    ] }),
+    async *items() {
+      yield { ...base, id: "cmd", type: "command_execution", command: "ls /workspace", cwd: "/workspace", output: "report.csv", exit_code: 0, duration_ms: 1 };
+      yield { ...base, id: "browser", type: "computer_use_call", title: "Reports", output: { type: "computer_screenshot", image_url: "data:image/jpeg;base64,AA==" } };
+      yield { ...base, id: "login", type: "computer_use_approval_request_result", request_id: "signin", response: { action: "submit", type: "browser_authentication", fields: [{ value: "private-secret" }] } };
+    },
+    async *turns() { yield { id: "turn", status: "waiting" }; },
+    async *artifacts() { yield { id: "file", turn_id: "turn", path: "/workspace/outputs/report.csv", size_bytes: 10 }; },
+  } } as unknown as Parameters<typeof conversationHistory>[0];
+  const history = await conversationHistory(workforce, "native");
+  expect(history.environment).toMatchObject({ desktop: true });
+  expect(history.items[0]).toMatchObject({ command: "ls /workspace", output: "report.csv" });
+  expect(history.items[1]).toMatchObject({ screenshot: "data:image/jpeg;base64,AA==" });
+  expect(history.approvals).toHaveLength(2);
+  expect(history.unsupportedActions).toBe(0);
+  expect(history.artifacts).toMatchObject([{ id: "file", name: "report.csv", size: 10 }]);
+  expect(JSON.stringify(history)).not.toContain("private-secret");
+});
