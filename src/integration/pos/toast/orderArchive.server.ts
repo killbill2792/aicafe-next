@@ -47,8 +47,9 @@ export async function observeToastOrders(db:SupabaseClient,source:OrderSource,
       else {
         const from=timeOf(observed.modifiedFrom),through=timeOf(observed.modifiedThrough);
         if(from>=through)throw new ToastApiError("invalid_response");
-        query.set("startDate",toToastTimestamp(new Date(from)));
-        query.set("endDate",toToastTimestamp(new Date(through)));
+        // toToastTimestamp is already URI-encoded; URLSearchParams performs the encoding here.
+        query.set("startDate",decodeURIComponent(toToastTimestamp(new Date(from))));
+        query.set("endDate",decodeURIComponent(toToastTimestamp(new Date(through))));
       }
       const rows=await client.request("/orders/v2/ordersBulk?"+query,source.account,pageSchema,{deadlineAt});
       const keys=[...new Set(rows.map(row=>row.guid.toLowerCase()))];

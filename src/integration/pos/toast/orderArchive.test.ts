@@ -36,6 +36,14 @@ describe("Toast original orders use the universal source path",()=>{
     expect(request.mock.calls[0][0]).toContain("businessDate=20261201");
     expect(from.mock.calls).toEqual([["external_records"]]);
   });
+  it("encodes modification-window timestamps exactly once",async()=>{
+    const {db,client,request}=fixture();
+    await observeToastOrders(db,{businessId,account},
+      {modifiedFrom:"2026-12-01T11:00:00Z",modifiedThrough:"2026-12-01T13:00:00Z"},Date.now()+60000,client);
+    const query=new URL(request.mock.calls[0][0],"https://fixture.test").searchParams;
+    expect(query.get("startDate")).toBe("2026-12-01T11:00:00.000+0000");
+    expect(query.get("endDate")).toBe("2026-12-01T13:00:00.000+0000");
+  });
   it("preserves the legacy local closeout fallback for an order without businessDate",async()=>{
     const {db,client}=fixture([],[{...raw,businessDate:null,openedDate:"2026-12-01T10:30:00Z"}]);
     const rows=await observeToastOrders(db,{businessId,account,timezone:"America/Los_Angeles",closeoutHour:4},
