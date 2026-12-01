@@ -135,7 +135,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
-  it("automatically provisions scoped reader identities for parallel independent employee MCP requests without owner login", async () => {
+  it("completes one managed resource lifecycle across session receipts, concurrent employee MCP, cancellation, revocation and tenant isolation", async () => {
     const ids = ["c0010000-0000-4000-8000-000000000001","c0010000-0000-4000-8000-000000000002","c0010000-0000-4000-8000-000000000003"];
     // Independent fixture memberships prevent this no-owner-login test from
     // adding active employees to the later owner-private history fixtures.
@@ -143,7 +143,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const other = { businessId: otherBusiness, userId: "c0020000-0000-4000-8000-000000000002" };
     const owners = [first,first,other];
     await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [first.businessId,first.userId,other.businessId,other.userId]);
-    const tokens = ids.map(id => id + ".fixture-auto-reader");
+    const tokens = ids.map(id => id + "." + createHmac("sha256", "fixture-secret").update(id).digest("base64url"));
     const controlUrl = new URL(url!);
     controlUrl.username = "aicafe_fixture_auth";
     const stores = ids.map(() => new WorkforceStore(controlUrl.toString()));
@@ -188,19 +188,67 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       let releaseHistory!: () => void;
       const startedHistory = new Promise<void>(resolve => { historyStarted = resolve; });
       const blockedHistory = new Promise<void>(resolve => { releaseHistory = resolve; });
+      const nativeId = "resource-lifecycle-session";
+      const requestId = "c0030000-0000-4000-8000-000000000001";
+      let sessionCreates = 0;
+      let nativeCancels = 0;
+      let blockHistory = false;
+      let nativeSession: Record<string, unknown> | undefined;
       const historyClient = fixtureOpenAI({ apiKey:"disposable-key",baseURL:"https://fixture.test/v1",maxRetries:0,
-        fetch: async request => {
-          expect(new URL(String(request)).pathname).toMatch(/\/sessions$/);
-          historyStarted();
-          await blockedHistory;
-          return Response.json({data:[],has_more:false});
+        fetch: async (request, init) => {
+          const path = new URL(String(request)).pathname;
+          if (isSavedAgentRead(path, init?.method))
+            return Response.json({ model:"fixture-model", tools:[businessTool] });
+          if (path.endsWith("/sessions") && init?.method === "POST") {
+            sessionCreates++;
+            const body = JSON.parse(String(init.body));
+            expect(body.agent_id).toBe("auto-reader-"+ids[0]);
+            expect(body.agent.tools).toEqual(expect.arrayContaining([expect.objectContaining({
+              server_label:"aicafe", credential_id:expect.any(String)
+            })]));
+            expect(body.vault_ids).toHaveLength(1);
+            await expect(admin.query("select user_id from public.memberships where user_id=$1 for update nowait",[first.userId]))
+              .resolves.toMatchObject({rowCount:1});
+            nativeSession = { id:nativeId, status:"in_progress", agent:{id:body.agent_id,model:"fixture-model"},
+              environment:{type:"none"}, metadata:body.metadata, created_at:1, last_active_at:1 };
+            return Response.json(nativeSession);
+          }
+          if (path.endsWith("/sessions/"+nativeId) && init?.method === "GET") return Response.json(nativeSession);
+          if (path.endsWith("/sessions/"+nativeId+"/events") && init?.method === "POST") {
+            expect(JSON.parse(String(init.body)).events).toEqual([{type:"agent.session.input.cancel"}]);
+            nativeCancels++;
+            return new Response(null,{status:202});
+          }
+          if (path.endsWith("/sessions") && init?.method === "GET") {
+            if (blockHistory) {
+              historyStarted();
+              await blockedHistory;
+            }
+            return Response.json({data:nativeSession?[nativeSession]:[],has_more:false});
+          }
+          throw new Error("Unexpected lifecycle provider request "+path);
         },
+      }, (employee, token) => {
+        expect(employee).toBe(ids[0]);
+        expect(token).toBe(tokens[0]);
       });
       const sharedWorker = new Workforce(new ManagedAgents(historyClient,"fixture-model","https://fixture.test/mcp"),stores[0],sharedReader,"fixture-secret");
       let held = false;
+      let secondHeld = false;
+      let cancellation: Promise<unknown> | undefined;
+      let survivor: ReturnType<typeof call> | undefined;
+      const abort = new AbortController();
       let slow: ReturnType<typeof call> | undefined;
       let history: ReturnType<typeof sharedWorker.conversationPage> | undefined;
       try {
+        const create = () => sharedWorker.createConversation(first,ids[0],"Check sales","Lifecycle",false,requestId);
+        expect(await create()).toMatchObject({id:nativeId});
+        expect(await create()).toMatchObject({id:nativeId});
+        expect(sessionCreates).toBe(1);
+        expect((await sharedWorker.conversationPage(first,{limit:1})).conversations).toMatchObject([{id:nativeId}]);
+        expect((await admin.query("select native_id,native_indexed_at from aicafe_workforce.work_requests where request_id=$1",[requestId])).rows[0])
+          .toMatchObject({native_id:nativeId,native_indexed_at:expect.any(Date)});
+        blockHistory = true;
         await admin.query("select pg_advisory_lock(842061)");
         held = true;
         slow = call(0,"select name, pg_advisory_xact_lock(842061) from business",sharedWorker);
@@ -230,6 +278,37 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const completed = await slow;
         expect(completed.result.isError).not.toBe(true);
         expect(completed.result.content[0].text).toContain("Fixture cafe");
+        // Saturate both slots with native PostgreSQL waits. Abort one tool
+        // while the second is still executing; never treat a socket close as
+        // proof of cancellation and never cancel the surviving employee.
+        await admin.query("select pg_advisory_lock(842061)");
+        held = true;
+        await admin.query("select pg_advisory_lock(842062)");
+        secondHeld = true;
+        const admitted = (await sharedWorker.tools(tokens[0]))!;
+        cancellation = admitted.query("select name, pg_advisory_xact_lock(842061) from business",abort.signal);
+        void cancellation.catch(()=>{});
+        survivor = call(1,"select name, pg_advisory_xact_lock(842062) from business",sharedWorker);
+        void survivor.catch(()=>{});
+        const waitingLocks = async () => (await admin.query(
+          "select objid::int as id from pg_locks where locktype='advisory' and classid=0 and objid in (842061,842062) and objsubid=1 and not granted order by objid"
+        )).rows.map(row=>row.id);
+        const overlapDeadline = Date.now()+5000;
+        while ((await waitingLocks()).length!==2 && Date.now()<overlapDeadline)
+          await new Promise(resolve=>setTimeout(resolve,25));
+        expect(await waitingLocks()).toEqual([842061,842062]);
+        abort.abort();
+        await expect(cancellation).rejects.toMatchObject({name:"AbortError"});
+        expect(await waitingLocks()).toEqual([842062]);
+        // The surviving request remains blocked until its own lock is released.
+        await admin.query("select pg_advisory_unlock(842062)");
+        secondHeld = false;
+        expect((await survivor).result.content[0].text).toContain("Fixture cafe");
+        // A new reader request succeeds while the canceled statement's
+        // original lock remains held; no delayed cancellation poisons it.
+        expect((await call(0,"select name from business",sharedWorker)).result.content[0].text).toContain("Fixture cafe");
+        await admin.query("select pg_advisory_unlock(842061)");
+        held = false;
         // A cached reader is not a cached grant. Pause/regrant while the
         // history response is outstanding; neither stale read may escape.
         const stale = (await sharedWorker.tools(tokens[0]))!;
@@ -239,10 +318,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         releaseHistory();
         await expect(history).rejects.toMatchObject({status:403});
         expect((await call(1,"select name from business",sharedWorker)).result.content[0].text).toContain("Fixture cafe");
+        await sharedWorker.cancelConversation(first,ids[0],nativeId);
+        expect(nativeCancels).toBe(1);
+        expect(sessionCreates).toBe(1);
       } finally {
         releaseHistory();
         await history?.catch(()=>{});
         if (held) await admin.query("select pg_advisory_unlock(842061)");
+        if (secondHeld) await admin.query("select pg_advisory_unlock(842062)");
+        await cancellation?.catch(()=>{});
+        await survivor?.catch(()=>{});
         await slow?.catch(()=>{});
         await sharedReader.close();
         vi.stubEnv("VERCEL", previousVercel);
@@ -261,7 +346,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await Promise.all(readers.map(r=>r.close()));
       await Promise.all(stores.map(s=>s.close()));
     }
-  }, 25000);
+  }, 45000);
 
   it("releases native advisory locks before returning even after failed work", async () => {
     for (let i = 0; i < 12; i++) {
