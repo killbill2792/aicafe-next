@@ -25,8 +25,20 @@ function upsert(items: ConversationItem[], item: ConversationItem) {
 
 export function applyConversationEvent(history: ConversationHistory, event: ConversationEvent): ConversationHistory {
   switch (event.type) {
-    case "aicafe.session.snapshot":
-      return event.history;
+    case "aicafe.session.snapshot": {
+      // Native history may omit screenshot bytes. Preserve only observations from this authorized mounted thread.
+      const previous = new Map(history.items.filter(item => item.type === "computer_use_call" && item.output).map(item => [item.id, item]));
+      return { ...event.history, computer: event.history.computer ? { ...event.history.computer, status: event.history.computer.status ?? history.computer?.status } : undefined,
+        items: event.history.items.map(item => item.type === "computer_use_call" && !item.output && previous.get(item.id)?.turn_id === item.turn_id
+          ? { ...item, output: previous.get(item.id)?.output } : item) };
+    }
+    case "aicafe.environment.status":
+      return history.computer ? { ...history, computer: { ...history.computer, status: event.status } } : history;
+    case "agent.output.command_execution_output.delta": {
+      const item = history.items.find(value => value.id === event.item_id);
+      if (item?.type !== "command_execution" || item.status !== "in_progress" || item.turn_id !== event.turn_id) return history;
+      return { ...history, items: upsert(history.items, { ...item, output: (typeof item.output === "string" ? item.output : "") + event.delta }) };
+    }
     case "agent.session.turn.item.added":
       if (history.items.some((item) => item.id === event.item.id)) return history;
       return { ...history, items: upsert(history.items, event.item) };
@@ -189,6 +201,8 @@ export function toAssistantMessages(
       ?? turnFor("approval:" + approval.id, approval.turnId);
     const approved = answeredApprovals[approval.id];
     turn.pendingApproval ||= approved === undefined;
+    // Secret-bearing browser sign-in uses the dedicated secure form, never a chat tool result.
+    if (approval.browserAuthentication) continue;
     turn.parts.push({
       type: "tool-call", toolCallId: "approval:" + approval.id, toolName: approval.tool ?? "approval",
       args: (approval.arguments ?? {}) as never,
