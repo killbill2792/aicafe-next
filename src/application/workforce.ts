@@ -813,7 +813,10 @@ export class Workforce {
         return summarize(session);
       });
       if (employee.work_session_id && !sessions.some(session => session.id === employee.work_session_id)) {
-        const work = await this.sessionIfPresent(employee.work_session_id, signal);
+        const work = await this.sessionIfPresent(employee.work_session_id, signal).catch(() => {
+          signal?.throwIfAborted();
+          return undefined;
+        });
         const valid = work && work.id === employee.work_session_id && work.agent.id === employee.agent_id
           && work.metadata.business_id === owner.businessId && work.metadata.employee_id === employee.id && work.metadata.kind === "work";
         sessions.unshift(valid ? { ...summarize(work), title: work.metadata.title ?? "Ongoing work", kind: "work" }
