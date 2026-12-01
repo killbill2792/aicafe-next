@@ -1,11 +1,11 @@
-import { postgresConnection, postgresPool } from "./postgres-connection";
+import { postgresConnection, postgresPool, workforceSessionUrl } from "./postgres-connection";
 import { Client, Pool, type QueryArrayConfig } from "pg";
 
 type ScopeCheck = { business_id: string | null; owner_id: string | null; safe_role: boolean };
 type ReaderBackend = { pid: number; backend_start: string };
 
 async function stopReader(connectionString: string, backend: ReaderBackend) {
-  const control = new Client({ ...postgresConnection(connectionString), connectionTimeoutMillis: 5_000 });
+  const control = new Client({ ...postgresConnection(connectionString), connectionTimeoutMillis: 5_000, query_timeout: 7_000 });
   try {
     await control.connect();
     const { rows: [result] } = await control.query<{ stopped: boolean }>(`
@@ -25,9 +25,13 @@ export class BusinessRecords {
   private readonly scopedReaders: ReadonlyMap<string, BusinessRecords["reader"]>;
 
   constructor(connectionString: string, scopedConnections: Readonly<Record<string, string>> = {}) {
-    this.reader = { pool: postgresPool(connectionString), connectionString };
-    this.scopedReaders = new Map(Object.entries(scopedConnections).map(([scope, connectionString]) =>
-      [scope.toLowerCase(), { pool: postgresPool(connectionString), connectionString }],
+    const sessionReader = (url: string) => {
+      const connectionString = workforceSessionUrl(url);
+      return { pool: postgresPool(connectionString), connectionString };
+    };
+    this.reader = sessionReader(connectionString);
+    this.scopedReaders = new Map(Object.entries(scopedConnections).map(([scope, url]) =>
+      [scope.toLowerCase(), sessionReader(url)],
     ));
   }
 
@@ -45,6 +49,10 @@ export class BusinessRecords {
     try {
       await connection.query("begin read only");
       await connection.query("set local search_path = aicafe_records, pg_catalog");
+      // The observed upstream MCP deadline is about 60 seconds. Bound the
+      // server statement itself rather than retrying orphan cleanup indefinitely.
+      await connection.query("set local statement_timeout = '45s'");
+      await connection.query("set local idle_in_transaction_session_timeout = '10s'");
       const { rows: [scope] } = await connection.query<ScopeCheck & ReaderBackend>(`
         with accessible_schemas as materialized (
           select oid from pg_catalog.pg_namespace
@@ -113,22 +121,22 @@ export class BusinessRecords {
       const stopped = new Promise<null>((resolve) => {
         abort = () => {
           // Use a separate connection so a full reader pool cannot block signalling.
-          cancellation = stopReader(connectionString, scope);
-          void cancellation.then((confirmed) => { if (confirmed) resolve(null); });
+          cancellation ??= stopReader(connectionString, scope);
+          // Even if termination cannot be confirmed, no result can escape.
+          // Destroy the session and let the native statement deadline bound it.
+          void cancellation.then(() => resolve(null));
         };
         signal?.addEventListener("abort", abort, { once: true });
+        if (signal?.aborted) abort();
       });
       const completed = await Promise.race([running, stopped]);
       if (completed && "error" in completed) {
         const error = completed.error;
         if (!(error instanceof Error && "severity" in error && "code" in error)) {
-          // On transport loss, keep business authorization until PostgreSQL
-          // confirms this backend is gone. This is cleanup, not a SQL deadline.
-          let confirmed = await cancellation;
-          while (!confirmed) {
-            confirmed = await stopReader(connectionString, scope);
-            if (!confirmed) await new Promise((resolve) => setTimeout(resolve, 1_000));
-          }
+          // One bounded native termination attempt. A lost socket is not proof
+          // of server completion; the server statement timeout is the backstop.
+          cancellation ??= stopReader(connectionString, scope);
+          if (!await cancellation) console.warn("PostgreSQL reader termination unconfirmed");
         }
         throw error;
       }
@@ -144,7 +152,7 @@ export class BusinessRecords {
       throw error;
     } finally {
       if (abort) signal?.removeEventListener("abort", abort);
-      await cancellation;
+      if (cancellation && !await cancellation) console.warn("PostgreSQL reader termination unconfirmed");
       // Never share model-controlled session state, locks or GUCs with another tool call.
       connection.release(true);
     }
