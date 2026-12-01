@@ -249,8 +249,8 @@ export function TerminalBlock({
   maxCollapsedLines?: number | undefined;
 }) {
   const ink = variant === "ink";
-  const exitCode = exitCodeProp ?? 0;
-  const failed = done && exitCode !== 0;
+  const exitCode = exitCodeProp;
+  const failed = done && exitCode !== undefined && exitCode !== 0;
   const state = !done ? "running" : failed ? "failed" : "done";
   const output = [
     ...lines.map((line) => ({ line, stderr: false })),
@@ -309,9 +309,9 @@ export function TerminalBlock({
           <div className="flex shrink-0 items-center gap-1">
             {failed ? (
               <XIcon className="size-3 text-red-600 dark:text-red-400" />
-            ) : (
+            ) : exitCode === 0 ? (
               <CheckIcon className="size-3 text-emerald-500" />
-            )}
+            ) : null}
             <span
               className={cn(
                 mono,
@@ -322,7 +322,7 @@ export function TerminalBlock({
                     : "text-muted-foreground",
               )}
             >
-              exit {exitCode}
+              {exitCode === undefined ? "exit unavailable" : `exit ${exitCode}`}
             </span>
             {durationMs !== undefined ? (
               <span

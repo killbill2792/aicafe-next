@@ -15,6 +15,7 @@ export function PermissionGrant({
   scope,
   onGrant,
   allowAlways = true,
+  sessionLabel = "This session",
   className,
   ...props
 }: Omit<
@@ -27,6 +28,7 @@ export function PermissionGrant({
   scope: GrantScope | "pending";
   onGrant?: (scope: GrantScope) => void;
   allowAlways?: boolean;
+  sessionLabel?: string;
 }) {
   const { receiptRef, focusHandlers } = useReceiptFocus(props);
   return (
@@ -87,7 +89,7 @@ export function PermissionGrant({
                 onClick={() => onGrant("session")}
                 className="text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground/90 h-8 rounded-full px-3 text-xs font-medium transition-[background-color,color,scale] duration-150 active:scale-[0.96]"
               >
-                This session
+                {sessionLabel}
               </button>
               {allowAlways && <button
                 type="button"

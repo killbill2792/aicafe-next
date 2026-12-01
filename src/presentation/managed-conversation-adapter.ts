@@ -8,7 +8,7 @@ import {
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import {
-  pendingPrompt, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem,
+  pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem,
 } from "../application/conversation-contract";
 
 
@@ -25,8 +25,25 @@ function upsert(items: ConversationItem[], item: ConversationItem) {
 
 export function applyConversationEvent(history: ConversationHistory, event: ConversationEvent): ConversationHistory {
   switch (event.type) {
-    case "aicafe.session.snapshot":
-      return event.history;
+    case "aicafe.session.snapshot": {
+      if (!event.history.environment) return event.history;
+      // OpenAI may omit screenshot bytes from history. Preserve only images already
+      // received by this authorized, mounted session; never persist them in storage.
+      return { ...event.history, environment: { ...event.history.environment, status: event.history.environment.status ?? history.environment?.status },
+        items: event.history.items.map(item => {
+          if (item.type !== "computer_use_call" || item.screenshot) return item;
+          const previous = history.items.find(old => old.id === item.id && old.type === "computer_use_call");
+          return previous?.type === "computer_use_call" && typeof previous.screenshot === "string" ? { ...item, screenshot: previous.screenshot } : item;
+        }) };
+    }
+    case "aicafe.environment.status":
+      return history.environment ? { ...history, environment: { ...history.environment, status: event.status } } : history;
+    case "agent.output.command_execution_output.delta": {
+      const existing = history.items.find(item => item.id === event.item_id);
+      if (existing && (existing.type !== "command_execution" || existing.status !== "in_progress")) return history;
+      const item = existing ?? { type: "command_execution" as const, id: event.item_id, turn_id: event.turn_id, status: "in_progress" as const };
+      return { ...history, items: upsert(history.items, { ...item, output: (typeof item.output === "string" ? item.output : "") + event.delta }) };
+    }
     case "agent.session.turn.item.added":
       if (history.items.some((item) => item.id === event.item.id)) return history;
       return { ...history, items: upsert(history.items, event.item) };
@@ -64,7 +81,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "error":
     case "agent.session.environment.failed":
-      return { ...history, executionError: event.error };
+      return { ...history, executionError: event.error, ...(history.environment && event.type === "agent.session.environment.failed" ? { environment: { ...history.environment, status: "failed" } } : {}) };
     case "agent.session.requires_action":
       return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
@@ -189,6 +206,8 @@ export function toAssistantMessages(
       ?? turnFor("approval:" + approval.id, approval.turnId);
     const approved = answeredApprovals[approval.id];
     turn.pendingApproval ||= approved === undefined;
+    // Browser auth and origin permissions use their separate native response event.
+    if (approval.computerRequest) continue;
     turn.parts.push({
       type: "tool-call", toolCallId: "approval:" + approval.id, toolName: approval.tool ?? "approval",
       args: (approval.arguments ?? {}) as never,
@@ -575,6 +594,27 @@ export function useManagedConversation(
     history,
     connected,
     answeredPrompts,
+    answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
+      const result = await fetchAuthorized(endpoint + "/computer-approval", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),
+      });
+      if (!result.ok) throw new Error("The response was not confirmed. Check the current request before retrying.");
+    },
+    computerStatus: async (signal?: AbortSignal): Promise<{ status: string }> => {
+      const result = await fetchAuthorized(endpoint + "/environment", { signal });
+      if (!result.ok) throw new Error("Computer status unavailable.");
+      return result.json();
+    },
+    listComputerFiles: async (page?: string, signal?: AbortSignal): Promise<WorkspaceFilePage> => {
+      const result = await fetchAuthorized(endpoint + "/files" + (page ? "?page=" + encodeURIComponent(page) : ""), { signal });
+      if (!result.ok) throw new Error("Workspace files are unavailable.");
+      return result.json();
+    },
+    uploadComputerFile: async (file: File) => {
+      const body = new FormData(); body.set("file", file);
+      const result = await fetchAuthorized(endpoint + "/files", { method: "POST", body });
+      if (!result.ok) throw new Error("Upload was not confirmed. Refresh the workspace before retrying.");
+    },
     downloadArtifact: async (artifactId: string) => {
       const response = await fetchAuthorized(endpoint + "/artifacts/" + encodeURIComponent(artifactId));
       if (!response.ok) throw new Error("This artifact is unavailable.");

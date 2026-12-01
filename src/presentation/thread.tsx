@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { DropdownMenu } from "radix-ui";
-import { ThumbsUp, ThumbsDown } from "lucide-react";
+import { ThumbsUp, ThumbsDown, Monitor } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePartPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
@@ -16,6 +16,10 @@ import type { ManagedConversation } from "./managed-conversation-adapter";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
 import { MessageMarkdown } from "./rich";
+import { ComputerUse } from "./assistant-ui/elements/computer-use";
+import { TerminalBlock } from "./assistant-ui/elements/terminal-block";
+import { ArtifactCard } from "./assistant-ui/elements/artifact-card";
+import { HostedComputerPanel } from "./hosted-computer";
 import { Reasoning, ReasoningContent, ReasoningRoot, ReasoningText, ReasoningTrigger } from "./assistant-ui/elements/reasoning.aui";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -99,7 +103,18 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
             case "text": return <div className="bubble"><MessageMarkdown /></div>;
             case "reasoning": return <Reasoning {...part} />;
             case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
-            case "tool-call": return part.toolUI ?? <>
+            case "tool-call": {
+              const args = part.args as Record<string, unknown>;
+              if (part.toolName === "computer_use_call") return <ComputerUse url={typeof args.title === "string" ? args.title : "Hosted browser"} steps={[]} activeIndex={-1}>
+                {typeof args.screenshot === "string" ? <img src={args.screenshot} alt="Agent browser activity" style={{ width: "100%", display: "block" }} /> : <p className="foot">No screenshot supplied for this activity.</p>}
+              </ComputerUse>;
+              if (part.toolName === "command_execution" && typeof args.command === "string") {
+                const lines = typeof part.result === "string" ? part.result.split("\n") : [];
+                return <TerminalBlock command={args.command} lines={lines} visibleCount={lines.length} done={part.status.type !== "running"}
+                  exitCode={typeof args.exit_code === "number" ? args.exit_code : undefined}
+                  cwd={typeof args.cwd === "string" ? args.cwd : undefined} durationMs={typeof args.duration_ms === "number" ? args.duration_ms : undefined} maxCollapsedLines={12} />;
+              }
+              return part.toolUI ?? <>
               <ToolFallback {...part} toolName={toolLabel(part.toolName)} />
               <MessagePartPrimitive.Messages>
                 {({ message }) => message.role === "user" ? <UserMessage /> : (
@@ -107,6 +122,7 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
                 )}
               </MessagePartPrimitive.Messages>
             </>;
+            }
             default: return null;
           }
         }}
@@ -145,7 +161,7 @@ type HomeChoice = {
  * text files (dropped, pasted or picked), a quote of selected reply text, and dictation.
  */
 export function ConversationComposer({ home }: { home?: HomeChoice }) {
-  const { employee } = useConversationRuntime();
+  const { employee, computerMode, setComputerMode } = useConversationRuntime();
   const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
   const canSteer = useAuiState((s) => !s.thread.isDisabled && s.composer.canSend);
@@ -226,6 +242,7 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         )}
+        {home && <button type="button" className="chip-btn" aria-pressed={computerMode} title="Use an OpenAI hosted computer; separate sandbox usage charges apply" onClick={() => setComputerMode(!computerMode)}><Monitor size={16} />{computerMode ? "Computer on" : "Computer"}</button>}
         <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Attach an image or text file"><Icon n="clip" /></ComposerPrimitive.AddAttachment>
         {dictation && (
           <>
@@ -341,6 +358,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed }: Thre
                 ))}
               </div>
             )}
+            {history.environment && <HostedComputerPanel key={conversation.id} managed={managed} employee={employee.name} active={employee.state === "active"} />}
             <ThreadPrimitive.Messages components={{
               UserMessage,
               AssistantMessage: () => <AssistantMessage employee={employee} proactiveIds={proactiveIds} />,
@@ -348,10 +366,8 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed }: Thre
             {history.artifacts.length > 0 && (
               <div className="files" aria-label="Files">
                 {history.artifacts.map((file) => (
-                  <button key={file.id} className="artifact-chip" onClick={() => openFile(file.id, file.name)} aria-busy={downloading === file.id}>
-                    <span className="ic"><Icon n="doc" /></span>
-                    <span style={{ minWidth: 0 }}><b>{file.name}</b><small>File · {(file.size / 1024).toFixed(file.size < 10240 ? 1 : 0)} KB</small></span>
-                    <span className="go">{/\.(md|markdown|txt|csv|json)$/i.test(file.name) ? "Open" : "Download"}</span>
+                  <button key={file.id} type="button" className="aui-kit" onClick={() => openFile(file.id, file.name)} aria-label={"Open or download " + file.name} aria-busy={downloading === file.id}>
+                    <ArtifactCard title={file.name} meta={"File · " + (file.size / 1024).toFixed(file.size < 10240 ? 1 : 0) + " KB"} />
                   </button>
                 ))}
               </div>
