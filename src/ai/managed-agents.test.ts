@@ -250,3 +250,20 @@ it("pins Luna on a new native session and reconciles an existing saved agent and
     { path: "/v1/agents/sessions/session-1/events", model: undefined },
   ]);
 });
+
+
+it("opts into the native hosted browser and preserves ordinary environment-free sessions", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const api = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (_request, init) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return Response.json({ id: "session" });
+    } });
+  const agents = new ManagedAgents(api, "gpt-6-luna", "https://cafe.test/mcp");
+  const common = { agentId: "agent", tools: [], metadata: {}, input: "Work" };
+  await agents.createSession(common);
+  await agents.createSession({ ...common, hosted: true });
+  expect(calls[0]).toMatchObject({ environment: { type: "none" }, agent: { model: "gpt-6-luna", tools: [] } });
+  expect(calls[1]).toMatchObject({ environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } },
+    agent: { model: "gpt-6-luna", tools: [{ type: "computer_use", include_screenshots: true }] } });
+});
