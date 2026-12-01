@@ -2942,7 +2942,7 @@
       "id": "native-workforce-short-read-grants",
       "title": "Release workforce backends during read-only MCP operations",
       "owner": "business",
-      "necessity": "The earlier workforce connection exhaustion and repeated MCP failures require short-lived authorization and native pool reuse. AI Cafe owns the shared Supabase project; café owners use application authentication, not provider-admin credentials. Remove the single-café assumption from verified membership and native queue claims. Preserve independent employee grants, arbitrary scoped native SQL, and existing managed execution.",
+      "necessity": "The earlier workforce connection exhaustion and repeated MCP failures require short-lived authorization and native pool reuse. AI Cafe owns the shared Supabase project; café owners use application authentication, not provider-admin credentials. Remove the single-café assumption from verified membership and native queue claims. Preserve independent employee grants, arbitrary scoped native SQL, and existing managed execution. Owner explicitly requested automatic internal reader provisioning without per-café configuration and a no-owner parallel test.",
       "nativeAlternatives": [
         {
           "name": "Supavisor transaction/session pooling",
@@ -2968,10 +2968,15 @@
           "name": "Supabase Queues",
           "reference": "https://supabase.com/docs/guides/queues/pgmq",
           "result": "Reuse existing private queue and scoped receipt acknowledgement; one service-owned consumer claims across cafes."
+        },
+        {
+          "name": "Supabase Vault and custom PostgreSQL roles",
+          "reference": "https://supabase.com/docs/guides/database/vault",
+          "result": "Create an ordinary login for each verified business/authorizing owner pair using the existing role binding and store its generated password in native Vault. Shared Supavisor custom role username uses role.project-ref per connecting-to-postgres guide. No admin credentials in model runtime. Existing app role has no direct Vault access; private function checks active employee digest and membership. Alternative mutable tenant GUC or shared privileged role would weaken arbitrary SQL isolation."
         }
       ],
       "ownership": "Supabase owns authentication, membership, original business data and native queues. OpenAI owns managed execution, credential storage and durable sessions. The application binds an authenticated owner to a permitted cafe and employees to their existing delegated grant. Existing scoped reader role and MCP transport enforce the boundary. No new runtime or physical data table.",
-      "replacementImpact": "Native owner membership selection no longer requires the configured cafe ID for a single-cafe account. Multi-cafe requests can explicitly select a verified scope; existing configured default is only accepted if independently authorized. The native revocation consumer handles all cafes. Per-owner reader role credentials are still operator-provisioned, and a multi-cafe selector UI is not implemented. Real Supavisor load and complete CI verification remain pending. Prior legacy cleanup stays in #14 and #617.",
+      "replacementImpact": "Owner membership selection and native revocation queue work across cafes. Runtime no longer reads AICAFE_BUSINESS_READER_DATABASE_URL or AICAFE_SCOPED_READER_DATABASE_URLS; native reader creation is atomic and lazy, scoped pools have no warm minimum, and failed authentication discards cached credentials. Existing manually provisioned roles remain untouched. No owner login for autonomous tool use. Actual Supavisor login, encrypted Vault, password logging/rotation, idle role pool lifecycle and global connection capacity must be verified in staging. A multi-cafe selector UI is not implemented. Prior cleanup stays in #14/#617.",
       "authorization": "Owner requested prioritizing original MCP reliability, following Supabase's native pooling guidance and separating legacy cleanup.",
       "evidence": [
         {
@@ -3025,6 +3030,18 @@
         {
           "path": "vercel.json",
           "observation": "Explicit Fluid Compute for consistent deployment mode; no production config changed."
+        },
+        {
+          "path": "supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql",
+          "observation": "Private definer verifies active employee digest and owner membership, serializes first role creation using xact advisory lock, creates ordinary login and binding atomically and uses existing Vault API. No grants to browser or model role; real Vault integration untested."
+        },
+        {
+          "path": "src/business/test/workforce-fixture.sql",
+          "observation": "Test-only Vault API double for stock PG; no encryption claims."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Three independent employee MCP transport requests over disposable PostgreSQL with two distinct owner/café scopes, verifies scope reuse, native role creation, revoked grant and inaccessible Vault. Test written; exact-head CI not observed."
         }
       ],
       "changes": [
