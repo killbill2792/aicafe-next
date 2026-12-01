@@ -1,4 +1,4 @@
-import { postgresPool, workforceTransactionUrl } from "./postgres-connection";
+import { postgresPool, workforceTransactionUrl, workforceSessionUrl } from "./postgres-connection";
 import { createClient } from "@supabase/supabase-js";
 import { Pool, type PoolClient } from "pg";
 
@@ -84,7 +84,9 @@ export class WorkforceStore {
   constructor(connectionString: string) {
     const transactionUrl = workforceTransactionUrl(connectionString);
     this.pool = postgresPool(transactionUrl);
-    this.lockPool = transactionUrl === connectionString ? this.pool : postgresPool(connectionString);
+    const sessionUrl = workforceSessionUrl(connectionString);
+    // Keep long-lived advisory locks isolated from ordinary short operations.
+    this.lockPool = transactionUrl === sessionUrl && process.env.VERCEL !== "1" ? this.pool : postgresPool(sessionUrl);
   }
 
   async close() {
