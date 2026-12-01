@@ -2104,7 +2104,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": null,
-          "after": "0e04b6bdec765b842638c74bd5c3bc95003eae27541cdb5729fa605ff1cda3df"
+          "after": "1c1506c4631809e93a16dbd963f651882d77816fbd0b9fef2070f8d01ee483ac"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
@@ -2935,7 +2935,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "c4a1beff471fd43a178e716a3b91d5230853c772a50f13312a995b6af3439530"
+          "after": "b703550bc4162349d7adc6dfe312acda19fb4c617a913006f761e91c8c4d876f"
         },
         {
           "id": "artifact:src/application/workspace-http.ts",
@@ -2970,7 +2970,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": null,
-          "after": "91ec33c63cbb7e85470de4b91ddf85ae704b3d39484c112224a533cfd500ecfe"
+          "after": "63ce1245a471cd99c70e89b5a21916d7547588293a8eb535126e38d974855152"
         },
         {
           "id": "artifact:supabase/migrations/20261201084300_workforce_read_authorization_version.sql",
@@ -3010,7 +3010,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": null,
-          "after": "4c3b66e29d57675613c8a40b3e990709131a6f4c303b5344a50beda95107f32a"
+          "after": "fcf9202f913bdb4a805f5b5d96fd2d7b52ed9096e71092524424c33347c3429f"
         },
         {
           "id": "runtime-env:business:VERCEL",
@@ -3060,7 +3060,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": null,
-          "after": "b83c89c6bde0d351ef95ff8fcd5eeb4aa426313c7880890745b27d1482a1e174"
+          "after": "397799af67955c32a5f6b5b09c791b90e49b6f0d7ac637462a85be9e8d0099b8"
         }
       ],
       "capabilities": [
