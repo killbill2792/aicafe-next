@@ -464,20 +464,41 @@ test("opens and reloads a native conversation even when the workspace catalog fa
 });
 
 
-test("native hosted computer grants access, signs in privately, streams execution and publishes files", async ({ page }, testInfo) => {
-  test.skip(!desktop(testInfo));
-  await signIn(page);
+test("native hosted computer grants access, signs in privately, streams execution and publishes files", async ({ page, browser }, testInfo) => {
+  // Generate a representative, explicitly synthetic browser frame using Chromium.
+  // The app itself remains unmodified and receives the real native event shape.
+  const preview = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
+  await preview.setContent(`<!doctype html><html lang="en"><style>body{font:16px Arial,sans-serif;margin:0;background:#f5f6f7;color:#18202a}header{padding:20px 32px;background:#243548;color:white;font-weight:bold}main{margin:28px;background:white;padding:24px;border:1px solid #ddd;border-radius:12px}small{color:#667085}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px;border-bottom:1px solid #ddd}button{padding:10px 16px;background:#243548;color:white;border:0;border-radius:6px}</style><header>Demo reports · Synthetic test data</header><main><small>Reports / Sales summary</small><h2>Monthly sales</h2><p>Sample report — not a real Toast account</p><table><tr><th>Item</th><th>Quantity</th><th>Total</th></tr><tr><td>Coffee</td><td>42</td><td>$210.00</td></tr><tr><td>Tea</td><td>18</td><td>$72.00</td></tr></table><p><button>Export CSV</button></p></main></html>`);
+  await preview.screenshot({ type: "jpeg", quality: 85, path: path.resolve(__dirname, "../../.next/owner-computer-browser-fixture.jpg") });
+  await preview.close();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("button", { name: "Computer", exact: true })).toBeVisible({ timeout: 30_000 });
+  async function captureBoth(target, name) {
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await target.scrollIntoViewIfNeeded();
+      await capture(page, name + "-" + scheme, testInfo);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  }
+  await captureBoth(page.getByRole("button", { name: "Computer", exact: true }), "computer-launch");
   await page.getByRole("button", { name: "Computer", exact: true }).click();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Computer acceptance: read the report");
   await page.keyboard.press("Enter");
   const computer = page.getByRole("region", { name: "Hosted computer" });
   await expect(computer).toBeVisible({ timeout: 30_000 });
   await expect(computer.getByText("https://reports.example.test")).toBeVisible();
+  await captureBoth(computer.getByRole("button", { name: "Allow origin" }), "computer-permission");
   await computer.getByRole("button", { name: "Allow origin" }).click();
   await expect(computer.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
   await computer.getByLabel("Sign-in method").selectOption("email");
   const code = computer.getByLabel("Verification code", { exact: true });
   await expect(code).toHaveAttribute("type", "password");
+  await captureBoth(code, "computer-sign-in");
   await code.fill("fixture-otp-1234");
   await computer.getByRole("button", { name: "Submit securely" }).click();
   await expect(page.getByText("Report saved.")).toBeVisible({ timeout: 20_000 });
@@ -489,12 +510,16 @@ test("native hosted computer grants access, signs in privately, streams executio
   await expect(page.locator('[data-slot="terminal-block"]')).toContainText("report.csv");
   await expect(page.getByAltText("Agent browser activity")).toBeVisible();
   expect(await page.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await captureBoth(page.locator('[data-slot="terminal-block"]').first(), "computer-terminal");
+  await captureBoth(page.getByAltText("Agent browser activity"), "computer-browser");
   await computer.getByText("Workspace files", { exact: true }).click();
   await computer.getByRole("button", { name: "Refresh files" }).click();
   await expect(computer.locator('[data-slot="file-tree"]')).toContainText("report.csv");
   await computer.locator('input[type="file"]').setInputFiles({ name: "owner.txt", mimeType: "text/plain", buffer: Buffer.from("fixture input") });
   await computer.getByRole("button", { name: "Upload file" }).click();
   await expect(computer.locator('[data-slot="file-tree"]')).toContainText("owner.txt");
+  await captureBoth(computer.locator('[data-slot="file-tree"]'), "computer-files");
+  await captureBoth(page.getByRole("button", { name: "Open or download report.csv" }), "computer-artifact");
   await page.getByRole("button", { name: "Open or download report.csv" }).click();
   await expect(page.getByText("coffee,42")).toBeVisible();
   await page.reload();
