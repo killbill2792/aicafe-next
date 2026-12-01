@@ -2828,10 +2828,6 @@
         {
           "path": "docs/managed-workforce.md",
           "observation": "Documents scope, source limitations and mandatory live acceptance; first CI at b4b4632 identified a selector ambiguity, subsequently corrected. The 8a6f023 CI inventory supplied exact fingerprints; deterministic checks had stopped at architecture review, not at a demonstrated successful test run."
-        },
-        {
-          "path": "src/presentation/hosted-computer.tsx",
-          "observation": "Exact browser failures in PR #12 and #13 found the existing select onChange reset the form before reading the selected method. Capture native selection first, still clear previous credential fields; retains masked fields and provider authorization. Browser rerun required."
         }
       ],
       "changes": [
@@ -2953,7 +2949,7 @@
         {
           "id": "artifact:src/presentation/hosted-computer.tsx",
           "before": null,
-          "after": "25edfff625b6ccf4b29cdfbb0c25e974716a198f6012a3d42a653502c354c512"
+          "after": "37a50ed1be1c5d2d6edede9a26a4ef8579b29e27eb10a2ad9eb2c2ee413cb2a9"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
@@ -3039,6 +3035,427 @@
           "id": "wire-format:src/presentation/managed-conversation-adapter.ts",
           "before": "59fc9ddb4d6e78055cdd9b90839871ba8d31ed80979cba5193a3a0baeab267ff",
           "after": "18f51db965c1b9ef065b28d418a3d9190f5890affc91f5591c7722d9875b6bae"
+        }
+      ]
+    },
+    {
+      "id": "native-documents-and-generative-ui",
+      "title": "Local attachment conversion and upstream generative presentation",
+      "owner": "presentation",
+      "necessity": "The owner requested both local document handling and interactive generated content without new models or paid environments. The existing native attachments handle image/text only, present handles component trees, and the existing document pane cannot edit or export. Add format libraries behind the existing attachment interface and upstream widget/spec tools behind the current employee MCP. The app needs minimal workspace placement and export wiring because neither the text adapter nor the generative toolkit implements the existing product-specific pane.",
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI local PDF adapter",
+          "reference": "https://github.com/assistant-ui/local-pdf-adapter",
+          "result": "Archived source depends on assistant-ui/react 0.11.34 and uses a CDN PDF worker by default. Use PDF.js directly through the existing native SimpleTextAttachmentAdapter envelope, avoiding a duplicate runtime and bundling the worker locally. Compatibility and worker loading require browser tests."
+        },
+        {
+          "name": "PDF.js",
+          "reference": "https://github.com/mozilla/pdf.js",
+          "result": "Maintained parser reads selected PDFs locally; pages, size and extracted text are bounded. Scanned PDFs and original binary persistence are out of scope."
+        },
+        {
+          "name": "Mammoth and ExcelJS",
+          "reference": "https://github.com/mwilliamson/mammoth.js",
+          "result": "Use Mammoth raw text, not unsanitized generated HTML; ExcelJS handles real workbook extraction and export. No server parser or OCR model. Browser print handles PDF export. Manual edits are local drafts; they do not rewrite native history."
+        },
+        {
+          "name": "ExcelJS",
+          "reference": "https://github.com/exceljs/exceljs",
+          "result": "Use workbook readers and writers rather than a handwritten XLSX parser. CSV export covers one actual table; XLSX covers multiple. Export fidelity and malicious inputs remain verification items."
+        },
+        {
+          "name": "Assistant UI Generative Frame and Spec Mode",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
+          "result": "Use the pinned upstream backend tool definitions and renderer toolkit, sharing the existing vocabulary and MCP transport. No separate model endpoint or automatic preview/repair. Registries are per authorized MCP request, so cross-call edits are not represented as supported. Existing present/prompt_user preserved."
+        },
+        {
+          "name": "Generative Frame isolation",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/api-reference",
+          "result": "Use upstream opaque-origin mode, no persistent widget origin, no allowed network/CDN/frame origins, no eval. This is not the external Safe Content Frame shim. Verify the actual browser isolation before production; do not treat CSP alone as proof against every data-exfiltration path."
+        }
+      ],
+      "ownership": "Assistant UI and its maintained packages own rendering, state expressions, tool schemas, widgets and native attachment contract. PDF.js/Mammoth/ExcelJS own parsing and workbook output. Existing presentation owns view placement and local draft actions. Existing application supplies the shared model-facing catalog; existing scoped business MCP exposes provider-neutral tools; OpenAI owns session history and all model execution. No new service, model, database or hosted environment.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation"
+      ],
+      "replacementImpact": "A different attachment parser changes the existing adapter only. A different generative renderer changes the schema and presentation toolkit but not OpenAI or business authority. The dependency lock was resolved by npm in a read-only GitHub runner. Extra tool schemas and generated outputs may increase token use when exposed or used; no additional autonomous model calls are configured.",
+      "authorization": "Owner explicitly requested priorities one and two and emphasized no new model/runtime or paid computer charges for rendering. Draft only; no approval to merge/deploy, purchase infrastructure or activate paid sessions.",
+      "evidence": [
+        {
+          "path": "src/presentation/document-attachment.ts",
+          "observation": "Native adapter delegates extraction to maintained libraries and reuses text envelope. Original binary is not sent to native session. Current browser fixture coverage for file formats is not yet complete."
+        },
+        {
+          "path": "src/presentation/documents.tsx",
+          "observation": "Existing pane hosts editable local Markdown, text preview, table downloads, print and copy; no model request."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Upstream backend toolkit plus stable portal host; generated views reuse existing workspace. Opaque frame selected with restrictive CSP. Must verify browser rendering, security and state continuity."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Scoped existing transport registers only upstream guidance, show_widget and render_spec; no automatic repairs or shared persistent widget registry."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Extended existing report journey to test manual draft editing and real browser downloads. Execution not yet confirmed."
+        },
+        {
+          "path": "docs/native-documents-generative-ui.md",
+          "observation": "Records source scope and explicit gaps; no live model or deployment proof."
+        },
+        {
+          "path": "package-lock.json",
+          "observation": "npm resolved the pinned dependencies successfully in run 46626491463; exact package entries reconstructed from runner-produced lock delta. Exact-head CI 46627820692 stopped deterministic gate on unrecorded changes; not evidence of all tests passing."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/native-documents-generative-ui.md",
+          "before": null,
+          "after": "2d6f19f9d1bb1a623a09750ae2ad3d203cf36262dc690fa041d8be898445b00e"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "cd4f2dffefbaad3585a2c8adb9c8ef64c3c11e6534991ccecd16542d3678dcd6",
+          "after": "d5533d3297cb07f2b4d0464b34bdef386f722567d353a0fc66927e96cb963a16"
+        },
+        {
+          "id": "artifact:docs/native-documents-generative-ui.md",
+          "before": null,
+          "after": "2d6f19f9d1bb1a623a09750ae2ad3d203cf36262dc690fa041d8be898445b00e"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "2e9396f157fe2531fe152cc263b5ba2165f11fc4656c44bdc0df081ec43d8081",
+          "after": "0228b32399de728ce8fe8caed929a6dec850c065bc23c2bc51b7e20fef0eff45"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "cd9b79f8c2a18228178aa2eec0d72a4b3fc1a0715690cf8d09688d547504ddf7",
+          "after": "8336e4fbb634713c034b4dfda0ae892c832a140ca7f62bb29fe1d0b092780660"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "099c5953f4e5c0ad3b32a9c6264f17ae3774232c9573c1b3e2ad2be538912266",
+          "after": "8965b63a681f9ff0e1dd55ebf61f60cb6522e3708de4b488faad7393e1d0cb9d"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "7907fa4a725b79e6c4910fc0b7c42b5c101291df2bcf95d1552e20d73283bfac",
+          "after": "7d8314bb5e78e1779aba60b4bc308e3ec81bd485dfca7791b6c7ce6c7cc61d8e"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "bcefb898bce43b7477907cc53bf30bbce7cb23758c36db87e93c7f8eb93ac1bb",
+          "after": "2830adf15a6cd18274df19b2c31ab6e27496f25c6673247459575b3096afdf73"
+        },
+        {
+          "id": "artifact:src/presentation/document-attachment.ts",
+          "before": null,
+          "after": "75968c0cbf3b33cd0709bd7ed999419d2c562841653fe13d23fe3e92c5842c2b"
+        },
+        {
+          "id": "artifact:src/presentation/documents.tsx",
+          "before": null,
+          "after": "42de2b01772a2d752df194ff3212f2fd8ea8c89e8e622d7e8a00899d49434a19"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "92cf37278c51cef8079c59a0655375941df24071494a2586e68f105aab2a3665",
+          "after": "6db67ad27b19c28ce783bc461402131bfbc295f64ea58fba85cfb6c206668ae5"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "1aa876a1cc2ae818b2e97f0847f1cf9942959181d89117b8ba1f6925cad5e8d4",
+          "after": "fc8bfbd8b86ef7f5947c50c61a8f99cc42d515f78bf7a25a1298ece83356e658"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "af9d8c2226e4be949d857501c0d32c325f390910854506db99c3ece1e593a5fb",
+          "after": "ae5d08b97bf2c350ac386ae31dfe47b333b3d940103f2e65e434765e0c43a6f8"
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "e13cab5ef0f8d7f514d843b8190f14f2432c2df0a70bbeeeeec852ab1a34515b",
+          "after": "db578371266a9b0961e71f928a0eda5f63a641ae6b048f8d621b13a9cf1226e8"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "f9e8ddf1f41a1fbc5d5bb954f4a17e594c265caa62f7b8f57b22a2cc087e32b4",
+          "after": "0ed8c59c2d130f11ff606ce9bdb9abf542cd13dab82c23b9c8c5e36e5f1cf58e"
+        },
+        {
+          "id": "cross-block-use:integration->src/application/generative-ui.ts",
+          "before": "ccacbf5b4298490ff0600797c18212b5be96887031b8d23d96ed576da69df63a",
+          "after": "b1de902ddcdf6c3a01d334ba557096ad5b855205c95fb3fb3d261a6b9cee7ad2"
+        },
+        {
+          "id": "external-interface:application:@assistant-ui/generative-ui/spec",
+          "before": null,
+          "after": "7bc4cd41b9aea3518a5b9d8575adcf5cf0278cd2f4f8a9df6d3511985ffdaccc"
+        },
+        {
+          "id": "external-interface:application:generative-frame/spec/tools",
+          "before": null,
+          "after": "193fba62acbcb06c9829a4034df170095bf1c3fd75e6701615032175b86f7e1e"
+        },
+        {
+          "id": "external-interface:application:generative-frame/tools",
+          "before": null,
+          "after": "992c9e4bb164ad52f77da0380b57944e3f994df120e3e4d9f3fa48717b6b1dd2"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/generative-ui/spec",
+          "before": null,
+          "after": "4cd650f11482491a8014ce7ed08fefb96a68e4db33ed7d26f44d12e43531de52"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "220568bce887d7e0907596bb772d0454d43cb7a7bbc2bdbe8e9d80fbc629a736",
+          "after": "c6920321cf8c0e3c82e956aa84e8def90abbf747fcb91082105e5df64b4e03c2"
+        },
+        {
+          "id": "external-interface:presentation:exceljs",
+          "before": null,
+          "after": "2ddb65d62419db02b52615efd76646c051d842d2f6fcda61e22d20dc510910cd"
+        },
+        {
+          "id": "external-interface:presentation:generative-frame/assistant-ui",
+          "before": null,
+          "after": "297ce9098b7c6aaf595250b01a073f948527cfe2f5120e8a221b81f1b5068714"
+        },
+        {
+          "id": "external-interface:presentation:generative-frame/spec/assistant-ui",
+          "before": null,
+          "after": "492387d511fdec828640da34b7a2e5a534c64adbf3cf157c7197d932e50bbe14"
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "8abdba5bd3a2f71b917d4632cd7eb0f93ac1eaa4d22ba5432dfbaeb2bab09a19",
+          "after": "9cb25c8ecdd5a928a15fa1e0febf386c565780451622adaf9de6697931362913"
+        },
+        {
+          "id": "external-interface:presentation:mammoth",
+          "before": null,
+          "after": "d2661b56f5e83d8ae2680dc3bf80fed69a28ba6cd28ef76410909bad2cfc03c1"
+        },
+        {
+          "id": "external-interface:presentation:pdfjs-dist",
+          "before": null,
+          "after": "8889fd78606041ba877b4c51e51c8469251c241608af6fe51d30ad7b6f0029fd"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "084b8d03b537d75ce6c2e174248fe80521f304aa88a6062210f62936cd8b7239",
+          "after": "9111c04a8eac39a83e4caa50b40b6c60b31779d8b39db11945403b4a5dde9914"
+        },
+        {
+          "id": "external-interface:presentation:react-dom",
+          "before": "e08ffef514e4d9818be36d24f2224bc549831572e16d6f021f2d8151fe748591",
+          "after": "3317e507255efce9b63a996bf3bdea7c0bf2740245b2e40aba684a421c3e0072"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/documents.tsx",
+          "before": null,
+          "after": "28f7727ec1d81488817b9aad2755ec57f294cc83d5201a5070d05cb9d2027a51"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "5ac6849b8b4502ff6a45273459e24a22a47ab48b6eacd82af201b4d73cbd6e49",
+          "after": "de5093b3c32f87ad7fb358abec51c39951c03fd3bbaaf024a0f5b42707c93155"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "ccf20b0d0a2dd46f5ffbce7956fe08d4bf4d30c0dcd9c602aaa2771b60c356f2",
+          "after": "2bcab5b69ffb77a31aad2e59a1a211f11f7f2beb0c356dc1b4c2f87bce188392"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "d2887d34341627432e758382577fa8144d4820f8e56cae92b57f030a961ae9d9",
+          "after": "4d84003d5b9d3711459bf2bf9e89176a4f1cbad6504f17e5ed34e61e1bcc5b91"
+        },
+        {
+          "id": "runtime-dependency:package.json:exceljs",
+          "before": null,
+          "after": "b8c54dc37877cd52ce589f38c0060e0ec19b20f2622f0e12bc68ea727b1ae725"
+        },
+        {
+          "id": "runtime-dependency:package.json:generative-frame",
+          "before": null,
+          "after": "33548c56c82fdb908b8bce912dc25cec77052109714884d0f1bd4fd966d2ab40"
+        },
+        {
+          "id": "runtime-dependency:package.json:mammoth",
+          "before": null,
+          "after": "82e0b10b455cade29b558df19a572d95eae090d9c70ef8aa53d9cdcd6b8ad750"
+        },
+        {
+          "id": "runtime-dependency:package.json:pdfjs-dist",
+          "before": null,
+          "after": "6ec2e8e900bb806a12fa13b44e0c321cd77814571804f9f44c9915e1c2a5ee5c"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "5b4edd3f79cab6280df0c852d8eba38b23217fd75438f16bf1fdc35e4e7e0e14",
+          "after": "a38d46c980c4344c419e6ac44b40e25ae3088fc71db99fcb241d664dc9689874"
+        },
+        {
+          "id": "transport:src/integration/business-mcp.ts",
+          "before": "7c59296645dad29663731a94753e0246cf4753a65bcda7dc629b7061d72e9eb6",
+          "after": "ffc454906741634fc6b377ef8b0ba0eaeab97e881471d18fc9cc1e4fdf415dbd"
+        },
+        {
+          "id": "transport:src/presentation/document-attachment.ts",
+          "before": null,
+          "after": "542382dcae825ab6f2cc1b022c42e6f75cbc06057a9a5720a05ec6bccfab29ce"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "5163a07dd9111b26500074bcba0dc1ceb3a54185b73c069275363b8d6637e90a",
+          "after": "1909f3b714cc954d24bb7a5e96b6b7530a8bc5958d599ddd5092b8fd0e960dde"
+        },
+        {
+          "id": "wire-format:src/presentation/document-attachment.ts",
+          "before": null,
+          "after": "b7f152c9bb12b322a1d0decf39255c550eded689b8fad0f5dbb2d92700f6067d"
+        },
+        {
+          "id": "wire-format:src/presentation/documents.tsx",
+          "before": null,
+          "after": "043d04ea81a856f0454388aff94d21aa8b4d40e8e890586a124848fa24e41efd"
+        }
+      ]
+    },
+    {
+      "id": "mobile-conversation-responsiveness",
+      "title": "Preserve native chat authority while improving mobile viewport, input echo and stream recovery",
+      "owner": "presentation",
+      "necessity": "The owner supplied iPhone Safari screenshots showing a floating composer, delayed outgoing messages and transient connection and internal-error banners. The existing percentage-height shell and display-contents thread have no explicit mobile visual-viewport handling. The native draft is not presented until session initialization, and the external store renders only provider history. Generic stream error was incorrectly projected into executionError; it is not proof of a failed turn.",
+      "nativeAlternatives": [
+        {
+          "name": "CSS dynamic viewport units and VisualViewport",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport",
+          "result": "Keep existing styles and safe-area tokens; make the native thread a flex column and use a scoped viewport size/offset for mobile, respecting pinch zoom."
+        },
+        {
+          "name": "Assistant UI External Store Runtime",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Retain the existing runtime and project a clearly unconfirmed local input echo. Reuse the same native local thread identity through initialization, then replace the echo with a newly observed native user message. No separate durable transcript, new agent runtime or additional provider submission."
+        },
+        {
+          "name": "OpenAI Managed Agents stream recovery",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
+          "result": "Generic stream error is ambiguous; reconnect and restore native state using existing event stream. Keep terminal native errors visible, and log safe code and identifiers without messages or secrets. Short transport interruptions do not merit a red error."
+        }
+      ],
+      "ownership": "Presentation owns viewport sizing and ephemeral unconfirmed input display. OpenAI remains sole authoritative history/execution provider. The application stream logs native safe identifiers/codes and ends ambiguous error streams so the existing client reconnects; existing authorization, input idempotency and recovery remain unchanged.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history"
+      ],
+      "replacementImpact": "No new dependencies, runtime services, model calls, sandbox provisioning, or changes to durable business data. A different provider requires its existing adapter to preserve native recovery semantics. Browser WebKit is development-only.",
+      "authorization": "Owner explicitly requested fixing mobile layout, delayed sending/transition and transient managed-session errors, retaining design. No production promotion or paid model tests authorized.",
+      "evidence": [
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Definite flex chat height and scoped visual viewport dimensions; preserve colors and animations. Physical iPhone testing remains outstanding."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Local echo labeled awaiting confirmation; native history remains independent. Generic stream errors trigger recovery rather than failed-turn projection; prolonged interruption has separate status."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Native error event logging contains session/turn IDs and bounded safe error code, not request content; stream exits on ambiguous error."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Added unit cases for generic error versus genuine turn failure and matching newly observed user echo."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Added mobile journey holding initial POST until local draft is visible, then checks native echo is not duplicated and composer stays at viewport bottom after resize. Chromium and targeted WebKit configured. Exact-head execution pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "7db9b494ac32fbd0da2b3a839a0beff45496128ea23768921af59eafc15959ee",
+          "after": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.config.cjs",
+          "before": "8d150255614553f30c3f269496a5a41c90b8731b067e908214a20cea657d37c5",
+          "after": "4f2891d8ea3d7a7c32663751dc45a9890834532649613a93871a1296f64c61c2"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "4cba83741b05dcb57fb0a43fe77cddf42e8203e204edd0a4022796e2cee1e8e6",
+          "after": "36ac341dbc33a1e6dabf9a9829e800e3dfd670d25d29357704078a95fcf98037"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "1a1d51d43a05b6c9a5d9bc9303ec2c7f631624f66850a5d3bb9dc36dd17aba68",
+          "after": "00650cb1d7d16cd2c1297eebf9deb4aa18e654895525e11ae432daffda9e8953"
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "f87c6bb9a834a5be3b5db063ae20cfc635f3a5860aad8c757e9234f77df066d6",
+          "after": "baa6d4b804fe731f628090cf1741ba27de63adbb0050158a73e42a83b76b0e2e"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "d188f3eada239691429c702ed8550c3e8402dfe83b96d6976552c4508d49917f",
+          "after": "17edc11d0bb1bf415e648e779a9caaf4b3b4e004546b4ce742543af5a16477e6"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "04fe4cff1aee6a56a1b725acf0f4d87f09a5c8504e8f98ac045e42b854a8fa68",
+          "after": "54540230915bcf2e974ac9fc3897e8fc4c1cc09480cfbadff7376b339c322af2"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "92cf37278c51cef8079c59a0655375941df24071494a2586e68f105aab2a3665",
+          "after": "ad053e3a407adc7ce32e787105be1f83712f7be4b52190a740560161d244b9a5"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "ef6febec6d12b1644bb7ace164edddbe3f7578723c981350cfa39d8f88ccf7be",
+          "after": "1dacf9e6a155ead0dc340f23fa092621f289ac05aa15e64a9f40c7ec2543f91a"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "1242d1a9ee9d6a8b3428ebae4c19625ee55217eced2ac20800ef3fe2092f1b95",
+          "after": "20373d2118e01b423230aa2d2a0f96efb101a519ce32b602200bc1c1ccf3c4d9"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "adb6818ff365536a71ca5c197610955c5dc6483feca1a9017feffca22064e918",
+          "after": "bc314cd080b7708da24c00f8df851fed813f4b2f27f3a838ffdacd43edea8b0f"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace.tsx",
+          "before": "72abe9db47dc0b444fe87a21ffa9407da20ec4fb7de0216e74de432c4f54a151",
+          "after": "28fd0649563ee71904ea8953fec43fd645c6d5d921e87b763890cb21441c24b8"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "0ffa6f0422383215a6e8f16ea63de44a3b9983f332cbffc0c6b42649881c21a8",
+          "after": "79239d204d3fd30ee78bce19c778e945a4d1c98608d66f305e64a4234fffada6"
+        },
+        {
+          "id": "transport:src/presentation/conversation-runtime.tsx",
+          "before": "c694093b3f61f864bb29b55acd8bd358ad57d84874e03c1342e71358f6c61574",
+          "after": "8cda9e9e9b76438317a914b74021031ee3bde02048cfe46998ff5660ceab16aa"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "76482e61a25b0983dbfb468cfc77cb5daaece398ed90add37ccba34bcdb26f0d",
+          "after": "d6f61ed0ee490ff9ad3017559b4c361170aebff17435d22829bcf09722e28d1d"
         }
       ]
     }

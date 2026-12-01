@@ -1,6 +1,12 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, useAuiState } from "@assistant-ui/react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Maximize2 } from "lucide-react";
+import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
+import { createWidgetToolkit } from "generative-frame/assistant-ui";
+import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
 import { MarkdownTextPrimitive, type MarkdownTextPrimitiveProps } from "@assistant-ui/react-markdown";
 import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
@@ -78,9 +84,53 @@ function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt
   </fieldset>;
 }
 
+/** Move the same mounted upstream renderer into the existing workspace.
+ * A stable portal host retains the React state when the view is expanded.
+ */
+function ExpandablePresentation({ toolCallId, title, children }: { toolCallId: string; title: string; children: ReactNode }) {
+  const nav = useNav();
+  const id = useAuiState(s => s.threadListItem.remoteId);
+  const inline = useRef<HTMLDivElement>(null);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const expanded = nav.panel?.kind === "generated" && nav.panel.conversationId === id && nav.panel.toolCallId === toolCallId;
+  useEffect(() => { const node = document.createElement("div"); setHost(node); return () => node.remove(); }, []);
+  useLayoutEffect(() => {
+    const target = expanded ? document.getElementById("generated-content-panel") : inline.current;
+    if (target && host && host.parentElement !== target) {
+      const move = (target as HTMLElement & {moveBefore?: (node:Node, before:Node|null)=>void}).moveBefore;
+      if (move && host.isConnected) move.call(target, host, null); else target.appendChild(host);
+    }
+  }, [expanded, host]);
+  return <div className="generated-presentation">
+    {id && !expanded && <button className="chip-btn generated-open" type="button" aria-label="Open generated content" onClick={() => nav.openPanel({kind:"generated", conversationId:id, toolCallId, title})}><Maximize2 size={14} /> Open</button>}
+    <div ref={inline} />
+    {host ? createPortal(children, host) : null}
+  </div>;
+}
+const { catalog, components } = toSpecCatalog(ownerComponentLibrary);
+const widgets = createWidgetToolkit({
+  execution: "backend", display: "standalone", widgetId: false, renderReport: false,
+  widget: { opaqueOrigin: true, csp: { cdnOrigins: [], connectOrigins: [], frameOrigins: [], allowEval: false }, maxHeight: 720 },
+  spec: createSpecToolkit(catalog, { components }),
+});
+const presentEntry = generative.present({ display: "standalone" });
+type PresentProps = React.ComponentProps<NonNullable<typeof presentEntry.render>>;
+function PresentSurface(props: PresentProps) {
+  const Renderer = presentEntry.render;
+  if (!Renderer) return null;
+  if (props.args._type === "Document") return <Renderer {...props} />;
+  return <ExpandablePresentation toolCallId={props.toolCallId} title="Generated content"><Renderer {...props} /></ExpandablePresentation>;
+}
+const expandedWidgets = Object.fromEntries(Object.entries(widgets.toolkit).map(([name, entry]) => {
+  if (!["show_widget", "render_spec"].includes(name) || !entry || typeof entry !== "object" || !("render" in entry) || typeof entry.render !== "function") return [name, entry];
+  const Renderer = entry.render as React.ComponentType<PresentProps>;
+  return [name, { ...entry, render: (props: PresentProps) => <ExpandablePresentation toolCallId={props.toolCallId} title={typeof props.args.title === "string" ? props.args.title : "Generated content"}><Renderer {...props} /></ExpandablePresentation> }];
+})) as typeof widgets.toolkit;
+
 /** Assistant UI's generative UI tools, registered on the runtime by name. */
 export const generativeToolkit = defineToolkit({
   // Presented UI is an answer in its own right, so it renders on its own surface, not inside the working steps.
-  present: generative.present({ display: "standalone" }),
+  ...expandedWidgets,
+  present: { ...presentEntry, render: PresentSurface },
   prompt_user: { ...promptUser, render: OwnerPrompt },
 });
