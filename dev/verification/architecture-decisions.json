@@ -3242,22 +3242,22 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "80d4dcda0df64ae1e9ddd5a4b70a56f183a50f98d7b79b3eb1e06de7a9c31f93",
-          "after": "0955261ab517fc43e1ec79dcde224851c3b79fabbd9efaf7096e518eecd61dfa"
+          "after": "f60ca051a37d1f490d2b575e117840bbb3c6e4a284f052e7a16c1f12f184f93e"
         },
         {
           "id": "artifact:src/business/business-records.ts",
           "before": "f83a69e1149e6a4b99a581cc4fcbc58324cf25e6db42b49754374f7356d9c87d",
-          "after": "41df831263bfdac73cee9c5a47ba3893eb86f8379d422762be323a2043bca5e8"
+          "after": "58c01682a94b50d22eec27ab2468ad059a3106e4576e042141f0e84add273129"
         },
         {
           "id": "artifact:src/business/postgres-connection.test.ts",
           "before": "dec19e2ed0e5734e21f0824ccd210374fe0fdc68efbaa7acb870c7a546fb68c1",
-          "after": "57aa60d5264436bd5581af13c747068c3c5af9765e2b8e6eb73f3d76b418fd83"
+          "after": "851506cc6c33edb2b8250683ff533f4c114425ffe156d46c0e0ed7519cdd5daf"
         },
         {
           "id": "artifact:src/business/postgres-connection.ts",
           "before": "5252cc4e9395cabe66dbf6d4e06aaa5c58ab96d34d96b738816d48e2145a4369",
-          "after": "fc265ed99ed9834240383936ec85d3132e7388ba9aa7a90be7eaaf2fed5f91aa"
+          "after": "df12d558d05b663387822c08615ac151367af057baa6fa6e0bb303a6fe8231e0"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
@@ -3302,7 +3302,7 @@
         {
           "id": "public-interface:src/business/business-records.ts",
           "before": "bfcd3cebbc9cd01fed6d763568194faefe0b3bb008fbdcdcbe9f06b4f6c73961",
-          "after": "c5cd7888c2caf4c1f1e15d0b094418a94988f14d16f3e7001c8e6d5a83dcd758"
+          "after": "a010721b8d6724c45db21843cb0476a91b940e57a87e1d1647dcccc82f3e452a"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
