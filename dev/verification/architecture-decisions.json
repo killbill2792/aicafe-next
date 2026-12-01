@@ -2309,6 +2309,11 @@
           "name": "OpenAI native session list and errors",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
           "result": "Use native owner-scoped session list pagination across agents and customer-safe error fields without an error-code allowlist. Retain the existing business decision overview and verified owner/employee authorization. Do not serialize raw potentially secret-bearing HTTP messages."
+        },
+        {
+          "name": "OpenAI native agent and session model updates",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "Selected by owner: production model fixed to GPT-6 Luna. Saved-agent updates do not propagate to native sessions; explicitly configure new sessions and use native model-only updates before subsequent work. Existing autonomous sessions require an operator-side native reconciliation; no parallel executor or scheduler."
         }
       ],
       "ownership": "OpenAI owns session, turn and call identity, status and results. The application verifies the active call and current owner grant. Assistant UI owns rich components, tool rendering and grouping. Workspace business UI supplies theme tokens and current authorization presentation. PGMQ owns the committed revocation receipt, native visibility lease and retry; Vercel Cron owns only the wakeup. Restricted application SQL can claim and acknowledge, but neither role can access the raw queue. OpenAI owns pause and cancel outcomes.",
@@ -2453,6 +2458,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "18 applicable browser journeys passed before owner-scoped list optimization; subsequent run confirmed native create, reload, archive, feedback and single selected-thread retrieval. Mobile layout assertion checks toolbar geometry; fixture synchronization uses confirmed decision counts and a single stable form-height sample. Authenticated live OpenAI execution not verified."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Added a mock transport regression for an Astra-saved agent and session switching to Luna, new session override, unchanged native identity and no repeated model mutation on a second message. Exact artifact hashes verified by CI inventory on c40bfe56; runtime tests and live model entitlement remain unverified at this update."
         }
       ],
       "changes": [
@@ -2464,7 +2473,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "3ffc4b4a396eadb1673aa6d1475bc8adc5b957448e9891d3efd1406c3020be80",
-          "after": "b63d25d7e99f9d9da3d431b462961a7e037a9389dae89620ba1a3c1c13fdaa8d"
+          "after": "cae0a9bef8509bee4207da56ade1ee1586b3a3145bd8f5a72890d6237cab6a5f"
         },
         {
           "id": "artifact:app/api/managed-lifecycle/[source]/route.ts",
@@ -2484,7 +2493,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "71989cdd0d4d91ce69c44637b96c001c099c8f64451fd690ed798e25483018cd",
-          "after": "c3bc82533dd5e4770b0f9494c5c76c72f7fce6a157c697b95ef6a9f3ba69453a"
+          "after": "3bcec6072df435e8b567084d6aa62cc9db314642fd6791edb14ac9e67e2e3d62"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -2499,7 +2508,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "3ffc4b4a396eadb1673aa6d1475bc8adc5b957448e9891d3efd1406c3020be80",
-          "after": "b63d25d7e99f9d9da3d431b462961a7e037a9389dae89620ba1a3c1c13fdaa8d"
+          "after": "cae0a9bef8509bee4207da56ade1ee1586b3a3145bd8f5a72890d6237cab6a5f"
         },
         {
           "id": "artifact:package-lock.json",
@@ -2514,12 +2523,12 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "e857dbb95eb84b8ec53a4a1557387581a5e1036cd6ccf493e8c77e419dd57ebf",
-          "after": "5a927139c430a56c760c6371f5d3668bb7e4580d3e28227f8dd54639b25af339"
+          "after": "d6b71730345fa39915bfc99a9c904e0db9b4c6de19681d5b83cd688af2d0a815"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "28eef1e2e85be93966a1d5e1052110b1b12b8e2f404c4d8a63326da5b49976a8",
-          "after": "f37328185ca044341de978e79cad0737a9aeb6897a9a0c3fecb7d5cb92f9f929"
+          "after": "503d9beaa4e0a05b113c0ed9974b50d8ec0a0e7398ddcb4e95a8facf05afdef1"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -2554,7 +2563,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "f8e4197cac6db9c95b4cfad46b1c9831e56e691f452d2998f292185a3af98fdc",
-          "after": "b22d369bb477b6721b4f203a14fa86610f677887f85423268184edb5fa16a38b"
+          "after": "77ca669b2b4de05c7b6bf547a6cf49848aac6adbcf8e1f8b0e99eb0982589abe"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -2729,7 +2738,7 @@
         {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
           "before": "fa7703ae517ba7c660fceb7ee9acaeb468a61a3d9d460ada3a7c4165bd08769f",
-          "after": "d2004ad9eb3b29593bf2776df425fdd5431e1d2173883a7d9c58e8a680328450"
+          "after": "678e9837e746c2d91e8e70b85906ab5da4937108d905ede4c9296cebea712fdb"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
@@ -2744,7 +2753,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "cc03a0c44e06ac11207468abe5fa5dd77fbb9fd7f387fc2a24ff8873cf4020e4",
-          "after": "f54a610a2fadf3dfaabaa32f0198ebf5109153de2d1475e599e099377673827b"
+          "after": "55bb24c500c27a9e0a35cf1805b133628ce1225215f201ad1449ed0a9c2336db"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
