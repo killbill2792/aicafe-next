@@ -853,7 +853,7 @@ export class Workforce {
         // No workforce connection remains checked out while PostgreSQL executes model SQL.
         const employee = admitted;
         try {
-          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by }, sql, signal);
+          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by, employeeId: employee.id, grantDigest: digest }, sql, signal);
         } catch (error) {
           if (error instanceof Error && "code" in error && typeof error.code === "string" &&
               /^(22|25|42)[0-9A-Z]{3}$/.test(error.code)) {
@@ -935,24 +935,16 @@ export function configuredWorkforce() {
   const model = "gpt-6-luna";
   const mcpUrl = env.AICAFE_MCP_URL;
   const controlUrl = env.AICAFE_WORKFORCE_DATABASE_URL;
-  const readerUrl = env.AICAFE_BUSINESS_READER_DATABASE_URL;
   const grantSecret = env.AICAFE_EMPLOYEE_GRANT_SECRET;
   const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const businessId = env.CAFE_BUSINESS_ID;
-  if (!key || !mcpUrl || !controlUrl || !readerUrl || !grantSecret || !supabaseUrl || !supabaseKey) {
+  if (!key || !mcpUrl || !controlUrl || !grantSecret || !supabaseUrl || !supabaseKey) {
     throw new AccessError(503, "The managed workforce is being configured.");
   }
   const url = new URL(mcpUrl);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
     throw new AccessError(503, "The business MCP endpoint needs an HTTPS URL.");
-  }
-  let scopedReaders;
-  try {
-    scopedReaders = z.record(z.string(), z.string().min(1))
-      .parse(JSON.parse(env.AICAFE_SCOPED_READER_DATABASE_URLS ?? "{}"));
-  } catch {
-    throw new AccessError(503, "The owner-scoped database readers are being configured.");
   }
   // Vercel stages a production-target build on its branch alias. The provider needs
   // native machine authentication there, not a browser cookie or a public exception.
@@ -962,11 +954,12 @@ export function configuredWorkforce() {
     && /^[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_BRANCH_URL)
     ? { url: new URL("/api/employee-mcp", `https://${env.VERCEL_BRANCH_URL}`).toString(), protectionSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET }
     : undefined;
+  const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
       new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp),
-      new WorkforceStore(controlUrl),
-      new BusinessRecords(readerUrl, scopedReaders),
+      store,
+      new BusinessRecords(undefined, {}, (principal) => store.readerConnection(principal)),
       grantSecret,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),
