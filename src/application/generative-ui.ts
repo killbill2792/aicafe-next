@@ -38,17 +38,21 @@ export const promptUserTool = { name: "prompt_user", description: promptUser.des
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { createWidgetTools, buildWidgetInstructions } from "generative-frame/tools";
 import { createSpecTools, specGuidanceModule } from "generative-frame/spec/tools";
+import { chartTool, diagrammaticGuidance } from "./diagrammatic";
 export function createPresentationTools() {
   const { catalog } = toSpecCatalog(employeeComponentSchemas);
-  const rules = ["Use ordinary Markdown or the existing present tool for simple answers. For dynamic UI use a complete standalone spec or patches from an empty spec; use a unique title per presentation. Local controls do not require another model turn."];
+  const rules = ["Use ordinary Markdown or the existing present tool for simple answers. For dynamic UI use a complete standalone spec or patches from an empty spec. To revise a previous widget or spec, reuse its title and submit a complete replacement; the native renderer keeps versions in conversation history. Do not use incremental edits against a missing server registry. Local controls do not require another model turn."];
   return createWidgetTools({
     guidance: { cdnOrigins: [], connectOrigins: [], fontOrigins: [], fontStyleOrigins: [], allowEval: false },
-    modules: [specGuidanceModule(catalog, { customRules: rules })],
-    extraTools: createSpecTools(catalog, { customRules: rules }),
+    modules: [specGuidanceModule(catalog, { customRules: rules }), diagrammaticGuidance],
+    extraTools: { ...createSpecTools(catalog, { customRules: rules }), render_chart: chartTool },
   });
 }
 
 /** Short upstream guidance; never preload the full catalog on every turn. */
-export function presentationInstructions() {
-  return buildWidgetInstructions(createPresentationTools(), { preload: { modules: [] } });
+export async function presentationInstructions() {
+  const instructions = await buildWidgetInstructions(createPresentationTools(), { preload: { modules: [] } });
+  // The helper assumes an edit_widget registry. Our MCP is stateless;
+  // native history supports complete replacement by title.
+  return instructions.replace("- Change an existing widget with `edit_widget` (exact string replacements) instead of re-sending it.", "- To revise a widget, reuse its title in show_widget or render_spec and provide a complete replacement. For advanced charts, load the diagrammatic module only when needed.");
 }

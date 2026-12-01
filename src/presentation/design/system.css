@@ -782,3 +782,5 @@ fieldset.plain:disabled{opacity:.6}
   body:has(.printable-document) .printable-document{position:absolute;left:0;top:0;width:100%;color:#111;background:white}
   body:has(.printable-document) .app,body:has(.printable-document) .panel,body:has(.printable-document) .panel-body{position:static;overflow:visible;height:auto;width:auto;display:block}
 }
+
+.diagrammatic-chart svg{display:block;max-width:100%;height:auto}

@@ -112,7 +112,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   // Managed Sessions retain the native tool arguments and results. The MCP
   // server never executes widget JavaScript or requests another AI model.
   const presentations = createPresentationTools();
-  for (const tool of [presentations.read_me, presentations.show_widget, presentations.render_spec]) {
+  for (const tool of [presentations.read_me, presentations.show_widget, presentations.render_spec, presentations.render_chart]) {
     server.registerTool(tool.name, {
       description: tool.description,
       inputSchema: z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]),

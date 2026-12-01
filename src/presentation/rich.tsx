@@ -1,7 +1,10 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, useAuiState } from "@assistant-ui/react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Chart } from "diagrammatic/spec";
+import { checkedChart, chartTool } from "../application/diagrammatic";
+import { download, safeName } from "./file-export";
 import { createPortal } from "react-dom";
 import { Maximize2 } from "lucide-react";
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
@@ -112,6 +115,7 @@ const widgets = createWidgetToolkit({
   execution: "backend", display: "standalone", widgetId: false, renderReport: false,
   widget: { opaqueOrigin: true, csp: { cdnOrigins: [], connectOrigins: [], frameOrigins: [], allowEval: false }, maxHeight: 720 },
   spec: createSpecToolkit(catalog, { components }),
+  extraTools: { render_chart: chartTool },
 });
 const presentEntry = generative.present({ display: "standalone" });
 type PresentProps = React.ComponentProps<NonNullable<typeof presentEntry.render>>;
@@ -127,10 +131,46 @@ const expandedWidgets = Object.fromEntries(Object.entries(widgets.toolkit).map((
   return [name, { ...entry, render: (props: PresentProps) => <ExpandablePresentation toolCallId={props.toolCallId} title={typeof props.args.title === "string" ? props.args.title : "Generated content"}><Renderer {...props} /></ExpandablePresentation> }];
 })) as typeof widgets.toolkit;
 
+class ChartBoundary extends Component<{children:ReactNode},{failed:boolean}> {
+  state = {failed:false};
+  static getDerivedStateFromError() { return {failed:true}; }
+  render() { return this.state.failed ? <p role="status">This chart could not be drawn. The conversation and its data remain available.</p> : this.props.children; }
+}
+
+function ChartSurface({spec:input}:{spec:unknown}) {
+  const area = useRef<HTMLDivElement>(null);
+  let spec;
+  try { spec = checkedChart(input); } catch { return <p role="status">This chart specification is incomplete or invalid.</p>; }
+  const title = safeName(spec.title ?? "chart");
+  function saveSvg() {
+    const svg = area.current?.querySelector("svg");
+    if (!svg) return;
+    const copy = svg.cloneNode(true) as SVGSVGElement;
+    const originals = [svg,...svg.querySelectorAll("*")], copies = [copy,...copy.querySelectorAll("*")];
+    originals.forEach((node,index)=>{
+      const style = getComputedStyle(node);
+      const target = copies[index] as SVGElement;
+      for (const property of ["fill","stroke","stroke-width","opacity","font-family","font-size","font-weight","color","text-anchor"]) target.style.setProperty(property,style.getPropertyValue(property));
+    });
+    copy.setAttribute("xmlns","http://www.w3.org/2000/svg");
+    download(new Blob([new XMLSerializer().serializeToString(copy)],{type:"image/svg+xml"}),title+".svg");
+  }
+  return <div>
+    <div ref={area} className="diagrammatic-chart"><ChartBoundary key={JSON.stringify(spec)}><Chart spec={spec}/></ChartBoundary></div>
+    <div className="document-controls"><button className="chip-btn" onClick={saveSvg}>SVG</button><button className="chip-btn" onClick={()=>download(new Blob([JSON.stringify(spec,null,2)],{type:"application/json"}),title+".json")}>Chart data</button></div>
+  </div>;
+}
+const chartEntry = {
+  ...widgets.toolkit.render_chart,
+  display: "standalone" as const,
+  render: (props: PresentProps) => <ExpandablePresentation toolCallId={props.toolCallId} title="Chart"><ChartSurface spec={props.args.spec}/></ExpandablePresentation>,
+};
+
 /** Assistant UI's generative UI tools, registered on the runtime by name. */
 export const generativeToolkit = defineToolkit({
   // Presented UI is an answer in its own right, so it renders on its own surface, not inside the working steps.
   ...expandedWidgets,
+  render_chart: chartEntry,
   present: { ...presentEntry, render: PresentSurface },
   prompt_user: { ...promptUser, render: OwnerPrompt },
 });

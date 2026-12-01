@@ -2,13 +2,7 @@
 import { useRef, useState } from "react";
 import { Markdown } from "./rich";
 
-function download(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-const safeName = (title: string) => title.replace(/[^a-zA-Z0-9 _-]/g, "_").slice(0, 100) || "report";
+import { download, safeName } from "./file-export";
 
 /** Manual edits are a local draft, not a rewrite of native agent history. */
 export function DocumentWorkspace({title, byline, markdown, plainText}: {title: string; byline?: string; markdown: string; plainText?: boolean}) {

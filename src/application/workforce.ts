@@ -2,7 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
-import { promptUserTool } from "./generative-ui";
+import { promptUserTool, presentationInstructions } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
@@ -242,8 +242,9 @@ export class Workforce {
     } else {
       await this.markDispatched(connection, request, id, "agent", receipt !== undefined);
       try {
+        const instructions = employeeInstructions + "\n\n" + await presentationInstructions();
         agent = await this.withOwnerAuthority(connection, owner, () =>
-          this.agents.saveEmployee({ id, businessId: owner.businessId, name, instructions: employeeInstructions, autonomous }));
+          this.agents.saveEmployee({ id, businessId: owner.businessId, name, instructions, autonomous }));
       } catch (error) {
         if (error instanceof AccessError || definitivelyRejected(error)) await this.store.releaseRequest(connection, request);
         throw error;
