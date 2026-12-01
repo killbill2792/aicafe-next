@@ -851,7 +851,7 @@ export class Workforce {
       profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives })),
       query: async (sql, signal) => {
         // No workforce connection remains checked out while PostgreSQL executes model SQL.
-        const employee = await current();
+        const employee = admitted;
         try {
           return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by }, sql, signal);
         } catch (error) {
