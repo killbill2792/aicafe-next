@@ -2942,59 +2942,89 @@
       "id": "native-workforce-short-read-grants",
       "title": "Release workforce backends during read-only MCP operations",
       "owner": "business",
-      "necessity": "Incident role exhaustion (178 SQLSTATE 53300 failures for workforce login, none for reader), three grant acquisitions and long SQL/provider reads held a transaction. Supabase recommends native transaction pooling for Vercel and one application pool connection per warm instance initially. Preserve the approved immediate revocation and stale-result fence without a new pooler or execution system.",
+      "necessity": "The earlier workforce connection exhaustion and repeated MCP failures require short-lived authorization and native pool reuse. AI Cafe owns the shared Supabase project; café owners use application authentication, not provider-admin credentials. Remove the single-café assumption from verified membership and native queue claims. Preserve independent employee grants, arbitrary scoped native SQL, and existing managed execution.",
       "nativeAlternatives": [
         {
-          "name": "Supavisor transaction and session pooling",
+          "name": "Supavisor transaction/session pooling",
           "reference": "https://supabase.com/docs/guides/database/connecting-to-postgres",
-          "result": "Use transaction mode for ordinary short workforce operations; one native pg client per Vercel instance/pool. Retain dedicated session mode only for existing advisory locks and arbitrary SQL reader isolation/backend cancellation."
+          "result": "Transaction pool for short control operations; session mode for pinned arbitrary SQL and advisory locks. Existing native drivers and role boundaries remain."
         },
         {
-          "name": "PostgreSQL native tuple versions and locks",
-          "reference": "https://www.postgresql.org/docs/current/ddl-system-columns.html",
-          "result": "Use short-lived xmin/ctid evidence from employee and authorizing membership, retaining existing row locks for writes; compare versions before releasing materialized MCP response. No persisted epoch table or new permission system. Conservative invalidation on unrelated row updates is acceptable."
+          "name": "Vercel Fluid Compute",
+          "reference": "https://vercel.com/kb/guide/connection-pooling-with-functions",
+          "result": "Declare Fluid in preview config, keep earlier four-client control baseline with min one and attachDatabasePool. Separate one-client pinned pools without warm minimum; this is a provisional capacity setting, not a global cap or proven production size."
         },
         {
-          "name": "PostgreSQL native statement timeout and termination",
-          "reference": "https://www.postgresql.org/docs/current/runtime-config-client.html",
-          "result": "Use local 45s statement deadline in response to observed upstream ~60s MCP timeout; single bounded native termination attempt and discard session. No unbounded application retry."
+          "name": "OpenAI service-origin credential Vault",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/vaults",
+          "result": "Keep existing endpoint-bound per-employee static bearer. No owner Supabase project credential or sandbox secret."
+        },
+        {
+          "name": "Supabase Auth OAuth flows",
+          "reference": "https://supabase.com/docs/guides/auth/oauth-server/oauth-flows",
+          "result": "OAuth user authorization code and refresh is appropriate for third-party user delegation, not a native client-credentials flow for AI Cafe employees. Use existing user Auth and membership for owner requests."
+        },
+        {
+          "name": "Supabase Queues",
+          "reference": "https://supabase.com/docs/guides/queues/pgmq",
+          "result": "Reuse existing private queue and scoped receipt acknowledgement; one service-owned consumer claims across cafes."
         }
       ],
-      "ownership": "Existing PostgreSQL roles, membership, native receipt locks and scoped reader own authorization. Existing MCP SDK transport performs final delivery check. OpenAI retains managed execution; provider write/idempotency paths unchanged. Cleanup migrations preserved separately in PR #14.",
-      "replacementImpact": "Read grant admission no longer blocks membership updates for an in-flight SQL or provider read. No result from old authorization version delivered after revocation/restoration; admitted read may continue until native deadline if cancellation cannot be confirmed. Ordinary writes retain locked grant. Session advisory lock operations remain dedicated; multi-instance and real Supavisor acceptance are not yet proven. This change does not implement dynamic multi-café provisioning or remove legacy screen traffic.",
+      "ownership": "Supabase owns authentication, membership, original business data and native queues. OpenAI owns managed execution, credential storage and durable sessions. The application binds an authenticated owner to a permitted cafe and employees to their existing delegated grant. Existing scoped reader role and MCP transport enforce the boundary. No new runtime or physical data table.",
+      "replacementImpact": "Native owner membership selection no longer requires the configured cafe ID for a single-cafe account. Multi-cafe requests can explicitly select a verified scope; existing configured default is only accepted if independently authorized. The native revocation consumer handles all cafes. Per-owner reader role credentials are still operator-provisioned, and a multi-cafe selector UI is not implemented. Real Supavisor load and complete CI verification remain pending. Prior legacy cleanup stays in #14 and #617.",
       "authorization": "Owner requested prioritizing original MCP reliability, following Supabase's native pooling guidance and separating legacy cleanup.",
       "evidence": [
         {
-          "path": "src/business/postgres-connection.ts",
-          "observation": "Official native pg pool and Vercel lifecycle; serverless max one and explicit shared Supavisor endpoint selection."
-        },
-        {
           "path": "src/business/workforce-store.ts",
-          "observation": "Short grant with native row versions, independent session lock pool, existing effect transactions."
+          "observation": "Verified owner Auth and RLS membership selection; purpose-specific pools and shared native queue claim."
         },
         {
-          "path": "supabase/migrations/20261201084300_workforce_read_authorization_version.sql",
-          "observation": "Restricted membership-version function follows existing private authorization boundary; no schema changes to source tables."
+          "path": "src/application/http.ts",
+          "observation": "Validates optional workspace UUID and resolves it through membership; never treats the header as authority."
+        },
+        {
+          "path": "src/application/workspace-http.ts",
+          "observation": "Reads the selected verified business profile."
         },
         {
           "path": "src/application/workforce.ts",
-          "observation": "SQL uses admitted grant without nested workforce acquisition; peer result releases workforce transaction before provider read; final response fences membership and peer scope."
+          "observation": "Retains service-origin grants and no longer requires CAFE_BUSINESS_ID for runtime construction."
+        },
+        {
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "Consumes private PGMQ messages across tenants, checks UUIDs and acknowledges scoped receipts."
+        },
+        {
+          "path": "src/business/postgres-connection.ts",
+          "observation": "Native pg pool purpose settings and Vercel lifecycle; actual mode declared in vercel.json."
         },
         {
           "path": "src/business/business-records.ts",
-          "observation": "Scoped session retained, native statement timeout, bounded backend cleanup, no infinite loop."
+          "observation": "Retains session-bound read isolation and bounded native cancellation."
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Test immediate revoke/regrant and discard stale response; confirmed/denied cancellation cases, new fixture migration. CI pending actual execution."
+          "observation": "Tests two independent cafe scopes, explicit selection, stale results, and shared queue. New head not yet verified."
         },
         {
           "path": "src/business/postgres-connection.test.ts",
-          "observation": "Pool default and endpoint tests updated."
+          "observation": "Tests purpose-specific pool options."
         },
         {
-          "path": "docs/native-database-reliability.md",
-          "observation": "Incident acceptance specification retained; exact-head verification required."
+          "path": "supabase/migrations/20261201084400_workforce_shared_revocation_queue.sql",
+          "observation": "Reuses private native PGMQ claim with no new storage; not applied to live project."
+        },
+        {
+          "path": "supabase/migrations/20261201084300_workforce_read_authorization_version.sql",
+          "observation": "Preserves restricted membership read version check."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Models membership filters and logs failed builds instead of hiding diagnostics."
+        },
+        {
+          "path": "vercel.json",
+          "observation": "Explicit Fluid Compute for consistent deployment mode; no production config changed."
         }
       ],
       "changes": [
@@ -3078,6 +3108,13 @@
           "before": "267a0bd922ef1aca1da2fa1fc5e9ecbc4d248c7dd8b19c1e3d7f4f2fd3e6884d",
           "after": "69503e7ac59ab26b5d9ab507711499fa831d8d4ea0168bcfb89d6adaacb51f6f"
         }
+      ],
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "identity-and-session-mapping",
+        "business-mcp",
+        "managed-tools-and-delegation",
+        "managed-scheduling-and-recovery"
       ]
     }
   ]
