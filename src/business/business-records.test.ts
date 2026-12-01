@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BusinessRecords } from "./business-records";
+import { serveBusinessMcp } from "../integration/business-mcp";
 import { Membership, WorkforceStore } from "./workforce-store";
 
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
@@ -106,6 +107,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084300_workforce_read_authorization_version.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -130,6 +132,60 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
+  });
+
+  it("automatically provisions scoped reader identities for parallel independent employee MCP requests without owner login", async () => {
+    const ids = ["c0010000-0000-4000-8000-000000000001","c0010000-0000-4000-8000-000000000002","c0010000-0000-4000-8000-000000000003"];
+    const other = { businessId: otherBusiness, userId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" };
+    const owners = [owner,owner,other];
+    const tokens = ids.map(id => id + ".fixture-auto-reader");
+    const controlUrl = new URL(url!);
+    controlUrl.username = "aicafe_fixture_auth";
+    const stores = ids.map(() => new WorkforceStore(controlUrl.toString()));
+    const readers = stores.map(s => new BusinessRecords(undefined, {}, principal => s.readerConnection(principal)));
+    const client = fixtureOpenAI({ apiKey: "disposable-key" });
+    const workers = stores.map((s,i) => new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),s,readers[i],"fixture-secret"));
+    try {
+      for (let i=0;i<ids.length;i++) {
+        await stores[i].lock(ids[i], async connection => {
+          let employee = await stores[i].reserve(connection, owners[i], ids[i],
+            { name: "Reader probe", role: "Investigation", objectives: "Check authorized sales", autonomous: true },
+            createHash("sha256").update(tokens[i]).digest("hex"));
+          employee = await stores[i].providerReference(connection, employee, "agent_id", "auto-reader-"+ids[i]);
+          await stores[i].setState(connection, employee, "active");
+        });
+      }
+      const call = async (i: number, sql: string) => {
+        const tools = await workers[i].tools(tokens[i]);
+        expect(tools).not.toBeNull();
+        const response = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+          method: "POST", headers: {"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
+          body: JSON.stringify({jsonrpc:"2.0",id:i+1,method:"tools/call",params:{name:"query_business",arguments:{sql}}}),
+        }),tools!);
+        expect(response.status).toBe(200);
+        return response.json();
+      };
+      const result = await Promise.all(ids.map((_,i)=>call(i,"select name from business")));
+      expect(result[0].result.isError).not.toBe(true);
+      expect(result[1].result.isError).not.toBe(true);
+      expect(result[2].result.isError).not.toBe(true);
+      expect(result[0].result.content[0].text).toContain("Fixture cafe");
+      expect(result[1].result.content[0].text).toContain("Fixture cafe");
+      expect(result[2].result.content[0].text).toContain("Another tenant");
+      const bindings = await admin.query("select business_id,owner_id from aicafe_workforce.reader_businesses where login::text like 'aicafe_r_%'");
+      expect(bindings.rows).toHaveLength(2);
+      expect((await admin.query("select count(*)::int as n from vault.fixture_secrets")).rows[0].n).toBe(2);
+      expect((await call(0,"select * from vault.decrypted_secrets")).result.isError).toBe(true);
+      await expect(stores[2].readerConnection({businessId,ownerId:owner.userId,employeeId:ids[2],grantDigest:createHash("sha256").update(tokens[2]).digest("hex")})).rejects.toThrow("not scoped");
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[ids[2]]);
+      expect(await workers[2].tools(tokens[2])).toBeNull();
+      await expect(stores[2].readerConnection({businessId:otherBusiness,ownerId:other.userId,employeeId:ids[2],grantDigest:createHash("sha256").update(tokens[2]).digest("hex")})).rejects.toMatchObject({code:"42501"});
+      // Other café remains available after a single employee revocation.
+      expect((await call(0,"select name from business")).result.content[0].text).toContain("Fixture cafe");
+    } finally {
+      await Promise.all(readers.map(r=>r.close()));
+      await Promise.all(stores.map(s=>s.close()));
+    }
   });
 
   it("releases native advisory locks before returning even after failed work", async () => {
