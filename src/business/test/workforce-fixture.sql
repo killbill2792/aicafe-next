@@ -315,9 +315,8 @@ insert into public.timecards (id,business_id,hourly_wage_cents,clock_in,clock_ou
  ('99999999-9999-4999-8999-999999999993','11111111-1111-4111-8111-111111111111',2000,'2026-11-28T12:00Z','2026-11-28T14:00Z','owner_schedule','estimate'),
  ('99999999-9999-4999-8999-999999999994','22222222-2222-4222-8222-222222222222',2300,'2026-11-28T08:00Z','2026-11-28T10:00Z','connected_pos','pos');
 
--- The legacy repository owns and independently tests the actual native
--- source writer and payment reconciliation. This fixture models the deployed
--- catalog prerequisite only; do not duplicate the source implementation here.
+-- The legacy #593 and #618 regression jobs exercise actual native source
+-- writers. This Next fixture tests the retirement precondition only.
 -- Disposable migration gate fixture only: model a committed source-only
 -- incremental observation, not the abandoned fee writer.
 create table public.external_sync_checkpoints (

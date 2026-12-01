@@ -107,7 +107,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201073500_retire_workforce_screen_views.sql", import.meta.url), "utf8"));
-    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql", import.meta.url), "utf8"));
+    const retirePublic=readFileSync(new URL("../../supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql", import.meta.url), "utf8");
+    // The exact retirement DDL must fail before removing any shared views
+    // when the source-only Next receipt is missing, even on a migrated fixture.
+    await admin.query("begin");
+    try {
+      await admin.query("delete from public.external_sync_checkpoints");
+      await expect(admin.query(retirePublic)).rejects.toThrow("Independent Next source synchronization receipt is missing");
+    } finally {
+      await admin.query("rollback");
+    }
+    expect((await admin.query("select to_regclass('public.cv_financial_periods') is not null as retained")).rows)
+      .toEqual([{retained:true}]);
+    await admin.query(retirePublic);
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201083100_retire_shared_pos_screen_views.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084300_workforce_read_authorization_version.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql", import.meta.url), "utf8"));
