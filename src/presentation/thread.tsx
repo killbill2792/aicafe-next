@@ -16,6 +16,8 @@ import type { ManagedConversation } from "./managed-conversation-adapter";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
 import { MessageMarkdown } from "./rich";
+import { HostedToolActivity, HostedWorkspace } from "./hosted-computer";
+import { ArtifactCard } from "./assistant-ui/elements/artifact-card";
 import { Reasoning, ReasoningContent, ReasoningRoot, ReasoningText, ReasoningTrigger } from "./assistant-ui/elements/reasoning.aui";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -58,7 +60,7 @@ function UserMessage() {
   );
 }
 
-function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummary; proactiveIds: Set<string> }) {
+function AssistantMessage({ employee, proactiveIds, computerEnabled }: { employee: EmployeeSummary; proactiveIds: Set<string>; computerEnabled?: boolean }) {
   const id = useAuiState((s) => s.message.id);
   const running = useAuiState((s) => s.message.status?.type === "running");
   const textual = useAuiState((s) => s.message.content.some((p) => p.type === "text"));
@@ -89,7 +91,7 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
               // A group holding an approval that waits for the owner opens itself.
               const waiting = part.counts.requiresAction > 0;
               return (
-                <ToolGroupRoot key={waiting ? "waiting" : "idle"} defaultOpen={waiting}>
+                <ToolGroupRoot key={waiting ? "waiting" : "idle"} defaultOpen={waiting || computerEnabled}>
                   <ToolGroupTrigger count={part.indices.length} active={part.status.type === "running"} />
                   <ToolGroupContent>{children}</ToolGroupContent>
                 </ToolGroupRoot>
@@ -100,7 +102,7 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
             case "reasoning": return <Reasoning {...part} />;
             case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
             case "tool-call": return part.toolUI ?? <>
-              <ToolFallback {...part} toolName={toolLabel(part.toolName)} />
+              {["computer_use_call", "command_execution", "browser_origin_access"].includes(part.toolName) ? <HostedToolActivity {...part} /> : <ToolFallback {...part} toolName={toolLabel(part.toolName)} />}
               <MessagePartPrimitive.Messages>
                 {({ message }) => message.role === "user" ? <UserMessage /> : (
                   <MessagePrimitive.Root className="msg-ai"><MessagePrimitive.Parts components={{ Text: MessageMarkdown }} /></MessagePrimitive.Root>
@@ -145,7 +147,7 @@ type HomeChoice = {
  * text files (dropped, pasted or picked), a quote of selected reply text, and dictation.
  */
 export function ConversationComposer({ home }: { home?: HomeChoice }) {
-  const { employee } = useConversationRuntime();
+  const { employee, hosted, chooseHosted } = useConversationRuntime();
   const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
   const canSteer = useAuiState((s) => !s.thread.isDisabled && s.composer.canSend);
@@ -226,6 +228,7 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         )}
+        {home && <button type="button" className="chip-btn" aria-pressed={hosted} onClick={() => chooseHosted(!hosted)} title="Start a metered OpenAI browser and terminal session">{hosted ? "Computer on" : "Computer off"}</button>}
         <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Attach an image or text file"><Icon n="clip" /></ComposerPrimitive.AddAttachment>
         {dictation && (
           <>
@@ -343,15 +346,14 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed }: Thre
             )}
             <ThreadPrimitive.Messages components={{
               UserMessage,
-              AssistantMessage: () => <AssistantMessage employee={employee} proactiveIds={proactiveIds} />,
+              AssistantMessage: () => <AssistantMessage employee={employee} proactiveIds={proactiveIds} computerEnabled={!!history.computer} />,
             }} />
+            {history.computer && <HostedWorkspace key={conversation.id} conversationId={conversation.id} history={history} enabled={managed.connected && employee.state === "active"} />}
             {history.artifacts.length > 0 && (
               <div className="files" aria-label="Files">
                 {history.artifacts.map((file) => (
-                  <button key={file.id} className="artifact-chip" onClick={() => openFile(file.id, file.name)} aria-busy={downloading === file.id}>
-                    <span className="ic"><Icon n="doc" /></span>
-                    <span style={{ minWidth: 0 }}><b>{file.name}</b><small>File · {(file.size / 1024).toFixed(file.size < 10240 ? 1 : 0)} KB</small></span>
-                    <span className="go">{/\.(md|markdown|txt|csv|json)$/i.test(file.name) ? "Open" : "Download"}</span>
+                  <button key={file.id} className="aui-kit" onClick={() => openFile(file.id, file.name)} aria-busy={downloading === file.id} aria-label={"Open or download " + file.name}>
+                    <ArtifactCard title={file.name} meta={`Published file · ${(file.size / 1024).toFixed(1)} KB`} />
                   </button>
                 ))}
               </div>
