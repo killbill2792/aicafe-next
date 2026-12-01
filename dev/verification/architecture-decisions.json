@@ -2942,7 +2942,7 @@
       "id": "native-sql-source-evidence-retirement",
       "title": "Remove redundant screen-derived SQL interfaces while preserving scoped evidence",
       "owner": "business",
-      "necessity": "The live session traces show Luna and Maya already execute native SUM/GROUP BY over accepted orders and lines. A bounded read-only check on Nov 29 found 20/20 orders and 30/30 lines equal to original committed provider facts. The fixed VOLATILE wrapper materializes expensive legacy computations; user approved retirement. Live catalog also showed missing direct observation membership and payment-date event access necessary to retain provider proof. Subsequent live catalog scans and exact legacy call sites establish five remaining RPCs are legacy analytical consumers, not direct native POS writers. The payment sample had 20/20 matching cache values; a wage sample had seven accepted rows but no completed promoted-source matches, so absence of proof is retained.",
+      "necessity": "The live session traces show Luna and Maya already execute native SUM/GROUP BY over accepted orders and lines. A bounded read-only check on Nov 29 found 20/20 orders and 30/30 lines equal to original committed provider facts. The fixed VOLATILE wrapper materializes expensive legacy computations; user approved retirement. Live catalog also showed missing direct observation membership and payment-date event access necessary to retain provider proof. Subsequent live catalog scans and exact legacy call sites establish five remaining RPCs are legacy analytical consumers, not direct native POS writers. The payment sample had 20/20 matching cache values; a wage sample had seven accepted rows but no completed promoted-source matches, so absence of proof is retained. Legacy PR #617 now replaces scheduled and manual source completion rollups with native coverage/fee operations; the remaining screen payment shape is replaced only at the necessary provider reconciliation boundary, using the same source matching expression. Source tables and historical costs remain.",
       "nativeAlternatives": [
         {
           "name": "PostgreSQL native views and privileges",
@@ -2990,6 +2990,14 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Previous CI 46603342394 executed 120 tests: 110 passed including the new scoped-source tests; 10 failed in existing provider fixtures (model confirmation and native automation target shape). New migration dependency fixture is added, not yet verified."
+        },
+        {
+          "path": "supabase/migrations/20261201083100_retire_shared_pos_screen_views.sql",
+          "observation": "Guarded final four shared CV drops require installed legacy native source coverage and payment evidence view. Legacy deployment and actual source parity are separate prerequisites; no production DDL. Fixture tests model the catalog prerequisites, not the implementation."
+        },
+        {
+          "path": "src/business/test/workforce-fixture.sql",
+          "observation": "Corrected malformed SQL delimiters discovered in previous exact-head CI, and modeled legacy source prerequisites."
         }
       ],
       "changes": [
@@ -3016,12 +3024,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d6e2547b164cd7bede0188e61746182cddc1610c05ba565d3579e7fa6bfa7bd9",
-          "after": "a72be42d950ae2e40040e89cbdc6044e681cdaa1403a16d9be6d5331509bd330"
+          "after": "b70b2925198b7c8f598c4fa380493280d9b53e0a69f8390076a1985b1ca289e4"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
           "before": "7158b808ec11653ef312171d2a7fc79292a2c55bcf883c3f94452fc85757220e",
-          "after": "30fafe02017eab9425a9f0a6ee0540a034f3655505983f80295dcee3c29b18ce"
+          "after": "84a106a7a7c935ec38f24658ecde09cfdcf98dec121a713e7212082c6b99c272"
         },
         {
           "id": "artifact:supabase/migrations/20261201073500_retire_workforce_screen_views.sql",
@@ -3034,6 +3042,11 @@
           "after": "97b4084810bc2813ddd96b3c2b5ab59dcb3a48bda920575fb6b7be2ab5742999"
         },
         {
+          "id": "artifact:supabase/migrations/20261201083100_retire_shared_pos_screen_views.sql",
+          "before": null,
+          "after": "dd7d9dfff1f577ec3e9034927ba982124a49b45e491c40c30f9fa0bd0ab79286"
+        },
+        {
           "id": "service-or-data-config:supabase/migrations/20261201073500_retire_workforce_screen_views.sql",
           "before": null,
           "after": "3c32d127ff4614a9f5cffbba4f307457903b5957f335261b582b5415e48aa1ea"
@@ -3042,6 +3055,11 @@
           "id": "service-or-data-config:supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql",
           "before": null,
           "after": "97b4084810bc2813ddd96b3c2b5ab59dcb3a48bda920575fb6b7be2ab5742999"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261201083100_retire_shared_pos_screen_views.sql",
+          "before": null,
+          "after": "dd7d9dfff1f577ec3e9034927ba982124a49b45e491c40c30f9fa0bd0ab79286"
         }
       ]
     }
