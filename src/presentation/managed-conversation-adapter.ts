@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter, WebSpeechDictationAdapter,
+  CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
+import { LocalDocumentAttachmentAdapter } from "./document-attachment";
 import {
   pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem,
 } from "../application/conversation-contract";
@@ -356,7 +357,7 @@ export function retryConversationInput(fetchAuthorized: BrowserFetch, endpoint: 
 function composerAdapters() {
   const browser = typeof window !== "undefined";
   return {
-    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new SimpleTextAttachmentAdapter()]),
+    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new LocalDocumentAttachmentAdapter()]),
     ...(browser && "speechSynthesis" in window ? { speech: new WebSpeechSynthesisAdapter() } : {}),
     ...(browser && WebSpeechDictationAdapter.isSupported() ? { dictation: new WebSpeechDictationAdapter() } : {}),
   };

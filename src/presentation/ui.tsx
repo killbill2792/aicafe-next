@@ -15,7 +15,8 @@ export type View =
 
 export type Panel =
   | { kind: "computer"; conversationId: string; expanded?: boolean }
-  | { kind: "document"; title: string; byline?: string; markdown: string }
+  | { kind: "document"; title: string; byline?: string; markdown: string; expanded?: boolean }
+  | { kind: "generated"; conversationId: string; toolCallId: string; title: string; expanded?: boolean }
   | { kind: "file"; conversationId: string; artifactId: string; name: string }
   | { kind: "routine"; employeeId: string; routineId: string }
   | { kind: "connection"; id: string };

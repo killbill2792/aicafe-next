@@ -6,6 +6,7 @@ import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
 import { Markdown } from "./rich";
+import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { HostedComputerWorkspace } from "./hosted-computer";
@@ -322,16 +323,16 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {view.name === "connections" && <Connections />}
         </main>
 
-        {panel && (panel.kind !== "computer" || (isThread && conversation?.id === panel.conversationId)) && (
-          <aside className={"panel" + (panel.kind === "computer" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
+        {panel && (!(panel.kind === "computer" || panel.kind === "generated") || (isThread && conversation?.id === panel.conversationId)) && (
+          <aside className={"panel" + (panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "generated" ? "Generated content" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
             <div className="panel-h">
               <button className="icon-btn only-mobile" aria-label="Back" onClick={() => setPanel(null)}><Icon n="arrowleft" /></button>
-              <div className="t"><b>{panel.kind === "document" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
-              {panel.kind === "computer" && <button className="icon-btn only-desktop" aria-label={panel.expanded ? "Restore computer pane" : "Expand computer pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
-              {panel.kind === "document" && <button className="icon-btn" aria-label="Copy document" onClick={() => { navigator.clipboard?.writeText(panel.markdown).then(() => toast("Copied as text"), () => toast("Copy isn't available here")); }}><Icon n="copy" /></button>}
+              <div className="t"><b>{panel.kind === "document" || panel.kind === "generated" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
+              {(panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
               <button className="icon-btn only-desktop" aria-label="Close" onClick={() => setPanel(null)}><Icon n="x" /></button>
             </div>
-            {panel.kind === "document" && <div className="panel-body"><article className="doc"><h1>{panel.title}</h1>{panel.byline && <div className="byline">{panel.byline}</div>}<Markdown text={panel.markdown} /></article></div>}
+            {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} />}
+            {panel.kind === "generated" && <div id="generated-content-panel" className="panel-body aui-kit" />}
             {panel.kind === "file" && <FilePanel conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail />}

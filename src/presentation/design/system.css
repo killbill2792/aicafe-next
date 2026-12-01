@@ -759,3 +759,15 @@ fieldset.plain:disabled{opacity:.6}
 @media(min-width:1101px){.app:has(.computer-expanded) .main{grid-column:2;grid-row:1;visibility:hidden}.computer-panel.computer-expanded{grid-column:2/4;grid-row:1;width:auto;z-index:10}}
 @media(max-width:1100px){.computer-panel{width:min(740px,100vw)}}
 @media(max-width:700px){.computer-panel{width:100vw}}
+
+/* Generated content and local reports reuse the existing workspace panel. */
+.generated-open{margin:4px 0 6px auto;display:flex}
+.generated-presentation{min-width:0}
+.document-controls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.document-editor{width:100%;min-height:280px;resize:vertical;background:var(--surface);color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:12px;font:inherit}
+@media print{
+  body:has(.printable-document) *{visibility:hidden}
+  body:has(.printable-document) .printable-document,body:has(.printable-document) .printable-document *{visibility:visible}
+  body:has(.printable-document) .printable-document{position:absolute;left:0;top:0;width:100%;color:#111;background:white}
+  body:has(.printable-document) .app,body:has(.printable-document) .panel,body:has(.printable-document) .panel-body{position:static;overflow:visible;height:auto;width:auto;display:block}
+}

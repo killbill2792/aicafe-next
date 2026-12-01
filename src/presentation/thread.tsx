@@ -236,7 +236,7 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
           </DropdownMenu.Root>
         )}
         {home && <button type="button" className="chip-btn" aria-pressed={computerMode} title="Use an OpenAI hosted computer; separate sandbox usage charges apply" onClick={() => setComputerMode(!computerMode)}><Monitor size={16} />{computerMode ? "Computer on" : "Computer"}</button>}
-        <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Attach an image or text file"><Icon n="clip" /></ComposerPrimitive.AddAttachment>
+        <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Attach a file"><Icon n="clip" /></ComposerPrimitive.AddAttachment>
         {dictation && (
           <>
             <ComposerPrimitive.If dictation={false}><ComposerPrimitive.Dictate className="icon-btn" aria-label="Dictate"><Icon n="mic" /></ComposerPrimitive.Dictate></ComposerPrimitive.If>
