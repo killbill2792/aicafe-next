@@ -3112,7 +3112,7 @@
         {
           "name": "Vercel Fluid Compute",
           "reference": "https://vercel.com/kb/guide/connection-pooling-with-functions",
-          "result": "Declare Fluid in preview config, keep earlier four-client control baseline with min one and attachDatabasePool. Separate one-client pinned pools without warm minimum; this is a provisional capacity setting, not a global cap or proven production size."
+          "result": "Declare Fluid in preview config, keep earlier four-client control baseline with min one and attachDatabasePool. Separate pinned reader pool with two clients (minimum demonstrated same-scope overlap) and one-client advisory-lock pool, both without warm minimum; this is a provisional capacity setting, not a global cap or proven production size."
         },
         {
           "name": "OpenAI service-origin credential Vault",
@@ -3202,6 +3202,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Three independent employee MCP transport requests over disposable PostgreSQL with two distinct owner/café scopes, verifies scope reuse, native role creation, revoked grant and inaccessible Vault. Test written; exact-head CI not observed."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Codex finding 4752958442 verified: previous three independent instances did not exercise a shared reader pool. Native PostgreSQL advisory-lock regression holds one same-scope employee query while a second must complete on the same Fluid-mode reader pool. Provisional two-slot bound, not production-scale capacity evidence. Existing lock, reader isolation and cancellation semantics retained; exact-head CI pending."
         }
       ],
       "changes": [

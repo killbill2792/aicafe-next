@@ -39,7 +39,7 @@ export class BusinessRecords {
 
   private sessionReader(url: string) {
     const connectionString = workforceSessionUrl(url);
-    return { pool: postgresPool(connectionString, "session"), connectionString };
+    return { pool: postgresPool(connectionString, "reader"), connectionString };
   }
 
   close() {

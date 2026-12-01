@@ -40,8 +40,11 @@ it("bounds native serverless PostgreSQL pools and retains verified TLS", async (
 it("keeps backend-pinned sessions separate without a warm minimum", async () => {
   vi.stubEnv("VERCEL", "1");
   const pool = postgresPool("postgresql://fixture@127.0.0.1:5432/test", "session");
-  try { expect(pool.options).toMatchObject({ max: 1, min: 0 }); }
-  finally { await pool.end(); vi.unstubAllEnvs(); }
+  const reader = postgresPool("postgresql://fixture@127.0.0.1:5432/test", "reader");
+  try {
+    expect(pool.options).toMatchObject({ max: 1, min: 0 });
+    expect(reader.options).toMatchObject({ max: 2, min: 0, connectionTimeoutMillis: 10000 });
+  } finally { await Promise.all([pool.end(), reader.end()]); vi.unstubAllEnvs(); }
 });
 
 

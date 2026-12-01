@@ -159,8 +159,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           await stores[i].setState(connection, employee, "active");
         });
       }
-      const call = async (i: number, sql: string) => {
-        const tools = await workers[i].tools(tokens[i]);
+      const call = async (i: number, sql: string, worker = workers[i]) => {
+        const tools = await worker.tools(tokens[i]);
         expect(tools).not.toBeNull();
         const response = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
           method: "POST", headers: {"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
@@ -176,6 +176,45 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(result[0].result.content[0].text).toContain("Fixture cafe");
       expect(result[1].result.content[0].text).toContain("Fixture cafe");
       expect(result[2].result.content[0].text).toContain("Another tenant");
+      // The independent-instance test above misses Fluid Compute's shared
+      // per-scope pool. Force real overlap, not just Promise.all of fast queries.
+      // Keep the first SQL statement waiting on a native PostgreSQL test lock;
+      // the second employee must complete before that lock is released.
+      const previousVercel = process.env.VERCEL;
+      vi.stubEnv("VERCEL", "1");
+      const sharedReader = new BusinessRecords(undefined, {}, principal => stores[0].readerConnection(principal));
+      const sharedWorker = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),stores[0],sharedReader,"fixture-secret");
+      let held = false;
+      let slow: ReturnType<typeof call> | undefined;
+      try {
+        await admin.query("select pg_advisory_lock(842061)");
+        held = true;
+        slow = call(0,"select name, pg_advisory_xact_lock(842061) from business",sharedWorker);
+        // Avoid an unhandled rejection if the assertion or first request fails.
+        void slow.catch(() => {});
+        const deadline = Date.now() + 5000;
+        let waiting = false;
+        while (Date.now() < deadline) {
+          const {rows:[state]} = await admin.query("select exists(select 1 from pg_locks where locktype='advisory' and classid=0 and objid=842061 and objsubid=1 and not granted) as waiting");
+          if (state.waiting) { waiting = true; break; }
+          await new Promise(resolve=>setTimeout(resolve,25));
+        }
+        expect(waiting).toBe(true);
+        const concurrent = await call(1,"select name from business",sharedWorker);
+        expect(concurrent.result.isError).not.toBe(true);
+        expect(concurrent.result.content[0].text).toContain("Fixture cafe");
+        expect((await admin.query("select exists(select 1 from pg_locks where locktype='advisory' and classid=0 and objid=842061 and objsubid=1 and not granted) as waiting")).rows[0].waiting).toBe(true);
+        await admin.query("select pg_advisory_unlock(842061)");
+        held = false;
+        const completed = await slow;
+        expect(completed.result.isError).not.toBe(true);
+        expect(completed.result.content[0].text).toContain("Fixture cafe");
+      } finally {
+        if (held) await admin.query("select pg_advisory_unlock(842061)");
+        await slow?.catch(()=>{});
+        await sharedReader.close();
+        vi.stubEnv("VERCEL", previousVercel);
+      }
       const bindings = await admin.query("select business_id,owner_id from aicafe_workforce.reader_businesses where login::text like 'aicafe_r_%'");
       expect(bindings.rows).toHaveLength(2);
       expect((await admin.query("select count(*)::int as n from vault.fixture_secrets")).rows[0].n).toBe(2);
@@ -190,7 +229,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await Promise.all(readers.map(r=>r.close()));
       await Promise.all(stores.map(s=>s.close()));
     }
-  });
+  }, 25000);
 
   it("releases native advisory locks before returning even after failed work", async () => {
     for (let i = 0; i < 12; i++) {

@@ -25,14 +25,17 @@ export function postgresConnection(connectionString: string): ClientConfig {
  * instances do not hold idle session-pooler backends indefinitely. Fluid Compute
  * shares a module-level transaction pool across requests. Pinned sessions are
  * separate because they occupy a backend until discarded. */
-export function postgresPool(connectionString: string, purpose: "transaction" | "session" = "transaction") {
+export function postgresPool(connectionString: string, purpose: "transaction" | "session" | "reader" = "transaction") {
   const managed = process.env.VERCEL === "1";
   const pool = new Pool({
     ...postgresConnection(connectionString),
     ...(managed ? {
       // Keep the prior four-client control-pool baseline; it is not a global
-      // database cap. Session pools have no warm minimum and are discarded.
-      ...(purpose === "transaction" ? { max: 4, min: 1 } : { max: 1, min: 0 }),
+      // database cap. Permit two independent queries on a shared scoped reader
+      // pool (the verified same-instance concurrency case), without warming
+      // idle sessions or expanding the existing advisory-lock pool.
+      ...(purpose === "transaction" ? { max: 4, min: 1 }
+        : { max: purpose === "reader" ? 2 : 1, min: 0 }),
       idleTimeoutMillis: 1000, connectionTimeoutMillis: 10000,
     } : {}),
   });
