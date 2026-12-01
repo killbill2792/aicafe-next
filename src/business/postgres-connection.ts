@@ -71,3 +71,23 @@ export function workforceSessionUrl(connectionString: string) {
   }
   return connectionString;
 }
+
+/** Reuse the project's existing endpoint, never its privileged identity. */
+export function scopedReaderUrl(controlUrl: string, login: string, password: string) {
+  if (!/^aicafe_r_[0-9a-f]{48}$/.test(login) || !/^[0-9a-f]{64}$/.test(password))
+    throw new Error("Invalid scoped reader credential");
+  const url = new URL(workforceSessionUrl(controlUrl));
+  if (/^aws-[a-z0-9-]+\.pooler\.supabase\.com$/.test(url.hostname)) {
+    const project = decodeURIComponent(url.username).match(/\.([a-z0-9]+)$/)?.[1];
+    if (!project) throw new Error("Shared pooler project identity unavailable");
+    url.username = login + "." + project;
+  } else {
+    if (/^db\.[a-z0-9]+\.supabase\.co$/.test(url.hostname) && url.port === "6543") url.port = "5432";
+    url.username = login;
+  }
+  url.password = password;
+  // Never carry client certificates or connection startup options from the
+  // control identity into the unprivileged login. Preserve verified TLS.
+  for (const key of ["sslcert", "sslkey", "options", "user", "password"]) url.searchParams.delete(key);
+  return url.toString();
+}
