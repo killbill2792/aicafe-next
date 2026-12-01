@@ -206,3 +206,18 @@ it("displays the native customer-safe error code and explanation without an erro
     { type: "agent.session.environment.failed", error: { code: "future_environment_code", message: "Environment explanation" } });
   expect(toAssistantMessages(live).at(-1)?.status).toMatchObject({ type: "incomplete", error: "future_environment_code: Environment explanation" });
 });
+
+
+it("recovers hosted activity without inventing screenshots or duplicating command output", () => {
+  let history: ConversationHistory = { ...initial, environment: { type: "openai_hosted", desktop: true }, status: "in_progress", activeTurnId: "turn" };
+  history = applyConversationEvent(history, { type: "agent.output.command_execution_output.delta", item_id: "cmd", turn_id: "turn", delta: "file" });
+  history = applyConversationEvent(history, { type: "agent.session.turn.item.added", item: { type: "command_execution", id: "cmd", turn_id: "turn", status: "in_progress", command: "ls" } });
+  history = applyConversationEvent(history, { type: "agent.output.command_execution_output.delta", item_id: "cmd", turn_id: "turn", delta: ".csv" });
+  expect(history.items[0]).toMatchObject({ command: "ls", output: "file.csv" });
+  const screenshot: ConversationItem = { type: "computer_use_call", id: "browser", turn_id: "turn", status: "completed", screenshot: "data:image/jpeg;base64,AA==" };
+  history = applyConversationEvent(history, { type: "agent.session.turn.item.done", item: screenshot });
+  history = applyConversationEvent(history, { type: "aicafe.session.snapshot", history: { ...history, items: [history.items[0], { ...screenshot, screenshot: undefined }] } });
+  expect(history.items[1]).toMatchObject({ screenshot: "data:image/jpeg;base64,AA==" });
+  history = applyConversationEvent(history, { type: "agent.session.environment.reset", resetCount: 1 });
+  expect(history.environment).toMatchObject({ resetCount: 1, status: "pending" });
+});

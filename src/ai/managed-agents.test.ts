@@ -250,3 +250,35 @@ it("pins Luna on a new native session and reconciles an existing saved agent and
     { path: "/v1/agents/sessions/session-1/events", model: undefined },
   ]);
 });
+
+
+it("uses the native hosted environment, browser tool, file service and separate approval events", async () => {
+  const calls: Array<{ path: string; method: string; body: Record<string, unknown> }> = [];
+  const client = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      const path = new URL(String(request)).pathname;
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      calls.push({ path, method, body });
+      if (path.endsWith("/events")) return new Response(null, { status: 202 });
+      if (path.endsWith("/files") && method === "GET") return Response.json({ data: [{ path: "/workspace/report.csv", size_bytes: 10 }], next: null, has_more: false });
+      return Response.json({ id: "native", status: "connected", path: "/workspace/report.csv", size_bytes: 10 });
+    } });
+  const agents = new ManagedAgents(client, "gpt-6-luna", "https://fixture.test/mcp");
+  const tools = [{ type: "web_search" as const }];
+  await agents.createSession({ agentId: "employee", tools, hosted: true, metadata: {}, input: "Read reports" });
+  await agents.createSession({ agentId: "employee", tools, metadata: {}, input: "Read SQL" });
+  await agents.environment("env-native");
+  await agents.environmentFiles("env-native");
+  await agents.uploadEnvironmentFile("env-native", "/workspace/report.csv", "YQ==");
+  await agents.answerComputerApproval("native", "origin", { type: "browser_origin_access", decision: "approve" });
+  await agents.answerComputerApproval("native", "signin", { type: "browser_authentication", action: "submit", fields: [{ field_id: "code", value: "fixture-only" }] });
+  expect(calls[0].body).toMatchObject({ agent: { model: "gpt-6-luna", tools: [{ type: "web_search" }, { type: "computer_use", include_screenshots: true }] },
+    environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } });
+  expect(calls[1].body).toMatchObject({ environment: { type: "none" }, agent: { tools } });
+  expect(calls[2].path).toBe("/v1/agents/environments/env-native");
+  expect(calls[3].path).toBe("/v1/agents/environments/env-native/files");
+  expect(calls[4].body).toEqual({ type: "inline", path: "/workspace/report.csv", data: "YQ==" });
+  expect(calls[5].body).toEqual({ events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: "origin", response: { type: "browser_origin_access", decision: "approve" } }] });
+  expect(calls[6].body).toMatchObject({ events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: "signin", response: { type: "browser_authentication", action: "submit" } }] });
+});

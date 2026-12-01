@@ -3,7 +3,7 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
 import { promptUserTool } from "./generative-ui";
-import { ManagedAgents, type AgentInput, type AgentSession, type Automation, type Routine, type Turn } from "../ai/managed-agents";
+import { ManagedAgents, type AgentInput, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
@@ -600,6 +600,35 @@ export class Workforce {
 
   answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.answerApproval(sessionId, requestId, decision));
+  }
+
+  async answerComputerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, response: ComputerApprovalResponse) {
+    await this.submitOwnerInput(owner, employeeId, async () => {
+      const session = await this.agents.session(sessionId);
+      const action = session.required_actions.find(action => action.type === "computer_use_approval_request" && action.request_id === requestId);
+      if (!action || action.type !== "computer_use_approval_request" || action.request.type !== response.type) throw new AccessError(409, "This computer request is no longer waiting.");
+      if (action.request.type === "browser_authentication" && response.type === "browser_authentication" && response.action === "submit") {
+        const challenge = action.request;
+        if (!challenge.credential_origin) throw new AccessError(400, "The sign-in destination cannot be verified.");
+        const option = challenge.options.find(option => option.id === response.selected_option);
+        if (challenge.options.length ? !option : response.selected_option != null) throw new AccessError(400, "Choose a valid sign-in method.");
+        const allowed = challenge.fields.filter(field => !option || option.field_ids.includes(field.id));
+        const fields = new Map(response.fields.map(field => [field.field_id, field.value]));
+        if (fields.size !== response.fields.length || response.fields.some(field => !allowed.some(a => a.id === field.field_id)) ||
+            allowed.some(field => field.required && !fields.get(field.id))) throw new AccessError(400, "Complete the requested sign-in fields.");
+      }
+      await this.agents.answerComputerApproval(sessionId, requestId, response);
+    });
+  }
+
+  async uploadComputerFile(owner: Owner, employeeId: string, sessionId: string, path: string, data: string) {
+    const verify = (connection: WorkforceConnection) => this.dispatchEmployee(connection, owner, employeeId);
+    await this.transaction(verify);
+    const session = await this.agents.session(sessionId);
+    if (session.environment.type !== "openai_hosted" || session.status !== "idle") throw new AccessError(409, "Upload files between turns in a hosted computer conversation.");
+    const file = await this.agents.uploadEnvironmentFile(session.environment.id, path, data);
+    await this.transaction(verify);
+    return file;
   }
 
   private async submitOwnerInput(owner: Owner, employeeId: string, send: () => Promise<unknown>) {
