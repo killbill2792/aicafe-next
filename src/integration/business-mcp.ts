@@ -48,9 +48,18 @@ async function result(work: () => Promise<unknown>) {
           ? "reader authorization failed" : "business tool failure",
       });
     }
-    const text = error instanceof ToolFailure
-      ? error.message
-      : "The business service could not complete this operation. Try again or report the missing evidence.";
+    const code = error instanceof Error && "code" in error ? error.code : undefined;
+    const message = error instanceof Error ? error.message : "";
+    const text = error instanceof ToolFailure ? error.message
+      : code === "53300" || /too many connections|connection limit|too many clients|max client/i.test(message)
+        ? "Database capacity is temporarily exhausted. Do not repeat this request immediately; continue independent work or defer until recovery."
+        : code === "57014" || /statement timeout|canceling statement/i.test(message)
+          ? "The database statement was canceled. Check the operation state before retrying."
+          : /timeout|timed out/i.test(message) || code === "ETIMEDOUT"
+            ? "The service timed out. Do not immediately repeat; verify whether any operation with effects was accepted before retrying."
+            : /not scoped to this workspace/i.test(message)
+              ? "The business reader is not authorized for this workspace. Do not retry without corrected access."
+              : "The business service could not complete this operation. Verify the outcome before retrying any operation with effects.";
     return { isError: true, content: [{ type: "text" as const, text }] };
   }
 }
