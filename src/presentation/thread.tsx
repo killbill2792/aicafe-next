@@ -37,13 +37,16 @@ const stepGroups = groupPartByType({
 /** An attachment in a message or the composer: images show themselves, files show their name. */
 function AttachmentTile({ removable }: { removable?: boolean }) {
   const attachment = useAuiState((s) => s.attachment);
+  const nav = useNav();
+  const extracted = attachment.type === "document" ? attachment.content?.find(part => part.type === "text") : undefined;
+  const preview = extracted?.type === "text" ? extracted.text.replace(/^<attachment name="[^"]*">\n/, "").replace(/\n<\/attachment>$/, "") : undefined;
   const image = attachment.type === "image"
     ? attachment.content?.find((part) => part.type === "image")?.image
       ?? (attachment.file ? URL.createObjectURL(attachment.file) : undefined)
     : undefined;
   return (
     <AttachmentPrimitive.Root className={"attachment" + (image ? " image" : "")}>
-      {image ? <img src={image} alt={attachment.name} /> : <><Icon n="doc" sm /><AttachmentPrimitive.Name /></>}
+      {image ? <img src={image} alt={attachment.name} /> : <><Icon n="doc" sm />{preview ? <button type="button" className="chip-btn" aria-label={"Preview " + attachment.name} onClick={()=>nav.openPanel({kind:"document", title:attachment.name, byline:"Extracted text · original file not retained in conversation history",markdown:preview,plainText:true})}><AttachmentPrimitive.Name /></button> : <AttachmentPrimitive.Name />}</>}
       {removable && <AttachmentPrimitive.Remove className="icon-btn" aria-label={"Remove " + attachment.name}><Icon n="x" sm /></AttachmentPrimitive.Remove>}
     </AttachmentPrimitive.Root>
   );

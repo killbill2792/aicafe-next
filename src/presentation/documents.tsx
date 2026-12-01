@@ -11,7 +11,7 @@ function download(blob: Blob, filename: string) {
 const safeName = (title: string) => title.replace(/[^a-zA-Z0-9 _-]/g, "_").slice(0, 100) || "report";
 
 /** Manual edits are a local draft, not a rewrite of native agent history. */
-export function DocumentWorkspace({title, byline, markdown}: {title: string; byline?: string; markdown: string}) {
+export function DocumentWorkspace({title, byline, markdown, plainText}: {title: string; byline?: string; markdown: string; plainText?: boolean}) {
   const [draft, setDraft] = useState(markdown);
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
@@ -51,7 +51,7 @@ export function DocumentWorkspace({title, byline, markdown}: {title: string; byl
       <button className="chip-btn" aria-label="Copy document" onClick={()=>void navigator.clipboard.writeText(draft).then(()=>setMessage("Copied"),()=>setMessage("Copy unavailable"))}>Copy</button>
     </div>
     {editing && <><p className="foot">Local draft. Download to retain your edits; the original conversation remains unchanged.</p><textarea aria-label="Edit document draft" value={draft} onChange={event=>setDraft(event.target.value)} rows={14} className="document-editor" /></>}
-    <article className="doc printable-document" ref={report} hidden={editing}><h1>{title}</h1>{byline && <div className="byline">{byline}</div>}<Markdown text={draft}/></article>
+    <article className="doc printable-document" ref={report} hidden={editing}><h1>{title}</h1>{byline && <div className="byline">{byline}</div>}{plainText ? <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{draft}</pre> : <Markdown text={draft}/>}</article>
     {message && <p role="status" className="foot">{message}</p>}
   </div>;
 }

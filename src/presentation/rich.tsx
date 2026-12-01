@@ -96,7 +96,10 @@ function ExpandablePresentation({ toolCallId, title, children }: { toolCallId: s
   useEffect(() => { const node = document.createElement("div"); setHost(node); return () => node.remove(); }, []);
   useLayoutEffect(() => {
     const target = expanded ? document.getElementById("generated-content-panel") : inline.current;
-    if (target && host) target.appendChild(host);
+    if (target && host && host.parentElement !== target) {
+      const move = (target as HTMLElement & {moveBefore?: (node:Node, before:Node|null)=>void}).moveBefore;
+      if (move && host.isConnected) move.call(target, host, null); else target.appendChild(host);
+    }
   }, [expanded, host]);
   return <div className="generated-presentation">
     {id && !expanded && <button className="chip-btn generated-open" type="button" aria-label="Open generated content" onClick={() => nav.openPanel({kind:"generated", conversationId:id, toolCallId, title})}><Maximize2 size={14} /> Open</button>}
@@ -115,6 +118,7 @@ type PresentProps = React.ComponentProps<NonNullable<typeof presentEntry.render>
 function PresentSurface(props: PresentProps) {
   const Renderer = presentEntry.render;
   if (!Renderer) return null;
+  if (props.args._type === "Document") return <Renderer {...props} />;
   return <ExpandablePresentation toolCallId={props.toolCallId} title="Generated content"><Renderer {...props} /></ExpandablePresentation>;
 }
 const expandedWidgets = Object.fromEntries(Object.entries(widgets.toolkit).map(([name, entry]) => {

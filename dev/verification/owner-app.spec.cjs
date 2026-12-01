@@ -224,6 +224,15 @@ test("approves an edited draft and opens a document beside the conversation", as
   const panel = page.locator("aside.panel");
   await expect(panel.locator(".doc h1")).toHaveText("Weekday morning review");
   await expect(panel.locator("table")).toContainText("Cold brew sold out");
+  await panel.getByRole("button", {name:"Edit draft"}).click();
+  await panel.getByRole("textbox", {name:"Edit document draft"}).fill("# Revised draft\n\n| Item | Quantity |\n|---|---|\n| Coffee | 12 |");
+  await panel.getByRole("button", {name:"Preview",exact:true}).click();
+  await expect(panel.getByRole("heading",{name:"Revised draft"})).toBeVisible();
+  for (const [button,ext] of [["Markdown",".md"],["Excel",".xlsx"],["CSV",".csv"]]) {
+    const downloading = page.waitForEvent("download");
+    await panel.getByRole("button",{name:button,exact:true}).click();
+    expect((await downloading).suggestedFilename().endsWith(ext)).toBe(true);
+  }
   await capture(page, "document-panel", testInfo);
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
@@ -336,7 +345,7 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await expect(page.locator('[data-aui="root"] table')).toBeVisible();
   await noHorizontalScroll(page);
   // The official attachment and dictation controls belong to the same toolbar.
-  const attachment = page.getByRole("button", { name: "Attach an image or text file" });
+  const attachment = page.getByRole("button", { name: "Attach a file" });
   const dictate = page.getByRole("button", { name: "Dictate", exact: true });
   const send = page.locator(".composer .send").last();
   await expect(attachment).toBeVisible();
