@@ -7,7 +7,7 @@ import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
 import { createManagedThreadListAdapter, type ManagedThreadListAdapter } from "./managed-thread-list-adapter";
-import { LiveReconciler, useAccount, useWorkspace, type Account, type WorkspaceData } from "./workspace-data";
+import { LiveReconciler, RequestFailure, useAccount, useWorkspace, type Account, type WorkspaceData } from "./workspace-data";
 import { useNav, type Nav } from "./ui";
 
 /** References to the mounted native per-thread runtimes, not a second history store.
@@ -80,7 +80,8 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
       setComputerMode(false);
       void aui.threads.reload();
     } catch (error) {
-      nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Try again.");
+      nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Check your conversations before retrying.");
+      if (error instanceof RequestFailure && error.status === 400) throw new MessageNotSentError(error.message);
       throw error;
     } finally {
       setStarting(false);

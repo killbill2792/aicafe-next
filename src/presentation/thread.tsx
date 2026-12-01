@@ -310,7 +310,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
   useEffect(() => { if (!draft) data.markSeen(conversation); }, [conversation.id, conversation.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const proactiveIds = useMemo(() => proactiveMessages(history), [history]);
-  const sending = useAuiState(s => !!s.composer.submission || (s.composer.inTransit?.length ?? 0) > 0);
+  const preparing = useAuiState(s => !!s.composer.submission);
   const computerApproval = history.approvals?.some(approval => approval.computerRequest) === true;
   const openedFor = useRef<string | undefined>(undefined);
   // Open once per native active turn; closing the pane does not cancel or restart execution.
@@ -358,7 +358,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
             {managed.failure && (
               <div className="banner bad" role="status"><Icon n="alert" /><span>{managed.failure}</span></div>
             )}
-            {managed.reconnecting && <div className="status-line" role="status"><i className="pulse" /><span>Reconnecting… saved messages remain visible.</span></div>}
+            {managed.reconnecting && <div className="status-line" role="status"><i className="pulse" /><span>{managed.connectionIssue ?? "Reconnecting… saved messages remain visible."}</span></div>}
             {computerApproval && <div className="banner" role="status"><Icon n="alert" /><span>Computer needs your input.</span><button className="chip-btn" onClick={() => nav.openPanel({kind:"computer",conversationId:conversation.id})}>Open request</button></div>}
             {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}
             {managed.connected && employee.state === "active" && managed.unconfirmed.length > 0 && (
@@ -374,7 +374,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
               UserMessage,
               AssistantMessage: () => <AssistantMessage employee={employee} proactiveIds={proactiveIds} />,
             }} />
-            {sending && history.status !== "in_progress" && history.status !== "requires_action" && <div className="typing" aria-label="Sending message"><i /><i /><i /></div>}
+            {(preparing || managed.submitting) && history.status !== "in_progress" && history.status !== "requires_action" && <div className="typing" aria-label="Sending message"><i /><i /><i /></div>}
             {history.artifacts.length > 0 && (
               <div className="files" aria-label="Files">
                 {history.artifacts.map((file) => (

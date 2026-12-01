@@ -304,6 +304,7 @@ type ConversationView = {
   history: ConversationHistory;
   connected: boolean;
   reconnecting?: boolean;
+  connectionIssue?: string;
   seenSnapshot?: boolean;
   failure: string | null;
   unconfirmed: ConversationInput[];
@@ -342,7 +343,7 @@ async function postSubmission(fetchAuthorized: BrowserFetch, endpoint: string, i
     if (remaining.length) storage.setItem(slot, JSON.stringify(remaining));
     else storage.removeItem(slot);
   }
-  if ([400, 401, 403, 404, 405].includes(response.status)) throw new MessageNotSentError("The message was rejected. Check your access or input.");
+  if (response.status === 400 && (await response.json().catch(() => null))?.error === "Send a valid message.") throw new MessageNotSentError("The message is invalid. Edit it and try again.");
   if (!response.ok) throw new Error("Managed input was not confirmed.");
 }
 
@@ -437,6 +438,7 @@ export function useManagedConversation(
         ...state,
         connected: false,
         reconnecting: false,
+        connectionIssue: undefined,
         history: emptyHistory,
         unconfirmed: [],
         feedback: undefined,
@@ -446,7 +448,10 @@ export function useManagedConversation(
     }
     async function connect() {
       let delay = 500;
+      let repeatedErrors = 0;
       while (!signal.aborted) {
+        const connectedAt = Date.now();
+        let providerError = false;
         try {
           const response = await fetchAuthorized(endpoint + "/events", { signal });
           if ([401, 403, 404].includes(response.status)) {
@@ -455,21 +460,38 @@ export function useManagedConversation(
           }
           for await (const event of readConversationEvents(response)) {
             if (signal.aborted) return;
-            if (event.type === "aicafe.stream.interrupted" || event.type === "error") break;
+            if (event.type === "error") {
+              providerError = true;
+              repeatedErrors++;
+              // A generic error is not proof that the turn failed. Keep the
+              // provider code separate from native execution status.
+              if (repeatedErrors >= 2) {
+                const code = event.error?.code;
+                const detail = typeof code === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(code) ? " (" + code + ")" : "";
+                update(state => ({ ...state, reconnecting: true, connectionIssue: "The connection repeatedly failed" + detail + ". Check saved work before retrying." }));
+              }
+              break;
+            }
+            if (event.type === "aicafe.stream.interrupted") break;
             if (event.type === "aicafe.stream.access_revoked") {
               showAccessFailure();
               // A new request can use Supabase's refreshed browser bearer.
               if (event.status === 401) break;
               return;
             }
-            if (event.type === "aicafe.session.snapshot") {
+            if (event.type !== "aicafe.session.snapshot") {
+              // Actual native activity demonstrates recovery; a snapshot
+              // immediately followed by another error does not.
+              repeatedErrors = 0;
               delay = 500;
+              clearTimeout(outage); outage = undefined;
+            } else if (repeatedErrors === 0) {
               clearTimeout(outage); outage = undefined;
             }
             update((state) => ({
               ...state,
               history: applyConversationEvent(state.history, event),
-              ...(event.type === "aicafe.session.snapshot" ? { connected: true, seenSnapshot: true, reconnecting: false, failure: state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : {}),
+              ...(event.type === "aicafe.session.snapshot" ? { connected: true, seenSnapshot: true, ...(repeatedErrors === 0 ? { reconnecting: false, connectionIssue: undefined } : {}), failure: state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : { reconnecting: false, connectionIssue: undefined }),
             }));
             // A failed session ends the stream; the failed reply carries the error as its native status.
             if (event.type === "agent.session.failed"
@@ -479,6 +501,11 @@ export function useManagedConversation(
           if (signal.aborted) return;
         }
         if (signal.aborted) return;
+        if (!providerError && Date.now() - connectedAt >= 10_000) {
+          repeatedErrors = 0;
+          delay = 500;
+          update(state => ({...state, connectionIssue: undefined, reconnecting: false}));
+        }
         // Routine renewal is not an execution error. Report sustained interruption only.
         update((state) => ({ ...state, connected: false }));
         outage ??= setTimeout(() => update(state => ({ ...state, reconnecting: true })), 3000);
@@ -622,6 +649,8 @@ export function useManagedConversation(
     runtime,
     failure,
     reconnecting: visible.reconnecting === true,
+    connectionIssue: visible.connectionIssue,
+    submitting,
     feedbackFailure: visible.feedbackFailure,
     unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
     retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),

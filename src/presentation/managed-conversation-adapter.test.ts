@@ -230,3 +230,11 @@ it("does not turn a transport error into a failed model reply", () => {
   const settled = applyConversationEvent(failed,{type:"agent.session.idle"});
   expect(toAssistantMessages(settled).at(-1)?.status).toMatchObject({type:"incomplete",reason:"error",error:"internal_error: An internal error occurred."});
 });
+
+it("does not treat a lost or revoked response as proof the native message was never sent", async () => {
+  const values = new Map<string,string>();
+  const storage = {getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v)},removeItem:(k:string)=>{values.delete(k)}};
+  const content: ConversationInput["content"] = [{type:"input_text",text:"Hi"}];
+  await expect(submitConversationInput(async()=>new Response(null,{status:403}),"/revoked",content,storage)).rejects.not.toHaveProperty("name","MessageNotSentError");
+  await expect(submitConversationInput(async()=>Response.json({error:"Send a valid message."},{status:400}),"/invalid",content,storage)).rejects.toHaveProperty("name","MessageNotSentError");
+});
