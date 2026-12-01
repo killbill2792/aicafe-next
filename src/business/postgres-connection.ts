@@ -22,13 +22,13 @@ export function postgresConnection(connectionString: string): ClientConfig {
 
 
 /** Native pg pool, with Vercel's lifecycle integration so frozen serverless
- * instances do not hold idle session-pooler backends indefinitely. Session
- * pooling is required for the existing PostgreSQL session advisory locks. */
+ * instances do not hold idle session-pooler backends indefinitely. Start
+ * with Supabase's documented serverless pool size of one per instance. */
 export function postgresPool(connectionString: string) {
   const managed = process.env.VERCEL === "1";
   const pool = new Pool({
     ...postgresConnection(connectionString),
-    ...(managed ? { max: 4, idleTimeoutMillis: 1000, connectionTimeoutMillis: 10000 } : {}),
+    ...(managed ? { max: 1, idleTimeoutMillis: 1000, connectionTimeoutMillis: 10000 } : {}),
   });
   // pg emits idle-client errors independently of query promises. Don't crash a
   // whole function or leak database configuration into its logs.
@@ -50,6 +50,17 @@ export function workforceTransactionUrl(connectionString: string) {
   const url = new URL(connectionString);
   if (/^aws-[a-z0-9-]+\.pooler\.supabase\.com$/.test(url.hostname) && url.port === "5432") {
     url.port = "6543";
+    return url.toString();
+  }
+  return connectionString;
+}
+
+/** Session state and backend-targeted cancellation require a pinned backend.
+ * Only translate the documented Supavisor shared host/port pair. */
+export function workforceSessionUrl(connectionString: string) {
+  const url = new URL(connectionString);
+  if (/^aws-[a-z0-9-]+\.pooler\.supabase\.com$/.test(url.hostname) && url.port === "6543") {
+    url.port = "5432";
     return url.toString();
   }
   return connectionString;
