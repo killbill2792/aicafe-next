@@ -20,6 +20,7 @@ export type Employee = {
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
 export type BusinessProfile = { name: string | null; timezone: string | null; currency: string | null };
+type GrantedEmployee = Employee & { authorization_version: string };
 export type EmployeeProfile = Pick<Employee, "name" | "role" | "objectives" | "autonomous">;
 export type Lesson = {
   id: string;
@@ -193,10 +194,12 @@ export class WorkforceStore {
   }
 
   async grant(id: string, digest: string, connection = this.pool as Pool | PoolClient) {
-    return (await connection.query<Employee>(
-      `select e.* from aicafe_workforce.employees e
+    return (await connection.query<GrantedEmployee>(
+      `select e.*, e.xmin::text || ':' || e.ctid::text || '/' || membership.version as authorization_version
+       from aicafe_workforce.employees e
+       cross join lateral (select aicafe_workforce.owner_authorization_version(e.business_id,e.authorized_by) as version) membership
        where e.id = $1 and e.grant_digest = $2 and e.state = 'active'
-         and aicafe_workforce.owner_authorized(e.business_id, e.authorized_by)
+         and membership.version is not null
        for share of e`,
       [id, digest],
     )).rows[0];
@@ -222,7 +225,7 @@ export class WorkforceStore {
     }
   }
 
-  withGrant<T>(id: string, digest: string, run: (employee: Employee | undefined, connection: PoolClient) => Promise<T>) {
+  withGrant<T>(id: string, digest: string, run: (employee: GrantedEmployee | undefined, connection: PoolClient) => Promise<T>) {
     return this.withConnection((connection) =>
       this.transaction(connection, async () => run(await this.grant(id, digest, connection), connection)));
   }
