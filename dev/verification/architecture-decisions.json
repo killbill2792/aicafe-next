@@ -1298,11 +1298,6 @@
           "after": "30472059c864afcb563939bd4a9f5717f5eded46a16348d22ed7802a94e3a096"
         },
         {
-          "id": "external-interface:application:@assistant-ui/generative-ui/react",
-          "before": null,
-          "after": "40d4d5d9ef772f7c12caf5a9f80e9dd8ecf8b54c218fbf0082d1053eb6294969"
-        },
-        {
           "id": "external-interface:application:@supabase/supabase-js",
           "before": null,
           "after": "01568a440af7ebc9dfabaf28690622170804072e4f810f3c7ed3eaa1b7b7edd4"
@@ -1576,11 +1571,6 @@
           "id": "architecture-proposal:docs/pr9-merge-readiness.md",
           "before": null,
           "after": "473bc983b6e1b7888c83c5dd6a12b3d6e48d471ceb3b7f4828684ee06c72e433"
-        },
-        {
-          "id": "artifact:AGENTS.md",
-          "before": "3bf3ac8f97f23dd06e391ed9dfb6f03eaaa8fca4228978874e4821a1e9886a07",
-          "after": "de14c6ded425ad9ca9e15a831da40f2d8b9e1a3cc5cb43872e1ad7b9919d127a"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -2289,16 +2279,6 @@
           "after": "b1de902ddcdf6c3a01d334ba557096ad5b855205c95fb3fb3d261a6b9cee7ad2"
         },
         {
-          "id": "external-interface:application:@assistant-ui/generative-ui/spec",
-          "before": null,
-          "after": "7bc4cd41b9aea3518a5b9d8575adcf5cf0278cd2f4f8a9df6d3511985ffdaccc"
-        },
-        {
-          "id": "external-interface:application:generative-frame/spec/tools",
-          "before": null,
-          "after": "193fba62acbcb06c9829a4034df170095bf1c3fd75e6701615032175b86f7e1e"
-        },
-        {
           "id": "external-interface:application:generative-frame/tools",
           "before": null,
           "after": "992c9e4bb164ad52f77da0380b57944e3f994df120e3e4d9f3fa48717b6b1dd2"
@@ -2649,6 +2629,10 @@
         {
           "path": "src/application/http.ts",
           "observation": "Preserves existing HTTP failure boundary, adds sanitized transient classification."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Factual native error codes and conditional retryability, no prescribed next work, private role/host strings redacted. Exact head CI pending."
         }
       ],
       "changes": [
@@ -2660,7 +2644,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": null,
-          "after": "ded62713bc3736c2565a950d000d11efc1849e58dd69196be27e40be3fb6ad81"
+          "after": "f2e3295da53b29ccdb6e7b5b46bce75e32890f7e56ccbf60f772116816993b1a"
         }
       ]
     },
@@ -2784,18 +2768,22 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Combined regression includes blocked provider history, overlapping employee SQL, warmed-grant revocation/restoration and receipt reconciliation. Exact-head test execution remains required."
+        },
+        {
+          "path": "docs/native-database-reliability.md",
+          "observation": "Incident lessons distinguish native statement deadline from end-to-end request, preserve source cleanup history and require measured saturation/recovery evidence."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/native-database-reliability.md",
           "before": null,
-          "after": "5ffc0d77f0675c9aee593eb93583b022d1b0d1cee1c04514a8b3b864742b8782"
+          "after": "4761ace7fa73f7e61da2443ee0351d3ece61a05758ed6d004fd1031e657d25a1"
         },
         {
           "id": "artifact:docs/native-database-reliability.md",
           "before": null,
-          "after": "5ffc0d77f0675c9aee593eb93583b022d1b0d1cee1c04514a8b3b864742b8782"
+          "after": "4761ace7fa73f7e61da2443ee0351d3ece61a05758ed6d004fd1031e657d25a1"
         },
         {
           "id": "artifact:src/application/managed-lifecycle.ts",
@@ -3034,7 +3022,7 @@
         "managed-sessions-and-history"
       ],
       "necessity": "Owner requested advanced charts, local export, persistent widget settings and on-demand guidance. Existing Assistant UI Generative Frame and Diagrammatic packages supply the renderers; the native interaction callback requires a host persistence boundary because provider history does not own arbitrary local settings.",
-      "ownership": "Upstream createWidgetToolkit/createSpecToolkit, JSONGenerativeUI, Diagrammatic Chart and validateSpec own rendering and schema behavior. Existing application builds native discoverable tools and uses upstream buildWidgetInstructions with empty module preload. Existing presentation uses the native interaction record callback, and browser download/serialization. WidgetSnapshot is only owner UI state, not agent history. Server registry is request-scoped; cross-call incremental edit and general-purpose Interactables are not implemented. Backend persistence authorization/schema review remains separately owned.",
+      "ownership": "Upstream createWidgetToolkit/createSpecToolkit, JSONGenerativeUI, Diagrammatic Chart and validateSpec own rendering and schema behavior. Existing application builds native discoverable tools and uses upstream tool declarations and on-demand read_me without injected system guidance. Existing presentation uses the native interaction record callback, and browser download/serialization. WidgetSnapshot is only owner UI state, not agent history. Server registry is request-scoped; cross-call incremental edit and general-purpose Interactables are not implemented. Backend persistence authorization/schema review remains separately owned.",
       "nativeAlternatives": [
         {
           "name": "Generative Frame",
@@ -3057,7 +3045,7 @@
       "evidence": [
         {
           "path": "src/application/generative-ui.ts",
-          "observation": "Existing native component catalog and tools, upstream createWidgetTools/buildWidgetInstructions preload modules empty."
+          "observation": "Existing native component catalog and tools, upstream createWidgetTools/buildWidgetInstructions preload modules empty. Connector-only follow-up removes customRules, chart examples and rewritten/preloaded instruction prose; native read_me declarations handle lazy discovery. No live agent instruction update."
         },
         {
           "path": "src/application/diagrammatic.ts",
@@ -3097,39 +3085,9 @@
           "after": "1d7c1f3302f28e8db2ef8601cdafd505ccb911dd9f07a00a6e7474d1cb511caa"
         },
         {
-          "id": "artifact:src/application/diagrammatic.test.ts",
-          "before": null,
-          "after": "14ba339d21fb12d36357c321f1c79610d37da44f0011b9963769b88c14c75163"
-        },
-        {
-          "id": "artifact:src/application/diagrammatic.ts",
-          "before": null,
-          "after": "c1207e76625acf26573fdb323e52dd42b30dca42ca0b568b961ebfd333606a47"
-        },
-        {
-          "id": "artifact:src/application/generative-ui.ts",
-          "before": null,
-          "after": "474b6821c6f3e84cf6f24f017c99e46b793110b8f393dbba09544e24ec0bcb7e"
-        },
-        {
-          "id": "artifact:src/presentation/rich.tsx",
-          "before": null,
-          "after": "0ceb60221e62ca345a4cf7c085f34301ee51e802f08ff802df28f703dfd22c4a"
-        },
-        {
           "id": "cross-block-use:presentation->src/application/diagrammatic.ts",
           "before": null,
           "after": "0d6b9cf1d0c951b54644e1fbcf1db7057a4278b27007985aca2af01a0ed6c74c"
-        },
-        {
-          "id": "external-interface:application:diagrammatic/spec",
-          "before": null,
-          "after": "8bd6920ad8618f53e41c19e26549f2be51750c014566cc1fc833df1702b99d26"
-        },
-        {
-          "id": "external-interface:application:vitest",
-          "before": null,
-          "after": "235847d06ce7ade713a4fa0e02757b2b17e3187f9c376b7bf68c3083f3928eda"
         },
         {
           "id": "external-interface:presentation:diagrammatic/spec",
@@ -3142,11 +3100,6 @@
           "after": "d8b3425c663abbc852acb371a123b5d7040ab311160389fecd01c19b902971bb"
         },
         {
-          "id": "public-interface:src/application/generative-ui.ts",
-          "before": null,
-          "after": "23f9898151f2a5a0013c4103e3d80e05c20416b7ce45554dd59806354a457f64"
-        },
-        {
           "id": "runtime-dependency:package.json:diagrammatic",
           "before": null,
           "after": "06f43807abd44a36114eeb6fa116ab33b172bc1c466d9dcbce58ff52771844fa"
@@ -3155,11 +3108,6 @@
           "id": "runtime-lock:package-lock.json",
           "before": null,
           "after": "48012545ff0f55bbd52ade40c5f721807813bf8a2e07901548301da469ec50b7"
-        },
-        {
-          "id": "transport:src/application/diagrammatic.test.ts",
-          "before": null,
-          "after": "74117fea0a8c3ac545a2e8052cdb7f39159de4521444a81c7b8660bb829f696d"
         },
         {
           "id": "wire-format:src/presentation/rich.tsx",
@@ -3249,19 +3197,9 @@
       ],
       "changes": [
         {
-          "id": "architecture-proposal:ARCHITECTURE.md",
-          "before": "bff55ef0353aac9d8222b154c19745904c2b4062969b796d734237f413204196",
-          "after": "b4b02003eb33a1a14ce74349c35ee1ffc579db58f001187cbd914382740dd5ca"
-        },
-        {
           "id": "architecture-proposal:docs/consolidated-native-regression-report.md",
           "before": null,
           "after": "e366501e865f30a095f98dadbca839c5be77dea9fa762b02cf69c5a772ff6eb6"
-        },
-        {
-          "id": "artifact:ARCHITECTURE.md",
-          "before": "bff55ef0353aac9d8222b154c19745904c2b4062969b796d734237f413204196",
-          "after": "b4b02003eb33a1a14ce74349c35ee1ffc579db58f001187cbd914382740dd5ca"
         },
         {
           "id": "artifact:docs/consolidated-native-regression-report.md",
@@ -3298,6 +3236,10 @@
         {
           "path": "dev/verification/app-fixture.cjs",
           "observation": "Disposable real PostgreSQL applies product migrations except delivery-only extensions; provider and Auth emulated. Separate database lifecycle suite required; no live credentials."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Same combined scenario now measures two real 45s PostgreSQL statement cancellations under saturated scoped reader slots, queued acquisition timeout, independent tenant access, successful recovery and no waiting lock orphan. Test only; no live or changed production limit; execution pending."
         }
       ],
       "changes": [
@@ -3314,7 +3256,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "427ce626d68493ec4eefb91c7d400891a5a48e9afe29f7542358c581dc7159cf"
+          "after": "d73c15f913cce4a0f40f42392caabd688bf25bc43898eed104699b87173dc99a"
         }
       ]
     },
@@ -3330,7 +3272,7 @@
         "conversation-presentation"
       ],
       "necessity": "Preserve native session history, event delivery, input identity, scoped MCP and on-demand presentation tools without holding PostgreSQL transactions during slow provider reads. Apply current owner/employee authority when delivering evidence and preparing effects. Persist widget settings only through the existing authenticated path. The earlier branch decisions covered the initial mechanisms but not these final source fingerprints.",
-      "ownership": "OpenAI Managed Agents owns provider sessions, execution, required actions and cancellation. Official MCP SDK owns transport and request cancellation; PostgreSQL owns role enforcement and query termination. Existing application reads provider evidence outside short transactions and fences delivery; existing integration registers native generative tools and combines request and SDK abort signals. This is connection logic, not another runtime. Generative Frame on-demand instructions use pinned upstream helper. Stream delivery, mutation race windows and live transport cancellation remain explicit acceptance requirements.",
+      "ownership": "OpenAI Managed Agents owns provider sessions, execution, required actions and cancellation. Official MCP SDK owns transport and request cancellation; PostgreSQL owns role enforcement and query termination. Existing application reads provider evidence outside short transactions and fences delivery; existing integration registers native generative tools and combines request and SDK abort signals. This is connection logic, not another runtime. Generative Frame on-demand guidance uses pinned upstream tool declarations. Stream delivery, mutation race windows and live transport cancellation remain explicit acceptance requirements.",
       "nativeAlternatives": [
         {
           "name": "OpenAI Managed Agents",
@@ -3363,7 +3305,7 @@
       "evidence": [
         {
           "path": "src/application/workforce.ts",
-          "observation": "employeeAuthority/checkEmployeeAuthority and withEmployeeEvidence retain version fences; catalog rechecks original authority, native receipts reused; widget writes check matching native completed MCP item before scoped save. Immediate provider dispatch and per-event stream authority still require race-case acceptance."
+          "observation": "employeeAuthority/checkEmployeeAuthority and withEmployeeEvidence retain version fences; catalog rechecks original authority, native receipts reused; widget writes check matching native completed MCP item before scoped save. Immediate provider dispatch and per-event stream authority still require race-case acceptance. Connector-only follow-up removes customRules, chart examples and rewritten/preloaded instruction prose; native read_me declarations handle lazy discovery. No live agent instruction update."
         },
         {
           "path": "src/application/conversations.ts",
@@ -3376,6 +3318,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Reviewed combined test forces concurrent execution, stalled provider read, revoke/regrant and saturated reader cancellation. Full CI must execute it."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Factual query capability description and sanitized native failure diagnostics, not an instruction to change the employee's workflow. Existing MCP and idempotency contracts unchanged."
         }
       ],
       "changes": [
@@ -3385,19 +3331,14 @@
           "after": "ad79692b80d39ab6db4494cce39c5434259bbf9c3980b4b3da8b48f9bf298cb5"
         },
         {
-          "id": "artifact:src/application/workforce.ts",
-          "before": null,
-          "after": "bae2b60ad9c79ef5a2f49870ea76e7174bf78e2c334beca01a3e8bb20c1eafd8"
-        },
-        {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": null,
-          "after": "8784e6e8c56b330aaf62a771c56779ce80ceeea6232c9033488f3caec74f670d"
+          "after": "b65d5843193a797f8bc40de426d51fc4b57055a9ead905e8df1719506672f6aa"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": null,
-          "after": "50070554596f9d77534247a36e24a4b20a78019baa769f3ee22ebdd9f7f47b2a"
+          "after": "95988f828d80f9e17dd1b8859b14ee0df1f85158b696a1bb7d570cf4082c6e2a"
         }
       ]
     },
@@ -3475,6 +3416,191 @@
           "id": "transport:src/business/workforce-store.ts",
           "before": null,
           "after": "aeb0c467b32dd0b60f39a817b6bbe2082e76d330634a5fd35523c2f8e66e1ffb"
+        }
+      ]
+    },
+    {
+      "id": "owner-connector-only-hard-boundary",
+      "title": "Record owner-mandated native contract and parity requirements",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Engineering and architecture documentation clarifies existing ownership; no new runtime authority or dependency. Native contract parity replaces arbitrary expectations, retaining justified security and operational requirements. Independent semantic review and actual test evidence remain required.",
+      "evidence": [
+        {
+          "path": "AGENTS.md",
+          "observation": "Explicit hard boundary against duplicate schemas, model-facing examples, reasoning rules and test expectations."
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "Native provider and upstream libraries own contracts; narrow adapters, product objectives and security/operational safeguards permitted."
+        },
+        {
+          "path": "docs/connector-only-review.md",
+          "observation": "Scope, reviewed code, upstream documentation and remaining limitations."
+        },
+        {
+          "path": "AGENTS.md",
+          "observation": "Links durable incident lessons for future developers. No new agent prompt, runtime rule, schema or service."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "bff55ef0353aac9d8222b154c19745904c2b4062969b796d734237f413204196",
+          "after": "41a6875f2509b838f58c3c35c1c9b9dd9520c915d90514ff5c1c16a8a248d161"
+        },
+        {
+          "id": "architecture-proposal:docs/connector-only-review.md",
+          "before": null,
+          "after": "3235e7dc76610407027ed39a668becc09f84f8e266b37394603dadab6e259392"
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "3bf3ac8f97f23dd06e391ed9dfb6f03eaaa8fca4228978874e4821a1e9886a07",
+          "after": "536d0be027733224d81d063dd4ee088198df14fa0f3ec56c1eeba1dd2d1d2b4d"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "bff55ef0353aac9d8222b154c19745904c2b4062969b796d734237f413204196",
+          "after": "41a6875f2509b838f58c3c35c1c9b9dd9520c915d90514ff5c1c16a8a248d161"
+        },
+        {
+          "id": "artifact:docs/connector-only-review.md",
+          "before": null,
+          "after": "3235e7dc76610407027ed39a668becc09f84f8e266b37394603dadab6e259392"
+        }
+      ]
+    },
+    {
+      "id": "native-contract-parity-without-authored-guidance",
+      "title": "Remove duplicate chart and generative instructions, retain native schema parity",
+      "owner": "application",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history"
+      ],
+      "necessity": "Owner requires connector-only behavior. Previous test failed because pinned Diagrammatic accepts a shape our own test expected it to reject. Native documentation defines structural validation and error containment, not a duplicate deep validator. Existing Spec Mode customRules, examples and rewritten prompt text are unnecessary and could constrain the model.",
+      "ownership": "Installed Diagrammatic owns chart type and structural validation; native errors pass through the transport, with existing security/resource guard and renderer error boundary. Assistant UI builds present and prompt schemas, Generative Frame owns native declarations and catalog discovery. Existing Document extension, MCP transport envelope and role/objective instructions are product-specific integration, not an alternative grammar or model. No new package or AI runtime. The pinned optional instruction helper advertises edit_widget unconditionally; native read_me declarations are retained instead of rewriting its instructions or preloading a catalog. Cross-call widget editing and native updates of existing employees remain open.",
+      "nativeAlternatives": [
+        {
+          "name": "Diagrammatic AI specs",
+          "reference": "https://www.assistant-ui.com/diagrammatic/docs/ai-specs",
+          "result": "Native validateSpec and CHART_TYPES with loose JSON spec input; documentation explicitly limits validation to structural checks and recommends an error boundary. Test installed native outcome and preserve actual error messages."
+        },
+        {
+          "name": "Generative Frame tools",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/tools",
+          "result": "Use native read_me/show_widget/render_spec declarations and native catalog guidance; remove customRules and brittle system-prompt editing. Pinned buildWidgetInstructions assumes edit_widget; no unsupported tool advertised via helper."
+        },
+        {
+          "name": "OpenAI native managed computer use",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
+          "result": "Retain six-field native authentication submission limit and dynamic native action fields. Existing secure authorization, duplicate prevention, native model restriction and local resource bounds unchanged."
+        }
+      ],
+      "replacementImpact": "No data migration or new runtime dependency. Tests check native acceptance/rejection for diverse synthetic values, native schema equality and lazy guidance, not specific model responses. Existing agents may carry previously persisted guidance until their native configuration is reconciled. Current chart guard still requires narrower SVG safety review; no security certification claimed.",
+      "authorization": "Owner explicitly requested removing application-defined behavioral and data-type restrictions, recording a hard connector-only architecture boundary and rerunning complete verification. No production deployment or paid execution authorized.",
+      "evidence": [
+        {
+          "path": "src/application/diagrammatic.ts",
+          "observation": "Upstream CHART_TYPES and validateSpec, no invented numeric examples or title data-shape rule; required transport and resource/SVG checks remain."
+        },
+        {
+          "path": "src/application/diagrammatic.test.ts",
+          "observation": "Compares acceptance and native rejection/error details against installed validator; tests unsafe SVG and resource limits separately."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Native present and prompt schemas and native Spec Mode declarations, no application customRules or rewritten helper instructions."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Parity tests for native present/prompt parameters, native render_spec declaration and read_me catalog guidance."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Retains owner-defined objective/profile and evidence/privacy boundaries; removes unnecessary method suggestions and appended prompt prose. No live agent update."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Chart filename fallback handles nonstring title without rejecting native accepted content; existing error boundary and rendering remain."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Default saved-agent guidance reduced to employee profile, confidentiality and established grants; existing provider sessions not reconfigured."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/diagrammatic.test.ts",
+          "before": null,
+          "after": "b3e746bd4ac0859456a654ba9a2aeabb9f6c558fc7c7280f3d09239afece1e92"
+        },
+        {
+          "id": "artifact:src/application/diagrammatic.ts",
+          "before": null,
+          "after": "8e16532c8818a774c3e844391fd8be3fd397c4a037244f4e06c086eb2adb380e"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.test.ts",
+          "before": null,
+          "after": "b776615232504c86a663774c5e6cad2f8a6e6131c6cabbb48929df19e52883da"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": null,
+          "after": "51ae3d1b2a9072a6a67262fb9d89038106d7b0e85033e6919bf234bf7c3ecc20"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": null,
+          "after": "5b2831f5b20172afbbec852dcc90b0395e92f2569e59bd940a5d8b396c2739a5"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": null,
+          "after": "b80c01ff052f43814bbd173e9adf35a8b4be2e7600bc2945e346debc998fc5d6"
+        },
+        {
+          "id": "external-interface:application:@assistant-ui/generative-ui/react",
+          "before": null,
+          "after": "03c9ac73043ec6713fcaf56b740671d937665f4cf8caacbafec41f66d88e69b8"
+        },
+        {
+          "id": "external-interface:application:@assistant-ui/generative-ui/spec",
+          "before": null,
+          "after": "79c9eed0974c0749d0736ccbf046bea262e51385b0564b5169023a027a45628f"
+        },
+        {
+          "id": "external-interface:application:diagrammatic/spec",
+          "before": null,
+          "after": "2ec5afd648249705db444a7721a14ead91be65d257e83069eb7ba92b03755716"
+        },
+        {
+          "id": "external-interface:application:generative-frame/spec/tools",
+          "before": null,
+          "after": "18ca6cda7b56cf878d5e3dc723282fb9adcf5fbccb9d7c6bb7e3b9eb7956e7cb"
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": null,
+          "after": "9474ba732b335349c0375e6b30f4386bb72a6aa505d26fdb2cf66be7587975af"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": null,
+          "after": "992926b6d34590d35994501051284744316d7987991aed85e86b535fed7f0dd2"
+        },
+        {
+          "id": "transport:src/application/diagrammatic.test.ts",
+          "before": null,
+          "after": "3ea7c479798ae37bcdd7a4555066a3b29a680ce9e6c9e4c7d05204e712c7c687"
+        },
+        {
+          "id": "transport:src/application/generative-ui.test.ts",
+          "before": null,
+          "after": "27baa993b24b222ed787025df39181a61ca95837220add38a39e327d4240b330"
         }
       ]
     },

@@ -152,7 +152,7 @@ function ChartSurface({spec:input}:{spec:unknown}) {
   const area = useRef<HTMLDivElement>(null);
   let spec;
   try { spec = checkedChart(input); } catch { return <p role="status">This chart specification is incomplete or invalid.</p>; }
-  const title = safeName(spec.title ?? "chart");
+  const title = safeName(typeof spec.title === "string" ? spec.title : "chart");
   function saveSvg() {
     const svg = area.current?.querySelector("svg");
     if (!svg) return;

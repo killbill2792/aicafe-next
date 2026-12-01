@@ -240,6 +240,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       let secondHeld = false;
       let cancellation: Promise<unknown> | undefined;
       let survivor: ReturnType<typeof call> | undefined;
+      const deadlineRequests: Promise<unknown>[] = [];
       const abort = new AbortController();
       let slow: ReturnType<typeof call> | undefined;
       let history: ReturnType<typeof sharedWorker.conversationPage> | undefined;
@@ -312,6 +313,56 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await call(0,"select name from business",sharedWorker)).result.content[0].text).toContain("Fixture cafe");
         await admin.query("select pg_advisory_unlock(842061)");
         held = false;
+        // Measure the configured native statement deadline under a saturated
+        // reader pool. No artificial application timer, model restriction or
+        // production load: these are disposable native PostgreSQL lock waits.
+        await admin.query("select pg_advisory_lock(842061)");
+        held = true;
+        await admin.query("select pg_advisory_lock(842062)");
+        secondHeld = true;
+        const measure = async (i: number, sql: string, worker = sharedWorker) => {
+          const started = performance.now();
+          const response = await call(i, sql, worker);
+          return { response, elapsedMs: Math.round(performance.now()-started) };
+        };
+        const timedA = measure(0,"select name, pg_advisory_xact_lock(842061) from business");
+        const timedB = measure(1,"select name, pg_advisory_xact_lock(842062) from business");
+        deadlineRequests.push(timedA,timedB);
+        void timedA.catch(()=>{});
+        void timedB.catch(()=>{});
+        await expect.poll(waitingLocks,{timeout:5000}).toEqual([842061,842062]);
+        const queued = measure(0,"select name from business");
+        deadlineRequests.push(queued);
+        void queued.catch(()=>{});
+        const independent = await measure(2,"select name from business",workers[2]);
+        expect(independent.response.result.isError).not.toBe(true);
+        expect(independent.response.result.content[0].text).toContain("Another tenant");
+        const acquisition = await queued;
+        expect(acquisition.response.result.isError).toBe(true);
+        expect(acquisition.response.result.content[0].text).toContain("timed out");
+        expect(acquisition.elapsedMs).toBeGreaterThanOrEqual(9000);
+        expect(acquisition.elapsedMs).toBeLessThan(20000);
+        const deadlineResults = await Promise.all([timedA,timedB]);
+        for (const outcome of deadlineResults) {
+          expect(outcome.response.result.isError).toBe(true);
+          expect(outcome.response.result.content[0].text).toContain("57014");
+          expect(outcome.response.result.content[0].text).toContain("statement timeout");
+          expect(outcome.elapsedMs).toBeGreaterThanOrEqual(44000);
+          expect(outcome.elapsedMs).toBeLessThan(60000);
+        }
+        expect(await waitingLocks()).toEqual([]);
+        const recovered = await measure(0,"select name from business");
+        expect(recovered.response.result.isError).not.toBe(true);
+        expect(recovered.response.result.content[0].text).toContain("Fixture cafe");
+        console.info("Resource lifecycle deadline evidence (disposable PostgreSQL)", {
+          saturatedReaderSlots:2, statementElapsedMs:deadlineResults.map(value=>value.elapsedMs),
+          acquisitionElapsedMs:acquisition.elapsedMs, independentTenantElapsedMs:independent.elapsedMs,
+          recoveryElapsedMs:recovered.elapsedMs, orphanedWaits:(await waitingLocks()).length,
+        });
+        await admin.query("select pg_advisory_unlock(842061)");
+        held = false;
+        await admin.query("select pg_advisory_unlock(842062)");
+        secondHeld = false;
         // A cached reader is not a cached grant. Pause/regrant while the
         // history response is outstanding; neither stale read may escape.
         const stale = (await sharedWorker.tools(tokens[0]))!;
@@ -329,6 +380,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         await history?.catch(()=>{});
         if (held) await admin.query("select pg_advisory_unlock(842061)");
         if (secondHeld) await admin.query("select pg_advisory_unlock(842062)");
+        await Promise.allSettled(deadlineRequests);
         await cancellation?.catch(()=>{});
         await survivor?.catch(()=>{});
         await slow?.catch(()=>{});
@@ -349,7 +401,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await Promise.all(readers.map(r=>r.close()));
       await Promise.all(stores.map(s=>s.close()));
     }
-  }, 45000);
+  }, 110000);
 
   it("releases native advisory locks before returning even after failed work", async () => {
     for (let i = 0; i < 12; i++) {

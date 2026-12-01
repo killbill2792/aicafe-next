@@ -37,29 +37,32 @@ async function result(work: () => Promise<unknown>) {
   try {
     return reply(await work());
   } catch (error) {
-    if (!(error instanceof ToolFailure)) {
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
-      console.error("Business MCP operation failed", {
-        code: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : undefined,
-        category: code === "53300" || /too many connections|connection limit|too many clients|max client/i.test(error instanceof Error ? error.message : "")
-          ? "database connection limit" : /statement timeout|canceling statement/i.test(error instanceof Error ? error.message : "") || code === "57014"
-          ? "database statement canceled" : /timeout|timed out/i.test(error instanceof Error ? error.message : "")
-          ? "connection timeout" : /not scoped to this workspace/i.test(error instanceof Error ? error.message : "")
-          ? "reader authorization failed" : "business tool failure",
-      });
-    }
-    const code = error instanceof Error && "code" in error ? error.code : undefined;
+    const rawCode = error instanceof Error && "code" in error ? error.code : undefined;
+    const code = typeof rawCode === "string" && /^[A-Z0-9_]{1,32}$/.test(rawCode) ? rawCode : undefined;
     const message = error instanceof Error ? error.message : "";
-    const text = error instanceof ToolFailure ? error.message
-      : code === "53300" || /too many connections|connection limit|too many clients|max client/i.test(message)
-        ? "Database capacity is temporarily exhausted. Do not repeat this request immediately; continue independent work or defer until recovery."
-        : code === "57014" || /statement timeout|canceling statement/i.test(message)
-          ? "The database statement was canceled. Check the operation state before retrying."
-          : /timeout|timed out/i.test(message) || code === "ETIMEDOUT"
-            ? "The service timed out. Do not immediately repeat; verify whether any operation with effects was accepted before retrying."
-            : /not scoped to this workspace/i.test(message)
-              ? "The business reader is not authorized for this workspace. Do not retry without corrected access."
-              : "The business service could not complete this operation. Verify the outcome before retrying any operation with effects.";
+    // MCP reports failures; the managed agent decides its next operation.
+    // Keep raw connection/role details private and report native identifiers.
+    if (error instanceof ToolFailure)
+      return { isError: true, content: [{ type: "text" as const, text: error.message }] };
+    const capacity = code === "53300" || /too many connections|connection limit|too many clients|max client/i.test(message);
+    const canceled = code === "57014" || /statement timeout|canceling statement/i.test(message);
+    const timeout = code === "ETIMEDOUT" || /timeout|timed out/i.test(message);
+    const authorization = code === "42501" || /not scoped to this workspace/i.test(message);
+    const category = capacity ? "database connection limit"
+      : canceled ? "database statement canceled"
+      : timeout ? "service timeout"
+      : authorization ? "reader authorization failed" : "business tool failure";
+    console.error("Business MCP operation failed", { code, category });
+    const detail = capacity
+      ? "Database capacity is temporarily exhausted. Retryability: transient, capacity dependent. Operation outcome: unconfirmed."
+      : canceled
+        ? "The database statement was canceled." + (/statement timeout/i.test(message) ? " Reason: statement timeout." : "") + " Retryability: conditional."
+        : timeout
+          ? "The service timed out. Retryability: conditional. Operation outcome: unconfirmed."
+          : authorization
+            ? "The business reader is not authorized for this workspace. Retryability: requires authorization change."
+            : "The business service could not complete this operation. Retryability and operation outcome: unconfirmed.";
+    const text = code ? `${detail} Error code: ${code}.` : detail;
     return { isError: true, content: [{ type: "text" as const, text }] };
   }
 }
@@ -71,7 +74,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     annotations: { readOnlyHint: true },
   }, () => result(tools.profile));
   server.registerTool("query_business", {
-    description: "Run native read-only PostgreSQL against the authorized business. Discover relations, columns and reusable functions in aicafe_records with PostgreSQL catalog queries. Join business records, provider evidence and history as needed. Source and coverage fields describe what was actually observed.",
+    description: "Execute read-only PostgreSQL against the authorized business database.",
     inputSchema: { sql: z.string().min(1) },
     annotations: { readOnlyHint: true },
   }, ({ sql }, { signal }) => result(() => tools.query(sql, AbortSignal.any([request.signal, signal]))));
@@ -80,7 +83,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     annotations: { readOnlyHint: true },
   }, () => result(tools.lessons));
   server.registerTool("remember_lesson", {
-    description: "Retain a useful sourced business lesson for your future sessions. Reuse the same id if retrying the same write.",
+    description: "Store an employee lesson. The id identifies an idempotent write.",
     inputSchema: { id: z.uuid(), ...learning },
     annotations: { destructiveHint: false, idempotentHint: true },
   }, ({ id, ...value }) => result(() => tools.learn(id, value)));
@@ -93,12 +96,12 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     annotations: { readOnlyHint: true },
   }, () => result(tools.coworkers));
   server.registerTool("ask_coworker", {
-    description: "Send a colleague work in a separate managed session. Reuse requestId when retrying the same handoff. A receipt means accepted, and coworker_result retrieves its progress and result.",
+    description: "Assign work to a colleague in a managed session. The requestId identifies an idempotent handoff; the receipt contains its session ID.",
     inputSchema: { employeeId: z.uuid(), requestId: z.uuid(), objective: z.string().min(1) },
     annotations: { destructiveHint: false },
   }, ({ employeeId, requestId, objective }) => result(() => tools.askCoworker(employeeId, requestId, objective)));
   server.registerTool("coworker_result", {
-    description: "Check progress or get the answer for work you handed to a colleague. Use the session ID from the handoff receipt.",
+    description: "Retrieve the status and result of a colleague’s managed session.",
     inputSchema: { sessionId: z.string().min(1) },
     annotations: { readOnlyHint: true },
   }, ({ sessionId }) => result(() => tools.coworkerResult(sessionId)));

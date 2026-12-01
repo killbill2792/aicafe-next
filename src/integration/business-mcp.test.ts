@@ -43,10 +43,12 @@ describe("business MCP over the official HTTP transport", () => {
       expect(query).toHaveBeenCalledWith(sql, expect.any(AbortSignal));
       expect(result).toMatchObject({ content: [{ type: "text", text: expect.stringContaining("237") }] });
       expect(await client.callTool({ name: "query_business", arguments: { sql: "select unavailable" } })).toMatchObject({ isError: true });
-      for (const [sql, expected] of [["select capacity", "capacity is temporarily exhausted"], ["select timeout", "service timed out"], ["select canceled", "statement was canceled"]]) {
+      for (const [sql, expected, code] of [["select capacity", "capacity is temporarily exhausted", "53300"], ["select timeout", "service timed out", "ETIMEDOUT"], ["select canceled", "statement was canceled", "57014"]]) {
         const failure = await client.callTool({ name: "query_business", arguments: { sql } });
         expect(failure).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining(expected) }] });
-        expect(JSON.stringify(failure)).not.toMatch(/secret-role|private-host/);
+        expect(JSON.stringify(failure)).toContain(code);
+        expect(JSON.stringify(failure)).toContain("Retryability:");
+        expect(JSON.stringify(failure)).not.toMatch(/secret-role|private-host|continue independent work|Do not repeat|before retrying/i);
       }
       // `present` publishes Assistant UI's generative UI vocabulary, with its recursive children intact.
       const present = listed.find(({ name }) => name === "present")!;
