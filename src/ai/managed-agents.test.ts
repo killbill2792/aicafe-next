@@ -13,7 +13,9 @@ it("uses native session authorization, automations and input idempotency", async
       const headers = new Headers(init?.headers);
       const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
       calls.push({ path, method, headers, body });
-      if (method === "GET") return Response.json({ tools: [...calls[0].body.tools as unknown[], connector] });
+      if (method === "GET") return Response.json(path.includes("/sessions/")
+        ? { id: "session-id", agent: { model: "configured-model" } }
+        : { model: "configured-model", tools: [...calls[0].body.tools as unknown[], connector] });
       if (path.endsWith("/events")) return new Response(null, { status: 202 });
       return Response.json({ id: path.split("/").at(-1), status: "active" });
     },
@@ -33,8 +35,8 @@ it("uses native session authorization, automations and input idempotency", async
 
   expect(calls.every(({ headers }) => headers.get("openai-beta") === "agents=v1")).toBe(true);
   expect(calls.map(({ path }) => path)).toEqual([
-    "/v1/agents", "/v1/agents/agent-id", "/v1/agents/sessions", "/v1/agents/automations",
-    "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events",
+    "/v1/agents", "/v1/agents/agent-id", "/v1/agents/sessions", "/v1/agents/sessions/session-id", "/v1/agents/automations",
+    "/v1/agents/sessions/session-id", "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events",
   ]);
   expect(calls[0].body).toMatchObject({ name: "Luna", model: "configured-model", multi_agent: { enabled: true } });
   expect(calls[0].body.tools).toEqual(expect.arrayContaining([{ type: "automations" }, { type: "web_search" }]));
@@ -43,16 +45,16 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "none" }, input: [{ role: "user", content: input }] });
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
-  expect(calls[2].body.agent).toEqual({ tools: [
+  expect(calls[2].body.agent).toEqual({ model: "configured-model", tools: [
     { type: "mcp", server_label: "aicafe", required: true, connection_origin: "service",
       credential_id: "cred-1", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
     { type: "web_search" }, { type: "automations" }, connector,
   ] });
-  expect(calls[3].body).toMatchObject({ target: { type: "existing_session", session_id: "session-id", instructions: "Follow up" } });
-  expect(calls[4].headers.get("idempotency-key")).toBe("input-key");
-  expect(calls[4].body).toMatchObject({ events: [{ type: "agent.session.input.message" }] });
-  expect(calls[5].body).toMatchObject({ events: [{ type: "agent.session.input.cancel" }] });
-  expect(calls[6].body).toEqual({ events: [{ type: "agent.session.input.mcp_approval_request_result",
+  expect(calls[4].body).toMatchObject({ target: { type: "existing_session", session_id: "session-id", instructions: "Follow up" } });
+  expect(calls[6].headers.get("idempotency-key")).toBe("input-key");
+  expect(calls[6].body).toMatchObject({ events: [{ type: "agent.session.input.message" }] });
+  expect(calls[7].body).toMatchObject({ events: [{ type: "agent.session.input.cancel" }] });
+  expect(calls[8].body).toEqual({ events: [{ type: "agent.session.input.mcp_approval_request_result",
     request_id: "native-approval", response: { type: "mcp_tool_call", decision: "deny" } }] });
 });
 
@@ -79,7 +81,7 @@ it("uses SDK retries for safe reads and keyed messages but never repeats an unce
       if (number === 1) return Response.json({ error: { message: "Provider acknowledgement unavailable" } }, {
         status: 503, headers: { "retry-after-ms": "1" },
       });
-      return path.endsWith("/events") ? new Response(null, { status: 202 }) : Response.json({ id: "existing-session" });
+      return path.endsWith("/events") ? new Response(null, { status: 202 }) : Response.json({ id: "existing-session", agent: { model: "configured-model" } });
     },
   });
   const agents = new ManagedAgents(client, "configured-model", "https://cafe.test/api/employee-mcp");
@@ -88,7 +90,7 @@ it("uses SDK retries for safe reads and keyed messages but never repeats an unce
   await expect(agents.createSession({ agentId: "saved-agent", tools: [], metadata: {}, input: "New assignment" }))
     .rejects.toMatchObject({ status: 503 });
   expect(Object.fromEntries(attempted)).toEqual({
-    "/v1/agents/sessions/existing-session": 2,
+    "/v1/agents/sessions/existing-session": 3,
     "/v1/agents/sessions/existing-session/events": 2,
     "/v1/agents/sessions": 1,
   });
@@ -100,7 +102,7 @@ it("saves Assistant UI's prompt_user as an async native function tool and return
   const api = new OpenAI({
     apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
     fetch: async (_request, init) => {
-      if (init?.method === "GET") return Response.json({ tools: [
+      if (init?.method === "GET") return Response.json({ model: "configured-model", tools: [
         { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
         { type: "web_search" },
       ] });
@@ -121,13 +123,13 @@ it("adds the configured function tools to sessions of employees saved before the
   const mcp = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } };
   const api = new OpenAI({
     apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
-    fetch: async () => Response.json({ id: "agent-id", tools: [mcp] }),
+    fetch: async () => Response.json({ id: "agent-id", model: "m", tools: [mcp] }),
   });
   const promptUser = { type: "function" as const, async: true, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
   const tools = await new ManagedAgents(api, "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id");
   expect(tools.filter((tool) => tool.type === "function")).toEqual([promptUser]);
   const saved = await new ManagedAgents(new OpenAI({ apiKey: "k", baseURL: "https://fixture.test/v1", maxRetries: 0,
-    fetch: async () => Response.json({ id: "agent-id", tools: [mcp, promptUser] }) }), "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id");
+    fetch: async () => Response.json({ id: "agent-id", model: "m", tools: [mcp, promptUser] }) }), "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id");
   expect(saved.filter((tool) => tool.type === "function")).toHaveLength(1);
 });
 
@@ -163,7 +165,7 @@ it("uses the native Vercel machine header only on the verified business MCP in s
   const staging = "https://cafe-git-test.vercel.app/api/employee-mcp";
   const unrelated = { type: "mcp", server_label: "unrelated", transport: { type: "http", server_url: "https://unrelated.test/mcp" } };
   const api = new OpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1",
-    fetch: async () => Response.json({ tools: [
+    fetch: async () => Response.json({ model: "fixture-model", tools: [
       { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: canonical } }, unrelated,
     ] }) });
   const agents = new ManagedAgents(api, "fixture-model", canonical, [], { url: staging, protectionSecret: "fixture-bypass" });
@@ -210,4 +212,41 @@ it("uses the official Vault and credential API with scoped metadata and exact MC
     metadata: credentialMetadata, auth: { type: "static_bearer", mcp_server_url: staging, token: "fixture-token" },
   } });
   expect(calls.at(-1)).toMatchObject({ path: "/v1/vaults/vault_1", method: "DELETE" });
+});
+
+
+it("pins Luna on a new native session and reconciles an existing saved agent and session without recreating either", async () => {
+  const calls: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
+  let savedModel = "gpt-6.2-astra";
+  let sessionModel = "gpt-6.2-astra";
+  const mcp = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/mcp" } };
+  const api = new OpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      const path = new URL(String(request)).pathname;
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      calls.push({ method, path, body });
+      if (path === "/v1/agents/agent-1") {
+        if (method === "POST") savedModel = body.model;
+        return Response.json({ id: "agent-1", model: savedModel, tools: [mcp] });
+      }
+      if (path === "/v1/agents/sessions/session-1") {
+        if (method === "POST") sessionModel = body.agent.model;
+        return Response.json({ id: "session-1", agent: { model: sessionModel } });
+      }
+      if (path.endsWith("/events")) return new Response(null, { status: 202 });
+      return Response.json({ id: "new-session", agent: { model: body.agent.model } });
+    } });
+  const agents = new ManagedAgents(api, "gpt-6-luna", "https://cafe.test/mcp");
+  const tools = await agents.sessionTools("agent-1");
+  await agents.createSession({ agentId: "agent-1", tools, metadata: {}, input: "New conversation" });
+  await agents.steer("session-1", [{ type: "input_text", text: "Continue" }], "first");
+  await agents.steer("session-1", [{ type: "input_text", text: "Continue again" }], "second");
+  expect(calls.filter(c => c.method === "POST").map(c => ({ path: c.path, model: c.body.model ?? (c.body.agent as { model?: string } | undefined)?.model }))).toEqual([
+    { path: "/v1/agents/agent-1", model: "gpt-6-luna" },
+    { path: "/v1/agents/sessions", model: "gpt-6-luna" },
+    { path: "/v1/agents/sessions/session-1", model: "gpt-6-luna" },
+    { path: "/v1/agents/sessions/session-1/events", model: undefined },
+    { path: "/v1/agents/sessions/session-1/events", model: undefined },
+  ]);
 });

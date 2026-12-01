@@ -75,7 +75,7 @@ export class ManagedAgents {
   }
 
   editEmployee(id: string, name: string) {
-    return this.api.update(id, { name }, { maxRetries: 0 });
+    return this.api.update(id, { name, model: this.model }, { maxRetries: 0 });
   }
 
   async agentForEmployee(businessId: string, employeeId: string) {
@@ -133,6 +133,10 @@ export class ManagedAgents {
           ...(this.stagingMcp ? { headers: { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } } : {}) } };
     });
     if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
+    if (saved.model !== this.model) {
+      const updated = await this.api.update(agentId, { model: this.model }, { maxRetries: 0 });
+      if (updated.model !== this.model) throw new Error("OpenAI has not confirmed the required employee model.");
+    }
     // Employees saved before a function tool existed never persisted it. The session list is the whole list, so any
     // configured function tool the saved agent lacks is added here and every conversation reaches it.
     const present = new Set(tools.flatMap((tool) => tool.type === "function" ? [tool.name] : []));
@@ -142,7 +146,7 @@ export class ManagedAgents {
   createSession(input: ConversationInput) {
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { tools: input.tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, tools: input.tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
@@ -153,6 +157,14 @@ export class ManagedAgents {
 
   session(id: string, signal?: AbortSignal) {
     return this.api.sessions.retrieve(id, { signal });
+  }
+
+  /** Saved-agent changes do not propagate to existing native sessions. */
+  private async ensureSessionModel(sessionId: string) {
+    const session = await this.session(sessionId);
+    if (session.agent.model === this.model) return;
+    const updated = await this.api.sessions.update(sessionId, { agent: { model: this.model } }, { maxRetries: 0 });
+    if (updated.agent.model !== this.model) throw new Error("OpenAI has not confirmed the required session model.");
   }
 
   sessions(agentId: string, metadata: Record<string, string>, signal?: AbortSignal) {
@@ -196,6 +208,7 @@ export class ManagedAgents {
   }
 
   async steer(sessionId: string, input: AgentInput, key: string) {
+    await this.ensureSessionModel(sessionId);
     await this.api.sessions.events.create(sessionId, {
       "Idempotency-Key": key,
       events: [{ type: "agent.session.input.message", input: [message(input)] }],
@@ -230,7 +243,8 @@ export class ManagedAgents {
     return this.api.automations.retrieve(id);
   }
 
-  schedule(sessionId: string, schedule: Routine, instructions: string) {
+  async schedule(sessionId: string, schedule: Routine, instructions: string) {
+    await this.ensureSessionModel(sessionId);
     return this.api.automations.create({
       ...schedule,
       target: { type: "existing_session", session_id: sessionId, instructions },
@@ -245,7 +259,9 @@ export class ManagedAgents {
     return this.api.automations.pause(id, { maxRetries: 0 });
   }
 
-  resumeRoutine(id: string) {
+  async resumeRoutine(id: string) {
+    const routine = await this.routine(id);
+    if (routine.target.type === "existing_session") await this.ensureSessionModel(routine.target.session_id);
     return this.api.automations.resume(id, { maxRetries: 0 });
   }
 

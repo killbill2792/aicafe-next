@@ -132,7 +132,7 @@ function emulator() {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
   const sessionView = (s) => ({
-    id: s.id, object: "agent.session", agent: { id: s.agentId, tools: s.tools.map((tool) => {
+    id: s.id, object: "agent.session", agent: { id: s.agentId, model: s.model, tools: s.tools.map((tool) => {
       if (tool.type !== "mcp" || tool.transport.type !== "http") return tool;
       const { authorization, headers, ...transport } = tool.transport;
       return { ...tool, transport };
@@ -254,7 +254,7 @@ function emulator() {
     if (p === "/agents" && req.method === "POST") { const a = { id: id("agent"), object: "agent", ...body }; agents.set(a.id, a); return send(200, a); }
     if ((m = p.match(/^\/agents\/(agent_[a-f0-9]+)$/))) { const a = agents.get(m[1]); if (!a) return send(404, { error: { message: "No agent" } }); Object.assign(a, body); return send(200, a); }
     if (p === "/agents/sessions" && req.method === "POST") {
-      const s = { id: id("sess"), agentId: body.agent_id, vaultIds: body.vault_ids ?? [], hosted: body.environment?.type === "openai_hosted", metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
+      const s = { id: id("sess"), agentId: body.agent_id, model: body.agent?.model ?? agents.get(body.agent_id)?.model, vaultIds: body.vault_ids ?? [], hosted: body.environment?.type === "openai_hosted", metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
       const mcp = s.tools.find(t => t.type === "mcp" && t.server_label === "aicafe");
       const credential = credentials.get(mcp?.credential_id);
       if (mcp?.transport.authorization || !credential || !s.vaultIds.includes(credential.vault_id) ||
@@ -287,7 +287,7 @@ function emulator() {
       if (!s) return send(404, { error: { message: "No such session" } });
       const rest = m[2] ?? "";
       if (!rest && req.method === "GET") return send(200, sessionView(s));
-      if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
+      if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; if (body.agent?.model) s.model = body.agent.model; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
       if (!rest && req.method === "DELETE") { sessions.delete(s.id); return send(200, { id: s.id, deleted: true, object: "agent.session.deleted" }); }
       if (rest === "items") return list(s.items);
       if (rest === "turns") return list([...s.turns].reverse());
@@ -399,7 +399,7 @@ async function startApp({ port, build = true } = {}) {
     CAFE_BUSINESS_ID: businessId,
     OPENAI_API_KEY: "fixture-key",
     OPENAI_BASE_URL: agents.url,
-    OPENAI_AGENT_MODEL: "fixture-model",
+    OPENAI_AGENT_MODEL: "gpt-6-luna",
     AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
     AICAFE_WORKFORCE_DATABASE_URL: pg.app,
     AICAFE_BUSINESS_READER_DATABASE_URL: pg.reader,

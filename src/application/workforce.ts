@@ -927,7 +927,8 @@ export function configuredWorkforce() {
   if (runtime) return runtime;
   const env = process.env;
   const key = env.OPENAI_API_KEY;
-  const model = env.OPENAI_AGENT_MODEL;
+  // Owner-approved model policy: all managed employee execution uses Luna.
+  const model = "gpt-6-luna";
   const mcpUrl = env.AICAFE_MCP_URL;
   const controlUrl = env.AICAFE_WORKFORCE_DATABASE_URL;
   const readerUrl = env.AICAFE_BUSINESS_READER_DATABASE_URL;
@@ -935,7 +936,7 @@ export function configuredWorkforce() {
   const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const businessId = env.CAFE_BUSINESS_ID;
-  if (!key || !model || !mcpUrl || !controlUrl || !readerUrl || !grantSecret || !supabaseUrl || !supabaseKey || !businessId) {
+  if (!key || !mcpUrl || !controlUrl || !readerUrl || !grantSecret || !supabaseUrl || !supabaseKey || !businessId) {
     throw new AccessError(503, "The managed workforce is being configured.");
   }
   const url = new URL(mcpUrl);
