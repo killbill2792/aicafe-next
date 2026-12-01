@@ -36,6 +36,12 @@ describe("Toast original orders use the universal source path",()=>{
     expect(request.mock.calls[0][0]).toContain("businessDate=20261201");
     expect(from.mock.calls).toEqual([["external_records"]]);
   });
+  it("preserves the legacy local closeout fallback for an order without businessDate",async()=>{
+    const {db,client}=fixture([],[{...raw,businessDate:null,openedDate:"2026-12-01T10:30:00Z"}]);
+    const rows=await observeToastOrders(db,{businessId,account,timezone:"America/Los_Angeles",closeoutHour:4},
+      {businessDate:"2026-11-30"},Date.now()+60000,client);
+    expect(rows).toEqual([expect.objectContaining({archiveIdentity:expect.objectContaining({business_date:"2026-11-30"})})]);
+  });
   it("never certifies a foreign location or wrong business date",async()=>{
     const {db,client}=fixture([],[{...raw,businessDate:20261130}]);
     await expect(observeToastOrders(db,{businessId,account},{businessDate:"2026-12-01"},Date.now()+60000,client)).rejects.toThrow();

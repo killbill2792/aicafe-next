@@ -3,9 +3,11 @@ import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {synchronizeSource, type SourceRecord} from "../externalData/archive.server";
 import {createToastClient,GUID,ToastApiError,toToastTimestamp} from "./client";
+import {sourceBusinessDay} from "./sourceDates";
 
 type Scope = {businessDate:string} | {modifiedFrom:string;modifiedThrough:string};
-const order = z.looseObject({guid:GUID,businessDate:z.number().int(),
+type OrderSource={businessId:string;account:string;timezone?:string;closeoutHour?:number};
+const order = z.looseObject({guid:GUID,businessDate:z.number().int().nullish(),openedDate:z.string().nullish(),
   modifiedDate:z.string(),restaurantGuid:GUID.nullish()});
 const pageSchema=z.array(order).max(100);
 const daySchema=z.iso.date();
@@ -21,7 +23,7 @@ type Identity={source_key:string;capture_key:string;source_updated_at:string|nul
 /** Uses the already deployed universal archive and checkpoint contract.
  * No normalized order, sale total, fee estimate, rollup, or derived job.
  * Activate only after the legacy writer is stopped and identity parity is proven. */
-export async function observeToastOrders(db:SupabaseClient,source:{businessId:string;account:string},
+export async function observeToastOrders(db:SupabaseClient,source:OrderSource,
   window:Scope,deadlineAt:number,client=createToastClient(db,source.businessId)) {
   GUID.parse(source.businessId);GUID.parse(source.account);
   const daily="businessDate" in window;
@@ -32,7 +34,7 @@ export async function observeToastOrders(db:SupabaseClient,source:{businessId:st
   if(!daily && timeOf(scope.modifiedFrom)>=timeOf(scope.modifiedThrough))
     throw new ToastApiError("invalid_response");
   const stream=daily?"business-date:"+scope.businessDate:"modified-orders";
-  return synchronizeSource(db,{...source,provider:"toast"},{
+  return synchronizeSource(db,{businessId:source.businessId,account:source.account,provider:"toast"},{
     capability:{resource:"order",permission:"orders"},stream,
     scope,mode:daily?"window":"incremental",
     authorize:()=>client.assertSourceAccess(source.account,"orders"),
@@ -65,7 +67,13 @@ export async function observeToastOrders(db:SupabaseClient,source:{businessId:st
         }
       }
       const records:SourceRecord[]=rows.map(row=>{
-        const key=row.guid.toLowerCase(),day=dateOf(row.businessDate),modified=timeOf(row.modifiedDate);
+        const key=row.guid.toLowerCase(),modified=timeOf(row.modifiedDate);
+        // The previous source parser used the verified café cutoff for orders
+        // where Toast omits businessDate. Keep the original JSON unchanged.
+        const day=row.businessDate!=null?dateOf(row.businessDate):
+          row.openedDate&&source.timezone&&source.closeoutHour!=null?
+            sourceBusinessDay(new Date(timeOf(row.openedDate)),source.timezone,source.closeoutHour):null;
+        if(!day)throw new ToastApiError("invalid_response");
         if(row.restaurantGuid&&row.restaurantGuid.toLowerCase()!==source.account.toLowerCase())
           throw new ToastApiError("unauthorized_location");
         if(daily ? day!==observed.businessDate :

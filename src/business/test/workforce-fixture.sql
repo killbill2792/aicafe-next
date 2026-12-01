@@ -318,9 +318,15 @@ insert into public.timecards (id,business_id,hourly_wage_cents,clock_in,clock_ou
 -- The legacy repository owns and independently tests the actual native
 -- source writer and payment reconciliation. This fixture models the deployed
 -- catalog prerequisite only; do not duplicate the source implementation here.
-create view public.toast_payment_reconciliation with (security_invoker=true) as
- select business_id,payment_ref,original_processing_fee_cents from public.toast_payment_facts;
-create function public.pos_refresh_daily_fees(uuid,date,text,boolean) returns void
-language plpgsql security invoker as $fixture$ begin null; end $fixture$;
-revoke all on function public.pos_refresh_daily_fees(uuid,date,text,boolean) from public;
+-- Disposable migration gate fixture only: model a committed source-only
+-- incremental observation, not the abandoned fee writer.
+create table public.external_sync_checkpoints (
+  business_id uuid, provider text, source_account text, resource text, stream text,
+  last_complete_at timestamptz, last_complete_mode text, last_complete_scope jsonb
+);
+insert into public.external_sync_checkpoints
+select business_id,'toast',restaurant_guid::text,'order','modified-orders',
+  clock_timestamp(),'incremental','{"modifiedThrough":"2026-12-01T00:00:00Z"}'::jsonb
+from public.toast_location_mappings where verified_at is not null;
+
 grant select on all tables in schema public to authenticated;

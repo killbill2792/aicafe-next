@@ -35,20 +35,27 @@ export function nextOrderWindow(cursor:string,now:Date){
  return previous>=end?null:{modifiedFrom:new Date(previous-2*minute).toISOString(),
   modifiedThrough:new Date(Math.min(end,previous+60*minute)).toISOString()};
 }
-async function captureOrders(db:SupabaseClient,s:Source,businessDay:string,now:Date,deadlineAt:number){
+async function captureOrders(db:SupabaseClient,s:Source,m:Mapping,businessDay:string,now:Date,deadlineAt:number){
  const c=await checkpoint(db,s,"order","modified-orders");
  const old=await db.from("toast_sync_health").select("canonical_order_poll_at")
   .eq("business_id",s.businessId).eq("restaurant_guid",s.account).maybeSingle();
  if(old.error)throw old.error;
  // Reuse the already proven historical watermark; never reimport every order.
+ const orderSource={...s,timezone:m.toast_time_zone,closeoutHour:m.closeout_hour};
  const cursor=c?.last_complete_scope?.modifiedThrough??old.data?.canonical_order_poll_at;
- if(!cursor)throw new ToastApiError("unavailable");
- const window=nextOrderWindow(cursor,now);
- if(window)await observeToastOrders(db,s,window,deadlineAt);
+ // A newly connected café has no legacy watermark. Seed the current local
+ // business day and use the initial observation time as its recovery start.
+ if(!cursor){
+  const seed=await checkpoint(db,s,"order","business-date:"+businessDay);
+  if(!seed?.last_complete_at)await observeToastOrders(db,orderSource,{businessDate:businessDay},deadlineAt);
+ }
+ const initial=cursor??new Date(now.getTime()-24*60*minute).toISOString();
+ const window=nextOrderWindow(initial,now);
+ if(window)await observeToastOrders(db,orderSource,window,deadlineAt);
  const yesterday=addCalendarDays(businessDay,-1);
  const lastClosed=await checkpoint(db,s,"order","business-date:"+yesterday);
  if(!lastClosed?.last_complete_at&&Date.now()<deadlineAt)
-  await observeToastOrders(db,s,{businessDate:yesterday},deadlineAt);
+  await observeToastOrders(db,orderSource,{businessDate:yesterday},deadlineAt);
 }
 async function captureMenu(db:SupabaseClient,s:Source,m:Mapping,deadlineAt:number){
  const client=createToastClient(db,s.businessId);
@@ -63,7 +70,7 @@ async function captureMenu(db:SupabaseClient,s:Source,m:Mapping,deadlineAt:numbe
  await stream.commit([{key:s.account,payload:bundle.source,updatedAt:bundle.receipt.publicationVersion,identifiers}],null,true);
 }
 async function capturePayments(db:SupabaseClient,s:Source,date:string,
- field:"paidBusinessDate"|"refundBusinessDate"|"voidBusinessDate",now:Date,deadlineAt:number){
+ field:"paidBusinessDate"|"refundBusinessDate"|"voidBusinessDate",now:Date,deadlineAt:number,timezone:string,closeoutHour:number){
  const archive=toastPaymentArchive(db,{businessId:s.businessId,restaurantGuid:s.account});
  const stream=field+":"+date;
  const list=await checkpoint(db,s,"orders/v2/payments",stream);
@@ -88,7 +95,7 @@ async function capturePayments(db:SupabaseClient,s:Source,date:string,
  if(list?.last_complete_revision&&list.last_complete_at){
   const saved=await archive.list(date,field,20000,deadlineAt,list.last_complete_revision);
   if(!await details(saved.value,list.last_complete_at))return false;
-  if(!stale(list,now,30*minute))return true;
+  if(!stale(list,now,date===sourceBusinessDay(now,timezone,closeoutHour)?30*minute:6*60*minute))return true;
  }
  if(Date.now()>=deadlineAt)return false;
  const fresh=await archive.list(date,field,20000,deadlineAt);
@@ -130,7 +137,7 @@ export async function runToastSourceTick(db:SupabaseClient,now=new Date(),deadli
    const yesterday=addCalendarDays(businessDay,-1);
    const adapter=createToastAdapter({db,businessId:m.business_id,restaurantGuid:m.restaurant_guid,
     locationId:m.location_id,deadlineAt:budget,captureSources:true});
-   if(scopes.orders!==false)await execute(()=>captureOrders(db,source,businessDay,now,budget));
+   if(scopes.orders!==false)await execute(()=>captureOrders(db,source,m,businessDay,now,budget));
    // All source families use the existing durable checkpoint and last success.
    // Oldest due observation wins; partial payment work resumes on next tick.
    const tasks:{at:number;run:()=>Promise<unknown>}[]=[];
@@ -159,7 +166,7 @@ export async function runToastSourceTick(db:SupabaseClient,now=new Date(),deadli
     // List age alone is not proof of complete point details. Revisit every tick.
     const state=await checkpoint(db,source,"orders/v2/payments",field+":"+date);
     tasks.push({at:state?.last_complete_at?Date.parse(state.last_complete_at):0,
-      run:()=>capturePayments(db,source,date,field,now,budget)});
+      run:()=>capturePayments(db,source,date,field,now,budget,m.toast_time_zone,m.closeout_hour)});
    }
    for(const task of tasks.sort((a,b)=>a.at-b.at)){
     if(Date.now()>=budget)break;
