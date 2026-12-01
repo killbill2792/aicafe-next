@@ -45,9 +45,9 @@ type WorkReceipt = {
 const requestKeys = (request: WorkRequest) => [request.businessId, request.kind, request.requesterId, request.id];
 
 export class Membership {
-  constructor(private readonly url: string, private readonly key: string, private readonly businessId: string) {}
+  constructor(private readonly url: string, private readonly key: string, private readonly defaultBusinessId?: string) {}
 
-  async authorize(bearer: string): Promise<Owner | "unauthenticated" | "forbidden"> {
+  async authorize(bearer: string, requestedBusinessId?: string): Promise<Owner | "unauthenticated" | "forbidden"> {
     const supabase = createClient(this.url, this.key, {
       global: { headers: { Authorization: `Bearer ${bearer}` } },
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -55,23 +55,30 @@ export class Membership {
     const { data, error } = await supabase.auth.getUser(bearer);
     if (error && (error.status === undefined || error.status >= 500)) throw error;
     if (!data.user) return "unauthenticated";
-    const membership = await supabase.from("memberships")
-      .select("role, can_see_profit").eq("business_id", this.businessId)
-      .eq("user_id", data.user.id).maybeSingle();
-    if (membership.error) throw membership.error;
-    return membership.data?.role === "owner" && membership.data.can_see_profit
-      ? { userId: data.user.id, businessId: this.businessId }
-      : "forbidden";
+    // The application owns Supabase. Auth identifies the owner; existing RLS
+    // and membership rows decide which workspace(s) the owner may use.
+    let memberships = supabase.from("memberships")
+      .select("business_id, role, can_see_profit").eq("user_id", data.user.id)
+      .eq("role", "owner").eq("can_see_profit", true);
+    if (requestedBusinessId) memberships = memberships.eq("business_id", requestedBusinessId);
+    const result = await memberships;
+    if (result.error) throw result.error;
+    const eligible = (result.data ?? []).filter(row => row.role === "owner" && row.can_see_profit);
+    // A single café needs no selector. For existing multi-café accounts a
+    // configured default is permitted only if membership independently proves it.
+    const selected = eligible.length === 1 ? eligible[0]
+      : eligible.find(row => row.business_id === this.defaultBusinessId && !requestedBusinessId);
+    return selected ? { userId: data.user.id, businessId: selected.business_id } : "forbidden";
   }
 
   /** Reads the business profile with the owner's own row-level access. */
-  async business(bearer: string): Promise<BusinessProfile | null> {
+  async business(bearer: string, owner: Owner): Promise<BusinessProfile | null> {
     const supabase = createClient(this.url, this.key, {
       global: { headers: { Authorization: `Bearer ${bearer}` } },
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     const { data, error } = await supabase.from("businesses")
-      .select("name, timezone, currency").eq("id", this.businessId).maybeSingle();
+      .select("name, timezone, currency").eq("id", owner.businessId).maybeSingle();
     if (error) throw error;
     return data ?? null;
   }
