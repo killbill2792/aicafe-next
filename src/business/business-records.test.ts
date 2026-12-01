@@ -43,6 +43,54 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
   } });
 }
 
+describe("shared Supabase owner identity", () => {
+  it("resolves a tenant from actual membership and rejects unauthorized selection", async () => {
+    const otherUserId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const token = "fixture-owner-token";
+    const memberships = [
+      { business_id: businessId, user_id: owner.userId, role: "owner", can_see_profit: true },
+      { business_id: otherBusiness, user_id: otherUserId, role: "owner", can_see_profit: true },
+    ];
+    let signedIn = otherUserId;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      expect(headers.get("authorization")).toBe("Bearer " + token);
+      if (url.pathname === "/auth/v1/user") return Response.json({ id: signedIn, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} });
+      if (url.pathname === "/rest/v1/memberships") {
+        const eq = (field: string) => url.searchParams.get(field)?.replace(/^eq\./, "");
+        expect(eq("user_id")).toBe(signedIn);
+        return Response.json(memberships.filter(m => m.user_id === signedIn
+          && (!eq("business_id") || m.business_id === eq("business_id"))
+          && (!eq("role") || m.role === eq("role"))
+          && (!eq("can_see_profit") || String(m.can_see_profit) === eq("can_see_profit"))));
+      }
+      if (url.pathname === "/rest/v1/businesses") {
+        expect(url.searchParams.get("id")).toBe("eq." + otherBusiness);
+        return Response.json({ name: "Another tenant", timezone: "Europe/London", currency: "GBP" });
+      }
+      throw Error("Unexpected shared Auth fixture " + url.pathname);
+    });
+    try {
+      const membership = new Membership("https://fixture.test", "fixture-key", businessId);
+      const other = { userId: otherUserId, businessId: otherBusiness };
+      expect(await membership.authorize(token)).toEqual(other);
+      expect(await membership.authorize(token, businessId)).toBe("forbidden");
+      expect(await membership.authorize(token, otherBusiness)).toEqual(other);
+      expect(await membership.business(token, other)).toMatchObject({ name: "Another tenant" });
+      signedIn = owner.userId;
+      expect(await membership.authorize(token)).toEqual(owner);
+      expect(await membership.authorize(token, otherBusiness)).toBe("forbidden");
+      memberships.push({ business_id: otherBusiness, user_id: owner.userId, role: "owner", can_see_profit: true });
+      const noDefault = new Membership("https://fixture.test", "fixture-key");
+      expect(await noDefault.authorize(token)).toBe("forbidden");
+      expect(await noDefault.authorize(token, otherBusiness)).toEqual({ userId: owner.userId, businessId: otherBusiness });
+      memberships[2].can_see_profit = false;
+      expect(await noDefault.authorize(token, otherBusiness)).toBe("forbidden");
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
 describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   let admin: Client;
   let reader: BusinessRecords;
@@ -62,14 +110,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
       create role aicafe_fixture_read_other login in role aicafe_business_reader;
+      create role aicafe_fixture_read_second_cafe login in role aicafe_business_reader;
       insert into aicafe_workforce.reader_businesses values
         ('aicafe_fixture_read', '${businessId}', '${owner.userId}'),
-        ('aicafe_fixture_read_other', '${businessId}', '${otherOwner}');
+        ('aicafe_fixture_read_other', '${businessId}', '${otherOwner}'),
+        ('aicafe_fixture_read_second_cafe', '${otherBusiness}', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
     `);
     adminUrl.username = "aicafe_fixture_read";
     const otherUrl = new URL(adminUrl);
     otherUrl.username = "aicafe_fixture_read_other";
-    reader = new BusinessRecords(adminUrl.toString(), { [`${businessId}/${otherOwner}`]: otherUrl.toString() });
+    const secondCafeUrl = new URL(adminUrl);
+    secondCafeUrl.username = "aicafe_fixture_read_second_cafe";
+    reader = new BusinessRecords(adminUrl.toString(), {
+      [`${businessId}/${otherOwner}`]: otherUrl.toString(),
+      [`${otherBusiness}/cccccccc-cccc-4ccc-8ccc-cccccccccccc`]: secondCafeUrl.toString(),
+    });
     adminUrl.username = "aicafe_fixture_auth";
     store = new WorkforceStore(adminUrl.toString());
   });
@@ -349,6 +404,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       ) select name, net from sold order by net desc
     `);
     expect(result.rows).toEqual([["Latte", "200"]]);
+    const second = await reader.query({ businessId: otherBusiness, ownerId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" },
+      "select name, sum(net_sales_cents) from order_lines group by name");
+    expect(second.rows).toEqual([["Espresso", "700"]]);
     await expect(reader.query({ ...readerPrincipal, businessId: otherBusiness }, "select * from orders")).rejects.toThrow("not scoped");
     await expect(reader.query(readerPrincipal, "select customer_ref from public.orders")).rejects.toMatchObject({ code: "42501" });
     await expect(reader.query(readerPrincipal, "select * from aicafe_workforce.employees")).rejects.toMatchObject({ code: "42501" });
@@ -663,7 +721,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.setState(connection, employee, "active");
     });
     const session = { id: sessionId, status: "in_progress", agent: { id: agentId },
-      metadata: { kind: "work", business_id: principal.businessId, employee_id: id } };
+      metadata: { kind: "work", business_id: businessId, employee_id: id } };
     const automation = { id: "native-revoked-routine", status: "active",
       target: { type: "existing_session", session_id: sessionId } };
     const mutations: string[] = [];
@@ -1170,7 +1228,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const principal = { businessId: otherBusiness, userId: "ceeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" };
     const id = "cddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const session = { id: "native-queued-work", status: "in_progress", agent: { id: "native-queued-agent" },
-      metadata: { kind: "work", business_id: businessId, employee_id: id } };
+      metadata: { kind: "work", business_id: principal.businessId, employee_id: id } };
     const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
