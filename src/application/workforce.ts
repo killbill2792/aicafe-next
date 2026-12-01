@@ -8,7 +8,7 @@ import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
-import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback } from "./conversation-contract";
+import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot } from "./conversation-contract";
 
 export class AccessError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -901,7 +901,32 @@ export class Workforce {
       const result = await this.agents.deleteSession(session.id);
       if (!result.deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
       await this.store.deleteConversationFeedback(owner, employee.id, session.id, connection);
+      await this.store.deleteWidgetInteractions(owner,employee.id,session.id,connection);
       return result;
+    });
+  }
+
+  widgetInteractions(owner:Owner,id:string,signal?:AbortSignal) {
+    return this.readConversation(owner,id,(session,employee)=>
+      this.withEmployeeRead(owner,employee.id,(_current,connection)=>this.store.widgetInteractions(owner,employee.id,session.id,connection)),signal);
+  }
+
+  async saveWidgetInteraction(owner:Owner,id:string,snapshot:WidgetSnapshot,signal?:AbortSignal) {
+    const {session,employee,ownerVersion} = await this.conversation(owner,id,signal);
+    // Only native calls belonging to this authorized session are eligible.
+    // Provider evidence is read outside the short database transaction.
+    let found=false;
+    for await (const item of this.agents.items(session.id,signal,"desc")) {
+      if (item.id!==snapshot.toolCallId) continue;
+      found=item.type==="mcp_call" && item.server_label==="aicafe" && item.status==="completed" && !item.error &&
+        ((item.name==="show_widget" && snapshot.interaction.payload.type==="widgetState") ||
+         (item.name==="render_spec" && snapshot.interaction.payload.type==="setState"));
+      break;
+    }
+    if(!found) throw missing();
+    return this.transaction(async connection=>{
+      await this.checkEmployeeAuthority(connection,owner,{employee,ownerVersion});
+      return this.store.saveWidgetInteraction(owner,employee.id,session.id,{...snapshot,interaction:{...snapshot.interaction,occurredAt:Date.now()}},connection);
     });
   }
 

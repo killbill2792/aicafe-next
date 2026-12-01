@@ -131,3 +131,8 @@ export type ConversationThread = {
 export type ConversationThreadPage = { conversations: ConversationThread[]; nextCursor?: string };
 export type ConversationThreadChange = { title?: string; status?: "regular" | "archived" };
 export type ConversationFeedback = { messageId: string; rating: "positive" | "negative"; comment?: string | null };
+
+// Owner UI state, not a provider message or a tool result. Store only the
+// latest native interaction snapshot per tool call.
+export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
+export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };

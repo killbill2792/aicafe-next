@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { LocalDocumentAttachmentAdapter } from "./document-attachment";
 import {
-  pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem,
+  pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -157,6 +157,7 @@ function assistantParts(
   item: Exclude<ConversationItem, { role: "user" }>,
   answered: Readonly<Record<string, unknown>>,
   activeTurnId: string | undefined,
+  widgetSnapshots?: readonly WidgetSnapshot[] | null,
 ): ThreadPart[] {
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
   if (item.type !== "message") {
@@ -168,7 +169,11 @@ function assistantParts(
     const promptState = prompt && result === undefined && status !== "in_progress"
       ? pendingPrompt(item, activeTurnId) ? "prompt_ready" : "prompt_closed"
       : undefined;
+    const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "render_spec");
+    const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
+      ...(widget && widgetSnapshots === null ? {artifact:"widget_state_loading"} : {}),
+      ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
       ...(result !== undefined || (!prompt && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
       ...(promptState ? { artifact: promptState } : {}),
@@ -189,6 +194,7 @@ export function toAssistantMessages(
   answeredApprovals: Readonly<Record<string, boolean>> = {},
   answeredPrompts: Readonly<Record<string, unknown>> = {},
   feedback: readonly ConversationFeedback[] = [],
+  widgetSnapshots?: readonly WidgetSnapshot[] | null,
 ): ThreadMessageLike[] {
   const order: Array<ThreadMessageLike | Turn> = [];
   let current: Turn | undefined;
@@ -206,7 +212,7 @@ export function toAssistantMessages(
       continue;
     }
     const turn = turnFor(item.id, item.turn_id);
-    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId));
+    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId, widgetSnapshots));
     // A turn may begin with a tool or reasoning item; the feedback API accepts only a completed native assistant message.
     if (item.type === "message" && item.role === "assistant" && item.status === "completed"
       && item.phase !== "commentary" && item.content.some((part) => part.type === "output_text" && part.text.trim())) {
@@ -310,6 +316,8 @@ type ConversationView = {
   unconfirmed: ConversationInput[];
   feedback?: ConversationFeedback[];
   feedbackFailure?: string;
+  widgetSnapshots?: WidgetSnapshot[];
+  widgetFailure?: string;
 };
 
 function newView(id: string, initial?: ConversationHistory): ConversationView {
@@ -460,6 +468,8 @@ export function useManagedConversation(
         unconfirmed: [],
         feedback: undefined,
         feedbackFailure: undefined,
+        widgetSnapshots: undefined,
+        widgetFailure: undefined,
         failure: "This conversation is unavailable. Check your sign-in and workspace access.",
       }));
     }
@@ -558,6 +568,21 @@ export function useManagedConversation(
     return () => lifetime.abort();
   }, [id, connected, endpoint, fetchAuthorized, key]);
 
+  // Read the snapshot once after the first authorized native history. Do not
+  // reload it on every short stream renewal or mount a widget before hydration.
+  useEffect(() => {
+    if(!id || !visible.seenSnapshot) return;
+    const controller=new AbortController();
+    void fetchAuthorized(endpoint+"/widget-interactions",{signal:controller.signal}).then(async response=>{
+      if(!response.ok) throw new Error("Widget state unavailable.");
+      const {snapshots}=await response.json() as {snapshots:WidgetSnapshot[]};
+      if(!controller.signal.aborted) setView(state=>state.id===key?{...state,widgetSnapshots:snapshots,widgetFailure:undefined}:state);
+    }).catch(()=>{
+      if(!controller.signal.aborted) setView(state=>state.id===key?{...state,widgetSnapshots:[],widgetFailure:"Saved widget settings could not be loaded. Changes will not be saved until you reopen this conversation."}:state);
+    });
+    return ()=>controller.abort();
+  },[id,key,endpoint,fetchAuthorized,visible.seenSnapshot]);
+
   function saveFeedback(feedback: ConversationFeedback) {
     // Serialize writes for the same session; the last click must be the last saved rating.
     const previous = feedbackWrites.current.get(key) ?? Promise.resolve();
@@ -610,7 +635,7 @@ export function useManagedConversation(
   // The native external store renders the host message array. Keep the local
   // row outside provider history, with the upstream optimistic metadata.
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
+    messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
     convertMessage: (message) => message,
     isLoading: !!id && !initial && !visible.seenSnapshot && !failure && !visible.reconnecting,
     isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
@@ -654,6 +679,19 @@ export function useManagedConversation(
       if (!response.ok) report("Cancellation was not confirmed. Check current work before trying again.");
     },
     // An employee's `prompt_user` call is answered through Assistant UI's tool result, sent as the native tool result.
+    unstable_onRecordToolInteraction: async ({toolCallId,interaction}) => {
+      if(!id || !visible.widgetSnapshots || visible.widgetFailure) throw new Error("Widget state is unavailable.");
+      if(interaction.type!=="action" || !["widgetState","setState"].includes(String(interaction.payload.type))) throw new Error("Unsupported widget interaction.");
+      try {
+        const response=await fetchAuthorized(endpoint+"/widget-interactions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({toolCallId,interaction})});
+        if(!response.ok) throw new Error("Widget settings could not be saved.");
+        const saved=await response.json() as WidgetSnapshot;
+        setView(state=>state.id===key&&state.widgetSnapshots?{...state,widgetSnapshots:[...state.widgetSnapshots.filter(s=>s.toolCallId!==toolCallId),saved]}:state);
+      } catch(error) {
+        setView(state=>state.id===key?{...state,widgetFailure:"Widget settings could not be saved. Reopen the conversation before retrying."}:state);
+        throw error;
+      }
+    },
     onAddToolResult: async ({ toolCallId, result }) => {
       await answerPrompt(toolCallId, result);
     },
@@ -676,6 +714,7 @@ export function useManagedConversation(
     connectionIssue: visible.connectionIssue,
     submitting,
     feedbackFailure: visible.feedbackFailure,
+    widgetFailure: visible.widgetFailure,
     unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
     retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
     artifacts: history.artifacts,

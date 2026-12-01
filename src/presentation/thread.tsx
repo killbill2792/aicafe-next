@@ -360,6 +360,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
             )}
             {managed.reconnecting && <div className="status-line" role="status"><i className="pulse" /><span>{managed.connectionIssue ?? "Reconnecting… saved messages remain visible."}</span></div>}
             {computerApproval && <div className="banner" role="status"><Icon n="alert" /><span>Computer needs your input.</span><button className="chip-btn" onClick={() => nav.openPanel({kind:"computer",conversationId:conversation.id})}>Open request</button></div>}
+            {managed.widgetFailure && <div className="banner" role="status">{managed.widgetFailure}</div>}
             {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}
             {managed.connected && employee.state === "active" && managed.unconfirmed.length > 0 && (
               <div className="btnrow" aria-label="Unconfirmed submissions">

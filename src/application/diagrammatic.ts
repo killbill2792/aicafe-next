@@ -32,6 +32,7 @@ export function checkedChart(input:unknown):ChartSpec {
     } else if(value&&typeof value==="object") {
       for (const [key,child] of Object.entries(value)) {
         if (/^(on[A-Z]|on[a-z]|dangerouslySetInnerHTML$|__proto__$|prototype$|constructor$|href$|xlinkHref$|style$|ref$|children$|src$|filter$|clipPath$|mask$)/.test(key)) throw new Error("Unsafe chart property.");
+        if (depth===0&&key==="title"&&typeof child!=="string") throw new Error("Invalid chart title.");
         if (depth===0&&["width","height"].includes(key)&&(typeof child!=="number"||child<1||child>1600)) throw new Error("Chart size is outside the local limit.");
         if (typeof child==="string" && /url\s*\(|(?:https?:|data:|javascript:|file:)\/\//i.test(child)) throw new Error("External resources are not supported in charts.");
         check(child,depth+1);
