@@ -18,5 +18,6 @@ module.exports = defineConfig({
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
     { name: "mobile", use: { ...devices["iPhone 13"], browserName: "chromium", defaultBrowserType: "chromium" } },
+    ...(process.env.OWNER_APP_WEBKIT === "1" ? [{ name: "mobile-webkit", use: { ...devices["iPhone 13"], browserName: "webkit", defaultBrowserType: "webkit" } }] : []),
   ],
 });

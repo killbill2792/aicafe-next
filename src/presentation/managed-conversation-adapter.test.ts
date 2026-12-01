@@ -221,3 +221,20 @@ it("recovers hosted activity without inventing screenshots or duplicating comman
   history = applyConversationEvent(history, { type: "agent.session.environment.reset", resetCount: 1 });
   expect(history.environment).toMatchObject({ resetCount: 1, status: "pending" });
 });
+
+it("does not turn a transport error into a failed model reply", () => {
+  const running: ConversationHistory = {...initial,status:"in_progress",activeTurnId:"root",items:[completed]};
+  const transportError = applyConversationEvent(running,{type:"error",error:{code:"internal_error",message:"An internal error occurred."}});
+  expect(transportError).toEqual(running);
+  const failed = applyConversationEvent(transportError,{type:"agent.session.turn.failed",turn:{id:"root",status:"failed",error:{code:"internal_error",message:"An internal error occurred."}}});
+  const settled = applyConversationEvent(failed,{type:"agent.session.idle"});
+  expect(toAssistantMessages(settled).at(-1)?.status).toMatchObject({type:"incomplete",reason:"error",error:"internal_error: An internal error occurred."});
+});
+
+it("does not treat a lost or revoked response as proof the native message was never sent", async () => {
+  const values = new Map<string,string>();
+  const storage = {getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v)},removeItem:(k:string)=>{values.delete(k)}};
+  const content: ConversationInput["content"] = [{type:"input_text",text:"Hi"}];
+  await expect(submitConversationInput(async()=>new Response(null,{status:403}),"/revoked",content,storage)).rejects.not.toHaveProperty("name","MessageNotSentError");
+  await expect(submitConversationInput(async()=>Response.json({error:"Send a valid message."},{status:400}),"/invalid",content,storage)).rejects.toHaveProperty("name","MessageNotSentError");
+});

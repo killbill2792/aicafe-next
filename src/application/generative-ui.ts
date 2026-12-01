@@ -32,3 +32,18 @@ export const presentTool = { name: "present", description: present.description ?
 /** The `prompt_user` tool's contract, a native function tool: ask the owner through composed UI. The employee keeps
  * working, and the owner's answer returns as the call's native tool result. */
 export const promptUserTool = { name: "prompt_user", description: promptUser.description ?? "", parameters: buildPresentParameters(employeeComponentSchemas) };
+
+// Provider-neutral tools from upstream. Registries live only within an
+// authorized MCP request; never share widget titles across owners.
+import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
+import { createWidgetTools } from "generative-frame/tools";
+import { createSpecTools, specGuidanceModule } from "generative-frame/spec/tools";
+export function createPresentationTools() {
+  const { catalog } = toSpecCatalog(employeeComponentSchemas);
+  const rules = ["Use ordinary Markdown or the existing present tool for simple answers. For dynamic UI use a complete standalone spec or patches from an empty spec; use a unique title per presentation. Local controls do not require another model turn."];
+  return createWidgetTools({
+    guidance: { cdnOrigins: [], connectOrigins: [], fontOrigins: [], fontStyleOrigins: [], allowEval: false },
+    modules: [specGuidanceModule(catalog, { customRules: rules })],
+    extraTools: createSpecTools(catalog, { customRules: rules }),
+  });
+}

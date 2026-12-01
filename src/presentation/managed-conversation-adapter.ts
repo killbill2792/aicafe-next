@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter, WebSpeechDictationAdapter,
-  WebSpeechSynthesisAdapter, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
+  CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
+  WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
+import { LocalDocumentAttachmentAdapter } from "./document-attachment";
 import {
   pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem,
 } from "../application/conversation-contract";
@@ -89,8 +90,10 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     case "agent.session.failed":
       return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "error":
+      // A stream error does not establish the turn outcome; recover saved state.
+      return history;
     case "agent.session.environment.failed":
-      return { ...history, executionError: event.error, ...(history.environment && event.type === "agent.session.environment.failed" ? { environment: { ...history.environment, status: "failed" } } : {}) };
+      return { ...history, executionError: event.error, ...(history.environment ? { environment: { ...history.environment, status: "failed" } } : {}) };
     case "agent.session.requires_action":
       return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
@@ -300,6 +303,9 @@ type ConversationView = {
   id: string;
   history: ConversationHistory;
   connected: boolean;
+  reconnecting?: boolean;
+  connectionIssue?: string;
+  seenSnapshot?: boolean;
   failure: string | null;
   unconfirmed: ConversationInput[];
   feedback?: ConversationFeedback[];
@@ -337,6 +343,7 @@ async function postSubmission(fetchAuthorized: BrowserFetch, endpoint: string, i
     if (remaining.length) storage.setItem(slot, JSON.stringify(remaining));
     else storage.removeItem(slot);
   }
+  if (response.status === 400 && (await response.json().catch(() => null))?.error === "Send a valid message.") throw new MessageNotSentError("The message is invalid. Edit it and try again.");
   if (!response.ok) throw new Error("Managed input was not confirmed.");
 }
 
@@ -356,7 +363,7 @@ export function retryConversationInput(fetchAuthorized: BrowserFetch, endpoint: 
 function composerAdapters() {
   const browser = typeof window !== "undefined";
   return {
-    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new SimpleTextAttachmentAdapter()]),
+    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new LocalDocumentAttachmentAdapter()]),
     ...(browser && "speechSynthesis" in window ? { speech: new WebSpeechSynthesisAdapter() } : {}),
     ...(browser && WebSpeechDictationAdapter.isSupported() ? { dictation: new WebSpeechDictationAdapter() } : {}),
   };
@@ -383,6 +390,7 @@ export function conversationInput(message: Pick<AppendMessage, "content" | "atta
 export type ManagedConversationOptions = {
   /** The conversation can't take input now (its employee is paused or not provisioned). */
   disabled?: boolean;
+  sendDisabled?: boolean;
   /** The workspace's conversations as Assistant UI's native thread list. */
   threadList?: ExternalStoreThreadListAdapter;
   /** Starts a new conversation from the composer when no conversation is open. */
@@ -402,6 +410,7 @@ export function useManagedConversation(
   // A mounted host may switch IDs without remounting its provider.
   if (view.id !== key) setView(visible);
   const { history, connected, failure } = visible;
+  const [submitting, setSubmitting] = useState(false);
   const [answeredApprovals, setAnsweredApprovals] = useState<Record<string, boolean>>({});
   // Answers the provider accepted that saved history doesn't show yet; dropped from view once it does.
   const [answeredPrompts, setAnsweredPrompts] = useState<Record<string, unknown>>({});
@@ -414,16 +423,22 @@ export function useManagedConversation(
     if (!id) return;
     const lifetime = new AbortController();
     let wait: ReturnType<typeof setTimeout>;
+    let outage: ReturnType<typeof setTimeout> | undefined;
     let wake: (() => void) | undefined;
     const signal = lifetime.signal;
     const update = (change: (state: ConversationView) => ConversationView) => {
       if (!signal.aborted) setView((state) => state.id === key ? change(state) : state);
     };
     function showAccessFailure() {
-      if (!signal.aborted) window.sessionStorage.removeItem(submissionStorageKey(endpoint));
+      clearTimeout(outage); outage = undefined;
+      if (!signal.aborted) {
+        window.sessionStorage.removeItem(submissionStorageKey(endpoint));
+      }
       update((state) => ({
         ...state,
         connected: false,
+        reconnecting: false,
+        connectionIssue: undefined,
         history: emptyHistory,
         unconfirmed: [],
         feedback: undefined,
@@ -433,7 +448,10 @@ export function useManagedConversation(
     }
     async function connect() {
       let delay = 500;
+      let repeatedErrors = 0;
       while (!signal.aborted) {
+        const connectedAt = Date.now();
+        let providerError = false;
         try {
           const response = await fetchAuthorized(endpoint + "/events", { signal });
           if ([401, 403, 404].includes(response.status)) {
@@ -442,6 +460,18 @@ export function useManagedConversation(
           }
           for await (const event of readConversationEvents(response)) {
             if (signal.aborted) return;
+            if (event.type === "error") {
+              providerError = true;
+              repeatedErrors++;
+              // A generic error is not proof that the turn failed. Keep the
+              // provider code separate from native execution status.
+              if (repeatedErrors >= 2) {
+                const code = event.error?.code;
+                const detail = typeof code === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(code) ? " (" + code + ")" : "";
+                update(state => ({ ...state, reconnecting: true, connectionIssue: "The connection repeatedly failed" + detail + ". Check saved work before retrying." }));
+              }
+              break;
+            }
             if (event.type === "aicafe.stream.interrupted") break;
             if (event.type === "aicafe.stream.access_revoked") {
               showAccessFailure();
@@ -449,13 +479,19 @@ export function useManagedConversation(
               if (event.status === 401) break;
               return;
             }
-            if (event.type === "aicafe.session.snapshot") {
+            if (event.type !== "aicafe.session.snapshot") {
+              // Actual native activity demonstrates recovery; a snapshot
+              // immediately followed by another error does not.
+              repeatedErrors = 0;
               delay = 500;
+              clearTimeout(outage); outage = undefined;
+            } else if (repeatedErrors === 0) {
+              clearTimeout(outage); outage = undefined;
             }
             update((state) => ({
               ...state,
               history: applyConversationEvent(state.history, event),
-              ...(event.type === "aicafe.session.snapshot" ? { connected: true, failure: null } : {}),
+              ...(event.type === "aicafe.session.snapshot" ? { connected: true, seenSnapshot: true, ...(repeatedErrors === 0 ? { reconnecting: false, connectionIssue: undefined } : {}), failure: state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : { reconnecting: false, connectionIssue: undefined }),
             }));
             // A failed session ends the stream; the failed reply carries the error as its native status.
             if (event.type === "agent.session.failed"
@@ -465,7 +501,14 @@ export function useManagedConversation(
           if (signal.aborted) return;
         }
         if (signal.aborted) return;
-        update((state) => ({ ...state, connected: false, failure: "Reconnecting to the managed conversation." }));
+        if (!providerError && Date.now() - connectedAt >= 10_000) {
+          repeatedErrors = 0;
+          delay = 500;
+          update(state => ({...state, connectionIssue: undefined, reconnecting: false}));
+        }
+        // Routine renewal is not an execution error. Report sustained interruption only.
+        update((state) => ({ ...state, connected: false }));
+        outage ??= setTimeout(() => update(state => ({ ...state, reconnecting: true })), 3000);
         await new Promise<void>((resolve) => {
           wake = resolve;
           wait = setTimeout(resolve, delay);
@@ -478,6 +521,7 @@ export function useManagedConversation(
     return () => {
       lifetime.abort();
       clearTimeout(wait);
+      clearTimeout(outage);
       wake?.();
     };
   }, [endpoint, fetchAuthorized, id, key]);
@@ -521,7 +565,7 @@ export function useManagedConversation(
       await work();
       report(null);
     } catch (error) {
-      report("The submission was not confirmed. Check saved history or retry the original submission.");
+      report(error instanceof MessageNotSentError ? error.message : "The submission was not confirmed. Check saved history or retry the original submission.");
       throw error;
     } finally {
       setView((state) => state.id === key ? { ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) } : state);
@@ -546,12 +590,15 @@ export function useManagedConversation(
     setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
   }
 
+  // The pinned Assistant UI store adds submission/inTransit rows itself.
+  // Pass only the provider's saved messages here; never manufacture a second echo.
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages: id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback) : [],
     convertMessage: (message) => message,
-    isLoading: !!id && !initial && !connected && !failure,
+    isLoading: !!id && !initial && !visible.seenSnapshot && !failure && !visible.reconnecting,
     isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
     isDisabled: options.disabled,
+    isSendDisabled: options.sendDisabled || submitting,
     activeRunId: history.activeTurnId,
     adapters: {
       ...adapters, threadList: options.threadList,
@@ -566,12 +613,17 @@ export function useManagedConversation(
     onNew: async (message) => {
       const content = conversationInput(message);
       if (!content.length) return;
-      if (!id) {
-        if (!options.start) throw new Error("Choose a conversation first.");
-        await options.start(content);
-        return;
+      setSubmitting(true);
+      try {
+        if (!id) {
+          if (!options.start) throw new MessageNotSentError("Choose a conversation first.");
+          await options.start(content);
+        } else {
+          await send(content);
+        }
+      } finally {
+        setSubmitting(false);
       }
-      await send(content);
     },
     onCancel: async () => {
       const response = await fetchAuthorized(endpoint + "/cancel", { method: "POST" });
@@ -596,6 +648,9 @@ export function useManagedConversation(
   return {
     runtime,
     failure,
+    reconnecting: visible.reconnecting === true,
+    connectionIssue: visible.connectionIssue,
+    submitting,
     feedbackFailure: visible.feedbackFailure,
     unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
     retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),

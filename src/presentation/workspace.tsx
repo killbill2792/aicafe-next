@@ -6,14 +6,17 @@ import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
 import { Markdown } from "./rich";
+import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
+import { Maximize2, Minimize2 } from "lucide-react";
+import { HostedComputerWorkspace } from "./hosted-computer";
 import { Home } from "./home";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
 import { ThreadListItemPrimitive, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
-import { ConversationRuntimeProvider } from "./conversation-runtime";
+import { ConversationRuntimeProvider, useConversationRuntime } from "./conversation-runtime";
 import type { ConversationSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 
@@ -255,15 +258,37 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const nativeThread = useAuiState((s) => s.threadListItem);
   const aui = useAui();
   const loadError = useAuiState((s) => s.threads.loadError);
-  const threadEmployee = data.employees.find((e) => e.id === nativeThread.custom?.employeeId);
+  const { employee: selectedEmployee } = useConversationRuntime();
+  const pending = useAuiState(s => !!s.composer.submission || (s.composer.inTransit?.length ?? 0) > 0);
+  const draft = view.name === "home" && pending && !!selectedEmployee;
+  const threadEmployee = draft ? selectedEmployee : data.employees.find((e) => e.id === nativeThread.custom?.employeeId);
   const conversation: ConversationSummary | undefined = view.name === "thread" && nativeThread.remoteId === view.id && threadEmployee
     ? { id: view.id, title: nativeThread.title, employee: threadEmployee,
         kind: nativeThread.custom?.kind === "work" ? "work" : "conversation",
         lastActiveAt: typeof nativeThread.custom?.lastActiveAt === "number" ? nativeThread.custom.lastActiveAt : undefined }
-    : undefined;
+    : draft && threadEmployee ? { id: nativeThread.remoteId ?? nativeThread.id, title: "New conversation", employee: threadEmployee, kind: "conversation" } : undefined;
   const unread = data.conversations.filter((c) => c.lastActiveAt && (data.seen[c.id] ?? 0) < c.lastActiveAt && c.id !== conversation?.id).length;
   const needsCount = data.pending.length;
-  const isThread = view.name === "thread" && !!conversation && !!threadEmployee;
+  const isThread = (view.name === "thread" || draft) && !!conversation && !!threadEmployee;
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    const update = () => {
+      if (viewport.scale !== 1) return;
+      root.style.setProperty("--owner-viewport-height", viewport.height + "px");
+      root.style.setProperty("--owner-viewport-top", viewport.offsetTop + "px");
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+      root.style.removeProperty("--owner-viewport-height");
+      root.style.removeProperty("--owner-viewport-top");
+    };
+  }, []);
   return <>
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
@@ -293,8 +318,8 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           <div className="rail-foot"><button className="me" onClick={() => { setSettings(true); setDrawer(false); }}><span className="av-me">{initials(account.email?.split("@")[0])}</span><span style={{ minWidth: 0 }}><b>{account.email ?? "Owner"}</b><small>Settings and account</small></span></button></div>
         </aside>
 
-        <main className={"main" + (view.name === "home" ? " home-view" : "")}>
-          {view.name === "home" && account.preferences.ambient !== false && <Ambient />}
+        <main className={"main" + (view.name === "home" && !draft ? " home-view" : "")}>
+          {view.name === "home" && !draft && account.preferences.ambient !== false && <Ambient />}
           <header className={"topbar" + (view.name !== "home" && !isThread ? " lined" : "") + (isThread ? " float" : "") + (panel ? " narrow" : "")}>
             <button className={"icon-btn only-mobile" + (isThread ? " round" : "")} aria-label={"Open menu" + (unread ? `, ${unread} unread` : "")} onClick={() => setDrawer(true)}>
               <Icon n={isThread ? "left" : "menu"} />{isThread && unread ? <span className="badge">{unread}</span> : null}
@@ -305,10 +330,10 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
               ? <button className="title-pill" onClick={() => go({ name: "employee", id: threadEmployee.id })} aria-label={`${threadEmployee.name}, ${threadEmployee.role}. Open profile`}><EmployeeMark employee={threadEmployee} size={34} status state={data.employeeMood(threadEmployee)} /><b>{threadEmployee.name}</b></button>
               : <div className="title" />}
             <span ref={setHeaderSlot} style={{ marginLeft: "auto", display: "contents" }} />
-            {view.name === "home" && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
+            {view.name === "home" && !draft && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
           </header>
-          {view.name === "home" && <Home preselect={view.employee} />}
-          {isThread && conversation && threadEmployee && <ThreadView key={conversation.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} />}
+          {view.name === "home" && !draft && <Home preselect={view.employee} />}
+          {isThread && conversation && threadEmployee && <ThreadView key={conversation.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft} />}
           {view.name === "thread" && !isThread && (
             <div className="scroll"><div className="col mgmt">{loadError != null
               ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
@@ -320,18 +345,20 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {view.name === "connections" && <Connections />}
         </main>
 
-        {panel && (
-          <aside className="panel" aria-label={panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
+        {panel && (!(panel.kind === "computer" || panel.kind === "generated") || (isThread && conversation?.id === panel.conversationId)) && (
+          <aside className={"panel" + (panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "generated" ? "Generated content" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
             <div className="panel-h">
               <button className="icon-btn only-mobile" aria-label="Back" onClick={() => setPanel(null)}><Icon n="arrowleft" /></button>
-              <div className="t"><b>{panel.kind === "document" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
-              {panel.kind === "document" && <button className="icon-btn" aria-label="Copy document" onClick={() => { navigator.clipboard?.writeText(panel.markdown).then(() => toast("Copied as text"), () => toast("Copy isn't available here")); }}><Icon n="copy" /></button>}
+              <div className="t"><b>{panel.kind === "document" || panel.kind === "generated" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
+              {(panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
               <button className="icon-btn only-desktop" aria-label="Close" onClick={() => setPanel(null)}><Icon n="x" /></button>
             </div>
-            {panel.kind === "document" && <div className="panel-body"><article className="doc"><h1>{panel.title}</h1>{panel.byline && <div className="byline">{panel.byline}</div>}<Markdown text={panel.markdown} /></article></div>}
+            {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} />}
+            {panel.kind === "generated" && <div id="generated-content-panel" className="panel-body aui-kit" />}
             {panel.kind === "file" && <FilePanel conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail />}
+            {panel.kind === "computer" && threadEmployee && <HostedComputerWorkspace key={panel.conversationId} conversationId={panel.conversationId} employee={threadEmployee} />}
           </aside>
         )}
 

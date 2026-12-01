@@ -1,13 +1,13 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AssistantRuntimeProvider, AuiConfig, Suggestions, Tools, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, MessageNotSentError, AuiConfig, Suggestions, Tools, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
 import { generativeToolkit } from "./rich";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
 import { createManagedThreadListAdapter, type ManagedThreadListAdapter } from "./managed-thread-list-adapter";
-import { LiveReconciler, useAccount, useWorkspace, type Account, type WorkspaceData } from "./workspace-data";
+import { LiveReconciler, RequestFailure, useAccount, useWorkspace, type Account, type WorkspaceData } from "./workspace-data";
 import { useNav, type Nav } from "./ui";
 
 /** References to the mounted native per-thread runtimes, not a second history store.
@@ -44,7 +44,7 @@ export function useConversationRuntime() {
 
 export function useManagedConversationView(id: string) {
   const { views } = useConversationRuntime();
-  const selected = useAuiState((s) => s.threadListItem.remoteId);
+  const selected = useAuiState((s) => s.threadListItem.remoteId ?? s.threadListItem.id);
   const view = useSyncExternalStore(views.subscribe, () => views.read(id), () => undefined);
   return selected === id ? view : undefined;
 }
@@ -67,12 +67,11 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
     }
   }, [aui, draft, homeEmployee?.id, employeeId]);
   const owner = useRef(Symbol("native thread runtime"));
-  const restore = useRef<(text: string) => void>(() => {});
   const [starting, setStarting] = useState(false);
 
   const start = async (content: ConversationInput["content"]) => {
     try {
-      if (!employee || employee.state !== "active") throw new Error("Choose who to ask first.");
+      if (!employee || employee.state !== "active") throw new MessageNotSentError("Choose who to ask first.");
       setStarting(true);
       // ExternalStoreRuntime can initiate native initialization before dispatching
       // onNew. Supply the input to that same draft, and await the same result.
@@ -81,24 +80,26 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
       setComputerMode(false);
       void aui.threads.reload();
     } catch (error) {
-      restore.current(content.map((part) => part.type === "input_text" ? part.text : "").filter(Boolean).join("\n\n"));
-      nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Try again.");
+      nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Check your conversations before retrying.");
+      if (error instanceof RequestFailure && error.status === 400) throw new MessageNotSentError(error.message);
+      throw error;
     } finally {
       setStarting(false);
     }
   };
 
   const managed = useManagedConversation(id, account.fetch, id ? data.histories[id]?.history : undefined, {
-    disabled: !employee || employee.state !== "active" || starting,
+    disabled: !employee || employee.state !== "active",
+    sendDisabled: starting,
     start,
   });
-  restore.current = (text) => managed.runtime.thread.composer.setText(text);
 
-  useEffect(() => { if (id) views.publish(id, owner.current, managed); });
+  const viewId = id ?? localId;
+  useEffect(() => { views.publish(viewId, owner.current, managed); });
   useEffect(() => {
     const token = owner.current;
-    return () => { if (id) views.remove(id, token); remote.abandonUnsubmitted(localId); };
-  }, [id, localId, remote, views]);
+    return () => { views.remove(viewId, token); remote.abandonUnsubmitted(localId); };
+  }, [viewId, localId, remote, views]);
 
   // The workspace's cross-conversation decisions reconcile from native saved history.
   const reconciler = useRef(new LiveReconciler());
