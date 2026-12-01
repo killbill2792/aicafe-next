@@ -3075,7 +3075,7 @@
         {
           "id": "artifact:src/application/http.ts",
           "before": "fa091d391d8ecdb7a5379640e303dcc3411f0de249aaaeeb816276d852be4e66",
-          "after": "4cf611143b92dcba3a148f9ee8fb329a073185970947f6a870fec4cb4dd0ca85"
+          "after": "4ebacd341f3d8fb3f5210830c03f3656928c295b1905659a32ffd94f2da88d6c"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -3207,39 +3207,59 @@
           "after": "95e71308410e451aa98606ab0fe4ea9509f2320afd94922867574100ff75c187"
         },
         {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "91f2c4edc43ed70a366b3c5ea8e78b9698c943bb531fe879496d6a7a8240f5e1",
+          "after": "4962264983ba892c318888a7814e6d5edb2669f23eef2bc2d628de9d5c3ec1a7"
+        },
+        {
           "id": "artifact:docs/native-database-reliability.md",
           "before": null,
           "after": "95e71308410e451aa98606ab0fe4ea9509f2320afd94922867574100ff75c187"
         },
         {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "484ef2f280fa82b1ce8522b9a1dd76b17feee9c8caa396b42d21c9a6f1b46c60",
+          "after": "abe4fa470a1ea82d7d203b0a42778d324ced93a30411bdebaa91e38c3eb66a2e"
+        },
+        {
           "id": "artifact:src/application/workforce.ts",
-          "before": "77ca669b2b4de05c7b6bf547a6cf49848aac6adbcf8e1f8b0e99eb0982589abe",
-          "after": "324726d6d86533da44ee5ac4f61884323899c356d6a791913e59f2492eef0fac"
+          "before": "c7ab8e55a4b993e66b81d5d6aa8b78e3b618e992a175e6101fa53eb78290f4c5",
+          "after": "391886b69330849cc810fb0b5bc9cf81b2fa2f8e33d0073734c251f9de48588e"
+        },
+        {
+          "id": "artifact:src/application/workspace-http.ts",
+          "before": "7695d0ab31e9c7aa3e2acb18614133ca4244e05f58e503b04b04a767b811ae19",
+          "after": "587b5b9c5f051d9a7e992a7ec3899e480793074b1561604c45b91f7997ba4a0a"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "d6e2547b164cd7bede0188e61746182cddc1610c05ba565d3579e7fa6bfa7bd9",
-          "after": "6b1870ff82b999100976a2247bca1a8c2b4df45491640f42326aec4b5170571d"
+          "before": "80d4dcda0df64ae1e9ddd5a4b70a56f183a50f98d7b79b3eb1e06de7a9c31f93",
+          "after": "a91424dca3b1c7dd3599918d90c742edd32f2236441a9e362a4f8c062d483757"
         },
         {
           "id": "artifact:src/business/business-records.ts",
           "before": "f83a69e1149e6a4b99a581cc4fcbc58324cf25e6db42b49754374f7356d9c87d",
-          "after": "7a40ad39d1236fbfcb2588c9ed6e018732ec4a26d551e2c5d752d6db3efa3edf"
+          "after": "41df831263bfdac73cee9c5a47ba3893eb86f8379d422762be323a2043bca5e8"
         },
         {
           "id": "artifact:src/business/postgres-connection.test.ts",
           "before": "dec19e2ed0e5734e21f0824ccd210374fe0fdc68efbaa7acb870c7a546fb68c1",
-          "after": "a0dfad6e55e7e8d6dd23b4205493eb02ddbe143d993bf614595c3bf7b94ff8d1"
+          "after": "57aa60d5264436bd5581af13c747068c3c5af9765e2b8e6eb73f3d76b418fd83"
         },
         {
           "id": "artifact:src/business/postgres-connection.ts",
           "before": "5252cc4e9395cabe66dbf6d4e06aaa5c58ab96d34d96b738816d48e2145a4369",
-          "after": "5b21c5854b1fc3c2877db718164f0d1341d0fe23ccd42e69dafb80adcd6fa66d"
+          "after": "fc265ed99ed9834240383936ec85d3132e7388ba9aa7a90be7eaaf2fed5f91aa"
+        },
+        {
+          "id": "artifact:src/business/test/workforce-fixture.sql",
+          "before": "7158b808ec11653ef312171d2a7fc79292a2c55bcf883c3f94452fc85757220e",
+          "after": "df836f8a12721c099b5a7bc31e5f0d820629ad6e46e594c83ed4e99dd92bf185"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "4ef39c490f6708f3e60aa63424d133e616046bcb21d27309f3788ab2ff442039",
-          "after": "a153fac16c9952dd7f59d17d05227b908f15f15c76a5b93e36765bdc873cb981"
+          "after": "76775244b03fc1ee01fca9e1d39ed6194eef232c63adce0197be133c716d5a32"
         },
         {
           "id": "artifact:supabase/migrations/20261201084300_workforce_read_authorization_version.sql",
@@ -3247,14 +3267,44 @@
           "after": "8ab3dc1cfa184132ec9c391854f5dfeeb1035a9e67723247eeb1d69f76293b13"
         },
         {
+          "id": "artifact:supabase/migrations/20261201084400_workforce_shared_revocation_queue.sql",
+          "before": null,
+          "after": "13c6bf3d3e9d5838a9af783d748c2682a7ce54766a5ba208960a331940bc0f04"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql",
+          "before": null,
+          "after": "e01beda89d46b485a86c3445047a15329ffaa8998a46da6d5dca0e03fb1d5690"
+        },
+        {
+          "id": "artifact:vercel.json",
+          "before": "61e12feb9fe308136decb82c431c255335442cb585c07d1744de480aece01c23",
+          "after": "b39b827a156686ccfbe435c1a5491dfffd2d6844fa85a413931f97f422d678d9"
+        },
+        {
+          "id": "native-capability-candidate:src/business/business-records.ts",
+          "before": null,
+          "after": "938acc184080b850c3ea25825b17fe57043cede2d66bffaef3b82d19adbb5b2c"
+        },
+        {
+          "id": "native-capability-candidate:src/business/postgres-connection.ts",
+          "before": "78f2f86c780e74262be1406688e97f3081c80fa6632cf45f959b5240c4e307a0",
+          "after": "d4777944dba630e5335e3edfed1bb525d3a149c8258c8e36331a1c53e7724594"
+        },
+        {
           "id": "public-interface:src/business/business-records.ts",
           "before": "bfcd3cebbc9cd01fed6d763568194faefe0b3bb008fbdcdcbe9f06b4f6c73961",
-          "after": "fdcfb04e64bce41f351d984a0228801e423657294249a6f4053abfbb59180841"
+          "after": "c5cd7888c2caf4c1f1e15d0b094418a94988f14d16f3e7001c8e6d5a83dcd758"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "61dda40d05491371478a744b611a6233b8238074df9d264a7a54177a4d938b5d",
-          "after": "252c2f4efa74f6b7ea8299673362d77650413f60478e79f9af6e0650dd09770e"
+          "after": "0da339b8a0888b0b23353300be7536422ad82f08b61be246bbd0a4728c78d1b6"
+        },
+        {
+          "id": "runtime-env:application:CAFE_BUSINESS_ID",
+          "before": "11dbfc788a09839009e39b56785ac7fc318c706cfd16bef1ed2f2506903a719b",
+          "after": null
         },
         {
           "id": "runtime-env:business:VERCEL",
@@ -3267,19 +3317,44 @@
           "after": "8ab3dc1cfa184132ec9c391854f5dfeeb1035a9e67723247eeb1d69f76293b13"
         },
         {
+          "id": "service-or-data-config:supabase/migrations/20261201084400_workforce_shared_revocation_queue.sql",
+          "before": null,
+          "after": "13c6bf3d3e9d5838a9af783d748c2682a7ce54766a5ba208960a331940bc0f04"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql",
+          "before": null,
+          "after": "e01beda89d46b485a86c3445047a15329ffaa8998a46da6d5dca0e03fb1d5690"
+        },
+        {
+          "id": "service-or-data-config:vercel.json",
+          "before": "61e12feb9fe308136decb82c431c255335442cb585c07d1744de480aece01c23",
+          "after": "b39b827a156686ccfbe435c1a5491dfffd2d6844fa85a413931f97f422d678d9"
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "c1110b7352947b3c5bc4b5ea9996c11d9ee82b48729537e5966a54d65eba68d3",
+          "after": "de5805dba6f4adeb0dc1de65061362d86478c651924086a1fb04e98c6215bd21"
+        },
+        {
           "id": "transport:src/business/business-records.ts",
           "before": "ad64045372e4d80b1400210be43982aecb00b1285fc93166d0a06a75858f1266",
           "after": "7df7c70ae6e8823c8e5e9e5300f19e89a257d1624d399b9621e7ec646297b893"
         },
         {
+          "id": "transport:src/business/postgres-connection.test.ts",
+          "before": "80ddf0de3e4a2e199642728b69d840a48eae2d6f21169b57cab9ca186e198537",
+          "after": "d01ded29d06350e9935870be375b0ec64cef436bdc38a0f1f26b181e84ded4a4"
+        },
+        {
           "id": "transport:src/business/postgres-connection.ts",
           "before": "3e60e8e69984cf3abdbf2296324d6925c518697cc81a86b78460acbab9959951",
-          "after": "d91e424c4e9555e53526fd832693ac9f7d015d4147415ca04f73df6dd49a8157"
+          "after": "a60ce71206a5e9a19fb63d5092d86c433c501aa5feaa38a571d8e016d058419f"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "267a0bd922ef1aca1da2fa1fc5e9ecbc4d248c7dd8b19c1e3d7f4f2fd3e6884d",
-          "after": "69503e7ac59ab26b5d9ab507711499fa831d8d4ea0168bcfb89d6adaacb51f6f"
+          "after": "511af74c7595328ea6ce1e336ab13cda1a71204dab087d5f860d7ec8e4232dc4"
         }
       ],
       "capabilities": [
