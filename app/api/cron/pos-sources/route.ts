@@ -14,10 +14,11 @@ export async function GET(request:Request){
   return new Response(null,{status:401,headers});
  // Deployment operator transfers ownership once, after stopping the legacy
  // cron/webhooks. Default-off prevents overlapping production writers.
- if(process.env.AICAFE_POS_SOURCE_SYNC_ENABLED!=="true")
+ const mode=process.env.AICAFE_POS_SOURCE_SYNC_ENABLED;
+ if(mode!=="true"&&mode!=="prepare")
   return new Response(null,{status:204,headers});
  try{
-  const result=await runPosSourceTick();
+  const result=await runPosSourceTick(mode==="prepare"?"prepare":"sync");
   if(!result)return Response.json({error:"POS source connection is not configured"},{status:503,headers});
   return Response.json(result,{status:result.failed?503:200,headers});
  }catch{

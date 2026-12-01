@@ -107,6 +107,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201073500_retire_workforce_screen_views.sql", import.meta.url), "utf8"));
+    // Disposable reproduction of the existing protected credential table.
+    // Exact one-time additive DDL must preserve original ciphertext and deny
+    // normal owner/employee roles. Never run this fixture against production.
+    await admin.query(`
+      create role service_role nologin bypassrls;
+      create table public.toast_api_credentials (
+        business_id uuid primary key, client_secret_enc text not null,
+        configuration_version bigint not null, state text not null
+      );
+      alter table public.toast_api_credentials enable row level security;
+      revoke all on public.toast_api_credentials from public,anon,authenticated,aicafe_business_reader;
+      grant select,update on public.toast_api_credentials to service_role;
+      insert into public.toast_api_credentials values ('${businessId}','fixture-original-cipher',3,'verified');
+    `);
+    await admin.query(readFileSync(new URL("../../docs/pos-cutover-evidence/credential-handoff.sql",import.meta.url),"utf8"));
+    await admin.query("update public.toast_api_credentials set cutover_client_secret_enc='fixture-next-cipher',cutover_configuration_version=3,cutover_validated_at=now() where business_id=$1",[businessId]);
+    expect((await admin.query("select client_secret_enc,cutover_client_secret_enc,configuration_version from public.toast_api_credentials")).rows)
+      .toEqual([{client_secret_enc:"fixture-original-cipher",cutover_client_secret_enc:"fixture-next-cipher",configuration_version:"3"}]);
+    expect((await admin.query("select has_table_privilege('aicafe_business_reader','public.toast_api_credentials','SELECT') as employee_read,has_table_privilege('authenticated','public.toast_api_credentials','SELECT') as owner_read")).rows)
+      .toEqual([{employee_read:false,owner_read:false}]);
     const retirePublic=readFileSync(new URL("../../supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql", import.meta.url), "utf8");
     // The exact retirement DDL must fail before removing any shared views
     // when the source-only Next receipt is missing, even on a migrated fixture.
