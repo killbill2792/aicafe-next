@@ -1,4 +1,5 @@
 import { SimpleTextAttachmentAdapter, type PendingAttachment, type CompleteAttachment } from "@assistant-ui/react";
+import { extractOfficeDocument } from "./office-document-client";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT = 48_000;
@@ -69,33 +70,10 @@ export class LocalDocumentAttachmentAdapter extends SimpleTextAttachmentAdapter 
         }
         break;
       }
-      case "docx": {
-        const mammoth = await import("mammoth");
-        const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-        text = result.value;
+      case "docx":
+      case "xlsx":
+        text = await extractOfficeDocument(file, fileKind(file) as "docx" | "xlsx", options?.signal);
         break;
-      }
-      case "xlsx": {
-        const { Workbook } = await import("exceljs");
-        const workbook = new Workbook();
-        await workbook.xlsx.load(await file.arrayBuffer() as Parameters<typeof workbook.xlsx.load>[0]);
-        const lines: string[] = [];
-        let length = 0;
-        workbook.eachSheet(sheet => {
-          const header = "Sheet: " + sheet.name;
-          lines.push(header); length += header.length;
-          sheet.eachRow(row => {
-            const cells: string[] = [];
-            row.eachCell({ includeEmpty: true }, (cell, index) => { cells[index-1] = cell.text; });
-            const line = JSON.stringify(cells);
-            length += line.length + 1;
-            if (length > MAX_TEXT) throw new Error("Spreadsheet exceeds the attachment context limit.");
-            lines.push(line);
-          });
-        });
-        text = lines.join("\n");
-        break;
-      }
       default: text = await file.text();
     }
     options?.signal?.throwIfAborted();
