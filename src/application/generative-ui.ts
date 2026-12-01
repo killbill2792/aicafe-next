@@ -39,6 +39,7 @@ import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { createWidgetTools } from "generative-frame/tools";
 import { createSpecTools, specGuidanceModule } from "generative-frame/spec/tools";
 import { chartTool, diagrammaticGuidance } from "./diagrammatic";
+export { checkedChart, chartTool } from "./diagrammatic";
 export function createPresentationTools() {
   const { catalog } = toSpecCatalog(employeeComponentSchemas);
   return createWidgetTools({
