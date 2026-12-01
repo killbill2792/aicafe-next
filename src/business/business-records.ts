@@ -27,7 +27,7 @@ export class BusinessRecords {
   constructor(connectionString: string, scopedConnections: Readonly<Record<string, string>> = {}) {
     const sessionReader = (url: string) => {
       const connectionString = workforceSessionUrl(url);
-      return { pool: postgresPool(connectionString), connectionString };
+      return { pool: postgresPool(connectionString, "session"), connectionString };
     };
     this.reader = sessionReader(connectionString);
     this.scopedReaders = new Map(Object.entries(scopedConnections).map(([scope, url]) =>
