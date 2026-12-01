@@ -42,3 +42,8 @@ The product's autonomous employees and native capabilities are not the defect. R
 - [Existing PR #9](https://github.com/killbill2792/aicafe-next/pull/9), [PR #11](https://github.com/killbill2792/aicafe-next/pull/11), [PR #12](https://github.com/killbill2792/aicafe-next/pull/12).
 
 This is an incident-specific implementation plan, not a change to the approved product architecture. No production configuration changes, paid executions, migration, or remediation tests are represented as complete by this commit.
+
+
+## Consolidated release acceptance
+
+The integration PR targets main and preserves the workforce, native UI, and document work in its ancestry. Verify the combined exact-head changes against main, not against any historical stacked base. Owner-authorized merge requires passing combined checks, without another per-PR Codex review. The PostgreSQL regression exercises overlapping owner history, independent MCP SQL, revocation and restoration, native receipt reconciliation, and prepared external effects. Real Supavisor cancellation and POS source parity remain separate deployment evidence. Do not remove public canonical views or source data as part of this release.
