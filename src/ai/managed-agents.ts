@@ -1,6 +1,8 @@
 import OpenAI from "openai";
 import type {
   AgentSession,
+  AgentBrowserAuthenticationSubmitParam,
+  AgentBrowserAuthenticationCancelParam,
   AgentSessionEvent,
   AgentSessionInputMessageParam,
   AgentSessionItem,
@@ -15,6 +17,7 @@ import type {
 import type { Turn } from "openai/resources/beta/agents/sessions/turns/turns";
 
 export type { AgentSession, AgentSessionEvent, AgentSessionItem, Turn, Automation };
+export type BrowserAuthenticationResponse = AgentBrowserAuthenticationSubmitParam | AgentBrowserAuthenticationCancelParam;
 export type AgentInput = AgentSessionInputMessageParam["content"];
 export type Routine = Omit<
   Extract<AutomationCreateParams, { type: "periodic" }>,
@@ -144,12 +147,16 @@ export class ManagedAgents {
   }
 
   createSession(input: ConversationInput) {
+    // Native environments are chosen at creation; ordinary sessions need no hosted compute.
+    const tools: AgentToolParam[] = input.hosted
+      ? [...input.tools.filter(tool => tool.type !== "computer_use"), { type: "computer_use", include_screenshots: true }]
+      : input.tools.filter(tool => tool.type !== "computer_use");
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, tools: input.tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
-      environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
+      environment: input.hosted ? { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } : { type: "none" },
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });
@@ -197,6 +204,27 @@ export class ManagedAgents {
 
   artifact(sessionId: string, artifactId: string, signal?: AbortSignal) {
     return this.api.sessions.artifacts.content(artifactId, { session_id: sessionId }, { signal });
+  }
+
+  environment(id: string, signal?: AbortSignal) {
+    return this.api.environments.retrieve(id, { signal });
+  }
+
+  workspaceFiles(id: string, page?: string, signal?: AbortSignal) {
+    return this.api.environments.files.list(id, { page, order: "asc" }, { signal });
+  }
+
+  putWorkspaceFile(id: string, path: string, data: string) {
+    return this.api.environments.files.create(id, { type: "inline", path, data }, { maxRetries: 0 });
+  }
+
+  answerBrowserOrigin(sessionId: string, requestId: string, decision: "approve" | "deny" | "cancel") {
+    return this.api.sessions.events.create(sessionId, { events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: requestId,
+      response: { type: "browser_origin_access", decision } }] }, { maxRetries: 0 });
+  }
+
+  answerBrowserAuthentication(sessionId: string, requestId: string, response: BrowserAuthenticationResponse) {
+    return this.api.sessions.events.create(sessionId, { events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: requestId, response }] }, { maxRetries: 0 });
   }
 
   subscribe(sessionId: string, signal: AbortSignal) {
