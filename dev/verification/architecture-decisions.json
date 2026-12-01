@@ -3980,12 +3980,12 @@
         {
           "id": "artifact:src/integration/pos/toast/orderArchive.server.ts",
           "before": null,
-          "after": "c7609f071a144b1770d751b1f5383683e19f6b7c705359f5456a0bea5bd408e2"
+          "after": "cf3cdc58e735fc12ee9bf849fdfb8d69c3f8058e0100e67e6f2037a26f42b6ad"
         },
         {
           "id": "artifact:src/integration/pos/toast/orderArchive.test.ts",
           "before": null,
-          "after": "069b898fa3f839a7a535baf958d93aa099d33c3478ec328ca145b026a0ee98d8"
+          "after": "6d74acdac661d382b602ed1f4bdeb477353c87ae4e6e2247f7c534544fea8a00"
         },
         {
           "id": "artifact:src/integration/pos/toast/paymentArchive.server.ts",
@@ -4281,6 +4281,11 @@
           "id": "transport:src/integration/pos/toast/orderArchive.server.ts",
           "before": null,
           "after": "892137979274328dbd96ac4e7019186704649a309f3f53269fbcfde75ceaa431"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/orderArchive.test.ts",
+          "before": null,
+          "after": "157a1d481976340f99277cdd88f649e549982831e86f201a527d93e2124ad9ea"
         },
         {
           "id": "transport:src/integration/pos/toast/paymentArchive.server.ts",
