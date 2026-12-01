@@ -18,5 +18,6 @@
       "path": "/api/managed-lifecycle/supabase",
       "schedule": "* * * * *"
     }
-  ]
+  ],
+  "fluid": true
 }
