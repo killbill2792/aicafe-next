@@ -391,6 +391,37 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(reader.query(readerPrincipal, "select * from public.cv_orders")).rejects.toMatchObject({ code: "42501" });
   });
 
+  it("answers provider and wage questions with scoped source SQL, without CVs", async () => {
+    expect((await reader.query(readerPrincipal, `
+      select processing_fee_provider, sum(net_sales_cents)
+      from orders where business_date = date '2026-11-28'
+      and toast_excluded is not true and superseded_by is null
+      group by processing_fee_provider
+    `)).rows).toEqual([["toast","200"]]);
+    expect((await reader.query(readerPrincipal, `
+      select fee_status, count(*), sum(original_processing_fee_cents)
+      from toast_payment_facts where business_date = date '2026-11-28'
+      group by fee_status order by fee_status
+    `)).rows).toEqual([["actual","1","31"],["missing","1",null]]);
+    expect((await reader.query(readerPrincipal, `
+      select sum(extract(epoch from clock_out-clock_in)/3600*hourly_wage_cents)::bigint,
+             count(*) filter (where clock_out is null or hourly_wage_cents is null)
+      from timecards where source_type <> 'owner_schedule'
+    `)).rows).toEqual([["3500","1"]]);
+    expect((await reader.query(readerPrincipal, `
+      select r.source_key from external_observation_members m
+      join external_records r on (r.business_id,r.provider,r.id)=(m.business_id,m.provider,m.record_id)
+      where m.observed_sha256=r.payload_sha256 order by r.source_key
+    `)).rows).toEqual([["A"],["B"]]);
+    expect((await reader.query({...readerPrincipal,ownerId:otherOwner}, `
+      select r.source_key from external_observation_members m
+      join external_records r on (r.business_id,r.provider,r.id)=(m.business_id,m.provider,m.record_id)
+      where m.observed_sha256=r.payload_sha256 order by r.source_key
+    `)).rows).toEqual([["A"],["PRIVATE"]]);
+    expect((await reader.query(readerPrincipal, "select kind from toast_payment_day_events")).rows)
+      .toEqual([["refunded"]]);
+  });
+
   it("fails closed on effective PUBLIC grants, while allowing schema name lookup", async () => {
     await admin.query(`
       create function public.fixture_definer() returns text language sql security definer
