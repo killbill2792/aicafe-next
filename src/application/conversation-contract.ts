@@ -1,4 +1,4 @@
-import type { AgentSessionItem } from "../ai/managed-agents";
+import type { AgentSessionItem, BrowserAuthenticationResponse } from "../ai/managed-agents";
 
 export type MessagePart =
   | { type: "input_text" | "output_text"; text: string }
@@ -44,7 +44,10 @@ export type OwnerPrompt = NativeTraceItem & {
   arguments: Record<string, unknown>;
 };
 
-export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
+export type ConversationArtifact = { id: string; turnId: string; name: string; size: number; path?: string };
+export type { BrowserAuthenticationResponse };
+export type HostedComputer = { desktop: boolean; size?: "small" | "medium" | "large" | null; status?: string };
+export type WorkspaceFilePage = { status: string; files: { path: string; size: number }[]; next?: string | null };
 
 /** Customer-safe error information supplied by OpenAI, without an error-code allowlist. */
 export type NativeExecutionError = { code?: string | null; message: string; type?: string; param?: string | null };
@@ -62,6 +65,11 @@ export type ConversationApproval = {
   server: string;
   message: string;
   arguments?: Record<string, unknown>;
+  browserAuthentication?: {
+    credentialOrigin: string | null;
+    fields: { id: string; label: string; required: boolean; type: string }[];
+    options: { id: string; label: string; field_ids: string[] }[];
+  };
 };
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
@@ -75,6 +83,7 @@ export type ConversationHistory = {
   unsupportedActions?: number;
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
+  computer?: HostedComputer;
 };
 
 /** Async questions are answerable while their provider turn is active, even before a blocking action exists. */
@@ -95,6 +104,8 @@ export type ConversationEvent =
       content_index: number;
       text: string;
     }
+  | { type: "agent.output.command_execution_output.delta"; item_id: string; turn_id: string; delta: string }
+  | { type: "aicafe.environment.status"; status: string }
   | { type: "agent.session.turn.in_progress"; turn_id: string }
   | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn }
   | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }
