@@ -3041,6 +3041,135 @@
           "after": "18f51db965c1b9ef065b28d418a3d9190f5890affc91f5591c7722d9875b6bae"
         }
       ]
+    },
+    {
+      "id": "mobile-conversation-responsiveness",
+      "title": "Preserve native chat authority while improving mobile viewport, input echo and stream recovery",
+      "owner": "presentation",
+      "necessity": "The owner supplied iPhone Safari screenshots showing a floating composer, delayed outgoing messages and transient connection and internal-error banners. The existing percentage-height shell and display-contents thread have no explicit mobile visual-viewport handling. The native draft is not presented until session initialization, and the external store renders only provider history. Generic stream error was incorrectly projected into executionError; it is not proof of a failed turn.",
+      "nativeAlternatives": [
+        {
+          "name": "CSS dynamic viewport units and VisualViewport",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport",
+          "result": "Keep existing styles and safe-area tokens; make the native thread a flex column and use a scoped viewport size/offset for mobile, respecting pinch zoom."
+        },
+        {
+          "name": "Assistant UI External Store Runtime",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Retain the existing runtime and project a clearly unconfirmed local input echo. Reuse the same native local thread identity through initialization, then replace the echo with a newly observed native user message. No separate durable transcript, new agent runtime or additional provider submission."
+        },
+        {
+          "name": "OpenAI Managed Agents stream recovery",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
+          "result": "Generic stream error is ambiguous; reconnect and restore native state using existing event stream. Keep terminal native errors visible, and log safe code and identifiers without messages or secrets. Short transport interruptions do not merit a red error."
+        }
+      ],
+      "ownership": "Presentation owns viewport sizing and ephemeral unconfirmed input display. OpenAI remains sole authoritative history/execution provider. The application stream logs native safe identifiers/codes and ends ambiguous error streams so the existing client reconnects; existing authorization, input idempotency and recovery remain unchanged.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history"
+      ],
+      "replacementImpact": "No new dependencies, runtime services, model calls, sandbox provisioning, or changes to durable business data. A different provider requires its existing adapter to preserve native recovery semantics. Browser WebKit is development-only.",
+      "authorization": "Owner explicitly requested fixing mobile layout, delayed sending/transition and transient managed-session errors, retaining design. No production promotion or paid model tests authorized.",
+      "evidence": [
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Definite flex chat height and scoped visual viewport dimensions; preserve colors and animations. Physical iPhone testing remains outstanding."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Local echo labeled awaiting confirmation; native history remains independent. Generic stream errors trigger recovery rather than failed-turn projection; prolonged interruption has separate status."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Native error event logging contains session/turn IDs and bounded safe error code, not request content; stream exits on ambiguous error."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Added unit cases for generic error versus genuine turn failure and matching newly observed user echo."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Added mobile journey holding initial POST until local draft is visible, then checks native echo is not duplicated and composer stays at viewport bottom after resize. Chromium and targeted WebKit configured. Exact-head execution pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "7db9b494ac32fbd0da2b3a839a0beff45496128ea23768921af59eafc15959ee",
+          "after": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.config.cjs",
+          "before": "8d150255614553f30c3f269496a5a41c90b8731b067e908214a20cea657d37c5",
+          "after": "4f2891d8ea3d7a7c32663751dc45a9890834532649613a93871a1296f64c61c2"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "4cba83741b05dcb57fb0a43fe77cddf42e8203e204edd0a4022796e2cee1e8e6",
+          "after": "36ac341dbc33a1e6dabf9a9829e800e3dfd670d25d29357704078a95fcf98037"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "1a1d51d43a05b6c9a5d9bc9303ec2c7f631624f66850a5d3bb9dc36dd17aba68",
+          "after": "00650cb1d7d16cd2c1297eebf9deb4aa18e654895525e11ae432daffda9e8953"
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "f87c6bb9a834a5be3b5db063ae20cfc635f3a5860aad8c757e9234f77df066d6",
+          "after": "baa6d4b804fe731f628090cf1741ba27de63adbb0050158a73e42a83b76b0e2e"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "d188f3eada239691429c702ed8550c3e8402dfe83b96d6976552c4508d49917f",
+          "after": "17edc11d0bb1bf415e648e779a9caaf4b3b4e004546b4ce742543af5a16477e6"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "04fe4cff1aee6a56a1b725acf0f4d87f09a5c8504e8f98ac045e42b854a8fa68",
+          "after": "54540230915bcf2e974ac9fc3897e8fc4c1cc09480cfbadff7376b339c322af2"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "92cf37278c51cef8079c59a0655375941df24071494a2586e68f105aab2a3665",
+          "after": "ad053e3a407adc7ce32e787105be1f83712f7be4b52190a740560161d244b9a5"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "ef6febec6d12b1644bb7ace164edddbe3f7578723c981350cfa39d8f88ccf7be",
+          "after": "1dacf9e6a155ead0dc340f23fa092621f289ac05aa15e64a9f40c7ec2543f91a"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "1242d1a9ee9d6a8b3428ebae4c19625ee55217eced2ac20800ef3fe2092f1b95",
+          "after": "20373d2118e01b423230aa2d2a0f96efb101a519ce32b602200bc1c1ccf3c4d9"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "adb6818ff365536a71ca5c197610955c5dc6483feca1a9017feffca22064e918",
+          "after": "bc314cd080b7708da24c00f8df851fed813f4b2f27f3a838ffdacd43edea8b0f"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace.tsx",
+          "before": "72abe9db47dc0b444fe87a21ffa9407da20ec4fb7de0216e74de432c4f54a151",
+          "after": "28fd0649563ee71904ea8953fec43fd645c6d5d921e87b763890cb21441c24b8"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "0ffa6f0422383215a6e8f16ea63de44a3b9983f332cbffc0c6b42649881c21a8",
+          "after": "79239d204d3fd30ee78bce19c778e945a4d1c98608d66f305e64a4234fffada6"
+        },
+        {
+          "id": "transport:src/presentation/conversation-runtime.tsx",
+          "before": "c694093b3f61f864bb29b55acd8bd358ad57d84874e03c1342e71358f6c61574",
+          "after": "8cda9e9e9b76438317a914b74021031ee3bde02048cfe46998ff5660ceab16aa"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "76482e61a25b0983dbfb468cfc77cb5daaece398ed90add37ccba34bcdb26f0d",
+          "after": "d6f61ed0ee490ff9ad3017559b4c361170aebff17435d22829bcf09722e28d1d"
+        }
+      ]
     }
   ]
 }
