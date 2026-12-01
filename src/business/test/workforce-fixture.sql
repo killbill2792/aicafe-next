@@ -253,4 +253,41 @@ insert into public.external_record_changes (id, business_id, provider, restauran
   (3, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333331', '[{"path":"pack.count","before":5,"after":7}]'),
   (4, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333332', '[{"path":"private","after":51}]'),
   (5, '11111111-1111-4111-8111-111111111111', 'other', '33333333-3333-4333-8333-333333333331', '[{"path":"private","after":52}]');
+-- Native source evidence used by provider-independent SQL after CV retirement.
+alter table public.orders add column processing_fee_provider text;
+update public.orders set processing_fee_provider = case
+ when business_id = '11111111-1111-4111-8111-111111111111' then 'toast' else 'square' end;
+alter table public.external_records add column payload_sha256 text;
+update public.external_records set payload_sha256 = 'fixture-' || source_key;
+alter table public.external_resources add column last_complete_commit uuid;
+create table public.external_observation_members (
+  business_id uuid, provider text, observation_id uuid, record_id uuid, observed_sha256 text
+);
+insert into public.external_observation_members
+select business_id,provider,'66666666-6666-4666-8666-666666666661',id,payload_sha256
+from public.external_records where source_key in ('A','B','PRIVATE','OTHER','UNLINKED');
+create table public.toast_payment_day_events (
+  business_id uuid, restaurant_guid uuid, payment_guid uuid, kind text,
+  event_business_date date, observed_at timestamptz
+);
+insert into public.toast_payment_day_events values
+ ('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333331','77777777-7777-4777-8777-777777777771','refunded','2026-11-28','2026-11-28T12:00Z'),
+ ('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333332','77777777-7777-4777-8777-777777777772','voided','2026-11-28','2026-11-28T12:00Z'),
+ ('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333332','77777777-7777-4777-8777-777777777773','refunded','2026-11-28','2026-11-28T12:00Z');
+alter table public.toast_payment_facts
+  add column payment_ref text, add column original_processing_fee_cents bigint,
+  add column fee_status text, add column business_date date;
+insert into public.toast_payment_facts (id,business_id,payment_ref,original_processing_fee_cents,fee_status,business_date) values
+ ('88888888-8888-4888-8888-888888888881','11111111-1111-4111-8111-111111111111','paid',31,'actual','2026-11-28'),
+ ('88888888-8888-4888-8888-888888888882','11111111-1111-4111-8111-111111111111','unverified',null,'missing','2026-11-28'),
+ ('88888888-8888-4888-8888-888888888883','22222222-2222-4222-8222-222222222222','other',99,'actual','2026-11-28');
+alter table public.timecards add column hourly_wage_cents bigint,
+  add column clock_in timestamptz, add column clock_out timestamptz,
+  add column source_type text, add column wage_source text;
+insert into public.timecards (id,business_id,hourly_wage_cents,clock_in,clock_out,source_type,wage_source) values
+ ('99999999-9999-4999-8999-999999999991','11111111-1111-4111-8111-111111111111',1750,'2026-11-28T08:00Z','2026-11-28T10:00Z','connected_pos','pos'),
+ ('99999999-9999-4999-8999-999999999992','11111111-1111-4111-8111-111111111111',null,'2026-11-28T10:00Z',null,'connected_pos','unknown'),
+ ('99999999-9999-4999-8999-999999999993','11111111-1111-4111-8111-111111111111',2000,'2026-11-28T12:00Z','2026-11-28T14:00Z','owner_schedule','estimate'),
+ ('99999999-9999-4999-8999-999999999994','22222222-2222-4222-8222-222222222222',2300,'2026-11-28T08:00Z','2026-11-28T10:00Z','connected_pos','pos');
+
 grant select on all tables in schema public to authenticated;
