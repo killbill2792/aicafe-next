@@ -3224,7 +3224,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "c7ab8e55a4b993e66b81d5d6aa8b78e3b618e992a175e6101fa53eb78290f4c5",
-          "after": "391886b69330849cc810fb0b5bc9cf81b2fa2f8e33d0073734c251f9de48588e"
+          "after": "c17077d9109f6dadc11d9fdd195a439f0526558058fa7e5d17ad22ea93fb481c"
         },
         {
           "id": "artifact:src/application/workspace-http.ts",
