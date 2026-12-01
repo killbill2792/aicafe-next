@@ -2828,6 +2828,10 @@
         {
           "path": "docs/managed-workforce.md",
           "observation": "Documents scope, source limitations and mandatory live acceptance; first CI at b4b4632 identified a selector ambiguity, subsequently corrected. The 8a6f023 CI inventory supplied exact fingerprints; deterministic checks had stopped at architecture review, not at a demonstrated successful test run."
+        },
+        {
+          "path": "src/presentation/hosted-computer.tsx",
+          "observation": "Exact browser failures in PR #12 and #13 found the existing select onChange reset the form before reading the selected method. Capture native selection first, still clear previous credential fields; retains masked fields and provider authorization. Browser rerun required."
         }
       ],
       "changes": [
@@ -2949,7 +2953,7 @@
         {
           "id": "artifact:src/presentation/hosted-computer.tsx",
           "before": null,
-          "after": "37a50ed1be1c5d2d6edede9a26a4ef8579b29e27eb10a2ad9eb2c2ee413cb2a9"
+          "after": "25edfff625b6ccf4b29cdfbb0c25e974716a198f6012a3d42a653502c354c512"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
