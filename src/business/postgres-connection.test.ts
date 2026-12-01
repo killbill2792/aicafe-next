@@ -30,11 +30,18 @@ it("bounds native serverless PostgreSQL pools and retains verified TLS", async (
   vi.stubEnv("VERCEL", "1");
   const pool = postgresPool("postgresql://test:test@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full");
   try {
-    expect(pool.options).toMatchObject({ max: 1, idleTimeoutMillis: 1000, connectionTimeoutMillis: 10000,
+    expect(pool.options).toMatchObject({ max: 4, min: 1, idleTimeoutMillis: 1000, connectionTimeoutMillis: 10000,
       ssl: { rejectUnauthorized: true } });
     expect(pool.listenerCount("release")).toBeGreaterThan(0);
     expect(pool.listenerCount("error")).toBeGreaterThan(0);
   } finally { await pool.end(); vi.unstubAllEnvs(); }
+});
+
+it("keeps backend-pinned sessions separate without a warm minimum", async () => {
+  vi.stubEnv("VERCEL", "1");
+  const pool = postgresPool("postgresql://fixture@127.0.0.1:5432/test", "session");
+  try { expect(pool.options).toMatchObject({ max: 1, min: 0 }); }
+  finally { await pool.end(); vi.unstubAllEnvs(); }
 });
 
 
