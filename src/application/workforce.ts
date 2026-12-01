@@ -3,7 +3,7 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
 import { promptUserTool } from "./generative-ui";
-import { ManagedAgents, type AgentInput, type AgentSession, type Automation, type Routine, type Turn } from "../ai/managed-agents";
+import { ManagedAgents, type AgentInput, type AgentSession, type BrowserAuthenticationResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
@@ -600,6 +600,23 @@ export class Workforce {
 
   answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.answerApproval(sessionId, requestId, decision));
+  }
+
+  answerBrowserOrigin(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
+    return this.submitOwnerInput(owner, employeeId, () => this.agents.answerBrowserOrigin(sessionId, requestId, decision));
+  }
+
+  answerBrowserAuthentication(owner: Owner, employeeId: string, sessionId: string, requestId: string, response: BrowserAuthenticationResponse) {
+    return this.submitOwnerInput(owner, employeeId, () => this.agents.answerBrowserAuthentication(sessionId, requestId, response));
+  }
+
+  uploadWorkspaceFile(owner: Owner, sessionId: string, path: string, data: string) {
+    return this.mutateConversation(owner, sessionId, async (session, employee) => {
+      if (!ready(employee) || session.environment.type !== "openai_hosted" || session.status !== "idle") throw conflict();
+      const environment = await this.agents.environment(session.environment.id);
+      if (environment.status !== "connected") throw new AccessError(409, "The sandbox is not connected.");
+      return this.agents.putWorkspaceFile(session.environment.id, path, data);
+    });
   }
 
   private async submitOwnerInput(owner: Owner, employeeId: string, send: () => Promise<unknown>) {
