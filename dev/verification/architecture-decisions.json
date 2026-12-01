@@ -2629,6 +2629,10 @@
         {
           "path": "src/application/http.ts",
           "observation": "Preserves existing HTTP failure boundary, adds sanitized transient classification."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Factual native error codes and conditional retryability, no prescribed next work, private role/host strings redacted. Exact head CI pending."
         }
       ],
       "changes": [
@@ -2640,7 +2644,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": null,
-          "after": "ded62713bc3736c2565a950d000d11efc1849e58dd69196be27e40be3fb6ad81"
+          "after": "f2e3295da53b29ccdb6e7b5b46bce75e32890f7e56ccbf60f772116816993b1a"
         }
       ]
     },
@@ -2764,18 +2768,22 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Combined regression includes blocked provider history, overlapping employee SQL, warmed-grant revocation/restoration and receipt reconciliation. Exact-head test execution remains required."
+        },
+        {
+          "path": "docs/native-database-reliability.md",
+          "observation": "Incident lessons distinguish native statement deadline from end-to-end request, preserve source cleanup history and require measured saturation/recovery evidence."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/native-database-reliability.md",
           "before": null,
-          "after": "5ffc0d77f0675c9aee593eb93583b022d1b0d1cee1c04514a8b3b864742b8782"
+          "after": "4761ace7fa73f7e61da2443ee0351d3ece61a05758ed6d004fd1031e657d25a1"
         },
         {
           "id": "artifact:docs/native-database-reliability.md",
           "before": null,
-          "after": "5ffc0d77f0675c9aee593eb93583b022d1b0d1cee1c04514a8b3b864742b8782"
+          "after": "4761ace7fa73f7e61da2443ee0351d3ece61a05758ed6d004fd1031e657d25a1"
         },
         {
           "id": "artifact:src/application/managed-lifecycle.ts",
@@ -3228,6 +3236,10 @@
         {
           "path": "dev/verification/app-fixture.cjs",
           "observation": "Disposable real PostgreSQL applies product migrations except delivery-only extensions; provider and Auth emulated. Separate database lifecycle suite required; no live credentials."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Same combined scenario now measures two real 45s PostgreSQL statement cancellations under saturated scoped reader slots, queued acquisition timeout, independent tenant access, successful recovery and no waiting lock orphan. Test only; no live or changed production limit; execution pending."
         }
       ],
       "changes": [
@@ -3244,7 +3256,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": null,
-          "after": "427ce626d68493ec4eefb91c7d400891a5a48e9afe29f7542358c581dc7159cf"
+          "after": "d73c15f913cce4a0f40f42392caabd688bf25bc43898eed104699b87173dc99a"
         }
       ]
     },
@@ -3306,6 +3318,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Reviewed combined test forces concurrent execution, stalled provider read, revoke/regrant and saturated reader cancellation. Full CI must execute it."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Factual query capability description and sanitized native failure diagnostics, not an instruction to change the employee's workflow. Existing MCP and idempotency contracts unchanged."
         }
       ],
       "changes": [
@@ -3317,12 +3333,12 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": null,
-          "after": "8784e6e8c56b330aaf62a771c56779ce80ceeea6232c9033488f3caec74f670d"
+          "after": "b65d5843193a797f8bc40de426d51fc4b57055a9ead905e8df1719506672f6aa"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": null,
-          "after": "50070554596f9d77534247a36e24a4b20a78019baa769f3ee22ebdd9f7f47b2a"
+          "after": "95988f828d80f9e17dd1b8859b14ee0df1f85158b696a1bb7d570cf4082c6e2a"
         }
       ]
     },
@@ -3421,6 +3437,10 @@
         {
           "path": "docs/connector-only-review.md",
           "observation": "Scope, reviewed code, upstream documentation and remaining limitations."
+        },
+        {
+          "path": "AGENTS.md",
+          "observation": "Links durable incident lessons for future developers. No new agent prompt, runtime rule, schema or service."
         }
       ],
       "changes": [
@@ -3437,7 +3457,7 @@
         {
           "id": "artifact:AGENTS.md",
           "before": "3bf3ac8f97f23dd06e391ed9dfb6f03eaaa8fca4228978874e4821a1e9886a07",
-          "after": "ae5be7f54ce6a91065f7d1112377bf8d0d6fe6b2beac7f1a2619f8d774d7bc0b"
+          "after": "536d0be027733224d81d063dd4ee088198df14fa0f3ec56c1eeba1dd2d1d2b4d"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -3505,6 +3525,10 @@
         {
           "path": "src/presentation/rich.tsx",
           "observation": "Chart filename fallback handles nonstring title without rejecting native accepted content; existing error boundary and rendering remain."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Default saved-agent guidance reduced to employee profile, confidentiality and established grants; existing provider sessions not reconfigured."
         }
       ],
       "changes": [
@@ -3531,7 +3555,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": null,
-          "after": "4f6f3353749123d0bf7f564a07541f842df8b2e902e4b64e9912842645547e82"
+          "after": "5b2831f5b20172afbbec852dcc90b0395e92f2569e59bd940a5d8b396c2739a5"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
