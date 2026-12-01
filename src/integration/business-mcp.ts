@@ -37,6 +37,14 @@ async function result(work: () => Promise<unknown>) {
   try {
     return reply(await work());
   } catch (error) {
+    if (!(error instanceof ToolFailure)) {
+      const code = error instanceof Error && "code" in error ? error.code : undefined;
+      console.error("Business MCP operation failed", {
+        code: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : undefined,
+        category: code === "53300" || /too many connections|connection limit|too many clients/i.test(error instanceof Error ? error.message : "")
+          ? "database connection limit" : "business tool failure",
+      });
+    }
     const text = error instanceof ToolFailure
       ? error.message
       : "The business service could not complete this operation. Try again or report the missing evidence.";

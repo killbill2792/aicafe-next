@@ -1,7 +1,8 @@
 import { X509Certificate } from "node:crypto";
 import { Client } from "pg";
 import { describe, expect, it } from "vitest";
-import { postgresConnection } from "./postgres-connection";
+import { postgresConnection, postgresPool } from "./postgres-connection";
+import { vi } from "vitest";
 
 describe("Supabase verified TLS", () => {
   it("uses the published CA without allowing the pg URL to overwrite native TLS options", () => {
@@ -23,4 +24,15 @@ describe("Supabase verified TLS", () => {
       "postgresql://fixture@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=/path/to/other.crt",
     ]) expect(postgresConnection(url)).toEqual({ connectionString: url });
   });
+});
+
+it("bounds native serverless PostgreSQL pools and retains verified TLS", async () => {
+  vi.stubEnv("VERCEL", "1");
+  const pool = postgresPool("postgresql://test:test@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=verify-full");
+  try {
+    expect(pool.options).toMatchObject({ max: 4, idleTimeoutMillis: 1000, connectionTimeoutMillis: 10000,
+      ssl: { rejectUnauthorized: true } });
+    expect(pool.listenerCount("release")).toBeGreaterThan(0);
+    expect(pool.listenerCount("error")).toBeGreaterThan(0);
+  } finally { await pool.end(); vi.unstubAllEnvs(); }
 });

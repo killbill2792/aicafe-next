@@ -171,3 +171,10 @@ Assistant Cloud's native feedback storage is tied to its own stored message IDs;
 Reusable saved agents never carry inline MCP authorization. The application obtains a provider-owned Vault on first authorized session (immediately for autonomous employees), and stores a native static bearer credential bound to the exact service MCP URL. Sessions attach the Vault and select the credential by native ID. The same workflow applies to any owner-created employee and existing saved agents. Per-employee Vaults isolate permissions; separate staging and production URLs use endpoint-bound credentials in the same employee Vault. Existing dispatch receipts retain only native IDs and reconcile uncertain creates using scoped metadata rather than replaying them. No new secret store or per-employee owner configuration is introduced. Paused/revoked business grants are denied by the existing MCP boundary; removal cancels native work before deleting the Vault. OpenAI requires restricted keys to permit api.vaults.read and api.vaults.write.
 
 Upstream: https://developers.openai.com/api/docs/guides/agents-api/tools/vaults and https://developers.openai.com/api/docs/guides/agents-api/tools/mcp.
+
+
+### Native serverless connection lifecycle
+
+Live Supavisor and PostgreSQL logs confirmed exhaustion of the workforce role's 12-connection limit: Vercel functions retained idle pg pools. The application uses Vercel's official attachDatabasePool helper with a small per-function pool, one-second idle expiry, bounded connection acquisition, and safe error identifiers. Session-mode connections remain necessary for native session advisory locks; no permissions, role limits, or TLS verification are weakened. Catalog reads no longer submit concurrent queries on the same PostgreSQL transaction client.
+
+Upstream: https://vercel.com/kb/guide/connection-pooling-with-functions and https://supabase.com/docs/guides/database/connecting-to-postgres/pooling-and-limits.

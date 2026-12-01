@@ -674,8 +674,10 @@ export class Workforce {
 
   private async conversationCatalog(owner: Owner, connection: WorkforceConnection, signal?: AbortSignal) {
     const employees = await this.store.employees(owner, connection, true);
-    const catalog = await Promise.allSettled(employees.map(async (employee) => {
-      if (!employee.agent_id) return [];
+    // A single pg transaction/client must not execute overlapping queries.
+    const catalog = [];
+    for (const employee of employees) {
+      if (!employee.agent_id) continue;
       const summarize = (session: AgentSession) => ({
         id: session.id,
         title: session.metadata.title,
@@ -712,12 +714,9 @@ export class Workforce {
           if (!(error instanceof AccessError && error.status === 404)) throw error;
         }
       }
-      return sessions;
-    }));
-    return catalog.flatMap((result) => {
-      if (result.status === "rejected") throw result.reason;
-      return result.value;
-    });
+      catalog.push(...sessions);
+    }
+    return catalog;
   }
 
   async conversation(owner: Owner, id: string, signal?: AbortSignal) {

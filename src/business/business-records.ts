@@ -1,4 +1,4 @@
-import { postgresConnection } from "./postgres-connection";
+import { postgresConnection, postgresPool } from "./postgres-connection";
 import { Client, Pool, type QueryArrayConfig } from "pg";
 
 type ScopeCheck = { business_id: string | null; owner_id: string | null; safe_role: boolean };
@@ -25,9 +25,9 @@ export class BusinessRecords {
   private readonly scopedReaders: ReadonlyMap<string, BusinessRecords["reader"]>;
 
   constructor(connectionString: string, scopedConnections: Readonly<Record<string, string>> = {}) {
-    this.reader = { pool: new Pool(postgresConnection(connectionString)), connectionString };
+    this.reader = { pool: postgresPool(connectionString), connectionString };
     this.scopedReaders = new Map(Object.entries(scopedConnections).map(([scope, connectionString]) =>
-      [scope.toLowerCase(), { pool: new Pool(postgresConnection(connectionString)), connectionString }],
+      [scope.toLowerCase(), { pool: postgresPool(connectionString), connectionString }],
     ));
   }
 

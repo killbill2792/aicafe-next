@@ -35,5 +35,16 @@ export function failure(error: unknown) {
     if (error.status === 409) return json({ error: "Managed work is still in progress. Reopen the conversation." }, 409);
     if (error.status === 429) return json({ error: "The provider is temporarily at capacity. Check the conversation before resending." }, 429);
   }
+  // Database errors (including connection exhaustion) are not OpenAI API errors.
+  // Log only bounded identifiers, never DSNs, SQL, inputs, or secret-bearing messages.
+  const code = error instanceof Error && "code" in error ? error.code : undefined;
+  const name = error instanceof Error ? error.name : "UnknownError";
+  if (!(error instanceof OpenAI.APIError)) console.error("Workforce service operation failed", {
+    name: /^[a-zA-Z0-9_]{1,64}$/.test(name) ? name : "UnknownError",
+    code: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : undefined,
+    category: code === "53300" || /too many connections|connection limit|too many clients/i.test(error instanceof Error ? error.message : "")
+      ? "database connection limit" : /timeout|timed out/i.test(error instanceof Error ? error.message : "")
+      ? "connection timeout" : "service failure",
+  });
   return json({ error: "The workforce service could not complete this operation." }, 503);
 }
