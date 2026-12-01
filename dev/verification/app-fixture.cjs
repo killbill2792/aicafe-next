@@ -51,6 +51,7 @@ async function startPostgres() {
     "20261130100000_workforce_membership_webhook.sql",
     "20261130185958_remove_unsafe_workforce_pg_net_transport.sql",
     "20261130190422_workforce_native_queue_claim.sql",
+    "20261201084400_workforce_shared_revocation_queue.sql",
   ]);
   for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort().filter((name) => !deliveryOnly.has(name))) {
     await db.query(fs.readFileSync(path.join(root, "supabase/migrations", file), "utf8"));
@@ -109,7 +110,10 @@ async function startSupabase(db) {
       const table = url.pathname.slice("/rest/v1/".length);
       const eq = (k) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
       let rows = [];
-      if (table === "memberships") rows = (await db.query("select role, can_see_profit from public.memberships where business_id = $1 and user_id = $2", [eq("business_id"), eq("user_id")])).rows;
+      if (table === "memberships") rows = (await db.query(
+        "select business_id, role, can_see_profit from public.memberships where ($1::uuid is null or business_id = $1) and user_id = $2",
+        [eq("business_id") || null, eq("user_id")])).rows.filter(row =>
+          (!eq("role") || row.role === eq("role")) && (!eq("can_see_profit") || String(row.can_see_profit) === eq("can_see_profit")));
       else if (table === "businesses") rows = (await db.query("select name, timezone, currency from public.businesses where id = $1", [eq("id")])).rows;
       const single = (req.headers.accept ?? "").includes("vnd.pgrst.object");
       if (single) return rows.length === 1 ? send(res, 200, rows[0]) : send(res, 406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: `The result contains ${rows.length} rows` });
@@ -475,7 +479,6 @@ async function startApp({ port, build = true } = {}) {
     OPENAI_AGENT_MODEL: "gpt-6-luna",
     AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
     AICAFE_WORKFORCE_DATABASE_URL: pg.app,
-    AICAFE_BUSINESS_READER_DATABASE_URL: pg.reader,
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
   };
   const next = path.join(root, "node_modules/next/dist/bin/next");

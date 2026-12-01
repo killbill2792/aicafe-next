@@ -44,7 +44,7 @@ export function useConversationRuntime() {
 
 export function useManagedConversationView(id: string) {
   const { views } = useConversationRuntime();
-  const selected = useAuiState((s) => s.threadListItem.remoteId);
+  const selected = useAuiState((s) => s.threadListItem.remoteId ?? s.threadListItem.id);
   const view = useSyncExternalStore(views.subscribe, () => views.read(id), () => undefined);
   return selected === id ? view : undefined;
 }
@@ -83,6 +83,7 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
     } catch (error) {
       restore.current(content.map((part) => part.type === "input_text" ? part.text : "").filter(Boolean).join("\n\n"));
       nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Try again.");
+      throw error;
     } finally {
       setStarting(false);
     }
@@ -90,15 +91,17 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
 
   const managed = useManagedConversation(id, account.fetch, id ? data.histories[id]?.history : undefined, {
     disabled: !employee || employee.state !== "active" || starting,
+    localId,
     start,
   });
   restore.current = (text) => managed.runtime.thread.composer.setText(text);
 
-  useEffect(() => { if (id) views.publish(id, owner.current, managed); });
+  const viewId = id ?? localId;
+  useEffect(() => { views.publish(viewId, owner.current, managed); });
   useEffect(() => {
     const token = owner.current;
-    return () => { if (id) views.remove(id, token); remote.abandonUnsubmitted(localId); };
-  }, [id, localId, remote, views]);
+    return () => { views.remove(viewId, token); remote.abandonUnsubmitted(localId); };
+  }, [viewId, localId, remote, views]);
 
   // The workspace's cross-conversation decisions reconcile from native saved history.
   const reconciler = useRef(new LiveReconciler());

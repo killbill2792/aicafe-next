@@ -58,11 +58,13 @@ function ComputerActivityLink() {
 }
 
 function UserMessage() {
+  const pending = useAuiState(s => s.message.metadata.custom.pendingOwnerMessage === true);
   return (
     <MessagePrimitive.Root className="msg-user aui-kit" aria-label="You">
       <MessagePrimitive.Quote>{({ text }) => <blockquote className="msg-quote">{text}</blockquote>}</MessagePrimitive.Quote>
       <div className="attachments"><MessagePrimitive.Attachments components={{ Attachment: () => <AttachmentTile /> }} /></div>
       <MessagePrimitive.Parts components={{ Text: DirectiveText }} />
+      {pending && <small className="pending-owner-message" role="status">Awaiting confirmation</small>}
     </MessagePrimitive.Root>
   );
 }
@@ -291,7 +293,7 @@ function proactiveMessages(history: ConversationHistory) {
 }
 
 type ThreadViewProps = {
-  conversation: ConversationSummary; employee: EmployeeSummary; headerSlot: HTMLElement | null;
+  conversation: ConversationSummary; employee: EmployeeSummary; headerSlot: HTMLElement | null; draft?: boolean;
 };
 
 export function ThreadView(props: ThreadViewProps) {
@@ -300,14 +302,14 @@ export function ThreadView(props: ThreadViewProps) {
   return <ThreadViewContent {...props} managed={managed} />;
 }
 
-function ThreadViewContent({ conversation, employee, headerSlot, managed }: ThreadViewProps & { managed: ManagedConversation }) {
+function ThreadViewContent({ conversation, employee, headerSlot, managed, draft }: ThreadViewProps & { managed: ManagedConversation }) {
   const data = useWorkspace();
   const nav = useNav();
   const { history } = managed;
   const look = resolveLook(employee.id, employee.appearance, nav.family);
   const [downloading, setDownloading] = useState<string | null>(null);
 
-  useEffect(() => { data.markSeen(conversation); }, [conversation.id, conversation.lastActiveAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!draft) data.markSeen(conversation); }, [conversation.id, conversation.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const proactiveIds = useMemo(() => proactiveMessages(history), [history]);
   const openedFor = useRef<string | undefined>(undefined);
@@ -344,7 +346,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed }: Thre
   return (
     <>
       {headerSlot && createPortal(<><WorkingPill employee={employee} /><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: conversation.id })}><Monitor size={21} /></button></>, headerSlot)}
-      <ThreadPrimitive.Root className="thread-root" style={{ display: "contents" }}>
+      <ThreadPrimitive.Root className="thread-root">
         <ThreadPrimitive.Viewport className="scroll" autoScroll>
           <div className="col thread" style={style} role="log" aria-label={"Conversation with " + employee.name} aria-live="polite">
             <ThreadPrimitive.Empty>
@@ -352,8 +354,9 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed }: Thre
                 <h2>{employee.name}</h2><p>{employee.role}</p></div>
             </ThreadPrimitive.Empty>
             {managed.failure && (
-              <div className={"banner" + (managed.failure.startsWith("Reconnecting") ? "" : " bad")} role="status"><Icon n="alert" /><span>{managed.failure}</span></div>
+              <div className="banner bad" role="status"><Icon n="alert" /><span>{managed.failure}</span></div>
             )}
+            {managed.reconnecting && <div className="status-line" role="status"><i className="pulse" /><span>Reconnecting… saved messages remain visible.</span></div>}
             {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}
             {managed.connected && employee.state === "active" && managed.unconfirmed.length > 0 && (
               <div className="btnrow" aria-label="Unconfirmed submissions">
@@ -368,6 +371,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed }: Thre
               UserMessage,
               AssistantMessage: () => <AssistantMessage employee={employee} proactiveIds={proactiveIds} />,
             }} />
+            {managed.pendingOwnerMessage && history.status !== "in_progress" && <div className="typing" aria-label="Sending message"><i /><i /><i /></div>}
             {history.artifacts.length > 0 && (
               <div className="files" aria-label="Files">
                 {history.artifacts.map((file) => (

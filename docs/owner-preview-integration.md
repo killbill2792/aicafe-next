@@ -1,0 +1,5 @@
+# Owner acceptance integration (not production)
+
+Pinned source heads: #9 and #11 inherited through #12; #12 ab1cb3789dd7400b23f06f4da9cff8be1beab372; #16 inherited through #17; #17 75a625d8af2a023a7788b2acae5cfb3b9feb9341; #18 78e161e4de11673e4ea6cac56fa64412707f300e; #13 0685e7a68633d39581c49cba4a367d6f175ed0d5.
+
+#6 is the earlier workspace implementation superseded by #11, not a second runtime. #14 remains separate because retirement migrations depend on the legacy source cutover. No migration is applied by this integration. #13's new schema prerequisites must be verified before a live database acceptance test. This branch does not authorize production promotion, sharing production credentials, activating background jobs or enabling a second runtime. Architecture fingerprints from individual PRs are historical, not a verification of the combined tree. Run exact-head verification and review before releasing. Preview currently lacks production-only database/MCP configuration; build access does not establish working native agent execution.

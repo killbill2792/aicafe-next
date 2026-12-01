@@ -1,11 +1,11 @@
-import { postgresConnection, postgresPool } from "./postgres-connection";
+import { postgresConnection, postgresPool, workforceSessionUrl } from "./postgres-connection";
 import { Client, Pool, type QueryArrayConfig } from "pg";
 
 type ScopeCheck = { business_id: string | null; owner_id: string | null; safe_role: boolean };
 type ReaderBackend = { pid: number; backend_start: string };
 
 async function stopReader(connectionString: string, backend: ReaderBackend) {
-  const control = new Client({ ...postgresConnection(connectionString), connectionTimeoutMillis: 5_000 });
+  const control = new Client({ ...postgresConnection(connectionString), connectionTimeoutMillis: 5_000, query_timeout: 7_000 });
   try {
     await control.connect();
     const { rows: [result] } = await control.query<{ stopped: boolean }>(`
@@ -20,31 +20,69 @@ async function stopReader(connectionString: string, backend: ReaderBackend) {
   }
 }
 
-export class BusinessRecords {
-  private readonly reader: { pool: Pool; connectionString: string };
-  private readonly scopedReaders: ReadonlyMap<string, BusinessRecords["reader"]>;
+type ReaderPrincipal = { businessId: string; ownerId: string; employeeId?: string; grantDigest?: string };
+type ReaderConnection = { pool: Pool; connectionString: string };
 
-  constructor(connectionString: string, scopedConnections: Readonly<Record<string, string>> = {}) {
-    this.reader = { pool: postgresPool(connectionString), connectionString };
-    this.scopedReaders = new Map(Object.entries(scopedConnections).map(([scope, connectionString]) =>
-      [scope.toLowerCase(), { pool: postgresPool(connectionString), connectionString }],
+export class BusinessRecords {
+  private readonly reader?: ReaderConnection;
+  private readonly scopedReaders: Map<string, ReaderConnection>;
+
+  // Explicit connections are retained for existing disposable tests. The
+  // configured product uses the service-owned native credential resolver.
+  constructor(connectionString?: string, scopedConnections: Readonly<Record<string, string>> = {},
+    private readonly resolveReader?: (principal: ReaderPrincipal) => Promise<string>) {
+    this.reader = connectionString ? this.sessionReader(connectionString) : undefined;
+    this.scopedReaders = new Map(Object.entries(scopedConnections).map(([scope, url]) =>
+      [scope.toLowerCase(), this.sessionReader(url)],
     ));
   }
 
-  close() {
-    return Promise.all([this.reader, ...this.scopedReaders.values()].map(({ pool }) => pool.end()));
+  private sessionReader(url: string) {
+    const connectionString = workforceSessionUrl(url);
+    return { pool: postgresPool(connectionString, "reader"), connectionString };
   }
 
-  async query(principal: { businessId: string; ownerId: string }, sql: string, signal?: AbortSignal) {
+  close() {
+    return Promise.all([...(this.reader ? [this.reader] : []), ...this.scopedReaders.values()].map(({ pool }) => pool.end()));
+  }
+
+  async query(principal: ReaderPrincipal, sql: string, signal?: AbortSignal) {
     signal?.throwIfAborted();
     const scopeKey = `${principal.businessId}/${principal.ownerId}`.toLowerCase();
-    const { pool, connectionString } = this.scopedReaders.get(scopeKey) ?? this.reader;
-    const connection = await pool.connect();
+    let reader = this.scopedReaders.get(scopeKey);
+    if (!reader && this.resolveReader) {
+      const url = await this.resolveReader(principal);
+      signal?.throwIfAborted();
+      // Native role creation is transactionally idempotent. Concurrent cold
+      // callers reuse the same local pool once the credentials resolve.
+      reader = this.scopedReaders.get(scopeKey);
+      if (!reader) {
+        reader = this.sessionReader(url);
+        this.scopedReaders.set(scopeKey, reader);
+      }
+    }
+    reader ??= this.reader;
+    if (!reader) throw new Error("Business reader is not scoped to this workspace and authorizing owner.");
+    const { pool, connectionString } = reader;
+    const connection = await pool.connect().catch(async (error: unknown) => {
+      // An operator may rotate a role. Discard stale cached credentials on
+      // authentication failure; a later request can resolve Vault again.
+      if (this.resolveReader && error instanceof Error && "code" in error && error.code === "28P01"
+          && this.scopedReaders.get(scopeKey) === reader) {
+        this.scopedReaders.delete(scopeKey);
+        await pool.end();
+      }
+      throw error;
+    });
     let abort: (() => void) | undefined;
     let cancellation: Promise<boolean> | undefined;
     try {
       await connection.query("begin read only");
       await connection.query("set local search_path = aicafe_records, pg_catalog");
+      // The observed upstream MCP deadline is about 60 seconds. Bound the
+      // server statement itself rather than retrying orphan cleanup indefinitely.
+      await connection.query("set local statement_timeout = '45s'");
+      await connection.query("set local idle_in_transaction_session_timeout = '10s'");
       const { rows: [scope] } = await connection.query<ScopeCheck & ReaderBackend>(`
         with accessible_schemas as materialized (
           select oid from pg_catalog.pg_namespace
@@ -113,22 +151,22 @@ export class BusinessRecords {
       const stopped = new Promise<null>((resolve) => {
         abort = () => {
           // Use a separate connection so a full reader pool cannot block signalling.
-          cancellation = stopReader(connectionString, scope);
-          void cancellation.then((confirmed) => { if (confirmed) resolve(null); });
+          cancellation ??= stopReader(connectionString, scope);
+          // Even if termination cannot be confirmed, no result can escape.
+          // Destroy the session and let the native statement deadline bound it.
+          void cancellation.then(() => resolve(null));
         };
         signal?.addEventListener("abort", abort, { once: true });
+        if (signal?.aborted) abort();
       });
       const completed = await Promise.race([running, stopped]);
       if (completed && "error" in completed) {
         const error = completed.error;
         if (!(error instanceof Error && "severity" in error && "code" in error)) {
-          // On transport loss, keep business authorization until PostgreSQL
-          // confirms this backend is gone. This is cleanup, not a SQL deadline.
-          let confirmed = await cancellation;
-          while (!confirmed) {
-            confirmed = await stopReader(connectionString, scope);
-            if (!confirmed) await new Promise((resolve) => setTimeout(resolve, 1_000));
-          }
+          // One bounded native termination attempt. A lost socket is not proof
+          // of server completion; the server statement timeout is the backstop.
+          cancellation ??= stopReader(connectionString, scope);
+          if (!await cancellation) console.warn("PostgreSQL reader termination unconfirmed");
         }
         throw error;
       }
@@ -144,7 +182,7 @@ export class BusinessRecords {
       throw error;
     } finally {
       if (abort) signal?.removeEventListener("abort", abort);
-      await cancellation;
+      if (cancellation && !await cancellation) console.warn("PostgreSQL reader termination unconfirmed");
       // Never share model-controlled session state, locks or GUCs with another tool call.
       connection.release(true);
     }

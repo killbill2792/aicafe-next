@@ -29,13 +29,11 @@ export async function managedLifecycleRequest(request: Request, source: string) 
       const secret = process.env.CRON_SECRET;
       if (!secret) throw new AccessError(503, "Lifecycle delivery is being configured.");
       if (!timingSafeEqual(digest(bearer(request)), digest(secret))) throw new AccessError(401, "Cron authorization rejected.");
-      const business = z.uuid().safeParse(process.env.CAFE_BUSINESS_ID);
-      if (!business.success) throw new AccessError(503, "Business scope is being configured.");
       const { workforce } = configuredWorkforce();
-      const claims = await workforce.store.claimMembershipRevocations(business.data);
+      const claims = await workforce.store.claimMembershipRevocations();
       const outcomes = await Promise.allSettled(claims.map(async (claim) => {
-        if (claim.business_id !== business.data) throw new AccessError(403, "Invalid queue scope.");
-        const owner = { businessId: claim.business_id, userId: claim.owner_id };
+        // This claim came from the private native queue, not an HTTP body.
+        const owner = { businessId: z.uuid().parse(claim.business_id), userId: z.uuid().parse(claim.owner_id) };
         if (!await workforce.stopRevokedOwner(owner)) return false;
         await workforce.store.acknowledgeMembershipRevocation(owner, claim.receipt);
         return true;

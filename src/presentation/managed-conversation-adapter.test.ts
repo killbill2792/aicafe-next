@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import {
   applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
-  submitConversationInput, toAssistantMessages,
+  submitConversationInput, toAssistantMessages, nativeEcho,
 } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
@@ -220,4 +220,21 @@ it("recovers hosted activity without inventing screenshots or duplicating comman
   expect(history.items[1]).toMatchObject({ screenshot: "data:image/jpeg;base64,AA==" });
   history = applyConversationEvent(history, { type: "agent.session.environment.reset", resetCount: 1 });
   expect(history.environment).toMatchObject({ resetCount: 1, status: "pending" });
+});
+
+it("does not turn a transport error into a failed model reply", () => {
+  const running: ConversationHistory = {...initial,status:"in_progress",activeTurnId:"root",items:[completed]};
+  const transportError = applyConversationEvent(running,{type:"error",error:{code:"internal_error",message:"An internal error occurred."}});
+  expect(transportError).toEqual(running);
+  const failed = applyConversationEvent(transportError,{type:"agent.session.turn.failed",turn:{id:"root",status:"failed",error:{code:"internal_error",message:"An internal error occurred."}}});
+  const settled = applyConversationEvent(failed,{type:"agent.session.idle"});
+  expect(toAssistantMessages(settled).at(-1)?.status).toMatchObject({type:"incomplete",reason:"error",error:"internal_error: An internal error occurred."});
+});
+it("replaces a local echo only with a newly observed native user message", () => {
+  const input: ConversationInput["content"] = [{type:"input_text",text:"Hi"}];
+  const prior: ConversationItem = {id:"old",turn_id:"t1",type:"message",role:"user",status:"completed",phase:null,content:input};
+  const pending = {id:"local:1",scope:"draft",content:input,previousIds:new Set(["old"])};
+  expect(nativeEcho({...initial,items:[prior]},pending)).toBe(false);
+  expect(nativeEcho({...initial,items:[prior,{...prior,id:"new",turn_id:"t2"}]},pending)).toBe(true);
+  expect(nativeEcho({...initial,items:[prior,{...prior,id:"new",role:"assistant"}]},pending)).toBe(false);
 });

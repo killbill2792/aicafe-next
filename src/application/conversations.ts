@@ -383,6 +383,13 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
               } satisfies ConversationEvent))
             : visibleEvent(event, snapshot.environment?.type === "openai_hosted");
           if (visible) {
+            // Only record native identifiers and customer-safe error codes.
+            // Do not log owner messages, credentials, or provider payloads.
+            if (visible.type === "error" || visible.type === "agent.session.environment.failed" || visible.type === "agent.session.failed" || visible.type === "agent.session.turn.failed") {
+              const code = visible.type === "agent.session.turn.failed" ? visible.turn.error?.code : visible.error?.code;
+              console.warn("Managed conversation event", { sessionId: id, type: visible.type, turnId: visible.type === "agent.session.turn.failed" ? visible.turn.id : undefined,
+                code: typeof code === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(code) ? code : undefined });
+            }
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
             if (itemId && complete.has(itemId)) continue;
             // A reconnect delta has no offset. Use the complete native command item rather than duplicating saved output.
@@ -419,7 +426,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
               emit({ type: "aicafe.session.snapshot", history });
             });
           }
-          if (event.type === "agent.session.failed") break;
+          if (event.type === "agent.session.failed" || event.type === "error") break;
         }
       } catch (error) {
         stopOnFailure(error);

@@ -864,28 +864,32 @@ export class Workforce {
     const id = bearer.split(".")[0];
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
     const digest = this.digest(bearer);
-    const current = async (connection?: WorkforceConnection) => {
-      const employee = await this.store.grant(id, digest, connection);
-      if (!ready(employee)) throw new ToolFailure("The employee grant is inactive or revoked.");
+    // Authenticate once at the MCP request boundary. The native row version
+    // fences a pause/resume or membership revoke/regrant within this request.
+    const admitted = await this.store.grant(id, digest);
+    if (!ready(admitted)) return null;
+    const peerReads = new Set<string>();
+    const check = (employee: Awaited<ReturnType<WorkforceStore["grant"]>> | undefined) => {
+      if (!ready(employee) || employee.authorization_version !== admitted.authorization_version)
+        throw new ToolFailure("The employee grant is inactive or revoked.");
       return employee;
     };
+    const current = async (connection?: WorkforceConnection) => check(await this.store.grant(id, digest, connection));
     const withCurrent = <T>(run: (employee: Employee, connection: WorkforceConnection) => Promise<T>) =>
-      this.store.withGrant(id, digest, (employee, connection) => {
-        if (!ready(employee)) throw new ToolFailure("The employee grant is inactive or revoked.");
-        return run(employee, connection);
-      });
-    try {
-      await current();
-    } catch (error) {
-      if (error instanceof ToolFailure) return null;
-      throw error;
-    }
+      this.store.withGrant(id, digest, (employee, connection) => run(check(employee), connection));
     return {
-      releaseResponse: (response) => withCurrent(async () => response),
+      releaseResponse: (response) => withCurrent(async (employee, connection) => {
+        for (const peer of peerReads)
+          if (!await this.store.ownsPeerSession(employee, peer, connection))
+            throw new ToolFailure("This handoff is unavailable.");
+        return response;
+      }),
       profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives })),
-      query: (sql, signal) => withCurrent(async (employee) => {
+      query: async (sql, signal) => {
+        // No workforce connection remains checked out while PostgreSQL executes model SQL.
+        const employee = admitted;
         try {
-          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by }, sql, signal);
+          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by, employeeId: employee.id, grantDigest: digest }, sql, signal);
         } catch (error) {
           if (error instanceof Error && "code" in error && typeof error.code === "string" &&
               /^(22|25|42)[0-9A-Z]{3}$/.test(error.code)) {
@@ -893,7 +897,7 @@ export class Workforce {
           }
           throw error;
         }
-      }),
+      },
       lessons: () => withCurrent((employee, connection) => this.store.lessons(employee, connection)),
       learn: (id, value) => withCurrent(async (employee, connection) => {
         const lesson = await this.store.remember(employee, id, value, connection);
@@ -931,9 +935,16 @@ export class Workforce {
           throw error;
         }
       },
-      coworkerResult: (sessionId) => withCurrent(async (employee, connection) => {
-        const session = await this.readPeerSession(employee, sessionId, connection);
-        if (!session) throw new ToolFailure("This handoff is unavailable.");
+      coworkerResult: async (sessionId) => {
+        const employee = await withCurrent(async (employee, connection) => {
+          if (!await this.store.ownsPeerSession(employee, sessionId, connection))
+            throw new ToolFailure("This handoff is unavailable.");
+          return employee;
+        });
+        peerReads.add(sessionId);
+        const session = await this.sessionIfPresent(sessionId);
+        if (session?.metadata.kind !== "peer" || session.metadata.business_id !== employee.business_id
+          || session.metadata.requester !== employee.id) throw new ToolFailure("This handoff is unavailable.");
         let status: AgentSession["status"] | Turn["status"] = session.status;
         for await (const turn of this.agents.turns(session.id)) {
           if (turn.subagent_id) continue;
@@ -946,7 +957,7 @@ export class Workforce {
           for (const part of item.content) if (part.type === "output_text") messages.push(part.text);
         }
         return { status, messages };
-      }),
+      },
     };
   }
 }
@@ -960,24 +971,16 @@ export function configuredWorkforce() {
   const model = "gpt-6-luna";
   const mcpUrl = env.AICAFE_MCP_URL;
   const controlUrl = env.AICAFE_WORKFORCE_DATABASE_URL;
-  const readerUrl = env.AICAFE_BUSINESS_READER_DATABASE_URL;
   const grantSecret = env.AICAFE_EMPLOYEE_GRANT_SECRET;
   const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const businessId = env.CAFE_BUSINESS_ID;
-  if (!key || !mcpUrl || !controlUrl || !readerUrl || !grantSecret || !supabaseUrl || !supabaseKey || !businessId) {
+  if (!key || !mcpUrl || !controlUrl || !grantSecret || !supabaseUrl || !supabaseKey) {
     throw new AccessError(503, "The managed workforce is being configured.");
   }
   const url = new URL(mcpUrl);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
     throw new AccessError(503, "The business MCP endpoint needs an HTTPS URL.");
-  }
-  let scopedReaders;
-  try {
-    scopedReaders = z.record(z.string(), z.string().min(1))
-      .parse(JSON.parse(env.AICAFE_SCOPED_READER_DATABASE_URLS ?? "{}"));
-  } catch {
-    throw new AccessError(503, "The owner-scoped database readers are being configured.");
   }
   // Vercel stages a production-target build on its branch alias. The provider needs
   // native machine authentication there, not a browser cookie or a public exception.
@@ -987,11 +990,12 @@ export function configuredWorkforce() {
     && /^[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_BRANCH_URL)
     ? { url: new URL("/api/employee-mcp", `https://${env.VERCEL_BRANCH_URL}`).toString(), protectionSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET }
     : undefined;
+  const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
       new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp),
-      new WorkforceStore(controlUrl),
-      new BusinessRecords(readerUrl, scopedReaders),
+      store,
+      new BusinessRecords(undefined, {}, (principal) => store.readerConnection(principal)),
       grantSecret,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),

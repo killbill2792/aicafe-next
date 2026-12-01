@@ -3329,6 +3329,466 @@
           "after": "043d04ea81a856f0454388aff94d21aa8b4d40e8e890586a124848fa24e41efd"
         }
       ]
+    },
+    {
+      "id": "mobile-conversation-responsiveness",
+      "title": "Preserve native chat authority while improving mobile viewport, input echo and stream recovery",
+      "owner": "presentation",
+      "necessity": "The owner supplied iPhone Safari screenshots showing a floating composer, delayed outgoing messages and transient connection and internal-error banners. The existing percentage-height shell and display-contents thread have no explicit mobile visual-viewport handling. The native draft is not presented until session initialization, and the external store renders only provider history. Generic stream error was incorrectly projected into executionError; it is not proof of a failed turn.",
+      "nativeAlternatives": [
+        {
+          "name": "CSS dynamic viewport units and VisualViewport",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport",
+          "result": "Keep existing styles and safe-area tokens; make the native thread a flex column and use a scoped viewport size/offset for mobile, respecting pinch zoom."
+        },
+        {
+          "name": "Assistant UI External Store Runtime",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Retain the existing runtime and project a clearly unconfirmed local input echo. Reuse the same native local thread identity through initialization, then replace the echo with a newly observed native user message. No separate durable transcript, new agent runtime or additional provider submission."
+        },
+        {
+          "name": "OpenAI Managed Agents stream recovery",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
+          "result": "Generic stream error is ambiguous; reconnect and restore native state using existing event stream. Keep terminal native errors visible, and log safe code and identifiers without messages or secrets. Short transport interruptions do not merit a red error."
+        }
+      ],
+      "ownership": "Presentation owns viewport sizing and ephemeral unconfirmed input display. OpenAI remains sole authoritative history/execution provider. The application stream logs native safe identifiers/codes and ends ambiguous error streams so the existing client reconnects; existing authorization, input idempotency and recovery remain unchanged.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history"
+      ],
+      "replacementImpact": "No new dependencies, runtime services, model calls, sandbox provisioning, or changes to durable business data. A different provider requires its existing adapter to preserve native recovery semantics. Browser WebKit is development-only.",
+      "authorization": "Owner explicitly requested fixing mobile layout, delayed sending/transition and transient managed-session errors, retaining design. No production promotion or paid model tests authorized.",
+      "evidence": [
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Definite flex chat height and scoped visual viewport dimensions; preserve colors and animations. Physical iPhone testing remains outstanding."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Local echo labeled awaiting confirmation; native history remains independent. Generic stream errors trigger recovery rather than failed-turn projection; prolonged interruption has separate status."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Native error event logging contains session/turn IDs and bounded safe error code, not request content; stream exits on ambiguous error."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Added unit cases for generic error versus genuine turn failure and matching newly observed user echo."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Added mobile journey holding initial POST until local draft is visible, then checks native echo is not duplicated and composer stays at viewport bottom after resize. Chromium and targeted WebKit configured. Exact-head execution pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "7db9b494ac32fbd0da2b3a839a0beff45496128ea23768921af59eafc15959ee",
+          "after": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.config.cjs",
+          "before": "8d150255614553f30c3f269496a5a41c90b8731b067e908214a20cea657d37c5",
+          "after": "4f2891d8ea3d7a7c32663751dc45a9890834532649613a93871a1296f64c61c2"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "4cba83741b05dcb57fb0a43fe77cddf42e8203e204edd0a4022796e2cee1e8e6",
+          "after": "36ac341dbc33a1e6dabf9a9829e800e3dfd670d25d29357704078a95fcf98037"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "1a1d51d43a05b6c9a5d9bc9303ec2c7f631624f66850a5d3bb9dc36dd17aba68",
+          "after": "00650cb1d7d16cd2c1297eebf9deb4aa18e654895525e11ae432daffda9e8953"
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "f87c6bb9a834a5be3b5db063ae20cfc635f3a5860aad8c757e9234f77df066d6",
+          "after": "baa6d4b804fe731f628090cf1741ba27de63adbb0050158a73e42a83b76b0e2e"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "d188f3eada239691429c702ed8550c3e8402dfe83b96d6976552c4508d49917f",
+          "after": "17edc11d0bb1bf415e648e779a9caaf4b3b4e004546b4ce742543af5a16477e6"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "04fe4cff1aee6a56a1b725acf0f4d87f09a5c8504e8f98ac045e42b854a8fa68",
+          "after": "54540230915bcf2e974ac9fc3897e8fc4c1cc09480cfbadff7376b339c322af2"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "92cf37278c51cef8079c59a0655375941df24071494a2586e68f105aab2a3665",
+          "after": "ad053e3a407adc7ce32e787105be1f83712f7be4b52190a740560161d244b9a5"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "ef6febec6d12b1644bb7ace164edddbe3f7578723c981350cfa39d8f88ccf7be",
+          "after": "1dacf9e6a155ead0dc340f23fa092621f289ac05aa15e64a9f40c7ec2543f91a"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "1242d1a9ee9d6a8b3428ebae4c19625ee55217eced2ac20800ef3fe2092f1b95",
+          "after": "20373d2118e01b423230aa2d2a0f96efb101a519ce32b602200bc1c1ccf3c4d9"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "adb6818ff365536a71ca5c197610955c5dc6483feca1a9017feffca22064e918",
+          "after": "bc314cd080b7708da24c00f8df851fed813f4b2f27f3a838ffdacd43edea8b0f"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace.tsx",
+          "before": "72abe9db47dc0b444fe87a21ffa9407da20ec4fb7de0216e74de432c4f54a151",
+          "after": "28fd0649563ee71904ea8953fec43fd645c6d5d921e87b763890cb21441c24b8"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "0ffa6f0422383215a6e8f16ea63de44a3b9983f332cbffc0c6b42649881c21a8",
+          "after": "79239d204d3fd30ee78bce19c778e945a4d1c98608d66f305e64a4234fffada6"
+        },
+        {
+          "id": "transport:src/presentation/conversation-runtime.tsx",
+          "before": "c694093b3f61f864bb29b55acd8bd358ad57d84874e03c1342e71358f6c61574",
+          "after": "8cda9e9e9b76438317a914b74021031ee3bde02048cfe46998ff5660ceab16aa"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "76482e61a25b0983dbfb468cfc77cb5daaece398ed90add37ccba34bcdb26f0d",
+          "after": "d6f61ed0ee490ff9ad3017559b4c361170aebff17435d22829bcf09722e28d1d"
+        }
+      ]
+    },
+    {
+      "id": "native-mcp-capacity-error-guidance",
+      "title": "Expose actionable transient failures at existing MCP boundary",
+      "owner": "integration",
+      "necessity": "Live session traces and Vercel/Supabase incident logs showed connection saturation and repeated 424/503 and 504 failures. A generic immediate-retry instruction amplified load and concealed the failure class.",
+      "nativeAlternatives": [
+        {
+          "name": "Existing MCP SDK error result",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools",
+          "result": "Keep the existing isError tool result and sanitized diagnostic category; distinguish capacity, timeout and cancellation. No new tool, retry engine, quota or execution runtime."
+        }
+      ],
+      "ownership": "The integration owns the MCP envelope and failure translation. PostgreSQL owns SQLSTATE and native cancellation. The existing application HTTP boundary returns sanitized errors; OpenAI still chooses its next action.",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No new protocol or provider. Adjacent consumers receive the existing error envelope with more actionable text. Retry-After behavior in Managed Agents is not independently proven.",
+      "authorization": "Owner-approved PR #13 connection reliability and unnecessary retry work.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Preserves native error envelope; distinct capacity, cancellation and timeout guidance."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Adds error classification and redaction regression; full deterministic CI pending."
+        },
+        {
+          "path": "src/application/http.ts",
+          "observation": "Preserves existing HTTP failure boundary, adds sanitized transient classification."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/http.ts",
+          "before": "fa091d391d8ecdb7a5379640e303dcc3411f0de249aaaeeb816276d852be4e66",
+          "after": "4ebacd341f3d8fb3f5210830c03f3656928c295b1905659a32ffd94f2da88d6c"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "ff6cacd11bc4d32244b04add26daa23cc6d7fd05167f19bda446d3d78f95e668",
+          "after": "ded62713bc3736c2565a950d000d11efc1849e58dd69196be27e40be3fb6ad81"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "7907fa4a725b79e6c4910fc0b7c42b5c101291df2bcf95d1552e20d73283bfac",
+          "after": "5e978771cb591af04c483dc045db0ac17ed842a38a9530c981edc6ea2b2ccc50"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "ccf20b0d0a2dd46f5ffbce7956fe08d4bf4d30c0dcd9c602aaa2771b60c356f2",
+          "after": "a4c1d4f6ad7f0e8cd8fcba38572041a974d372f001124fe5cbfaaafc454dd182"
+        }
+      ]
+    },
+    {
+      "id": "native-workforce-short-read-grants",
+      "title": "Release workforce backends during read-only MCP operations",
+      "owner": "business",
+      "necessity": "The earlier workforce connection exhaustion and repeated MCP failures require short-lived authorization and native pool reuse. AI Cafe owns the shared Supabase project; café owners use application authentication, not provider-admin credentials. Remove the single-café assumption from verified membership and native queue claims. Preserve independent employee grants, arbitrary scoped native SQL, and existing managed execution. Owner explicitly requested automatic internal reader provisioning without per-café configuration and a no-owner parallel test.",
+      "nativeAlternatives": [
+        {
+          "name": "Supavisor transaction/session pooling",
+          "reference": "https://supabase.com/docs/guides/database/connecting-to-postgres",
+          "result": "Transaction pool for short control operations; session mode for pinned arbitrary SQL and advisory locks. Existing native drivers and role boundaries remain."
+        },
+        {
+          "name": "Vercel Fluid Compute",
+          "reference": "https://vercel.com/kb/guide/connection-pooling-with-functions",
+          "result": "Declare Fluid in preview config, keep earlier four-client control baseline with min one and attachDatabasePool. Separate pinned reader pool with two clients (minimum demonstrated same-scope overlap) and one-client advisory-lock pool, both without warm minimum; this is a provisional capacity setting, not a global cap or proven production size."
+        },
+        {
+          "name": "OpenAI service-origin credential Vault",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/vaults",
+          "result": "Keep existing endpoint-bound per-employee static bearer. No owner Supabase project credential or sandbox secret."
+        },
+        {
+          "name": "Supabase Auth OAuth flows",
+          "reference": "https://supabase.com/docs/guides/auth/oauth-server/oauth-flows",
+          "result": "OAuth user authorization code and refresh is appropriate for third-party user delegation, not a native client-credentials flow for AI Cafe employees. Use existing user Auth and membership for owner requests."
+        },
+        {
+          "name": "Supabase Queues",
+          "reference": "https://supabase.com/docs/guides/queues/pgmq",
+          "result": "Reuse existing private queue and scoped receipt acknowledgement; one service-owned consumer claims across cafes."
+        },
+        {
+          "name": "Supabase Vault and custom PostgreSQL roles",
+          "reference": "https://supabase.com/docs/guides/database/vault",
+          "result": "Create an ordinary login for each verified business/authorizing owner pair using the existing role binding and store its generated password in native Vault. Shared Supavisor custom role username uses role.project-ref per connecting-to-postgres guide. No admin credentials in model runtime. Existing app role has no direct Vault access; private function checks active employee digest and membership. Alternative mutable tenant GUC or shared privileged role would weaken arbitrary SQL isolation."
+        }
+      ],
+      "ownership": "Supabase owns authentication, membership, original business data and native queues. OpenAI owns managed execution, credential storage and durable sessions. The application binds an authenticated owner to a permitted cafe and employees to their existing delegated grant. Existing scoped reader role and MCP transport enforce the boundary. No new runtime or physical data table.",
+      "replacementImpact": "Owner membership selection and native revocation queue work across cafes. Runtime no longer reads AICAFE_BUSINESS_READER_DATABASE_URL or AICAFE_SCOPED_READER_DATABASE_URLS; native reader creation is atomic and lazy, scoped pools have no warm minimum, and failed authentication discards cached credentials. Existing manually provisioned roles remain untouched. No owner login for autonomous tool use. Actual Supavisor login, encrypted Vault, password logging/rotation, idle role pool lifecycle and global connection capacity must be verified in staging. A multi-cafe selector UI is not implemented. Prior cleanup stays in #14/#617.",
+      "authorization": "Owner requested prioritizing original MCP reliability, following Supabase's native pooling guidance and separating legacy cleanup.",
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Verified owner Auth and RLS membership selection; purpose-specific pools and shared native queue claim."
+        },
+        {
+          "path": "src/application/http.ts",
+          "observation": "Validates optional workspace UUID and resolves it through membership; never treats the header as authority."
+        },
+        {
+          "path": "src/application/workspace-http.ts",
+          "observation": "Reads the selected verified business profile."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Retains service-origin grants and no longer requires CAFE_BUSINESS_ID for runtime construction."
+        },
+        {
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "Consumes private PGMQ messages across tenants, checks UUIDs and acknowledges scoped receipts."
+        },
+        {
+          "path": "src/business/postgres-connection.ts",
+          "observation": "Native pg pool purpose settings and Vercel lifecycle; actual mode declared in vercel.json."
+        },
+        {
+          "path": "src/business/business-records.ts",
+          "observation": "Retains session-bound read isolation and bounded native cancellation."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Tests two independent cafe scopes, explicit selection, stale results, and shared queue. New head not yet verified."
+        },
+        {
+          "path": "src/business/postgres-connection.test.ts",
+          "observation": "Tests purpose-specific pool options."
+        },
+        {
+          "path": "supabase/migrations/20261201084400_workforce_shared_revocation_queue.sql",
+          "observation": "Reuses private native PGMQ claim with no new storage; not applied to live project."
+        },
+        {
+          "path": "supabase/migrations/20261201084300_workforce_read_authorization_version.sql",
+          "observation": "Preserves restricted membership read version check."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Models membership filters and logs failed builds instead of hiding diagnostics."
+        },
+        {
+          "path": "vercel.json",
+          "observation": "Explicit Fluid Compute for consistent deployment mode; no production config changed."
+        },
+        {
+          "path": "supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql",
+          "observation": "Private definer verifies active employee digest and owner membership, serializes first role creation using xact advisory lock, creates ordinary login and binding atomically and uses existing Vault API. No grants to browser or model role; real Vault integration untested."
+        },
+        {
+          "path": "src/business/test/workforce-fixture.sql",
+          "observation": "Test-only Vault API double for stock PG; no encryption claims."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Three independent employee MCP transport requests over disposable PostgreSQL with two distinct owner/café scopes, verifies scope reuse, native role creation, revoked grant and inaccessible Vault. Test written; exact-head CI not observed."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Codex finding 4752958442 verified: previous three independent instances did not exercise a shared reader pool. Native PostgreSQL advisory-lock regression holds one same-scope employee query while a second must complete on the same Fluid-mode reader pool. Provisional two-slot bound, not production-scale capacity evidence. Existing lock, reader isolation and cancellation semantics retained; exact-head CI pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/native-database-reliability.md",
+          "before": null,
+          "after": "95e71308410e451aa98606ab0fe4ea9509f2320afd94922867574100ff75c187"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "91f2c4edc43ed70a366b3c5ea8e78b9698c943bb531fe879496d6a7a8240f5e1",
+          "after": "4962264983ba892c318888a7814e6d5edb2669f23eef2bc2d628de9d5c3ec1a7"
+        },
+        {
+          "id": "artifact:docs/native-database-reliability.md",
+          "before": null,
+          "after": "95e71308410e451aa98606ab0fe4ea9509f2320afd94922867574100ff75c187"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "484ef2f280fa82b1ce8522b9a1dd76b17feee9c8caa396b42d21c9a6f1b46c60",
+          "after": "abe4fa470a1ea82d7d203b0a42778d324ced93a30411bdebaa91e38c3eb66a2e"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "c7ab8e55a4b993e66b81d5d6aa8b78e3b618e992a175e6101fa53eb78290f4c5",
+          "after": "c17077d9109f6dadc11d9fdd195a439f0526558058fa7e5d17ad22ea93fb481c"
+        },
+        {
+          "id": "artifact:src/application/workspace-http.ts",
+          "before": "7695d0ab31e9c7aa3e2acb18614133ca4244e05f58e503b04b04a767b811ae19",
+          "after": "587b5b9c5f051d9a7e992a7ec3899e480793074b1561604c45b91f7997ba4a0a"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "80d4dcda0df64ae1e9ddd5a4b70a56f183a50f98d7b79b3eb1e06de7a9c31f93",
+          "after": "f60ca051a37d1f490d2b575e117840bbb3c6e4a284f052e7a16c1f12f184f93e"
+        },
+        {
+          "id": "artifact:src/business/business-records.ts",
+          "before": "f83a69e1149e6a4b99a581cc4fcbc58324cf25e6db42b49754374f7356d9c87d",
+          "after": "58c01682a94b50d22eec27ab2468ad059a3106e4576e042141f0e84add273129"
+        },
+        {
+          "id": "artifact:src/business/postgres-connection.test.ts",
+          "before": "dec19e2ed0e5734e21f0824ccd210374fe0fdc68efbaa7acb870c7a546fb68c1",
+          "after": "851506cc6c33edb2b8250683ff533f4c114425ffe156d46c0e0ed7519cdd5daf"
+        },
+        {
+          "id": "artifact:src/business/postgres-connection.ts",
+          "before": "5252cc4e9395cabe66dbf6d4e06aaa5c58ab96d34d96b738816d48e2145a4369",
+          "after": "df12d558d05b663387822c08615ac151367af057baa6fa6e0bb303a6fe8231e0"
+        },
+        {
+          "id": "artifact:src/business/test/workforce-fixture.sql",
+          "before": "7158b808ec11653ef312171d2a7fc79292a2c55bcf883c3f94452fc85757220e",
+          "after": "df836f8a12721c099b5a7bc31e5f0d820629ad6e46e594c83ed4e99dd92bf185"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "4ef39c490f6708f3e60aa63424d133e616046bcb21d27309f3788ab2ff442039",
+          "after": "76775244b03fc1ee01fca9e1d39ed6194eef232c63adce0197be133c716d5a32"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261201084300_workforce_read_authorization_version.sql",
+          "before": null,
+          "after": "8ab3dc1cfa184132ec9c391854f5dfeeb1035a9e67723247eeb1d69f76293b13"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261201084400_workforce_shared_revocation_queue.sql",
+          "before": null,
+          "after": "13c6bf3d3e9d5838a9af783d748c2682a7ce54766a5ba208960a331940bc0f04"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql",
+          "before": null,
+          "after": "e01beda89d46b485a86c3445047a15329ffaa8998a46da6d5dca0e03fb1d5690"
+        },
+        {
+          "id": "artifact:vercel.json",
+          "before": "61e12feb9fe308136decb82c431c255335442cb585c07d1744de480aece01c23",
+          "after": "b39b827a156686ccfbe435c1a5491dfffd2d6844fa85a413931f97f422d678d9"
+        },
+        {
+          "id": "native-capability-candidate:src/business/business-records.ts",
+          "before": null,
+          "after": "938acc184080b850c3ea25825b17fe57043cede2d66bffaef3b82d19adbb5b2c"
+        },
+        {
+          "id": "native-capability-candidate:src/business/postgres-connection.ts",
+          "before": "78f2f86c780e74262be1406688e97f3081c80fa6632cf45f959b5240c4e307a0",
+          "after": "d4777944dba630e5335e3edfed1bb525d3a149c8258c8e36331a1c53e7724594"
+        },
+        {
+          "id": "public-interface:src/business/business-records.ts",
+          "before": "bfcd3cebbc9cd01fed6d763568194faefe0b3bb008fbdcdcbe9f06b4f6c73961",
+          "after": "a010721b8d6724c45db21843cb0476a91b940e57a87e1d1647dcccc82f3e452a"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "61dda40d05491371478a744b611a6233b8238074df9d264a7a54177a4d938b5d",
+          "after": "0da339b8a0888b0b23353300be7536422ad82f08b61be246bbd0a4728c78d1b6"
+        },
+        {
+          "id": "runtime-env:application:CAFE_BUSINESS_ID",
+          "before": "11dbfc788a09839009e39b56785ac7fc318c706cfd16bef1ed2f2506903a719b",
+          "after": null
+        },
+        {
+          "id": "runtime-env:business:VERCEL",
+          "before": "de180aa86c28fe39bcedee60a8c26fdbdc130a7659900c5022b2a61bd69922ec",
+          "after": "d78550d4859db7e8cbcad9737e8dda374a279006c8acdd3e62382f7582948cd2"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261201084300_workforce_read_authorization_version.sql",
+          "before": null,
+          "after": "8ab3dc1cfa184132ec9c391854f5dfeeb1035a9e67723247eeb1d69f76293b13"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261201084400_workforce_shared_revocation_queue.sql",
+          "before": null,
+          "after": "13c6bf3d3e9d5838a9af783d748c2682a7ce54766a5ba208960a331940bc0f04"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql",
+          "before": null,
+          "after": "e01beda89d46b485a86c3445047a15329ffaa8998a46da6d5dca0e03fb1d5690"
+        },
+        {
+          "id": "service-or-data-config:vercel.json",
+          "before": "61e12feb9fe308136decb82c431c255335442cb585c07d1744de480aece01c23",
+          "after": "b39b827a156686ccfbe435c1a5491dfffd2d6844fa85a413931f97f422d678d9"
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "c1110b7352947b3c5bc4b5ea9996c11d9ee82b48729537e5966a54d65eba68d3",
+          "after": "de5805dba6f4adeb0dc1de65061362d86478c651924086a1fb04e98c6215bd21"
+        },
+        {
+          "id": "transport:src/business/business-records.ts",
+          "before": "ad64045372e4d80b1400210be43982aecb00b1285fc93166d0a06a75858f1266",
+          "after": "7df7c70ae6e8823c8e5e9e5300f19e89a257d1624d399b9621e7ec646297b893"
+        },
+        {
+          "id": "transport:src/business/postgres-connection.test.ts",
+          "before": "80ddf0de3e4a2e199642728b69d840a48eae2d6f21169b57cab9ca186e198537",
+          "after": "d01ded29d06350e9935870be375b0ec64cef436bdc38a0f1f26b181e84ded4a4"
+        },
+        {
+          "id": "transport:src/business/postgres-connection.ts",
+          "before": "3e60e8e69984cf3abdbf2296324d6925c518697cc81a86b78460acbab9959951",
+          "after": "a60ce71206a5e9a19fb63d5092d86c433c501aa5feaa38a571d8e016d058419f"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "267a0bd922ef1aca1da2fa1fc5e9ecbc4d248c7dd8b19c1e3d7f4f2fd3e6884d",
+          "after": "511af74c7595328ea6ce1e336ab13cda1a71204dab087d5f860d7ec8e4232dc4"
+        }
+      ],
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "identity-and-session-mapping",
+        "business-mcp",
+        "managed-tools-and-delegation",
+        "managed-scheduling-and-recovery"
+      ]
     }
   ]
 }

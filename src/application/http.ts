@@ -20,7 +20,10 @@ export function bearer(request: Request) {
 export async function authorized(request: Request) {
   const token = bearer(request);
   const { membership, workforce } = configuredWorkforce();
-  const access = await membership.authorize(token);
+  const requestedBusiness = request.headers.get("x-aicafe-business-id");
+  const selection = requestedBusiness === null ? undefined : z.uuid().safeParse(requestedBusiness);
+  if (selection && !selection.success) throw new AccessError(400, "Invalid workspace.");
+  const access = await membership.authorize(token, selection?.data);
   if (access === "unauthenticated") throw new AccessError(401, "Sign in to continue.");
   if (access === "forbidden") throw new AccessError(403, "This account cannot access the owner workforce.");
   return { workforce, owner: access, membership, token };
@@ -49,5 +52,16 @@ export function failure(error: unknown) {
       ? "database connection limit" : /timeout|timed out/i.test(error instanceof Error ? error.message : "")
       ? "connection timeout" : "service failure",
   });
-  return json({ error: "The workforce service could not complete this operation." }, 503);
+  const message = error instanceof Error ? error.message : "";
+  const exhausted = code === "53300" || /too many connections|connection limit|too many clients|max client/i.test(message);
+  const canceled = code === "57014" || /statement timeout|canceling statement/i.test(message);
+  const timedOut = /timeout|timed out/i.test(message) || code === "ETIMEDOUT";
+  const detail = exhausted
+    ? { code: "database_capacity", error: "Database capacity is temporarily exhausted. Do not repeat this request immediately; continue independent work or defer until recovery." }
+    : canceled
+      ? { code: "database_canceled", error: "The database statement was canceled. Check the operation state before retrying." }
+      : timedOut
+        ? { code: "service_timeout", error: "The service timed out. Do not immediately repeat; verify whether any operation with effects was accepted before retrying." }
+        : { code: "service_unavailable", error: "The workforce service could not complete this operation. Verify the outcome before retrying any operation with effects." };
+  return Response.json(detail, { status: 503, headers: { ...noCache, ...(exhausted || timedOut ? { "Retry-After": "5" } : {}) } });
 }

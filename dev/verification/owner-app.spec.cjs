@@ -547,3 +547,39 @@ test("native hosted computer grants access, signs in privately, streams executio
   await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
 });
+
+test("mobile composer remains at the visible viewport bottom with immediate draft echo", async ({page}, testInfo) => {
+  test.skip(desktop(testInfo));
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button",{name:"Sign in"}).click();
+  await expect(page.getByRole("textbox",{name:/Message Luna/})).toBeVisible({timeout:30000});
+  const prompt = "Mobile layout regression " + Date.now();
+  let release;
+  const gate = new Promise(resolve => {release = resolve;});
+  let creates = 0;
+  await page.route("**/api/workforce/*/conversations",async route => {
+    if (route.request().method() === "POST") { creates++; await gate; }
+    await route.continue();
+  });
+  try {
+    await page.locator(".composer textarea").fill(prompt);
+    await page.getByRole("button",{name:"Send",exact:true}).click();
+    await expect.poll(()=>creates).toBe(1);
+    await expect(page.locator(".msg-user",{hasText:prompt})).toBeVisible({timeout:5000});
+    await expect(page.locator(".pending-owner-message")).toBeVisible();
+  } finally { release(); }
+  await expect(page.locator(".pending-owner-message")).toHaveCount(0,{timeout:30000});
+  await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
+  expect(creates).toBe(1);
+  const aligned = () => page.evaluate(() => {
+    const box = document.querySelector(".composer-wrap")?.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    return !!box && !!viewport && Math.abs(box.bottom - (viewport.offsetTop + viewport.height)) < 5;
+  });
+  await expect.poll(aligned).toBe(true);
+  await page.setViewportSize({width:390,height:590});
+  await expect.poll(aligned).toBe(true);
+  await capture(page,"mobile-composer-bottom",testInfo);
+});

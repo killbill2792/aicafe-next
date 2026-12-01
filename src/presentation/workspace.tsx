@@ -16,7 +16,7 @@ import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
 import { ThreadListItemPrimitive, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
-import { ConversationRuntimeProvider } from "./conversation-runtime";
+import { ConversationRuntimeProvider, useConversationRuntime } from "./conversation-runtime";
 import type { ConversationSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 
@@ -258,15 +258,37 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const nativeThread = useAuiState((s) => s.threadListItem);
   const aui = useAui();
   const loadError = useAuiState((s) => s.threads.loadError);
-  const threadEmployee = data.employees.find((e) => e.id === nativeThread.custom?.employeeId);
+  const { employee: selectedEmployee } = useConversationRuntime();
+  const pending = useAuiState(s => s.thread.messages.some(message => message.metadata.custom.pendingOwnerMessage === true));
+  const draft = view.name === "home" && pending && !!selectedEmployee;
+  const threadEmployee = draft ? selectedEmployee : data.employees.find((e) => e.id === nativeThread.custom?.employeeId);
   const conversation: ConversationSummary | undefined = view.name === "thread" && nativeThread.remoteId === view.id && threadEmployee
     ? { id: view.id, title: nativeThread.title, employee: threadEmployee,
         kind: nativeThread.custom?.kind === "work" ? "work" : "conversation",
         lastActiveAt: typeof nativeThread.custom?.lastActiveAt === "number" ? nativeThread.custom.lastActiveAt : undefined }
-    : undefined;
+    : draft && threadEmployee ? { id: nativeThread.remoteId ?? nativeThread.id, title: "New conversation", employee: threadEmployee, kind: "conversation" } : undefined;
   const unread = data.conversations.filter((c) => c.lastActiveAt && (data.seen[c.id] ?? 0) < c.lastActiveAt && c.id !== conversation?.id).length;
   const needsCount = data.pending.length;
-  const isThread = view.name === "thread" && !!conversation && !!threadEmployee;
+  const isThread = (view.name === "thread" || draft) && !!conversation && !!threadEmployee;
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    const update = () => {
+      if (viewport.scale !== 1) return;
+      root.style.setProperty("--owner-viewport-height", viewport.height + "px");
+      root.style.setProperty("--owner-viewport-top", viewport.offsetTop + "px");
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+      root.style.removeProperty("--owner-viewport-height");
+      root.style.removeProperty("--owner-viewport-top");
+    };
+  }, []);
   return <>
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
@@ -296,8 +318,8 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           <div className="rail-foot"><button className="me" onClick={() => { setSettings(true); setDrawer(false); }}><span className="av-me">{initials(account.email?.split("@")[0])}</span><span style={{ minWidth: 0 }}><b>{account.email ?? "Owner"}</b><small>Settings and account</small></span></button></div>
         </aside>
 
-        <main className={"main" + (view.name === "home" ? " home-view" : "")}>
-          {view.name === "home" && account.preferences.ambient !== false && <Ambient />}
+        <main className={"main" + (view.name === "home" && !draft ? " home-view" : "")}>
+          {view.name === "home" && !draft && account.preferences.ambient !== false && <Ambient />}
           <header className={"topbar" + (view.name !== "home" && !isThread ? " lined" : "") + (isThread ? " float" : "") + (panel ? " narrow" : "")}>
             <button className={"icon-btn only-mobile" + (isThread ? " round" : "")} aria-label={"Open menu" + (unread ? `, ${unread} unread` : "")} onClick={() => setDrawer(true)}>
               <Icon n={isThread ? "left" : "menu"} />{isThread && unread ? <span className="badge">{unread}</span> : null}
@@ -308,10 +330,10 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
               ? <button className="title-pill" onClick={() => go({ name: "employee", id: threadEmployee.id })} aria-label={`${threadEmployee.name}, ${threadEmployee.role}. Open profile`}><EmployeeMark employee={threadEmployee} size={34} status state={data.employeeMood(threadEmployee)} /><b>{threadEmployee.name}</b></button>
               : <div className="title" />}
             <span ref={setHeaderSlot} style={{ marginLeft: "auto", display: "contents" }} />
-            {view.name === "home" && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
+            {view.name === "home" && !draft && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
           </header>
-          {view.name === "home" && <Home preselect={view.employee} />}
-          {isThread && conversation && threadEmployee && <ThreadView key={conversation.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} />}
+          {view.name === "home" && !draft && <Home preselect={view.employee} />}
+          {isThread && conversation && threadEmployee && <ThreadView key={conversation.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft} />}
           {view.name === "thread" && !isThread && (
             <div className="scroll"><div className="col mgmt">{loadError != null
               ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>

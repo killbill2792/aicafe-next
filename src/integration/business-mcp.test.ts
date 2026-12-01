@@ -8,6 +8,9 @@ describe("business MCP over the official HTTP transport", () => {
     let revokeAfterQuery = false;
     let revoked = false;
     const query = vi.fn(async (sql: string) => {
+      if (sql === "select capacity") throw Object.assign(new Error("too many connections for role secret-role"), { code: "53300" });
+      if (sql === "select timeout") throw Object.assign(new Error("connection timed out at private-host"), { code: "ETIMEDOUT" });
+      if (sql === "select canceled") throw Object.assign(new Error("canceling statement due to statement timeout"), { code: "57014" });
       if (sql === "select unavailable") throw new ToolFailure("PostgreSQL could not find that column.");
       if (revokeAfterQuery) revoked = true;
       return { columns: [{ name: "total" }], rows: [["237"]] };
@@ -40,6 +43,11 @@ describe("business MCP over the official HTTP transport", () => {
       expect(query).toHaveBeenCalledWith(sql, expect.any(AbortSignal));
       expect(result).toMatchObject({ content: [{ type: "text", text: expect.stringContaining("237") }] });
       expect(await client.callTool({ name: "query_business", arguments: { sql: "select unavailable" } })).toMatchObject({ isError: true });
+      for (const [sql, expected] of [["select capacity", "capacity is temporarily exhausted"], ["select timeout", "service timed out"], ["select canceled", "statement was canceled"]]) {
+        const failure = await client.callTool({ name: "query_business", arguments: { sql } });
+        expect(failure).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining(expected) }] });
+        expect(JSON.stringify(failure)).not.toMatch(/secret-role|private-host/);
+      }
       // `present` publishes Assistant UI's generative UI vocabulary, with its recursive children intact.
       const present = listed.find(({ name }) => name === "present")!;
       const schema = JSON.stringify(present.inputSchema);

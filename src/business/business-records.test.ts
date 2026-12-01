@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BusinessRecords } from "./business-records";
+import { serveBusinessMcp } from "../integration/business-mcp";
 import { Membership, WorkforceStore } from "./workforce-store";
 
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
@@ -43,6 +44,54 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
   } });
 }
 
+describe("shared Supabase owner identity", () => {
+  it("resolves a tenant from actual membership and rejects unauthorized selection", async () => {
+    const otherUserId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const token = "fixture-owner-token";
+    const memberships = [
+      { business_id: businessId, user_id: owner.userId, role: "owner", can_see_profit: true },
+      { business_id: otherBusiness, user_id: otherUserId, role: "owner", can_see_profit: true },
+    ];
+    let signedIn = otherUserId;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      expect(headers.get("authorization")).toBe("Bearer " + token);
+      if (url.pathname === "/auth/v1/user") return Response.json({ id: signedIn, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} });
+      if (url.pathname === "/rest/v1/memberships") {
+        const eq = (field: string) => url.searchParams.get(field)?.replace(/^eq\./, "");
+        expect(eq("user_id")).toBe(signedIn);
+        return Response.json(memberships.filter(m => m.user_id === signedIn
+          && (!eq("business_id") || m.business_id === eq("business_id"))
+          && (!eq("role") || m.role === eq("role"))
+          && (!eq("can_see_profit") || String(m.can_see_profit) === eq("can_see_profit"))));
+      }
+      if (url.pathname === "/rest/v1/businesses") {
+        expect(url.searchParams.get("id")).toBe("eq." + otherBusiness);
+        return Response.json({ name: "Another tenant", timezone: "Europe/London", currency: "GBP" });
+      }
+      throw Error("Unexpected shared Auth fixture " + url.pathname);
+    });
+    try {
+      const membership = new Membership("https://fixture.test", "fixture-key", businessId);
+      const other = { userId: otherUserId, businessId: otherBusiness };
+      expect(await membership.authorize(token)).toEqual(other);
+      expect(await membership.authorize(token, businessId)).toBe("forbidden");
+      expect(await membership.authorize(token, otherBusiness)).toEqual(other);
+      expect(await membership.business(token, other)).toMatchObject({ name: "Another tenant" });
+      signedIn = owner.userId;
+      expect(await membership.authorize(token)).toEqual(owner);
+      expect(await membership.authorize(token, otherBusiness)).toBe("forbidden");
+      memberships.push({ business_id: otherBusiness, user_id: owner.userId, role: "owner", can_see_profit: true });
+      const noDefault = new Membership("https://fixture.test", "fixture-key");
+      expect(await noDefault.authorize(token)).toBe("forbidden");
+      expect(await noDefault.authorize(token, otherBusiness)).toEqual({ userId: owner.userId, businessId: otherBusiness });
+      memberships[2].can_see_profit = false;
+      expect(await noDefault.authorize(token, otherBusiness)).toBe("forbidden");
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
 describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   let admin: Client;
   let reader: BusinessRecords;
@@ -57,24 +106,130 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084300_workforce_read_authorization_version.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
       create role aicafe_fixture_read_other login in role aicafe_business_reader;
+      create role aicafe_fixture_read_second_cafe login in role aicafe_business_reader;
       insert into aicafe_workforce.reader_businesses values
         ('aicafe_fixture_read', '${businessId}', '${owner.userId}'),
-        ('aicafe_fixture_read_other', '${businessId}', '${otherOwner}');
+        ('aicafe_fixture_read_other', '${businessId}', '${otherOwner}'),
+        ('aicafe_fixture_read_second_cafe', '${otherBusiness}', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
     `);
     adminUrl.username = "aicafe_fixture_read";
     const otherUrl = new URL(adminUrl);
     otherUrl.username = "aicafe_fixture_read_other";
-    reader = new BusinessRecords(adminUrl.toString(), { [`${businessId}/${otherOwner}`]: otherUrl.toString() });
+    const secondCafeUrl = new URL(adminUrl);
+    secondCafeUrl.username = "aicafe_fixture_read_second_cafe";
+    reader = new BusinessRecords(adminUrl.toString(), {
+      [`${businessId}/${otherOwner}`]: otherUrl.toString(),
+      [`${otherBusiness}/cccccccc-cccc-4ccc-8ccc-cccccccccccc`]: secondCafeUrl.toString(),
+    });
     adminUrl.username = "aicafe_fixture_auth";
     store = new WorkforceStore(adminUrl.toString());
   });
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
+
+  it("automatically provisions scoped reader identities for parallel independent employee MCP requests without owner login", async () => {
+    const ids = ["c0010000-0000-4000-8000-000000000001","c0010000-0000-4000-8000-000000000002","c0010000-0000-4000-8000-000000000003"];
+    // Independent fixture memberships prevent this no-owner-login test from
+    // adding active employees to the later owner-private history fixtures.
+    const first = { businessId, userId: "c0020000-0000-4000-8000-000000000001" };
+    const other = { businessId: otherBusiness, userId: "c0020000-0000-4000-8000-000000000002" };
+    const owners = [first,first,other];
+    await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [first.businessId,first.userId,other.businessId,other.userId]);
+    const tokens = ids.map(id => id + ".fixture-auto-reader");
+    const controlUrl = new URL(url!);
+    controlUrl.username = "aicafe_fixture_auth";
+    const stores = ids.map(() => new WorkforceStore(controlUrl.toString()));
+    const readers = stores.map(s => new BusinessRecords(undefined, {}, principal => s.readerConnection(principal)));
+    const client = fixtureOpenAI({ apiKey: "disposable-key" });
+    const workers = stores.map((s,i) => new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),s,readers[i],"fixture-secret"));
+    try {
+      for (let i=0;i<ids.length;i++) {
+        await stores[i].lock(ids[i], async connection => {
+          let employee = await stores[i].reserve(connection, owners[i], ids[i],
+            { name: "Reader probe", role: "Investigation", objectives: "Check authorized sales", autonomous: true },
+            createHash("sha256").update(tokens[i]).digest("hex"));
+          employee = await stores[i].providerReference(connection, employee, "agent_id", "auto-reader-"+ids[i]);
+          await stores[i].setState(connection, employee, "active");
+        });
+      }
+      const call = async (i: number, sql: string, worker = workers[i]) => {
+        const tools = await worker.tools(tokens[i]);
+        expect(tools).not.toBeNull();
+        const response = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+          method: "POST", headers: {"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
+          body: JSON.stringify({jsonrpc:"2.0",id:i+1,method:"tools/call",params:{name:"query_business",arguments:{sql}}}),
+        }),tools!);
+        expect(response.status).toBe(200);
+        return response.json();
+      };
+      const result = await Promise.all(ids.map((_,i)=>call(i,"select name from business")));
+      expect(result[0].result.isError).not.toBe(true);
+      expect(result[1].result.isError).not.toBe(true);
+      expect(result[2].result.isError).not.toBe(true);
+      expect(result[0].result.content[0].text).toContain("Fixture cafe");
+      expect(result[1].result.content[0].text).toContain("Fixture cafe");
+      expect(result[2].result.content[0].text).toContain("Another tenant");
+      // The independent-instance test above misses Fluid Compute's shared
+      // per-scope pool. Force real overlap, not just Promise.all of fast queries.
+      // Keep the first SQL statement waiting on a native PostgreSQL test lock;
+      // the second employee must complete before that lock is released.
+      const previousVercel = process.env.VERCEL;
+      vi.stubEnv("VERCEL", "1");
+      const sharedReader = new BusinessRecords(undefined, {}, principal => stores[0].readerConnection(principal));
+      const sharedWorker = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),stores[0],sharedReader,"fixture-secret");
+      let held = false;
+      let slow: ReturnType<typeof call> | undefined;
+      try {
+        await admin.query("select pg_advisory_lock(842061)");
+        held = true;
+        slow = call(0,"select name, pg_advisory_xact_lock(842061) from business",sharedWorker);
+        // Avoid an unhandled rejection if the assertion or first request fails.
+        void slow.catch(() => {});
+        const deadline = Date.now() + 5000;
+        let waiting = false;
+        while (Date.now() < deadline) {
+          const {rows:[state]} = await admin.query("select exists(select 1 from pg_locks where locktype='advisory' and classid=0 and objid=842061 and objsubid=1 and not granted) as waiting");
+          if (state.waiting) { waiting = true; break; }
+          await new Promise(resolve=>setTimeout(resolve,25));
+        }
+        expect(waiting).toBe(true);
+        const concurrent = await call(1,"select name from business",sharedWorker);
+        expect(concurrent.result.isError).not.toBe(true);
+        expect(concurrent.result.content[0].text).toContain("Fixture cafe");
+        expect((await admin.query("select exists(select 1 from pg_locks where locktype='advisory' and classid=0 and objid=842061 and objsubid=1 and not granted) as waiting")).rows[0].waiting).toBe(true);
+        await admin.query("select pg_advisory_unlock(842061)");
+        held = false;
+        const completed = await slow;
+        expect(completed.result.isError).not.toBe(true);
+        expect(completed.result.content[0].text).toContain("Fixture cafe");
+      } finally {
+        if (held) await admin.query("select pg_advisory_unlock(842061)");
+        await slow?.catch(()=>{});
+        await sharedReader.close();
+        vi.stubEnv("VERCEL", previousVercel);
+      }
+      const bindings = await admin.query("select business_id,owner_id from aicafe_workforce.reader_businesses where login::text like 'aicafe_r_%'");
+      expect(bindings.rows).toHaveLength(2);
+      expect((await admin.query("select count(*)::int as n from vault.fixture_secrets")).rows[0].n).toBe(2);
+      expect((await call(0,"select * from vault.decrypted_secrets")).result.isError).toBe(true);
+      await expect(stores[2].readerConnection({businessId,ownerId:first.userId,employeeId:ids[2],grantDigest:createHash("sha256").update(tokens[2]).digest("hex")})).rejects.toThrow("not scoped");
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[ids[2]]);
+      expect(await workers[2].tools(tokens[2])).toBeNull();
+      await expect(stores[2].readerConnection({businessId:otherBusiness,ownerId:other.userId,employeeId:ids[2],grantDigest:createHash("sha256").update(tokens[2]).digest("hex")})).rejects.toMatchObject({code:"42501"});
+      // Other café remains available after a single employee revocation.
+      expect((await call(0,"select name from business")).result.content[0].text).toContain("Fixture cafe");
+    } finally {
+      await Promise.all(readers.map(r=>r.close()));
+      await Promise.all(stores.map(s=>s.close()));
+    }
+  }, 25000);
 
   it("releases native advisory locks before returning even after failed work", async () => {
     for (let i = 0; i < 12; i++) {
@@ -348,12 +503,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       ) select name, net from sold order by net desc
     `);
     expect(result.rows).toEqual([["Latte", "200"]]);
+    const second = await reader.query({ businessId: otherBusiness, ownerId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" },
+      "select name, sum(net_sales_cents) from order_lines group by name");
+    expect(second.rows).toEqual([["Espresso", "700"]]);
     await expect(reader.query({ ...readerPrincipal, businessId: otherBusiness }, "select * from orders")).rejects.toThrow("not scoped");
     await expect(reader.query(readerPrincipal, "select customer_ref from public.orders")).rejects.toMatchObject({ code: "42501" });
     await expect(reader.query(readerPrincipal, "select * from aicafe_workforce.employees")).rejects.toMatchObject({ code: "42501" });
     await expect(reader.query(readerPrincipal, "select 1; select 2")).rejects.toMatchObject({ code: "42601" });
     await expect(reader.query(readerPrincipal, "delete from aicafe_records.orders")).rejects.toMatchObject({ code: "55000" });
     expect((await reader.query(readerPrincipal, "show transaction_read_only")).rows).toEqual([["on"]]);
+    expect((await reader.query(readerPrincipal, "show statement_timeout")).rows).toEqual([["45s"]]);
     expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
   });
 
@@ -983,7 +1142,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect({ creates, pauses }).toEqual({ creates: 1, pauses: 1 });
   });
 
-  it.each(["employee", "owner membership"])("holds %s authorization until the business read finishes", async (authority) => {
+  it.each(["employee", "owner membership"])("releases %s authorization while reading and fences stale results after revocation and restoration", async (authority) => {
     const id = authority === "employee" ? "33333333-2222-4333-8333-333333333334" : "33333333-2222-4333-8333-333333333335";
     const token = id + ".disposable-query";
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
@@ -1015,23 +1174,28 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const attempt = authority === "employee"
         ? admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id])
         : admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
-      await expect(attempt).rejects.toMatchObject({ code: "55P03" });
+      await expect(attempt).resolves.toMatchObject({rowCount:1});
+      // Revoke and restore during the same in-flight request, in two commits.
+      if (authority === "employee") {
+        await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+        await admin.query("update aicafe_workforce.employees set state = 'active' where id = $1", [id]);
+      } else {
+        await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+        await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+      }
     } finally {
       finishRead();
       await pending;
       gate.mockRestore();
     }
     expect(await pending).toMatchObject({ rows: [["Fixture cafe"]] });
-    if (authority === "employee") {
-      await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
-    } else {
-      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
-    }
-    await expect(run()).rejects.toThrow("inactive or revoked");
     await expect(tools.releaseResponse(new Response("Private evidence already materialized"))).rejects.toThrow("inactive or revoked");
+    const fresh = (await workforce.tools(token))!;
+    expect(await fresh.query("select name from business")).toMatchObject({ rows: [["Fixture cafe"]] });
+    expect(await (await fresh.releaseResponse(new Response("New authorized result"))).text()).toBe("New authorized result");
   });
 
-  it.each(["confirmed", "denied"])("holds authorization until PostgreSQL finishes when termination is %s", async (termination) => {
+  it.each(["confirmed", "denied"])("does not pin workforce authorization when reader termination is %s", async (termination) => {
     const id = termination === "confirmed" ? "33333333-2222-4333-8333-333333333339" : "33333333-2222-4333-8333-333333333338";
     const token = `${id}.cancel-read`;
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
@@ -1060,14 +1224,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         return pid;
       }, { timeout: 4_000 }).toBeTypeOf("number");
       await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
-        .rejects.toMatchObject({ code: "55P03" });
+        .resolves.toMatchObject({rowCount:1});
       controller.abort();
+      await expect(outcome).resolves.toMatchObject({name:"AbortError"});
+      await admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]);
       if (termination === "denied") {
-        // Wait for the scoped termination attempt to fail before testing the grant.
-        const stoppedEarly = await Promise.race([outcome.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 250))]);
-        expect(stoppedEarly).toBe(false);
-        await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
-          .rejects.toMatchObject({ code: "55P03" });
+        // Explicit test cleanup; production uses native statement_timeout as backstop.
         await admin.query("select pg_cancel_backend($1)", [pid]);
       }
     } finally {
@@ -1162,10 +1324,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
 
   it.skipIf(!process.env.AICAFE_TEST_PGMQ_SQL)("redelivers a committed revocation without another OpenAI wakeup", async () => {
-    const principal = { businessId, userId: "ceeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" };
+    const principal = { businessId: otherBusiness, userId: "ceeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" };
     const id = "cddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const session = { id: "native-queued-work", status: "in_progress", agent: { model: "fixture-model", id: "native-queued-agent" },
-      metadata: { kind: "work", business_id: businessId, employee_id: id } };
+      metadata: { kind: "work", business_id: principal.businessId, employee_id: id } };
     const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -1191,6 +1353,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130100000_workforce_membership_webhook.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130185958_remove_unsafe_workforce_pg_net_transport.sql", import.meta.url), "utf8").replace("drop extension pg_net;", "drop schema net;"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130190422_workforce_native_queue_claim.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084400_workforce_shared_revocation_queue.sql", import.meta.url), "utf8"));
     await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [principal.businessId, principal.userId]);
     await store.lock(id, async (connection) => {
       let employee = await store.reserve(connection, principal, id, {
@@ -1213,10 +1376,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
     expect(await count()).toBe(0);
     await revoke();
-    expect(await store.claimMembershipRevocations(otherBusiness)).toEqual([]);
+    expect(await store.claimMembershipRevocations(businessId)).toEqual([]);
     const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce, membership: {} as Membership });
     vi.stubEnv("CRON_SECRET", "fixture-cron-secret");
-    vi.stubEnv("CAFE_BUSINESS_ID", businessId);
+    vi.stubEnv("CAFE_BUSINESS_ID", undefined);
     const headers = { Authorization: "Bearer fixture-cron-secret" };
     try {
       expect((await send({})).status).toBe(401);
@@ -1226,7 +1389,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.lock(id, async () => expect((await send(headers)).status).toBe(503));
       expect(session.status).toBe("in_progress");
       expect(await count()).toBe(1);
-      expect(await store.claimMembershipRevocations(businessId)).toEqual([]);
+      expect(await store.claimMembershipRevocations()).toEqual([]);
       // Advance native visibility without waiting for the production lease duration.
       await admin.query("select pgmq.set_vt('aicafe_membership_revocations', $1, 0)", [receipt]);
       expect((await send(headers)).status).toBe(204);
