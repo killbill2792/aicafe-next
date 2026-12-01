@@ -72,7 +72,8 @@
     "src/application/conversation-contract.ts",
     "src/application/workspace-contract.ts",
     "src/presentation/workspace.tsx",
-    "src/application/generative-ui.ts"
+    "src/application/generative-ui.ts",
+    "src/integration/pos/source-sync.ts"
   ],
   "connections": [
     {
@@ -174,6 +175,16 @@
       "inputs": "present description and the schema from buildPresentParameters",
       "outputs": "MCP tool definition and a plain acknowledgement result",
       "replacementImpact": "Changing the vocabulary changes the published schema only"
+    },
+    {
+      "from": "application",
+      "to": "src/integration/pos/source-sync.ts",
+      "reason": "Invoke the existing provider source synchronization from Vercel Cron without provider internals or database credentials in the application block.",
+      "inputs": "Authenticated and enabled scheduled invocation; no caller-supplied provider or tenant identity. Temporary prepare mode validates the staged credential only; no source write.",
+      "outputs": "Aggregate completed, failed and deferred counts; null for unconfigured server credentials. Prepare reports safe handoff counts only.",
+      "identity": "Existing verified provider location mappings, server-only source writer and native database leases.",
+      "errors": "Missing configuration or sanitized source failure; no credentials or provider payloads cross the boundary.",
+      "replacementImpact": "Provider adapters or source transport can be replaced inside integration without modifying the application endpoint."
     }
   ],
   "excludedPaths": [
