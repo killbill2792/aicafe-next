@@ -663,7 +663,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.setState(connection, employee, "active");
     });
     const session = { id: sessionId, status: "in_progress", agent: { id: agentId },
-      metadata: { kind: "work", business_id: businessId, employee_id: id } };
+      metadata: { kind: "work", business_id: principal.businessId, employee_id: id } };
     const automation = { id: "native-revoked-routine", status: "active",
       target: { type: "existing_session", session_id: sessionId } };
     const mutations: string[] = [];
@@ -1167,7 +1167,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
 
   it.skipIf(!process.env.AICAFE_TEST_PGMQ_SQL)("redelivers a committed revocation without another OpenAI wakeup", async () => {
-    const principal = { businessId, userId: "ceeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" };
+    const principal = { businessId: otherBusiness, userId: "ceeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" };
     const id = "cddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const session = { id: "native-queued-work", status: "in_progress", agent: { id: "native-queued-agent" },
       metadata: { kind: "work", business_id: businessId, employee_id: id } };
@@ -1196,6 +1196,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130100000_workforce_membership_webhook.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130185958_remove_unsafe_workforce_pg_net_transport.sql", import.meta.url), "utf8").replace("drop extension pg_net;", "drop schema net;"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130190422_workforce_native_queue_claim.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084400_workforce_shared_revocation_queue.sql", import.meta.url), "utf8"));
     await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [principal.businessId, principal.userId]);
     await store.lock(id, async (connection) => {
       let employee = await store.reserve(connection, principal, id, {
@@ -1218,10 +1219,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
     expect(await count()).toBe(0);
     await revoke();
-    expect(await store.claimMembershipRevocations(otherBusiness)).toEqual([]);
+    expect(await store.claimMembershipRevocations(businessId)).toEqual([]);
     const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce, membership: {} as Membership });
     vi.stubEnv("CRON_SECRET", "fixture-cron-secret");
-    vi.stubEnv("CAFE_BUSINESS_ID", businessId);
+    vi.stubEnv("CAFE_BUSINESS_ID", undefined);
     const headers = { Authorization: "Bearer fixture-cron-secret" };
     try {
       expect((await send({})).status).toBe(401);
@@ -1231,7 +1232,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.lock(id, async () => expect((await send(headers)).status).toBe(503));
       expect(session.status).toBe("in_progress");
       expect(await count()).toBe(1);
-      expect(await store.claimMembershipRevocations(businessId)).toEqual([]);
+      expect(await store.claimMembershipRevocations()).toEqual([]);
       // Advance native visibility without waiting for the production lease duration.
       await admin.query("select pgmq.set_vt('aicafe_membership_revocations', $1, 0)", [receipt]);
       expect((await send(headers)).status).toBe(204);
