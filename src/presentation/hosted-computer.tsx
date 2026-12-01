@@ -61,7 +61,7 @@ function BrowserRequest({ approval, employee, enabled, answer }: {
       onDeny={canAnswer ? () => void send({ type: "browser_authentication", action: "cancel" }) : undefined} />
     {!accepted && <form ref={form} onSubmit={submit} autoComplete="off">
       <fieldset disabled={!canAnswer || !request.credential_origin} className="closed-prompt">
-        {request.options.length > 0 && <label>Sign-in method <select value={method} onChange={event => { form.current?.reset(); setMethod(event.target.value); }}>
+        {request.options.length > 0 && <label>Sign-in method <select value={method} onChange={event => { const selected = event.currentTarget.value; form.current?.reset(); setMethod(selected); }}>
           <option value="">Choose a method</option>{request.options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select></label>}
         {fields.map(field => <label key={field.id} style={{ display: "block" }}>{field.label}
