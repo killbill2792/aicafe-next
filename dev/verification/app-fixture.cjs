@@ -479,7 +479,7 @@ async function startApp({ port, build = true } = {}) {
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
   };
   const next = path.join(root, "node_modules/next/dist/bin/next");
-  if (build) execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: process.env.FIXTURE_VERBOSE ? "inherit" : "ignore" });
+  if (build) execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: "inherit" });
   const server = spawn(process.execPath, [next, "start", "-p", String(appPort), "-H", "127.0.0.1"], { cwd: root, env, stdio: process.env.FIXTURE_VERBOSE ? "inherit" : "ignore" });
   const url = `http://127.0.0.1:${appPort}`;
   for (let i = 0; i < 120; i++) {

@@ -8,7 +8,7 @@ import { useManagedConversationView } from "./conversation-runtime";
 import { ComputerUse } from "./assistant-ui/elements/computer-use";
 import { TerminalBlock } from "./assistant-ui/elements/terminal-block";
 import { ToolTimeline } from "./assistant-ui/elements/tool-timeline";
-import type { ComputerApprovalResponse, ConversationApproval, WorkspaceFile } from "../application/conversation-contract";
+import type { ComputerApprovalResponse, ConversationApproval, NativeTraceItem, WorkspaceFile } from "../application/conversation-contract";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { PermissionGrant } from "./assistant-ui/elements/permission-grant";
@@ -98,7 +98,7 @@ export function HostedComputerWorkspace({ conversationId, employee }: { conversa
   const [activityOpen, setActivityOpen] = useState(true);
   if (!managed) return <div className="panel-body" role="status">Opening computer workspace…</div>;
   const { history } = managed;
-  const actions = history.items.filter(item => item.type === "computer_use_call" || item.type === "command_execution");
+  const actions = history.items.filter((item): item is NativeTraceItem => item.type === "computer_use_call" || item.type === "command_execution");
   const browser = actions.filter(item => item.type === "computer_use_call").at(-1);
   const frame = actions.filter(item => item.type === "computer_use_call" && typeof item.screenshot === "string").at(-1);
   const commands = actions.filter(item => item.type === "command_execution");
