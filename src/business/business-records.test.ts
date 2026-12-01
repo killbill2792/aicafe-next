@@ -57,6 +57,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084300_workforce_read_authorization_version.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -354,6 +355,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(reader.query(readerPrincipal, "select 1; select 2")).rejects.toMatchObject({ code: "42601" });
     await expect(reader.query(readerPrincipal, "delete from aicafe_records.orders")).rejects.toMatchObject({ code: "55000" });
     expect((await reader.query(readerPrincipal, "show transaction_read_only")).rows).toEqual([["on"]]);
+    expect((await reader.query(readerPrincipal, "show statement_timeout")).rows).toEqual([["45s"]]);
     expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
   });
 
@@ -983,7 +985,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect({ creates, pauses }).toEqual({ creates: 1, pauses: 1 });
   });
 
-  it.each(["employee", "owner membership"])("holds %s authorization until the business read finishes", async (authority) => {
+  it.each(["employee", "owner membership"])("releases %s authorization while reading and fences stale results after revocation and restoration", async (authority) => {
     const id = authority === "employee" ? "33333333-2222-4333-8333-333333333334" : "33333333-2222-4333-8333-333333333335";
     const token = id + ".disposable-query";
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
@@ -1015,23 +1017,28 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const attempt = authority === "employee"
         ? admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id])
         : admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
-      await expect(attempt).rejects.toMatchObject({ code: "55P03" });
+      await expect(attempt).resolves.toMatchObject({rowCount:1});
+      // Revoke and restore during the same in-flight request, in two commits.
+      if (authority === "employee") {
+        await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+        await admin.query("update aicafe_workforce.employees set state = 'active' where id = $1", [id]);
+      } else {
+        await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+        await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+      }
     } finally {
       finishRead();
       await pending;
       gate.mockRestore();
     }
     expect(await pending).toMatchObject({ rows: [["Fixture cafe"]] });
-    if (authority === "employee") {
-      await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
-    } else {
-      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
-    }
-    await expect(run()).rejects.toThrow("inactive or revoked");
     await expect(tools.releaseResponse(new Response("Private evidence already materialized"))).rejects.toThrow("inactive or revoked");
+    const fresh = (await workforce.tools(token))!;
+    expect(await fresh.query("select name from business")).toMatchObject({ rows: [["Fixture cafe"]] });
+    expect(await (await fresh.releaseResponse(new Response("New authorized result"))).text()).toBe("New authorized result");
   });
 
-  it.each(["confirmed", "denied"])("holds authorization until PostgreSQL finishes when termination is %s", async (termination) => {
+  it.each(["confirmed", "denied"])("does not pin workforce authorization when reader termination is %s", async (termination) => {
     const id = termination === "confirmed" ? "33333333-2222-4333-8333-333333333339" : "33333333-2222-4333-8333-333333333338";
     const token = `${id}.cancel-read`;
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
@@ -1060,14 +1067,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         return pid;
       }, { timeout: 4_000 }).toBeTypeOf("number");
       await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
-        .rejects.toMatchObject({ code: "55P03" });
+        .resolves.toMatchObject({rowCount:1});
       controller.abort();
+      await expect(outcome).resolves.toMatchObject({name:"AbortError"});
+      await admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]);
       if (termination === "denied") {
-        // Wait for the scoped termination attempt to fail before testing the grant.
-        const stoppedEarly = await Promise.race([outcome.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 250))]);
-        expect(stoppedEarly).toBe(false);
-        await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
-          .rejects.toMatchObject({ code: "55P03" });
+        // Explicit test cleanup; production uses native statement_timeout as backstop.
         await admin.query("select pg_cancel_backend($1)", [pid]);
       }
     } finally {
