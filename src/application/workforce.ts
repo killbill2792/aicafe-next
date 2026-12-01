@@ -282,7 +282,7 @@ export class Workforce {
 
   async changeState(owner: Owner, id: string, state: "paused" | "active" | "removed") {
     const result = await this.store.lock(id, async (connection) => {
-      let employee = await this.store.employee(owner, id, connection);
+      let employee: Employee | undefined = await this.store.employee(owner, id, connection);
       if (!employee || (employee.state === "removed" && state !== "removed")) throw missing();
       if (state === "active") {
         await this.withOwnerAuthority(connection, owner, async () => {});
