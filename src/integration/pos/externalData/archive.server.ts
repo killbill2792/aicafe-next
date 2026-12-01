@@ -9,7 +9,11 @@ export type SourceIdentifier = {
   relationship?: string; shared?: boolean;
 };
 export type SourceRecord = {key: string; payload: unknown; updatedAt?: string | null;
-  identifiers?: SourceIdentifier[]; payloadKind?: "payment"};
+  identifiers?: SourceIdentifier[]; payloadKind?: "payment";
+  // Existing archive RPC metadata. Providers normally use the generic key;
+  // legacy originals retain their exact storage identity during cutover.
+  archiveIdentity?: {archive_key?: string; restaurant_guid?: string;
+    entity_guid?: string; business_date?: string; context?: Record<string,unknown>}};
 
 /** A stream identifies one connector's independent query window or location.
  * A concurrent worker cannot move a checkpoint read by another worker. */
@@ -26,7 +30,7 @@ export async function openSourceStream(db: SupabaseClient, source: Source, resou
     async commit(records: readonly SourceRecord[], next: unknown, complete: boolean) {
       const {data: saved, error: failure} = await db.rpc("external_commit_page", {
         ...scope, p_revision: revision, p_next: next, p_complete: complete,
-        p_records: records.map(r => ({key: r.key, payload: retainProviderPayload(r.payload, r.payloadKind),
+        p_records: records.map(r => ({...r.archiveIdentity, key: r.key, payload: retainProviderPayload(r.payload, r.payloadKind),
           updated_at: r.updatedAt, identifiers: r.identifiers})),
       });
       if (failure) throw failure;

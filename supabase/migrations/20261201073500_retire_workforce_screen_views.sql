@@ -110,5 +110,12 @@ drop function
   aicafe_records.cv_voids_refunds()
 restrict;
 
+-- Source-only owner directive: derived persisted summaries are not a workforce
+-- capability. This removes only scoped projections; physical retirement waits
+-- for source cutover and preservation of historical non-reproducible evidence.
+drop view aicafe_records.daily_rollups, aicafe_records.hourly_sales_rollup,
+  aicafe_records.employee_sales_rollup, aicafe_records.processing_fee_daily_candidates,
+  aicafe_records.processing_fee_daily_facts restrict;
+
 -- Existing source tables, histories, revisions, indexes, grants, synchronization,
 -- date-aware customer helpers and owner-scoped purchase data are unchanged.

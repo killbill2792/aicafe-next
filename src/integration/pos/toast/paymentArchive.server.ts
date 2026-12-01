@@ -17,7 +17,6 @@ const paymentSchema=z.looseObject({
 });
 const idsSchema=z.array(GUID);
 export const paymentReceiptSchema=z.object({externalRevision:z.number().int().positive()}).strict();
-const feeResult=z.enum(["applied","order_pending","refresh_evidence"]);
 
 function replacedObservation(error:unknown) {
   return error!=null&&typeof error==="object"&&"code" in error&&
@@ -95,13 +94,6 @@ export function toastPaymentArchive(db:SupabaseClient,location:Location,
         return payment;
       },revision,payload=>({payload,payloadKind:"payment"}));
     },
-    async applyFeeReceipt(guid:string,revision:number) {
-      await underOrdersGrant(authorize);
-      const {data,error}=await db.rpc("toast_apply_archived_payment_fee",{
-        p_business_id:businessId,p_restaurant_guid:restaurantGuid,p_payment_guid:guid,p_revision:revision,
-      });
-      if(error)throw new ToastApiError("unavailable");
-      return feeResult.parse(data);
-    },
+
   };
 }
