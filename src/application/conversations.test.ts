@@ -398,3 +398,17 @@ it("projects native hosted execution and credential-free approval metadata witho
   expect(history.artifacts).toMatchObject([{ id: "file", name: "report.csv", size: 10 }]);
   expect(JSON.stringify(history)).not.toContain("private-secret");
 });
+
+it("accepts only bounded, matching widget interaction snapshots on the owner route",async()=>{
+  const owner={businessId:"fixture-business",userId:"fixture-owner"};
+  const saveWidgetInteraction=vi.fn(async (_owner:unknown,_id:unknown,value:unknown)=>value);
+  const workforce={saveWidgetInteraction,widgetInteractions:async()=>[]} as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({owner,workforce} as Awaited<ReturnType<typeof authorized>>);
+  const send=(payload:unknown)=>managedConversationRequest(new Request("https://example.test/widgets",{method:"POST",body:JSON.stringify(payload)}),["session","widget-interactions"]);
+  const snapshot={toolCallId:"call",interaction:{type:"action",occurredAt:1,payload:{type:"widgetState",toolCallId:"call",state:{total:5}}}};
+  expect((await send(snapshot)).status).toBe(200);
+  expect(saveWidgetInteraction).toHaveBeenCalledTimes(1);
+  expect((await send({...snapshot,toolCallId:"another"})).status).toBe(400);
+  expect((await send({...snapshot,interaction:{...snapshot.interaction,payload:{...snapshot.interaction.payload,state:"x".repeat(20000)}}})).status).toBe(400);
+  expect(saveWidgetInteraction).toHaveBeenCalledTimes(1);
+});

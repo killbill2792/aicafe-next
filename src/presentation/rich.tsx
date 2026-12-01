@@ -132,6 +132,7 @@ function SavedWidgetSurface({props,Renderer}:{props:PresentProps;Renderer:React.
   const state=latest?.type==="action"?latest.payload:undefined;
   return <ExpandablePresentation toolCallId={props.toolCallId} title={typeof props.args.title==="string"?props.args.title:"Generated content"}>
     <Renderer {...props}/>
+    <div className="document-controls"><button className="chip-btn" onClick={()=>download(new Blob([JSON.stringify({args:props.args,settings:state??null},null,2)],{type:"application/json"}),safeName(typeof props.args.title==="string"?props.args.title:"widget")+".json")}>Export widget</button></div>
     {state && <div className="document-controls"><button className="chip-btn" onClick={()=>download(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}),"widget-settings.json")}>Export settings</button><button className="chip-btn" onClick={()=>{const composer=aui.thread.composer();const text="Use these widget selections as data for my next request: "+JSON.stringify(state);composer.setText([composer.getState().text,text].filter(Boolean).join("\n\n"));}}>Share settings</button></div>}
   </ExpandablePresentation>;
 }

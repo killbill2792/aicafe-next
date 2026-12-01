@@ -4,7 +4,7 @@ import type { ChartSpec } from "diagrammatic/spec";
 export const chartTool = {
   name: "render_chart",
   description: "Draw a chart from actual authorized data. For advanced chart shapes, load the diagrammatic module using read_me. Send a complete JSON spec; ordinary text answers do not need this tool.",
-  inputSchema: {type:"object",properties:{spec:{type:"object",description:"Diagrammatic chart spec with type and data."}},required:["spec"],additionalProperties:false},
+  inputSchema: {type:"object",properties:{spec:{type:"object",additionalProperties:true,description:"Diagrammatic chart spec with type and data."}},required:["spec"],additionalProperties:false} as const,
   async execute({spec}:{spec:unknown}) {
     try { checkedChart(spec); return {ok:true}; }
     catch { return {ok:false,error:"Invalid or excessive chart specification. Check the requested chart's schema."}; }

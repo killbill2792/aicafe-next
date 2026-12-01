@@ -584,3 +584,31 @@ test("mobile composer remains at the visible viewport bottom with immediate draf
   await expect.poll(aligned).toBe(true);
   await capture(page,"mobile-composer-bottom",testInfo);
 });
+
+test("native chart renders and exports without a hosted computer",async({page},testInfo)=>{
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const prompt="Fixture native widget report";
+  await page.locator(".composer textarea").fill(prompt);
+  await page.locator(".composer textarea").press("Enter");
+  const chart=page.locator(".diagrammatic-chart svg");
+  await expect(chart).toBeVisible({timeout:30000});
+  await expect(chart).toContainText("Coffee");
+  const downloading=page.waitForEvent("download");
+  await page.getByRole("button",{name:"SVG",exact:true}).click();
+  expect((await downloading).suggestedFilename()).toBe("Fixture chart.svg");
+  const data=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Chart data",exact:true}).click();
+  expect((await data).suggestedFilename()).toBe("Fixture chart.json");
+  const widget=page.locator('[data-gf-widget="fixture_local_state"]');
+  await expect(widget).toBeVisible({timeout:30000});
+  await expect(widget.locator("iframe")).toHaveAttribute("sandbox","allow-scripts");
+  const frame=widget.frameLocator("iframe");
+  await expect(frame.getByRole("button",{name:"Add locally"})).toBeVisible();
+  await frame.getByRole("button",{name:"Add locally"}).click();
+  await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
+  await page.getByRole("button",{name:"Share settings",exact:true}).click();
+  await expect(page.locator(".composer textarea")).toHaveValue(/total/);
+  await capture(page,"native-widget-chart",testInfo);
+});

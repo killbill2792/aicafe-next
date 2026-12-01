@@ -151,6 +151,7 @@ function emulator() {
     type: "mcp_call", id: id("mcp"), turn_id: turn, server_label: "aicafe", name: "present", status: "completed",
     arguments: JSON.stringify(tree), output: "Shown to the owner.", error: null,
   });
+  const generated = (turn,name,args) => ({type:"mcp_call",id:id("mcp"),turn_id:turn,server_label:"aicafe",name,status:"completed",arguments:JSON.stringify(args),output:JSON.stringify({ok:true}),error:null});
   const prompt = (turn, tree) => ({
     type: "function_call", id: id("fc"), call_id: id("call"), turn_id: turn, name: "prompt_user", status: "completed",
     arguments: JSON.stringify(tree),
@@ -170,7 +171,7 @@ function emulator() {
   function reply(s, input, answer, turn = id("turn")) {
     const agent = agents.get(s.agentId);
     const script = require("./app-fixture-script.cjs");
-    return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), prompt: (...a) => prompt(turn, ...a), approve: (...a) => approvalRequest(turn, ...a) }) };
+    return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), generated: (...a) => generated(turn,...a), prompt: (...a) => prompt(turn, ...a), approve: (...a) => approvalRequest(turn, ...a) }) };
   }
 
   function completeTurn(s, input, { stream, answer }) {
