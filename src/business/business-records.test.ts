@@ -136,8 +136,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
   it("automatically provisions scoped reader identities for parallel independent employee MCP requests without owner login", async () => {
     const ids = ["c0010000-0000-4000-8000-000000000001","c0010000-0000-4000-8000-000000000002","c0010000-0000-4000-8000-000000000003"];
-    const other = { businessId: otherBusiness, userId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" };
-    const owners = [owner,owner,other];
+    // Independent fixture memberships prevent this no-owner-login test from
+    // adding active employees to the later owner-private history fixtures.
+    const first = { businessId, userId: "c0020000-0000-4000-8000-000000000001" };
+    const other = { businessId: otherBusiness, userId: "c0020000-0000-4000-8000-000000000002" };
+    const owners = [first,first,other];
+    await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [first.businessId,first.userId,other.businessId,other.userId]);
     const tokens = ids.map(id => id + ".fixture-auto-reader");
     const controlUrl = new URL(url!);
     controlUrl.username = "aicafe_fixture_auth";
@@ -176,7 +180,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(bindings.rows).toHaveLength(2);
       expect((await admin.query("select count(*)::int as n from vault.fixture_secrets")).rows[0].n).toBe(2);
       expect((await call(0,"select * from vault.decrypted_secrets")).result.isError).toBe(true);
-      await expect(stores[2].readerConnection({businessId,ownerId:owner.userId,employeeId:ids[2],grantDigest:createHash("sha256").update(tokens[2]).digest("hex")})).rejects.toThrow("not scoped");
+      await expect(stores[2].readerConnection({businessId,ownerId:first.userId,employeeId:ids[2],grantDigest:createHash("sha256").update(tokens[2]).digest("hex")})).rejects.toThrow("not scoped");
       await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[ids[2]]);
       expect(await workers[2].tools(tokens[2])).toBeNull();
       await expect(stores[2].readerConnection({businessId:otherBusiness,ownerId:other.userId,employeeId:ids[2],grantDigest:createHash("sha256").update(tokens[2]).digest("hex")})).rejects.toMatchObject({code:"42501"});
