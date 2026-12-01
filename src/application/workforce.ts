@@ -853,6 +853,13 @@ export class Workforce {
     return { session, employee };
   }
 
+  async readPeerSession(requester: Employee, id: string, connection: WorkforceConnection, signal?: AbortSignal) {
+    if (!await this.store.ownsPeerSession(requester, id, connection)) return;
+    const session = await this.sessionIfPresent(id, signal);
+    if (session?.metadata.kind === "peer" && session.metadata.business_id === requester.business_id
+      && session.metadata.requester === requester.id) return session;
+  }
+
   async tools(bearer: string): Promise<EmployeeTools | null> {
     const id = bearer.split(".")[0];
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
