@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Tabs } from "radix-ui";
+import { Monitor, Terminal } from "lucide-react";
+import type { EmployeeSummary } from "../application/workspace-contract";
+import { useManagedConversationView } from "./conversation-runtime";
+import { ComputerUse } from "./assistant-ui/elements/computer-use";
+import { TerminalBlock } from "./assistant-ui/elements/terminal-block";
+import { ToolTimeline } from "./assistant-ui/elements/tool-timeline";
 import type { ComputerApprovalResponse, ConversationApproval, WorkspaceFile } from "../application/conversation-contract";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
@@ -83,6 +90,44 @@ export function workspaceNodes(files: readonly WorkspaceFile[]): FileTreeNode[] 
     }
   }
   return [...nodes.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Read the selected mounted native session; opening the pane does not provision another computer. */
+export function HostedComputerWorkspace({ conversationId, employee }: { conversationId: string; employee: EmployeeSummary }) {
+  const managed = useManagedConversationView(conversationId);
+  const [activityOpen, setActivityOpen] = useState(true);
+  if (!managed) return <div className="panel-body" role="status">Opening computer workspace…</div>;
+  const { history } = managed;
+  const actions = history.items.filter(item => item.type === "computer_use_call" || item.type === "command_execution");
+  const browser = actions.filter(item => item.type === "computer_use_call").at(-1);
+  const frame = actions.filter(item => item.type === "computer_use_call" && typeof item.screenshot === "string").at(-1);
+  const commands = actions.filter(item => item.type === "command_execution");
+  const steps = actions.map(item => ({ id: item.id, verb: item.type === "computer_use_call" ? "Browser" : "Command", chip: String(item.type === "computer_use_call" ? item.title ?? "Browser activity" : item.command ?? "Terminal activity"), icon: item.type === "computer_use_call" ? Monitor : Terminal }));
+  return <div className="panel-body aui-kit computer-body">
+    {!history.environment ? <p role="status" className="foot">This conversation has no hosted computer. Start a new conversation with Computer enabled to use a browser and terminal.</p> : <>
+      <Tabs.Root defaultValue="screen">
+        <Tabs.List className="seg computer-tabs" aria-label="Computer views">
+          <Tabs.Trigger value="screen"><Monitor size={16} /> Screen</Tabs.Trigger>
+          <Tabs.Trigger value="terminal"><Terminal size={16} /> Terminal</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="screen" className="computer-tab-content">
+          <ComputerUse className="max-w-none" url={typeof browser?.title === "string" ? browser.title : employee.name + "'s computer"} steps={[]} activeIndex={-1}>
+            {managed.connected && frame && typeof frame.screenshot === "string" ? <img src={frame.screenshot} alt="Agent browser activity" className="computer-frame" /> : <div className="computer-empty">{managed.connected ? "No browser screenshot received yet. It appears when the employee uses the browser." : "Reconnecting to the native session."}</div>}
+          </ComputerUse>
+          <p className="foot">{frame ? "Latest received browser screenshot · read-only" : "Waiting for browser activity"}</p>
+        </Tabs.Content>
+        <Tabs.Content value="terminal" className="computer-tab-content">
+          {commands.length ? commands.map(item => {
+            const lines = typeof item.output === "string" ? item.output.split("\n") : [];
+            return <TerminalBlock className="max-w-none" key={item.id} command={typeof item.command === "string" ? item.command : "Command"} lines={lines} visibleCount={lines.length} done={item.status !== "in_progress"} exitCode={typeof item.exit_code === "number" ? item.exit_code : undefined} cwd={typeof item.cwd === "string" ? item.cwd : undefined} durationMs={typeof item.duration_ms === "number" ? item.duration_ms : undefined} maxCollapsedLines={12} />;
+          }) : <div className="computer-empty">Commands and their output appear here when the employee uses the terminal.</div>}
+        </Tabs.Content>
+      </Tabs.Root>
+      <HostedComputerPanel managed={managed} employee={employee.name} active={employee.state === "active"} />
+      <h3 className="computer-activity-heading">Activity</h3>
+      {steps.length ? <ToolTimeline className="max-w-none" steps={steps} visibleSteps={steps.length} streaming={history.status === "in_progress"} open={activityOpen} onOpenChange={setActivityOpen} restingLabel={steps.length + " steps"} activeLabel="Working" stats={[]} /> : <p className="foot">Browser activity and terminal commands will appear here.</p>}
+    </>}
+  </div>;
 }
 
 /** Native environment and file metadata only. The browser does not enumerate a sandbox itself. */

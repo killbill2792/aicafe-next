@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { DropdownMenu } from "radix-ui";
 import { ThumbsUp, ThumbsDown, Monitor } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -16,10 +16,7 @@ import type { ManagedConversation } from "./managed-conversation-adapter";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
 import { MessageMarkdown } from "./rich";
-import { ComputerUse } from "./assistant-ui/elements/computer-use";
-import { TerminalBlock } from "./assistant-ui/elements/terminal-block";
 import { ArtifactCard } from "./assistant-ui/elements/artifact-card";
-import { HostedComputerPanel } from "./hosted-computer";
 import { Reasoning, ReasoningContent, ReasoningRoot, ReasoningText, ReasoningTrigger } from "./assistant-ui/elements/reasoning.aui";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -50,6 +47,11 @@ function AttachmentTile({ removable }: { removable?: boolean }) {
       {removable && <AttachmentPrimitive.Remove className="icon-btn" aria-label={"Remove " + attachment.name}><Icon n="x" sm /></AttachmentPrimitive.Remove>}
     </AttachmentPrimitive.Root>
   );
+}
+
+function ComputerActivityLink() {
+  const { view, openPanel } = useNav();
+  return <button type="button" className="chip-btn" onClick={() => { if (view.name === "thread") openPanel({ kind: "computer", conversationId: view.id }); }}><Monitor size={16} />View computer activity</button>;
 }
 
 function UserMessage() {
@@ -104,16 +106,7 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
             case "reasoning": return <Reasoning {...part} />;
             case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
             case "tool-call": {
-              const args = part.args as Record<string, unknown>;
-              if (part.toolName === "computer_use_call") return <ComputerUse url={typeof args.title === "string" ? args.title : "Hosted browser"} steps={[]} activeIndex={-1}>
-                {typeof args.screenshot === "string" ? <img src={args.screenshot} alt="Agent browser activity" style={{ width: "100%", display: "block" }} /> : <p className="foot">No screenshot supplied for this activity.</p>}
-              </ComputerUse>;
-              if (part.toolName === "command_execution" && typeof args.command === "string") {
-                const lines = typeof part.result === "string" ? part.result.split("\n") : [];
-                return <TerminalBlock command={args.command} lines={lines} visibleCount={lines.length} done={part.status.type !== "running"}
-                  exitCode={typeof args.exit_code === "number" ? args.exit_code : undefined}
-                  cwd={typeof args.cwd === "string" ? args.cwd : undefined} durationMs={typeof args.duration_ms === "number" ? args.duration_ms : undefined} maxCollapsedLines={12} />;
-              }
+              if (part.toolName === "computer_use_call" || part.toolName === "command_execution") return <ComputerActivityLink />;
               return part.toolUI ?? <>
               <ToolFallback {...part} toolName={toolLabel(part.toolName)} />
               <MessagePartPrimitive.Messages>
@@ -314,6 +307,16 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed }: Thre
   useEffect(() => { data.markSeen(conversation); }, [conversation.id, conversation.lastActiveAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const proactiveIds = useMemo(() => proactiveMessages(history), [history]);
+  const openedFor = useRef<string | undefined>(undefined);
+  // Open once per native active turn; closing the pane does not cancel or restart execution.
+  const computerTurn = history.activeTurnId ?? history.approvals?.find(approval => approval.computerRequest)?.turnId;
+  const needsComputer = history.approvals?.some(approval => approval.computerRequest) ||
+    history.items.some(item => item.turn_id === computerTurn && (item.type === "computer_use_call" || item.type === "command_execution"));
+  useEffect(() => {
+    if (!managed.connected || !history.environment || !computerTurn || !needsComputer || openedFor.current === computerTurn) return;
+    openedFor.current = computerTurn;
+    if (!nav.panel) nav.openPanel({ kind: "computer", conversationId: conversation.id });
+  }, [managed.connected, history.environment, computerTurn, needsComputer, nav.panel, nav.openPanel, conversation.id]);
 
   async function openFile(artifactId: string, name: string) {
     if (/\.(md|markdown|txt|csv|json)$/i.test(name)) {
@@ -337,7 +340,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed }: Thre
   const style = { "--emp": look.accent } as CSSProperties;
   return (
     <>
-      {headerSlot && createPortal(<WorkingPill employee={employee} />, headerSlot)}
+      {headerSlot && createPortal(<><WorkingPill employee={employee} /><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: conversation.id })}><Monitor size={21} /></button></>, headerSlot)}
       <ThreadPrimitive.Root className="thread-root" style={{ display: "contents" }}>
         <ThreadPrimitive.Viewport className="scroll" autoScroll>
           <div className="col thread" style={style} role="log" aria-label={"Conversation with " + employee.name} aria-live="polite">
@@ -358,7 +361,6 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed }: Thre
                 ))}
               </div>
             )}
-            {history.environment && <HostedComputerPanel key={conversation.id} managed={managed} employee={employee.name} active={employee.state === "active"} />}
             <ThreadPrimitive.Messages components={{
               UserMessage,
               AssistantMessage: () => <AssistantMessage employee={employee} proactiveIds={proactiveIds} />,

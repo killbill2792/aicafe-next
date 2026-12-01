@@ -744,3 +744,18 @@ fieldset.plain:disabled{opacity:.6}
 .menu-check{margin-left:auto;display:inline-flex}
 /* Radix Toast's viewport is a landmark with no layout of its own; each toast positions itself. */
 .toast-viewport{position:fixed;left:0;bottom:0;width:0;height:0;margin:0;padding:0;list-style:none;z-index:70}
+
+/* The existing document pane is also the computer workspace. No second chat runtime. */
+.computer-panel{width:min(740px,48vw)}
+.computer-body{display:flex;flex-direction:column;gap:16px;min-width:0}
+.computer-tabs button{display:inline-flex;align-items:center;gap:6px}
+.computer-tabs button[data-state="active"]{background:var(--surface);color:var(--fg);box-shadow:var(--elev-1)}
+.computer-tab-content{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+.computer-frame{display:block;width:100%;height:auto;object-fit:contain}
+.computer-empty{min-height:180px;display:grid;place-items:center;text-align:center;color:var(--fg-3);padding:24px;background:var(--raised)}
+.computer-activity-heading{font-size:15px;font-weight:600;margin:4px 0 0}
+.computer-panel [data-slot="computer-use"],.computer-panel [data-slot="terminal-block"],.computer-panel [data-slot="tool-timeline"]{max-width:none}
+.topbar button[aria-label="Open computer"][aria-pressed="true"]{background:var(--fill)}
+@media(min-width:1101px){.app:has(.computer-expanded) .main{grid-column:2;grid-row:1;visibility:hidden}.computer-panel.computer-expanded{grid-column:2/4;grid-row:1;width:auto;z-index:10}}
+@media(max-width:1100px){.computer-panel{width:min(740px,100vw)}}
+@media(max-width:700px){.computer-panel{width:100vw}}

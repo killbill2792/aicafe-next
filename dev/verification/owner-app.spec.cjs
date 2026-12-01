@@ -480,7 +480,8 @@ test("native hosted computer grants access, signs in privately, streams executio
   async function captureBoth(target, name) {
     for (const scheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: scheme });
-      await target.scrollIntoViewIfNeeded();
+      await expect(target).toBeVisible();
+      await expect(async () => { await target.scrollIntoViewIfNeeded({timeout: 1500}); }).toPass({timeout: 10000});
       await capture(page, name + "-" + scheme, testInfo);
     }
     await page.emulateMedia({ colorScheme: "light" });
@@ -489,7 +490,9 @@ test("native hosted computer grants access, signs in privately, streams executio
   await page.getByRole("button", { name: "Computer", exact: true }).click();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Computer acceptance: read the report");
   await page.keyboard.press("Enter");
-  const computer = page.getByRole("region", { name: "Hosted computer" });
+  const pane = page.getByRole("complementary", { name: "Computer", exact: true });
+  const computer = pane.getByRole("region", { name: "Hosted computer" });
+  await expect(pane).toBeVisible({timeout: 30000});
   await expect(computer).toBeVisible({ timeout: 30_000 });
   await expect(computer.getByText("https://reports.example.test")).toBeVisible();
   await captureBoth(computer.getByRole("button", { name: "Allow origin" }), "computer-permission");
@@ -503,15 +506,18 @@ test("native hosted computer grants access, signs in privately, streams executio
   await computer.getByRole("button", { name: "Submit securely" }).click();
   await expect(page.getByText("Report saved.")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
-  const groups = page.locator('[data-slot="tool-group-trigger"]');
-  for (const trigger of await groups.all()) {
-    if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  await expect(pane.getByAltText("Agent browser activity")).toBeVisible();
+  expect(await pane.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await captureBoth(pane.getByAltText("Agent browser activity"), "computer-browser");
+  if (desktop(testInfo)) {
+    await pane.getByRole("button", { name: "Expand computer pane" }).click();
+    await expect(pane).toHaveClass(/computer-expanded/);
+    await captureBoth(pane.getByAltText("Agent browser activity"), "computer-expanded");
+    await pane.getByRole("button", { name: "Restore computer pane" }).click();
   }
-  await expect(page.locator('[data-slot="terminal-block"]')).toContainText("report.csv");
-  await expect(page.getByAltText("Agent browser activity")).toBeVisible();
-  expect(await page.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
-  await captureBoth(page.locator('[data-slot="terminal-block"]').first(), "computer-terminal");
-  await captureBoth(page.getByAltText("Agent browser activity"), "computer-browser");
+  await pane.getByRole("tab", { name: "Terminal" }).click();
+  await expect(pane.locator('[data-slot="terminal-block"]')).toContainText("report.csv");
+  await captureBoth(pane.locator('[data-slot="terminal-block"]').first(), "computer-terminal");
   await computer.getByText("Workspace files", { exact: true }).click();
   await computer.getByRole("button", { name: "Refresh files" }).click();
   await expect(computer.locator('[data-slot="file-tree"]')).toContainText("report.csv");
@@ -519,6 +525,12 @@ test("native hosted computer grants access, signs in privately, streams executio
   await computer.getByRole("button", { name: "Upload file" }).click();
   await expect(computer.locator('[data-slot="file-tree"]')).toContainText("owner.txt");
   await captureBoth(computer.locator('[data-slot="file-tree"]'), "computer-files");
+  await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
+  await expect(pane).toHaveCount(0);
+  await captureBoth(page.getByRole("button", { name: "Open computer", exact: true }), "computer-header");
+  await page.getByRole("button", { name: "Open computer", exact: true }).click();
+  await expect(pane).toBeVisible();
+  await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
   await captureBoth(page.getByRole("button", { name: "Open or download report.csv" }), "computer-artifact");
   await page.getByRole("button", { name: "Open or download report.csv" }).click();
   await expect(page.getByText("coffee,42")).toBeVisible();
