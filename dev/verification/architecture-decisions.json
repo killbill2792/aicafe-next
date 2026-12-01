@@ -3674,7 +3674,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d73c15f913cce4a0f40f42392caabd688bf25bc43898eed104699b87173dc99a",
-          "after": "fc1a7f1157643eaec4826d65b3c4306d545ca734201a3e79c36e1d8709165fb2"
+          "after": "6cf6548def1124068a49b675123b6fe375c04fed94b6013b4bf6c623b73d1139"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
@@ -3722,8 +3722,8 @@
         "managed-tools-and-delegation"
       ],
       "necessity": "Existing merged legacy #593 established a single universal external source archive. The old Vercel cafe-profit deployment still owns actual source ingestion. Owner directed retirement of the old repository without losing original source data, coverage, history or provider credentials. No new analytical system, metric store, provider-specific canonical financial model, AI ingestion agent or independent archive is necessary.",
-      "ownership": "Existing Supabase external_commit_page, checkpoint receipts, permission/resource metadata, Toast provider connection and native poll lease own source storage/recovery. Integration adapter uses official provider API and the preexisting auth, pagination, source redaction, historical keys and operational source path. Application route uses Vercel native Cron and existing CRON_SECRET; default-off pending exclusive ownership and protected server credentials. The legacy compatibility encryption and service-role access are limited to the source writer, never model-readable; the code does not grant them to agents. Tests import the route only to exercise the execution boundary. Provider-specific source verification does not prescribe employee reasoning. No active Toast webhooks are configured; do not fabricate a second event path. Application schedules only a generic source operation through the declared public integration entrypoint. Integration owns the provider-specific implementation and server credential client; no reverse application imports. Route authorization test resides in the application block, not the connector.",
-      "replacementImpact": "Next source synchronization is committed but not activated. Existing sensitive encryption/service-role credentials are absent from Next; their old Vercel values are unreadable. Existing provider secrets must be securely configured or reconnected, then stop legacy polling, activate the new source owner and prove live incremental receipts. No historical full reimport or legacy #618 merge needed. No new package, provider request, paid model call, source schema or production deployment in this change. Exact-head tests remain necessary; scheduler and provider coverage not yet certified.",
+      "ownership": "Existing Supabase external_commit_page, checkpoint receipts, permission/resource metadata, Toast provider connection and native poll lease own source storage/recovery. Integration adapter uses official provider API and the preexisting auth, pagination, source redaction, historical keys and operational source path. Application route uses Vercel native Cron and existing CRON_SECRET; default-off pending exclusive ownership and protected server credentials. The legacy compatibility encryption and service-role access are limited to the source writer, never model-readable; the code does not grant them to agents. Tests import the route only to exercise the execution boundary. Provider-specific source verification does not prescribe employee reasoning. No active Toast webhooks are configured; do not fabricate a second event path. Application schedules only a generic source operation through the declared public integration entrypoint. Integration owns the provider-specific implementation and server credential client; no reverse application imports. Route authorization test resides in the application block, not the connector. Owner configured a new destination key because legacy sensitive key is unreadable. One-time AES-GCM rewrap in the existing legacy trusted runtime, original credential unchanged until independent Next decryption confirmation. Temporary additive columns reuse the already protected credential table, never grant employee access; prepare mode is explicitly selected and performs no provider/source writes. Next uses the exact configured SUPABASE_SERVICE_ROLE name rather than duplicating secrets. Remove all handoff code and columns after successful independent takeover; this is not a permanent connector or scheduler.",
+      "replacementImpact": "Next source synchronization is committed but not activated. Existing sensitive encryption/service-role credentials are absent from Next; their old Vercel values are unreadable. Existing provider secrets must be securely configured or reconnected, then stop legacy polling, activate the new source owner and prove live incremental receipts. No historical full reimport or legacy #618 merge needed. No new package, provider request, paid model call, source schema or production deployment in this change. Exact-head tests remain necessary; scheduler and provider coverage not yet certified. Handoff legacy maintenance head 87a80b6147a7854fcb7df2d75930688570448563, PR #619, is isolated from legacy #618 and not deployed. No live credentials, provider grants, or records changed. Native verification, stage receipt, legacy stop and atomic switch remain mandatory.",
       "authorization": "Owner explicitly requested only original POS/business data plus necessary infrastructure, the existing source archive, transfer of Toast synchronization into Next, single #14 cutover ownership and final merge/cleanup after evidence. No duplicate implementation or automatic Codex request.",
       "nativeAlternatives": [
         {
@@ -3775,7 +3775,7 @@
         },
         {
           "path": "app/api/cron/pos-sources/route.ts",
-          "observation": "Authenticated native cron endpoint, default-off ownership flag and missing-secret failure. Service credentials stay server-side."
+          "observation": "Authenticated native cron, default off, explicit temporary prepare mode with no provider writes; sync only after ownership handoff."
         },
         {
           "path": "src/integration/pos/toast/sourceSync.test.ts",
@@ -3796,6 +3796,18 @@
         {
           "path": "dev/verification/feature-map.json",
           "observation": "New explicit generic source interface connection, no boundary-check exception."
+        },
+        {
+          "path": "docs/pos-cutover-evidence/credential-handoff.sql",
+          "observation": "One-time additive maintenance uses existing protected credential table RLS and grants; retains old encrypted secret until verified, no employee grant. Fixture asserts original secret and ordinary-role denial."
+        },
+        {
+          "path": "src/integration/pos/toast/credentialHandoff.server.ts",
+          "observation": "Native AES-GCM authenticates staged ciphertext with destination key; configuration version fence; no plaintext output, active credential or provider changes."
+        },
+        {
+          "path": "src/integration/pos/toast/credentialHandoff.test.ts",
+          "observation": "Synthetic tests for destination-key validation, wrong-key and stale-version rejection, replay and missing staging; not live proof."
         }
       ],
       "changes": [
@@ -3812,7 +3824,7 @@
         {
           "id": "architecture-proposal:docs/pos-source-cutover.md",
           "before": null,
-          "after": "130df850035f653da459e92ab832ef45bbfd2e173e5361233540805b15abb3f0"
+          "after": "91ab6f44375bab2e135bc17e6b48ecc32eddae0333f3c2ad4569634467efd966"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -3822,17 +3834,17 @@
         {
           "id": "artifact:app/api/cron/pos-sources/route.test.ts",
           "before": null,
-          "after": "594684a7dd8403afcce96c06cd566cf461e2530a9aa679211d5177c3bb843176"
+          "after": "2f8d52ddaf71202915d31eb3ce836b52c37dcfe5cd340529b94fd19b5445b9ce"
         },
         {
           "id": "artifact:app/api/cron/pos-sources/route.ts",
           "before": null,
-          "after": "b5970f39b104b7f14c3424da96d911db9118600adfbbe45322dc15086d2eb002"
+          "after": "5d3506ace88967c438ed3eaf54daaf842fcb13e2bd46a1adaebe5bfaf92e57a1"
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "8f857ae09cc1af6b55dea5b4f6a478016f20f21557da2735b3d066a3a315079b",
-          "after": "75b8d525c29719f46127ccefe40243ca450779c41dbc57cd4ffd8d7d49b3b809"
+          "after": "645921bf4ab21917db9fa1fa87c55d05ee1fe4f4c225c6486706ed7fba479969"
         },
         {
           "id": "artifact:docs/pos-cutover-evidence/20261201083000_pos_source_completion_without_screen_rollup.sql",
@@ -3850,6 +3862,11 @@
           "after": "3389de892672b224f37e994c2333ce00b6d5c7319d74d6afe5cf2f722f542fe3"
         },
         {
+          "id": "artifact:docs/pos-cutover-evidence/credential-handoff.sql",
+          "before": null,
+          "after": "d3ea69594888e766a79c7b96dd5e2f7d696dc4118498308cee93668a77779c20"
+        },
+        {
           "id": "artifact:docs/pos-cutover-evidence/next-public-retirement.fixture.sql",
           "before": null,
           "after": "9150923ae3ee1261ef8a87cd43a124d3ab13f1841c1afdd012eb580bbb8e64ea"
@@ -3857,7 +3874,7 @@
         {
           "id": "artifact:docs/pos-source-cutover.md",
           "before": null,
-          "after": "130df850035f653da459e92ab832ef45bbfd2e173e5361233540805b15abb3f0"
+          "after": "91ab6f44375bab2e135bc17e6b48ecc32eddae0333f3c2ad4569634467efd966"
         },
         {
           "id": "artifact:src/integration/pos/externalData/archive.server.ts",
@@ -3897,7 +3914,7 @@
         {
           "id": "artifact:src/integration/pos/source-sync.ts",
           "before": null,
-          "after": "71e5ff0d089f2d353149f2efd642da6be1b813307a185e7359075f7ee1f394d4"
+          "after": "6703a37e886abe4a1eab6b2bbe4acb2f9255b16f12cd91b88cbe7d0c53a52535"
         },
         {
           "id": "artifact:src/integration/pos/toast/adapter.test.ts",
@@ -3923,6 +3940,16 @@
           "id": "artifact:src/integration/pos/toast/configArchive.server.ts",
           "before": null,
           "after": "ff4e4b50ff1aeff6bc7bcabbf1d9b622e21656feab95587664c1485e71f0dd34"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/credentialHandoff.server.ts",
+          "before": null,
+          "after": "10a2c448f4aef554d2d6bfdafc058ec84aa4afd3ac12246b5ee9fd89ce8cb701"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/credentialHandoff.test.ts",
+          "before": null,
+          "after": "490bbf11e28e6c71dc6c389c4e9fa25e0a5ca06c8710097dc28712363efad4e7"
         },
         {
           "id": "artifact:src/integration/pos/toast/operationalArchive.server.ts",
@@ -4017,7 +4044,7 @@
         {
           "id": "contract:application->src/integration/pos/source-sync.ts",
           "before": null,
-          "after": "66fe308d8b397fe1f10097c4bcd282aab51697be7838543603ef6212848cc096"
+          "after": "9dc3ee396dc5f7bbb63f907cbc6560711311d1f9ff4fd1a1da8f52fc899c71eb"
         },
         {
           "id": "cross-block-use:application->src/integration/pos/source-sync.ts",
@@ -4027,7 +4054,7 @@
         {
           "id": "endpoint:app/api/cron/pos-sources/route.ts",
           "before": null,
-          "after": "2bc9ebba4ad7323cc28c361d25448c1da1a2a24e403cd93a37f0a063697005b8"
+          "after": "35640f438db55f4300b2b635464c1e8018de7fca422c50458b68e9a4cc4ec315"
         },
         {
           "id": "external-interface:application:node:crypto",
@@ -4042,7 +4069,7 @@
         {
           "id": "external-interface:integration:@supabase/supabase-js",
           "before": null,
-          "after": "61484baea6f5db70427018c0ebf0d8de4d078100d32fdd8a18bb91447e33cde7"
+          "after": "f3efcd790b89092ebc2ffdf491ec0716758a2f937d273f0990fb1a92fe2f2375"
         },
         {
           "id": "external-interface:integration:node:crypto",
@@ -4052,12 +4079,12 @@
         {
           "id": "external-interface:integration:server-only",
           "before": null,
-          "after": "670553b6528481a361613f916a3720a20cd4832311d148974aacd699561a21bf"
+          "after": "73b55b1c2f3d20e05c12f0279da96106ee2718c4a7839b1ce49cff88b427adaf"
         },
         {
           "id": "external-interface:integration:vitest",
           "before": null,
-          "after": "bee8b1018f0c7a1c8c118ab6d8c52ea2d23b8a8f0baa10d87674feccfa29e686"
+          "after": "0d7ea1e3a3eacaffb0b54d970f222daa3c1688dbc817548e29fb1338ddedd5ee"
         },
         {
           "id": "external-interface:integration:zod",
@@ -4083,6 +4110,11 @@
           "id": "native-capability-candidate:src/integration/pos/toast/client.ts",
           "before": null,
           "after": "196565a8072c7a06a4726ded98015ce7ce4b5ec9e27355e609fac098e93db3fb"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/credentialHandoff.server.ts",
+          "before": null,
+          "after": "1b9ca021cab30f434738e5bda7718e4539a7a816d5ea5824d14d5f1418f6c5c0"
         },
         {
           "id": "native-capability-candidate:src/integration/pos/toast/operationalArchive.server.ts",
@@ -4117,7 +4149,7 @@
         {
           "id": "public-interface:src/integration/pos/source-sync.ts",
           "before": null,
-          "after": "c3e40ec6e3523c19c20f4b0b011a4be69119cf80f1ee075165dcb14717bb6a3e"
+          "after": "35042151090d3c71bc224d667d196deaa021ecec41edd2d045d45bc6a8a24a2f"
         },
         {
           "id": "runtime-env:application:AICAFE_POS_SOURCE_SYNC_ENABLED",
@@ -4135,9 +4167,9 @@
           "after": "d0d13961e545b6a1c3d42993fc1b34ce0db22e424e23e942a8f64cd05671197b"
         },
         {
-          "id": "runtime-env:integration:SUPABASE_SERVICE_ROLE_KEY",
+          "id": "runtime-env:integration:SUPABASE_SERVICE_ROLE",
           "before": null,
-          "after": "63532a916fc149cc132b97596ab06eddec283852d2570ea000eb8dd055204def"
+          "after": "fc71d964283e46e82f3b56ba3941157c4da311c75e4c24930a88928766f701e4"
         },
         {
           "id": "runtime-env:integration:TOAST_ALLOWED_API_HOSTS",
@@ -4160,6 +4192,11 @@
           "after": "c95a06dca116317230ee25d48a67c4119c9773c5d037752be7ee8ac109e8e155"
         },
         {
+          "id": "service-or-data-config:docs/pos-cutover-evidence/credential-handoff.sql",
+          "before": null,
+          "after": "d3ea69594888e766a79c7b96dd5e2f7d696dc4118498308cee93668a77779c20"
+        },
+        {
           "id": "service-or-data-config:docs/pos-cutover-evidence/next-public-retirement.fixture.sql",
           "before": null,
           "after": "9150923ae3ee1261ef8a87cd43a124d3ab13f1841c1afdd012eb580bbb8e64ea"
@@ -4172,7 +4209,7 @@
         {
           "id": "transport:app/api/cron/pos-sources/route.test.ts",
           "before": null,
-          "after": "dc6a621201169c59b30299f1b22db7ccc03115bd09537d12d4f53e0937371f17"
+          "after": "a0da432932dd7bdf9b11f7d26e1263cc8bd40089b7845dd51480d93a2daf41b3"
         },
         {
           "id": "transport:src/integration/pos/externalData/archive.server.ts",
