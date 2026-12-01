@@ -824,37 +824,34 @@ export class Workforce {
     return { session, employee };
   }
 
-  async readPeerSession(requester: Employee, id: string, connection: WorkforceConnection, signal?: AbortSignal) {
-    if (!await this.store.ownsPeerSession(requester, id, connection)) return;
-    const session = await this.sessionIfPresent(id, signal);
-    if (session?.metadata.kind === "peer" && session.metadata.business_id === requester.business_id
-      && session.metadata.requester === requester.id) return session;
-  }
-
   async tools(bearer: string): Promise<EmployeeTools | null> {
     const id = bearer.split(".")[0];
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
     const digest = this.digest(bearer);
-    const current = async (connection?: WorkforceConnection) => {
-      const employee = await this.store.grant(id, digest, connection);
-      if (!ready(employee)) throw new ToolFailure("The employee grant is inactive or revoked.");
+    // Authenticate once at the MCP request boundary. The native row version
+    // fences a pause/resume or membership revoke/regrant within this request.
+    const admitted = await this.store.grant(id, digest);
+    if (!ready(admitted)) return null;
+    const peerReads = new Set<string>();
+    const check = (employee: Awaited<ReturnType<WorkforceStore["grant"]>> | undefined) => {
+      if (!ready(employee) || employee.authorization_version !== admitted.authorization_version)
+        throw new ToolFailure("The employee grant is inactive or revoked.");
       return employee;
     };
+    const current = async (connection?: WorkforceConnection) => check(await this.store.grant(id, digest, connection));
     const withCurrent = <T>(run: (employee: Employee, connection: WorkforceConnection) => Promise<T>) =>
-      this.store.withGrant(id, digest, (employee, connection) => {
-        if (!ready(employee)) throw new ToolFailure("The employee grant is inactive or revoked.");
-        return run(employee, connection);
-      });
-    try {
-      await current();
-    } catch (error) {
-      if (error instanceof ToolFailure) return null;
-      throw error;
-    }
+      this.store.withGrant(id, digest, (employee, connection) => run(check(employee), connection));
     return {
-      releaseResponse: (response) => withCurrent(async () => response),
+      releaseResponse: (response) => withCurrent(async (employee, connection) => {
+        for (const peer of peerReads)
+          if (!await this.store.ownsPeerSession(employee, peer, connection))
+            throw new ToolFailure("This handoff is unavailable.");
+        return response;
+      }),
       profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives })),
-      query: (sql, signal) => withCurrent(async (employee) => {
+      query: async (sql, signal) => {
+        // No workforce connection remains checked out while PostgreSQL executes model SQL.
+        const employee = await current();
         try {
           return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by }, sql, signal);
         } catch (error) {
@@ -864,7 +861,7 @@ export class Workforce {
           }
           throw error;
         }
-      }),
+      },
       lessons: () => withCurrent((employee, connection) => this.store.lessons(employee, connection)),
       learn: (id, value) => withCurrent(async (employee, connection) => {
         const lesson = await this.store.remember(employee, id, value, connection);
@@ -902,9 +899,16 @@ export class Workforce {
           throw error;
         }
       },
-      coworkerResult: (sessionId) => withCurrent(async (employee, connection) => {
-        const session = await this.readPeerSession(employee, sessionId, connection);
-        if (!session) throw new ToolFailure("This handoff is unavailable.");
+      coworkerResult: async (sessionId) => {
+        const employee = await withCurrent(async (employee, connection) => {
+          if (!await this.store.ownsPeerSession(employee, sessionId, connection))
+            throw new ToolFailure("This handoff is unavailable.");
+          return employee;
+        });
+        peerReads.add(sessionId);
+        const session = await this.sessionIfPresent(sessionId);
+        if (session?.metadata.kind !== "peer" || session.metadata.business_id !== employee.business_id
+          || session.metadata.requester !== employee.id) throw new ToolFailure("This handoff is unavailable.");
         let status: AgentSession["status"] | Turn["status"] = session.status;
         for await (const turn of this.agents.turns(session.id)) {
           if (turn.subagent_id) continue;
@@ -917,7 +921,7 @@ export class Workforce {
           for (const part of item.content) if (part.type === "output_text") messages.push(part.text);
         }
         return { status, messages };
-      }),
+      },
     };
   }
 }
