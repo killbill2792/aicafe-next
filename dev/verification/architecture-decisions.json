@@ -3016,6 +3016,11 @@
           "id": "wire-format:src/presentation/managed-conversation-adapter.ts",
           "before": null,
           "after": "38017a1547ac4f43eada79b889b4bd429a003605611fd9cfaa6d6ed4125346e1"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": null,
+          "after": "1eb70db9992c1fb7636912b823bd6931ae5e7cfeaf35f5d22ed7b8172901701c"
         }
       ]
     },
@@ -3262,6 +3267,16 @@
           "id": "artifact:docs/consolidated-native-regression-report.md",
           "before": null,
           "after": "e366501e865f30a095f98dadbca839c5be77dea9fa762b02cf69c5a772ff6eb6"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": null,
+          "after": "ee25e37192b3b5ca734133c4969e6433695e5e7c926cdf6ce55007549e730748"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": null,
+          "after": "0defa048ddea7bf45d08b33a7249d7fa713535a42427c08a406ce073127ac4bc"
         }
       ]
     }
