@@ -51,6 +51,7 @@ async function startPostgres() {
     "20261130100000_workforce_membership_webhook.sql",
     "20261130185958_remove_unsafe_workforce_pg_net_transport.sql",
     "20261130190422_workforce_native_queue_claim.sql",
+    "20261201084400_workforce_shared_revocation_queue.sql",
   ]);
   for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort().filter((name) => !deliveryOnly.has(name))) {
     await db.query(fs.readFileSync(path.join(root, "supabase/migrations", file), "utf8"));
