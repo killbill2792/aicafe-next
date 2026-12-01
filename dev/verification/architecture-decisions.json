@@ -3279,6 +3279,204 @@
           "after": "0defa048ddea7bf45d08b33a7249d7fa713535a42427c08a406ce073127ac4bc"
         }
       ]
+    },
+    {
+      "id": "consolidated-resource-lifecycle-acceptance",
+      "title": "Review native resource lifecycle fixture and conversation authorization tests",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Changes are test and fixture code only, not a product runtime, public protocol or authorization authority. Existing real PostgreSQL fixture uses native advisory locks to enforce overlap, and the provider emulator verifies session receipt replay and cancel payload. The saturated cancellation branch directly tests the employee query interface, not MCP HTTP abort propagation; separate delivery and live Supavisor verification remain required. The updated stream fixtures implement the withEmployeeEvidence read/deliver interface, not an alternative grant system.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Combined resource lifecycle covers three employees in two tenants, native session receipt replay, real lock contention, two-slot reader saturation, one canceled query, surviving employee, a subsequent query, revoke/regrant of an admitted grant and stalled catalog read, session cancellation, Vault denial, scoped reader resolution. No live provider, Vercel or Supavisor exercised."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Five stream fixtures now supply withEmployeeEvidence; mock tests do not prove database transaction or peer-delivery enforcement. Added bounded snapshot API validation."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Disposable real PostgreSQL applies product migrations except delivery-only extensions; provider and Auth emulated. Separate database lifecycle suite required; no live credentials."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": null,
+          "after": "f9fcf1f228b735c77d35a8cab3419d1e5ddb5b75e0e83a419293075afbfbb477"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": null,
+          "after": "429f33bd95541c9980dafa3e0eeee7b2b208a4ce4961bdaa25adfd81fb135e28"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": null,
+          "after": "427ce626d68493ec4eefb91c7d400891a5a48e9afe29f7542358c581dc7159cf"
+        }
+      ]
+    },
+    {
+      "id": "consolidated-native-provider-evidence-boundaries",
+      "title": "Retain native session and MCP authorization across consolidated application",
+      "owner": "application",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping",
+        "business-auth-data-storage-sync",
+        "conversation-presentation"
+      ],
+      "necessity": "Preserve native session history, event delivery, input identity, scoped MCP and on-demand presentation tools without holding PostgreSQL transactions during slow provider reads. Apply current owner/employee authority when delivering evidence and preparing effects. Persist widget settings only through the existing authenticated path. The earlier branch decisions covered the initial mechanisms but not these final source fingerprints.",
+      "ownership": "OpenAI Managed Agents owns provider sessions, execution, required actions and cancellation. Official MCP SDK owns transport and request cancellation; PostgreSQL owns role enforcement and query termination. Existing application reads provider evidence outside short transactions and fences delivery; existing integration registers native generative tools and combines request and SDK abort signals. This is connection logic, not another runtime. Generative Frame on-demand instructions use pinned upstream helper. Stream delivery, mutation race windows and live transport cancellation remain explicit acceptance requirements.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Managed Agents",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
+          "result": "Keep native session, event and error semantics; saved history reconciles ambiguous deltas. Short authority checks before evidence delivery protect tenant isolation without another transcript."
+        },
+        {
+          "name": "Official MCP SDK",
+          "reference": "https://github.com/modelcontextprotocol/typescript-sdk",
+          "result": "Existing WebStandardStreamableHTTPServerTransport and McpServer register tools; native request signal connects to reader cancellation. No second MCP server runtime or alternative tool execution engine."
+        },
+        {
+          "name": "PostgreSQL backend signalling",
+          "reference": "https://www.postgresql.org/docs/current/functions-admin.html",
+          "result": "Current query cancellation uses pg_terminate_backend with bounded wait, original PID/backend/transaction identity and discarded reader connection. This tests actual backend termination in disposable PostgreSQL, not live Supavisor. No global cancellation service."
+        },
+        {
+          "name": "Supabase connection modes",
+          "reference": "https://supabase.com/docs/guides/database/connecting-to-postgres",
+          "result": "Use existing native transaction/session modes for their respective lifetimes; live pooler behavior must be validated separately."
+        },
+        {
+          "name": "Generative Frame",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs",
+          "result": "Existing discoverable tools and short lazy instructions, not a secondary model or automatic repair; request-local registry does not prove incremental editing."
+        }
+      ],
+      "replacementImpact": "A provider change would adapt the existing session and MCP contracts, not migrate a duplicate conversation or scheduling service. Current test coverage must be executed; source review is not a pass result. Owner revalidation is not a promise that already-dispatched external effects can be undone.",
+      "authorization": "Owner requested integrated resource lifecycle, native UI and complete verification; no production migration or live provider mutation in this audit.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "employeeAuthority/checkEmployeeAuthority and withEmployeeEvidence retain version fences; catalog rechecks original authority, native receipts reused; widget writes check matching native completed MCP item before scoped save. Immediate provider dispatch and per-event stream authority still require race-case acceptance."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Native snapshot/stream/required actions and artifact delivery, safe error logging, bounded widget interaction route. Mock unit results are not yet verified at this head."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Official SDK registration and transport; AbortSignal.any for request and tool, releaseResponse rechecks grant before handing response back; native chart/spec/read_me tools only. Direct-query cancellation fixture does not prove transport abort."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Reviewed combined test forces concurrent execution, stalled provider read, revoke/regrant and saturated reader cancellation. Full CI must execute it."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": null,
+          "after": "ad79692b80d39ab6db4494cce39c5434259bbf9c3980b4b3da8b48f9bf298cb5"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": null,
+          "after": "bae2b60ad9c79ef5a2f49870ea76e7174bf78e2c334beca01a3e8bb20c1eafd8"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": null,
+          "after": "8784e6e8c56b330aaf62a771c56779ce80ceeea6232c9033488f3caec74f670d"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": null,
+          "after": "50070554596f9d77534247a36e24a4b20a78019baa769f3ee22ebdd9f7f47b2a"
+        }
+      ]
+    },
+    {
+      "id": "native-widget-settings-storage-boundary",
+      "title": "Scope persisted native widget interactions to the existing owner-authorized PostgreSQL store",
+      "owner": "business",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "identity-and-session-mapping",
+        "conversation-presentation",
+        "managed-sessions-and-history"
+      ],
+      "necessity": "Native OpenAI history stores generated definitions but does not persist arbitrary browser interaction state. The existing Assistant UI interaction callback needs a small persistence adapter for the latest snapshot, not another transcript, agent or widget execution registry. The owner explicitly requested persistent widget settings.",
+      "ownership": "Existing PostgreSQL store owns only owner/employee/session/tool-call scoped UI settings; application first checks native item ownership and current authority. Native provider remains sole owner of model history. Private application role has access, anon/authenticated/public revoked, RLS enabled; SQL uses four scope keys plus call ID. App role is trusted, not tenant-specific RLS; direct app-role access is not an independent tenant boundary. Cross-device write ordering, lifecycle deletion and migration compatibility require tests.",
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI Interactables",
+          "reference": "https://www.assistant-ui.com/docs/tools/interactables",
+          "result": "Use upstream interaction recording and restore snapshots; no generic Interactables runtime or duplicate transcript claimed. Application-owned persistence is necessary for local browser settings."
+        },
+        {
+          "name": "Supabase PostgreSQL RLS",
+          "reference": "https://supabase.com/docs/guides/database/postgres/row-level-security",
+          "result": "Use existing private workforce schema, PostgreSQL privileges and existing authorized application role. No new database service. The service role policy permits its scoped operations; app-level authorization is indispensable."
+        }
+      ],
+      "replacementImpact": "Only UI snapshot storage depends on this small table; deleting or replacing it does not migrate or rewrite OpenAI native history. Schema is committed only, not applied live. Full migration, revocation, persistence and deletion tests remain required.",
+      "authorization": "Owner requested persistent widget settings; no live migration or database role change is authorized by this review.",
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261201180000_workforce_widget_interactions.sql",
+          "observation": "Composite primary key, employee foreign key, bounded jsonb, RLS and private app-role grant; no public client access. No claim of live compatibility."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Parameterized read/upsert/delete by owner, business, employee and session. No native message data stored here; scope enforcement uses existing authenticated application path."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Matching completed native tool call and final authorization version check before write; delete conversation removes snapshots. Broader lifecycle and cross-device ordering not proven."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Bounded and matching snapshot schema test at authorized route; does not replace real storage/security acceptance."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": null,
+          "after": "f9d99dce4534623f29602a177cf60fdb8e0342dd9d66d7615b229980c595564f"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261201180000_workforce_widget_interactions.sql",
+          "before": null,
+          "after": "f2ce64e2c75a3f438b19e0989b092025057b5e1047c8d7ceae9a0dbadc621f7a"
+        },
+        {
+          "id": "cross-block-use:business->src/application/conversation-contract.ts",
+          "before": null,
+          "after": "182614465bca7c171c67ecc4d4f91f5662e2e34e17ba0e562dcf3ddfbf366530"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": null,
+          "after": "0eecf378d578542cc8720350af7f832cf17ab8acbbffe0d7dcb50aba072f495f"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261201180000_workforce_widget_interactions.sql",
+          "before": null,
+          "after": "f2ce64e2c75a3f438b19e0989b092025057b5e1047c8d7ceae9a0dbadc621f7a"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": null,
+          "after": "aeb0c467b32dd0b60f39a817b6bbe2082e76d330634a5fd35523c2f8e66e1ffb"
+        }
+      ]
     }
   ]
 }
