@@ -12,3 +12,13 @@ as $version$
 $version$;
 revoke all on function aicafe_workforce.owner_authorization_version(uuid,uuid) from public;
 grant execute on function aicafe_workforce.owner_authorization_version(uuid,uuid) to aicafe_workforce_app;
+
+-- The existing receipt remains the native session-ID mapping (as in OpenAI's
+-- Slack example). Never repeatedly reconcile every historical receipt.
+-- This draft migration has not been applied to the shared project.
+alter table aicafe_workforce.work_requests
+  add column native_confirmed_at timestamptz,
+  add column native_indexed_at timestamptz;
+create index work_requests_pending_conversations on aicafe_workforce.work_requests
+  (business_id, requester_id, native_confirmed_at desc nulls last, request_id)
+  where kind='conversation' and native_id is not null and native_indexed_at is null;

@@ -20,6 +20,7 @@ export type Employee = {
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
 export type BusinessProfile = { name: string | null; timezone: string | null; currency: string | null };
+type VersionedEmployee = Employee & { row_version: string };
 type GrantedEmployee = Employee & { authorization_version: string };
 export type EmployeeProfile = Pick<Employee, "name" | "role" | "objectives" | "autonomous">;
 export type Lesson = {
@@ -123,8 +124,8 @@ export class WorkforceStore {
   }
 
   async employees(owner: Owner, connection: Pool | PoolClient = this.pool, forShare = false) {
-    return (await connection.query<Employee>(
-      `select * from aicafe_workforce.employees
+    return (await connection.query<VersionedEmployee>(
+      `select *, xmin::text || ':' || ctid::text as row_version from aicafe_workforce.employees
        where business_id = $1 and authorized_by = $2 and state <> 'removed' order by created_at, id
        ${forShare ? "for share" : ""}`,
       [owner.businessId, owner.userId],
@@ -132,8 +133,8 @@ export class WorkforceStore {
   }
 
   async employee(owner: Owner, id: string, connection = this.pool as Pool | PoolClient, forShare = false) {
-    return (await connection.query<Employee>(
-      `select * from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 and id = $3
+    return (await connection.query<VersionedEmployee>(
+      `select *, xmin::text || ':' || ctid::text as row_version from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 and id = $3
        ${forShare ? "for share" : ""}`,
       [owner.businessId, owner.userId, id],
     )).rows[0];
@@ -222,6 +223,13 @@ export class WorkforceStore {
     if (!credential || credential.business_id !== principal.businessId || credential.owner_id !== principal.ownerId)
       throw new Error("Business reader is not scoped to this workspace and authorizing owner.");
     return scopedReaderUrl(this.connectionString, credential.reader_login, credential.reader_password);
+  }
+
+  async ownerAuthorizationVersion(connection: WorkforceConnection, owner: Owner) {
+    const { rows: [row] } = await connection.query<{ version: string | null }>(
+      "select aicafe_workforce.owner_authorization_version($1,$2) as version",
+      [owner.businessId, owner.userId]);
+    return row.version;
   }
 
   async ownerAuthorized(connection: WorkforceConnection, owner: Owner) {
@@ -343,6 +351,28 @@ export class WorkforceStore {
     )).rows;
   }
 
+  // OpenAI owns session history and pagination. Only confirmed native IDs
+  // which have never been positively observed in its index need reconciliation.
+  async pendingConversationReceipts(owner: Owner, connection: WorkforceConnection, limit?: number) {
+    return (await connection.query<WorkReceipt>(
+      `select r.* from aicafe_workforce.work_requests r
+       join aicafe_workforce.employees e on e.business_id=r.business_id and e.id=r.recipient_id
+       where r.business_id=$1 and r.requester_id=$2 and r.kind='conversation'
+         and r.native_id is not null and r.native_indexed_at is null
+         and e.authorized_by=$2 and e.state<>'removed'
+       order by r.native_confirmed_at desc nulls last,r.request_id
+       limit $3`, [owner.businessId,owner.userId,limit ?? null])).rows;
+  }
+
+  async observeIndexedConversations(owner: Owner, connection: WorkforceConnection, nativeIds: readonly string[]) {
+    if (!nativeIds.length) return;
+    await connection.query(
+      `update aicafe_workforce.work_requests set native_indexed_at=now()
+       where business_id=$1 and requester_id=$2 and kind='conversation'
+         and native_id=any($3::text[]) and native_indexed_at is null`,
+      [owner.businessId,owner.userId,nativeIds]);
+  }
+
   async releaseRequest(connection: PoolClient, request: WorkRequest) {
     await connection.query(
       `delete from aicafe_workforce.work_requests
@@ -353,7 +383,9 @@ export class WorkforceStore {
 
   async recordRequest(connection: PoolClient, request: WorkRequest, nativeId: string) {
     await connection.query(
-      `update aicafe_workforce.work_requests set native_id = $5, dispatched = true
+      `update aicafe_workforce.work_requests set native_id = $5, dispatched = true,
+         native_confirmed_at = case when kind='conversation' and (native_id is distinct from $5 or native_confirmed_at is null) then now() else native_confirmed_at end,
+         native_indexed_at = case when native_id is distinct from $5 then null else native_indexed_at end
        where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4`,
       [...requestKeys(request), nativeId],
     );

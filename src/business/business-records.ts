@@ -2,7 +2,7 @@ import { postgresConnection, postgresPool, workforceSessionUrl } from "./postgre
 import { Client, Pool, type QueryArrayConfig } from "pg";
 
 type ScopeCheck = { business_id: string | null; owner_id: string | null; safe_role: boolean };
-type ReaderBackend = { pid: number; backend_start: string };
+type ReaderBackend = { pid: number; backend_start: string; xact_start: string };
 
 async function stopReader(connectionString: string, backend: ReaderBackend) {
   const control = new Client({ ...postgresConnection(connectionString), connectionTimeoutMillis: 5_000, query_timeout: 7_000 });
@@ -10,8 +10,8 @@ async function stopReader(connectionString: string, backend: ReaderBackend) {
     await control.connect();
     const { rows: [result] } = await control.query<{ stopped: boolean }>(`
       select coalesce((select pg_terminate_backend(pid, 5000) from pg_stat_activity
-        where pid = $1 and backend_start::text = $2), true) as stopped
-    `, [backend.pid, backend.backend_start]);
+        where pid = $1 and backend_start::text = $2 and xact_start::text = $3), true) as stopped
+    `, [backend.pid, backend.backend_start, backend.xact_start]);
     return result.stopped;
   } catch {
     return false;
@@ -46,7 +46,7 @@ export class BusinessRecords {
     return Promise.all([...(this.reader ? [this.reader] : []), ...this.scopedReaders.values()].map(({ pool }) => pool.end()));
   }
 
-  async query(principal: ReaderPrincipal, sql: string, signal?: AbortSignal) {
+  async query(principal: ReaderPrincipal, sql: string, signal?: AbortSignal, admit?: () => Promise<void>) {
     signal?.throwIfAborted();
     const scopeKey = `${principal.businessId}/${principal.ownerId}`.toLowerCase();
     let reader = this.scopedReaders.get(scopeKey);
@@ -97,6 +97,7 @@ export class BusinessRecords {
           (select owner_id from aicafe_records.reader_context) as owner_id,
           pg_backend_pid() as pid,
           (select backend_start::text from pg_stat_activity where pid = pg_backend_pid()) as backend_start,
+          (select xact_start::text from pg_stat_activity where pid = pg_backend_pid()) as xact_start,
           current_user = session_user
           and pg_has_role(session_user, 'aicafe_business_reader', 'USAGE')
           and not exists (
@@ -141,6 +142,9 @@ export class BusinessRecords {
       const statement: QueryArrayConfig & { queryMode: "extended" } = {
         text: sql, queryMode: "extended", rowMode: "array",
       };
+      // Check the current grant after pool acquisition and scope validation.
+      // No control connection remains held when the model statement starts.
+      await admit?.();
       signal?.throwIfAborted();
       // This connection is always discarded. An end-of-socket error alone is
       // not evidence that the statement has stopped on the server.

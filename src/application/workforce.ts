@@ -54,6 +54,10 @@ function starterId(owner: Owner, key: string) {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
+type EmployeeAuthority = { employee: Employee & { row_version: string }; ownerVersion: string };
+type PeerRead = (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>;
+export type EvidenceDelivery = <T>(deliver: () => T | Promise<T>) => Promise<T>;
+
 export class Workforce {
   constructor(
     readonly agents: ManagedAgents,
@@ -79,6 +83,63 @@ export class Workforce {
   private async markDispatched(connection: WorkforceConnection, request: WorkRequest, employeeId: string, digest: string, reserved: boolean) {
     if ((!reserved && !await this.store.reserveRequest(connection, request, employeeId, digest))
         || !await this.store.dispatchRequest(connection, request)) throw conflict();
+  }
+
+  private async ownerVersion(connection: WorkforceConnection, owner: Owner) {
+    const version = await this.store.ownerAuthorizationVersion(connection, owner);
+    if (!version) throw new AccessError(403, "This account cannot access the owner workforce.");
+    return version;
+  }
+
+  private async employeeAuthority(owner: Owner, id: string, active = false): Promise<EmployeeAuthority> {
+    return this.transaction(async connection => {
+      const ownerVersion = await this.ownerVersion(connection, owner);
+      const employee = await this.employee(owner, id, connection);
+      if (active && !ready(employee)) throw new AccessError(409, "This employee's grant is inactive.");
+      return { employee, ownerVersion };
+    });
+  }
+
+  private async checkEmployeeAuthority(connection: WorkforceConnection, owner: Owner, admitted: EmployeeAuthority, active = false) {
+    if (await this.ownerVersion(connection, owner) !== admitted.ownerVersion)
+      throw new AccessError(403, "This account's workforce authority changed.");
+    const current = await this.employee(owner, admitted.employee.id, connection);
+    if (active && !ready(current)) throw new AccessError(409, "This employee's grant is inactive.");
+    if (current.row_version !== admitted.employee.row_version)
+      throw new AccessError(409, "This employee's authority changed.");
+    return current;
+  }
+
+  // A provider read never holds the control connection. The short-lived
+  // authorization evidence also fences revoke/regrant and removal of a peer
+  // whose private results were included. Delivery itself is a short operation.
+  async withEmployeeEvidence<T>(owner: Owner, id: string,
+    read: (employee: Employee, readPeer: PeerRead, deliver: EvidenceDelivery) => Promise<T>,
+    emit?: (value: T) => void, existing?: EmployeeAuthority): Promise<T> {
+    const admitted = existing ?? await this.employeeAuthority(owner, id);
+    const peers = new Set<string>();
+    const deliver: EvidenceDelivery = (send) => this.transaction(async connection => {
+      const employee = await this.checkEmployeeAuthority(connection, owner, admitted);
+      for (const peer of peers)
+        if (!await this.store.ownsPeerSession(employee, peer, connection))
+          throw new AccessError(404, "This handoff is unavailable.");
+      return send();
+    });
+    const readPeer: PeerRead = async (peer, signal) => {
+      const allowed = await this.transaction(async connection => {
+        const employee = await this.checkEmployeeAuthority(connection, owner, admitted);
+        return this.store.ownsPeerSession(employee, peer, connection);
+      });
+      if (!allowed) return;
+      const session = await this.sessionIfPresent(peer, signal);
+      if (session?.metadata.kind === "peer" && session.metadata.business_id === admitted.employee.business_id
+          && session.metadata.requester === admitted.employee.id) {
+        peers.add(peer);
+        return session;
+      }
+    };
+    const result = await read(admitted.employee, readPeer, deliver);
+    return deliver(() => { emit?.(result); return result; });
   }
 
   async withOwnerAuthority<T>(connection: WorkforceConnection, owner: Owner, run: () => Promise<T>) {
@@ -603,8 +664,9 @@ export class Workforce {
   }
 
   async answerComputerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, response: ComputerApprovalResponse) {
-    await this.submitOwnerInput(owner, employeeId, async () => {
+    await this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
+      this.verifyNativeSession(owner, employee, session);
       const action = session.required_actions.find(action => action.type === "computer_use_approval_request" && action.request_id === requestId);
       if (!action || action.type !== "computer_use_approval_request" || action.request.type !== response.type) throw new AccessError(409, "This computer request is no longer waiting.");
       if (action.request.type === "browser_authentication" && response.type === "browser_authentication" && response.action === "submit") {
@@ -617,27 +679,35 @@ export class Workforce {
         if (fields.size !== response.fields.length || response.fields.some(field => !allowed.some(a => a.id === field.field_id)) ||
             allowed.some(field => field.required && !fields.get(field.id))) throw new AccessError(400, "Complete the requested sign-in fields.");
       }
+      await revalidate();
       await this.agents.answerComputerApproval(sessionId, requestId, response);
     });
   }
 
   async uploadComputerFile(owner: Owner, employeeId: string, sessionId: string, path: string, data: string) {
-    const verify = (connection: WorkforceConnection) => this.dispatchEmployee(connection, owner, employeeId);
-    await this.transaction(verify);
-    const session = await this.agents.session(sessionId);
-    if (session.environment.type !== "openai_hosted" || session.status !== "idle") throw new AccessError(409, "Upload files between turns in a hosted computer conversation.");
-    const file = await this.agents.uploadEnvironmentFile(session.environment.id, path, data);
-    await this.transaction(verify);
-    return file;
+    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+      const session = await this.agents.session(sessionId);
+      this.verifyNativeSession(owner, employee, session);
+      if (session.environment.type !== "openai_hosted" || session.status !== "idle")
+        throw new AccessError(409, "Upload files between turns in a hosted computer conversation.");
+      await revalidate();
+      return this.agents.uploadEnvironmentFile(session.environment.id, path, data);
+    });
   }
 
-  private async submitOwnerInput(owner: Owner, employeeId: string, send: () => Promise<unknown>) {
-    const verify = (connection: WorkforceConnection) => this.dispatchEmployee(connection, owner, employeeId);
-    await this.transaction(verify);
-    await send();
-    // Native wakeups and the membership webhook handle accepted work that
-    // raced revocation. Never acknowledge an input to a now-revoked caller.
-    await this.transaction(verify);
+  private async submitOwnerInput<T>(owner: Owner, employeeId: string,
+    send: (employee: Employee, revalidate: () => Promise<void>) => Promise<T>) {
+    const admitted = await this.employeeAuthority(owner, employeeId, true);
+    const revalidate = async () => {
+      await this.transaction(connection => this.checkEmployeeAuthority(connection, owner, admitted, true));
+    };
+    // Immediate dispatch uses the original short admission. A prepared effect
+    // (file or browser sign-in) revalidates after native lookup and validation.
+    // Once dispatched the provider can accept it; cancellation/reconciliation
+    // is native and a later revocation cannot undo an accepted effect.
+    const result = await send(admitted.employee, revalidate);
+    await revalidate();
+    return result;
   }
 
   async cancelConversation(owner: Owner, employeeId: string, sessionId: string) {
@@ -656,121 +726,130 @@ export class Workforce {
     return this.withOwnerRead(owner, async (connection) => run(await this.employee(owner, employeeId, connection), connection));
   }
 
-  async conversations(owner: Owner, signal?: AbortSignal) {
-    return this.withOwnerRead(owner, (connection) => this.conversationCatalog(owner, connection, signal));
-  }
-
-  async conversationPage(owner: Owner, pagination: { after?: string; limit?: number }, signal?: AbortSignal): Promise<ConversationThreadPage> {
-    return this.withOwnerRead(owner, async (connection) => {
-      const employees = new Map((await this.store.employees(owner, connection, true)).map((employee) => [employee.id, employee]));
-      // The native requester metadata already identifies the owner of work and conversation sessions.
-      const page = await this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, pagination, signal);
-      const conversations = page.data.flatMap((session) => {
-        const employee = employees.get(session.metadata.employee_id);
-        return employee && session.agent.id === employee.agent_id && session.metadata.business_id === owner.businessId
-          && session.metadata.requester === owner.userId && ["work", "conversation"].includes(session.metadata.kind)
-          ? [threadSummary(session, employee)] : [];
-      });
-      // A confirmed receipt can precede the provider's metadata index. Include
-      // only unindexed receipts on the first page; indexed history keeps its
-      // native pagination and cursor. A new index entry may race a later page;
-      // Assistant UI identifies threads by their native session IDs.
-      if (!pagination.after) {
-        const found = new Set(conversations.map(({ id }) => id));
-        for (const employee of employees.values()) {
-          if (!employee.agent_id) continue;
-          for (const receipt of await this.store.employeeRequests(connection, employee)) {
-            if (receipt.kind !== "conversation" || receipt.requester_id !== owner.userId
-                || !receipt.native_id || found.has(receipt.native_id)) continue;
-            const indexed = await this.agents.sessionPage({
-              business_id: owner.businessId, requester: owner.userId,
-              employee_id: employee.id, kind: "conversation", request: receipt.request_id,
-            }, { limit: 1 }, signal);
-            if (indexed.data.some(({ id }) => id === receipt.native_id)) continue;
-            try {
-              const { session } = await this.ownedConversation(owner, receipt.native_id, connection, signal);
-              if (session.metadata.kind !== "conversation" || session.metadata.employee_id !== employee.id
-                  || session.metadata.requester !== owner.userId || session.metadata.request !== receipt.request_id) continue;
-              conversations.unshift(threadSummary(session, employee));
-              found.add(session.id);
-            } catch (error) {
-              if (!(error instanceof AccessError && error.status === 404)) throw error;
-            }
-          }
-        }
-      }
-      return { conversations, nextCursor: page.hasNextPage() ? page.data.at(-1)?.id : undefined };
+  private catalogSnapshot(owner: Owner, pendingLimit?: number) {
+    return this.transaction(async connection => {
+      const ownerVersion = await this.ownerVersion(connection, owner);
+      const employees = await this.store.employees(owner, connection, true);
+      const pending = await this.store.pendingConversationReceipts(owner, connection, pendingLimit);
+      return { ownerVersion, employees, pending };
     });
   }
 
-  private async conversationCatalog(owner: Owner, connection: WorkforceConnection, signal?: AbortSignal) {
-    const employees = await this.store.employees(owner, connection, true);
-    // OpenAI supports one native owner-scoped list across all root agents.
-    // The SDK follows its cursor; do not enumerate each employee separately.
-    const indexed: AgentSession[] = [];
-    if (employees.some((employee) => employee.agent_id)) {
-      for await (const session of this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, { limit: 100 }, signal)) {
-        indexed.push(session);
+  private finishCatalog(owner: Owner, snapshot: Awaited<ReturnType<Workforce["catalogSnapshot"]>>, indexed: string[]) {
+    return this.transaction(async connection => {
+      if (await this.ownerVersion(connection, owner) !== snapshot.ownerVersion)
+        throw new AccessError(403, "This account's workforce authority changed.");
+      const current = new Map((await this.store.employees(owner, connection, true)).map(employee => [employee.id, employee.row_version]));
+      if (snapshot.employees.some(employee => current.get(employee.id) !== employee.row_version))
+        throw new AccessError(409, "The workforce changed while reading conversations.");
+      await this.store.observeIndexedConversations(owner, connection, indexed);
+    });
+  }
+
+  private catalogSession(owner: Owner, employee: Employee, session: AgentSession) {
+    return session.agent.id === employee.agent_id && session.metadata.business_id === owner.businessId
+      && session.metadata.employee_id === employee.id && session.metadata.requester === owner.userId
+      && ["work", "conversation"].includes(session.metadata.kind);
+  }
+
+  private receiptSession(owner: Owner, employee: Employee, receipt: { native_id: string | null; request_id: string }, session: AgentSession) {
+    return this.catalogSession(owner, employee, session) && session.id === receipt.native_id
+      && session.metadata.kind === "conversation" && session.metadata.request === receipt.request_id;
+  }
+
+  async conversationPage(owner: Owner, pagination: { after?: string; limit?: number }, signal?: AbortSignal): Promise<ConversationThreadPage> {
+    const snapshot = await this.catalogSnapshot(owner, pagination.after ? 0 : Math.min(pagination.limit ?? 20, 100));
+    const employees = new Map(snapshot.employees.map(employee => [employee.id, employee]));
+    const page = await this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, pagination, signal);
+    const indexed = new Set<string>();
+    const conversations = page.data.flatMap(session => {
+      const employee = employees.get(session.metadata.employee_id);
+      if (!employee || !this.catalogSession(owner, employee, session)) return [];
+      indexed.add(session.id);
+      return [threadSummary(session, employee)];
+    });
+    // One bounded reconciliation pass, not a remote lookup for every old
+    // receipt outside a page. Native positive index evidence retires a receipt
+    // from future reconciliation; a negative listing never does.
+    const missing = [];
+    for (const receipt of snapshot.pending) {
+      const employee = employees.get(receipt.recipient_id);
+      if (!employee?.agent_id || !receipt.native_id || indexed.has(receipt.native_id)) continue;
+      const observed = await this.agents.sessionPage({
+        business_id: owner.businessId, requester: owner.userId,
+        employee_id: employee.id, kind: "conversation", request: receipt.request_id,
+      }, { limit: 1 }, signal);
+      if (observed.data.some(session => this.receiptSession(owner, employee, receipt, session))) {
+        indexed.add(receipt.native_id);
+        continue;
       }
+      const session = await this.sessionIfPresent(receipt.native_id, signal);
+      if (session && this.receiptSession(owner, employee, receipt, session))
+        missing.push(threadSummary(session, employee));
     }
-    const catalog = [];
+    await this.finishCatalog(owner, snapshot, [...indexed]);
+    return { conversations: [...missing, ...conversations], nextCursor: page.hasNextPage() ? page.data.at(-1)?.id : undefined };
+  }
+
+  async conversations(owner: Owner, signal?: AbortSignal) {
+    const snapshot = await this.catalogSnapshot(owner);
+    const { employees, pending } = snapshot;
+    const indexed: AgentSession[] = [];
+    if (employees.some(employee => employee.agent_id)) {
+      for await (const session of this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, { limit: 100 }, signal))
+        indexed.push(session);
+    }
+    const observed = new Set<string>();
+    const catalog: ConversationSummary[] = [];
     for (const employee of employees) {
       if (!employee.agent_id) continue;
-      const summarize = (session: AgentSession) => ({
-        id: session.id,
-        title: session.metadata.title,
-        employee: employeeDisplay(employee),
-        kind: session.metadata.kind === "work" ? "work" as const : "conversation" as const,
-        status: session.status,
-        createdAt: session.created_at,
-        lastActiveAt: session.last_active_at,
+      const summarize = (session: AgentSession): ConversationSummary => ({
+        id: session.id, title: session.metadata.title, employee: employeeDisplay(employee),
+        kind: session.metadata.kind === "work" ? "work" : "conversation",
+        status: session.status, createdAt: session.created_at, lastActiveAt: session.last_active_at,
       });
-      const sessions: ConversationSummary[] = indexed.filter((session) =>
-        ["work", "conversation"].includes(session.metadata.kind)
-          && session.agent.id === employee.agent_id && session.metadata.business_id === owner.businessId
-          && session.metadata.requester === owner.userId && session.metadata.employee_id === employee.id
-      ).map(summarize);
-      // Session metadata indexing is eventually consistent on OpenAI.
-      // Read an unindexed ongoing-work session directly so its status and activity stay current.
-      if (employee.work_session_id && !sessions.some((session) => session.id === employee.work_session_id)) {
-        const work = await this.ownedConversation(owner, employee.work_session_id, connection, signal)
-          .then(({ session }) => session.metadata.kind === "work" && session.metadata.employee_id === employee.id ? summarize(session) : undefined, () => undefined);
-        sessions.unshift(work ? { ...work, title: work.title ?? "Ongoing work", kind: "work" as const }
-          : { id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee), kind: "work" as const });
+      const sessions = indexed.filter(session => this.catalogSession(owner, employee, session)).map(session => {
+        observed.add(session.id);
+        return summarize(session);
+      });
+      if (employee.work_session_id && !sessions.some(session => session.id === employee.work_session_id)) {
+        const work = await this.sessionIfPresent(employee.work_session_id, signal);
+        const valid = work && work.id === employee.work_session_id && work.agent.id === employee.agent_id
+          && work.metadata.business_id === owner.businessId && work.metadata.employee_id === employee.id && work.metadata.kind === "work";
+        sessions.unshift(valid ? { ...summarize(work), title: work.metadata.title ?? "Ongoing work", kind: "work" }
+          : { id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee), kind: "work" });
       }
-      const found = new Set(sessions.map(({ id }) => id));
-      for (const { kind, requester_id, native_id } of await this.store.employeeRequests(connection, employee)) {
-        if (kind !== "conversation" || requester_id !== owner.userId || !native_id || found.has(native_id)) continue;
-        try {
-          const { session } = await this.ownedConversation(owner, native_id, connection, signal);
-          if (session.metadata.kind === "conversation" && session.metadata.employee_id === employee.id) {
-            sessions.push(summarize(session));
-            found.add(session.id);
-          }
-        } catch (error) {
-          if (!(error instanceof AccessError && error.status === 404)) throw error;
+      const found = new Set(sessions.map(session => session.id));
+      for (const receipt of pending) {
+        if (receipt.recipient_id !== employee.id || !receipt.native_id || found.has(receipt.native_id)) continue;
+        const session = await this.sessionIfPresent(receipt.native_id, signal);
+        if (session && this.receiptSession(owner, employee, receipt, session)) {
+          sessions.push(summarize(session));
+          found.add(session.id);
         }
       }
       catalog.push(...sessions);
     }
+    await this.finishCatalog(owner, snapshot, [...observed]);
     return catalog;
   }
 
   async conversation(owner: Owner, id: string, signal?: AbortSignal) {
-    await this.transaction((connection) => this.verifyOwner(connection, owner));
+    const ownerVersion = await this.transaction(connection => this.ownerVersion(connection, owner));
     const session = await this.sessionIfPresent(id, signal);
     if (!session) throw missing();
-    return this.transaction(async (connection) => {
-      await this.verifyOwner(connection, owner);
-      return this.ownedSession(owner, session, connection);
+    return this.transaction(async connection => {
+      if (await this.ownerVersion(connection, owner) !== ownerVersion)
+        throw new AccessError(403, "This account's workforce authority changed.");
+      return { ...await this.ownedSession(owner, session, connection), ownerVersion };
     });
   }
 
-  readConversation<T>(owner: Owner, id: string, read: (session: AgentSession, employee: Employee, connection: WorkforceConnection) => Promise<T>, signal?: AbortSignal) {
-    return this.withOwnerRead(owner, async (connection) => {
-      const { session, employee } = await this.ownedConversation(owner, id, connection, signal);
-      return read(session, employee, connection);
-    });
+  async readConversation<T>(owner: Owner, id: string,
+    read: (session: AgentSession, employee: Employee, readPeer: PeerRead, deliver: EvidenceDelivery) => Promise<T>, signal?: AbortSignal) {
+    const { session, employee, ownerVersion } = await this.conversation(owner, id, signal);
+    return this.withEmployeeEvidence(owner, employee.id,
+      (current, readPeer, deliver) => read(session, current, readPeer, deliver), undefined, { employee, ownerVersion });
   }
 
   conversationThread(owner: Owner, id: string, signal?: AbortSignal) {
@@ -823,8 +902,9 @@ export class Workforce {
   }
 
   conversationFeedback(owner: Owner, id: string, signal?: AbortSignal) {
-    return this.readConversation(owner, id, (session, employee, connection) =>
-      this.store.conversationFeedback(owner, employee.id, session.id, connection), signal);
+    return this.readConversation(owner, id, (session, employee) =>
+      this.withEmployeeRead(owner, employee.id, (_current, connection) =>
+        this.store.conversationFeedback(owner, employee.id, session.id, connection)), signal);
   }
 
   saveConversationFeedback(owner: Owner, id: string, feedback: ConversationFeedback) {
@@ -853,11 +933,10 @@ export class Workforce {
     return { session, employee };
   }
 
-  async readPeerSession(requester: Employee, id: string, connection: WorkforceConnection, signal?: AbortSignal) {
-    if (!await this.store.ownsPeerSession(requester, id, connection)) return;
-    const session = await this.sessionIfPresent(id, signal);
-    if (session?.metadata.kind === "peer" && session.metadata.business_id === requester.business_id
-      && session.metadata.requester === requester.id) return session;
+  private verifyNativeSession(owner: Owner, employee: Employee, session: AgentSession) {
+    if (session.metadata.business_id !== owner.businessId || session.metadata.employee_id !== employee.id
+        || session.agent.id !== employee.agent_id || !["work", "conversation"].includes(session.metadata.kind))
+      throw missing();
   }
 
   async tools(bearer: string): Promise<EmployeeTools | null> {
@@ -889,7 +968,7 @@ export class Workforce {
         // No workforce connection remains checked out while PostgreSQL executes model SQL.
         const employee = admitted;
         try {
-          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by, employeeId: employee.id, grantDigest: digest }, sql, signal);
+          return await this.records.query({ businessId: employee.business_id, ownerId: employee.authorized_by, employeeId: employee.id, grantDigest: digest }, sql, signal, async () => { await current(); });
         } catch (error) {
           if (error instanceof Error && "code" in error && typeof error.code === "string" &&
               /^(22|25|42)[0-9A-Z]{3}$/.test(error.code)) {

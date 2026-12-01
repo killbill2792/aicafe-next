@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
-import type { Employee, Owner, WorkforceConnection } from "../business/workforce-store";
+import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
-import { AccessError, type Workforce } from "./workforce";
+import { AccessError, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { presentTool, promptUserTool } from "./generative-ui";
 import { pendingPrompt } from "./conversation-contract";
@@ -161,7 +161,7 @@ function requiredActions(session: AgentSession) {
 
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
-  scope?: { employee: Employee; connection: WorkforceConnection },
+  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined> },
 ): Promise<ConversationHistory> {
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
@@ -224,7 +224,7 @@ export async function conversationHistory(
       let messages = peers.get(peerId);
       if (!messages) {
         messages = [];
-        const peer = await workforce.readPeerSession(scope.employee, peerId, scope.connection, signal);
+        const peer = await scope.readPeer(peerId, signal);
         if (peer) {
           for await (const native of workforce.agents.items(peer.id, signal)) {
             if (native.type !== "message") continue;
@@ -357,11 +357,9 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
       try {
         // Subscribe before reading persisted state. The provider does not replay deltas.
         const stream = await workforce.agents.subscribe(id, signal);
-        const snapshot = await workforce.withEmployeeRead(owner, employeeId, async (employee, connection) => {
-          const snapshot = await conversationHistory(workforce, id, signal, { employee, connection });
-          emit({ type: "aicafe.session.snapshot", history: snapshot });
-          return snapshot;
-        });
+        const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
+          (_employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer }),
+          history => emit({ type: "aicafe.session.snapshot", history }));
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
         // A native delta has no snapshot-relative offset. Recover an ambiguous
@@ -378,7 +376,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (signal.aborted) break;
           // Re-read the current native action set for browser challenges, as the provider guide requires.
           const visible = event.type === "agent.session.requires_action" && snapshot.environment?.type === "openai_hosted"
-            ? await workforce.withEmployeeRead(owner, employeeId, async () => ({
+            ? await workforce.withEmployeeEvidence(owner, employeeId, async () => ({
                 type: event.type, ...requiredActions(await workforce.agents.session(id, signal)),
               } satisfies ConversationEvent))
             : visibleEvent(event, snapshot.environment?.type === "openai_hosted");
@@ -399,15 +397,18 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
               const confirmed = parts?.get(visible.content_index);
               if (parts && confirmed !== undefined) {
                 if (Date.now() >= nextSavedRead) {
-                  await workforce.withEmployeeRead(owner, employeeId, async () => {
+                  await workforce.withEmployeeEvidence(owner, employeeId, async () => {
                     for await (const item of workforce.agents.items(id, signal, "desc")) {
                       if (item.id !== visible.item_id || item.type !== "message") continue;
                       const part = item.content[visible.content_index];
-                      if (part?.type === "output_text" && part.text.length > confirmed.length && part.text.startsWith(confirmed)) {
-                        parts.set(visible.content_index, part.text);
-                        emit({ ...visible, type: "aicafe.session.saved_text", text: part.text });
-                      }
+                      if (part?.type === "output_text" && part.text.length > confirmed.length && part.text.startsWith(confirmed))
+                        return part.text;
                       break;
+                    }
+                  }, text => {
+                    if (text !== undefined) {
+                      parts.set(visible.content_index, text);
+                      emit({ ...visible, type: "aicafe.session.saved_text", text });
                     }
                   });
                   // Coalesce native evidence reads during a burst of UI deltas.
@@ -421,10 +422,9 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           }
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
-            await workforce.withEmployeeRead(owner, employeeId, async (employee, connection) => {
-              const history = await conversationHistory(workforce, id, signal, { employee, connection });
-              emit({ type: "aicafe.session.snapshot", history });
-            });
+            await workforce.withEmployeeEvidence(owner, employeeId,
+              (_employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer }),
+              history => emit({ type: "aicafe.session.snapshot", history }));
           }
           if (event.type === "agent.session.failed" || event.type === "error") break;
         }
@@ -445,7 +445,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
   });
 }
 
-function artifactResponse(file: Response, workforce: Workforce, owner: Owner, employeeId: string) {
+function artifactResponse(file: Response, deliver: EvidenceDelivery) {
   const source = file.body?.getReader();
   const body = source ? new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -453,7 +453,7 @@ function artifactResponse(file: Response, workforce: Workforce, owner: Owner, em
         const part = await source.read();
         if (part.done) controller.close();
         // Wait for network bytes outside the transaction. Authorize their release in PostgreSQL.
-        else await workforce.withEmployeeRead(owner, employeeId, async () => controller.enqueue(part.value));
+        else await deliver(() => controller.enqueue(part.value));
       } catch (error) {
         controller.error(error);
         void source.cancel().catch(() => {});
@@ -505,11 +505,11 @@ export async function managedConversationRequest(request: Request, path: string[
       }
     }
     if (request.method === "GET") {
-      return await workforce.readConversation(owner, id, async (session, employee, connection) => {
+      return await workforce.readConversation(owner, id, async (session, employee, readPeer, deliver) => {
         if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request);
         if (operation === "artifacts" && artifact) {
           const file = await workforce.agents.artifact(session.id, artifact, request.signal);
-          return artifactResponse(file, workforce, owner, employee.id);
+          return artifactResponse(file, deliver);
         }
         if (operation === "environment") {
           if (session.environment.type !== "openai_hosted") throw new AccessError(409, "This conversation has no hosted computer.");
@@ -521,7 +521,7 @@ export async function managedConversationRequest(request: Request, path: string[
           const page = await workforce.agents.environmentFiles(session.environment.id, new URL(request.url).searchParams.get("page") ?? undefined, request.signal);
           return json({ files: page.data.map(file => ({ path: file.path, size: file.size_bytes })), next: page.next ?? undefined });
         }
-        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { employee, connection }));
+        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer }));
         throw new AccessError(404, "Conversation unavailable.");
       }, request.signal);
     }
@@ -540,6 +540,9 @@ export async function managedConversationRequest(request: Request, path: string[
       if (!(file instanceof File) || !file.name || file.name === "." || file.name === ".." || /[\\/\x00]/.test(file.name)) {
         throw new AccessError(400, "Select a file with a valid name.");
       }
+      // Vercel default multipart request limit is 4.5 MB; the provider’s raw inline limit is 5 MiB.
+      // Check before materializing bytes/base64. Keep headroom for multipart metadata.
+      if (file.size > 4_000_000) throw new AccessError(413, "Hosted file uploads are limited to 4 MB.");
       const uploaded = await workforce.uploadComputerFile(owner, employee.id, session.id, "/workspace/" + file.name, Buffer.from(await file.arrayBuffer()).toString("base64"));
       return json({ path: uploaded.path, size: uploaded.size_bytes }, 201);
     }
