@@ -59,6 +59,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201073500_retire_workforce_screen_views.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201083100_retire_shared_pos_screen_views.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -372,8 +373,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     `);
     expect(functions.rows).toEqual([]);
     const sources = await admin.query(`
-      select to_regclass('public.cv_orders') is not null as orders,
-             to_regclass('public.cv_item_sales') is not null as items,
+      select to_regclass('public.orders') is not null as orders,
+             to_regclass('public.order_lines') is not null as items,
              to_regclass('public.external_records') is not null as originals,
              to_regclass('public.external_record_changes') is not null as revisions
     `);
@@ -388,7 +389,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const legacyViews = await admin.query(`
       select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where n.nspname='public' and c.relname in (
-        'cv_financial_periods','cv_running_cost_days','cv_running_cost_months','cv_inventory','cv_item_sales_daily')
+        'cv_financial_periods','cv_running_cost_days','cv_running_cost_months','cv_inventory','cv_item_sales_daily',
+        'cv_orders','cv_item_sales','cv_payments','cv_staff_clock_entries')
     `);
     expect(legacyViews.rows).toEqual([{count:"0"}]);
     const totals = await reader.query(readerPrincipal, `
@@ -402,7 +404,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(totals.rows).toEqual([["Latte", "200"]]);
     expect((await reader.query(readerPrincipal, "select identity_ref from customer_visits_for()")).rows)
       .toEqual([["visits-a"]]);
-    await expect(reader.query(readerPrincipal, "select * from public.cv_orders")).rejects.toMatchObject({ code: "42501" });
+    await expect(reader.query(readerPrincipal, "select * from public.orders")).rejects.toMatchObject({ code: "42501" });
   });
 
   it("answers provider and wage questions with scoped source SQL, without CVs", async () => {
