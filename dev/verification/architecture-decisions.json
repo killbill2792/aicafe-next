@@ -903,6 +903,10 @@
         {
           "path": "src/presentation/managed-thread-list-adapter.test.ts",
           "observation": "Four focused tests passed in the isolated Vercel sandbox at 8c1e337: first-input ordering, no empty session, cursor and endpoint forwarding, failure propagation. The nine existing adapter tests also passed. Strict TypeScript passed. Browser and live acceptance remain unverified."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Consolidated chart rendering now imports the existing public generative-ui interface, not its private implementation; no new renderer or native schema."
         }
       ],
       "authorization": "Owner instruction in this session: the approved prototype artifact (v6) is the authoritative visual reference; complete the production implementation of PR #6 on the PR #9 managed workforce, using Assistant UI and maintained upstream components, with no new paid infrastructure, duplicate infrastructure or preview deployments. Production activation, live database grants and provider account linking remain separately authorized.",
@@ -1030,7 +1034,7 @@
         {
           "id": "cross-block-use:presentation->src/application/generative-ui.ts",
           "before": null,
-          "after": "6012ea2bda109a9c189b516c8f46c189adea39a46891019c5ef504661db91bf3"
+          "after": "5224989f2b62f85167d93a0e8c98bbd21b10377b302a686624ad5d5cf774b7f7"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/generative-ui/react",
@@ -1842,6 +1846,10 @@
         {
           "path": "src/ai/managed-agents.test.ts",
           "observation": "Added a mock transport regression for an Astra-saved agent and session switching to Luna, new session override, unchanged native identity and no repeated model mutation on a second message. Exact artifact hashes verified by CI inventory on c40bfe56; runtime tests and live model entitlement remain unverified at this update."
+        },
+        {
+          "path": "src/application/conversation-contract.ts",
+          "observation": "The application consumes the existing public business store type for persisted widget receipts; no change to native session ownership. Correction ledger also carries consolidation lessons from the existing backend and UI work."
         }
       ],
       "changes": [
@@ -1858,7 +1866,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "b294d046c39778226348f2ab5c0256c9c39385c46f60d3d1952aecfaec363c7b",
-          "after": "89124513582c8fe6bbdfe53f7cad66f46b85075114e362a19eacf634fac0b265"
+          "after": "8ef130b164f0e9103dc11e6b4e07ccc2be2299d5ee3ae5cd9a0e8885857f94ca"
         },
         {
           "id": "artifact:docs/assistant-ui-capabilities.md",
@@ -1913,7 +1921,7 @@
         {
           "id": "cross-block-use:application->src/business/workforce-store.ts",
           "before": null,
-          "after": "003af348796b0f6c88fcad5031fd8e75130d66143409814f13e25e9d08de9353"
+          "after": "373faf5304b98f3532ce7e185c9ecd1ed890dad1dbc1463385fcd8afbc5fd40f"
         },
         {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
@@ -3022,7 +3030,7 @@
         "managed-sessions-and-history"
       ],
       "necessity": "Owner requested advanced charts, local export, persistent widget settings and on-demand guidance. Existing Assistant UI Generative Frame and Diagrammatic packages supply the renderers; the native interaction callback requires a host persistence boundary because provider history does not own arbitrary local settings.",
-      "ownership": "Upstream createWidgetToolkit/createSpecToolkit, JSONGenerativeUI, Diagrammatic Chart and validateSpec own rendering and schema behavior. Existing application builds native discoverable tools and uses upstream tool declarations and on-demand read_me without injected system guidance. Existing presentation uses the native interaction record callback, and browser download/serialization. WidgetSnapshot is only owner UI state, not agent history. Server registry is request-scoped; cross-call incremental edit and general-purpose Interactables are not implemented. Backend persistence authorization/schema review remains separately owned.",
+      "ownership": "Upstream createWidgetToolkit/createSpecToolkit, JSONGenerativeUI, Diagrammatic Chart and validateSpec own rendering and schema behavior. Existing application builds native discoverable tools and uses upstream tool declarations and on-demand read_me without injected system guidance. Existing presentation uses the native interaction record callback, and browser download/serialization. WidgetSnapshot is only owner UI state, not agent history. Server registry is request-scoped; cross-call incremental edit and general-purpose Interactables are not implemented. Backend persistence authorization/schema review remains separately owned. Chart contract is consumed through the already declared public generative-ui interface, not via a private cross-block import.",
       "nativeAlternatives": [
         {
           "name": "Generative Frame",
@@ -3066,6 +3074,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Run 46710177960 passed chart rendering/export, local controls and explicit state-sharing fixture. Reload persistence, cross-device behavior and universal exports remain open."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "The existing public generative interface reexports its single chart contract. Presentation no longer imports the private diagrammatic implementation. No duplicated validation or rendering."
         }
       ],
       "changes": [
@@ -3082,12 +3094,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": null,
-          "after": "1d7c1f3302f28e8db2ef8601cdafd505ccb911dd9f07a00a6e7474d1cb511caa"
-        },
-        {
-          "id": "cross-block-use:presentation->src/application/diagrammatic.ts",
-          "before": null,
-          "after": "0d6b9cf1d0c951b54644e1fbcf1db7057a4278b27007985aca2af01a0ed6c74c"
+          "after": "f9ef72333631627e82d746815eaeb5d938b8c0b4a0e51f4368e8b10d90e220ec"
         },
         {
           "id": "external-interface:presentation:diagrammatic/spec",
@@ -3097,7 +3104,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": null,
-          "after": "d8b3425c663abbc852acb371a123b5d7040ab311160389fecd01c19b902971bb"
+          "after": "5c2718aeb3459872f7de76de78e33eba91c35948a68bdd692a509f555778a6e7"
         },
         {
           "id": "runtime-dependency:package.json:diagrammatic",
@@ -3353,7 +3360,7 @@
         "managed-sessions-and-history"
       ],
       "necessity": "Native OpenAI history stores generated definitions but does not persist arbitrary browser interaction state. The existing Assistant UI interaction callback needs a small persistence adapter for the latest snapshot, not another transcript, agent or widget execution registry. The owner explicitly requested persistent widget settings.",
-      "ownership": "Existing PostgreSQL store owns only owner/employee/session/tool-call scoped UI settings; application first checks native item ownership and current authority. Native provider remains sole owner of model history. Private application role has access, anon/authenticated/public revoked, RLS enabled; SQL uses four scope keys plus call ID. App role is trusted, not tenant-specific RLS; direct app-role access is not an independent tenant boundary. Cross-device write ordering, lifecycle deletion and migration compatibility require tests.",
+      "ownership": "Existing PostgreSQL store owns only owner/employee/session/tool-call scoped UI settings; application first checks native item ownership and current authority. Native provider remains sole owner of model history. Private application role has access, anon/authenticated/public revoked, RLS enabled; SQL uses four scope keys plus call ID. App role is trusted, not tenant-specific RLS; direct app-role access is not an independent tenant boundary. Cross-device write ordering, lifecycle deletion and migration compatibility require tests. The single stored receipt type belongs to the business block; application reexports it through its existing conversation contract, with no runtime import from business into application.",
       "nativeAlternatives": [
         {
           "name": "Assistant UI Interactables",
@@ -3384,13 +3391,17 @@
         {
           "path": "src/application/conversations.test.ts",
           "observation": "Bounded and matching snapshot schema test at authorized route; does not replace real storage/security acceptance."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "The store now owns the single persisted WidgetSnapshot type. Removed all three reverse type imports into the application, without altering SQL, storage shape, grants or behavior."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": null,
-          "after": "f9d99dce4534623f29602a177cf60fdb8e0342dd9d66d7615b229980c595564f"
+          "after": "0ef81dfef4010c9534c77c972734cda6c700b311d6b2b0acbbec82a9462ba212"
         },
         {
           "id": "artifact:supabase/migrations/20261201180000_workforce_widget_interactions.sql",
@@ -3398,14 +3409,9 @@
           "after": "f2ce64e2c75a3f438b19e0989b092025057b5e1047c8d7ceae9a0dbadc621f7a"
         },
         {
-          "id": "cross-block-use:business->src/application/conversation-contract.ts",
-          "before": null,
-          "after": "182614465bca7c171c67ecc4d4f91f5662e2e34e17ba0e562dcf3ddfbf366530"
-        },
-        {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": null,
-          "after": "0eecf378d578542cc8720350af7f832cf17ab8acbbffe0d7dcb50aba072f495f"
+          "after": "91e5907d7b6872555aa7a8cad6a2d4af17cdc88c9605e93e5449e88c48f6916b"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261201180000_workforce_widget_interactions.sql",
@@ -3415,7 +3421,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": null,
-          "after": "aeb0c467b32dd0b60f39a817b6bbe2082e76d330634a5fd35523c2f8e66e1ffb"
+          "after": "1e009ab2f3ef0112725441e8e677467cb610a76543019e69c34cb5828c3b2e8c"
         }
       ]
     },
@@ -3441,33 +3447,37 @@
         {
           "path": "AGENTS.md",
           "observation": "Links durable incident lessons for future developers. No new agent prompt, runtime rule, schema or service."
+        },
+        {
+          "path": "AGENTS.md",
+          "observation": "Final consolidated developer instructions preserve native upstream contracts, real execution security, and existing verification boundaries; includes earlier backend consolidation lessons, not employee prompt instructions."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "bff55ef0353aac9d8222b154c19745904c2b4062969b796d734237f413204196",
-          "after": "41a6875f2509b838f58c3c35c1c9b9dd9520c915d90514ff5c1c16a8a248d161"
+          "after": "03e994183fcdedc1ee76f284d4ffee62f53abe9ec0051f89f73e23dff187cb40"
         },
         {
           "id": "architecture-proposal:docs/connector-only-review.md",
           "before": null,
-          "after": "3235e7dc76610407027ed39a668becc09f84f8e266b37394603dadab6e259392"
+          "after": "6fa3b37d4d3d37274a92dd6d21a588b61206b6be7214ac8fc947301c4c598298"
         },
         {
           "id": "artifact:AGENTS.md",
           "before": "3bf3ac8f97f23dd06e391ed9dfb6f03eaaa8fca4228978874e4821a1e9886a07",
-          "after": "536d0be027733224d81d063dd4ee088198df14fa0f3ec56c1eeba1dd2d1d2b4d"
+          "after": "85c87bcdc604f45339a008acfdd6f4617fb70b5f05b49f83f0f3b85c0173f44e"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "bff55ef0353aac9d8222b154c19745904c2b4062969b796d734237f413204196",
-          "after": "41a6875f2509b838f58c3c35c1c9b9dd9520c915d90514ff5c1c16a8a248d161"
+          "after": "03e994183fcdedc1ee76f284d4ffee62f53abe9ec0051f89f73e23dff187cb40"
         },
         {
           "id": "artifact:docs/connector-only-review.md",
           "before": null,
-          "after": "3235e7dc76610407027ed39a668becc09f84f8e266b37394603dadab6e259392"
+          "after": "6fa3b37d4d3d37274a92dd6d21a588b61206b6be7214ac8fc947301c4c598298"
         }
       ]
     },
@@ -3529,6 +3539,10 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "Default saved-agent guidance reduced to employee profile, confidentiality and established grants; existing provider sessions not reconfigured."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Existing public generative-ui interface now supplies the same native chart validation and tool; implementation and guards unchanged, private cross-block import removed."
         }
       ],
       "changes": [
@@ -3550,7 +3564,7 @@
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": null,
-          "after": "51ae3d1b2a9072a6a67262fb9d89038106d7b0e85033e6919bf234bf7c3ecc20"
+          "after": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -3560,7 +3574,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": null,
-          "after": "b80c01ff052f43814bbd173e9adf35a8b4be2e7600bc2945e346debc998fc5d6"
+          "after": "df833765a638a106450e233d15e041f38ce576f5afdeff55009fea5a17fb9227"
         },
         {
           "id": "external-interface:application:@assistant-ui/generative-ui/react",
@@ -3590,7 +3604,7 @@
         {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": null,
-          "after": "992926b6d34590d35994501051284744316d7987991aed85e86b535fed7f0dd2"
+          "after": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6"
         },
         {
           "id": "transport:src/application/diagrammatic.test.ts",
@@ -3708,7 +3722,7 @@
         "managed-tools-and-delegation"
       ],
       "necessity": "Existing merged legacy #593 established a single universal external source archive. The old Vercel cafe-profit deployment still owns actual source ingestion. Owner directed retirement of the old repository without losing original source data, coverage, history or provider credentials. No new analytical system, metric store, provider-specific canonical financial model, AI ingestion agent or independent archive is necessary.",
-      "ownership": "Existing Supabase external_commit_page, checkpoint receipts, permission/resource metadata, Toast provider connection and native poll lease own source storage/recovery. Integration adapter uses official provider API and the preexisting auth, pagination, source redaction, historical keys and operational source path. Application route uses Vercel native Cron and existing CRON_SECRET; default-off pending exclusive ownership and protected server credentials. The legacy compatibility encryption and service-role access are limited to the source writer, never model-readable; the code does not grant them to agents. Tests import the route only to exercise the execution boundary. Provider-specific source verification does not prescribe employee reasoning. No active Toast webhooks are configured; do not fabricate a second event path.",
+      "ownership": "Existing Supabase external_commit_page, checkpoint receipts, permission/resource metadata, Toast provider connection and native poll lease own source storage/recovery. Integration adapter uses official provider API and the preexisting auth, pagination, source redaction, historical keys and operational source path. Application route uses Vercel native Cron and existing CRON_SECRET; default-off pending exclusive ownership and protected server credentials. The legacy compatibility encryption and service-role access are limited to the source writer, never model-readable; the code does not grant them to agents. Tests import the route only to exercise the execution boundary. Provider-specific source verification does not prescribe employee reasoning. No active Toast webhooks are configured; do not fabricate a second event path. Application schedules only a generic source operation through the declared public integration entrypoint. Integration owns the provider-specific implementation and server credential client; no reverse application imports. Route authorization test resides in the application block, not the connector.",
       "replacementImpact": "Next source synchronization is committed but not activated. Existing sensitive encryption/service-role credentials are absent from Next; their old Vercel values are unreadable. Existing provider secrets must be securely configured or reconnected, then stop legacy polling, activate the new source owner and prove live incremental receipts. No historical full reimport or legacy #618 merge needed. No new package, provider request, paid model call, source schema or production deployment in this change. Exact-head tests remain necessary; scheduler and provider coverage not yet certified.",
       "authorization": "Owner explicitly requested only original POS/business data plus necessary infrastructure, the existing source archive, transfer of Toast synchronization into Next, single #14 cutover ownership and final merge/cleanup after evidence. No duplicate implementation or automatic Codex request.",
       "nativeAlternatives": [
@@ -3765,11 +3779,23 @@
         },
         {
           "path": "src/integration/pos/toast/sourceSync.test.ts",
-          "observation": "Tests existing watermark/closeout semantics and cron auth/disabled/missing-secret behavior; not live provider proof."
+          "observation": "Tests existing watermark/closeout semantics; route-specific regression moved to application, no production provider proof."
         },
         {
           "path": "docs/pos-cutover-evidence/README.md",
           "observation": "Legacy #618 SQL and fixture retained as inert provenance only, not executable migration files."
+        },
+        {
+          "path": "src/integration/pos/source-sync.ts",
+          "observation": "Single declared integration entrypoint composes existing source implementation; no second source pipeline or storage layer."
+        },
+        {
+          "path": "app/api/cron/pos-sources/route.test.ts",
+          "observation": "Existing authorization/disabled/missing-credential regression moved to its owning application boundary; integration test no longer imports application endpoint."
+        },
+        {
+          "path": "dev/verification/feature-map.json",
+          "observation": "New explicit generic source interface connection, no boundary-check exception."
         }
       ],
       "changes": [
@@ -3794,9 +3820,19 @@
           "after": "5e7de408f73b2e0f30f2c9805683d282d7e361448eeff6fb0e4d3afe7b53d081"
         },
         {
+          "id": "artifact:app/api/cron/pos-sources/route.test.ts",
+          "before": null,
+          "after": "594684a7dd8403afcce96c06cd566cf461e2530a9aa679211d5177c3bb843176"
+        },
+        {
           "id": "artifact:app/api/cron/pos-sources/route.ts",
           "before": null,
-          "after": "ed1da9c6d0c0c8de75b1f4e965a5d135fbca79cf8c9cc6aa0024ee65a1db14fc"
+          "after": "b5970f39b104b7f14c3424da96d911db9118600adfbbe45322dc15086d2eb002"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "8f857ae09cc1af6b55dea5b4f6a478016f20f21557da2735b3d066a3a315079b",
+          "after": "75b8d525c29719f46127ccefe40243ca450779c41dbc57cd4ffd8d7d49b3b809"
         },
         {
           "id": "artifact:docs/pos-cutover-evidence/20261201083000_pos_source_completion_without_screen_rollup.sql",
@@ -3857,6 +3893,11 @@
           "id": "artifact:src/integration/pos/security/tokenCrypto.ts",
           "before": null,
           "after": "5cf36ac023c05ffc830a6ebdc7c7ec91175b7da41828b42f8b7bf0dd61e56949"
+        },
+        {
+          "id": "artifact:src/integration/pos/source-sync.ts",
+          "before": null,
+          "after": "71e5ff0d089f2d353149f2efd642da6be1b813307a185e7359075f7ee1f394d4"
         },
         {
           "id": "artifact:src/integration/pos/toast/adapter.test.ts",
@@ -3941,7 +3982,7 @@
         {
           "id": "artifact:src/integration/pos/toast/sourceSync.test.ts",
           "before": null,
-          "after": "8a6040d72d6451dad73356976fa77020a85c418ddab49025b57f9739c32c42cb"
+          "after": "e304ad282cae4e1c9fba929e56a3ac030eb1ba41a0cb181066da5c3efbf86eef"
         },
         {
           "id": "artifact:src/integration/pos/toast/stableOrder.test.ts",
@@ -3974,24 +4015,19 @@
           "after": "1ef77106c62e1904227c94a0855e6231b7e51f3c43a626f702808c8093a726a1"
         },
         {
-          "id": "cross-block-use:application->src/integration/pos/toast/sourceSync.server.ts",
+          "id": "contract:application->src/integration/pos/source-sync.ts",
           "before": null,
-          "after": "dd79d4f7bf89b4f1e18374c7babd218a9f93ef315a8fe914083dc57bd4ee7795"
+          "after": "66fe308d8b397fe1f10097c4bcd282aab51697be7838543603ef6212848cc096"
         },
         {
-          "id": "cross-block-use:integration->app/api/cron/pos-sources/route.ts",
+          "id": "cross-block-use:application->src/integration/pos/source-sync.ts",
           "before": null,
-          "after": "0a1af8a0cdf1aee1e2da899db9422d3941ec9164f8ff4036f64a985dc24bc734"
+          "after": "6d4ae11d4942a35bf2fbe9b0239300507b9bb38c6e2549999edd3d5cf8a97a81"
         },
         {
           "id": "endpoint:app/api/cron/pos-sources/route.ts",
           "before": null,
-          "after": "f702131699d275c61c0cb611375cb9ff2691fab57fbfe4a7e87b13153ace65e8"
-        },
-        {
-          "id": "external-interface:application:@supabase/supabase-js",
-          "before": "01568a440af7ebc9dfabaf28690622170804072e4f810f3c7ed3eaa1b7b7edd4",
-          "after": "034c1b2dc136501df3743823c1c3a29945e4148c144f411ba436efb43f310226"
+          "after": "2bc9ebba4ad7323cc28c361d25448c1da1a2a24e403cd93a37f0a063697005b8"
         },
         {
           "id": "external-interface:application:node:crypto",
@@ -3999,9 +4035,14 @@
           "after": "01e609a550561922675dae606906a7664b16b24d185ad468752f7134b646f0c1"
         },
         {
+          "id": "external-interface:application:vitest",
+          "before": "9474ba732b335349c0375e6b30f4386bb72a6aa505d26fdb2cf66be7587975af",
+          "after": "f633e17c5ece8f17bcc14b6d9ca9b0fc679e6af47220a30e874b2b7ecb11315c"
+        },
+        {
           "id": "external-interface:integration:@supabase/supabase-js",
           "before": null,
-          "after": "94f0d316095e79e223b4a733b36a41fe71d56464f0bc271c38118cb71e8b4be8"
+          "after": "61484baea6f5db70427018c0ebf0d8de4d078100d32fdd8a18bb91447e33cde7"
         },
         {
           "id": "external-interface:integration:node:crypto",
@@ -4011,7 +4052,7 @@
         {
           "id": "external-interface:integration:server-only",
           "before": null,
-          "after": "447365f062f5a2b10dc019ccec61c1b37248f816e5280fd5a4b23db8b6be45a5"
+          "after": "670553b6528481a361613f916a3720a20cd4832311d148974aacd699561a21bf"
         },
         {
           "id": "external-interface:integration:vitest",
@@ -4074,6 +4115,11 @@
           "after": "acc584a33ac24683906b9bf67a365829fea21182e4e2cd919b6ce7b1b71851a2"
         },
         {
+          "id": "public-interface:src/integration/pos/source-sync.ts",
+          "before": null,
+          "after": "c3e40ec6e3523c19c20f4b0b011a4be69119cf80f1ee075165dcb14717bb6a3e"
+        },
+        {
           "id": "runtime-env:application:AICAFE_POS_SOURCE_SYNC_ENABLED",
           "before": null,
           "after": "fea15bf108d9e1da3962ff2f146b7950e216f6e6a37e8bfc332b8111e45afcee"
@@ -4084,19 +4130,14 @@
           "after": "c3b9f3cb80698c4731ed62009905e7718ec0db0571858221c43934bd74818279"
         },
         {
-          "id": "runtime-env:application:NEXT_PUBLIC_SUPABASE_URL",
-          "before": "c5386a81d65e2938740bb212c503dfe513d2ec638139a584ac8c67e276958097",
-          "after": "e95aebef53b87fdd2492555aa8a73cf71749e1b9d8730f9795555c410bb9b570"
+          "id": "runtime-env:integration:NEXT_PUBLIC_SUPABASE_URL",
+          "before": null,
+          "after": "d0d13961e545b6a1c3d42993fc1b34ce0db22e424e23e942a8f64cd05671197b"
         },
         {
-          "id": "runtime-env:application:SUPABASE_SERVICE_ROLE_KEY",
+          "id": "runtime-env:integration:SUPABASE_SERVICE_ROLE_KEY",
           "before": null,
-          "after": "b521625b9a12d459e470b418d87cc0e8cb42e6fab1b43604865ca708562937e0"
-        },
-        {
-          "id": "runtime-env:application:TOKEN_ENCRYPTION_KEY",
-          "before": null,
-          "after": "9cdae116f884ba141a7d8f616050616fd7f4308059b8b364f864d42d9e376fba"
+          "after": "63532a916fc149cc132b97596ab06eddec283852d2570ea000eb8dd055204def"
         },
         {
           "id": "runtime-env:integration:TOAST_ALLOWED_API_HOSTS",
@@ -4106,7 +4147,7 @@
         {
           "id": "runtime-env:integration:TOKEN_ENCRYPTION_KEY",
           "before": null,
-          "after": "d040f7937288905cb32190ace37c518d5a92d6d3abfbc9178c78cbdae7ff981f"
+          "after": "1bdb01038f64d6b7d9f23d6e4ea624223bee810393c1014fdd8d603f9e81c711"
         },
         {
           "id": "service-or-data-config:docs/pos-cutover-evidence/20261201083000_pos_source_completion_without_screen_rollup.sql",
@@ -4129,14 +4170,19 @@
           "after": "1ef77106c62e1904227c94a0855e6231b7e51f3c43a626f702808c8093a726a1"
         },
         {
-          "id": "transport:app/api/cron/pos-sources/route.ts",
+          "id": "transport:app/api/cron/pos-sources/route.test.ts",
           "before": null,
-          "after": "5c1e27ea090c451723143e7e0c37845bff84ff8e062dd1c470fe4d33ee10afde"
+          "after": "dc6a621201169c59b30299f1b22db7ccc03115bd09537d12d4f53e0937371f17"
         },
         {
           "id": "transport:src/integration/pos/externalData/archive.server.ts",
           "before": null,
           "after": "94af614ea937abd9f661d920e38429308c2049e1b656c1ab7cf7dc127917b0ee"
+        },
+        {
+          "id": "transport:src/integration/pos/source-sync.ts",
+          "before": null,
+          "after": "e3bb96fb48a26835490875a1816233e49b3ced1c1592b377f2ed2c179d3d547e"
         },
         {
           "id": "transport:src/integration/pos/toast/adapter.test.ts",
@@ -4182,11 +4228,6 @@
           "id": "transport:src/integration/pos/toast/sourceSync.server.ts",
           "before": null,
           "after": "9cf0548da54d5622c26cbe38daa6bf9c1cdb6252d39c652abf227381c203923f"
-        },
-        {
-          "id": "transport:src/integration/pos/toast/sourceSync.test.ts",
-          "before": null,
-          "after": "0fbfdf2d95418f3da589937b504132b515a41ac16efb3913489587327cc4269d"
         },
         {
           "id": "wire-format:src/integration/pos/toast/client.ts",
