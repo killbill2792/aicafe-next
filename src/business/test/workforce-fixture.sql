@@ -1,5 +1,16 @@
 -- Disposable PostgreSQL test only.
 create role authenticated nologin;
+create role anon nologin;
+-- Stock PostgreSQL CI has no Supabase Vault extension. This test-only
+-- contract double exercises the resolver, role DDL and grant boundaries;
+-- it does not claim encryption-at-rest or actual Vault integration coverage.
+create schema vault;
+revoke all on schema vault from public;
+create table vault.fixture_secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text not null);
+create view vault.decrypted_secrets as select id,name,secret as decrypted_secret from vault.fixture_secrets;
+create function vault.create_secret(secret text, name text, description text default '', key_id uuid default null)
+returns uuid language sql as $vault$ insert into vault.fixture_secrets(name,secret) values($2,$1) returning id $vault$;
+revoke all on function vault.create_secret(text,text,text,uuid) from public;
 create schema auth;
 grant usage on schema auth to authenticated;
 create function auth.uid() returns uuid language sql stable as $$
