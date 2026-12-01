@@ -502,7 +502,7 @@ test("native hosted computer grants access, signs in privately, streams executio
   await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
 });
 
-test("mobile composer remains at the visible viewport bottom", async ({page}, testInfo) => {
+test("mobile composer remains at the visible viewport bottom with immediate draft echo", async ({page}, testInfo) => {
   test.skip(desktop(testInfo));
   await page.goto(url() + "/");
   await page.fill("#email", ownerEmail);
@@ -510,9 +510,23 @@ test("mobile composer remains at the visible viewport bottom", async ({page}, te
   await page.getByRole("button",{name:"Sign in"}).click();
   await expect(page.getByRole("textbox",{name:/Message Luna/})).toBeVisible({timeout:30000});
   const prompt = "Mobile layout regression " + Date.now();
-  await page.locator(".composer textarea").fill(prompt);
-  await page.getByRole("button",{name:"Send",exact:true}).click();
-  await expect(page.locator(".msg-user",{hasText:prompt})).toBeVisible({timeout:20000});
+  let release;
+  const gate = new Promise(resolve => {release = resolve;});
+  let creates = 0;
+  await page.route("**/api/workforce/*/conversations",async route => {
+    if (route.request().method() === "POST") { creates++; await gate; }
+    await route.continue();
+  });
+  try {
+    await page.locator(".composer textarea").fill(prompt);
+    await page.getByRole("button",{name:"Send",exact:true}).click();
+    await expect.poll(()=>creates).toBe(1);
+    await expect(page.locator(".msg-user",{hasText:prompt})).toBeVisible({timeout:5000});
+    await expect(page.locator(".pending-owner-message")).toBeVisible();
+  } finally { release(); }
+  await expect(page.locator(".pending-owner-message")).toHaveCount(0,{timeout:30000});
+  await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
+  expect(creates).toBe(1);
   const aligned = () => page.evaluate(() => {
     const box = document.querySelector(".composer-wrap")?.getBoundingClientRect();
     const viewport = window.visualViewport;

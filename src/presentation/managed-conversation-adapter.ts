@@ -89,8 +89,10 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     case "agent.session.failed":
       return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "error":
+      // A stream error does not establish the turn outcome; recover saved state.
+      return history;
     case "agent.session.environment.failed":
-      return { ...history, executionError: event.error, ...(history.environment && event.type === "agent.session.environment.failed" ? { environment: { ...history.environment, status: "failed" } } : {}) };
+      return { ...history, executionError: event.error, ...(history.environment ? { environment: { ...history.environment, status: "failed" } } : {}) };
     case "agent.session.requires_action":
       return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
@@ -300,7 +302,11 @@ export async function writeConversationFeedback(fetchAuthorized: BrowserFetch, e
 type PendingOwnerMessage = { id: string; scope: string; content: ConversationInput["content"]; previousIds: Set<string> };
 export function nativeEcho(history: ConversationHistory, pending: PendingOwnerMessage) {
   return history.items.some(item => item.type === "message" && item.role === "user" && !pending.previousIds.has(item.id)
-    && JSON.stringify(item.content) === JSON.stringify(pending.content));
+    && item.content.length === pending.content.length && item.content.every((part,index) => {
+      const submitted = pending.content[index];
+      return part.type === "input_image" ? submitted.type === "input_image" && part.image_url === submitted.image_url
+        : submitted.type === "input_text" && part.text === submitted.text;
+    }));
 }
 
 type ConversationView = {
@@ -308,6 +314,7 @@ type ConversationView = {
   history: ConversationHistory;
   connected: boolean;
   reconnecting?: boolean;
+  seenSnapshot?: boolean;
   failure: string | null;
   unconfirmed: ConversationInput[];
   feedback?: ConversationFeedback[];
@@ -464,7 +471,7 @@ export function useManagedConversation(
           }
           for await (const event of readConversationEvents(response)) {
             if (signal.aborted) return;
-            if (event.type === "aicafe.stream.interrupted") break;
+            if (event.type === "aicafe.stream.interrupted" || event.type === "error") break;
             if (event.type === "aicafe.stream.access_revoked") {
               showAccessFailure();
               // A new request can use Supabase's refreshed browser bearer.
@@ -478,7 +485,7 @@ export function useManagedConversation(
             update((state) => ({
               ...state,
               history: applyConversationEvent(state.history, event),
-              ...(event.type === "aicafe.session.snapshot" ? { connected: true, reconnecting: false, failure: state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : {}),
+              ...(event.type === "aicafe.session.snapshot" ? { connected: true, seenSnapshot: true, reconnecting: false, failure: state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : {}),
             }));
             // A failed session ends the stream; the failed reply carries the error as its native status.
             if (event.type === "agent.session.failed"
@@ -578,7 +585,7 @@ export function useManagedConversation(
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages,
     convertMessage: (message) => message,
-    isLoading: !!id && !initial && !connected && !failure,
+    isLoading: !!id && !initial && !visible.seenSnapshot && !failure && !visible.reconnecting && !localPending,
     isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
     isDisabled: options.disabled || !!localPending,
     activeRunId: history.activeTurnId,
