@@ -81,9 +81,13 @@ const googleLike = (): AppDefinition => ({
   id: "google-like", name: "Google-like", category: "email", summary: "Needs an owned client.", serverUrl,
   registration: { mode: "preregistered", clientIdEnv: "TEST_CLIENT_ID", clientSecretEnv: "TEST_CLIENT_SECRET" }, verified: "2026-12-01",
 });
+const publicClient = (): AppDefinition => ({
+  id: "public-client", name: "Public client", category: "ads", summary: "Needs an owned app ID only.", serverUrl,
+  registration: { mode: "preregistered", clientIdEnv: "TEST_APP_ID" }, verified: "2026-12-01",
+});
 const service = (store = fakeStore(), agents = fakeAgents(), env: Record<string, string | undefined> = {}) => {
   const oauth = fakeOAuth();
-  return { store, agents, oauth, apps: new Apps(store as never, agents as never, env, undefined, [fixtureApp(), googleLike()], oauth) };
+  return { store, agents, oauth, apps: new Apps(store as never, agents as never, env, undefined, [fixtureApp(), googleLike(), publicClient()], oauth) };
 };
 
 /** Start a sign-in as the owner would. */
@@ -99,7 +103,7 @@ describe("Apps", () => {
     const { apps, store } = service();
     store.connections.set("fixture", { app_id: "fixture", vault_id: "v", credential_id: "c", scope: null, connected_at: new Date("2026-12-01T00:00:00Z") });
     const list = await apps.list(owner);
-    expect(list.map((app) => [app.id, app.status])).toEqual([["fixture", "connected"], ["google-like", "needs_setup"]]);
+    expect(list.map((app) => [app.id, app.status])).toEqual([["fixture", "connected"], ["google-like", "needs_setup"], ["public-client", "needs_setup"]]);
     expect(list[0].connectedAt).toBe("2026-12-01T00:00:00.000Z");
     const configured = await service(store, fakeAgents(), { TEST_CLIENT_ID: "id", TEST_CLIENT_SECRET: "secret" }).apps.list(owner);
     expect(configured[1].status).toBe("available");
@@ -153,6 +157,17 @@ describe("Apps", () => {
     });
     // The secret lives only in the deployment's environment and the native credential, never in a stored attempt or connection.
     expect(JSON.stringify([...store.attempts.values(), ...store.connections.values()])).not.toContain("owned-secret");
+  });
+
+  it("signs in with an app ID alone for a vendor that uses public clients, and refreshes without a secret", async () => {
+    const { apps, store, agents, oauth } = service(fakeStore(), fakeAgents(), { TEST_APP_ID: "meta-app-id" });
+    expect((await apps.list(owner)).find((app) => app.id === "public-client")?.status).toBe("available");
+    const { state } = await signIn(apps, store, "public-client");
+    await apps.complete(state, "code-1");
+    expect(oauth.calls.begin[0].client).toEqual({ clientId: "meta-app-id" });
+    expect(agents.calls.credentials[0].auth).toMatchObject({
+      type: "mcp_oauth", refresh: { client_id: "meta-app-id", token_endpoint_auth: { type: "none" } },
+    });
   });
 
   it("uses a state once, and rejects a state it never issued", async () => {

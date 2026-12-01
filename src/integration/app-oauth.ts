@@ -27,13 +27,17 @@ export type AuthorizationResult = {
 
 type Options = { redirectUrl: string; state: string; client?: PreregisteredClient; fetchFn?: typeof fetch };
 
+/** Whether to register for the refresh grant. A server that advertises its grants and omits refresh (Meta's Instagram
+ * server does) may refuse a registration that claims it; a server that advertises nothing is assumed to allow it. */
+type Registration = { refresh: boolean };
+
 class AttemptProvider implements OAuthClientProvider {
   authorizationUrl: URL | undefined;
   saved: OAuthTokens | undefined;
   verifier: string | undefined;
   information: OAuthClientInformationMixed | undefined;
 
-  constructor(private readonly options: Options, pending?: PendingAuthorization) {
+  constructor(private readonly options: Options & Registration, pending?: PendingAuthorization) {
     this.verifier = pending?.codeVerifier;
     this.information = options.client
       ? { client_id: options.client.clientId, ...(options.client.clientSecret ? { client_secret: options.client.clientSecret } : {}) }
@@ -46,7 +50,7 @@ class AttemptProvider implements OAuthClientProvider {
     return {
       client_name: "AI Cafe",
       redirect_uris: [this.options.redirectUrl],
-      grant_types: ["authorization_code", "refresh_token"],
+      grant_types: this.options.refresh ? ["authorization_code", "refresh_token"] : ["authorization_code"],
       response_types: ["code"],
       token_endpoint_auth_method: this.options.client?.clientSecret ? "client_secret_post" : "none",
     };
@@ -69,7 +73,9 @@ const scopeOf = (app: AppDefinition) => app.scopes?.join(" ");
 
 /** Discover the server, register this client if the server allows it, and return the sign-in address. */
 export async function beginAuthorization(app: AppDefinition, options: Options): Promise<AuthorizationStart> {
-  const provider = new AttemptProvider(options);
+  const info = await discoverOAuthServerInfo(app.serverUrl, { fetchFn: options.fetchFn });
+  const grants = info.authorizationServerMetadata?.grant_types_supported;
+  const provider = new AttemptProvider({ ...options, refresh: !grants || grants.includes("refresh_token") });
   const result = await auth(provider, { serverUrl: app.serverUrl, scope: scopeOf(app), fetchFn: options.fetchFn });
   if (result !== "REDIRECT" || !provider.authorizationUrl || !provider.verifier) {
     throw new Error(`${app.name} did not ask for a sign-in.`);
@@ -84,7 +90,8 @@ export async function beginAuthorization(app: AppDefinition, options: Options): 
 export async function completeAuthorization(
   app: AppDefinition, options: Options & { pending: PendingAuthorization; code: string },
 ): Promise<AuthorizationResult> {
-  const provider = new AttemptProvider(options, options.pending);
+  // The client was registered when the sign-in began; the grants matter only then.
+  const provider = new AttemptProvider({ ...options, refresh: true }, options.pending);
   const result = await auth(provider, {
     serverUrl: app.serverUrl, authorizationCode: options.code, scope: scopeOf(app), fetchFn: options.fetchFn,
   });

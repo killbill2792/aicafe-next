@@ -37,9 +37,11 @@ export class Apps {
    * registered automatically. Null means the deployment has not been given one yet. */
   private client(app: AppDefinition): PreregisteredClient | undefined | null {
     if (app.registration.mode === "dynamic") return undefined;
-    const clientId = this.env[app.registration.clientIdEnv];
-    const clientSecret = this.env[app.registration.clientSecretEnv];
-    return clientId && clientSecret ? { clientId, clientSecret } : null;
+    const { clientIdEnv, clientSecretEnv } = app.registration;
+    const clientId = this.env[clientIdEnv];
+    const clientSecret = clientSecretEnv ? this.env[clientSecretEnv] : undefined;
+    // A vendor that names no secret uses a public client: the ID alone is complete.
+    return clientId && (!clientSecretEnv || clientSecret) ? { clientId, ...(clientSecret ? { clientSecret } : {}) } : null;
   }
 
   async list(owner: Owner): Promise<AppSummary[]> {

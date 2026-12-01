@@ -46,7 +46,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Handoff contention and receipt replay are verified on disposable PostgreSQL. Official provider MCP servers (Square, Instagram, Meta Ads, Notion, Gmail, Google Drive) are connected through the MCP SDK's own OAuth client into native Vault credentials; verified against a loopback OAuth MCP server, real PostgreSQL as the application role, and the owner browser fixture.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Handoff contention and receipt replay are verified on disposable PostgreSQL. Official provider MCP servers (Square, Notion, Meta Ads, Gmail, Google Drive, and Instagram as experimental) are offered for connection through the MCP SDK's own OAuth client into native Vault credentials. Verified against a loopback OAuth MCP server, real PostgreSQL as the application role, and the owner browser fixture; no real provider sign-in has been exercised.",
       "journey": "Account linking, connecting official provider apps, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"

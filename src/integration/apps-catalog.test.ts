@@ -18,7 +18,7 @@ describe("app catalog", () => {
     for (const app of appCatalog) {
       if (app.registration.mode === "dynamic") continue;
       expect(app.registration.clientIdEnv).toMatch(/^[A-Z][A-Z0-9_]+$/);
-      expect(app.registration.clientSecretEnv).toMatch(/^[A-Z][A-Z0-9_]+$/);
+      if (app.registration.clientSecretEnv) expect(app.registration.clientSecretEnv).toMatch(/^[A-Z][A-Z0-9_]+$/);
       expect(JSON.stringify(app)).not.toMatch(/apps\.googleusercontent\.com|GOCSPX/);
     }
   });

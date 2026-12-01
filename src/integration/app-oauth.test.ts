@@ -67,4 +67,39 @@ describe("official MCP sign-in through the MCP SDK", () => {
     expect(result.clientInformation).toMatchObject({ client_id: "owned-client", client_secret: "owned-secret" });
     expect(mock.tokenRequests[0].get("client_secret")).toBe("owned-secret");
   });
+
+  it("signs in with a public client: an app ID, PKCE and no secret, without registering", async () => {
+    const publicClient: AppDefinition = { ...app(), registration: { mode: "preregistered", clientIdEnv: "X_ID" } };
+    const client = { clientId: "meta-app-id" };
+    const start = await beginAuthorization(publicClient, { redirectUrl, state, client });
+    expect(mock.registrations()).toBe(0);
+    expect(new URL(start.authorizationUrl).searchParams.get("client_id")).toBe("meta-app-id");
+    mock.challenges.set("code-4", new URL(start.authorizationUrl).searchParams.get("code_challenge")!);
+    const result = await completeAuthorization(publicClient, { redirectUrl, state, client, pending: start.pending, code: "code-4" });
+    expect(result.clientInformation).toMatchObject({ client_id: "meta-app-id" });
+    expect(result.clientInformation).not.toHaveProperty("client_secret");
+    expect(mock.tokenRequests[0].get("client_secret")).toBeNull();
+  });
+});
+
+describe("a server that offers no refresh grant, as Meta's Instagram server does not", () => {
+  let noRefresh: MockMcpOAuth;
+  beforeAll(async () => { noRefresh = await startMockMcpOAuth({ grantTypes: ["authorization_code"] }); });
+  afterAll(() => noRefresh.close());
+  beforeEach(() => noRefresh.reset());
+  const instagramLike = (): AppDefinition => ({ ...app(), serverUrl: `${noRefresh.base}/mcp` });
+
+  it("registers for only the grant the server offers, and completes a sign-in without a refresh token", async () => {
+    const start = await beginAuthorization(instagramLike(), { redirectUrl, state });
+    expect(noRefresh.registered[0].grant_types).toEqual(["authorization_code"]);
+    noRefresh.challenges.set("code-9", new URL(start.authorizationUrl).searchParams.get("code_challenge")!);
+    const result = await completeAuthorization(instagramLike(), { redirectUrl, state, pending: start.pending, code: "code-9" });
+    expect(result.tokens.access_token).toBe("access-1");
+    expect(result.tokens.refresh_token).toBeUndefined();
+  });
+
+  it("still registers for refresh where the server offers it", async () => {
+    await beginAuthorization(app(), { redirectUrl, state });
+    expect(mock.registered[0].grant_types).toEqual(["authorization_code", "refresh_token"]);
+  });
 });

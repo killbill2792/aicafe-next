@@ -12,6 +12,8 @@ export type MockMcpOAuth = {
   challenges: Map<string, string>;
   tokenRequests: URLSearchParams[];
   registrations: () => number;
+  /** The metadata each client sent when it registered. */
+  registered: Array<Record<string, unknown>>;
   reset: () => void;
   close: () => Promise<void>;
 };
@@ -22,10 +24,11 @@ const body = async (request: IncomingMessage) => {
   return Buffer.concat(chunks).toString("utf8");
 };
 
-export async function startMockMcpOAuth(): Promise<MockMcpOAuth> {
+export async function startMockMcpOAuth(options: { grantTypes?: string[] } = {}): Promise<MockMcpOAuth> {
+  const grantTypes = options.grantTypes ?? ["authorization_code", "refresh_token"];
   let base = "";
   let registrations = 0;
-  const state = { challenges: new Map<string, string>(), tokenRequests: [] as URLSearchParams[] };
+  const state = { challenges: new Map<string, string>(), tokenRequests: [] as URLSearchParams[], registered: [] as Array<Record<string, unknown>> };
   const server: Server = createServer(async (request, response) => {
     const path = new URL(request.url!, base).pathname;
     const send = (status: number, value: unknown, headers: Record<string, string> = {}) => {
@@ -42,13 +45,19 @@ export async function startMockMcpOAuth(): Promise<MockMcpOAuth> {
       return send(200, {
         issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`,
         registration_endpoint: `${base}/register`, response_types_supported: ["code"],
-        grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"],
+        grant_types_supported: grantTypes, code_challenge_methods_supported: ["S256"],
         token_endpoint_auth_methods_supported: ["none", "client_secret_post"],
       });
     }
     if (request.method === "POST" && path === "/register") {
       registrations += 1;
-      return send(201, { ...JSON.parse((await body(request)) || "{}"), client_id: `dynamic-${registrations}` });
+      const metadata = JSON.parse((await body(request)) || "{}");
+      state.registered.push(metadata);
+      // A server that does not offer a grant refuses a client that claims it.
+      if (Array.isArray(metadata.grant_types) && metadata.grant_types.some((grant: string) => !grantTypes.includes(grant))) {
+        return send(400, { error: "invalid_client_metadata", error_description: "unsupported grant_types" });
+      }
+      return send(201, { ...metadata, client_id: `dynamic-${registrations}` });
     }
     if (request.method === "POST" && path === "/token") {
       const params = new URLSearchParams(await body(request));
@@ -56,7 +65,7 @@ export async function startMockMcpOAuth(): Promise<MockMcpOAuth> {
       const expected = state.challenges.get(params.get("code") ?? "");
       const actual = createHash("sha256").update(params.get("code_verifier") ?? "").digest("base64url");
       if (params.get("grant_type") !== "authorization_code" || expected !== actual) return send(400, { error: "invalid_grant" });
-      return send(200, { access_token: "access-1", token_type: "Bearer", expires_in: 3600, refresh_token: "refresh-1", scope: "default" });
+      return send(200, { access_token: "access-1", token_type: "Bearer", expires_in: 3600, scope: "default", ...(grantTypes.includes("refresh_token") ? { refresh_token: "refresh-1" } : {}) });
     }
     return send(404, {});
   });
@@ -67,7 +76,8 @@ export async function startMockMcpOAuth(): Promise<MockMcpOAuth> {
     challenges: state.challenges,
     tokenRequests: state.tokenRequests,
     registrations: () => registrations,
-    reset: () => { registrations = 0; state.challenges.clear(); state.tokenRequests.length = 0; },
+    registered: state.registered,
+    reset: () => { registrations = 0; state.challenges.clear(); state.tokenRequests.length = 0; state.registered.length = 0; },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }

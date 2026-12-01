@@ -4,9 +4,10 @@
  * Every entry was probed against the live server on the `verified` date: an unauthenticated request answered with
  * an OAuth challenge, RFC 9728 protected-resource metadata, and RFC 8414 authorization-server metadata. `registration`
  * records what the authorization server actually advertised, not what we hoped for:
- * - `dynamic`: RFC 7591 dynamic client registration, so the owner clicks Connect and nothing else is needed.
- * - `preregistered`: the vendor offers no automatic registration, so it needs an OAuth client that this deployment
- *   owns, supplied through the named environment variables.
+ * - `dynamic`: the server advertises RFC 7591 dynamic client registration. Whether it accepts AI Cafe as a client is
+ *   confirmed only by the first real Connect: some servers recognize only a fixed set of clients (Meta says so).
+ * - `preregistered`: an OAuth client that this deployment owns, supplied through the named environment variables.
+ *   The secret is optional because some vendors, Meta's among them, use public clients with PKCE and no secret.
  *
  * Not listed because it could not be verified: TikTok. Its documented endpoint answered 404 on every path tried.
  * Add an app by appending an entry after probing it; no other code changes.
@@ -15,7 +16,7 @@ export type AppCategory = "pos" | "social" | "ads" | "email" | "files" | "knowle
 
 export type AppRegistration =
   | { mode: "dynamic" }
-  | { mode: "preregistered"; clientIdEnv: string; clientSecretEnv: string };
+  | { mode: "preregistered"; clientIdEnv: string; clientSecretEnv?: string };
 
 export type AppDefinition = {
   id: string;
@@ -39,14 +40,17 @@ export const appCatalog: readonly AppDefinition[] = [
     serverUrl: "https://mcp.squareup.com/mcp", registration: { mode: "dynamic" }, verified: "2026-12-01",
   },
   {
+    // Experimental: the server answers with an OAuth challenge, but Meta's documentation lists no Instagram MCP server
+    // (only Ads, Social Technologies and WhatsApp Business Tools), so its support for AI Cafe is not confirmed.
     id: "instagram", name: "Instagram", category: "social",
     summary: "Your Instagram account's content and publishing.",
     serverUrl: "https://mcp.facebook.com/instagram", registration: { mode: "dynamic" }, verified: "2026-12-01",
   },
   {
+    // Documented by Meta: a client Meta does not recognize must use a developer-provided Meta app ID.
     id: "meta-ads", name: "Meta Ads", category: "ads",
     summary: "Facebook and Instagram ad accounts, campaigns, catalogs and performance.",
-    serverUrl: "https://mcp.facebook.com/ads", registration: { mode: "dynamic" }, verified: "2026-12-01",
+    serverUrl: "https://mcp.facebook.com/ads", registration: { mode: "preregistered", clientIdEnv: "META_APP_ID" }, verified: "2026-12-01",
   },
   {
     id: "notion", name: "Notion", category: "knowledge",
