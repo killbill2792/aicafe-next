@@ -1871,11 +1871,6 @@
           "after": "89124513582c8fe6bbdfe53f7cad66f46b85075114e362a19eacf634fac0b265"
         },
         {
-          "id": "artifact:dev/verification/app-fixture-script.cjs",
-          "before": null,
-          "after": "698553ee4ef67b491c104d496878c95020f37685c1bae49f2def445a413cba5b"
-        },
-        {
           "id": "artifact:docs/assistant-ui-capabilities.md",
           "before": null,
           "after": "f9cbe7c75d9d481349ec27e1fe56e25f2e5b9c7d2854e3976e2bfe6dc9b1f6ef"
@@ -2097,16 +2092,6 @@
           "after": "ce37ef45133563be4ad78e95d7873a43a0442bc821ba6dfbc45591e62d70fda6"
         },
         {
-          "id": "artifact:src/application/conversation-contract.ts",
-          "before": null,
-          "after": "806c227726f6523e51d192d2359c07209e909fafacc2e2a92ae06d9a8bf28d51"
-        },
-        {
-          "id": "artifact:src/application/conversations.test.ts",
-          "before": null,
-          "after": "1c1506c4631809e93a16dbd963f651882d77816fbd0b9fef2070f8d01ee483ac"
-        },
-        {
           "id": "artifact:src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
           "before": null,
           "after": "aee8bb74ff4241ad4774645f5e12f3474efc35b73b7051d7e0b50bceacc0fec7"
@@ -2187,19 +2172,9 @@
           "after": "069bc71c7272d4920827f301f1ebce4848d682ac53b03e946132a7e9d9476297"
         },
         {
-          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
-          "before": null,
-          "after": "e5bff03f644104fc3e4242509e50db0709782decdf23dd2be2ef4503527f3c3b"
-        },
-        {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": null,
           "after": "1eaf26699622742384f21d4d23c0b4d616adb3bfb78708a93569baf3cc891292"
-        },
-        {
-          "id": "public-interface:src/application/conversation-contract.ts",
-          "before": null,
-          "after": "4c194e2b80d7bb84d2ce8765db81216038710765dbfe8f7753d94c19e9e51560"
         },
         {
           "id": "transport:src/application/conversations.ts",
@@ -2215,11 +2190,6 @@
           "id": "unclassified-artifact:src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
           "before": null,
           "after": "420db54d2945789cf24ca8bfd5412c10dafa82c99105585c05926c85c6b598eb"
-        },
-        {
-          "id": "wire-format:src/presentation/managed-conversation-adapter.ts",
-          "before": null,
-          "after": "18f51db965c1b9ef065b28d418a3d9190f5890affc91f5591c7722d9875b6bae"
         }
       ]
     },
@@ -2309,16 +2279,6 @@
           "after": "2d6f19f9d1bb1a623a09750ae2ad3d203cf36262dc690fa041d8be898445b00e"
         },
         {
-          "id": "artifact:src/application/generative-ui.ts",
-          "before": null,
-          "after": "8965b63a681f9ff0e1dd55ebf61f60cb6522e3708de4b488faad7393e1d0cb9d"
-        },
-        {
-          "id": "artifact:src/presentation/rich.tsx",
-          "before": null,
-          "after": "fc8bfbd8b86ef7f5947c50c61a8f99cc42d515f78bf7a25a1298ece83356e658"
-        },
-        {
           "id": "artifact:src/presentation/ui.tsx",
           "before": null,
           "after": "db578371266a9b0961e71f928a0eda5f63a641ae6b048f8d621b13a9cf1226e8"
@@ -2389,11 +2349,6 @@
           "after": "28f7727ec1d81488817b9aad2755ec57f294cc83d5201a5070d05cb9d2027a51"
         },
         {
-          "id": "public-interface:src/application/generative-ui.ts",
-          "before": null,
-          "after": "de5093b3c32f87ad7fb358abec51c39951c03fd3bbaaf024a0f5b42707c93155"
-        },
-        {
           "id": "runtime-dependency:package.json:exceljs",
           "before": null,
           "after": "b8c54dc37877cd52ce589f38c0060e0ec19b20f2622f0e12bc68ea727b1ae725"
@@ -2412,11 +2367,6 @@
           "id": "runtime-dependency:package.json:pdfjs-dist",
           "before": null,
           "after": "6ec2e8e900bb806a12fa13b44e0c321cd77814571804f9f44c9915e1c2a5ee5c"
-        },
-        {
-          "id": "runtime-lock:package-lock.json",
-          "before": null,
-          "after": "a38d46c980c4344c419e6ac44b40e25ae3088fc71db99fcb241d664dc9689874"
         },
         {
           "id": "transport:src/integration/business-mcp.ts",
@@ -2476,7 +2426,7 @@
         },
         {
           "path": "src/presentation/managed-conversation-adapter.ts",
-          "observation": "Local echo labeled awaiting confirmation; native history remains independent. Generic stream errors trigger recovery rather than failed-turn projection; prolonged interruption has separate status."
+          "observation": "The original label was removed by the consolidated correction; the current transient text projection has no confirmation label. Native history remains authoritative, and generic stream errors recover rather than imply failed execution."
         },
         {
           "path": "src/application/conversations.ts",
@@ -2503,11 +2453,6 @@
           "after": "4f2891d8ea3d7a7c32663751dc45a9890834532649613a93871a1296f64c61c2"
         },
         {
-          "id": "artifact:src/application/conversations.ts",
-          "before": null,
-          "after": "ddd9db531791e471302e5c464204cfd90d94e75b5fd90c5462b2be674259ed58"
-        },
-        {
           "id": "native-capability-candidate:src/presentation/workspace.tsx",
           "before": null,
           "after": "28fd0649563ee71904ea8953fec43fd645c6d5d921e87b763890cb21441c24b8"
@@ -2528,7 +2473,7 @@
         {
           "name": "Assistant UI 0.15.38 composer lifecycle",
           "reference": "https://www.assistant-ui.com/docs/guides/attachments",
-          "result": "Verified exact upstream thread-runtime-client.ts automatically merges submission/inTransit rows; remove custom PendingOwnerMessage/nativeEcho and text-only restoration. Use MessageNotSentError only for definite rejection and isSendDisabled for actual in-flight send. Native FIFO row reconciliation is not proof of cross-device identity; further test required."
+          "result": "Upstream composer owns attachment preparation and inTransit; text-only sends require onNew host message updates. Use upstream isOptimistic metadata, no confirmation label, send-only gating and native thread identity. Cross-device acknowledgement and ambiguous delivery are not solved by FIFO or timeout."
         },
         {
           "name": "OpenAI Managed Sessions",
@@ -2551,13 +2496,13 @@
           "result": "Keep native workbook/CSV writers and typed XLSX strings; broaden dangerous leading character policy. CSV is not universally safe in every editor, so reopen verification remains required."
         }
       ],
-      "ownership": "Assistant UI owns submission state, row display, composer lifecycle and renderers; OpenAI owns saved execution, approvals and history. Existing presentation adapter connects identities, recovery and pane placement. Native browser Worker and existing libraries own file processing. Application sets local size/time bounds and CSV policy. No new server, AI model, database, durable history or computer service.",
+      "ownership": "Assistant UI owns composer lifecycle and rendering; OpenAI owns saved execution, approvals and history. The later text-only correction restores the External Store host's immediate message projection, which native attachment inTransit alone cannot provide. Existing adapter owns necessary identity and pane placement. Native browser Worker and maintained libraries own file processing. No second transcript or agent runtime.",
       "replacementImpact": "Integrated with #13, replacing the separate submission projection; combined browser acceptance remains a release gate.",
       "authorization": "Owner explicitly asked to implement the reviewed corrections using native capabilities and examine overlapping PRs, not to launch another automated review or apply database migrations. Draft verification only; no production deployment in this step.",
       "evidence": [
         {
           "path": "src/presentation/managed-conversation-adapter.ts",
-          "observation": "Only saved provider messages supplied to external store; native inTransit rows rendered by upstream; send-only gating and distinct error handling. Exact cross-device reconciliation not yet validated."
+          "observation": "Current consolidated adapter retains native attachment preparation and projects text-only sends transiently via isOptimistic; send-only gating and distinct recovery remain. New user-item matching and the 15-second timeout require further cross-device/failure acceptance."
         },
         {
           "path": "src/presentation/thread.tsx",
@@ -2592,11 +2537,6 @@
           "after": "0315d63168e16fbcc48717d16f78709dbe184961ea6a72ea8342be9e1c47afd9"
         },
         {
-          "id": "artifact:dev/verification/owner-app.spec.cjs",
-          "before": null,
-          "after": "9e78b325d02f4e38a9989d4a2b46d43135ee8d022ae78e6bd19fcdc196c31952"
-        },
-        {
           "id": "artifact:docs/native-integration-consolidation.md",
           "before": null,
           "after": "aaa8a3fed68fe78284aa31bef8baebdf677bdbf069c75fda3b71b44f9fc21b10"
@@ -2607,29 +2547,9 @@
           "after": "0315d63168e16fbcc48717d16f78709dbe184961ea6a72ea8342be9e1c47afd9"
         },
         {
-          "id": "artifact:package-lock.json",
-          "before": null,
-          "after": "17c44fcb7e78af1107e20aeed56ffb81e6675a957cdbac90405232a6170bf2fd"
-        },
-        {
-          "id": "artifact:package.json",
-          "before": null,
-          "after": "dd30187e8459947f8e91ebb1736deb5807043248c0f846f7d0fb422d71d9e848"
-        },
-        {
           "id": "artifact:src/presentation/assistant-ui/elements/tool-timeline.tsx",
           "before": null,
           "after": "2a525d4e89c0538747038a612d9fe3b56b30d8a4c85ba7be9e92e11043f51fea"
-        },
-        {
-          "id": "artifact:src/presentation/conversation-runtime.tsx",
-          "before": null,
-          "after": "a471fa5ffc4ff25ca7ed9b1160472142dd6eebcaee82e2e02be515bdfdd06502"
-        },
-        {
-          "id": "artifact:src/presentation/design/system.css",
-          "before": null,
-          "after": "de6b56e57113140b19d8a97b7bb0f50d1cf7175ba4dc6377b02236bd4b29905d"
         },
         {
           "id": "artifact:src/presentation/document-attachment.ts",
@@ -2637,19 +2557,9 @@
           "after": "cb32283ef1c0ec4971ca315747b3ff432e129a958c81de8810523e2def8b57bc"
         },
         {
-          "id": "artifact:src/presentation/documents.tsx",
-          "before": null,
-          "after": "27a02c384f6aaa025f5577803229c0602ef53ab9efe12553829da9ea220c2c3d"
-        },
-        {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": null,
           "after": "e235a507d2877eb445a5d4538e506c6294fed68d6a8a6b8d7354741b5fccdb09"
-        },
-        {
-          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
-          "before": null,
-          "after": "70de99a15acf3ac113e2b17ef09fff5b2eae59ebe70295f9d496833060fd2262"
         },
         {
           "id": "artifact:src/presentation/office-document-client.ts",
@@ -2672,16 +2582,6 @@
           "after": "d7a3633dfd40a0d8a0336c95668afa2a814086b29b9f5080f9a0c91d94bb9ca6"
         },
         {
-          "id": "artifact:src/presentation/thread.tsx",
-          "before": null,
-          "after": "3636f99c7d02a6a0ae770c03823b4d1eeaded0916e5ba568675f2f2b17d86c71"
-        },
-        {
-          "id": "artifact:src/presentation/workspace.tsx",
-          "before": null,
-          "after": "1a1afdb91df5f09930eab8a3d9b99983ff392188dad16a38e3a091f508f47c91"
-        },
-        {
           "id": "external-interface:presentation:exceljs",
           "before": null,
           "after": "1c7570edb4793e76fc4f24370f8bfe24b096c6cf018a962a6b35c15856f52248"
@@ -2702,16 +2602,6 @@
           "after": "5b0b19e3fbfceab9dfe74746d7881b75706afaceb14a11ee3f8ccb4b1d52df8f"
         },
         {
-          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
-          "before": null,
-          "after": "84dcc3958a073ad564a77861d74fdcfade0a354cd14875287f9c58098959112e"
-        },
-        {
-          "id": "public-interface:src/presentation/workspace.tsx",
-          "before": null,
-          "after": "40260c1747ee92414cfd7828432ed01ce72904bfbf4352aeedf27a260d6a14cf"
-        },
-        {
           "id": "runtime-dependency:package.json:jszip",
           "before": null,
           "after": "8fcba5ed92d802df6c22a5abb5b0172ad74f95a8f7b952ce53517e783e15f285"
@@ -2720,11 +2610,6 @@
           "id": "transport:src/presentation/office-document-client.ts",
           "before": null,
           "after": "ac3a8bf38bdd78ee469e610c9d23177f67661985a8dab0b7e86731c38caf2f72"
-        },
-        {
-          "id": "unclassified-artifact:src/presentation/design/system.css",
-          "before": null,
-          "after": "c96ba3f41e50c40f5dbfc0f4f942bc41ed5fcfa8695a0f9b0a0f7d27477935a0"
         }
       ],
       "capabilities": [
@@ -2776,16 +2661,6 @@
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": null,
           "after": "ded62713bc3736c2565a950d000d11efc1849e58dd69196be27e40be3fb6ad81"
-        },
-        {
-          "id": "artifact:src/integration/business-mcp.ts",
-          "before": null,
-          "after": "95bf8d49dc6e21e9802cf7d333f69dcceef181c32ce4c5eda85f62a2e514165e"
-        },
-        {
-          "id": "public-interface:src/integration/business-mcp.ts",
-          "before": null,
-          "after": "6e18e18e709e7037230d2dc97e10199a02e34c5c406221642336c354b5164826"
         }
       ]
     },
@@ -2918,11 +2793,6 @@
           "after": "5ffc0d77f0675c9aee593eb93583b022d1b0d1cee1c04514a8b3b864742b8782"
         },
         {
-          "id": "artifact:dev/verification/app-fixture.cjs",
-          "before": null,
-          "after": "a3debe48679eb4c0b9ab2f5107446412f5abdadca29692745c1da2a8d3524986"
-        },
-        {
           "id": "artifact:docs/native-database-reliability.md",
           "before": null,
           "after": "5ffc0d77f0675c9aee593eb93583b022d1b0d1cee1c04514a8b3b864742b8782"
@@ -2933,19 +2803,9 @@
           "after": "abe4fa470a1ea82d7d203b0a42778d324ced93a30411bdebaa91e38c3eb66a2e"
         },
         {
-          "id": "artifact:src/application/workforce.ts",
-          "before": null,
-          "after": "b703550bc4162349d7adc6dfe312acda19fb4c617a913006f761e91c8c4d876f"
-        },
-        {
           "id": "artifact:src/application/workspace-http.ts",
           "before": null,
           "after": "587b5b9c5f051d9a7e992a7ec3899e480793074b1561604c45b91f7997ba4a0a"
-        },
-        {
-          "id": "artifact:src/business/business-records.test.ts",
-          "before": null,
-          "after": "b3ab312d22f478f6619b97bb8b7f55c6a0b9eb873322096191bf22ce290c4854"
         },
         {
           "id": "artifact:src/business/business-records.ts",
@@ -2966,11 +2826,6 @@
           "id": "artifact:src/business/test/workforce-fixture.sql",
           "before": null,
           "after": "df836f8a12721c099b5a7bc31e5f0d820629ad6e46e594c83ed4e99dd92bf185"
-        },
-        {
-          "id": "artifact:src/business/workforce-store.ts",
-          "before": null,
-          "after": "63ce1245a471cd99c70e89b5a21916d7547588293a8eb535126e38d974855152"
         },
         {
           "id": "artifact:supabase/migrations/20261201084300_workforce_read_authorization_version.sql",
@@ -3006,11 +2861,6 @@
           "id": "public-interface:src/business/business-records.ts",
           "before": null,
           "after": "e6628be17bbe91f5f03f02aac26ac4844d9fde4da8a41b5086e84b971f3e94d2"
-        },
-        {
-          "id": "public-interface:src/business/workforce-store.ts",
-          "before": null,
-          "after": "fcf9202f913bdb4a805f5b5d96fd2d7b52ed9096e71092524424c33347c3429f"
         },
         {
           "id": "runtime-env:business:VERCEL",
@@ -3056,11 +2906,6 @@
           "id": "transport:src/business/postgres-connection.ts",
           "before": null,
           "after": "a60ce71206a5e9a19fb63d5092d86c433c501aa5feaa38a571d8e016d058419f"
-        },
-        {
-          "id": "transport:src/business/workforce-store.ts",
-          "before": null,
-          "after": "397799af67955c32a5f6b5b09c791b90e49b6f0d7ac637462a85be9e8d0099b8"
         }
       ],
       "capabilities": [
@@ -3069,6 +2914,355 @@
         "business-mcp",
         "managed-tools-and-delegation",
         "managed-scheduling-and-recovery"
+      ]
+    },
+    {
+      "owner": "presentation",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history"
+      ],
+      "id": "consolidated-native-text-and-responsive-ui",
+      "title": "Native conversation lifecycle and responsive presentation reconciliation",
+      "necessity": "Preserve the already working UI behavior during consolidation. In Core 0.3.38, ordinary text bypasses native attachment preparation; the External Store contract requires the host to update visible messages. Preserve the same local draft identity while the provider creates the session, and keep the composer anchored to the visible viewport. Native required actions remain reachable across pane changes.",
+      "ownership": "Assistant UI owns composer, remote thread list and rendering; OpenAI owns native session, message and turn history. Existing host adapter projects a transient row and maps provider state, without a second runtime or durable transcript. The current newly observed user-item acknowledgement and 15-second cleanup are limitations, not proof of exact cross-device delivery. Presentation owns layout, work indication and pane placement.",
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI External Store Runtime",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Pinned composer attachment path does not project ordinary text automatically. Host supplies isOptimistic row in existing native runtime; no second message store. Use native local thread identity and send-only gating."
+        },
+        {
+          "name": "OpenAI Managed Agents error recovery",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
+          "result": "Saved state and native required actions remain authoritative, no automatic resend. Connection interruption is distinct from terminal failure."
+        },
+        {
+          "name": "Browser VisualViewport",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport",
+          "result": "Existing mobile flex and viewport integration retained; no alternate chat implementation."
+        }
+      ],
+      "replacementImpact": "Changing provider requires adapting the existing contracts, not migrating a second conversation system. Test-only browser measurements add no product runtime or model calls. Exact cross-device acknowledgement and slow/ambiguous delivery remain unverified.",
+      "authorization": "Owner requested restoring prior functionality, UI-only end-to-end latency verification and native architectural reconciliation; not deployment or backend review.",
+      "evidence": [
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Current source projects text-only outgoing row, with upstream optimistic metadata, and retains native send-only gating and error recovery. New-user-item detection and timer must not be treated as identity proof."
+        },
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "Existing Remote Thread List runtime, provider initialization bridge and same native local thread identity; no extra agent execution."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Native ThreadPrimitive and ComposerPrimitive rendering; visible computer request independently of pane; no ordinary confirmation label."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Draft navigation derives from runtime state and stable native local thread identity; mobile visual viewport bridge."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Existing responsive shell and working visuals retained."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Previous run 46710177960 passed mobile Chromium/WebKit first-send regression. New two-round benchmark deliberately gates POST and logs browser observations; its exact-head result must be read separately."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": null,
+          "after": "5747587c26a60d6a1508f54e00e5141264a78eaddd4158f899f2984483b73e3a"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": null,
+          "after": "1a23f1c71cc5097d27dda55d16df56fbf0bac2296d2c4ed7e0b0bdfd4d07cef0"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": null,
+          "after": "5a7a2d1af3c8f161b535cb1c5d1ec806ed4652cb91dcf10806977d5c23917f88"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": null,
+          "after": "98fad26c91fd62922287184a7c0510e0fc7d178fde9463c8686819991e694f1e"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": null,
+          "after": "163bb6ae8795873640ae122748bfff1f1ca60e67aa9aef59e5006c9004c6d954"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": null,
+          "after": "2252a5f11cd58b963780c09048f30f2dd3f2391fe7febafe73fe92731c35f6ce"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": null,
+          "after": "b45833f714216a9ffa3456985e8e22b983903ac083fa499346c9d0d0cec7b4dc"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": null,
+          "after": "196d4d030cc0734cfc3b68fa5f2e90b941f2a44da0c733f0633c935da7126d2e"
+        },
+        {
+          "id": "wire-format:src/presentation/managed-conversation-adapter.ts",
+          "before": null,
+          "after": "38017a1547ac4f43eada79b889b4bd429a003605611fd9cfaa6d6ed4125346e1"
+        }
+      ]
+    },
+    {
+      "id": "native-generative-chart-and-owner-interaction",
+      "title": "Native generative rendering, on-demand guidance, chart export and interaction contract",
+      "owner": "presentation",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history"
+      ],
+      "necessity": "Owner requested advanced charts, local export, persistent widget settings and on-demand guidance. Existing Assistant UI Generative Frame and Diagrammatic packages supply the renderers; the native interaction callback requires a host persistence boundary because provider history does not own arbitrary local settings.",
+      "ownership": "Upstream createWidgetToolkit/createSpecToolkit, JSONGenerativeUI, Diagrammatic Chart and validateSpec own rendering and schema behavior. Existing application builds native discoverable tools and uses upstream buildWidgetInstructions with empty module preload. Existing presentation uses the native interaction record callback, and browser download/serialization. WidgetSnapshot is only owner UI state, not agent history. Server registry is request-scoped; cross-call incremental edit and general-purpose Interactables are not implemented. Backend persistence authorization/schema review remains separately owned.",
+      "nativeAlternatives": [
+        {
+          "name": "Generative Frame",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs",
+          "result": "Use pinned 0.0.12 toolkit, opaque-origin frame and on-demand read_me guidance. Automatic repair/report and separate generation agent disabled. Complete replacements rather than pretending a request-local registry supports cross-call patches."
+        },
+        {
+          "name": "Diagrammatic",
+          "reference": "https://www.assistant-ui.com/diagrammatic/docs",
+          "result": "Pin published 0.0.4 and use upstream renderer/validator, not a new chart engine. Local safety/resource checks constrain potentially unsafe SVG passthrough; no model routing or forced analytical grammar."
+        },
+        {
+          "name": "Assistant UI",
+          "reference": "https://www.assistant-ui.com/docs/tools/interactables",
+          "result": "Use native interaction records for current widget state. Do not claim full generic Interactables or incremental editing until verified."
+        }
+      ],
+      "replacementImpact": "Presentation packages and shared schemas can change without changing agent execution. Browser exports create no model turn. Existing native tool schemas and guidance still use tokens when exposed; new employee provisioning uses lazy guidance but existing agents have not been refreshed.",
+      "authorization": "Owner requested chart and widget features, native ownership and on-demand instructions, no repair/generation agents or hosted computer for rendering. No database migration or paid live test authorized here.",
+      "evidence": [
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Existing native component catalog and tools, upstream createWidgetTools/buildWidgetInstructions preload modules empty."
+        },
+        {
+          "path": "src/application/diagrammatic.ts",
+          "observation": "Native validateSpec and CHART_TYPES; application guard for SVG props and resource limits. Not a second renderer."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Pinned upstream frame and spec toolkit, native Chart, local SVG/JSON export and explicit composer state sharing; opaque-origin network-denied settings retained."
+        },
+        {
+          "path": "src/application/conversation-contract.ts",
+          "observation": "Native session/input contracts retained; WidgetSnapshot contains only tool-call scoped interaction state."
+        },
+        {
+          "path": "package-lock.json",
+          "observation": "Compared pre-chart consolidated lock 50a2d795 to current head: only node_modules/diagrammatic 0.0.4 and root dependency declaration changed; no other package versions changed. Previous dependency decisions retained."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Run 46710177960 passed chart rendering/export, local controls and explicit state-sharing fixture. Reload persistence, cross-device behavior and universal exports remain open."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:package-lock.json",
+          "before": null,
+          "after": "0db1d571877103d8f8da95bc901855d469a6a3ddf04fe0340f64c7e2896e7d40"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": null,
+          "after": "fc13b2f72c1c53f2b253deafe6f90c14f366ebf3d04fc966019f7324d8660f64"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": null,
+          "after": "1d7c1f3302f28e8db2ef8601cdafd505ccb911dd9f07a00a6e7474d1cb511caa"
+        },
+        {
+          "id": "artifact:src/application/diagrammatic.test.ts",
+          "before": null,
+          "after": "14ba339d21fb12d36357c321f1c79610d37da44f0011b9963769b88c14c75163"
+        },
+        {
+          "id": "artifact:src/application/diagrammatic.ts",
+          "before": null,
+          "after": "c1207e76625acf26573fdb323e52dd42b30dca42ca0b568b961ebfd333606a47"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": null,
+          "after": "474b6821c6f3e84cf6f24f017c99e46b793110b8f393dbba09544e24ec0bcb7e"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": null,
+          "after": "0ceb60221e62ca345a4cf7c085f34301ee51e802f08ff802df28f703dfd22c4a"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/diagrammatic.ts",
+          "before": null,
+          "after": "0d6b9cf1d0c951b54644e1fbcf1db7057a4278b27007985aca2af01a0ed6c74c"
+        },
+        {
+          "id": "external-interface:application:diagrammatic/spec",
+          "before": null,
+          "after": "8bd6920ad8618f53e41c19e26549f2be51750c014566cc1fc833df1702b99d26"
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": null,
+          "after": "235847d06ce7ade713a4fa0e02757b2b17e3187f9c376b7bf68c3083f3928eda"
+        },
+        {
+          "id": "external-interface:presentation:diagrammatic/spec",
+          "before": null,
+          "after": "960c9b84fc90508976f9ce4f746df05f116502581b6bf558633cb94279ae526f"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": null,
+          "after": "d8b3425c663abbc852acb371a123b5d7040ab311160389fecd01c19b902971bb"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": null,
+          "after": "23f9898151f2a5a0013c4103e3d80e05c20416b7ce45554dd59806354a457f64"
+        },
+        {
+          "id": "runtime-dependency:package.json:diagrammatic",
+          "before": null,
+          "after": "06f43807abd44a36114eeb6fa116ab33b172bc1c466d9dcbce58ff52771844fa"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": null,
+          "after": "48012545ff0f55bbd52ade40c5f721807813bf8a2e07901548301da469ec50b7"
+        },
+        {
+          "id": "transport:src/application/diagrammatic.test.ts",
+          "before": null,
+          "after": "74117fea0a8c3ac545a2e8052cdb7f39159de4521444a81c7b8660bb829f696d"
+        },
+        {
+          "id": "wire-format:src/presentation/rich.tsx",
+          "before": null,
+          "after": "a1c9fd206d8974f7ed4355fc1c2461796d872afb9991c8cfd4a2752e473ca55f"
+        }
+      ]
+    },
+    {
+      "id": "native-local-document-export-reconciliation",
+      "title": "Retain local deterministic document handling and report export",
+      "owner": "presentation",
+      "capabilities": [
+        "conversation-presentation"
+      ],
+      "necessity": "Retain the owner-requested document workspace and safe report exports across consolidation; avoid asking a model or hosted computer to parse or export local documents.",
+      "ownership": "Maintained PDF.js, Mammoth, JSZip and ExcelJS parse supported documents; browser worker and native attachment abort signal govern local lifetime. Native browser clipboard, print and downloads perform exports. Application owns input resource and spreadsheet safety boundaries. No new parser service or AI execution.",
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI attachments",
+          "reference": "https://www.assistant-ui.com/docs/guides/attachments",
+          "result": "Reuse existing native text attachment contract, local conversion only."
+        },
+        {
+          "name": "PDF.js",
+          "reference": "https://mozilla.github.io/pdf.js/api/draft/module-pdfjsLib-PDFPageProxy.html",
+          "result": "Native streaming text extraction and cancellation."
+        },
+        {
+          "name": "ExcelJS",
+          "reference": "https://github.com/exceljs/exceljs",
+          "result": "Existing typed spreadsheet and CSV writers; common browser export helper reused."
+        }
+      ],
+      "replacementImpact": "Local parser/export libraries can be replaced behind existing attachment and file-export interfaces; no native session migration. Scanned files, original binary persistence and universal widget exports remain limitations.",
+      "authorization": "Owner requested native document capabilities, cost control and preservation of prior functionality.",
+      "evidence": [
+        {
+          "path": "src/presentation/documents.tsx",
+          "observation": "Existing manual draft editing, Markdown/print/Excel/CSV and clipboard; spreadsheet-safe text handling."
+        },
+        {
+          "path": "src/presentation/file-export.ts",
+          "observation": "Shared browser Blob URL download and filename helper; no server or model call."
+        },
+        {
+          "path": "src/presentation/document-attachment.ts",
+          "observation": "Existing bounded PDF.js extraction and native attachment lifecycle; office worker retained."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/documents.tsx",
+          "before": null,
+          "after": "f6b28d5779ccb620f08d0c5529bd5c94aa5196de94c7c08b0c76cad959556c12"
+        },
+        {
+          "id": "artifact:src/presentation/file-export.ts",
+          "before": null,
+          "after": "9cb15a68afb85a003822689b63ecf19f591b74ddf6d503554bfb755394bfbf28"
+        }
+      ]
+    },
+    {
+      "id": "ui-conversation-benchmark-and-native-architecture-record",
+      "title": "UI-only acceptance measurements and architecture clarification",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Changes describe native authority and acceptance requirements, and instrument only the existing disposable Playwright fixture. No production runtime dependency, provider request, data service, public runtime contract or model execution added. The benchmark measures browser frame observations before and after a controlled POST delay, not real model performance; the previous report's incomplete status remains historical evidence.",
+      "evidence": [
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "Clarifies native runtime authority, required minimal adapter and acceptance gaps; no new capability authority."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "First and follow-up journey gates POST, checks immediate bubble/thread/working state, no label, one POST and duplicate-free reloaded history; reports browser timing."
+        },
+        {
+          "path": "dev/verification/app-fixture-script.cjs",
+          "observation": "First timing attempt failed on both Chromium projects because fixture input on new session creation is JSON serialized, not bare text. Use fixture-only includes matching, retaining the native production path. Rerun before declaring the journey passed."
+        },
+        {
+          "path": "docs/consolidated-native-regression-report.md",
+          "observation": "Existing source-level report distinguishes unfinished features and test evidence."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "bff55ef0353aac9d8222b154c19745904c2b4062969b796d734237f413204196",
+          "after": "b4b02003eb33a1a14ce74349c35ee1ffc579db58f001187cbd914382740dd5ca"
+        },
+        {
+          "id": "architecture-proposal:docs/consolidated-native-regression-report.md",
+          "before": null,
+          "after": "e366501e865f30a095f98dadbca839c5be77dea9fa762b02cf69c5a772ff6eb6"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "bff55ef0353aac9d8222b154c19745904c2b4062969b796d734237f413204196",
+          "after": "b4b02003eb33a1a14ce74349c35ee1ffc579db58f001187cbd914382740dd5ca"
+        },
+        {
+          "id": "artifact:docs/consolidated-native-regression-report.md",
+          "before": null,
+          "after": "e366501e865f30a095f98dadbca839c5be77dea9fa762b02cf69c5a772ff6eb6"
+        }
       ]
     }
   ]

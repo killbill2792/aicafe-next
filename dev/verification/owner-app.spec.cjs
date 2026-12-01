@@ -605,7 +605,8 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       await new Promise(resolve=>setTimeout(resolve,Math.max(0,delayMs-(Date.now()-arrival))));
       await expect(page.locator(".msg-ai",{hasText:reply})).toHaveCount(0);
     } finally {
-      await page.evaluate(()=>{const m=window.__ownerLatency; if(m) m.release=performance.now()-m.started;});
+      const observed=await page.evaluate(()=>{const m=window.__ownerLatency; if(m) m.release=performance.now()-m.started; return m;});
+      console.log("OWNER_UI_PRE_RELEASE "+JSON.stringify({phase,browser:testInfo.project.name,postCount:count,...observed}));
       release();
     }
     await expect(page.locator(".msg-ai",{hasText:reply})).toBeVisible({timeout:30000});
