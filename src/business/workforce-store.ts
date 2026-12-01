@@ -90,10 +90,10 @@ export class WorkforceStore {
 
   constructor(connectionString: string) {
     const transactionUrl = workforceTransactionUrl(connectionString);
-    this.pool = postgresPool(transactionUrl);
+    this.pool = postgresPool(transactionUrl, "transaction");
     const sessionUrl = workforceSessionUrl(connectionString);
     // Keep long-lived advisory locks isolated from ordinary short operations.
-    this.lockPool = transactionUrl === sessionUrl && process.env.VERCEL !== "1" ? this.pool : postgresPool(sessionUrl);
+    this.lockPool = transactionUrl === sessionUrl && process.env.VERCEL !== "1" ? this.pool : postgresPool(sessionUrl, "session");
   }
 
   async close() {
@@ -174,7 +174,7 @@ export class WorkforceStore {
     );
   }
 
-  async claimMembershipRevocations(businessId: string) {
+  async claimMembershipRevocations(businessId: string | null = null) {
     return (await this.pool.query<{ receipt: string; business_id: string; owner_id: string }>(
       "select * from aicafe_workforce.claim_membership_revocations($1)", [businessId],
     )).rows;
