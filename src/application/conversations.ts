@@ -16,6 +16,12 @@ const submittedInput = z.object({
   content: conversationInputParts,
 });
 const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
+// Authentication values go directly to OpenAI, never to chat history or logs.
+const browserAuthInput = z.object({ requestId: z.string().min(1), response: z.discriminatedUnion("action", [
+  z.object({ type: z.literal("browser_authentication"), action: z.literal("cancel") }),
+  z.object({ type: z.literal("browser_authentication"), action: z.literal("submit"), selected_option: z.string().optional(),
+    fields: z.array(z.object({ field_id: z.string().min(1), value: z.string().max(16384) })).max(6) }),
+]) });
 const threadChange = z.object({ title: z.string().trim().min(1).max(512).optional(), status: z.enum(["regular", "archived"]).optional() })
   .refine((change) => change.title !== undefined || change.status !== undefined);
 const feedbackInput = z.object({ messageId: z.string().min(1), rating: z.enum(["positive", "negative"]), comment: z.string().nullable().optional() });
@@ -57,7 +63,7 @@ function functionOutput(output: unknown) {
   return output;
 }
 
-function visibleItem(item: AgentSessionItem, index?: number): ConversationItem | undefined {
+function visibleItem(item: AgentSessionItem, index?: number, hostedDetails = false): ConversationItem | undefined {
   if (item.type === "message") {
     const id = item.id ?? (index === undefined ? undefined : `${item.turn_id}:message:${index}`);
     if (!id) return;
@@ -102,7 +108,13 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
       return { ...native, action: item.action };
     case "command_execution":
       return { ...native, exit_code: item.exit_code, duration_ms: item.duration_ms,
+        ...(hostedDetails ? { command: item.command, cwd: item.cwd, output: item.output ?? undefined } : {}),
         failed: item.exit_code != null && item.exit_code !== 0 };
+    case "computer_use_call": {
+      const screenshot = item.output?.type === "computer_screenshot" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.output.image_url)
+        ? item.output : undefined;
+      return { ...native, title: item.title, ...(hostedDetails && screenshot ? { output: screenshot } : {}) };
+    }
     case "create_subagent_call":
       return { ...native, agent_id: item.agent_id, model: item.model, reasoning_effort: item.reasoning_effort,
         content: item.content.filter((part) => part.type === "output_text") };
@@ -131,6 +143,18 @@ function requiredActions(session: AgentSession) {
         server: action.request.server_label, message: action.request.message,
         ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
       });
+    } else if (action.type === "computer_use_approval_request") {
+      const request = action.request;
+      if (request.type === "browser_origin_access") {
+        approvals.push({ id: action.request_id, turnId: action.turn_id, tool: request.type, server: request.origin,
+          message: request.reason ?? "Allow the browser to access this website?", arguments: { origin: request.origin } });
+      } else {
+        approvals.push({ id: action.request_id, turnId: action.turn_id, tool: request.type, server: request.credential_origin ?? "Website",
+          message: request.reason ?? "Sign in to continue", browserAuthentication: {
+            credentialOrigin: request.credential_origin, fields: request.fields.map(({ id, label, required, type }) => ({ id, label, required, type })),
+            options: request.options.map(({ id, label, field_ids }) => ({ id, label, field_ids })),
+          } });
+      }
     } else if (action.type !== "function_call" || action.name !== promptUserTool.name) unsupportedActions++;
   }
   return { approvals, unsupportedActions };
@@ -138,7 +162,7 @@ function requiredActions(session: AgentSession) {
 
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
-  scope?: { employee: Employee; connection: WorkforceConnection },
+  scope?: { employee: Employee; connection: WorkforceConnection }, hostedDetails = false,
 ): Promise<ConversationHistory> {
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
@@ -153,7 +177,7 @@ export async function conversationHistory(
       }
       continue;
     }
-    const visible = visibleItem(item, index++);
+    const visible = visibleItem(item, index++, hostedDetails);
     if (visible) messages.push(visible);
   }
   // A `prompt_user` call is answered exactly when the session holds its native result.
@@ -164,7 +188,7 @@ export async function conversationHistory(
   }
   if (session.environment.type === "openai_hosted") {
     for await (const file of workforce.agents.artifacts(id, signal)) {
-      files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes });
+      files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes, path: file.path });
     }
   }
   let latestTurn: ConversationTurn | undefined;
@@ -218,14 +242,16 @@ export async function conversationHistory(
   const activeTurnId = active && latestTurn && ["queued", "in_progress", "waiting"].includes(latestTurn.status)
     ? latestTurn.id : undefined;
   const executionError = sessionError(session.error);
-  return { status: session.status, activeTurnId, latestTurn, ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
+  return { status: session.status, activeTurnId, latestTurn, ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session), ...(session.environment.type === "openai_hosted" ? { computer: {
+    desktop: session.environment.desktop?.enabled === true, size: session.environment.container_size,
+  } } : {}) };
 }
 
 function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
   switch (event.type) {
     case "agent.session.turn.item.added":
     case "agent.session.turn.item.done": {
-      const item = visibleItem(event.item);
+      const item = visibleItem(event.item, undefined, true);
       if (item) return { type: event.type, item };
       return;
     }
@@ -237,6 +263,18 @@ function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
         content_index: event.content_index, text: event.type === "agent.session.turn.output_text.delta" ? event.delta : event.text,
       };
     }
+    case "agent.output.command_execution_output.delta":
+      if (event.turn_id) return { type: event.type, turn_id: event.turn_id, item_id: event.item_id, delta: event.delta };
+      return;
+    case "agent.session.environment.connected":
+    case "agent.session.environment.disconnected":
+    case "agent.session.environment.expired":
+    case "agent.session.environment.pending":
+    case "agent.session.environment.ready":
+    case "agent.session.environment.suspended":
+      return { type: "aicafe.environment.status", status: event.environment.status };
+    case "agent.session.environment.reset":
+      return { type: "aicafe.environment.status", status: "reset" };
     case "agent.session.turn.in_progress":
       if (!event.turn.subagent_id) return { type: event.type, turn_id: event.turn_id };
       return;
@@ -320,7 +358,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         // Subscribe before reading persisted state. The provider does not replay deltas.
         const stream = await workforce.agents.subscribe(id, signal);
         const snapshot = await workforce.withEmployeeRead(owner, employeeId, async (employee, connection) => {
-          const snapshot = await conversationHistory(workforce, id, signal, { employee, connection });
+          const snapshot = await conversationHistory(workforce, id, signal, { employee, connection }, true);
           emit({ type: "aicafe.session.snapshot", history: snapshot });
           return snapshot;
         });
@@ -331,6 +369,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         const snapshotText = new Map(snapshot.items.flatMap((item) => item.type === "message" && item.status === "in_progress"
           ? [[item.id, new Map(item.content.flatMap((part, index) => part?.type === "output_text" && part.text ? [[index, part.text] as const] : []))] as const]
           : []));
+        // A partial command snapshot has no delta offset; the final item is authoritative.
+        const partialCommands = new Set(snapshot.items.filter(item => item.type === "command_execution" && item.status === "in_progress" && item.output).map(item => item.id));
         let nextSavedRead = 0;
         for await (const event of stream) {
           if (signal.aborted) break;
@@ -340,7 +380,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           const visible = visibleEvent(event);
           if (visible) {
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
-            if (itemId && complete.has(itemId)) continue;
+            if (itemId && complete.has(itemId) && !(visible.type === "agent.session.turn.item.done" && visible.item.type === "computer_use_call" && visible.item.output)) continue;
+            if (visible.type === "agent.output.command_execution_output.delta" && partialCommands.has(visible.item_id)) continue;
             if (visible.type === "agent.session.turn.output_text.delta") {
               const parts = snapshotText.get(visible.item_id);
               const confirmed = parts?.get(visible.content_index);
@@ -369,7 +410,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
             await workforce.withEmployeeRead(owner, employeeId, async (employee, connection) => {
-              const history = await conversationHistory(workforce, id, signal, { employee, connection });
+              const history = await conversationHistory(workforce, id, signal, { employee, connection }, true);
               emit({ type: "aicafe.session.snapshot", history });
             });
           }
@@ -454,6 +495,13 @@ export async function managedConversationRequest(request: Request, path: string[
     if (request.method === "GET") {
       return await workforce.readConversation(owner, id, async (session, employee, connection) => {
         if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request);
+        if (operation === "workspace-files" && session.environment.type === "openai_hosted") {
+          const environment = await workforce.agents.environment(session.environment.id, request.signal);
+          if (environment.status !== "connected") return json({ status: environment.status, files: [] });
+          const cursor = new URL(request.url).searchParams.get("page") ?? undefined;
+          const page = await workforce.agents.workspaceFiles(session.environment.id, cursor, request.signal);
+          return json({ status: environment.status, files: page.data.map(({ path, size_bytes }) => ({ path, size: size_bytes })), next: page.hasNextPage() ? page.next : null });
+        }
         if (operation === "artifacts" && artifact) {
           const file = await workforce.agents.artifact(session.id, artifact, request.signal);
           return artifactResponse(file, workforce, owner, employee.id);
@@ -479,8 +527,46 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
-      await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
+      const pending = session.required_actions?.find(action => "request_id" in action && action.request_id === decoded.data.requestId);
+      if (pending?.type === "computer_use_approval_request") {
+        if (pending.request.type !== "browser_origin_access") throw new AccessError(400, "Use the secure website sign-in form.");
+        await workforce.answerBrowserOrigin(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
+      } else {
+        await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
+      }
       return new Response(null, { status: 202, headers: noCache });
+    }
+    if (request.method === "POST" && operation === "browser-authentication") {
+      if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
+      const decoded = browserAuthInput.safeParse(await request.json().catch(() => null));
+      if (!decoded.success) throw new AccessError(400, "Send a valid website sign-in response.");
+      const { requestId, response } = decoded.data;
+      const pending = session.required_actions?.find(action => action.type === "computer_use_approval_request" && action.request_id === requestId);
+      if (pending?.type !== "computer_use_approval_request" || pending.request.type !== "browser_authentication") throw new AccessError(409, "This sign-in request is no longer active.");
+      if (response.action === "submit") {
+        const { fields, options } = pending.request;
+        const option = options.find(value => value.id === response.selected_option);
+        if (options.length ? !option : response.selected_option !== undefined) throw new AccessError(400, "Choose a current sign-in method.");
+        const allowed = fields.filter(field => !option || option.field_ids.includes(field.id));
+        const supplied = new Map(response.fields.map(field => [field.field_id, field.value]));
+        if (supplied.size !== response.fields.length || response.fields.some(field => !allowed.some(candidate => candidate.id === field.field_id)) ||
+            allowed.some(field => field.required && !supplied.get(field.id)) || Buffer.byteLength(JSON.stringify({ fields: response.fields, selected_option: response.selected_option })) > 120 * 1024) {
+          throw new AccessError(400, "Complete the active sign-in fields.");
+        }
+      }
+      await workforce.answerBrowserAuthentication(owner, employee.id, session.id, requestId, response);
+      return new Response(null, { status: 202, headers: noCache });
+    }
+    if (request.method === "POST" && operation === "workspace-files") {
+      if (employee.state !== "active" || session.environment.type !== "openai_hosted") throw new AccessError(409, "The computer is unavailable.");
+      if (session.status !== "idle") throw new AccessError(409, "Wait for the current turn to end before uploading.");
+      const form = await request.formData().catch(() => null);
+      const file = form?.get("file");
+      if (!(file instanceof File) || !file.name || file.name === "." || file.name === ".." || /[\\/\u0000-\u001f]/.test(file.name) || file.size > 4 * 1024 * 1024) {
+        throw new AccessError(400, "Choose a file up to 4 MiB with a simple file name (the Vercel request limit applies).");
+      }
+      const saved = await workforce.uploadWorkspaceFile(owner, session.id, "/workspace/" + file.name, Buffer.from(await file.arrayBuffer()).toString("base64"));
+      return json({ path: saved.path, size: saved.size_bytes }, 201);
     }
     if (request.method === "POST" && operation === "cancel") {
       await workforce.cancelConversation(owner, employee.id, session.id);
