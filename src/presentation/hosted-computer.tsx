@@ -16,7 +16,7 @@ import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 export function HostedToolActivity(props: ToolCallMessagePartProps) {
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
-  const args = props.args as Record<string, unknown>;
+  const args = (props.args ?? {}) as Record<string, unknown>;
   if (props.toolName === "computer_use_call") {
     const output = props.result as { type?: string; image_url?: string } | undefined;
     const screenshot = output?.type === "computer_screenshot" && typeof output.image_url === "string" && output.image_url.startsWith("data:image/jpeg;base64,") ? output.image_url : undefined;
