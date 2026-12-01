@@ -1,4 +1,4 @@
-import type { AgentSessionItem } from "../ai/managed-agents";
+import type { AgentSessionItem, ComputerApprovalRequest, ComputerApprovalResponse } from "../ai/managed-agents";
 
 export type MessagePart =
   | { type: "input_text" | "output_text"; text: string }
@@ -62,13 +62,19 @@ export type ConversationApproval = {
   server: string;
   message: string;
   arguments?: Record<string, unknown>;
+  computerRequest?: ComputerApprovalRequest;
 };
+
+export type { ComputerApprovalResponse };
+export type WorkspaceFile = { path: string; size: number };
+export type WorkspaceFilePage = { files: WorkspaceFile[]; next?: string };
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
 
 export type ConversationHistory = {
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
+  environment?: { type: "openai_hosted"; desktop: boolean; status?: string; resetCount?: number };
   latestTurn?: ConversationTurn;
   executionError?: NativeExecutionError;
   approvals?: ConversationApproval[];
@@ -95,6 +101,9 @@ export type ConversationEvent =
       content_index: number;
       text: string;
     }
+  | { type: "agent.output.command_execution_output.delta"; item_id: string; turn_id: string; delta: string }
+  | { type: "aicafe.environment.status"; status: string }
+  | { type: "agent.session.environment.reset"; resetCount: number }
   | { type: "agent.session.turn.in_progress"; turn_id: string }
   | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn }
   | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }
@@ -122,3 +131,8 @@ export type ConversationThread = {
 export type ConversationThreadPage = { conversations: ConversationThread[]; nextCursor?: string };
 export type ConversationThreadChange = { title?: string; status?: "regular" | "archived" };
 export type ConversationFeedback = { messageId: string; rating: "positive" | "negative"; comment?: string | null };
+
+// Owner UI state, not a provider message or a tool result. Store only the
+// latest native interaction snapshot per tool call.
+export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
+export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };

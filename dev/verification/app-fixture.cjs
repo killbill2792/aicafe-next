@@ -51,6 +51,7 @@ async function startPostgres() {
     "20261130100000_workforce_membership_webhook.sql",
     "20261130185958_remove_unsafe_workforce_pg_net_transport.sql",
     "20261130190422_workforce_native_queue_claim.sql",
+    "20261201084400_workforce_shared_revocation_queue.sql",
   ]);
   for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort().filter((name) => !deliveryOnly.has(name))) {
     await db.query(fs.readFileSync(path.join(root, "supabase/migrations", file), "utf8"));
@@ -109,7 +110,10 @@ async function startSupabase(db) {
       const table = url.pathname.slice("/rest/v1/".length);
       const eq = (k) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
       let rows = [];
-      if (table === "memberships") rows = (await db.query("select role, can_see_profit from public.memberships where business_id = $1 and user_id = $2", [eq("business_id"), eq("user_id")])).rows;
+      if (table === "memberships") rows = (await db.query(
+        "select business_id, role, can_see_profit from public.memberships where ($1::uuid is null or business_id = $1) and user_id = $2",
+        [eq("business_id") || null, eq("user_id")])).rows.filter(row =>
+          (!eq("role") || row.role === eq("role")) && (!eq("can_see_profit") || String(row.can_see_profit) === eq("can_see_profit")));
       else if (table === "businesses") rows = (await db.query("select name, timezone, currency from public.businesses where id = $1", [eq("id")])).rows;
       const single = (req.headers.accept ?? "").includes("vnd.pgrst.object");
       if (single) return rows.length === 1 ? send(res, 200, rows[0]) : send(res, 406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: `The result contains ${rows.length} rows` });
@@ -137,7 +141,7 @@ function emulator() {
       const { authorization, headers, ...transport } = tool.transport;
       return { ...tool, transport };
     }) }, created_at: s.created, last_active_at: s.active,
-    environment: { type: s.hosted ? "openai_hosted" : "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
+    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, desktop: { enabled: true } } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
@@ -147,6 +151,7 @@ function emulator() {
     type: "mcp_call", id: id("mcp"), turn_id: turn, server_label: "aicafe", name: "present", status: "completed",
     arguments: JSON.stringify(tree), output: "Shown to the owner.", error: null,
   });
+  const generated = (turn,name,args) => ({type:"mcp_call",id:id("mcp"),turn_id:turn,server_label:"aicafe",name,status:"completed",arguments:JSON.stringify(args),output:JSON.stringify({ok:true}),error:null});
   const prompt = (turn, tree) => ({
     type: "function_call", id: id("fc"), call_id: id("call"), turn_id: turn, name: "prompt_user", status: "completed",
     arguments: JSON.stringify(tree),
@@ -166,7 +171,7 @@ function emulator() {
   function reply(s, input, answer, turn = id("turn")) {
     const agent = agents.get(s.agentId);
     const script = require("./app-fixture-script.cjs");
-    return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), prompt: (...a) => prompt(turn, ...a), approve: (...a) => approvalRequest(turn, ...a) }) };
+    return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), generated: (...a) => generated(turn,...a), prompt: (...a) => prompt(turn, ...a), approve: (...a) => approvalRequest(turn, ...a) }) };
   }
 
   function completeTurn(s, input, { stream, answer }) {
@@ -263,8 +268,26 @@ function emulator() {
           credential.metadata.business_id !== s.metadata.business_id) {
         return send(400, { error: { message: "MCP credentials must come from the scoped session Vault" } });
       }
+      if (s.hosted) {
+        if (!body.environment.desktop?.enabled || body.environment.network?.access !== "enabled" ||
+            !s.tools.some(tool => tool.type === "computer_use" && tool.include_screenshots) || s.model !== "gpt-6-luna") {
+          return send(400, { error: { message: "Expected native Luna hosted computer configuration" } });
+        }
+        s.environmentId = id("env"); s.files = [];
+      }
       sessions.set(s.id, s);
       const input = typeof body.input === "string" ? body.input : JSON.stringify(body.input);
+      // A provider-contract fixture only: the actual application does not recognize this task string.
+      if (s.hosted && input.includes("Computer acceptance")) {
+        const turn = id("turn");
+        const prompt = typeof body.input === "string" ? body.input : body.input.flatMap(message => message.content ?? []).filter(part => part.type === "input_text").map(part => part.text).join("\n");
+        s.items.push(text(turn, "user", prompt), text(turn, "assistant", "Opening the requested report site.", "commentary"));
+        s.turns.push({ id: turn, status: "waiting", subagent_id: null });
+        s.required = [{ type: "computer_use_approval_request", request_id: id("req"), turn_id: turn,
+          request: { type: "browser_origin_access", origin: "https://reports.example.test", reason: "Read reports" } }];
+        s.status = "requires_action";
+        return send(200, sessionView(s));
+      }
       s.items.push(text("t0", "user", input));
       s.turns.push({ id: "t0", status: "completed", subagent_id: null });
       const proactive = s.metadata.kind === "work";
@@ -281,6 +304,16 @@ function emulator() {
       const limit = Number(url.searchParams.get("limit")) || matches.length || 1;
       const data = matches.slice(start, start + limit).map(sessionView);
       return send(200, { object: "list", data, has_more: start + limit < matches.length, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
+    }
+    if ((m = p.match(/^\/agents\/environments\/(env_[a-f0-9]+)(?:\/(files))?$/))) {
+      const session = [...sessions.values()].find(s => s.environmentId === m[1]);
+      if (!session) return send(404, { error: { message: "No such environment" } });
+      if (!m[2]) return send(200, { id: session.environmentId, status: "connected" });
+      if (req.method === "GET") return send(200, { data: session.files, has_more: false, next: null });
+      if (body.type !== "inline" || !body.path.startsWith("/workspace/")) return send(400, { error: { message: "Invalid file upload" } });
+      const file = { environment_id: session.environmentId, object: "agent.environment.file", path: body.path, size_bytes: Buffer.from(body.data, "base64").length };
+      session.files = [...session.files.filter(existing => existing.path !== file.path), file];
+      return send(200, file);
     }
     if ((m = p.match(/^\/agents\/sessions\/(sess_[a-f0-9]+)(?:\/(.*))?$/))) {
       const s = sessions.get(m[1]);
@@ -314,6 +347,51 @@ function emulator() {
               emit(s.id, { type: "agent.session.turn.cancelled", turn });
             }
             s.status = "idle"; s.holdOpen = false; emit(s.id, { type: "agent.session.idle" });
+            continue;
+          }
+          if (event.type === "agent.session.input.computer_use_approval_request_result") {
+            const asked = (s.required ?? []).find(action => action.request_id === event.request_id);
+            if (!s.hosted || !asked || asked.request.type !== event.response.type) return send(409, { error: { message: "No matching computer request" } });
+            const turn = asked.turn_id;
+            if (event.response.type === "browser_origin_access" && event.response.decision === "approve") {
+              s.required = [{ type: "computer_use_approval_request", request_id: id("req"), turn_id: turn,
+                request: { type: "browser_authentication", credential_origin: "https://reports.example.test",
+                  reason: "Verify your account", fields: [{ id: "code", label: "Verification code", required: true, type: "text" }],
+                  options: [{ id: "email", label: "Email code", field_ids: ["code"] }] } }];
+              emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
+              continue;
+            }
+            if (event.response.type === "browser_authentication" && event.response.action === "submit") {
+              if (event.response.selected_option !== "email" || event.response.fields?.length !== 1 ||
+                  event.response.fields[0].field_id !== "code" || event.response.fields[0].value !== "fixture-otp-1234") {
+                return send(400, { error: { message: "Invalid fixture sign-in response" } });
+              }
+              s.required = []; s.status = "in_progress"; s.turns.at(-1).status = "in_progress";
+              emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
+              const command = { type: "command_execution", id: id("cmd"), turn_id: turn, command: "ls /workspace/outputs", cwd: "/workspace", duration_ms: null, exit_code: null, output: null, status: "in_progress" };
+              emit(s.id, { type: "agent.session.turn.item.added", item: command });
+              const browser = { type: "computer_use_call", id: id("browser"), turn_id: turn, title: "Reports", output: { type: "computer_screenshot", image_url: fs.existsSync(path.join(root, ".next/owner-computer-browser-fixture.jpg")) ? "data:image/jpeg;base64," + fs.readFileSync(path.join(root, ".next/owner-computer-browser-fixture.jpg")).toString("base64") : "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAMABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==" }, status: "completed" };
+              setTimeout(() => {
+                emit(s.id, { type: "agent.output.command_execution_output.delta", item_id: command.id, turn_id: turn, delta: "report.csv" });
+                const done = { ...command, status: "completed", exit_code: 0, duration_ms: 10, output: "report.csv" };
+                s.items.push(done, browser);
+                emit(s.id, { type: "agent.session.turn.item.done", item: done });
+                emit(s.id, { type: "agent.session.turn.item.done", item: browser });
+                const content = "item,total\ncoffee,42\n";
+                const path = "/workspace/outputs/report.csv";
+                s.artifacts = [{ id: id("artifact"), turn_id: turn, path, size_bytes: Buffer.byteLength(content), content }];
+                s.files.push({ environment_id: s.environmentId, object: "agent.environment.file", path, size_bytes: Buffer.byteLength(content) });
+                const reply = text(turn, "assistant", "Report saved.");
+                s.items.push(reply); emit(s.id, { type: "agent.session.turn.item.done", item: reply });
+                s.turns.at(-1).status = "completed"; s.status = "idle";
+                emit(s.id, { type: "agent.session.idle" });
+              }, 300);
+              continue;
+            }
+            s.required = []; s.turns.at(-1).status = "completed"; s.status = "idle";
+            const refused = text(turn, "assistant", "Computer access declined.");
+            s.items.push(refused); emit(s.id, { type: "agent.session.turn.item.done", item: refused });
+            emit(s.id, { type: "agent.session.idle" });
             continue;
           }
           if (event.type === "agent.session.input.mcp_approval_request_result") {
@@ -402,11 +480,10 @@ async function startApp({ port, build = true } = {}) {
     OPENAI_AGENT_MODEL: "gpt-6-luna",
     AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
     AICAFE_WORKFORCE_DATABASE_URL: pg.app,
-    AICAFE_BUSINESS_READER_DATABASE_URL: pg.reader,
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
   };
   const next = path.join(root, "node_modules/next/dist/bin/next");
-  if (build) execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: process.env.FIXTURE_VERBOSE ? "inherit" : "ignore" });
+  if (build) execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: "inherit" });
   const server = spawn(process.execPath, [next, "start", "-p", String(appPort), "-H", "127.0.0.1"], { cwd: root, env, stdio: process.env.FIXTURE_VERBOSE ? "inherit" : "ignore" });
   const url = `http://127.0.0.1:${appPort}`;
   for (let i = 0; i < 120; i++) {

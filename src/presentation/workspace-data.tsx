@@ -514,16 +514,16 @@ function useWorkspaceState(account: Account) {
   }, [decisions, flash, invalidate, request, state.catalog, state.conversations]);
 
   const creating = useRef(new Map<string, string>());
-  const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"]) => {
+  const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"], hosted = false) => {
     // The same composer submission reuses its request ID, so a retried start creates one conversation.
-    const signature = employeeId + "\0" + JSON.stringify(input);
+    const signature = employeeId + "\0" + JSON.stringify([hosted, input]);
     const requestId = creating.current.get(signature) ?? crypto.randomUUID();
     creating.current.set(signature, requestId);
     const words = input.map((part) => part.type === "input_text" ? part.text : "").join(" ").replace(/\s+/g, " ").trim();
     const summary = words || "Shared an image";
     const title = summary.length > 60 ? summary.slice(0, 57).trimEnd() + "…" : summary;
     const created = await request<{ id: string }>(endpoints.employee(employeeId) + "/conversations", {
-      method: "POST", json: { requestId, title, input },
+      method: "POST", json: { requestId, title, input, ...(hosted ? { hosted: true } : {}) },
     });
     creating.current.delete(signature);
     // Native creation is confirmed. Do not make Assistant UI wait for

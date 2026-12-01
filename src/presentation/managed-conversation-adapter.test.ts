@@ -206,3 +206,35 @@ it("displays the native customer-safe error code and explanation without an erro
     { type: "agent.session.environment.failed", error: { code: "future_environment_code", message: "Environment explanation" } });
   expect(toAssistantMessages(live).at(-1)?.status).toMatchObject({ type: "incomplete", error: "future_environment_code: Environment explanation" });
 });
+
+
+it("recovers hosted activity without inventing screenshots or duplicating command output", () => {
+  let history: ConversationHistory = { ...initial, environment: { type: "openai_hosted", desktop: true }, status: "in_progress", activeTurnId: "turn" };
+  history = applyConversationEvent(history, { type: "agent.output.command_execution_output.delta", item_id: "cmd", turn_id: "turn", delta: "file" });
+  history = applyConversationEvent(history, { type: "agent.session.turn.item.added", item: { type: "command_execution", id: "cmd", turn_id: "turn", status: "in_progress", command: "ls" } });
+  history = applyConversationEvent(history, { type: "agent.output.command_execution_output.delta", item_id: "cmd", turn_id: "turn", delta: ".csv" });
+  expect(history.items[0]).toMatchObject({ command: "ls", output: "file.csv" });
+  const screenshot: ConversationItem = { type: "computer_use_call", id: "browser", turn_id: "turn", status: "completed", screenshot: "data:image/jpeg;base64,AA==" };
+  history = applyConversationEvent(history, { type: "agent.session.turn.item.done", item: screenshot });
+  history = applyConversationEvent(history, { type: "aicafe.session.snapshot", history: { ...history, items: [history.items[0], { ...screenshot, screenshot: undefined }] } });
+  expect(history.items[1]).toMatchObject({ screenshot: "data:image/jpeg;base64,AA==" });
+  history = applyConversationEvent(history, { type: "agent.session.environment.reset", resetCount: 1 });
+  expect(history.environment).toMatchObject({ resetCount: 1, status: "pending" });
+});
+
+it("does not turn a transport error into a failed model reply", () => {
+  const running: ConversationHistory = {...initial,status:"in_progress",activeTurnId:"root",items:[completed]};
+  const transportError = applyConversationEvent(running,{type:"error",error:{code:"internal_error",message:"An internal error occurred."}});
+  expect(transportError).toEqual(running);
+  const failed = applyConversationEvent(transportError,{type:"agent.session.turn.failed",turn:{id:"root",status:"failed",error:{code:"internal_error",message:"An internal error occurred."}}});
+  const settled = applyConversationEvent(failed,{type:"agent.session.idle"});
+  expect(toAssistantMessages(settled).at(-1)?.status).toMatchObject({type:"incomplete",reason:"error",error:"internal_error: An internal error occurred."});
+});
+
+it("does not treat a lost or revoked response as proof the native message was never sent", async () => {
+  const values = new Map<string,string>();
+  const storage = {getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v)},removeItem:(k:string)=>{values.delete(k)}};
+  const content: ConversationInput["content"] = [{type:"input_text",text:"Hi"}];
+  await expect(submitConversationInput(async()=>new Response(null,{status:403}),"/revoked",content,storage)).rejects.not.toHaveProperty("name","MessageNotSentError");
+  await expect(submitConversationInput(async()=>Response.json({error:"Send a valid message."},{status:400}),"/invalid",content,storage)).rejects.toHaveProperty("name","MessageNotSentError");
+});

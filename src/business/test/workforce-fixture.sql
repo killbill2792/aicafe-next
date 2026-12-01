@@ -1,5 +1,16 @@
 -- Disposable PostgreSQL test only.
 create role authenticated nologin;
+create role anon nologin;
+-- Stock PostgreSQL CI has no Supabase Vault extension. This test-only
+-- contract double exercises the resolver, role DDL and grant boundaries;
+-- it does not claim encryption-at-rest or actual Vault integration coverage.
+create schema vault;
+revoke all on schema vault from public;
+create table vault.fixture_secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text not null);
+create view vault.decrypted_secrets as select id,name,secret as decrypted_secret from vault.fixture_secrets;
+create function vault.create_secret(secret text, name text, description text default '', key_id uuid default null)
+returns uuid language sql as $vault$ insert into vault.fixture_secrets(name,secret) values($2,$1) returning id $vault$;
+revoke all on function vault.create_secret(text,text,text,uuid) from public;
 create schema auth;
 grant usage on schema auth to authenticated;
 create function auth.uid() returns uuid language sql stable as $$
@@ -42,7 +53,7 @@ create table public.cv_expenses (
   business_id uuid, id uuid, spent_on date, amount_cents bigint, category_code text, source text, status text
 );
 create function public.running_cost_lines_for_month(uuid,date,date)
-returns table(business_id uuid) language sql stable as $fixture$ select $fixture$1 where false $;
+returns table(business_id uuid) language sql stable as $fixture$ select $1 where false $fixture$;
 create view public.cv_running_cost_months with (security_invoker=true) as
  select r.business_id, null::date as business_date, null::text as category_code,
         null::bigint as amount_cents, null::date as as_of_date, null::text as source, null::text as status

@@ -184,7 +184,7 @@ test("an @-mention inserts the colleague as a directive and arrives as a chip", 
 test("starts a new conversation from home with a chosen employee", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
-  await page.locator(".composer .chip-btn").click();
+  await page.getByRole("button", { name: /Choose who to ask/ }).click();
   await page.getByRole("menuitemradio", { name: /Maya/ }).click();
   await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
   await page.keyboard.press("Enter");
@@ -224,6 +224,15 @@ test("approves an edited draft and opens a document beside the conversation", as
   const panel = page.locator("aside.panel");
   await expect(panel.locator(".doc h1")).toHaveText("Weekday morning review");
   await expect(panel.locator("table")).toContainText("Cold brew sold out");
+  await panel.getByRole("button", {name:"Edit draft"}).click();
+  await panel.getByRole("textbox", {name:"Edit document draft"}).fill("# Revised draft\n\n| Item | Quantity |\n|---|---|\n| Coffee | 12 |");
+  await panel.getByRole("button", {name:"Preview",exact:true}).click();
+  await expect(panel.getByRole("heading",{name:"Revised draft"})).toBeVisible();
+  for (const [button,ext] of [["Markdown",".md"],["Excel",".xlsx"],["CSV",".csv"]]) {
+    const downloading = page.waitForEvent("download");
+    await panel.getByRole("button",{name:button,exact:true}).click();
+    expect((await downloading).suggestedFilename().endsWith(ext)).toBe(true);
+  }
   await capture(page, "document-panel", testInfo);
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
@@ -336,7 +345,7 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await expect(page.locator('[data-aui="root"] table')).toBeVisible();
   await noHorizontalScroll(page);
   // The official attachment and dictation controls belong to the same toolbar.
-  const attachment = page.getByRole("button", { name: "Attach an image or text file" });
+  const attachment = page.getByRole("button", { name: "Attach a file" });
   const dictate = page.getByRole("button", { name: "Dictate", exact: true });
   const send = page.locator(".composer .send").last();
   await expect(attachment).toBeVisible();
@@ -461,4 +470,208 @@ test("opens and reloads a native conversation even when the workspace catalog fa
   await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
   await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
   expect(threadReads).toHaveLength(1);
+});
+
+
+test("native hosted computer grants access, signs in privately, streams execution and publishes files", async ({ page, browser }, testInfo) => {
+  // Generate a representative, explicitly synthetic browser frame using Chromium.
+  // The app itself remains unmodified and receives the real native event shape.
+  const preview = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
+  await preview.setContent(`<!doctype html><html lang="en"><style>body{font:16px Arial,sans-serif;margin:0;background:#f5f6f7;color:#18202a}header{padding:20px 32px;background:#243548;color:white;font-weight:bold}main{margin:28px;background:white;padding:24px;border:1px solid #ddd;border-radius:12px}small{color:#667085}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px;border-bottom:1px solid #ddd}button{padding:10px 16px;background:#243548;color:white;border:0;border-radius:6px}</style><header>Demo reports · Synthetic test data</header><main><small>Reports / Sales summary</small><h2>Monthly sales</h2><p>Sample report — not a real Toast account</p><table><tr><th>Item</th><th>Quantity</th><th>Total</th></tr><tr><td>Coffee</td><td>42</td><td>$210.00</td></tr><tr><td>Tea</td><td>18</td><td>$72.00</td></tr></table><p><button>Export CSV</button></p></main></html>`);
+  await preview.screenshot({ type: "jpeg", quality: 85, path: path.resolve(__dirname, "../../.next/owner-computer-browser-fixture.jpg") });
+  await preview.close();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("button", { name: "Computer", exact: true })).toBeVisible({ timeout: 30_000 });
+  async function captureBoth(target, name) {
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(target).toBeVisible();
+      await expect(async () => { await target.scrollIntoViewIfNeeded({timeout: 1500}); }).toPass({timeout: 10000});
+      await capture(page, name + "-" + scheme, testInfo);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  }
+  await captureBoth(page.getByRole("button", { name: "Computer", exact: true }), "computer-launch");
+  await page.getByRole("button", { name: "Computer", exact: true }).click();
+  await page.getByRole("textbox", { name: /Message Luna/ }).fill("Computer acceptance: read the report");
+  await page.keyboard.press("Enter");
+  const pane = page.getByRole("complementary", { name: "Computer", exact: true });
+  const computer = pane.getByRole("region", { name: "Hosted computer" });
+  await expect(pane).toBeVisible({timeout: 30000});
+  await expect(computer).toBeVisible({ timeout: 30_000 });
+  await expect(computer.getByText("https://reports.example.test")).toBeVisible();
+  await captureBoth(computer.getByRole("button", { name: "Allow origin" }), "computer-permission");
+  await computer.getByRole("button", { name: "Allow origin" }).click();
+  await expect(computer.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
+  await computer.getByLabel("Sign-in method").selectOption("email");
+  const code = computer.getByLabel("Verification code", { exact: true });
+  await expect(code).toHaveAttribute("type", "password");
+  await captureBoth(code, "computer-sign-in");
+  await code.fill("fixture-otp-1234");
+  await computer.getByRole("button", { name: "Submit securely" }).click();
+  await expect(page.getByText("Report saved.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
+  await expect(pane.getByAltText("Agent browser activity")).toBeVisible();
+  expect(await pane.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await captureBoth(pane.getByAltText("Agent browser activity"), "computer-browser");
+  if (desktop(testInfo)) {
+    await pane.getByRole("button", { name: "Expand computer pane" }).click();
+    await expect(pane).toHaveClass(/computer-expanded/);
+    await captureBoth(pane.getByAltText("Agent browser activity"), "computer-expanded");
+    await pane.getByRole("button", { name: "Restore computer pane" }).click();
+  }
+  await pane.getByRole("tab", { name: "Terminal" }).click();
+  await expect(pane.locator('[data-slot="terminal-block"]')).toContainText("report.csv");
+  await captureBoth(pane.locator('[data-slot="terminal-block"]').first(), "computer-terminal");
+  await computer.getByText("Workspace files", { exact: true }).click();
+  await computer.getByRole("button", { name: "Refresh files" }).click();
+  await expect(computer.locator('[data-slot="file-tree"]')).toContainText("report.csv");
+  await computer.locator('input[type="file"]').setInputFiles({ name: "owner.txt", mimeType: "text/plain", buffer: Buffer.from("fixture input") });
+  await computer.getByRole("button", { name: "Upload file" }).click();
+  await expect(computer.locator('[data-slot="file-tree"]')).toContainText("owner.txt");
+  await captureBoth(computer.locator('[data-slot="file-tree"]'), "computer-files");
+  await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
+  await expect(pane).toHaveCount(0);
+  await captureBoth(page.getByRole("button", { name: "Open computer", exact: true }), "computer-header");
+  await page.getByRole("button", { name: "Open computer", exact: true }).click();
+  await expect(pane).toBeVisible();
+  await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
+  await captureBoth(page.getByRole("button", { name: "Open or download report.csv" }), "computer-artifact");
+  await page.getByRole("button", { name: "Open or download report.csv" }).click();
+  await expect(page.getByText("coffee,42")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
+});
+
+// One real owner journey, exercised in Chromium desktop/mobile and WebKit.
+// Deliberate HTTP delay isolates presentation from provider execution latency.
+// The browser measures rendered DOM on animation frames, not Playwright poll time.
+test("mobile composer remains responsive across first and follow-up sends", async ({page}, testInfo) => {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button",{name:"Sign in"}).click();
+  await expect(page.getByRole("textbox",{name:/Message Luna/})).toBeVisible({timeout:30000});
+  const delayMs=2000;
+  const measurements=[];
+  const first="UI latency first "+Date.now(), second="UI latency follow-up "+Date.now();
+  const firstReply="FirstLatencyReply", secondReply="FollowupLatencyReply";
+
+  async function roundTrip(prompt,reply,routePattern,phase){
+    let release;
+    const gate=new Promise(resolve=>{release=resolve});
+    let count=0,arrival=0;
+    const handler=async route=>{
+      if(route.request().method()==="POST"){ count++; arrival=Date.now(); await gate; }
+      await route.continue();
+    };
+    await page.route(routePattern,handler);
+    await page.locator(".composer textarea").fill(prompt);
+    await page.evaluate(({prompt,reply})=>{
+      // Record only synthetic fixture text, never production messages.
+      const m={started:0,bubble:null,thread:null,indicator:null,nativeWorking:null,reply:null,release:null};
+      window.__ownerLatency=m;
+      const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden";
+      function sample(){
+        const elapsed=performance.now()-m.started;
+        if(m.bubble===null&&[...document.querySelectorAll(".msg-user")].some(el=>visible(el)&&el.textContent.includes(prompt))) m.bubble=elapsed;
+        if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
+        if(m.indicator===null&&[...document.querySelectorAll('.typing')].some(visible)) m.indicator=elapsed;
+        if(m.nativeWorking===null&&visible(document.querySelector('.typing[aria-label="Working"]'))) m.nativeWorking=elapsed;
+        if(m.reply===null&&[...document.querySelectorAll(".msg-ai")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
+        if(elapsed<30000&&m.reply===null&&window.__ownerLatency===m) requestAnimationFrame(sample);
+      }
+      document.addEventListener("click",function mark(event){
+        if(!event.target.closest('button[aria-label="Send"]')) return;
+        document.removeEventListener("click",mark,true);
+        m.started=performance.now();
+        requestAnimationFrame(sample);
+      },true);
+    },{prompt,reply});
+    try{
+      await page.getByRole("button",{name:"Send",exact:true}).click();
+      await expect.poll(()=>count).toBe(1);
+      await expect(page.locator(".msg-user",{hasText:prompt})).toBeVisible({timeout:5000});
+      await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
+      await expect(page.locator(".thread-root")).toBeVisible();
+      await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
+      await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.indicator)).not.toBeNull();
+      // Hold a full, known network delay after the POST arrived.
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,delayMs-(Date.now()-arrival))));
+      await expect(page.locator(".msg-ai",{hasText:reply})).toHaveCount(0);
+    } finally {
+      const observed=await page.evaluate(()=>{const m=window.__ownerLatency; if(m) m.release=performance.now()-m.started; return m;});
+      console.log("OWNER_UI_PRE_RELEASE "+JSON.stringify({phase,browser:testInfo.project.name,postCount:count,...observed}));
+      release();
+    }
+    await expect(page.locator(".msg-ai",{hasText:reply})).toBeVisible({timeout:30000});
+    await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+    await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.reply)).not.toBeNull();
+    const measured=await page.evaluate(()=>window.__ownerLatency);
+    const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured.bubble),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
+    console.log("OWNER_UI_LATENCY "+JSON.stringify(result));
+    measurements.push(result);
+    expect(measured.started).toBeGreaterThan(0);
+    expect(measured.bubble).not.toBeNull();
+    expect(measured.bubble).toBeLessThan(measured.release);
+    expect(measured.thread).not.toBeNull();
+    expect(measured.thread).toBeLessThan(measured.release);
+    expect(measured.indicator).toBeLessThan(measured.release);
+    expect(measured.reply).toBeGreaterThanOrEqual(measured.release);
+    expect(count).toBe(1);
+    await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
+    await page.unroute(routePattern,handler);
+  }
+
+  await roundTrip(first,firstReply,"**/api/workforce/*/conversations","new-thread");
+  await roundTrip(second,secondReply,"**/api/managed-conversations/*","existing-thread");
+  await page.reload();
+  for(const prompt of [first,second]) await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1,{timeout:30000});
+  for(const reply of [firstReply,secondReply]) await expect(page.locator(".msg-ai",{hasText:reply})).toHaveCount(1,{timeout:30000});
+  if(!desktop(testInfo)){
+    const aligned=()=>page.evaluate(()=>{
+      const box=document.querySelector(".composer-wrap")?.getBoundingClientRect();
+      const viewport=window.visualViewport;
+      return !!box&&!!viewport&&Math.abs(box.bottom-(viewport.offsetTop+viewport.height))<5;
+    });
+    await expect.poll(aligned).toBe(true);
+    await page.setViewportSize({width:390,height:590});
+    await expect.poll(aligned).toBe(true);
+  }
+  await noHorizontalScroll(page);
+  await testInfo.attach("owner-ui-latency",{body:JSON.stringify(measurements,null,2),contentType:"application/json"});
+  await capture(page,"conversation-latency",testInfo);
+});
+
+test("native chart renders and exports without a hosted computer",async({page},testInfo)=>{
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const prompt="Fixture native widget report";
+  await page.locator(".composer textarea").fill(prompt);
+  await page.locator(".composer textarea").press("Enter");
+  const chart=page.locator(".diagrammatic-chart svg");
+  await expect(chart).toBeVisible({timeout:30000});
+  await expect(chart).toContainText("Coffee");
+  const downloading=page.waitForEvent("download");
+  await page.getByRole("button",{name:"SVG",exact:true}).click();
+  expect((await downloading).suggestedFilename()).toBe("Fixture chart.svg");
+  const data=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Chart data",exact:true}).click();
+  expect((await data).suggestedFilename()).toBe("Fixture chart.json");
+  const widget=page.locator('[data-gf-widget="fixture_local_state"]');
+  await expect(widget).toBeVisible({timeout:30000});
+  await expect(widget.locator("iframe")).toHaveAttribute("sandbox","allow-scripts");
+  const frame=widget.frameLocator("iframe");
+  await expect(frame.getByRole("button",{name:"Add locally"})).toBeVisible();
+  await frame.getByRole("button",{name:"Add locally"}).click();
+  await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
+  await page.getByRole("button",{name:"Share settings",exact:true}).click();
+  await expect(page.locator(".composer textarea")).toHaveValue(/total/);
+  await capture(page,"native-widget-chart",testInfo);
 });

@@ -744,3 +744,43 @@ fieldset.plain:disabled{opacity:.6}
 .menu-check{margin-left:auto;display:inline-flex}
 /* Radix Toast's viewport is a landmark with no layout of its own; each toast positions itself. */
 .toast-viewport{position:fixed;left:0;bottom:0;width:0;height:0;margin:0;padding:0;list-style:none;z-index:70}
+
+/* Preserve the existing appearance while giving chat a definite viewport. */
+.app{grid-template-rows:minmax(0,1fr)}
+.thread-root{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0}
+.thread-root>.scroll{flex:1 1 0;min-height:0}
+.thread-root>.composer-wrap{flex:none;margin-top:auto}
+@media(max-width:860px){
+  body:has(.app){overflow:hidden}
+  .app{position:fixed;top:var(--owner-viewport-top,0px);left:0;right:0;height:100dvh;height:var(--owner-viewport-height,100dvh);padding-top:env(safe-area-inset-top,0px)}
+  .thread-root>.composer-wrap{padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+}
+
+/* The existing document pane is also the computer workspace. No second chat runtime. */
+.computer-panel{width:min(740px,48vw)}
+.computer-body{display:flex;flex-direction:column;gap:16px;min-width:0}
+.computer-tabs button{display:inline-flex;align-items:center;gap:6px}
+.computer-tabs button[data-state="active"]{background:var(--surface);color:var(--fg);box-shadow:var(--elev-1)}
+.computer-tab-content{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+.computer-frame{display:block;width:100%;height:auto;object-fit:contain}
+.computer-empty{min-height:180px;display:grid;place-items:center;text-align:center;color:var(--fg-3);padding:24px;background:var(--raised)}
+.computer-activity-heading{font-size:15px;font-weight:600;margin:4px 0 0}
+.computer-panel [data-slot="computer-use"],.computer-panel [data-slot="terminal-block"],.computer-panel [data-slot="tool-timeline"]{max-width:none}
+.topbar button[aria-label="Open computer"][aria-pressed="true"]{background:var(--fill)}
+@media(min-width:1101px){.app:has(.computer-expanded) .main{grid-column:2;grid-row:1;visibility:hidden}.computer-panel.computer-expanded{grid-column:2/4;grid-row:1;width:auto;z-index:10}}
+@media(max-width:1100px){.computer-panel{width:min(740px,100vw)}}
+@media(max-width:700px){.computer-panel{width:100vw}}
+
+/* Generated content and local reports reuse the existing workspace panel. */
+.generated-open{margin:4px 0 6px auto;display:flex}
+.generated-presentation{min-width:0}
+.document-controls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.document-editor{width:100%;min-height:280px;resize:vertical;background:var(--surface);color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:12px;font:inherit}
+@media print{
+  body:has(.printable-document) *{visibility:hidden}
+  body:has(.printable-document) .printable-document,body:has(.printable-document) .printable-document *{visibility:visible}
+  body:has(.printable-document) .printable-document{position:absolute;left:0;top:0;width:100%;color:#111;background:white}
+  body:has(.printable-document) .app,body:has(.printable-document) .panel,body:has(.printable-document) .panel-body{position:static;overflow:visible;height:auto;width:auto;display:block}
+}
+
+.diagrammatic-chart svg{display:block;max-width:100%;height:auto}

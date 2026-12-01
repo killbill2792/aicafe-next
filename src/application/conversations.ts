@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
-import type { Employee, Owner, WorkforceConnection } from "../business/workforce-store";
+import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
-import { AccessError, type Workforce } from "./workforce";
+import { AccessError, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { presentTool, promptUserTool } from "./generative-ui";
 import { pendingPrompt } from "./conversation-contract";
@@ -16,9 +16,19 @@ const submittedInput = z.object({
   content: conversationInputParts,
 });
 const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
+const computerApprovalInput = z.object({
+  requestId: z.string().min(1),
+  response: z.union([
+    z.object({ type: z.literal("browser_origin_access"), decision: z.enum(["approve", "deny", "cancel"]) }),
+    z.object({ type: z.literal("browser_authentication"), action: z.literal("cancel") }),
+    z.object({ type: z.literal("browser_authentication"), action: z.literal("submit"),
+      selected_option: z.string().optional(), fields: z.array(z.object({ field_id: z.string(), value: z.string() })).max(6) }),
+  ]),
+});
 const threadChange = z.object({ title: z.string().trim().min(1).max(512).optional(), status: z.enum(["regular", "archived"]).optional() })
   .refine((change) => change.title !== undefined || change.status !== undefined);
 const feedbackInput = z.object({ messageId: z.string().min(1), rating: z.enum(["positive", "negative"]), comment: z.string().nullable().optional() });
+const widgetInput = z.object({toolCallId:z.string().min(1).max(256),interaction:z.object({type:z.literal("action"),occurredAt:z.number().finite(),payload:z.record(z.string(),z.json())})}).refine(value => value.interaction.payload.toolCallId === value.toolCallId && ["widgetState","setState"].includes(String(value.interaction.payload.type)) && JSON.stringify(value.interaction.payload).length <= 16_384);
 const pageInput = z.object({ after: z.string().min(1).optional(), limit: z.coerce.number().int().positive().optional() });
 
 const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
@@ -57,7 +67,7 @@ function functionOutput(output: unknown) {
   return output;
 }
 
-function visibleItem(item: AgentSessionItem, index?: number): ConversationItem | undefined {
+function visibleItem(item: AgentSessionItem, index?: number, hosted = false): ConversationItem | undefined {
   if (item.type === "message") {
     const id = item.id ?? (index === undefined ? undefined : `${item.turn_id}:message:${index}`);
     if (!id) return;
@@ -102,7 +112,15 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
       return { ...native, action: item.action };
     case "command_execution":
       return { ...native, exit_code: item.exit_code, duration_ms: item.duration_ms,
+        ...(hosted ? { command: item.command, cwd: item.cwd, output: item.output ?? undefined } : {}),
         failed: item.exit_code != null && item.exit_code !== 0 };
+    case "computer_use_call":
+      return { ...native, title: item.title, ...(hosted && item.output?.type === "computer_screenshot" &&
+        /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.output.image_url) ? { screenshot: item.output.image_url } : {}) };
+    case "computer_use_approval_request":
+    case "computer_use_approval_request_result":
+      // Credential-free history metadata only; form values never enter a transcript.
+      return { ...native, request_id: item.request_id };
     case "create_subagent_call":
       return { ...native, agent_id: item.agent_id, model: item.model, reasoning_effort: item.reasoning_effort,
         content: item.content.filter((part) => part.type === "output_text") };
@@ -131,6 +149,12 @@ function requiredActions(session: AgentSession) {
         server: action.request.server_label, message: action.request.message,
         ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
       });
+    } else if (action.type === "computer_use_approval_request") {
+      const request = action.request;
+      const server = request.type === "browser_origin_access" ? request.origin : request.credential_origin ?? "Unknown origin";
+      approvals.push({ id: action.request_id, turnId: action.turn_id, tool: request.type, server,
+        message: request.reason ?? (request.type === "browser_origin_access" ? "Allow website access?" : "Sign in to continue."),
+        computerRequest: request });
     } else if (action.type !== "function_call" || action.name !== promptUserTool.name) unsupportedActions++;
   }
   return { approvals, unsupportedActions };
@@ -138,7 +162,7 @@ function requiredActions(session: AgentSession) {
 
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
-  scope?: { employee: Employee; connection: WorkforceConnection },
+  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined> },
 ): Promise<ConversationHistory> {
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
@@ -153,7 +177,7 @@ export async function conversationHistory(
       }
       continue;
     }
-    const visible = visibleItem(item, index++);
+    const visible = visibleItem(item, index++, session.environment.type === "openai_hosted");
     if (visible) messages.push(visible);
   }
   // A `prompt_user` call is answered exactly when the session holds its native result.
@@ -201,7 +225,7 @@ export async function conversationHistory(
       let messages = peers.get(peerId);
       if (!messages) {
         messages = [];
-        const peer = await workforce.readPeerSession(scope.employee, peerId, scope.connection, signal);
+        const peer = await scope.readPeer(peerId, signal);
         if (peer) {
           for await (const native of workforce.agents.items(peer.id, signal)) {
             if (native.type !== "message") continue;
@@ -218,17 +242,32 @@ export async function conversationHistory(
   const activeTurnId = active && latestTurn && ["queued", "in_progress", "waiting"].includes(latestTurn.status)
     ? latestTurn.id : undefined;
   const executionError = sessionError(session.error);
-  return { status: session.status, activeTurnId, latestTurn, ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
+  return { status: session.status, activeTurnId, latestTurn,
+    ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
 }
 
-function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
+function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEvent | undefined {
   switch (event.type) {
     case "agent.session.turn.item.added":
     case "agent.session.turn.item.done": {
-      const item = visibleItem(event.item);
+      const item = visibleItem(event.item, undefined, hosted);
       if (item) return { type: event.type, item };
       return;
     }
+    case "agent.output.command_execution_output.delta":
+      if (hosted && event.turn_id) return { type: event.type, item_id: event.item_id, turn_id: event.turn_id, delta: event.delta };
+      return;
+    case "agent.session.environment.reset":
+      if (hosted) return { type: event.type, resetCount: event.reset_count };
+      return;
+    case "agent.session.environment.pending":
+    case "agent.session.environment.ready":
+    case "agent.session.environment.connected":
+    case "agent.session.environment.disconnected":
+    case "agent.session.environment.suspended":
+    case "agent.session.environment.expired":
+      if (hosted) return { type: "aicafe.environment.status", status: event.environment.status };
+      return;
     case "agent.session.turn.output_text.delta":
     case "agent.session.turn.output_text.done": {
       if (!event.turn_id) return;
@@ -319,11 +358,9 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
       try {
         // Subscribe before reading persisted state. The provider does not replay deltas.
         const stream = await workforce.agents.subscribe(id, signal);
-        const snapshot = await workforce.withEmployeeRead(owner, employeeId, async (employee, connection) => {
-          const snapshot = await conversationHistory(workforce, id, signal, { employee, connection });
-          emit({ type: "aicafe.session.snapshot", history: snapshot });
-          return snapshot;
-        });
+        const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
+          (_employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer }),
+          history => emit({ type: "aicafe.session.snapshot", history }));
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
         // A native delta has no snapshot-relative offset. Recover an ambiguous
@@ -331,30 +368,48 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         const snapshotText = new Map(snapshot.items.flatMap((item) => item.type === "message" && item.status === "in_progress"
           ? [[item.id, new Map(item.content.flatMap((part, index) => part?.type === "output_text" && part.text ? [[index, part.text] as const] : []))] as const]
           : []));
+        const existingCommands = new Set(snapshot.items.filter(item => item.type === "command_execution" && typeof item.output === "string" && item.output.length > 0).map(item => item.id));
         let nextSavedRead = 0;
         for await (const event of stream) {
           if (signal.aborted) break;
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
           else await checking;
           if (signal.aborted) break;
-          const visible = visibleEvent(event);
+          // Re-read the current native action set for browser challenges, as the provider guide requires.
+          const visible = event.type === "agent.session.requires_action" && snapshot.environment?.type === "openai_hosted"
+            ? await workforce.withEmployeeEvidence(owner, employeeId, async () => ({
+                type: event.type, ...requiredActions(await workforce.agents.session(id, signal)),
+              } satisfies ConversationEvent))
+            : visibleEvent(event, snapshot.environment?.type === "openai_hosted");
           if (visible) {
+            // Only record native identifiers and customer-safe error codes.
+            // Do not log owner messages, credentials, or provider payloads.
+            if (visible.type === "error" || visible.type === "agent.session.environment.failed" || visible.type === "agent.session.failed" || visible.type === "agent.session.turn.failed") {
+              const code = "turn" in visible ? visible.turn.error?.code : "error" in visible ? visible.error?.code : undefined;
+              console.warn("Managed conversation event", { sessionId: id, type: visible.type, turnId: visible.type === "agent.session.turn.failed" ? visible.turn.id : undefined,
+                code: typeof code === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(code) ? code : undefined });
+            }
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
             if (itemId && complete.has(itemId)) continue;
+            // A reconnect delta has no offset. Use the complete native command item rather than duplicating saved output.
+            if (visible.type === "agent.output.command_execution_output.delta" && existingCommands.has(visible.item_id)) continue;
             if (visible.type === "agent.session.turn.output_text.delta") {
               const parts = snapshotText.get(visible.item_id);
               const confirmed = parts?.get(visible.content_index);
               if (parts && confirmed !== undefined) {
                 if (Date.now() >= nextSavedRead) {
-                  await workforce.withEmployeeRead(owner, employeeId, async () => {
+                  await workforce.withEmployeeEvidence(owner, employeeId, async () => {
                     for await (const item of workforce.agents.items(id, signal, "desc")) {
                       if (item.id !== visible.item_id || item.type !== "message") continue;
                       const part = item.content[visible.content_index];
-                      if (part?.type === "output_text" && part.text.length > confirmed.length && part.text.startsWith(confirmed)) {
-                        parts.set(visible.content_index, part.text);
-                        emit({ ...visible, type: "aicafe.session.saved_text", text: part.text });
-                      }
+                      if (part?.type === "output_text" && part.text.length > confirmed.length && part.text.startsWith(confirmed))
+                        return part.text;
                       break;
+                    }
+                  }, text => {
+                    if (text !== undefined) {
+                      parts.set(visible.content_index, text);
+                      emit({ ...visible, type: "aicafe.session.saved_text", text });
                     }
                   });
                   // Coalesce native evidence reads during a burst of UI deltas.
@@ -368,12 +423,11 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           }
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
-            await workforce.withEmployeeRead(owner, employeeId, async (employee, connection) => {
-              const history = await conversationHistory(workforce, id, signal, { employee, connection });
-              emit({ type: "aicafe.session.snapshot", history });
-            });
+            await workforce.withEmployeeEvidence(owner, employeeId,
+              (_employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer }),
+              history => emit({ type: "aicafe.session.snapshot", history }));
           }
-          if (event.type === "agent.session.failed") break;
+          if (event.type === "agent.session.failed" || event.type === "error") break;
         }
       } catch (error) {
         stopOnFailure(error);
@@ -392,7 +446,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
   });
 }
 
-function artifactResponse(file: Response, workforce: Workforce, owner: Owner, employeeId: string) {
+function artifactResponse(file: Response, deliver: EvidenceDelivery) {
   const source = file.body?.getReader();
   const body = source ? new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -400,7 +454,7 @@ function artifactResponse(file: Response, workforce: Workforce, owner: Owner, em
         const part = await source.read();
         if (part.done) controller.close();
         // Wait for network bytes outside the transaction. Authorize their release in PostgreSQL.
-        else await workforce.withEmployeeRead(owner, employeeId, async () => controller.enqueue(part.value));
+        else await deliver(() => controller.enqueue(part.value));
       } catch (error) {
         controller.error(error);
         void source.cancel().catch(() => {});
@@ -443,6 +497,14 @@ export async function managedConversationRequest(request: Request, path: string[
         return new Response(null, { status: 204, headers: noCache });
       }
     }
+    if (operation === "widget-interactions") {
+      if (request.method === "GET") return json({ snapshots: await workforce.widgetInteractions(owner,id,request.signal) });
+      if (request.method === "POST") {
+        const input = widgetInput.safeParse(await request.json().catch(()=>null));
+        if (!input.success) throw new AccessError(400,"Send a valid widget state snapshot.");
+        return json(await workforce.saveWidgetInteraction(owner,id,input.data,request.signal));
+      }
+    }
     if (operation === "feedback") {
       if (request.method === "GET") return json({ feedback: await workforce.conversationFeedback(owner, id, request.signal) });
       if (request.method === "POST") {
@@ -452,17 +514,47 @@ export async function managedConversationRequest(request: Request, path: string[
       }
     }
     if (request.method === "GET") {
-      return await workforce.readConversation(owner, id, async (session, employee, connection) => {
+      return await workforce.readConversation(owner, id, async (session, employee, readPeer, deliver) => {
         if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request);
         if (operation === "artifacts" && artifact) {
           const file = await workforce.agents.artifact(session.id, artifact, request.signal);
-          return artifactResponse(file, workforce, owner, employee.id);
+          return artifactResponse(file, deliver);
         }
-        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { employee, connection }));
+        if (operation === "environment") {
+          if (session.environment.type !== "openai_hosted") throw new AccessError(409, "This conversation has no hosted computer.");
+          const environment = await workforce.agents.environment(session.environment.id, request.signal);
+          return json({ status: environment.status });
+        }
+        if (operation === "files") {
+          if (session.environment.type !== "openai_hosted") throw new AccessError(409, "This conversation has no hosted computer.");
+          const page = await workforce.agents.environmentFiles(session.environment.id, new URL(request.url).searchParams.get("page") ?? undefined, request.signal);
+          return json({ files: page.data.map(file => ({ path: file.path, size: file.size_bytes })), next: page.next ?? undefined });
+        }
+        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer }));
         throw new AccessError(404, "Conversation unavailable.");
       }, request.signal);
     }
     const { session, employee } = await workforce.conversation(owner, id, request.signal);
+    if (request.method === "POST" && operation === "computer-approval") {
+      if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
+      const decoded = computerApprovalInput.safeParse(await request.json().catch(() => null));
+      if (!decoded.success) throw new AccessError(400, "Send a valid computer approval response.");
+      await workforce.answerComputerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.response);
+      return new Response(null, { status: 202, headers: noCache });
+    }
+    if (request.method === "POST" && operation === "files") {
+      if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
+      const form = await request.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || !file.name || file.name === "." || file.name === ".." || /[\\/\x00]/.test(file.name)) {
+        throw new AccessError(400, "Select a file with a valid name.");
+      }
+      // Vercel default multipart request limit is 4.5 MB; the provider’s raw inline limit is 5 MiB.
+      // Check before materializing bytes/base64. Keep headroom for multipart metadata.
+      if (file.size > 4_000_000) throw new AccessError(413, "Hosted file uploads are limited to 4 MB.");
+      const uploaded = await workforce.uploadComputerFile(owner, employee.id, session.id, "/workspace/" + file.name, Buffer.from(await file.arrayBuffer()).toString("base64"));
+      return json({ path: uploaded.path, size: uploaded.size_bytes }, 201);
+    }
     if (request.method === "POST" && operation === "tool-results") {
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = toolResult.safeParse(await request.json().catch(() => null));

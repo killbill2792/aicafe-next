@@ -65,8 +65,15 @@ function answered(output) {
   return `Thanks. I'll go ahead with **${output?.choice ?? "that"}** and update you here once it's done.`;
 }
 
-function respond({ agent, session, input, answer, text, present, prompt, approve }) {
+function respond({ agent, session, input, answer, text, present, generated, prompt, approve }) {
   const name = agent?.name;
+  if(input.includes("UI latency first ")) return [text("assistant","FirstLatencyReply: The fixture received your first message.")];
+  if(input.includes("UI latency follow-up ")) return [text("assistant","FollowupLatencyReply: The fixture received your next message.")];
+  if(input.includes("Fixture native widget report")) return [
+    generated("render_chart",{spec:{type:"column",title:"Fixture chart",items:[{label:"Coffee",value:42},{label:"Tea",value:12}]}}),
+    generated("show_widget",{title:"fixture_local_state",widget_code:'<style>body{font:16px system-ui}</style><p id="total">Total: 0</p><button id="add">Add locally</button><script>let total=0;document.getElementById("add").onclick=()=>{total+=5;document.getElementById("total").textContent="Total: "+total;genframe.setState({total})}</script>'}),
+    text("assistant","Fixture chart and widget ready.")
+  ];
   // The owner's answer to a native approval request, as the employee reads it.
   if (answer?.approval) {
     return [text("assistant", answer.approval === "approve"

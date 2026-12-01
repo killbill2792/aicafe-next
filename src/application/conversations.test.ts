@@ -21,6 +21,7 @@ it.each([
   const workforce = {
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _employeeId: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     employee: async () => {
       if (revoked && authority === "employee removal") throw new AccessError(404, "Employee unavailable.");
       return employee;
@@ -75,6 +76,7 @@ it.each([false, true])("recovers partial output with native saved progress %s", 
   const workforce = {
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     agents: {
       async *subscribe() {
         yield textEvent("existing", "Repeated fragment");
@@ -110,6 +112,7 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   const workforce = {
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     agents: {
       async *subscribe() {
         yield { type: "agent.session.turn.completed", turn: child };
@@ -181,6 +184,7 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
     conversation: async () => ({ session, employee }),
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _employeeId: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     agents: {
       session: async () => session,
       async *items() { yield* saved; },
@@ -270,7 +274,7 @@ it("groups native child turns and only the receipt-authorized coworker transcrip
   const peerMessage = { ...childMessage, id: "peer-text", turn_id: "peer-turn", content: [{ type: "output_text", text: "Coworker result" }] };
   const peerCall = (id: string) => ({ type: "mcp_call", id, turn_id: "root", status: "completed",
     server_label: "aicafe", name: "ask_coworker", output: { structuredContent: { sessionId: id } } });
-  const readPeerSession = vi.fn(async (_employee: unknown, id: string) => id === "authorized" ? { id } : undefined);
+  const readPeerSession = vi.fn(async (id: string) => id === "authorized" ? { id } : undefined);
   const workforce = {
     readPeerSession,
     agents: {
@@ -293,7 +297,7 @@ it("groups native child turns and only the receipt-authorized coworker transcrip
       },
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
-  const scope = { employee: {}, connection: {} } as NonNullable<Parameters<typeof conversationHistory>[3]>;
+  const scope = { readPeer: readPeerSession } as unknown as NonNullable<Parameters<typeof conversationHistory>[3]>;
   const { items } = await conversationHistory(workforce, "parent", undefined, scope);
   expect(items).toMatchObject([
     { id: "wait", messages: [childMessage] },
@@ -301,7 +305,7 @@ it("groups native child turns and only the receipt-authorized coworker transcrip
     { id: "unrelated" },
   ]);
   expect(items[2]).not.toHaveProperty("messages");
-  expect(readPeerSession.mock.calls.map(([, id]) => id)).toEqual(["authorized", "unrelated"]);
+  expect(readPeerSession.mock.calls.map(([id]) => id)).toEqual(["authorized", "unrelated"]);
 });
 
 it("exposes the native thread and feedback adapter operations without altering existing history routes", async () => {
@@ -340,6 +344,7 @@ it("closes a quiet native event stream before the Vercel invocation deadline", a
   const workforce = {
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _employeeId: string, read: (employee: unknown) => unknown) => read(employee),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     employee: async () => employee,
     agents: {
       async *subscribe(_id: string, signal: AbortSignal) {
@@ -366,4 +371,44 @@ it("closes a quiet native event stream before the Vercel invocation deadline", a
     expect(aborted).toBe(true);
     await reader.cancel();
   } finally { vi.useRealTimers(); }
+});
+
+
+it("projects native hosted execution and credential-free approval metadata without exposing submitted secrets", async () => {
+  const base = { turn_id: "turn", status: "completed" };
+  const workforce = { agents: {
+    session: async () => ({ status: "requires_action", environment: { type: "openai_hosted", desktop: { enabled: true } }, required_actions: [
+      { type: "computer_use_approval_request", request_id: "origin", turn_id: "turn", request: { type: "browser_origin_access", origin: "https://example.test", reason: "Read reports" } },
+      { type: "computer_use_approval_request", request_id: "signin", turn_id: "turn", request: { type: "browser_authentication", credential_origin: "https://example.test", fields: [{ id: "password", label: "Password", type: "password", required: true }], options: [], reason: null } },
+    ] }),
+    async *items() {
+      yield { ...base, id: "cmd", type: "command_execution", command: "ls /workspace", cwd: "/workspace", output: "report.csv", exit_code: 0, duration_ms: 1 };
+      yield { ...base, id: "browser", type: "computer_use_call", title: "Reports", output: { type: "computer_screenshot", image_url: "data:image/jpeg;base64,AA==" } };
+      yield { ...base, id: "login", type: "computer_use_approval_request_result", request_id: "signin", response: { action: "submit", type: "browser_authentication", fields: [{ value: "private-secret" }] } };
+    },
+    async *turns() { yield { id: "turn", status: "waiting" }; },
+    async *artifacts() { yield { id: "file", turn_id: "turn", path: "/workspace/outputs/report.csv", size_bytes: 10 }; },
+  } } as unknown as Parameters<typeof conversationHistory>[0];
+  const history = await conversationHistory(workforce, "native");
+  expect(history.environment).toMatchObject({ desktop: true });
+  expect(history.items[0]).toMatchObject({ command: "ls /workspace", output: "report.csv" });
+  expect(history.items[1]).toMatchObject({ screenshot: "data:image/jpeg;base64,AA==" });
+  expect(history.approvals).toHaveLength(2);
+  expect(history.unsupportedActions).toBe(0);
+  expect(history.artifacts).toMatchObject([{ id: "file", name: "report.csv", size: 10 }]);
+  expect(JSON.stringify(history)).not.toContain("private-secret");
+});
+
+it("accepts only bounded, matching widget interaction snapshots on the owner route",async()=>{
+  const owner={businessId:"fixture-business",userId:"fixture-owner"};
+  const saveWidgetInteraction=vi.fn(async (_owner:unknown,_id:unknown,value:unknown)=>value);
+  const workforce={saveWidgetInteraction,widgetInteractions:async()=>[]} as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({owner,workforce} as Awaited<ReturnType<typeof authorized>>);
+  const send=(payload:unknown)=>managedConversationRequest(new Request("https://example.test/widgets",{method:"POST",body:JSON.stringify(payload)}),["session","widget-interactions"]);
+  const snapshot={toolCallId:"call",interaction:{type:"action",occurredAt:1,payload:{type:"widgetState",toolCallId:"call",state:{total:5}}}};
+  expect((await send(snapshot)).status).toBe(200);
+  expect(saveWidgetInteraction).toHaveBeenCalledTimes(1);
+  expect((await send({...snapshot,toolCallId:"another"})).status).toBe(400);
+  expect((await send({...snapshot,interaction:{...snapshot.interaction,payload:{...snapshot.interaction.payload,state:"x".repeat(20000)}}})).status).toBe(400);
+  expect(saveWidgetInteraction).toHaveBeenCalledTimes(1);
 });

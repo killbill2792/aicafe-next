@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
-import { presentTool } from "../application/generative-ui";
+import { presentTool, createPresentationTools } from "../application/generative-ui";
 
 type Learning = { topic: string; lesson: string; source: string };
 
@@ -109,6 +109,20 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     inputSchema: presentSchema,
     annotations: { readOnlyHint: true },
   }, () => ({ content: [{ type: "text", text: "Shown to the owner." }] }));
+  // Managed Sessions retain the native tool arguments and results. The MCP
+  // server never executes widget JavaScript or requests another AI model.
+  const presentations = createPresentationTools();
+  for (const tool of [presentations.read_me, presentations.show_widget, presentations.render_spec, presentations.render_chart]) {
+    server.registerTool(tool.name, {
+      description: tool.description,
+      inputSchema: z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]),
+      annotations: { readOnlyHint: true },
+    }, async args => {
+      // The MCP SDK validates the schema specific to this upstream executor.
+      const result = await tool.execute(args as never);
+      return { content: [{ type: "text" as const, text: typeof result === "string" ? result : JSON.stringify(result) }] };
+    });
+  }
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
   try {

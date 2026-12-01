@@ -1,13 +1,13 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AssistantRuntimeProvider, AuiConfig, Suggestions, Tools, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, MessageNotSentError, AuiConfig, Suggestions, Tools, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
 import { generativeToolkit } from "./rich";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
 import { createManagedThreadListAdapter, type ManagedThreadListAdapter } from "./managed-thread-list-adapter";
-import { LiveReconciler, useAccount, useWorkspace, type Account, type WorkspaceData } from "./workspace-data";
+import { LiveReconciler, RequestFailure, useAccount, useWorkspace, type Account, type WorkspaceData } from "./workspace-data";
 import { useNav, type Nav } from "./ui";
 
 /** References to the mounted native per-thread runtimes, not a second history store.
@@ -32,6 +32,8 @@ type ConversationRuntime = {
   views: ManagedViews;
   employee: EmployeeSummary | undefined;
   chooseEmployee: (id: string | undefined) => void;
+  computerMode: boolean;
+  setComputerMode: (enabled: boolean) => void;
 };
 const ConversationContext = createContext<ConversationRuntime | null>(null);
 export function useConversationRuntime() {
@@ -42,14 +44,14 @@ export function useConversationRuntime() {
 
 export function useManagedConversationView(id: string) {
   const { views } = useConversationRuntime();
-  const selected = useAuiState((s) => s.threadListItem.remoteId);
+  const selected = useAuiState((s) => s.threadListItem.remoteId ?? s.threadListItem.id);
   const view = useSyncExternalStore(views.subscribe, () => views.read(id), () => undefined);
   return selected === id ? view : undefined;
 }
 
-function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views }: {
+function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views, computerMode, setComputerMode }: {
   account: Account; data: WorkspaceData; nav: Nav; homeEmployee: EmployeeSummary | undefined;
-  remote: ManagedThreadListAdapter; views: ManagedViews;
+  remote: ManagedThreadListAdapter; views: ManagedViews; computerMode: boolean; setComputerMode: (enabled: boolean) => void;
 }) {
   const aui = useAui();
   const localId = useAuiState((s) => s.threadListItem.id);
@@ -65,37 +67,40 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
     }
   }, [aui, draft, homeEmployee?.id, employeeId]);
   const owner = useRef(Symbol("native thread runtime"));
-  const restore = useRef<(text: string) => void>(() => {});
   const [starting, setStarting] = useState(false);
 
   const start = async (content: ConversationInput["content"]) => {
     try {
-      if (!employee || employee.state !== "active") throw new Error("Choose who to ask first.");
+      if (!employee || employee.state !== "active") throw new MessageNotSentError("Choose who to ask first.");
       setStarting(true);
       // ExternalStoreRuntime can initiate native initialization before dispatching
       // onNew. Supply the input to that same draft, and await the same result.
-      remote.provideFirstInput(localId, { employeeId: employee.id, content });
+      remote.provideFirstInput(localId, { employeeId: employee.id, content, hosted: computerMode });
       await aui.threadListItem.initialize();
+      setComputerMode(false);
       void aui.threads.reload();
     } catch (error) {
-      restore.current(content.map((part) => part.type === "input_text" ? part.text : "").filter(Boolean).join("\n\n"));
-      nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Try again.");
+      nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Check your conversations before retrying.");
+      if (error instanceof RequestFailure && error.status === 400) throw new MessageNotSentError(error.message);
+      throw error;
     } finally {
       setStarting(false);
     }
   };
 
   const managed = useManagedConversation(id, account.fetch, id ? data.histories[id]?.history : undefined, {
-    disabled: !employee || employee.state !== "active" || starting,
+    disabled: !employee || employee.state !== "active",
+    sendDisabled: starting,
+    localId,
     start,
   });
-  restore.current = (text) => managed.runtime.thread.composer.setText(text);
 
-  useEffect(() => { if (id) views.publish(id, owner.current, managed); });
+  const viewId = id ?? localId;
+  useEffect(() => { views.publish(viewId, owner.current, managed); });
   useEffect(() => {
     const token = owner.current;
-    return () => { if (id) views.remove(id, token); remote.abandonUnsubmitted(localId); };
-  }, [id, localId, remote, views]);
+    return () => { views.remove(viewId, token); remote.abandonUnsubmitted(localId); };
+  }, [viewId, localId, remote, views]);
 
   // The workspace's cross-conversation decisions reconcile from native saved history.
   const reconciler = useRef(new LiveReconciler());
@@ -113,6 +118,7 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   const data = useWorkspace();
   const nav = useNav();
   const [selectedEmployee, chooseEmployee] = useState<string | undefined>();
+  const [computerMode, setComputerMode] = useState(false);
   const [views] = useState(() => new ManagedViews());
   const active = data.employees.filter((e) => e.state === "active");
   const homeEmployee = active.find((e) => e.id === selectedEmployee) ?? active.find((e) => e.name === "Luna") ?? active[0];
@@ -125,7 +131,7 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
     adapter: remote.adapter,
     threadId: view.name === "thread" ? view.id : undefined,
     onThreadIdChange: (id) => nav.go(id ? { name: "thread", id } : { name: "home" }),
-    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views }),
+    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views, computerMode, setComputerMode }),
   });
 
   const config = AuiConfig({
@@ -138,20 +144,22 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   });
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
-      <ConversationSelection views={views} homeEmployee={homeEmployee} chooseEmployee={chooseEmployee}>{children}</ConversationSelection>
+      <ConversationSelection views={views} homeEmployee={homeEmployee} chooseEmployee={chooseEmployee} computerMode={computerMode} setComputerMode={setComputerMode}>{children}</ConversationSelection>
     </AssistantRuntimeProvider>
   );
 }
 
 /** Select the employee from the native thread metadata, not a second thread fetch. */
-function ConversationSelection({ children, views, homeEmployee, chooseEmployee }: {
+function ConversationSelection({ children, views, homeEmployee, chooseEmployee, computerMode, setComputerMode }: {
   children: ReactNode; views: ManagedViews; homeEmployee?: EmployeeSummary;
   chooseEmployee: (id: string | undefined) => void;
+  computerMode: boolean;
+  setComputerMode: (enabled: boolean) => void;
 }) {
   const data = useWorkspace();
   const remoteId = useAuiState((s) => s.threadListItem.remoteId);
   const employeeId = useAuiState((s) => s.threadListItem.custom?.employeeId);
   const employee = remoteId ? data.employees.find((e) => e.id === employeeId) : homeEmployee;
-  const value = useMemo(() => ({ views, employee, chooseEmployee }), [views, employee, chooseEmployee]);
+  const value = useMemo(() => ({ views, employee, chooseEmployee, computerMode, setComputerMode }), [views, employee, chooseEmployee, computerMode, setComputerMode]);
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
 }

@@ -22,13 +22,22 @@ export function postgresConnection(connectionString: string): ClientConfig {
 
 
 /** Native pg pool, with Vercel's lifecycle integration so frozen serverless
- * instances do not hold idle session-pooler backends indefinitely. Session
- * pooling is required for the existing PostgreSQL session advisory locks. */
-export function postgresPool(connectionString: string) {
+ * instances do not hold idle session-pooler backends indefinitely. Fluid Compute
+ * shares a module-level transaction pool across requests. Pinned sessions are
+ * separate because they occupy a backend until discarded. */
+export function postgresPool(connectionString: string, purpose: "transaction" | "session" | "reader" = "transaction") {
   const managed = process.env.VERCEL === "1";
   const pool = new Pool({
     ...postgresConnection(connectionString),
-    ...(managed ? { max: 4, idleTimeoutMillis: 1000, connectionTimeoutMillis: 10000 } : {}),
+    ...(managed ? {
+      // Keep the prior four-client control-pool baseline; it is not a global
+      // database cap. Permit two independent queries on a shared scoped reader
+      // pool (the verified same-instance concurrency case), without warming
+      // idle sessions or expanding the existing advisory-lock pool.
+      ...(purpose === "transaction" ? { max: 4, min: 1 }
+        : { max: purpose === "reader" ? 2 : 1, min: 0 }),
+      idleTimeoutMillis: 1000, connectionTimeoutMillis: 10000,
+    } : {}),
   });
   // pg emits idle-client errors independently of query promises. Don't crash a
   // whole function or leak database configuration into its logs.
@@ -53,4 +62,35 @@ export function workforceTransactionUrl(connectionString: string) {
     return url.toString();
   }
   return connectionString;
+}
+
+/** Session state and backend-targeted cancellation require a pinned backend.
+ * Only translate the documented Supavisor shared host/port pair. */
+export function workforceSessionUrl(connectionString: string) {
+  const url = new URL(connectionString);
+  if (/^aws-[a-z0-9-]+\.pooler\.supabase\.com$/.test(url.hostname) && url.port === "6543") {
+    url.port = "5432";
+    return url.toString();
+  }
+  return connectionString;
+}
+
+/** Reuse the project's existing endpoint, never its privileged identity. */
+export function scopedReaderUrl(controlUrl: string, login: string, password: string) {
+  if (!/^aicafe_r_[0-9a-f]{48}$/.test(login) || !/^[0-9a-f]{64}$/.test(password))
+    throw new Error("Invalid scoped reader credential");
+  const url = new URL(workforceSessionUrl(controlUrl));
+  if (/^aws-[a-z0-9-]+\.pooler\.supabase\.com$/.test(url.hostname)) {
+    const project = decodeURIComponent(url.username).match(/\.([a-z0-9]+)$/)?.[1];
+    if (!project) throw new Error("Shared pooler project identity unavailable");
+    url.username = login + "." + project;
+  } else {
+    if (/^db\.[a-z0-9]+\.supabase\.co$/.test(url.hostname) && url.port === "6543") url.port = "5432";
+    url.username = login;
+  }
+  url.password = password;
+  // Never carry client certificates or connection startup options from the
+  // control identity into the unprivileged login. Preserve verified TLS.
+  for (const key of ["sslcert", "sslkey", "options", "user", "password"]) url.searchParams.delete(key);
+  return url.toString();
 }
