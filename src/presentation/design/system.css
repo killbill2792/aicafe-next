@@ -744,3 +744,15 @@ fieldset.plain:disabled{opacity:.6}
 .menu-check{margin-left:auto;display:inline-flex}
 /* Radix Toast's viewport is a landmark with no layout of its own; each toast positions itself. */
 .toast-viewport{position:fixed;left:0;bottom:0;width:0;height:0;margin:0;padding:0;list-style:none;z-index:70}
+
+/* Preserve the existing appearance while giving chat a definite viewport. */
+.app{grid-template-rows:minmax(0,1fr)}
+.thread-root{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0}
+.thread-root>.scroll{flex:1 1 0;min-height:0}
+.thread-root>.composer-wrap{flex:none;margin-top:auto}
+.pending-owner-message{display:block;font-size:11px;color:inherit;opacity:.8;margin-top:4px}
+@media(max-width:860px){
+  body:has(.app){overflow:hidden}
+  .app{position:fixed;top:var(--owner-viewport-top,0px);left:0;right:0;height:100dvh;height:var(--owner-viewport-height,100dvh);padding-top:env(safe-area-inset-top,0px)}
+  .thread-root>.composer-wrap{padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+}

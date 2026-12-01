@@ -296,10 +296,18 @@ export async function writeConversationFeedback(fetchAuthorized: BrowserFetch, e
   return await response.json() as ConversationFeedback;
 }
 
+// A local echo is presentation-only, never native history or decision evidence.
+type PendingOwnerMessage = { id: string; scope: string; content: ConversationInput["content"]; previousIds: Set<string> };
+export function nativeEcho(history: ConversationHistory, pending: PendingOwnerMessage) {
+  return history.items.some(item => item.type === "message" && item.role === "user" && !pending.previousIds.has(item.id)
+    && JSON.stringify(item.content) === JSON.stringify(pending.content));
+}
+
 type ConversationView = {
   id: string;
   history: ConversationHistory;
   connected: boolean;
+  reconnecting?: boolean;
   failure: string | null;
   unconfirmed: ConversationInput[];
   feedback?: ConversationFeedback[];
@@ -383,6 +391,8 @@ export function conversationInput(message: Pick<AppendMessage, "content" | "atta
 export type ManagedConversationOptions = {
   /** The conversation can't take input now (its employee is paused or not provisioned). */
   disabled?: boolean;
+  /** Native local thread identity survives promotion from draft to remote session. */
+  localId?: string;
   /** The workspace's conversations as Assistant UI's native thread list. */
   threadList?: ExternalStoreThreadListAdapter;
   /** Starts a new conversation from the composer when no conversation is open. */
@@ -402,6 +412,12 @@ export function useManagedConversation(
   // A mounted host may switch IDs without remounting its provider.
   if (view.id !== key) setView(visible);
   const { history, connected, failure } = visible;
+  const scope = options.localId ?? key;
+  const [pending, setPending] = useState<PendingOwnerMessage | null>(null);
+  const localPending = pending?.scope === scope && !nativeEcho(history, pending) ? pending : null;
+  useEffect(() => {
+    if (pending && (pending.scope !== scope || nativeEcho(history, pending))) setPending(current => current === pending ? null : current);
+  }, [scope, history, pending]);
   const [answeredApprovals, setAnsweredApprovals] = useState<Record<string, boolean>>({});
   // Answers the provider accepted that saved history doesn't show yet; dropped from view once it does.
   const [answeredPrompts, setAnsweredPrompts] = useState<Record<string, unknown>>({});
@@ -414,16 +430,22 @@ export function useManagedConversation(
     if (!id) return;
     const lifetime = new AbortController();
     let wait: ReturnType<typeof setTimeout>;
+    let outage: ReturnType<typeof setTimeout> | undefined;
     let wake: (() => void) | undefined;
     const signal = lifetime.signal;
     const update = (change: (state: ConversationView) => ConversationView) => {
       if (!signal.aborted) setView((state) => state.id === key ? change(state) : state);
     };
     function showAccessFailure() {
-      if (!signal.aborted) window.sessionStorage.removeItem(submissionStorageKey(endpoint));
+      clearTimeout(outage); outage = undefined;
+      if (!signal.aborted) {
+        window.sessionStorage.removeItem(submissionStorageKey(endpoint));
+        setPending(null);
+      }
       update((state) => ({
         ...state,
         connected: false,
+        reconnecting: false,
         history: emptyHistory,
         unconfirmed: [],
         feedback: undefined,
@@ -451,11 +473,12 @@ export function useManagedConversation(
             }
             if (event.type === "aicafe.session.snapshot") {
               delay = 500;
+              clearTimeout(outage); outage = undefined;
             }
             update((state) => ({
               ...state,
               history: applyConversationEvent(state.history, event),
-              ...(event.type === "aicafe.session.snapshot" ? { connected: true, failure: null } : {}),
+              ...(event.type === "aicafe.session.snapshot" ? { connected: true, reconnecting: false, failure: state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : {}),
             }));
             // A failed session ends the stream; the failed reply carries the error as its native status.
             if (event.type === "agent.session.failed"
@@ -465,7 +488,9 @@ export function useManagedConversation(
           if (signal.aborted) return;
         }
         if (signal.aborted) return;
-        update((state) => ({ ...state, connected: false, failure: "Reconnecting to the managed conversation." }));
+        // Routine renewal is not an execution error. Report sustained interruption only.
+        update((state) => ({ ...state, connected: false }));
+        outage ??= setTimeout(() => update(state => ({ ...state, reconnecting: true })), 3000);
         await new Promise<void>((resolve) => {
           wake = resolve;
           wait = setTimeout(resolve, delay);
@@ -478,6 +503,7 @@ export function useManagedConversation(
     return () => {
       lifetime.abort();
       clearTimeout(wait);
+      clearTimeout(outage);
       wake?.();
     };
   }, [endpoint, fetchAuthorized, id, key]);
@@ -546,12 +572,15 @@ export function useManagedConversation(
     setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
   }
 
+  const confirmed = id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback) : [];
+  const optimistic = localPending ? userMessage({type:"message", id:localPending.id, turn_id:"", role:"user", phase:null, status:"in_progress", content:localPending.content}) : null;
+  const messages = optimistic ? [...confirmed, {...optimistic, metadata:{...optimistic.metadata, custom:{...optimistic.metadata?.custom, pendingOwnerMessage:true}}}] : confirmed;
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages: id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback) : [],
+    messages,
     convertMessage: (message) => message,
     isLoading: !!id && !initial && !connected && !failure,
     isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
-    isDisabled: options.disabled,
+    isDisabled: options.disabled || !!localPending,
     activeRunId: history.activeTurnId,
     adapters: {
       ...adapters, threadList: options.threadList,
@@ -566,12 +595,20 @@ export function useManagedConversation(
     onNew: async (message) => {
       const content = conversationInput(message);
       if (!content.length) return;
-      if (!id) {
-        if (!options.start) throw new Error("Choose a conversation first.");
-        await options.start(content);
-        return;
+      if (localPending) throw new Error("Your previous message is awaiting confirmation.");
+      const echo: PendingOwnerMessage = { id: "local:" + crypto.randomUUID(), scope, content, previousIds: new Set(history.items.map(item => item.id)) };
+      setPending(echo);
+      try {
+        if (!id) {
+          if (!options.start) throw new Error("Choose a conversation first.");
+          await options.start(content);
+        } else {
+          await send(content);
+        }
+      } catch (error) {
+        setPending(current => current?.id === echo.id ? null : current);
+        throw error;
       }
-      await send(content);
     },
     onCancel: async () => {
       const response = await fetchAuthorized(endpoint + "/cancel", { method: "POST" });
@@ -596,6 +633,8 @@ export function useManagedConversation(
   return {
     runtime,
     failure,
+    reconnecting: visible.reconnecting === true,
+    pendingOwnerMessage: !!localPending,
     feedbackFailure: visible.feedbackFailure,
     unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
     retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
