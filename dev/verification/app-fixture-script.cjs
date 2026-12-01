@@ -67,6 +67,8 @@ function answered(output) {
 
 function respond({ agent, session, input, answer, text, present, generated, prompt, approve }) {
   const name = agent?.name;
+  if(input.startsWith("UI latency first ")) return [text("assistant","FirstLatencyReply: The fixture received your first message.")];
+  if(input.startsWith("UI latency follow-up ")) return [text("assistant","FollowupLatencyReply: The fixture received your next message.")];
   if(input.includes("Fixture native widget report")) return [
     generated("render_chart",{spec:{type:"column",title:"Fixture chart",items:[{label:"Coffee",value:42},{label:"Tea",value:12}]}}),
     generated("show_widget",{title:"fixture_local_state",widget_code:'<style>body{font:16px system-ui}</style><p id="total">Total: 0</p><button id="add">Add locally</button><script>let total=0;document.getElementById("add").onclick=()=>{total+=5;document.getElementById("total").textContent="Total: "+total;genframe.setState({total})}</script>'}),

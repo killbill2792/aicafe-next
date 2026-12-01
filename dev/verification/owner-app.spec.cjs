@@ -548,41 +548,103 @@ test("native hosted computer grants access, signs in privately, streams executio
   await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
 });
 
-test("mobile composer remains at the visible viewport bottom with immediate draft echo", async ({page}, testInfo) => {
-  test.skip(desktop(testInfo));
+// One real owner journey, exercised in Chromium desktop/mobile and WebKit.
+// Deliberate HTTP delay isolates presentation from provider execution latency.
+// The browser measures rendered DOM on animation frames, not Playwright poll time.
+test("mobile composer remains responsive across first and follow-up sends", async ({page}, testInfo) => {
   await page.goto(url() + "/");
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
   await page.getByRole("button",{name:"Sign in"}).click();
   await expect(page.getByRole("textbox",{name:/Message Luna/})).toBeVisible({timeout:30000});
-  const prompt = "Mobile layout regression " + Date.now();
-  let release;
-  const gate = new Promise(resolve => {release = resolve;});
-  let creates = 0;
-  await page.route("**/api/workforce/*/conversations",async route => {
-    if (route.request().method() === "POST") { creates++; await gate; }
-    await route.continue();
-  });
-  try {
+  const delayMs=2000;
+  const measurements=[];
+  const first="UI latency first "+Date.now(), second="UI latency follow-up "+Date.now();
+  const firstReply="FirstLatencyReply", secondReply="FollowupLatencyReply";
+
+  async function roundTrip(prompt,reply,routePattern,phase){
+    let release;
+    const gate=new Promise(resolve=>{release=resolve});
+    let count=0,arrival=0;
+    const handler=async route=>{
+      if(route.request().method()==="POST"){ count++; arrival=Date.now(); await gate; }
+      await route.continue();
+    };
+    await page.route(routePattern,handler);
     await page.locator(".composer textarea").fill(prompt);
-    await page.getByRole("button",{name:"Send",exact:true}).click();
-    await expect.poll(()=>creates).toBe(1);
-    await expect(page.locator(".msg-user",{hasText:prompt})).toBeVisible({timeout:5000});
-    await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
+    await page.evaluate(({prompt,reply})=>{
+      // Record only synthetic fixture text, never production messages.
+      const m={started:0,bubble:null,thread:null,indicator:null,nativeWorking:null,reply:null,release:null};
+      window.__ownerLatency=m;
+      const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden";
+      function sample(){
+        const elapsed=performance.now()-m.started;
+        if(m.bubble===null&&[...document.querySelectorAll(".msg-user")].some(el=>visible(el)&&el.textContent.includes(prompt))) m.bubble=elapsed;
+        if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
+        if(m.indicator===null&&[...document.querySelectorAll('.typing')].some(visible)) m.indicator=elapsed;
+        if(m.nativeWorking===null&&visible(document.querySelector('.typing[aria-label="Working"]'))) m.nativeWorking=elapsed;
+        if(m.reply===null&&[...document.querySelectorAll(".msg-ai")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
+        if(elapsed<30000&&m.reply===null&&window.__ownerLatency===m) requestAnimationFrame(sample);
+      }
+      document.addEventListener("click",function mark(event){
+        if(!event.target.closest('button[aria-label="Send"]')) return;
+        document.removeEventListener("click",mark,true);
+        m.started=performance.now();
+        requestAnimationFrame(sample);
+      },true);
+    },{prompt,reply});
+    try{
+      await page.getByRole("button",{name:"Send",exact:true}).click();
+      await expect.poll(()=>count).toBe(1);
+      await expect(page.locator(".msg-user",{hasText:prompt})).toBeVisible({timeout:5000});
+      await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
+      await expect(page.locator(".thread-root")).toBeVisible();
+      await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
+      await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.indicator)).not.toBeNull();
+      // Hold a full, known network delay after the POST arrived.
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,delayMs-(Date.now()-arrival))));
+      await expect(page.locator(".msg-ai",{hasText:reply})).toHaveCount(0);
+    } finally {
+      await page.evaluate(()=>{const m=window.__ownerLatency; if(m) m.release=performance.now()-m.started;});
+      release();
+    }
+    await expect(page.locator(".msg-ai",{hasText:reply})).toBeVisible({timeout:30000});
+    await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+    await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.reply)).not.toBeNull();
+    const measured=await page.evaluate(()=>window.__ownerLatency);
+    const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured.bubble),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
+    console.log("OWNER_UI_LATENCY "+JSON.stringify(result));
+    measurements.push(result);
+    expect(measured.started).toBeGreaterThan(0);
+    expect(measured.bubble).not.toBeNull();
+    expect(measured.bubble).toBeLessThan(measured.release);
+    expect(measured.thread).not.toBeNull();
+    expect(measured.thread).toBeLessThan(measured.release);
+    expect(measured.indicator).toBeLessThan(measured.release);
+    expect(measured.reply).toBeGreaterThanOrEqual(measured.release);
+    expect(count).toBe(1);
     await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
-  } finally { release(); }
-  await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1,{timeout:30000});
-  await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
-  expect(creates).toBe(1);
-  const aligned = () => page.evaluate(() => {
-    const box = document.querySelector(".composer-wrap")?.getBoundingClientRect();
-    const viewport = window.visualViewport;
-    return !!box && !!viewport && Math.abs(box.bottom - (viewport.offsetTop + viewport.height)) < 5;
-  });
-  await expect.poll(aligned).toBe(true);
-  await page.setViewportSize({width:390,height:590});
-  await expect.poll(aligned).toBe(true);
-  await capture(page,"mobile-composer-bottom",testInfo);
+    await page.unroute(routePattern,handler);
+  }
+
+  await roundTrip(first,firstReply,"**/api/workforce/*/conversations","new-thread");
+  await roundTrip(second,secondReply,"**/api/managed-conversations/*","existing-thread");
+  await page.reload();
+  for(const prompt of [first,second]) await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1,{timeout:30000});
+  for(const reply of [firstReply,secondReply]) await expect(page.locator(".msg-ai",{hasText:reply})).toHaveCount(1,{timeout:30000});
+  if(!desktop(testInfo)){
+    const aligned=()=>page.evaluate(()=>{
+      const box=document.querySelector(".composer-wrap")?.getBoundingClientRect();
+      const viewport=window.visualViewport;
+      return !!box&&!!viewport&&Math.abs(box.bottom-(viewport.offsetTop+viewport.height))<5;
+    });
+    await expect.poll(aligned).toBe(true);
+    await page.setViewportSize({width:390,height:590});
+    await expect.poll(aligned).toBe(true);
+  }
+  await noHorizontalScroll(page);
+  await testInfo.attach("owner-ui-latency",{body:JSON.stringify(measurements,null,2),contentType:"application/json"});
+  await capture(page,"conversation-latency",testInfo);
 });
 
 test("native chart renders and exports without a hosted computer",async({page},testInfo)=>{
