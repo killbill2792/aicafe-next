@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AssistantRuntimeProvider, AuiConfig, Suggestions, Tools, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, MessageNotSentError, AuiConfig, Suggestions, Tools, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
 import { generativeToolkit } from "./rich";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
@@ -67,12 +67,11 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
     }
   }, [aui, draft, homeEmployee?.id, employeeId]);
   const owner = useRef(Symbol("native thread runtime"));
-  const restore = useRef<(text: string) => void>(() => {});
   const [starting, setStarting] = useState(false);
 
   const start = async (content: ConversationInput["content"]) => {
     try {
-      if (!employee || employee.state !== "active") throw new Error("Choose who to ask first.");
+      if (!employee || employee.state !== "active") throw new MessageNotSentError("Choose who to ask first.");
       setStarting(true);
       // ExternalStoreRuntime can initiate native initialization before dispatching
       // onNew. Supply the input to that same draft, and await the same result.
@@ -81,7 +80,6 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
       setComputerMode(false);
       void aui.threads.reload();
     } catch (error) {
-      restore.current(content.map((part) => part.type === "input_text" ? part.text : "").filter(Boolean).join("\n\n"));
       nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Try again.");
       throw error;
     } finally {
@@ -90,11 +88,10 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
   };
 
   const managed = useManagedConversation(id, account.fetch, id ? data.histories[id]?.history : undefined, {
-    disabled: !employee || employee.state !== "active" || starting,
-    localId,
+    disabled: !employee || employee.state !== "active",
+    sendDisabled: starting,
     start,
   });
-  restore.current = (text) => managed.runtime.thread.composer.setText(text);
 
   const viewId = id ?? localId;
   useEffect(() => { views.publish(viewId, owner.current, managed); });

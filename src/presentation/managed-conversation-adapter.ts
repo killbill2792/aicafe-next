@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
-  WebSpeechSynthesisAdapter, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
+  WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
@@ -299,17 +299,6 @@ export async function writeConversationFeedback(fetchAuthorized: BrowserFetch, e
   return await response.json() as ConversationFeedback;
 }
 
-// A local echo is presentation-only, never native history or decision evidence.
-type PendingOwnerMessage = { id: string; scope: string; content: ConversationInput["content"]; previousIds: Set<string> };
-export function nativeEcho(history: ConversationHistory, pending: PendingOwnerMessage) {
-  return history.items.some(item => item.type === "message" && item.role === "user" && !pending.previousIds.has(item.id)
-    && item.content.length === pending.content.length && item.content.every((part,index) => {
-      const submitted = pending.content[index];
-      return part.type === "input_image" ? submitted.type === "input_image" && part.image_url === submitted.image_url
-        : submitted.type === "input_text" && part.text === submitted.text;
-    }));
-}
-
 type ConversationView = {
   id: string;
   history: ConversationHistory;
@@ -353,6 +342,7 @@ async function postSubmission(fetchAuthorized: BrowserFetch, endpoint: string, i
     if (remaining.length) storage.setItem(slot, JSON.stringify(remaining));
     else storage.removeItem(slot);
   }
+  if ([400, 401, 403, 404, 405].includes(response.status)) throw new MessageNotSentError("The message was rejected. Check your access or input.");
   if (!response.ok) throw new Error("Managed input was not confirmed.");
 }
 
@@ -399,8 +389,7 @@ export function conversationInput(message: Pick<AppendMessage, "content" | "atta
 export type ManagedConversationOptions = {
   /** The conversation can't take input now (its employee is paused or not provisioned). */
   disabled?: boolean;
-  /** Native local thread identity survives promotion from draft to remote session. */
-  localId?: string;
+  sendDisabled?: boolean;
   /** The workspace's conversations as Assistant UI's native thread list. */
   threadList?: ExternalStoreThreadListAdapter;
   /** Starts a new conversation from the composer when no conversation is open. */
@@ -420,12 +409,7 @@ export function useManagedConversation(
   // A mounted host may switch IDs without remounting its provider.
   if (view.id !== key) setView(visible);
   const { history, connected, failure } = visible;
-  const scope = options.localId ?? key;
-  const [pending, setPending] = useState<PendingOwnerMessage | null>(null);
-  const localPending = pending?.scope === scope && !nativeEcho(history, pending) ? pending : null;
-  useEffect(() => {
-    if (pending && (pending.scope !== scope || nativeEcho(history, pending))) setPending(current => current === pending ? null : current);
-  }, [scope, history, pending]);
+  const [submitting, setSubmitting] = useState(false);
   const [answeredApprovals, setAnsweredApprovals] = useState<Record<string, boolean>>({});
   // Answers the provider accepted that saved history doesn't show yet; dropped from view once it does.
   const [answeredPrompts, setAnsweredPrompts] = useState<Record<string, unknown>>({});
@@ -448,7 +432,6 @@ export function useManagedConversation(
       clearTimeout(outage); outage = undefined;
       if (!signal.aborted) {
         window.sessionStorage.removeItem(submissionStorageKey(endpoint));
-        setPending(null);
       }
       update((state) => ({
         ...state,
@@ -555,7 +538,7 @@ export function useManagedConversation(
       await work();
       report(null);
     } catch (error) {
-      report("The submission was not confirmed. Check saved history or retry the original submission.");
+      report(error instanceof MessageNotSentError ? error.message : "The submission was not confirmed. Check saved history or retry the original submission.");
       throw error;
     } finally {
       setView((state) => state.id === key ? { ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) } : state);
@@ -580,15 +563,15 @@ export function useManagedConversation(
     setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
   }
 
-  const confirmed = id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback) : [];
-  const optimistic = localPending ? userMessage({type:"message", id:localPending.id, turn_id:"", role:"user", phase:null, status:"in_progress", content:localPending.content}) : null;
-  const messages = optimistic ? [...confirmed, {...optimistic, metadata:{...optimistic.metadata, custom:{...optimistic.metadata?.custom, pendingOwnerMessage:true}}}] : confirmed;
+  // The pinned Assistant UI store adds submission/inTransit rows itself.
+  // Pass only the provider's saved messages here; never manufacture a second echo.
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages,
+    messages: id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback) : [],
     convertMessage: (message) => message,
-    isLoading: !!id && !initial && !visible.seenSnapshot && !failure && !visible.reconnecting && !localPending,
+    isLoading: !!id && !initial && !visible.seenSnapshot && !failure && !visible.reconnecting,
     isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
-    isDisabled: options.disabled || !!localPending,
+    isDisabled: options.disabled,
+    isSendDisabled: options.sendDisabled || submitting,
     activeRunId: history.activeTurnId,
     adapters: {
       ...adapters, threadList: options.threadList,
@@ -603,19 +586,16 @@ export function useManagedConversation(
     onNew: async (message) => {
       const content = conversationInput(message);
       if (!content.length) return;
-      if (localPending) throw new Error("Your previous message is awaiting confirmation.");
-      const echo: PendingOwnerMessage = { id: "local:" + crypto.randomUUID(), scope, content, previousIds: new Set(history.items.map(item => item.id)) };
-      setPending(echo);
+      setSubmitting(true);
       try {
         if (!id) {
-          if (!options.start) throw new Error("Choose a conversation first.");
+          if (!options.start) throw new MessageNotSentError("Choose a conversation first.");
           await options.start(content);
         } else {
           await send(content);
         }
-      } catch (error) {
-        setPending(current => current?.id === echo.id ? null : current);
-        throw error;
+      } finally {
+        setSubmitting(false);
       }
     },
     onCancel: async () => {
@@ -642,7 +622,6 @@ export function useManagedConversation(
     runtime,
     failure,
     reconnecting: visible.reconnecting === true,
-    pendingOwnerMessage: !!localPending,
     feedbackFailure: visible.feedbackFailure,
     unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
     retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),

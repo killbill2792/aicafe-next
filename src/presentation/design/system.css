@@ -750,7 +750,6 @@ fieldset.plain:disabled{opacity:.6}
 .thread-root{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0}
 .thread-root>.scroll{flex:1 1 0;min-height:0}
 .thread-root>.composer-wrap{flex:none;margin-top:auto}
-.pending-owner-message{display:block;font-size:11px;color:inherit;opacity:.8;margin-top:4px}
 @media(max-width:860px){
   body:has(.app){overflow:hidden}
   .app{position:fixed;top:var(--owner-viewport-top,0px);left:0;right:0;height:100dvh;height:var(--owner-viewport-height,100dvh);padding-top:env(safe-area-inset-top,0px)}

@@ -29,20 +29,44 @@ export class LocalDocumentAttachmentAdapter extends SimpleTextAttachmentAdapter 
         const pdfjs = await import("pdfjs-dist");
         pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
         const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false });
+        const abort = () => { void task.destroy().catch(() => {}); };
+        options?.signal?.addEventListener("abort", abort, {once:true});
         try {
+          options?.signal?.throwIfAborted();
           const pdf = await task.promise;
           if (pdf.numPages > MAX_PAGES) throw new Error("Attach a PDF of 100 pages or fewer.");
           const pages: string[] = [];
+          let length = 0;
           for (let number = 1; number <= pdf.numPages; number++) {
             options?.signal?.throwIfAborted();
             const page = await pdf.getPage(number);
-            const content = await page.getTextContent();
-            pages.push(content.items.map(item => "str" in item ? item.str + (item.hasEOL ? "\n" : " ") : "").join(""));
-            if (pages.join("\n").length > MAX_TEXT) throw new Error("PDF text exceeds the attachment context limit.");
-            page.cleanup();
+            const reader = page.streamTextContent().getReader();
+            const parts: string[] = [];
+            try {
+              for (;;) {
+                options?.signal?.throwIfAborted();
+                const {done,value} = await reader.read();
+                if (done) break;
+                for (const item of value.items) {
+                  if (!("str" in item)) continue;
+                  const part = item.str + (item.hasEOL ? "\n" : " ");
+                  length += part.length;
+                  if (length > MAX_TEXT) throw new Error("PDF text exceeds the attachment context limit.");
+                  parts.push(part);
+                }
+              }
+            } finally {
+              await reader.cancel().catch(() => {});
+              reader.releaseLock();
+              page.cleanup();
+            }
+            pages.push(parts.join(""));
           }
           text = pages.some(p => p.trim()) ? pages.map((p,i)=>"Page "+(i+1)+"\n"+p).join("\n\n") : "";
-        } finally { await task.destroy(); }
+        } finally {
+          options?.signal?.removeEventListener("abort",abort);
+          await task.destroy();
+        }
         break;
       }
       case "docx": {

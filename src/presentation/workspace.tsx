@@ -259,7 +259,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const aui = useAui();
   const loadError = useAuiState((s) => s.threads.loadError);
   const { employee: selectedEmployee } = useConversationRuntime();
-  const pending = useAuiState(s => s.thread.messages.some(message => message.metadata.custom.pendingOwnerMessage === true));
+  const pending = useAuiState(s => !!s.composer.submission || (s.composer.inTransit?.length ?? 0) > 0);
   const draft = view.name === "home" && pending && !!selectedEmployee;
   const threadEmployee = draft ? selectedEmployee : data.employees.find((e) => e.id === nativeThread.custom?.employeeId);
   const conversation: ConversationSummary | undefined = view.name === "thread" && nativeThread.remoteId === view.id && threadEmployee

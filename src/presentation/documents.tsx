@@ -27,7 +27,9 @@ export function DocumentWorkspace({title, byline, markdown, plainText}: {title: 
         const sheet = workbook.addWorksheet("Table " + (index+1));
         Array.from(table.rows).forEach(row => sheet.addRow(Array.from(row.cells).map(cell => {
           const value = cell.textContent ?? "";
-          return format === "csv" && /^[=+@\-\t\r]/.test(value) ? "'" + value : value;
+          // OWASP: CSV readers may interpret leading control/whitespace and
+          // full-width formula characters. XLSX retains typed string cells.
+          return format === "csv" && (/^[\t\r\n]/.test(value) || /^[\s\u0000-\u001f]*[=+@\-＝＋－＠]/u.test(value)) ? "'" + value : value;
         })));
       });
       if (format === "csv") {

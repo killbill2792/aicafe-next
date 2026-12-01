@@ -568,9 +568,10 @@ test("mobile composer remains at the visible viewport bottom with immediate draf
     await page.getByRole("button",{name:"Send",exact:true}).click();
     await expect.poll(()=>creates).toBe(1);
     await expect(page.locator(".msg-user",{hasText:prompt})).toBeVisible({timeout:5000});
-    await expect(page.locator(".pending-owner-message")).toBeVisible();
+    await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
+    await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
   } finally { release(); }
-  await expect(page.locator(".pending-owner-message")).toHaveCount(0,{timeout:30000});
+  await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1,{timeout:30000});
   await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
   expect(creates).toBe(1);
   const aligned = () => page.evaluate(() => {
