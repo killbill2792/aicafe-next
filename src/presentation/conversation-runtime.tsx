@@ -32,6 +32,8 @@ type ConversationRuntime = {
   views: ManagedViews;
   employee: EmployeeSummary | undefined;
   chooseEmployee: (id: string | undefined) => void;
+  hosted: boolean;
+  chooseHosted: (value: boolean) => void;
 };
 const ConversationContext = createContext<ConversationRuntime | null>(null);
 export function useConversationRuntime() {
@@ -47,9 +49,9 @@ export function useManagedConversationView(id: string) {
   return selected === id ? view : undefined;
 }
 
-function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views }: {
+function useHostedManagedRuntime({ account, data, nav, homeEmployee, hosted, remote, views }: {
   account: Account; data: WorkspaceData; nav: Nav; homeEmployee: EmployeeSummary | undefined;
-  remote: ManagedThreadListAdapter; views: ManagedViews;
+  remote: ManagedThreadListAdapter; views: ManagedViews; hosted: boolean;
 }) {
   const aui = useAui();
   const localId = useAuiState((s) => s.threadListItem.id);
@@ -74,7 +76,7 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
       setStarting(true);
       // ExternalStoreRuntime can initiate native initialization before dispatching
       // onNew. Supply the input to that same draft, and await the same result.
-      remote.provideFirstInput(localId, { employeeId: employee.id, content });
+      remote.provideFirstInput(localId, { employeeId: employee.id, content, hosted });
       await aui.threadListItem.initialize();
       void aui.threads.reload();
     } catch (error) {
@@ -113,6 +115,7 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   const data = useWorkspace();
   const nav = useNav();
   const [selectedEmployee, chooseEmployee] = useState<string | undefined>();
+  const [hosted, chooseHosted] = useState(false);
   const [views] = useState(() => new ManagedViews());
   const active = data.employees.filter((e) => e.state === "active");
   const homeEmployee = active.find((e) => e.id === selectedEmployee) ?? active.find((e) => e.name === "Luna") ?? active[0];
@@ -125,7 +128,7 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
     adapter: remote.adapter,
     threadId: view.name === "thread" ? view.id : undefined,
     onThreadIdChange: (id) => nav.go(id ? { name: "thread", id } : { name: "home" }),
-    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views }),
+    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, hosted, remote, views }),
   });
 
   const config = AuiConfig({
@@ -138,20 +141,21 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   });
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
-      <ConversationSelection views={views} homeEmployee={homeEmployee} chooseEmployee={chooseEmployee}>{children}</ConversationSelection>
+      <ConversationSelection views={views} homeEmployee={homeEmployee} chooseEmployee={chooseEmployee} hosted={hosted} chooseHosted={chooseHosted}>{children}</ConversationSelection>
     </AssistantRuntimeProvider>
   );
 }
 
 /** Select the employee from the native thread metadata, not a second thread fetch. */
-function ConversationSelection({ children, views, homeEmployee, chooseEmployee }: {
+function ConversationSelection({ children, views, homeEmployee, chooseEmployee, hosted, chooseHosted }: {
   children: ReactNode; views: ManagedViews; homeEmployee?: EmployeeSummary;
   chooseEmployee: (id: string | undefined) => void;
+  hosted: boolean; chooseHosted: (value: boolean) => void;
 }) {
   const data = useWorkspace();
   const remoteId = useAuiState((s) => s.threadListItem.remoteId);
   const employeeId = useAuiState((s) => s.threadListItem.custom?.employeeId);
   const employee = remoteId ? data.employees.find((e) => e.id === employeeId) : homeEmployee;
-  const value = useMemo(() => ({ views, employee, chooseEmployee }), [views, employee, chooseEmployee]);
+  const value = useMemo(() => ({ views, employee, chooseEmployee, hosted, chooseHosted }), [views, employee, chooseEmployee, hosted, chooseHosted]);
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
 }
