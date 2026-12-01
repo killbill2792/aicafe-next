@@ -34,15 +34,19 @@ create table public.cv_sales_days (
 create table public.cv_labor_entries (
   business_id uuid, business_date date, regular_hours numeric, overtime_hours numeric, source text, status text
 );
-create table public.cv_inventory (
-  business_id uuid, business_date date, source text, status text, menu_item_ref text, stock_status text, quantity numeric
-);
+create view public.cv_inventory with (security_invoker=true) as
+ select id as business_id, null::date as business_date, null::text as source, null::text as status,
+        null::text as menu_item_ref, null::text as stock_status, null::numeric as quantity
+ from public.businesses where false;
 create table public.cv_expenses (
   business_id uuid, id uuid, spent_on date, amount_cents bigint, category_code text, source text, status text
 );
-create table public.cv_running_cost_months (
-  business_id uuid, business_date date, category_code text, amount_cents bigint, as_of_date date, source text, status text
-);
+create function public.running_cost_lines_for_month(uuid,date,date)
+returns table(business_id uuid) language sql stable as $ select $1 where false $;
+create view public.cv_running_cost_months with (security_invoker=true) as
+ select r.business_id, null::date as business_date, null::text as category_code,
+        null::bigint as amount_cents, null::date as as_of_date, null::text as source, null::text as status
+ from public.businesses b cross join lateral public.running_cost_lines_for_month(b.id,current_date,current_date) r;
 insert into public.businesses values
   ('11111111-1111-4111-8111-111111111111', 'Fixture cafe', 'Asia/Aden', 'YER'),
   ('22222222-2222-4222-8222-222222222222', 'Another tenant', 'Europe/London', 'GBP');
@@ -207,16 +211,26 @@ create view public.cv_cash with (security_invoker=true) as select id as business
 create view public.cv_dining_options with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_discounts with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_employee_sales with (security_invoker=true) as select id as business_id from public.businesses;
-create view public.cv_financial_periods with (security_invoker=true) as select id as business_id from public.businesses;
+create function public.financial_periods_as_of(uuid,date,date,date)
+returns table(business_id uuid) language sql stable as $ select * from public.running_cost_lines_for_month($1,$3,$2) $;
+create view public.cv_financial_periods with (security_invoker=true) as
+ select r.business_id from public.businesses b
+ cross join lateral public.financial_periods_as_of(b.id,current_date,current_date,current_date) r;
 create view public.cv_item_sales with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_item_sales_daily with (security_invoker=true) as select id as business_id from public.businesses;
+create function public.menu_item_quantities_sold(uuid,date,date)
+returns table(business_id uuid) language sql stable as $ select business_id from public.cv_item_sales_daily where business_id=$1 $;
+create function public.inventory_evidence_for(uuid,date,date)
+returns table(business_id uuid) language sql stable as $ select business_id from public.cv_inventory where business_id=$1 $;
+create function public.initiative_daily_order_sales_proof(uuid,date)
+returns bigint language sql stable as $ select count(*) from public.orders where business_id=$1 and business_date=$2 $;
 create view public.cv_kitchen with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_menu with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_menu_product_costs with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_orders with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_owner_facts with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_payments with (security_invoker=true) as select id as business_id from public.businesses;
-create view public.cv_running_cost_days with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_running_cost_days with (security_invoker=true) as select business_id from public.cv_running_cost_months;
 create view public.cv_sales_hours with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_sales_live with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_shifts with (security_invoker=true) as select id as business_id from public.businesses;
