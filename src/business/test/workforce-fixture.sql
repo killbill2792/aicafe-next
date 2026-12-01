@@ -34,19 +34,15 @@ create table public.cv_sales_days (
 create table public.cv_labor_entries (
   business_id uuid, business_date date, regular_hours numeric, overtime_hours numeric, source text, status text
 );
-create view public.cv_inventory with (security_invoker=true) as
- select id as business_id, null::date as business_date, null::text as source, null::text as status,
-        null::text as menu_item_ref, null::text as stock_status, null::numeric as quantity
- from public.businesses where false;
+create table public.cv_inventory (
+  business_id uuid, business_date date, source text, status text, menu_item_ref text, stock_status text, quantity numeric
+);
 create table public.cv_expenses (
   business_id uuid, id uuid, spent_on date, amount_cents bigint, category_code text, source text, status text
 );
-create function public.running_cost_lines_for_month(uuid,date,date)
-returns table(business_id uuid) language sql stable as $fixture$ select $fixture$1 where false $;
-create view public.cv_running_cost_months with (security_invoker=true) as
- select r.business_id, null::date as business_date, null::text as category_code,
-        null::bigint as amount_cents, null::date as as_of_date, null::text as source, null::text as status
- from public.businesses b cross join lateral public.running_cost_lines_for_month(b.id,current_date,current_date) r;
+create table public.cv_running_cost_months (
+  business_id uuid, business_date date, category_code text, amount_cents bigint, as_of_date date, source text, status text
+);
 insert into public.businesses values
   ('11111111-1111-4111-8111-111111111111', 'Fixture cafe', 'Asia/Aden', 'YER'),
   ('22222222-2222-4222-8222-222222222222', 'Another tenant', 'Europe/London', 'GBP');
@@ -211,26 +207,16 @@ create view public.cv_cash with (security_invoker=true) as select id as business
 create view public.cv_dining_options with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_discounts with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_employee_sales with (security_invoker=true) as select id as business_id from public.businesses;
-create function public.financial_periods_as_of(uuid,date,date,date)
-returns table(business_id uuid) language sql stable as $fixture$ select * from public.running_cost_lines_for_month($1,$3,$2) $fixture$;
-create view public.cv_financial_periods with (security_invoker=true) as
- select r.business_id from public.businesses b
- cross join lateral public.financial_periods_as_of(b.id,current_date,current_date,current_date) r;
+create view public.cv_financial_periods with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_item_sales with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_item_sales_daily with (security_invoker=true) as select id as business_id from public.businesses;
-create function public.menu_item_quantities_sold(uuid,date,date)
-returns table(business_id uuid) language sql stable as $fixture$ select business_id from public.cv_item_sales_daily where business_id=$1 $fixture$;
-create function public.inventory_evidence_for(uuid,date,date)
-returns table(business_id uuid) language sql stable as $fixture$ select business_id from public.cv_inventory where business_id=$1 $fixture$;
-create function public.initiative_daily_order_sales_proof(uuid,date)
-returns bigint language sql stable as $fixture$ select count(*) from public.orders where business_id=$1 and business_date=$2 $fixture$;
 create view public.cv_kitchen with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_menu with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_menu_product_costs with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_orders with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_owner_facts with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_payments with (security_invoker=true) as select id as business_id from public.businesses;
-create view public.cv_running_cost_days with (security_invoker=true) as select business_id from public.cv_running_cost_months;
+create view public.cv_running_cost_days with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_sales_hours with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_sales_live with (security_invoker=true) as select id as business_id from public.businesses;
 create view public.cv_shifts with (security_invoker=true) as select id as business_id from public.businesses;
@@ -267,49 +253,4 @@ insert into public.external_record_changes (id, business_id, provider, restauran
   (3, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333331', '[{"path":"pack.count","before":5,"after":7}]'),
   (4, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333332', '[{"path":"private","after":51}]'),
   (5, '11111111-1111-4111-8111-111111111111', 'other', '33333333-3333-4333-8333-333333333331', '[{"path":"private","after":52}]');
--- Native source evidence used by provider-independent SQL after CV retirement.
-alter table public.orders add column processing_fee_provider text;
-update public.orders set processing_fee_provider = case
- when business_id = '11111111-1111-4111-8111-111111111111' then 'toast' else 'square' end;
-alter table public.external_records add column payload_sha256 text;
-update public.external_records set payload_sha256 = 'fixture-' || source_key;
-alter table public.external_resources add column last_complete_commit uuid;
-create table public.external_observation_members (
-  business_id uuid, provider text, observation_id uuid, record_id uuid, observed_sha256 text
-);
-insert into public.external_observation_members
-select business_id,provider,'66666666-6666-4666-8666-666666666661',id,payload_sha256
-from public.external_records where source_key in ('A','B','PRIVATE','OTHER','UNLINKED');
-create table public.toast_payment_day_events (
-  business_id uuid, restaurant_guid uuid, payment_guid uuid, kind text,
-  event_business_date date, observed_at timestamptz
-);
-insert into public.toast_payment_day_events values
- ('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333331','77777777-7777-4777-8777-777777777771','refunded','2026-11-28','2026-11-28T12:00Z'),
- ('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333332','77777777-7777-4777-8777-777777777772','voided','2026-11-28','2026-11-28T12:00Z'),
- ('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333332','77777777-7777-4777-8777-777777777773','refunded','2026-11-28','2026-11-28T12:00Z');
-alter table public.toast_payment_facts
-  add column payment_ref text, add column original_processing_fee_cents bigint,
-  add column fee_status text, add column business_date date;
-insert into public.toast_payment_facts (id,business_id,payment_ref,original_processing_fee_cents,fee_status,business_date) values
- ('88888888-8888-4888-8888-888888888881','11111111-1111-4111-8111-111111111111','paid',31,'actual','2026-11-28'),
- ('88888888-8888-4888-8888-888888888882','11111111-1111-4111-8111-111111111111','unverified',null,'missing','2026-11-28'),
- ('88888888-8888-4888-8888-888888888883','22222222-2222-4222-8222-222222222222','other',99,'actual','2026-11-28');
-alter table public.timecards add column hourly_wage_cents bigint,
-  add column clock_in timestamptz, add column clock_out timestamptz,
-  add column source_type text, add column wage_source text;
-insert into public.timecards (id,business_id,hourly_wage_cents,clock_in,clock_out,source_type,wage_source) values
- ('99999999-9999-4999-8999-999999999991','11111111-1111-4111-8111-111111111111',1750,'2026-11-28T08:00Z','2026-11-28T10:00Z','connected_pos','pos'),
- ('99999999-9999-4999-8999-999999999992','11111111-1111-4111-8111-111111111111',null,'2026-11-28T10:00Z',null,'connected_pos','unknown'),
- ('99999999-9999-4999-8999-999999999993','11111111-1111-4111-8111-111111111111',2000,'2026-11-28T12:00Z','2026-11-28T14:00Z','owner_schedule','estimate'),
- ('99999999-9999-4999-8999-999999999994','22222222-2222-4222-8222-222222222222',2300,'2026-11-28T08:00Z','2026-11-28T10:00Z','connected_pos','pos');
-
--- The legacy repository owns and independently tests the actual native
--- source writer and payment reconciliation. This fixture models the deployed
--- catalog prerequisite only; do not duplicate the source implementation here.
-create view public.toast_payment_reconciliation with (security_invoker=true) as
- select business_id,payment_ref,original_processing_fee_cents from public.toast_payment_facts;
-create function public.pos_refresh_daily_fees(uuid,date,text,boolean) returns void
-language plpgsql security invoker as $fixture$ begin null; end $fixture$;
-revoke all on function public.pos_refresh_daily_fees(uuid,date,text,boolean) from public;
 grant select on all tables in schema public to authenticated;
