@@ -1,22 +1,22 @@
 import { CHART_TYPES, validateSpec } from "diagrammatic/spec";
 import type { ChartSpec } from "diagrammatic/spec";
 
+// Diagrammatic documents a loose spec object and native validateSpec, not
+// an application-owned chart grammar. The MCP tool is only its transport.
 export const chartTool = {
   name: "render_chart",
-  description: "Draw a chart from actual authorized data. For advanced chart shapes, load the diagrammatic module using read_me. Send a complete JSON spec; ordinary text answers do not need this tool.",
-  inputSchema: {type:"object",properties:{spec:{type:"object",additionalProperties:true,description:"Diagrammatic chart spec with type and data."}},required:["spec"],additionalProperties:false} as const,
+  description: "Draw a chart from a Diagrammatic spec. The diagrammatic read_me module exposes the installed chart types.",
+  inputSchema: {type:"object",properties:{spec:{type:"object",additionalProperties:true,description:"Diagrammatic chart specification."}},required:["spec"],additionalProperties:false} as const,
   async execute({spec}:{spec:unknown}) {
     try { checkedChart(spec); return {ok:true}; }
-    catch { return {ok:false,error:"Invalid or excessive chart specification. Check the requested chart's schema."}; }
+    catch (error) { return {ok:false,error:error instanceof Error ? error.message : String(error)}; }
   },
 };
 export const diagrammaticGuidance = {
-  name:"diagrammatic",summary:"Advanced native SVG chart forms and data shapes",
+  name:"diagrammatic",summary:"Diagrammatic chart specifications",
   guidance: () => [
-    "Use render_chart with a complete Diagrammatic JSON spec. Types: "+CHART_TYPES.join(", ")+".",
-    'For example: {"type":"column","v":"dg/1","title":"Weekly sales","items":[{"label":"W1","value":120},{"label":"W2","value":140}]}',
-    'A gauge uses {"type":"gauge","value":0.7}; a sparkline uses {"type":"sparkline","data":[1,2,3]}. Use actual values, not invented data.',
-    "Use documented data props for each form. No arbitrary SVG attributes, event handlers, styles, raw markup or links. If uncertain, choose a supported simpler chart."
+    "Installed Diagrammatic chart types: "+CHART_TYPES.join(", ")+".",
+    "Upstream spec reference: https://www.assistant-ui.com/diagrammatic/docs/ai-specs"
   ].join("\n"),
 };
 // Upstream validates data shapes but forwards additional SVG props. Guard the
@@ -31,8 +31,7 @@ export function checkedChart(input:unknown):ChartSpec {
       for(const entry of value) check(entry,depth+1);
     } else if(value&&typeof value==="object") {
       for (const [key,child] of Object.entries(value)) {
-        if (/^(on[A-Z]|on[a-z]|dangerouslySetInnerHTML$|__proto__$|prototype$|constructor$|href$|xlinkHref$|style$|ref$|children$|src$|filter$|clipPath$|mask$)/.test(key)) throw new Error("Unsafe chart property.");
-        if (depth===0&&key==="title"&&typeof child!=="string") throw new Error("Invalid chart title.");
+        if (/^(on[A-Z]|dangerouslySetInnerHTML$|__proto__$|prototype$|constructor$|href$|xlinkHref$|style$|ref$|children$|src$|filter$|clipPath$|mask$)/.test(key)) throw new Error("Unsafe chart property.");
         if (depth===0&&["width","height"].includes(key)&&(typeof child!=="number"||child<1||child>1600)) throw new Error("Chart size is outside the local limit.");
         if (typeof child==="string" && /url\s*\(|(?:https?:|data:|javascript:|file:)\/\//i.test(child)) throw new Error("External resources are not supported in charts.");
         check(child,depth+1);
