@@ -7,7 +7,7 @@
       "block": "presentation",
       "status": "active",
       "paths": [],
-      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator.",
+      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Apps and Settings. Verified by dev/verification/owner-app.spec.cjs and owner-apps.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator.",
       "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings",
       "roots": [
         "src/presentation/"
@@ -46,8 +46,8 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Handoff contention and receipt replay are verified on disposable PostgreSQL.",
-      "journey": "Account linking, authorized business tools and effect receipts",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Handoff contention and receipt replay are verified on disposable PostgreSQL. Official provider MCP servers (Square, Instagram, Meta Ads, Notion, Gmail, Google Drive) are connected through the MCP SDK's own OAuth client into native Vault credentials; verified against a loopback OAuth MCP server, real PostgreSQL as the application role, and the owner browser fixture.",
+      "journey": "Account linking, connecting official provider apps, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
       ]
@@ -72,7 +72,9 @@
     "src/application/conversation-contract.ts",
     "src/application/workspace-contract.ts",
     "src/presentation/workspace.tsx",
-    "src/application/generative-ui.ts"
+    "src/application/generative-ui.ts",
+    "src/integration/apps-catalog.ts",
+    "src/integration/app-oauth.ts"
   ],
   "connections": [
     {
@@ -174,6 +176,26 @@
       "inputs": "present description and the schema from buildPresentParameters",
       "outputs": "MCP tool definition and a plain acknowledgement result",
       "replacementImpact": "Changing the vocabulary changes the published schema only"
+    },
+    {
+      "to": "src/integration/apps-catalog.ts",
+      "reason": "Know which official provider-hosted MCP servers an owner can connect, and how each registers clients",
+      "inputs": "An app id",
+      "outputs": "The provider's official MCP address, registration mode and requested scopes",
+      "identity": "None; a static, reviewed list of public provider endpoints",
+      "errors": "Unknown app id",
+      "replacementImpact": "Edit one list entry to add, change or remove an app; no other code changes",
+      "from": "application"
+    },
+    {
+      "to": "src/integration/app-oauth.ts",
+      "reason": "Sign an owner in at an official MCP server with the MCP SDK's own OAuth client",
+      "inputs": "An app, a redirect address, a single-use state, and the pending PKCE verifier on return",
+      "outputs": "A provider sign-in address, then OAuth tokens for the native Vault credential",
+      "identity": "The owner's own account at the provider, consented at the provider; no password reaches AI Cafe",
+      "errors": "Provider unreachable, sign-in not completed, or verifier mismatch",
+      "replacementImpact": "Replace the MCP SDK client; the Vault credential and session tools are unchanged",
+      "from": "application"
     }
   ],
   "excludedPaths": [

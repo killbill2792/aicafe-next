@@ -7,6 +7,7 @@ import { ManagedAgents, type AgentInput, type AgentSession, type Automation, typ
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
+import { appSessionTools } from "./apps-session";
 import type { ConversationSummary } from "./workspace-contract";
 import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback } from "./conversation-contract";
 
@@ -544,6 +545,12 @@ export class Workforce {
     const tools = await this.agents.sessionTools(agentId);
     const businessVault = await this.businessVault(employee, verifyRequester);
     const owner = delegatedOwner(employee);
+    // The apps the authorizing owner connected. Reading them must never stop an employee from starting work.
+    const apps = await this.store.appConnections({ businessId: employee.business_id, userId: employee.authorized_by })
+      .then(appSessionTools, () => {
+        console.error("Connected apps could not be read for a new session");
+        return undefined;
+      });
     await this.transaction(async (connection) => {
       await verifyRequester(connection);
       await this.dispatchEmployee(connection, owner, employee.id);
@@ -554,7 +561,7 @@ export class Workforce {
       // The committed receipt prevents duplicate dispatch and lets revocation
       // reconcile the native session even if the provider response is lost.
       session = await this.agents.createSession({
-        agentId, tools, businessVault,
+        agentId, tools, businessVault, apps,
         metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
         input: assignment.input, hosted: assignment.hosted,
       });

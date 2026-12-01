@@ -8,6 +8,7 @@ import { Icon } from "./icons";
 import { Markdown } from "./rich";
 import { ThreadView } from "./thread";
 import { Home } from "./home";
+import { AppsSection } from "./apps";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
@@ -279,7 +280,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
               <ThreadListPrimitive.New className="nav-item" onClick={() => go({ name: "home" })} aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListPrimitive.New>
               <button className="nav-item" onClick={() => { setSearch(true); setDrawer(false); }}><Icon n="search" />Search<span className="kbd only-desktop">⌘K</span></button>
               <button className="nav-item" onClick={() => go({ name: "work" })} aria-current={view.name === "work" ? "page" : undefined}><Icon n="work" />Work{needsCount > 0 && <span className="count attn">{needsCount}</span>}</button>
-              <button className="nav-item" onClick={() => go({ name: "connections" })} aria-current={view.name === "connections" ? "page" : undefined}><Icon n="plug" />Connections</button>
+              <button className="nav-item" onClick={() => go({ name: "connections" })} aria-current={view.name === "connections" ? "page" : undefined}><Icon n="plug" />Apps</button>
             </nav>
             <div className="sect"><span>Team</span><button aria-label="Manage team" onClick={() => go({ name: "team" })}><Icon n="more" sm /></button></div>
             {!data.loaded && <div className="skeleton" style={{ height: 120, margin: "4px 10px" }} />}
@@ -373,7 +374,7 @@ function Connections() {
   const using = data.employees.filter((e) => e.state === "active");
   return (
     <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
-      <div className="mgmt-h"><h1>Connections</h1><p>The systems your team can read and act in. Access is checked every time an employee uses them.</p></div>
+      <div className="mgmt-h"><h1>Apps</h1><p>The systems your team can read and act in. Connect an app by signing in at its provider. Access is checked every time an employee uses it.</p></div>
       <section aria-label="Connected">
         <div className="group-h">Connected<span className="n">1</span></div>
         <ul className="row-list"><li><button className="lrow conn" aria-current={nav.panel?.kind === "connection" ? "true" : undefined} onClick={() => nav.openPanel({ kind: "connection", id: "records" })}>
@@ -383,7 +384,7 @@ function Connections() {
           <span className="side"><span className="tag ok">Connected</span></span>
         </button></li></ul>
       </section>
-      <div className="notice plain" style={{ marginTop: 18 }}><Icon n="plug" /><div>Accounts such as your point of sale, email and staff messaging are linked here once their connections are available for your workspace.</div></div>
+      <AppsSection />
     </div></div>
   );
 }
@@ -470,7 +471,7 @@ function Search({ close }: { close: () => void }) {
       ...data.employees.map((e) => ({ g: "Team", label: e.name, sub: e.role, run: () => nav.go({ name: "employee", id: e.id }), employee: e })),
       { g: "Go to", label: "Work", run: () => nav.go({ name: "work" }), ic: "work" },
       { g: "Go to", label: "Team", run: () => nav.go({ name: "team" }), ic: "users" },
-      { g: "Go to", label: "Connections", run: () => nav.go({ name: "connections" }), ic: "plug" },
+      { g: "Go to", label: "Apps", run: () => nav.go({ name: "connections" }), ic: "plug" },
       { g: "Go to", label: "Settings", run: () => nav.openSettings(), ic: "sliders" },
     ];
     const needle = q.toLowerCase();

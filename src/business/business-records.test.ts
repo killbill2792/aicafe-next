@@ -57,6 +57,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201010000_app_connections.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -1243,6 +1244,77 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       runtime.mockRestore();
       vi.unstubAllEnvs();
     }
+  });
+
+  describe("connected app storage", () => {
+    // The storage behind connected apps, as the application's own role, so the grants and the row-level-security
+    // policy are part of what is proven. The fixture above has already applied the migration.
+    const appOwner = { businessId, userId: owner.userId };
+    const strangerOwner = { businessId: otherBusiness, userId: otherOwner };
+    const attemptState = (n: number) => String(n).padStart(2, "0").repeat(24);
+    let appsStore: WorkforceStore;
+
+    beforeAll(async () => {
+      await admin.query("truncate aicafe_workforce.app_connections, aicafe_workforce.app_connect_attempts");
+      const asApp = new URL(url!);
+      asApp.searchParams.set("options", "-c role=aicafe_workforce_app");
+      appsStore = new WorkforceStore(asApp.toString());
+    });
+    afterAll(async () => { await appsStore?.close(); });
+
+    it("keeps a sign-in for one use, and returns what the callback needs", async () => {
+      await appsStore.beginAppAttempt(appOwner, {
+        state: attemptState(1), appId: "square", redirectUrl: "https://app.example.test/api/apps/callback",
+        codeVerifier: "verifier-1", clientInformation: { client_id: "dynamic-1" }, ttlSeconds: 600,
+      });
+      expect(await appsStore.takeAppAttempt(attemptState(1))).toEqual({
+        owner: appOwner, appId: "square", redirectUrl: "https://app.example.test/api/apps/callback",
+        codeVerifier: "verifier-1", clientInformation: { client_id: "dynamic-1" },
+      });
+      expect(await appsStore.takeAppAttempt(attemptState(1))).toBeUndefined();
+    });
+
+    it("does not release an expired sign-in", async () => {
+      await appsStore.beginAppAttempt(appOwner, { state: attemptState(2), appId: "notion", redirectUrl: "https://a.test/cb", codeVerifier: "v", ttlSeconds: 0 });
+      expect(await appsStore.takeAppAttempt(attemptState(2))).toBeUndefined();
+    });
+
+    it("replaces an owner's earlier attempt for the same app, and drops expired ones", async () => {
+      await appsStore.beginAppAttempt(appOwner, { state: attemptState(3), appId: "instagram", redirectUrl: "https://a.test/cb", codeVerifier: "first", ttlSeconds: 600 });
+      await appsStore.beginAppAttempt(appOwner, { state: attemptState(4), appId: "instagram", redirectUrl: "https://a.test/cb", codeVerifier: "second", ttlSeconds: 600 });
+      expect(await appsStore.takeAppAttempt(attemptState(3))).toBeUndefined();
+      expect((await appsStore.takeAppAttempt(attemptState(4)))?.codeVerifier).toBe("second");
+      const { rows } = await admin.query("select count(*)::int as n from aicafe_workforce.app_connect_attempts where expires_at < now()");
+      expect(rows[0].n).toBe(0);
+    });
+
+    it("refuses a short state and a malformed app id", async () => {
+      await expect(appsStore.beginAppAttempt(appOwner, { state: "short", appId: "square", redirectUrl: "https://a.test/cb", codeVerifier: "v", ttlSeconds: 60 })).rejects.toThrow();
+      await expect(appsStore.beginAppAttempt(appOwner, { state: attemptState(5), appId: "Bad App!", redirectUrl: "https://a.test/cb", codeVerifier: "v", ttlSeconds: 60 })).rejects.toThrow();
+    });
+
+    it("records a connection per owner and app, returns the one it replaces, and scopes reads to the owner", async () => {
+      expect(await appsStore.saveAppConnection(appOwner, "square", { vaultId: "vault_1", credentialId: "cred_1", scope: "ITEMS_READ" })).toBeUndefined();
+      expect(await appsStore.saveAppConnection(appOwner, "square", { vaultId: "vault_2", credentialId: "cred_2" }))
+        .toMatchObject({ app_id: "square", vault_id: "vault_1", credential_id: "cred_1", scope: "ITEMS_READ" });
+      await appsStore.saveAppConnection(appOwner, "notion", { vaultId: "vault_3", credentialId: "cred_3" });
+      expect((await appsStore.appConnections(appOwner)).map((c) => [c.app_id, c.vault_id])).toEqual([["notion", "vault_3"], ["square", "vault_2"]]);
+      expect(await appsStore.appConnections(strangerOwner)).toEqual([]);
+    });
+
+    it("removes a connection once, for its owner only", async () => {
+      expect(await appsStore.removeAppConnection(strangerOwner, "square")).toBeUndefined();
+      expect(await appsStore.removeAppConnection(appOwner, "square")).toMatchObject({ vault_id: "vault_2" });
+      expect(await appsStore.removeAppConnection(appOwner, "square")).toBeUndefined();
+      expect((await appsStore.appConnections(appOwner)).map((c) => c.app_id)).toEqual(["notion"]);
+    });
+
+    it("holds no token column: only references to the native resources", async () => {
+      const { rows } = await admin.query(
+        "select column_name from information_schema.columns where table_schema = 'aicafe_workforce' and table_name = 'app_connections' order by 1",
+      );
+      expect(rows.map((r) => r.column_name)).toEqual(["app_id", "business_id", "connected_at", "credential_id", "owner_id", "scope", "vault_id"]);
+    });
   });
 
 });

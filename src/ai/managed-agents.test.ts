@@ -250,3 +250,40 @@ it("pins Luna on a new native session and reconciles an existing saved agent and
     { path: "/v1/agents/sessions/session-1/events", model: undefined },
   ]);
 });
+
+it("gives a new session the owner's connected apps, each with its own credential and Vault", async () => {
+  const sent: Array<Record<string, unknown>> = [];
+  const api = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      if (new URL(String(request)).pathname.endsWith("/sessions") && init?.method === "POST") sent.push(JSON.parse(String(init.body)));
+      return Response.json({ id: "session-id", status: "active" });
+    },
+  });
+  const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp");
+  const business = { type: "mcp" as const, server_label: "aicafe", transport: { type: "http" as const, server_url: "https://cafe.test/api/employee-mcp" } };
+  const square = {
+    type: "mcp" as const, server_label: "square", transport: { type: "http" as const, server_url: "https://mcp.squareup.com/mcp" },
+    credential_id: "cred-square", connection_origin: "service" as const, required: false,
+  };
+
+  await agents.createSession({
+    agentId: "agent-1", tools: [business], businessVault: { vaultId: "vault-business", credentialId: "cred-business" },
+    apps: { tools: [square], vaultIds: ["vault-square"] }, metadata: {}, input: "Compare this week's sales",
+  });
+  const withApps = sent[0] as { agent: { tools: Array<Record<string, unknown>> }; vault_ids: string[] };
+  expect(withApps.agent.tools.map((tool) => tool.server_label)).toEqual(["aicafe", "square"]);
+  expect(withApps.agent.tools[0].credential_id).toBe("cred-business");
+  expect(withApps.agent.tools[1]).toMatchObject({ credential_id: "cred-square", required: false });
+  expect(withApps.vault_ids).toEqual(["vault-business", "vault-square"]);
+
+  // Without apps the request is exactly what it was before apps existed.
+  await agents.createSession({ agentId: "agent-1", tools: [business], businessVault: { vaultId: "vault-business", credentialId: "cred-business" }, metadata: {}, input: "Hello" });
+  const without = sent[1] as { agent: { tools: unknown[] }; vault_ids: string[] };
+  expect(without.agent.tools).toHaveLength(1);
+  expect(without.vault_ids).toEqual(["vault-business"]);
+
+  // Apps alone still add their Vaults when the business Vault is absent.
+  await agents.createSession({ agentId: "agent-1", tools: [], apps: { tools: [square], vaultIds: ["vault-square"] }, metadata: {}, input: "Hello" });
+  expect((sent[2] as { vault_ids: string[] }).vault_ids).toEqual(["vault-square"]);
+});

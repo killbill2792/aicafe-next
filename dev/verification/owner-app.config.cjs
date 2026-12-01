@@ -6,7 +6,7 @@ const { defineConfig, devices } = require("playwright/test");
 const executablePath = process.env.AICAFE_CHROMIUM || undefined;
 module.exports = defineConfig({
   testDir: __dirname,
-  testMatch: "owner-app.spec.cjs",
+  testMatch: ["owner-app.spec.cjs", "owner-apps.spec.cjs"],
   globalSetup: require.resolve("./owner-app.setup.cjs"),
   outputDir: process.env.OWNER_APP_OUTPUT || path.resolve(__dirname, "../../.next/owner-app-results"),
   timeout: 90_000,

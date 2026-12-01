@@ -212,6 +212,11 @@
       "reason": "Official Playwright owner journeys against the real application and disposable services."
     },
     {
+      "path": "dev/verification/owner-apps.spec.cjs",
+      "role": "test",
+      "reason": "Official Playwright journey for connecting official provider apps, against the real application and disposable services. It never contacts a provider."
+    },
+    {
       "path": "dev/verification/package-lock.json",
       "role": "development",
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."

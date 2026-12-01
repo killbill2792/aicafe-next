@@ -55,6 +55,17 @@ export type WorkspaceSummary = {
   business: { name: string | null; timezone: string | null; currency: string | null } | null;
 };
 
+/** An official provider app the owner can connect. `needs_setup` means the deployment lacks an OAuth client the vendor
+ * requires; the owner cannot fix that from here. */
+export type AppSummary = {
+  id: string;
+  name: string;
+  category: "pos" | "social" | "ads" | "email" | "files" | "knowledge";
+  summary: string;
+  status: "connected" | "available" | "needs_setup";
+  connectedAt?: string;
+};
+
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
   employees: "/api/workforce",
@@ -62,4 +73,7 @@ export const workspaceEndpoints = {
   initialize: "/api/workforce/initialize",
   conversations: "/api/managed-conversations",
   employee: (id: string) => "/api/workforce/" + encodeURIComponent(id),
+  apps: "/api/apps",
+  app: (id: string) => "/api/apps/" + encodeURIComponent(id),
+  connectApp: (id: string) => "/api/apps/" + encodeURIComponent(id) + "/connect",
 } as const;

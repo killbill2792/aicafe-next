@@ -16,6 +16,10 @@ import type { Turn } from "openai/resources/beta/agents/sessions/turns/turns";
 
 export type { AgentSession, AgentSessionEvent, AgentSessionItem, Turn, Automation };
 export type AgentInput = AgentSessionInputMessageParam["content"];
+/** The native Vault credential for an OAuth-protected MCP server. */
+export type AppCredentialAuth = Extract<
+  Parameters<OpenAI["beta"]["agents"]["vaults"]["credentials"]["create"]>[1]["auth"], { type: "mcp_oauth" }
+>;
 export type Routine = Omit<
   Extract<AutomationCreateParams, { type: "periodic" }>,
   "target"
@@ -28,6 +32,8 @@ type ConversationInput = {
   metadata: Record<string, string>;
   input?: string | AgentInput;
   hosted?: boolean;
+  /** Apps the owner connected: extra MCP tools, each with its own Vault credential, and the Vaults that hold them. */
+  apps?: { tools: AgentToolParam[]; vaultIds: string[] };
 };
 
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
@@ -112,6 +118,20 @@ export class ManagedAgents {
     }
   }
 
+  /** One Vault per connected app, so disconnecting removes exactly that app's credential. */
+  createAppVault(metadata: Record<string, string>) {
+    return this.api.vaults.create({ name: "AI Cafe connected app", metadata }, { maxRetries: 0 });
+  }
+
+  /** Store the OAuth result natively. OpenAI refreshes the token when refresh details are present. */
+  createAppCredential(vaultId: string, metadata: Record<string, string>, auth: AppCredentialAuth) {
+    return this.api.vaults.credentials.create(vaultId, { name: "AI Cafe connected app", metadata, auth }, { maxRetries: 0 });
+  }
+
+  deleteAppVault(vaultId: string) {
+    return this.deleteEmployeeVault(vaultId);
+  }
+
   async deleteEmployeeVault(vaultId: string) {
     try { await this.api.vaults.delete(vaultId, { maxRetries: 0 }); }
     catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
@@ -146,9 +166,10 @@ export class ManagedAgents {
   createSession(input: ConversationInput) {
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, tools: input.tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
-        ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
-      ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
+      agent: { model: this.model, tools: [...input.tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+        ? { ...tool, credential_id: input.businessVault.credentialId } : tool), ...(input.apps?.tools ?? [])] },
+      ...(input.businessVault || input.apps?.vaultIds.length
+        ? { vault_ids: [...(input.businessVault ? [input.businessVault.vaultId] : []), ...(input.apps?.vaultIds ?? [])] } : {}),
       environment: input.hosted ? { type: "openai_hosted" } : { type: "none" },
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),

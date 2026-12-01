@@ -4,6 +4,15 @@ import { Pool, type PoolClient } from "pg";
 
 export type WorkforceConnection = PoolClient;
 export type Owner = { userId: string; businessId: string };
+
+/** An owner's connected app. Only references to the native Vault resources are kept, never a token. */
+export type AppConnection = { app_id: string; vault_id: string; credential_id: string; scope: string | null; connected_at: Date };
+export type AppAttemptInput = {
+  state: string; appId: string; redirectUrl: string; codeVerifier: string; clientInformation?: unknown; ttlSeconds: number;
+};
+export type AppAttempt = {
+  owner: Owner; appId: string; redirectUrl: string; codeVerifier: string; clientInformation?: unknown;
+};
 export type Employee = {
   id: string;
   business_id: string;
@@ -391,5 +400,78 @@ export class WorkforceStore {
         scope,
       );
     return result.rows[0];
+  }
+
+  /** Remember a sign-in in flight. Expired attempts, and an earlier attempt by the same owner for the same app, are
+   * dropped here so the table cannot grow without bound. */
+  async beginAppAttempt(owner: Owner, attempt: AppAttemptInput) {
+    await this.withConnection((connection) => this.transaction(connection, async () => {
+      await connection.query(
+        `delete from aicafe_workforce.app_connect_attempts
+         where expires_at < now() or (business_id = $1 and owner_id = $2 and app_id = $3)`,
+        [owner.businessId, owner.userId, attempt.appId],
+      );
+      await connection.query(
+        `insert into aicafe_workforce.app_connect_attempts
+         (state, business_id, owner_id, app_id, redirect_url, code_verifier, client_information, expires_at)
+         values ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8))`,
+        [attempt.state, owner.businessId, owner.userId, attempt.appId, attempt.redirectUrl, attempt.codeVerifier,
+          attempt.clientInformation === undefined ? null : JSON.stringify(attempt.clientInformation), attempt.ttlSeconds],
+      );
+    }));
+  }
+
+  /** Consume a sign-in. A state works once, and only before it expires. */
+  async takeAppAttempt(state: string): Promise<AppAttempt | undefined> {
+    const { rows } = await this.pool.query<{
+      business_id: string; owner_id: string; app_id: string; redirect_url: string;
+      code_verifier: string; client_information: unknown;
+    }>(
+      `delete from aicafe_workforce.app_connect_attempts
+       where state = $1 and expires_at > now()
+       returning business_id, owner_id, app_id, redirect_url, code_verifier, client_information`,
+      [state],
+    );
+    const row = rows[0];
+    return row && {
+      owner: { businessId: row.business_id, userId: row.owner_id }, appId: row.app_id, redirectUrl: row.redirect_url,
+      codeVerifier: row.code_verifier, clientInformation: row.client_information ?? undefined,
+    };
+  }
+
+  async appConnections(owner: Owner, connection: Pool | PoolClient = this.pool) {
+    return (await connection.query<AppConnection>(
+      `select app_id, vault_id, credential_id, scope, connected_at from aicafe_workforce.app_connections
+       where business_id = $1 and owner_id = $2 order by app_id`,
+      [owner.businessId, owner.userId],
+    )).rows;
+  }
+
+  /** Record a connection and return the one it replaced, so the caller can remove that native Vault. */
+  async saveAppConnection(owner: Owner, appId: string, value: { vaultId: string; credentialId: string; scope?: string }) {
+    return this.withConnection((connection) => this.transaction(connection, async () => {
+      const { rows: [previous] } = await connection.query<AppConnection>(
+        `select app_id, vault_id, credential_id, scope, connected_at from aicafe_workforce.app_connections
+         where business_id = $1 and owner_id = $2 and app_id = $3 for update`,
+        [owner.businessId, owner.userId, appId],
+      );
+      await connection.query(
+        `insert into aicafe_workforce.app_connections (business_id, owner_id, app_id, vault_id, credential_id, scope)
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict (business_id, owner_id, app_id)
+         do update set vault_id = excluded.vault_id, credential_id = excluded.credential_id,
+                       scope = excluded.scope, connected_at = now()`,
+        [owner.businessId, owner.userId, appId, value.vaultId, value.credentialId, value.scope ?? null],
+      );
+      return previous;
+    }));
+  }
+
+  async removeAppConnection(owner: Owner, appId: string) {
+    return (await this.pool.query<AppConnection>(
+      `delete from aicafe_workforce.app_connections where business_id = $1 and owner_id = $2 and app_id = $3
+       returning app_id, vault_id, credential_id, scope, connected_at`,
+      [owner.businessId, owner.userId, appId],
+    )).rows[0];
   }
 }
