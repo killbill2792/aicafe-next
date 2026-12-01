@@ -3,7 +3,6 @@
 import { TextMessagePartProvider, defineToolkit, useAuiState, useAui } from "@assistant-ui/react";
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
-import { checkedChart, chartTool } from "../application/diagrammatic";
 import { download, safeName } from "./file-export";
 import { createPortal } from "react-dom";
 import { Maximize2 } from "lucide-react";
@@ -15,7 +14,7 @@ import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 import remarkGfm from "remark-gfm";
-import { documentComponent } from "../application/generative-ui";
+import { checkedChart, chartTool, documentComponent } from "../application/generative-ui";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
 

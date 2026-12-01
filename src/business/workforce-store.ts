@@ -3,6 +3,9 @@ import { createClient } from "@supabase/supabase-js";
 import { Pool, type PoolClient } from "pg";
 
 export type WorkforceConnection = PoolClient;
+/** Persisted UI interaction receipt; storage owns this shape, not the conversation runtime. */
+export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
+export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
 export type Owner = { userId: string; businessId: string };
 export type Employee = {
   id: string;
@@ -149,13 +152,13 @@ export class WorkforceStore {
   }
 
   async widgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
-    return (await connection.query<import("../application/conversation-contract").WidgetSnapshot>(
+    return (await connection.query<WidgetSnapshot>(
       'select tool_call_id as "toolCallId", interaction from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 order by updated_at',
       [owner.businessId,owner.userId,employeeId,sessionId])).rows;
   }
 
-  async saveWidgetInteraction(owner:Owner,employeeId:string,sessionId:string,snapshot:import("../application/conversation-contract").WidgetSnapshot,connection:WorkforceConnection) {
-    return (await connection.query<import("../application/conversation-contract").WidgetSnapshot>(
+  async saveWidgetInteraction(owner:Owner,employeeId:string,sessionId:string,snapshot:WidgetSnapshot,connection:WorkforceConnection) {
+    return (await connection.query<WidgetSnapshot>(
       'insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction) values($1,$2,$3,$4,$5,$6::jsonb) on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update set interaction=excluded.interaction,updated_at=now() returning tool_call_id as "toolCallId",interaction',
       [owner.businessId,owner.userId,employeeId,sessionId,snapshot.toolCallId,JSON.stringify(snapshot.interaction)])).rows[0];
   }

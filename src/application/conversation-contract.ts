@@ -134,5 +134,4 @@ export type ConversationFeedback = { messageId: string; rating: "positive" | "ne
 
 // Owner UI state, not a provider message or a tool result. Store only the
 // latest native interaction snapshot per tool call.
-export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
-export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
+export type { WidgetInteraction, WidgetSnapshot } from "../business/workforce-store";
