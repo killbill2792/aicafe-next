@@ -1,7 +1,7 @@
 import { X509Certificate } from "node:crypto";
 import { Client } from "pg";
 import { describe, expect, it } from "vitest";
-import { postgresConnection, postgresPool, workforceTransactionUrl, workforceSessionUrl } from "./postgres-connection";
+import { postgresConnection, postgresPool, workforceTransactionUrl, workforceSessionUrl, scopedReaderUrl } from "./postgres-connection";
 import { vi } from "vitest";
 
 describe("Supabase verified TLS", () => {
@@ -54,4 +54,16 @@ it("uses Supavisor transaction pooling for ordinary workforce operations only", 
   expect(workforceSessionUrl(transaction)).toBe(session);
   expect(workforceSessionUrl(session)).toBe(session);
   expect(workforceTransactionUrl("postgresql://fixture@127.0.0.1:5432/test")).toBe("postgresql://fixture@127.0.0.1:5432/test");
+});
+
+it("derives scoped login from the existing shared project endpoint without inheriting control credentials", () => {
+  const login="aicafe_r_"+"a".repeat(48),password="b".repeat(64);
+  const url=new URL(scopedReaderUrl("postgresql://control.project:old@aws-0-us-east-1.pooler.supabase.com:6543/postgres?sslmode=verify-full&options=-c%20role%3Dpostgres",login,password));
+  expect(url.username).toBe(login+".project");
+  expect(url.password).toBe(password);
+  expect(url.port).toBe("5432");
+  expect(url.searchParams.get("sslmode")).toBe("verify-full");
+  expect(url.searchParams.has("options")).toBe(false);
+  expect(new URL(scopedReaderUrl("postgresql://control:old@127.0.0.1:5432/test",login,password)).username).toBe(login);
+  expect(()=>scopedReaderUrl("postgresql://control:old@127.0.0.1:5432/test","postgres",password)).toThrow("Invalid scoped reader");
 });
