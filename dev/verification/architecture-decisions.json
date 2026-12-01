@@ -2881,6 +2881,151 @@
           "after": "76482e61a25b0983dbfb468cfc77cb5daaece398ed90add37ccba34bcdb26f0d"
         }
       ]
+    },
+    {
+      "id": "native-mcp-capacity-error-guidance",
+      "title": "Expose actionable transient failures at existing MCP boundary",
+      "owner": "integration",
+      "necessity": "Live session traces and Vercel/Supabase incident logs showed connection saturation and repeated 424/503 and 504 failures. A generic immediate-retry instruction amplified load and concealed the failure class.",
+      "nativeAlternatives": [
+        {
+          "name": "Existing MCP SDK error result",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools",
+          "result": "Keep the existing isError tool result and sanitized diagnostic category; distinguish capacity, timeout and cancellation. No new tool, retry engine, quota or execution runtime."
+        }
+      ],
+      "ownership": "The integration owns the MCP envelope and failure translation. PostgreSQL owns SQLSTATE and native cancellation. The existing application HTTP boundary returns sanitized errors; OpenAI still chooses its next action.",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No new protocol or provider. Adjacent consumers receive the existing error envelope with more actionable text. Retry-After behavior in Managed Agents is not independently proven.",
+      "authorization": "Owner-approved PR #13 connection reliability and unnecessary retry work.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Preserves native error envelope; distinct capacity, cancellation and timeout guidance."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Adds error classification and redaction regression; full deterministic CI pending."
+        },
+        {
+          "path": "src/application/http.ts",
+          "observation": "Preserves existing HTTP failure boundary, adds sanitized transient classification."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/http.ts",
+          "before": "fa091d391d8ecdb7a5379640e303dcc3411f0de249aaaeeb816276d852be4e66",
+          "after": "4cf611143b92dcba3a148f9ee8fb329a073185970947f6a870fec4cb4dd0ca85"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "ff6cacd11bc4d32244b04add26daa23cc6d7fd05167f19bda446d3d78f95e668",
+          "after": "ded62713bc3736c2565a950d000d11efc1849e58dd69196be27e40be3fb6ad81"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "7907fa4a725b79e6c4910fc0b7c42b5c101291df2bcf95d1552e20d73283bfac",
+          "after": "5e978771cb591af04c483dc045db0ac17ed842a38a9530c981edc6ea2b2ccc50"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "ccf20b0d0a2dd46f5ffbce7956fe08d4bf4d30c0dcd9c602aaa2771b60c356f2",
+          "after": "a4c1d4f6ad7f0e8cd8fcba38572041a974d372f001124fe5cbfaaafc454dd182"
+        }
+      ]
+    },
+    {
+      "id": "native-sql-source-evidence-retirement",
+      "title": "Remove redundant screen-derived SQL interfaces while preserving scoped evidence",
+      "owner": "business",
+      "necessity": "The live session traces show Luna and Maya already execute native SUM/GROUP BY over accepted orders and lines. A bounded read-only check on Nov 29 found 20/20 orders and 30/30 lines equal to original committed provider facts. The fixed VOLATILE wrapper materializes expensive legacy computations; user approved retirement. Live catalog also showed missing direct observation membership and payment-date event access necessary to retain provider proof.",
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL native views and privileges",
+          "reference": "https://www.postgresql.org/docs/17/sql-createview.html",
+          "result": "Reuse existing immutable login-bound security-barrier scope, source grants and native SQL planner; expose only existing original evidence and provider provenance, remove 30 CVs and four aliases with RESTRICT. No new analytical store or metric RPC."
+        },
+        {
+          "name": "Existing historical source and writer contract",
+          "reference": "https://github.com/killbill2792/aicafe/pull/602",
+          "result": "Prior production parity and synthetic divergence tests demonstrate where accepted source values suffice and where provenance remains necessary. Keep shared public views until legacy writer dependencies are independently cut over; no production data changes."
+        }
+      ],
+      "ownership": "Supabase/PostgreSQL owns all existing source rows, history, revisions and native execution. The reader's existing tenant/owner scope governs observation membership and verified restaurant payment-date events. AI determines arbitrary investigations, not a mandatory metric interface.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "managed-tools-and-delegation"
+      ],
+      "replacementImpact": "Only the business schema's authorized discovery surface changes; the integration query_business SQL contract and agent/presentation blocks are unchanged. Preserve original providers, native source synchronization and existing owner-scoped purchasing and customer range helpers.",
+      "authorization": "Owner explicitly approved removal of aicafe_records CV wrappers and screen-only analytics, conditional on preserving source evidence, historical data and independent Toast/Square ingestion.",
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261201073500_retire_workforce_screen_views.sql",
+          "observation": "Forward migration uses RESTRICT; adds source-only observation membership and verified payment-date events and exposes existing processing_fee_provider column; public CVs and source records untouched. Not applied to production."
+        },
+        {
+          "path": "src/business/test/workforce-fixture.sql",
+          "observation": "Existing disposable schema extended with source evidence, missing values and provider facts."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Tests native aggregation, unknown wages/fees, source observation scope, retired wrappers and retained customer evidence. Full deterministic CI still pending; no claim of live end-to-end payment parity."
+        },
+        {
+          "path": "docs/managed-workforce.md",
+          "observation": "Documents direct native SQL and remaining source boundaries."
+        },
+        {
+          "path": "docs/native-database-reliability.md",
+          "observation": "Incident and staged retirement plan; multi-café capacity remains pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/managed-workforce.md",
+          "before": "cae0a9bef8509bee4207da56ade1ee1586b3a3145bd8f5a72890d6237cab6a5f",
+          "after": "2c903ddd6c2f9097c5b01250fab43fa172773ed273cd52ec816f0c7ba654004f"
+        },
+        {
+          "id": "architecture-proposal:docs/native-database-reliability.md",
+          "before": null,
+          "after": "95e71308410e451aa98606ab0fe4ea9509f2320afd94922867574100ff75c187"
+        },
+        {
+          "id": "artifact:docs/managed-workforce.md",
+          "before": "cae0a9bef8509bee4207da56ade1ee1586b3a3145bd8f5a72890d6237cab6a5f",
+          "after": "2c903ddd6c2f9097c5b01250fab43fa172773ed273cd52ec816f0c7ba654004f"
+        },
+        {
+          "id": "artifact:docs/native-database-reliability.md",
+          "before": null,
+          "after": "95e71308410e451aa98606ab0fe4ea9509f2320afd94922867574100ff75c187"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "d6e2547b164cd7bede0188e61746182cddc1610c05ba565d3579e7fa6bfa7bd9",
+          "after": "3845cee5cbc75e64173522f3a32064ae2f714698f2d06a34fc98f5b4f8e5202d"
+        },
+        {
+          "id": "artifact:src/business/test/workforce-fixture.sql",
+          "before": "7158b808ec11653ef312171d2a7fc79292a2c55bcf883c3f94452fc85757220e",
+          "after": "d8897e8f97b5a8bade379235805329d291d833e8f8d4c2bd3ecc997bbb5a8720"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261201073500_retire_workforce_screen_views.sql",
+          "before": null,
+          "after": "3c32d127ff4614a9f5cffbba4f307457903b5957f335261b582b5415e48aa1ea"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261201073500_retire_workforce_screen_views.sql",
+          "before": null,
+          "after": "3c32d127ff4614a9f5cffbba4f307457903b5957f335261b582b5415e48aa1ea"
+        }
+      ]
     }
   ]
 }
