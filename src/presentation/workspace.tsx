@@ -259,7 +259,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const aui = useAui();
   const loadError = useAuiState((s) => s.threads.loadError);
   const { employee: selectedEmployee } = useConversationRuntime();
-  const pending = useAuiState(s => !!s.composer.submission || (s.composer.inTransit?.length ?? 0) > 0);
+  const pending = useAuiState(s => !!s.composer.submission || (s.composer.inTransit?.length ?? 0) > 0 || s.thread.messages.some(message => message.role === "user" && message.metadata.isOptimistic));
   const draft = view.name === "home" && pending && !!selectedEmployee;
   const threadEmployee = draft ? selectedEmployee : data.employees.find((e) => e.id === nativeThread.custom?.employeeId);
   const conversation: ConversationSummary | undefined = view.name === "thread" && nativeThread.remoteId === view.id && threadEmployee
@@ -333,7 +333,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {view.name === "home" && !draft && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
           </header>
           {view.name === "home" && !draft && <Home preselect={view.employee} />}
-          {isThread && conversation && threadEmployee && <ThreadView key={conversation.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft} />}
+          {isThread && conversation && threadEmployee && <ThreadView key={nativeThread.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft} />}
           {view.name === "thread" && !isThread && (
             <div className="scroll"><div className="col mgmt">{loadError != null
               ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>

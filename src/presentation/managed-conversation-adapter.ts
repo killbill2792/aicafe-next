@@ -395,6 +395,7 @@ export type ManagedConversationOptions = {
   threadList?: ExternalStoreThreadListAdapter;
   /** Starts a new conversation from the composer when no conversation is open. */
   start?: (content: ConversationInput["content"]) => Promise<void>;
+  localId?: string;
 };
 
 export function useManagedConversation(
@@ -411,6 +412,21 @@ export function useManagedConversation(
   if (view.id !== key) setView(visible);
   const { history, connected, failure } = visible;
   const [submitting, setSubmitting] = useState(false);
+  // ExternalStoreRuntime expects the host to supply ordinary text rows while
+  // onNew is in flight. Attachment preparation rows remain native composer state.
+  const scope = options.localId ?? key;
+  const [outgoing, setOutgoing] = useState<{scope:string; message:ThreadMessageLike; known:Set<string>} | null>(null);
+  const pending = outgoing?.scope === scope ? outgoing : null;
+  const nativeUserArrived = !!pending && history.items.some(item => item.type === "message" && item.role === "user" && !pending.known.has(item.id));
+  useEffect(() => {
+    if (outgoing && (outgoing.scope !== scope || nativeUserArrived)) setOutgoing(current => current === outgoing ? null : current);
+  }, [outgoing, scope, nativeUserArrived]);
+  useEffect(() => {
+    if (!pending || submitting) return;
+    // A 202 is acceptance, not a saved item identifier.
+    const timer = setTimeout(() => setOutgoing(current => current === pending ? null : current), 15_000);
+    return () => clearTimeout(timer);
+  }, [pending, submitting]);
   const [answeredApprovals, setAnsweredApprovals] = useState<Record<string, boolean>>({});
   // Answers the provider accepted that saved history doesn't show yet; dropped from view once it does.
   const [answeredPrompts, setAnsweredPrompts] = useState<Record<string, unknown>>({});
@@ -433,6 +449,7 @@ export function useManagedConversation(
       clearTimeout(outage); outage = undefined;
       if (!signal.aborted) {
         window.sessionStorage.removeItem(submissionStorageKey(endpoint));
+        setOutgoing(null);
       }
       update((state) => ({
         ...state,
@@ -590,15 +607,15 @@ export function useManagedConversation(
     setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
   }
 
-  // The pinned Assistant UI store adds submission/inTransit rows itself.
-  // Pass only the provider's saved messages here; never manufacture a second echo.
+  // The native external store renders the host message array. Keep the local
+  // row outside provider history, with the upstream optimistic metadata.
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages: id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback) : [],
+    messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
     convertMessage: (message) => message,
     isLoading: !!id && !initial && !visible.seenSnapshot && !failure && !visible.reconnecting,
     isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
     isDisabled: options.disabled,
-    isSendDisabled: options.sendDisabled || submitting,
+    isSendDisabled: options.sendDisabled || submitting || (!!pending && !nativeUserArrived),
     activeRunId: history.activeTurnId,
     adapters: {
       ...adapters, threadList: options.threadList,
@@ -613,6 +630,10 @@ export function useManagedConversation(
     onNew: async (message) => {
       const content = conversationInput(message);
       if (!content.length) return;
+      // Only ordinary text needs this host projection. The native composer
+      // already projects attachments in preparation/in transit.
+      const echo = !message.attachments?.length ? { scope, known: new Set(history.items.map(item => item.id)), message: { ...userMessage({type:"message",id:"local:"+crypto.randomUUID(),turn_id:"",role:"user",phase:null,status:"in_progress",content}), metadata: { ...message.metadata, isOptimistic:true } } as ThreadMessageLike } : null;
+      if (echo) setOutgoing(echo);
       setSubmitting(true);
       try {
         if (!id) {
@@ -621,6 +642,9 @@ export function useManagedConversation(
         } else {
           await send(content);
         }
+      } catch (error) {
+        if (echo) setOutgoing(current => current === echo ? null : current);
+        throw error;
       } finally {
         setSubmitting(false);
       }

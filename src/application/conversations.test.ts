@@ -21,6 +21,7 @@ it.each([
   const workforce = {
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _employeeId: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     employee: async () => {
       if (revoked && authority === "employee removal") throw new AccessError(404, "Employee unavailable.");
       return employee;
@@ -75,6 +76,7 @@ it.each([false, true])("recovers partial output with native saved progress %s", 
   const workforce = {
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     agents: {
       async *subscribe() {
         yield textEvent("existing", "Repeated fragment");
@@ -110,6 +112,7 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   const workforce = {
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     agents: {
       async *subscribe() {
         yield { type: "agent.session.turn.completed", turn: child };
@@ -181,6 +184,7 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
     conversation: async () => ({ session, employee }),
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _employeeId: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     agents: {
       session: async () => session,
       async *items() { yield* saved; },
@@ -340,6 +344,7 @@ it("closes a quiet native event stream before the Vercel invocation deadline", a
   const workforce = {
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _employeeId: string, read: (employee: unknown) => unknown) => read(employee),
+    withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     employee: async () => employee,
     agents: {
       async *subscribe(_id: string, signal: AbortSignal) {

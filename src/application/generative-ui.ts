@@ -36,7 +36,7 @@ export const promptUserTool = { name: "prompt_user", description: promptUser.des
 // Provider-neutral tools from upstream. Registries live only within an
 // authorized MCP request; never share widget titles across owners.
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
-import { createWidgetTools } from "generative-frame/tools";
+import { createWidgetTools, buildWidgetInstructions } from "generative-frame/tools";
 import { createSpecTools, specGuidanceModule } from "generative-frame/spec/tools";
 export function createPresentationTools() {
   const { catalog } = toSpecCatalog(employeeComponentSchemas);
@@ -46,4 +46,9 @@ export function createPresentationTools() {
     modules: [specGuidanceModule(catalog, { customRules: rules })],
     extraTools: createSpecTools(catalog, { customRules: rules }),
   });
+}
+
+/** Short upstream guidance; never preload the full catalog on every turn. */
+export function presentationInstructions() {
+  return buildWidgetInstructions(createPresentationTools(), { preload: { modules: [] } });
 }
