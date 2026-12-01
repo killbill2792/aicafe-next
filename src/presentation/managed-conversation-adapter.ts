@@ -27,7 +27,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
   switch (event.type) {
     case "aicafe.session.snapshot": {
       // Native history may omit screenshot bytes. Preserve only observations from this authorized mounted thread.
-      const previous = new Map(history.items.filter(item => item.type === "computer_use_call" && item.output).map(item => [item.id, item]));
+      const previous = new Map(history.items.flatMap(item => item.type === "computer_use_call" && item.output ? [[item.id, { turn_id: item.turn_id, output: item.output }] as const] : []));
       return { ...event.history, computer: event.history.computer ? { ...event.history.computer, status: event.history.computer.status ?? history.computer?.status } : undefined,
         items: event.history.items.map(item => item.type === "computer_use_call" && !item.output && previous.get(item.id)?.turn_id === item.turn_id
           ? { ...item, output: previous.get(item.id)?.output } : item) };
