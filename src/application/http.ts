@@ -30,10 +30,13 @@ export function failure(error: unknown) {
   if (error instanceof AccessError) return json({ error: error.message }, error.status);
   if (error instanceof OpenAI.APIError) {
     // Use the request ID for provider diagnostics without exposing input, output or credentials.
-    console.error("Managed Agents API request failed", { status: error.status, requestId: error.requestID });
-    if (error.status === 404) return json({ error: "Managed resource unavailable." }, 404);
-    if (error.status === 409) return json({ error: "Managed work is still in progress. Reopen the conversation." }, 409);
-    if (error.status === 429) return json({ error: "The provider is temporarily at capacity. Check the conversation before resending." }, 429);
+    // SDK identifiers work across provider errors, including future codes. Raw
+    // HTTP messages may include request input or authentication material.
+    const detail = { status: error.status, requestId: error.requestID, code: error.code, type: error.type, param: error.param };
+    console.error("Managed Agents API request failed", detail);
+    const label = error.code ?? error.type ?? "provider request failed";
+    return json({ error: [label, error.requestID ? "Request " + error.requestID : undefined].filter(Boolean).join(" · "), provider: detail },
+      error.status && [404, 409, 429].includes(error.status) ? error.status : 503);
   }
   // Database errors (including connection exhaustion) are not OpenAI API errors.
   // Log only bounded identifiers, never DSNs, SQL, inputs, or secret-bearing messages.

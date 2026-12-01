@@ -78,6 +78,7 @@ test("a chat reply leaves a decision open; only the owner's answer on it settles
   test.skip(!desktop(testInfo));
   await signIn(page);
   const waiting = async () => Number((await page.locator(".lede b").textContent()).match(/\d+|One/)?.[0].replace("One", "1") ?? 0);
+  await expect.poll(waiting).toBe(2);
   const before = await waiting();
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
   await expect(page.locator(".title-pill")).toContainText("Olivia");
@@ -210,8 +211,7 @@ test("approves an edited draft and opens a document beside the conversation", as
     const style = getComputedStyle(field);
     return (field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
   });
-  await expect.poll(measure).toBeGreaterThanOrEqual(4.95);
-  expect(await measure()).toBeLessThanOrEqual(5.05);
+  await expect.poll(async () => { const lines = await measure(); return lines >= 4.95 && lines <= 5.05; }).toBe(true);
   await draft.locator('textarea[name="body"]').fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
   await draft.getByRole("button", { name: "Approve and send" }).click();
   await expect(page.locator(".bubble").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
@@ -335,6 +335,20 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await expect(page.locator(".title-pill")).toContainText("Luna");
   await expect(page.locator('[data-aui="root"] table')).toBeVisible();
   await noHorizontalScroll(page);
+  // The official attachment and dictation controls belong to the same toolbar.
+  const attachment = page.getByRole("button", { name: "Attach an image or text file" });
+  const dictate = page.getByRole("button", { name: "Dictate", exact: true });
+  const send = page.locator(".composer .send").last();
+  await expect(attachment).toBeVisible();
+  await expect(send).toBeVisible();
+  const attachmentBox = await attachment.boundingBox(), sendBox = await send.boundingBox();
+  expect(Math.abs(attachmentBox.y + attachmentBox.height / 2 - sendBox.y - sendBox.height / 2)).toBeLessThan(4);
+  expect(sendBox.x).toBeGreaterThan(attachmentBox.x + attachmentBox.width);
+  if (await dictate.isVisible()) {
+    const micBox = await dictate.boundingBox();
+    expect(Math.abs(micBox.y + micBox.height / 2 - sendBox.y - sendBox.height / 2)).toBeLessThan(4);
+    expect(micBox.x).toBeGreaterThanOrEqual(attachmentBox.x + attachmentBox.width);
+  }
   await capture(page, "thread-light", testInfo);
   await page.emulateMedia({ colorScheme: "dark" });
   await capture(page, "thread-dark", testInfo);
@@ -434,7 +448,17 @@ test("opens and reloads a native conversation even when the workspace catalog fa
   await page.locator(".composer textarea").press("Enter");
   await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
   await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
+  // The selected thread is not in the first native list page. Assistant UI's
+  // own adapter must retrieve it once; the workspace catalog remains unavailable.
+  await page.route(/\/api\/managed-conversations\?limit=20$/, (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify({ conversations: [] }),
+  }));
+  const threadReads = [];
+  page.on("request", (req) => {
+    if (req.method() === "GET" && req.url().endsWith("/thread")) threadReads.push(req.url());
+  });
   await page.reload();
   await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
   await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
+  expect(threadReads).toHaveLength(1);
 });

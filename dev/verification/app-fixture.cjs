@@ -437,6 +437,13 @@ async function seed(app) {
   if (repeated.length !== employees.length || repeated.some((employee) => ids[employee.name] !== employee.id)) throw new Error("Starter workforce was duplicated on retry");
   if (app.agents.api.agents.size !== employees.length) throw new Error("Starter workforce native identity count changed on retry");
   if (app.agents.api.vaults.size !== employees.length || app.agents.api.credentials.size !== employees.length) throw new Error("Starter workforce native credentials were missing or duplicated");
+  // Starter reservations share a transaction timestamp; UUID ordering is not
+  // the order assumed by the shared decision journeys. Give fixture employees
+  // explicit creation times, without changing the product's decision ordering.
+  for (const [index, name] of ["Luna", "Leo", "Olivia", "Maya", "Alex"].entries()) {
+    await app.pg.db.query("update aicafe_workforce.employees set created_at = $1 where id = $2",
+      [new Date(Date.UTC(2026, 10, 1, 0, index)).toISOString(), ids[name]]);
+  }
   const { ownerConversations } = require("./app-fixture-script.cjs");
   for (const c of ownerConversations) {
     await call(`/api/workforce/${ids[c.employee]}/conversations`, { method: "POST", body: JSON.stringify({ requestId: crypto.randomUUID(), title: c.title, input: c.input }) });

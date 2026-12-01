@@ -52,7 +52,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     // A session that is working, idle or failed is no longer waiting on any required action.
     case "agent.session.turn.in_progress":
       return { ...history, status: "in_progress", activeTurnId: event.turn_id,
-        latestTurn: { id: event.turn_id, status: "in_progress" }, approvals: [], unsupportedActions: 0 };
+        latestTurn: { id: event.turn_id, status: "in_progress" }, executionError: undefined, approvals: [], unsupportedActions: 0 };
     case "agent.session.turn.completed":
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
@@ -61,7 +61,10 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     case "agent.session.idle":
       return { ...history, status: "idle", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "agent.session.failed":
-      return { ...history, status: "failed", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
+      return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
+    case "error":
+    case "agent.session.environment.failed":
+      return { ...history, executionError: event.error };
     case "agent.session.requires_action":
       return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
@@ -199,7 +202,9 @@ export function toAssistantMessages(
     turn.parts.push({ type: "tool-call", toolCallId: "required-action", toolName: "required_action", args: { count: history.unsupportedActions }, argsText: "" });
   }
   const turnEnded = history.status === "idle" && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
-  const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded;
+  const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded || !!history.executionError;
+  const nativeError = history.latestTurn?.error ?? history.executionError;
+  const nativeDetail = nativeError ? [nativeError.code, nativeError.message !== nativeError.code ? nativeError.message : undefined].filter(Boolean).join(": ") : undefined;
   if (ended && !(order.at(-1) && "parts" in order.at(-1)!)) {
     order.push({ id: "ended:" + (history.activeTurnId ?? history.items.at(-1)?.id ?? "session"), turnId: history.activeTurnId ?? "", parts: [], pendingApproval: false });
   }
@@ -209,12 +214,12 @@ export function toAssistantMessages(
     const last = index === order.length - 1;
     const status: MessageStatus = last && ended
       ? history.status === "budget_reached"
-        ? { type: "incomplete", reason: "length", error: "Work paused at this session's OpenAI spending limit." }
+        ? { type: "incomplete", reason: "length", error: nativeDetail ?? "Work paused at this session's OpenAI spending limit." }
         : history.status === "idle" && history.latestTurn?.status === "cancelled"
           ? { type: "incomplete", reason: "cancelled" }
-          : { type: "incomplete", reason: "error", error: history.status === "failed"
+          : { type: "incomplete", reason: "error", error: nativeDetail ?? (history.status === "failed"
               ? "Managed execution failed. Your saved conversation is still available."
-              : "The latest turn failed. Saved work is still available." }
+              : "The latest turn failed. Saved work is still available.") }
       : entry.pendingApproval ? { type: "requires-action", reason: "tool-calls" }
       : last && running ? { type: "running" }
       : { type: "complete", reason: "unknown" };

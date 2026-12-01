@@ -686,12 +686,10 @@ html{scrollbar-color:var(--line-strong) transparent}
   .working-pill .t{display:none}
   .col{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   .panel-body{padding:16px}
-  .composer.compact{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;border-radius:26px}
-  .composer.compact .bar{display:contents}
-  .composer.compact .bar .grow{display:none}
-  .composer.compact textarea{grid-column:2;grid-row:1;min-height:48px;padding:12px 4px}
-  .composer.compact .bar > .icon-btn{grid-column:1;grid-row:1;margin:6px 0 6px 6px}
-  .composer.compact .send{grid-column:3;grid-row:1;margin:6px 6px 6px 0}
+  .composer.compact{border-radius:26px}
+  .composer.compact textarea{min-height:48px;padding:12px 18px 4px}
+  .composer.compact .bar{display:flex;align-items:center;gap:4px}
+  .composer.compact .bar .grow{flex:1}
   .composer-note{display:none}
   .filters{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding-right:16px}
   .filters button{flex:none}

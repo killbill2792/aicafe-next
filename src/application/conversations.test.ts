@@ -106,7 +106,7 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
   const employee = { id: "fixture-employee" };
   const child = { id: "subagent", status: "completed", subagent_id: "helper" };
-  const root = { id: "root", status: "failed", subagent_id: null, error: { message: "Provider error detail" } };
+  const root = { id: "root", status: "failed", subagent_id: null, error: { code: "future_provider_code", message: "Provider error detail" } };
   const workforce = {
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
     withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
@@ -129,10 +129,10 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((data) => JSON.parse(data.slice(6)));
   expect(frames).toEqual([
-    { type: "aicafe.session.snapshot", history: { status: "idle", latestTurn: { id: "root", status: "failed" }, items: [], artifacts: [], approvals: [], unsupportedActions: 0 } },
+    { type: "aicafe.session.snapshot", history: { status: "idle", latestTurn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Provider error detail" } }, items: [], artifacts: [], approvals: [], unsupportedActions: 0 } },
     { type: "agent.session.requires_action", approvals: [{ id: "request", turnId: "root", tool: "query_business",
       server: "aicafe", message: "Approve the query?", arguments: { sql: "select 1" } }], unsupportedActions: 0 },
-    { type: "agent.session.turn.failed", turn: { id: "root", status: "failed" } },
+    { type: "agent.session.turn.failed", turn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Provider error detail" } } },
   ]);
 });
 

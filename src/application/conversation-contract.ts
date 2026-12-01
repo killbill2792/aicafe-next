@@ -46,9 +46,13 @@ export type OwnerPrompt = NativeTraceItem & {
 
 export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
 
+/** Customer-safe error information supplied by OpenAI, without an error-code allowlist. */
+export type NativeExecutionError = { code?: string | null; message: string; type?: string; param?: string | null };
+
 export type ConversationTurn = {
   id: string;
   status: "queued" | "in_progress" | "waiting" | "completed" | "failed" | "cancelled";
+  error?: NativeExecutionError;
 };
 
 export type ConversationApproval = {
@@ -66,6 +70,7 @@ export type ConversationHistory = {
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
   latestTurn?: ConversationTurn;
+  executionError?: NativeExecutionError;
   approvals?: ConversationApproval[];
   unsupportedActions?: number;
   items: ConversationItem[];
@@ -93,7 +98,9 @@ export type ConversationEvent =
   | { type: "agent.session.turn.in_progress"; turn_id: string }
   | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn }
   | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }
-  | { type: "agent.session.idle" | "agent.session.failed" | "agent.session.budget_reached" };
+  | { type: "agent.session.failed"; error?: NativeExecutionError }
+  | { type: "error" | "agent.session.environment.failed"; error: NativeExecutionError }
+  | { type: "agent.session.idle" | "agent.session.budget_reached" };
 
 export type ConversationInput = {
   key: string;
@@ -109,6 +116,7 @@ export type ConversationThread = {
   employee: { id: string; name: string; role: string };
   kind: "work" | "conversation";
   status: "regular" | "archived";
+  lastActiveAt?: number;
 };
 
 export type ConversationThreadPage = { conversations: ConversationThread[]; nextCursor?: string };

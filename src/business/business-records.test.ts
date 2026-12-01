@@ -240,12 +240,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const url = new URL(String(request));
         const path = url.pathname;
         if (path.endsWith("/sessions")) {
-          if (!url.searchParams.has("agent_id")) return Response.json({ data: receiptIndexed ? [{ id: "receiving-check", status: "idle", agent: { id: `agent-${requester}` }, metadata: { business_id: businessId, employee_id: requester, kind: "conversation", requester: owner.userId, request: openRequestId, title: "Receiving check" } }] : [], has_more: false });
-          const id = url.searchParams.get("agent_id")?.replace(/^agent-/, "");
-          expect([requester, colleague]).toContain(id);
+          expect(url.searchParams.has("agent_id")).toBe(false);
+          expect(url.searchParams.get("metadata[business_id]")).toBe(businessId);
+          const requestingOwner = url.searchParams.get("metadata[requester]");
+          expect([owner.userId, other.userId]).toContain(requestingOwner);
+          const id = requestingOwner === owner.userId ? requester : colleague;
           await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
             .rejects.toMatchObject({ code: "55P03" });
-          return Response.json({ data: [], has_more: false });
+          return Response.json({ data: receiptIndexed && requestingOwner === owner.userId ? [{ id: "receiving-check", status: "idle", agent: { id: `agent-${requester}` }, metadata: { business_id: businessId, employee_id: requester, kind: "conversation", requester: owner.userId, request: openRequestId, title: "Receiving check" } }] : [], has_more: false });
         }
         if (path.endsWith("/receiving-check")) return Response.json({
           id: "receiving-check", status: "idle", agent: { id: `agent-${requester}` },

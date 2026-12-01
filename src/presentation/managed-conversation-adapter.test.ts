@@ -196,3 +196,13 @@ it("uses the existing authorized feedback endpoints and rejects failed persisten
     { url: "/conversation/feedback", method: "POST", body: rating }]);
   await expect(writeConversationFeedback(async () => new Response(null, { status: 403 }), "/conversation", rating)).rejects.toThrow("not confirmed");
 });
+
+
+it("displays the native customer-safe error code and explanation without an error-code allowlist", () => {
+  const history: ConversationHistory = { status: "idle", items: [], artifacts: [],
+    latestTurn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Native explanation" } } };
+  expect(toAssistantMessages(history).at(-1)?.status).toMatchObject({ type: "incomplete", reason: "error", error: "future_provider_code: Native explanation" });
+  const live = applyConversationEvent({ ...history, status: "in_progress", activeTurnId: "root", latestTurn: undefined },
+    { type: "agent.session.environment.failed", error: { code: "future_environment_code", message: "Environment explanation" } });
+  expect(toAssistantMessages(live).at(-1)?.status).toMatchObject({ type: "incomplete", error: "future_environment_code: Environment explanation" });
+});

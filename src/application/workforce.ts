@@ -7,6 +7,7 @@ import { ManagedAgents, type AgentInput, type AgentSession, type Automation, typ
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
+import type { ConversationSummary } from "./workspace-contract";
 import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback } from "./conversation-contract";
 
 export class AccessError extends Error {
@@ -38,6 +39,7 @@ const threadSummary = (session: AgentSession, employee: Employee): ConversationT
   id: session.id, title: session.metadata.title, employee: employeeDisplay(employee),
   kind: session.metadata.kind === "work" ? "work" : "conversation",
   status: session.metadata.aicafe_archived === "true" ? "archived" : "regular",
+  lastActiveAt: session.last_active_at,
 });
 
 // Stable UUIDv5 for starter identities and endpoint-scoped provider receipts. Ordinary employees remain owner-selected.
@@ -674,7 +676,14 @@ export class Workforce {
 
   private async conversationCatalog(owner: Owner, connection: WorkforceConnection, signal?: AbortSignal) {
     const employees = await this.store.employees(owner, connection, true);
-    // A single pg transaction/client must not execute overlapping queries.
+    // OpenAI supports one native owner-scoped list across all root agents.
+    // The SDK follows its cursor; do not enumerate each employee separately.
+    const indexed: AgentSession[] = [];
+    if (employees.some((employee) => employee.agent_id)) {
+      for await (const session of this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, { limit: 100 }, signal)) {
+        indexed.push(session);
+      }
+    }
     const catalog = [];
     for (const employee of employees) {
       if (!employee.agent_id) continue;
@@ -687,17 +696,16 @@ export class Workforce {
         createdAt: session.created_at,
         lastActiveAt: session.last_active_at,
       });
-      const sessions = [];
-      for await (const session of this.agents.sessions(employee.agent_id, scope(employee), signal)) {
-        if (!["work", "conversation"].includes(session.metadata.kind)
-          || session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
-          || session.metadata.employee_id !== employee.id) continue;
-        sessions.push(summarize(session));
-      }
+      const sessions: ConversationSummary[] = indexed.filter((session) =>
+        ["work", "conversation"].includes(session.metadata.kind)
+          && session.agent.id === employee.agent_id && session.metadata.business_id === owner.businessId
+          && session.metadata.requester === owner.userId && session.metadata.employee_id === employee.id
+      ).map(summarize);
       // Session metadata indexing is eventually consistent on OpenAI.
       // Read an unindexed ongoing-work session directly so its status and activity stay current.
       if (employee.work_session_id && !sessions.some((session) => session.id === employee.work_session_id)) {
-        const work = await this.agents.session(employee.work_session_id, signal).then(summarize, () => undefined);
+        const work = await this.ownedConversation(owner, employee.work_session_id, connection, signal)
+          .then(({ session }) => session.metadata.kind === "work" && session.metadata.employee_id === employee.id ? summarize(session) : undefined, () => undefined);
         sessions.unshift(work ? { ...work, title: work.title ?? "Ongoing work", kind: "work" as const }
           : { id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee), kind: "work" as const });
       }

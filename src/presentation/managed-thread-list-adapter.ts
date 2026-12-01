@@ -18,7 +18,7 @@ const metadata = (thread: ConversationThread) => ({
   remoteId: thread.id,
   title: thread.title,
   status: thread.status,
-  custom: { employeeId: thread.employee.id, kind: thread.kind },
+  custom: { employeeId: thread.employee.id, kind: thread.kind, lastActiveAt: thread.lastActiveAt },
 });
 
 /**

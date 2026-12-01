@@ -8,7 +8,7 @@ import { presentTool, promptUserTool } from "./generative-ui";
 import { pendingPrompt } from "./conversation-contract";
 import type {
   ConversationApproval, ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
-  ConversationMessage, ConversationTurn, NativeTraceItem,
+  ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError,
 } from "./conversation-contract";
 
 const submittedInput = z.object({
@@ -33,6 +33,20 @@ const parsed = (value: unknown): unknown => {
 const object = (value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const callKey = (turnId: string, callId: string) => JSON.stringify([turnId, callId]);
+// Project only the SDK's customer-safe error fields, irrespective of error code.
+function nativeError(error: NativeExecutionError | null | undefined) {
+  if (!error) return undefined;
+  return { code: error.code, message: error.message, type: error.type, param: error.param };
+}
+function nativeTurn(turn: Omit<ConversationTurn, "error"> & { error?: NativeExecutionError | null }): ConversationTurn {
+  return { id: turn.id, status: turn.status, ...(turn.error ? { error: nativeError(turn.error) } : {}) };
+}
+// The beta session's legacy error is a string, not a customer-safe structured
+// object. Avoid exposing arbitrary configuration text; use the native turn.
+function sessionError(error: string | null | undefined): NativeExecutionError | undefined {
+  return error && /^[a-z][a-z0-9_]{0,127}$/.test(error)
+    ? { code: error, message: error } : undefined;
+}
 const callStatus = (status: string | null | undefined) =>
   status === "completed" ? "completed" as const : status === "in_progress" ? "in_progress" as const : "incomplete" as const;
 
@@ -159,7 +173,7 @@ export async function conversationHistory(
   const agentsByTurn = new Map<string, string | null>();
   for await (const turn of workforce.agents.turns(id)) {
     agentsByTurn.set(turn.id, turn.subagent_id ?? null);
-    if (!turn.subagent_id && !latestTurn) latestTurn = { id: turn.id, status: turn.status };
+    if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
     if (latestTurn && !delegations.length) break;
   }
   const parentByAgent = new Map<string, NativeTraceItem>();
@@ -203,7 +217,8 @@ export async function conversationHistory(
   const active = session.status === "in_progress" || session.status === "requires_action";
   const activeTurnId = active && latestTurn && ["queued", "in_progress", "waiting"].includes(latestTurn.status)
     ? latestTurn.id : undefined;
-  return { status: session.status, activeTurnId, latestTurn, items, artifacts: files, ...requiredActions(session) };
+  const executionError = sessionError(session.error);
+  return { status: session.status, activeTurnId, latestTurn, ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
 }
 
 function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
@@ -228,12 +243,18 @@ function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
     case "agent.session.turn.completed":
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
-      if (!event.turn.subagent_id) return { type: event.type, turn: { id: event.turn.id, status: event.turn.status } };
+      if (!event.turn.subagent_id) return { type: event.type, turn: nativeTurn(event.turn) };
       return;
     case "agent.session.requires_action":
       return { type: event.type, ...requiredActions(event.session) };
-    case "agent.session.idle":
     case "agent.session.failed":
+      return { type: event.type, error: sessionError(event.session.error) };
+    case "error":
+      return { type: event.type, error: nativeError(event.error)! };
+    case "agent.session.environment.failed":
+      if (event.environment.error) return { type: event.type, error: nativeError(event.environment.error)! };
+      return;
+    case "agent.session.idle":
     case "agent.session.budget_reached":
       return { type: event.type };
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import "./design/index.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
@@ -14,8 +14,7 @@ import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./wor
 import { ThreadListItemPrimitive, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider } from "./conversation-runtime";
-import type { ConversationThread } from "../application/conversation-contract";
-import { workspaceEndpoints, type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
+import type { ConversationSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 
 export type { Account } from "./workspace-data";
@@ -112,10 +111,11 @@ function ConversationItem() {
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState("");
   const conversation = data.conversations.find((c) => c.id === id);
-  const employee = data.employees.find((e) => e.id === (conversation?.employee.id ?? custom?.employeeId));
-  const kind = conversation?.kind ?? custom?.kind;
+  const employee = data.employees.find((e) => e.id === custom?.employeeId);
+  const kind = custom?.kind;
   const open = nav.view.name === "thread" && nav.view.id === id;
-  const unread = !!id && !!conversation?.lastActiveAt && (data.seen[id] ?? 0) < conversation.lastActiveAt && !open;
+  const lastActiveAt = typeof custom?.lastActiveAt === "number" ? custom.lastActiveAt : undefined;
+  const unread = !!id && !!lastActiveAt && (data.seen[id] ?? 0) < lastActiveAt && !open;
   if (!id) return null;
   return (
     <ThreadListItemPrimitive.Root className="conv-row">
@@ -166,14 +166,16 @@ function ConversationItem() {
 }
 
 function ConversationList() {
-  const data = useWorkspace();
   const aui = useAui();
   const items = useAuiState((s) => s.threads.threadItems);
   const archived = useAuiState((s) => s.threads.archivedThreadIds);
   const hasMore = useAuiState((s) => s.threads.hasMore);
   const loadError = useAuiState((s) => s.threads.loadError);
   const groups = ["Today", "Yesterday", "Previous 7 days", "Earlier"];
-  const group = (id: string | undefined) => timeGroup(data.conversations.find((c) => c.id === id)?.lastActiveAt);
+  const group = (id: string | undefined) => {
+    const time = items.find((item) => item.remoteId === id)?.custom?.lastActiveAt;
+    return timeGroup(typeof time === "number" ? time : undefined);
+  };
   // A visible tab can discover sessions created elsewhere or while it was closed.
   useEffect(() => {
     const wake = () => { if (document.visibilityState === "visible") void aui.threads.reload(); };
@@ -194,7 +196,6 @@ function ConversationList() {
 }
 
 function Shell() {
-  const data = useWorkspace();
   const account = useAccount();
   const [view, setView] = useState<View>(() => typeof location === "undefined" ? { name: "home" } : hashToView(location.hash));
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -233,42 +234,37 @@ function Shell() {
 
   const nav: Nav = useMemo(() => ({ view, go, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, panel, toast, family]);
 
-  const selectedId = view.name === "thread" ? view.id : undefined;
-  const listed = selectedId ? data.conversations.find((c) => c.id === selectedId) : undefined;
-  const listedEmployee = listed ? data.employees.find((e) => e.id === listed.employee.id) : undefined;
-  const [direct, setDirect] = useState<{ id: string; conversation?: ConversationSummary; employee?: EmployeeSummary; error?: string }>();
-  const [threadRetry, setThreadRetry] = useState(0);
-  const hasListed = !!listed && !!listedEmployee;
-  const { request } = data;
-  useEffect(() => {
-    if (!selectedId || hasListed) return;
-    const lifetime = new AbortController();
-    const signal = lifetime.signal;
-    setDirect({ id: selectedId });
-    void (async () => {
-      try {
-        // The existing native thread endpoint is independent of the aggregate workspace.
-        const { status: _archiveStatus, ...conversation } = await request<ConversationThread>(
-          conversationEndpoint(selectedId) + "/thread", { signal });
-        const employee = await request<EmployeeSummary>(workspaceEndpoints.employee(conversation.employee.id), { signal });
-        if (!signal.aborted) setDirect({ id: selectedId, conversation, employee });
-      } catch (error) {
-        if (!signal.aborted) setDirect({ id: selectedId, error: error instanceof Error ? error.message : "The conversation is unavailable." });
-      }
-    })();
-    return () => lifetime.abort();
-  }, [selectedId, hasListed, request, threadRetry]);
-  const selected = direct?.id === selectedId ? direct : undefined;
-  const conversation = listed ?? selected?.conversation;
-  const threadEmployee = listedEmployee ?? (conversation ? data.employees.find((e) => e.id === conversation.employee.id) ?? selected?.employee : undefined);
+  return <NavContext.Provider value={nav}><Toast.Provider swipeDirection="down">
+    <ConversationRuntimeProvider>
+      <ShellContent {...{ drawer, setDrawer, collapsed, setCollapsed, settings, setSettings, search, setSearch, toastMessage, setToast, headerSlot, setHeaderSlot }} />
+    </ConversationRuntimeProvider>
+  </Toast.Provider></NavContext.Provider>;
+}
+
+function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, setSettings, search, setSearch, toastMessage, setToast, headerSlot, setHeaderSlot }: {
+  drawer: boolean; setDrawer: Dispatch<SetStateAction<boolean>>;
+  collapsed: boolean; setCollapsed: Dispatch<SetStateAction<boolean>>;
+  settings: boolean; setSettings: Dispatch<SetStateAction<boolean>>;
+  search: boolean; setSearch: Dispatch<SetStateAction<boolean>>;
+  toastMessage: { id: number; text: string } | null; setToast: Dispatch<SetStateAction<{ id: number; text: string } | null>>;
+  headerSlot: HTMLElement | null; setHeaderSlot: Dispatch<SetStateAction<HTMLElement | null>>;
+}) {
+  const data = useWorkspace();
+  const account = useAccount();
+  const { view, go, panel, openPanel: setPanel, toast, family } = useNav();
+  const nativeThread = useAuiState((s) => s.threadListItem);
+  const aui = useAui();
+  const loadError = useAuiState((s) => s.threads.loadError);
+  const threadEmployee = data.employees.find((e) => e.id === nativeThread.custom?.employeeId);
+  const conversation: ConversationSummary | undefined = view.name === "thread" && nativeThread.remoteId === view.id && threadEmployee
+    ? { id: view.id, title: nativeThread.title, employee: threadEmployee,
+        kind: nativeThread.custom?.kind === "work" ? "work" : "conversation",
+        lastActiveAt: typeof nativeThread.custom?.lastActiveAt === "number" ? nativeThread.custom.lastActiveAt : undefined }
+    : undefined;
   const unread = data.conversations.filter((c) => c.lastActiveAt && (data.seen[c.id] ?? 0) < c.lastActiveAt && c.id !== conversation?.id).length;
   const needsCount = data.pending.length;
   const isThread = view.name === "thread" && !!conversation && !!threadEmployee;
-
-  return (
-    <NavContext.Provider value={nav}>
-      <Toast.Provider swipeDirection="down">
-      <ConversationRuntimeProvider selectedConversation={conversation} selectedEmployee={threadEmployee}>
+  return <>
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
         {drawer && <div className="scrim only-mobile" style={{ zIndex: 54 }} onClick={() => setDrawer(false)} />}
@@ -314,8 +310,8 @@ function Shell() {
           {view.name === "home" && <Home preselect={view.employee} />}
           {isThread && conversation && threadEmployee && <ThreadView key={conversation.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} />}
           {view.name === "thread" && !isThread && (
-            <div className="scroll"><div className="col mgmt">{selected?.error
-              ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b>{selected.error}<div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => setThreadRetry((n) => n + 1)}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
+            <div className="scroll"><div className="col mgmt">{loadError != null
+              ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
               : <div role="status">Opening conversation…<div className="skeleton" style={{ height: 240, marginTop: 40 }} /></div>}</div></div>
           )}
           {view.name === "work" && <Work />}
@@ -348,10 +344,7 @@ function Shell() {
         )}
         <Toast.Viewport className="toast-viewport" label="Notifications" />
       </div>
-      </ConversationRuntimeProvider>
-      </Toast.Provider>
-    </NavContext.Provider>
-  );
+  </>;
 }
 
 function FilePanel({ conversationId, artifactId, name }: { conversationId: string; artifactId: string; name: string }) {

@@ -286,12 +286,13 @@ export async function readWorkspace(
   request: Request,
   histories: HistoryCache,
   confirmedRoutines: Record<string, RoutineSummary[]>,
+  base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] } },
 ) {
   const started = histories.begin();
   const [workspace, team, catalog] = await Promise.all([
     // The business profile is display data; its absence never blocks the workspace.
-    request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
-    request<{ employees: EmployeeSummary[] }>(endpoints.employees),
+    base?.workspace ?? request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
+    base?.team ?? request<{ employees: EmployeeSummary[] }>(endpoints.employees),
     request<{ conversations: ConversationSummary[] }>(endpoints.conversations),
   ]);
   const routines: Record<string, RoutineSummary[]> = {};
@@ -396,12 +397,23 @@ function useWorkspaceState(account: Account) {
   const confirmedRoutines = useRef<Record<string, RoutineSummary[]>>({});
   const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
   const loadOnce = useCallback(async () => {
-    if (!startup.current.attempted) {
-      startup.current.attempted = true;
-      startup.current.failure = await initializeWorkspace(request);
-    }
     try {
-      const read = await readWorkspace(request, histories.current, confirmedRoutines.current);
+      // Business profile and employee data are independent of native thread state.
+      const [workspace, initialTeam] = await Promise.all([
+        request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
+        request<{ employees: EmployeeSummary[] }>(endpoints.employees),
+      ]);
+      let team = initialTeam;
+      setState((s) => ({ ...s, loaded: true, business: workspace.business, employees: team.employees }));
+      if (!startup.current.attempted) {
+        startup.current.attempted = true;
+        if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
+          startup.current.failure = await initializeWorkspace(request);
+          team = await request<{ employees: EmployeeSummary[] }>(endpoints.employees);
+          setState((s) => ({ ...s, employees: team.employees, startupFailure: startup.current.failure }));
+        }
+      }
+      const read = await readWorkspace(request, histories.current, confirmedRoutines.current, { workspace, team });
       setState({ loaded: true, failure: null, startupFailure: startup.current.failure, ...read, histories: histories.current.snapshot() });
     } catch (error) {
       // A provider catalog outage must not hide the independently persisted employee list.
