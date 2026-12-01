@@ -2942,7 +2942,7 @@
       "id": "native-sql-source-evidence-retirement",
       "title": "Remove redundant screen-derived SQL interfaces while preserving scoped evidence",
       "owner": "business",
-      "necessity": "The live session traces show Luna and Maya already execute native SUM/GROUP BY over accepted orders and lines. A bounded read-only check on Nov 29 found 20/20 orders and 30/30 lines equal to original committed provider facts. The fixed VOLATILE wrapper materializes expensive legacy computations; user approved retirement. Live catalog also showed missing direct observation membership and payment-date event access necessary to retain provider proof.",
+      "necessity": "The live session traces show Luna and Maya already execute native SUM/GROUP BY over accepted orders and lines. A bounded read-only check on Nov 29 found 20/20 orders and 30/30 lines equal to original committed provider facts. The fixed VOLATILE wrapper materializes expensive legacy computations; user approved retirement. Live catalog also showed missing direct observation membership and payment-date event access necessary to retain provider proof. Subsequent live catalog scans and exact legacy call sites establish five remaining RPCs are legacy analytical consumers, not direct native POS writers. The payment sample had 20/20 matching cache values; a wage sample had seven accepted rows but no completed promoted-source matches, so absence of proof is retained.",
       "nativeAlternatives": [
         {
           "name": "PostgreSQL native views and privileges",
@@ -2955,7 +2955,7 @@
           "result": "Prior production parity and synthetic divergence tests demonstrate where accepted source values suffice and where provenance remains necessary. Keep shared public views until legacy writer dependencies are independently cut over; no production data changes."
         }
       ],
-      "ownership": "Supabase/PostgreSQL owns all existing source rows, history, revisions and native execution. The reader's existing tenant/owner scope governs observation membership and verified restaurant payment-date events. AI determines arbitrary investigations, not a mandatory metric interface.",
+      "ownership": "Supabase/PostgreSQL owns all existing source rows, history, revisions and native execution. The reader's existing tenant/owner scope governs observation membership and verified restaurant payment-date events. AI determines arbitrary investigations, not a mandatory metric interface. The second staged migration removes only five verified screen functions and their five dependent public screen views after legacy cutover; the public POS order, item and payment views remain until source processing is disconnected.",
       "capabilities": [
         "business-auth-data-storage-sync",
         "managed-tools-and-delegation"
@@ -2982,6 +2982,14 @@
         {
           "path": "docs/native-database-reliability.md",
           "observation": "Incident and staged retirement plan; multi-café capacity remains pending."
+        },
+        {
+          "path": "supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql",
+          "observation": "Live pg_depend identifies financial_periods_as_of -> cv_financial_periods and running_cost_lines_for_month -> cv_running_cost_months -> cv_running_cost_days; inventory and item daily views have only removed wrapper and named analytical function body consumers. The public native POS function scan had no direct CV references. Explicit RESTRICT, no source mutation; deployment is conditional on legacy cutover."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Previous CI 46603342394 executed 120 tests: 110 passed including the new scoped-source tests; 10 failed in existing provider fixtures (model confirmation and native automation target shape). New migration dependency fixture is added, not yet verified."
         }
       ],
       "changes": [
@@ -3008,12 +3016,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d6e2547b164cd7bede0188e61746182cddc1610c05ba565d3579e7fa6bfa7bd9",
-          "after": "3845cee5cbc75e64173522f3a32064ae2f714698f2d06a34fc98f5b4f8e5202d"
+          "after": "a72be42d950ae2e40040e89cbdc6044e681cdaa1403a16d9be6d5331509bd330"
         },
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
           "before": "7158b808ec11653ef312171d2a7fc79292a2c55bcf883c3f94452fc85757220e",
-          "after": "d8897e8f97b5a8bade379235805329d291d833e8f8d4c2bd3ecc997bbb5a8720"
+          "after": "30fafe02017eab9425a9f0a6ee0540a034f3655505983f80295dcee3c29b18ce"
         },
         {
           "id": "artifact:supabase/migrations/20261201073500_retire_workforce_screen_views.sql",
@@ -3021,9 +3029,19 @@
           "after": "3c32d127ff4614a9f5cffbba4f307457903b5957f335261b582b5415e48aa1ea"
         },
         {
+          "id": "artifact:supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql",
+          "before": null,
+          "after": "97b4084810bc2813ddd96b3c2b5ab59dcb3a48bda920575fb6b7be2ab5742999"
+        },
+        {
           "id": "service-or-data-config:supabase/migrations/20261201073500_retire_workforce_screen_views.sql",
           "before": null,
           "after": "3c32d127ff4614a9f5cffbba4f307457903b5957f335261b582b5415e48aa1ea"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql",
+          "before": null,
+          "after": "97b4084810bc2813ddd96b3c2b5ab59dcb3a48bda920575fb6b7be2ab5742999"
         }
       ]
     }
