@@ -1,0 +1,580 @@
+// Disposable end-to-end fixture for the owner application. Development only.
+// Real PostgreSQL with the product migrations, a local stand-in for Supabase
+// Auth/REST and a deterministic emulator of the OpenAI Agents API. The Next.js
+// application runs unmodified against them. No paid model calls are made.
+const http = require("node:http");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { spawn, execFileSync } = require("node:child_process");
+
+const root = path.resolve(__dirname, "../..");
+const businessId = "11111111-1111-4111-8111-111111111111";
+const ownerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const ownerEmail = "owner@example.test";
+const ownerPassword = "fixture-password";
+
+function pgBin(name) {
+  for (const dir of ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/local/bin", "/usr/bin"]) {
+    if (fs.existsSync(path.join(dir, name))) return path.join(dir, name);
+  }
+  return name;
+}
+const freePort = () => new Promise((resolve) => {
+  const server = require("node:net").createServer();
+  server.listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => resolve(port)); });
+});
+
+async function startPostgres() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aicafe-pg-"));
+  const port = await freePort();
+  // PostgreSQL refuses to run as root; containers that run as root use the postgres account.
+  const asServer = (bin, args) => process.getuid?.() === 0
+    ? execFileSync("runuser", ["-u", "postgres", "--", bin, ...args], { stdio: "ignore" })
+    : execFileSync(bin, args, { stdio: "ignore" });
+  if (process.getuid?.() === 0) execFileSync("chown", ["postgres", dir]);
+  asServer(pgBin("initdb"), ["-D", path.join(dir, "data"), "-U", "postgres", "--auth=trust", "-E", "UTF8"]);
+  asServer(pgBin("pg_ctl"), ["-D", path.join(dir, "data"), "-l", path.join(dir, "log"), "-o", `-p ${port} -k ${dir} -c listen_addresses=127.0.0.1`, "-w", "start"]);
+  const { Client } = require(path.join(root, "node_modules/pg"));
+  const admin = new Client({ host: "127.0.0.1", port, user: "postgres", database: "postgres" });
+  await admin.connect();
+  await admin.query("create database aicafe_app_fixture");
+  await admin.end();
+  const db = new Client({ host: "127.0.0.1", port, user: "postgres", database: "aicafe_app_fixture" });
+  await db.connect();
+  await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
+  // The owner browser fixture uses stock PostgreSQL. The separate workforce regression
+  // loads upstream PGMQ and exercises the entire revocation migration chain.
+  const deliveryOnly = new Set([
+    "20261130095959_workforce_delivery_extensions.sql",
+    "20261130100000_workforce_membership_webhook.sql",
+    "20261130185958_remove_unsafe_workforce_pg_net_transport.sql",
+    "20261130190422_workforce_native_queue_claim.sql",
+    "20261201084400_workforce_shared_revocation_queue.sql",
+  ]);
+  for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort().filter((name) => !deliveryOnly.has(name))) {
+    await db.query(fs.readFileSync(path.join(root, "supabase/migrations", file), "utf8"));
+  }
+  await db.query(`
+    create role aicafe_fixture_auth login in role aicafe_workforce_app;
+    create role aicafe_fixture_read login in role aicafe_business_reader;
+    insert into aicafe_workforce.reader_businesses (login, business_id, owner_id)
+    values ('aicafe_fixture_read', '${businessId}', '${ownerId}');
+    update public.businesses set name = 'Seiyun Cafe', timezone = 'America/Los_Angeles', currency = 'USD' where id = '${businessId}';
+  `);
+  const url = (user) => `postgres://${user}@127.0.0.1:${port}/aicafe_app_fixture`;
+  return {
+    db, app: url("aicafe_fixture_auth"), reader: url("aicafe_fixture_read"),
+    stop: async () => { await db.end().catch(() => {}); try { asServer(pgBin("pg_ctl"), ["-D", path.join(dir, "data"), "-m", "immediate", "stop"]); } catch { /* already stopped */ } fs.rmSync(dir, { recursive: true, force: true }); },
+  };
+}
+
+/* ---------------- Supabase Auth + REST stand-in ---------------- */
+function b64(value) { return Buffer.from(JSON.stringify(value)).toString("base64url"); }
+function token(sub) {
+  const now = Math.floor(Date.now() / 1000);
+  return `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, aud: "authenticated", role: "authenticated", exp: now + 3600, iat: now, email: ownerEmail })}.fixture`;
+}
+async function startSupabase(db) {
+  // NEXT_PUBLIC_* values are compiled into the build, so the stand-in keeps a stable address.
+  const port = Number(process.env.FIXTURE_SUPABASE_PORT) || 54329;
+  const user = { id: ownerId, aud: "authenticated", role: "authenticated", email: ownerEmail, app_metadata: { provider: "email" }, user_metadata: {}, created_at: "2026-11-01T00:00:00Z" };
+  const valid = new Set();
+  const body = (req) => new Promise((resolve) => { let s = ""; req.on("data", (c) => s += c); req.on("end", () => resolve(s ? JSON.parse(s) : {})); });
+  const send = (res, status, value, headers = {}) => { res.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*", ...headers }); res.end(value === undefined ? "" : JSON.stringify(value)); };
+  const bearer = (req) => (req.headers.authorization ?? "").replace(/^Bearer /i, "");
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://fixture");
+    if (req.method === "OPTIONS") return send(res, 204);
+    if (url.pathname === "/auth/v1/token") {
+      const input = await body(req);
+      if (url.searchParams.get("grant_type") === "password" && (input.email !== ownerEmail || input.password !== ownerPassword)) {
+        return send(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials", code: "invalid_credentials" });
+      }
+      const access = token(ownerId); valid.add(access);
+      return send(res, 200, { access_token: access, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: crypto.randomUUID(), user });
+    }
+    if (url.pathname === "/auth/v1/user") {
+      if (!valid.has(bearer(req))) return send(res, 401, { code: 401, msg: "invalid JWT" });
+      if (req.method === "PUT") {
+        const input = await body(req);
+        if (input.data) user.user_metadata = { ...user.user_metadata, ...input.data };
+      }
+      return send(res, 200, user);
+    }
+    if (url.pathname === "/auth/v1/logout") { valid.delete(bearer(req)); return send(res, 204); }
+    if (url.pathname === "/auth/v1/recover") return send(res, 200, {});
+    if (url.pathname.startsWith("/rest/v1/")) {
+      if (!valid.has(bearer(req))) return send(res, 401, { message: "JWT invalid" });
+      const table = url.pathname.slice("/rest/v1/".length);
+      const eq = (k) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
+      let rows = [];
+      if (table === "memberships") rows = (await db.query(
+        "select business_id, role, can_see_profit from public.memberships where ($1::uuid is null or business_id = $1) and user_id = $2",
+        [eq("business_id") || null, eq("user_id")])).rows.filter(row =>
+          (!eq("role") || row.role === eq("role")) && (!eq("can_see_profit") || String(row.can_see_profit) === eq("can_see_profit")));
+      else if (table === "businesses") rows = (await db.query("select name, timezone, currency from public.businesses where id = $1", [eq("id")])).rows;
+      const single = (req.headers.accept ?? "").includes("vnd.pgrst.object");
+      if (single) return rows.length === 1 ? send(res, 200, rows[0]) : send(res, 406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: `The result contains ${rows.length} rows` });
+      return send(res, 200, rows);
+    }
+    send(res, 404, { message: "Not found" });
+  });
+  await new Promise((r) => server.listen(port, "127.0.0.1", r));
+  return { url: `http://127.0.0.1:${port}`, stop: () => new Promise((r) => server.close(r)), revoke: () => valid.clear() };
+}
+
+/* ---------------- OpenAI Agents API emulator ---------------- */
+const id = (prefix) => prefix + "_" + crypto.randomBytes(8).toString("hex");
+const now = () => Math.floor(Date.now() / 1000);
+
+function emulator() {
+  const agents = new Map(), sessions = new Map(), automations = new Map(), vaults = new Map(), credentials = new Map();
+  const subscribers = new Map();
+  const emit = (sessionId, event) => {
+    for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+  const sessionView = (s) => ({
+    id: s.id, object: "agent.session", agent: { id: s.agentId, model: s.model, tools: s.tools.map((tool) => {
+      if (tool.type !== "mcp" || tool.transport.type !== "http") return tool;
+      const { authorization, headers, ...transport } = tool.transport;
+      return { ...tool, transport };
+    }) }, created_at: s.created, last_active_at: s.active,
+    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, desktop: { enabled: true } } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
+    spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
+  });
+  const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
+  // Assistant UI's generative UI tools: `present` runs on the business MCP server and returns at once; `prompt_user`
+  // is a native async function call whose result is the owner's answer.
+  const present = (turn, tree) => ({
+    type: "mcp_call", id: id("mcp"), turn_id: turn, server_label: "aicafe", name: "present", status: "completed",
+    arguments: JSON.stringify(tree), output: "Shown to the owner.", error: null,
+  });
+  const generated = (turn,name,args) => ({type:"mcp_call",id:id("mcp"),turn_id:turn,server_label:"aicafe",name,status:"completed",arguments:JSON.stringify(args),output:JSON.stringify({ok:true}),error:null});
+  const prompt = (turn, tree) => ({
+    type: "function_call", id: id("fc"), call_id: id("call"), turn_id: turn, name: "prompt_user", status: "completed",
+    arguments: JSON.stringify(tree),
+  });
+
+  // A native MCP approval request: the session holds it as a required action until the owner answers.
+  const approvalRequest = (turn, request) => ({ type: "__approval", action: {
+    type: "mcp_approval_request", request_id: id("req"), turn_id: turn,
+    request: { type: "mcp_tool_call", server_label: "aicafe", ...request },
+  } });
+
+  function openPrompt(s, turn) {
+    return s.items.some((item) => item.type === "function_call" && item.name === "prompt_user" && item.turn_id === turn
+      && !s.items.some((result) => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn));
+  }
+
+  function reply(s, input, answer, turn = id("turn")) {
+    const agent = agents.get(s.agentId);
+    const script = require("./app-fixture-script.cjs");
+    return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), generated: (...a) => generated(turn,...a), prompt: (...a) => prompt(turn, ...a), approve: (...a) => approvalRequest(turn, ...a) }) };
+  }
+
+  function completeTurn(s, input, { stream, answer }) {
+    const last = s.turns.at(-1);
+    const continuing = last?.status === "in_progress" && (answer || openPrompt(s, last.id));
+    const { turn, items: scripted } = reply(s, input, answer, continuing ? last.id : undefined);
+    const pendingApproval = scripted.find((item) => item.type === "__approval");
+    const items = scripted.filter((item) => item.type !== "__approval");
+    if (!continuing) s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
+    s.status = "in_progress"; s.active = now();
+    const finish = () => {
+      if (openPrompt(s, turn)) return;
+      s.turns.at(-1).status = "completed";
+      s.status = s.holdOpen ? "in_progress" : "idle"; s.active = now();
+      emit(s.id, { type: "agent.session.idle" });
+    };
+    if (!stream) {
+      s.items.push(...items);
+      for (const auto of require("./app-fixture-script.cjs").routines({ agent: agents.get(s.agentId), session: s }) ?? []) {
+        const created = { id: id("auto"), object: "agent.automation", created_at: now() - 86400 * 3, created_by: { type: "agent" }, metadata: {}, status: "active", target: { type: "existing_session", session_id: s.id, instructions: auto.instructions }, ...auto };
+        delete created.instructions;
+        automations.set(created.id, created);
+      }
+      return finish();
+    }
+    emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
+    let delay = 250;
+    for (const item of items) {
+      const at = delay;
+      if (item.type === "message" && item.role === "assistant" && item.phase !== "commentary") {
+        const full = item.content[0].text;
+        const words = full.split(/(?<= )/);
+        setTimeout(() => emit(s.id, { type: "agent.session.turn.item.added", item: { ...item, status: "in_progress", content: [] } }), at);
+        words.forEach((w, i) => setTimeout(() => emit(s.id, { type: "agent.session.turn.output_text.delta", turn_id: turn, item_id: item.id, content_index: 0, delta: w }), at + 40 + i * 35));
+        delay = at + 80 + words.length * 35;
+        setTimeout(() => {
+          s.items.push(item);
+          emit(s.id, { type: "agent.session.turn.output_text.done", turn_id: turn, item_id: item.id, content_index: 0, text: full });
+          emit(s.id, { type: "agent.session.turn.item.done", item });
+        }, delay);
+      } else {
+        setTimeout(() => { s.items.push(item); emit(s.id, { type: "agent.session.turn.item.done", item }); }, at);
+        delay = at + 600;
+      }
+    }
+    if (pendingApproval) {
+      setTimeout(() => {
+        s.required = [pendingApproval.action];
+        s.turns.at(-1).status = "waiting";
+        s.status = "requires_action"; s.active = now();
+        emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
+      }, delay + 120);
+      return;
+    }
+    setTimeout(finish, delay + 120);
+  }
+
+  const handler = async (req, res, url) => {
+    const p = url.pathname.replace(/^\/v1/, "");
+    const body = req.method === "GET" || req.method === "DELETE" ? {} : await new Promise((resolve) => { let s = ""; req.on("data", (c) => s += c); req.on("end", () => resolve(s ? JSON.parse(s) : {})); });
+    const send = (status, value) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
+    const list = (data) => send(200, { object: "list", data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
+    let m;
+    const matchesMetadata = (value) => [...url.searchParams].filter(([k]) => k.startsWith("metadata["))
+      .every(([k, v]) => value.metadata?.[k.slice(9, -1)] === v);
+    if (p === "/vaults" && req.method === "POST") {
+      const vault = { id: id("vault"), object: "vault", ...body }; vaults.set(vault.id, vault); return send(200, vault);
+    }
+    if (p === "/vaults" && req.method === "GET") return list([...vaults.values()].filter(matchesMetadata));
+    if ((m = p.match(/^\/vaults\/(vault_[a-f0-9]+)\/credentials$/))) {
+      if (!vaults.has(m[1])) return send(404, { error: { message: "Missing Vault" } });
+      if (req.method === "POST") {
+        const credential = { id: id("cred"), vault_id: m[1], ...body };
+        credentials.set(credential.id, credential);
+        const { token, ...auth } = credential.auth; return send(200, { ...credential, auth });
+      }
+      return list([...credentials.values()].filter(c => c.vault_id === m[1] && matchesMetadata(c)).map(c => {
+        const { token, ...auth } = c.auth; return { ...c, auth };
+      }));
+    }
+    if ((m = p.match(/^\/vaults\/(vault_[a-f0-9]+)$/)) && req.method === "DELETE") {
+      vaults.delete(m[1]); for (const c of credentials.values()) if (c.vault_id === m[1]) credentials.delete(c.id);
+      return send(200, { id: m[1], deleted: true });
+    }
+    if (p === "/agents" && req.method === "POST") { const a = { id: id("agent"), object: "agent", ...body }; agents.set(a.id, a); return send(200, a); }
+    if ((m = p.match(/^\/agents\/(agent_[a-f0-9]+)$/))) { const a = agents.get(m[1]); if (!a) return send(404, { error: { message: "No agent" } }); Object.assign(a, body); return send(200, a); }
+    if (p === "/agents/sessions" && req.method === "POST") {
+      const s = { id: id("sess"), agentId: body.agent_id, model: body.agent?.model ?? agents.get(body.agent_id)?.model, vaultIds: body.vault_ids ?? [], hosted: body.environment?.type === "openai_hosted", metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
+      const mcp = s.tools.find(t => t.type === "mcp" && t.server_label === "aicafe");
+      const credential = credentials.get(mcp?.credential_id);
+      if (mcp?.transport.authorization || !credential || !s.vaultIds.includes(credential.vault_id) ||
+          credential.auth.mcp_server_url !== mcp.transport.server_url ||
+          credential.metadata.employee_id !== s.metadata.employee_id ||
+          credential.metadata.business_id !== s.metadata.business_id) {
+        return send(400, { error: { message: "MCP credentials must come from the scoped session Vault" } });
+      }
+      if (s.hosted) {
+        if (!body.environment.desktop?.enabled || body.environment.network?.access !== "enabled" ||
+            !s.tools.some(tool => tool.type === "computer_use" && tool.include_screenshots) || s.model !== "gpt-6-luna") {
+          return send(400, { error: { message: "Expected native Luna hosted computer configuration" } });
+        }
+        s.environmentId = id("env"); s.files = [];
+      }
+      sessions.set(s.id, s);
+      const input = typeof body.input === "string" ? body.input : JSON.stringify(body.input);
+      // A provider-contract fixture only: the actual application does not recognize this task string.
+      if (s.hosted && input.includes("Computer acceptance")) {
+        const turn = id("turn");
+        const prompt = typeof body.input === "string" ? body.input : body.input.flatMap(message => message.content ?? []).filter(part => part.type === "input_text").map(part => part.text).join("\n");
+        s.items.push(text(turn, "user", prompt), text(turn, "assistant", "Opening the requested report site.", "commentary"));
+        s.turns.push({ id: turn, status: "waiting", subagent_id: null });
+        s.required = [{ type: "computer_use_approval_request", request_id: id("req"), turn_id: turn,
+          request: { type: "browser_origin_access", origin: "https://reports.example.test", reason: "Read reports" } }];
+        s.status = "requires_action";
+        return send(200, sessionView(s));
+      }
+      s.items.push(text("t0", "user", input));
+      s.turns.push({ id: "t0", status: "completed", subagent_id: null });
+      const proactive = s.metadata.kind === "work";
+      if (proactive) s.items.shift();
+      completeTurn(s, input, { stream: false });
+      if (!proactive) s.items.find((i) => i.role === "user").turn_id = s.turns.at(-1).id;
+      return send(200, sessionView(s));
+    }
+    if (p === "/agents/sessions" && req.method === "GET") {
+      const filters = [...url.searchParams].filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]);
+      const matches = [...sessions.values()].filter((s) => (!url.searchParams.get("agent_id") || s.agentId === url.searchParams.get("agent_id")) && filters.every(([k, v]) => s.metadata[k] === v));
+      const after = url.searchParams.get("after");
+      const start = after ? matches.findIndex((s) => s.id === after) + 1 : 0;
+      const limit = Number(url.searchParams.get("limit")) || matches.length || 1;
+      const data = matches.slice(start, start + limit).map(sessionView);
+      return send(200, { object: "list", data, has_more: start + limit < matches.length, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
+    }
+    if ((m = p.match(/^\/agents\/environments\/(env_[a-f0-9]+)(?:\/(files))?$/))) {
+      const session = [...sessions.values()].find(s => s.environmentId === m[1]);
+      if (!session) return send(404, { error: { message: "No such environment" } });
+      if (!m[2]) return send(200, { id: session.environmentId, status: "connected" });
+      if (req.method === "GET") return send(200, { data: session.files, has_more: false, next: null });
+      if (body.type !== "inline" || !body.path.startsWith("/workspace/")) return send(400, { error: { message: "Invalid file upload" } });
+      const file = { environment_id: session.environmentId, object: "agent.environment.file", path: body.path, size_bytes: Buffer.from(body.data, "base64").length };
+      session.files = [...session.files.filter(existing => existing.path !== file.path), file];
+      return send(200, file);
+    }
+    if ((m = p.match(/^\/agents\/sessions\/(sess_[a-f0-9]+)(?:\/(.*))?$/))) {
+      const s = sessions.get(m[1]);
+      if (!s) return send(404, { error: { message: "No such session" } });
+      const rest = m[2] ?? "";
+      if (!rest && req.method === "GET") return send(200, sessionView(s));
+      if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; if (body.agent?.model) s.model = body.agent.model; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
+      if (!rest && req.method === "DELETE") { sessions.delete(s.id); return send(200, { id: s.id, deleted: true, object: "agent.session.deleted" }); }
+      if (rest === "items") return list(s.items);
+      if (rest === "turns") return list([...s.turns].reverse());
+      if (rest === "artifacts") return list(s.artifacts ?? []);
+      if ((m = rest.match(/^artifacts\/([^/]+)\/content$/))) {
+        const file = (s.artifacts ?? []).find((a) => a.id === m[1]);
+        if (!file) return send(404, { error: { message: "No artifact" } });
+        res.writeHead(200, { "Content-Type": "application/octet-stream" }); return res.end(file.content);
+      }
+      if (rest === "events" && req.method === "GET") {
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+        res.write(": connected\n\n");
+        if (!subscribers.has(s.id)) subscribers.set(s.id, new Set());
+        subscribers.get(s.id).add(res);
+        req.on("close", () => subscribers.get(s.id)?.delete(res));
+        return;
+      }
+      if (rest === "events" && req.method === "POST") {
+        for (const event of body.events ?? []) {
+          if (event.type === "agent.session.input.cancel") {
+            const turn = s.turns.at(-1);
+            if (turn?.status === "in_progress") {
+              turn.status = "cancelled";
+              emit(s.id, { type: "agent.session.turn.cancelled", turn });
+            }
+            s.status = "idle"; s.holdOpen = false; emit(s.id, { type: "agent.session.idle" });
+            continue;
+          }
+          if (event.type === "agent.session.input.computer_use_approval_request_result") {
+            const asked = (s.required ?? []).find(action => action.request_id === event.request_id);
+            if (!s.hosted || !asked || asked.request.type !== event.response.type) return send(409, { error: { message: "No matching computer request" } });
+            const turn = asked.turn_id;
+            if (event.response.type === "browser_origin_access" && event.response.decision === "approve") {
+              s.required = [{ type: "computer_use_approval_request", request_id: id("req"), turn_id: turn,
+                request: { type: "browser_authentication", credential_origin: "https://reports.example.test",
+                  reason: "Verify your account", fields: [{ id: "code", label: "Verification code", required: true, type: "text" }],
+                  options: [{ id: "email", label: "Email code", field_ids: ["code"] }] } }];
+              emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
+              continue;
+            }
+            if (event.response.type === "browser_authentication" && event.response.action === "submit") {
+              if (event.response.selected_option !== "email" || event.response.fields?.length !== 1 ||
+                  event.response.fields[0].field_id !== "code" || event.response.fields[0].value !== "fixture-otp-1234") {
+                return send(400, { error: { message: "Invalid fixture sign-in response" } });
+              }
+              s.required = []; s.status = "in_progress"; s.turns.at(-1).status = "in_progress";
+              emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
+              const command = { type: "command_execution", id: id("cmd"), turn_id: turn, command: "ls /workspace/outputs", cwd: "/workspace", duration_ms: null, exit_code: null, output: null, status: "in_progress" };
+              emit(s.id, { type: "agent.session.turn.item.added", item: command });
+              const browser = { type: "computer_use_call", id: id("browser"), turn_id: turn, title: "Reports", output: { type: "computer_screenshot", image_url: fs.existsSync(path.join(root, ".next/owner-computer-browser-fixture.jpg")) ? "data:image/jpeg;base64," + fs.readFileSync(path.join(root, ".next/owner-computer-browser-fixture.jpg")).toString("base64") : "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAMABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==" }, status: "completed" };
+              setTimeout(() => {
+                emit(s.id, { type: "agent.output.command_execution_output.delta", item_id: command.id, turn_id: turn, delta: "report.csv" });
+                const done = { ...command, status: "completed", exit_code: 0, duration_ms: 10, output: "report.csv" };
+                s.items.push(done, browser);
+                emit(s.id, { type: "agent.session.turn.item.done", item: done });
+                emit(s.id, { type: "agent.session.turn.item.done", item: browser });
+                const content = "item,total\ncoffee,42\n";
+                const path = "/workspace/outputs/report.csv";
+                s.artifacts = [{ id: id("artifact"), turn_id: turn, path, size_bytes: Buffer.byteLength(content), content }];
+                s.files.push({ environment_id: s.environmentId, object: "agent.environment.file", path, size_bytes: Buffer.byteLength(content) });
+                const reply = text(turn, "assistant", "Report saved.");
+                s.items.push(reply); emit(s.id, { type: "agent.session.turn.item.done", item: reply });
+                s.turns.at(-1).status = "completed"; s.status = "idle";
+                emit(s.id, { type: "agent.session.idle" });
+              }, 300);
+              continue;
+            }
+            s.required = []; s.turns.at(-1).status = "completed"; s.status = "idle";
+            const refused = text(turn, "assistant", "Computer access declined.");
+            s.items.push(refused); emit(s.id, { type: "agent.session.turn.item.done", item: refused });
+            emit(s.id, { type: "agent.session.idle" });
+            continue;
+          }
+          if (event.type === "agent.session.input.mcp_approval_request_result") {
+            const asked = (s.required ?? []).find((action) => action.request_id === event.request_id);
+            if (!asked) return send(400, { error: { message: "No such approval request" } });
+            s.required = [];
+            s.turns.at(-1).status = "completed";
+            completeTurn(s, "", { stream: true, answer: { approval: event.response?.decision, tool: asked.request.name } });
+            continue;
+          }
+          if (event.type === "agent.session.input.tool_result") {
+            // The owner answered a `prompt_user` call: record its native result, then the employee continues.
+            const call = s.items.find((item) => item.type === "function_call" && item.call_id === event.call_id && item.turn_id === event.turn_id);
+            if (!call || s.turns.at(-1)?.id !== event.turn_id || s.turns.at(-1)?.status !== "in_progress") {
+              return send(409, { error: { message: "No pending function call" } });
+            }
+            if (s.items.some((item) => item.type === "function_call_output" && item.call_id === event.call_id)) continue;
+            const output = JSON.parse(event.output);
+            const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
+            s.items.push(result);
+            completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
+            continue;
+          }
+          const content = event.input?.[0]?.content;
+          const value = typeof content === "string" ? content : (content ?? []).map((c) => c.text ?? "").join("\n");
+          const key = req.headers["idempotency-key"];
+          if (key && s.keys?.has(key)) continue;
+          (s.keys ??= new Set()).add(key);
+          const user = text("pending", "user", value);
+          completeTurn(s, value, { stream: true });
+          user.turn_id = s.turns.at(-1)?.id ?? user.turn_id;
+          s.items.push(user);
+          emit(s.id, { type: "agent.session.turn.item.done", item: user });
+        }
+        return send(200, { object: "list", data: [] });
+      }
+    }
+    if (p === "/agents/automations" && req.method === "GET") {
+      const sessionId = url.searchParams.get("session_id");
+      return list([...automations.values()].filter((a) => !sessionId || a.target.session_id === sessionId));
+    }
+    if ((m = p.match(/^\/agents\/automations\/(auto_[a-f0-9]+)(?:\/(pause|resume))?$/))) {
+      const a = automations.get(m[1]);
+      if (!a) return send(404, { error: { message: "No automation" } });
+      if (req.method === "DELETE") { automations.delete(a.id); return send(200, { id: a.id, deleted: true, object: "agent.automation.deleted" }); }
+      if (m[2] === "pause") a.status = "paused";
+      if (m[2] === "resume") a.status = "active";
+      if (req.method === "POST" && !m[2]) Object.assign(a, body);
+      return send(200, a);
+    }
+    if (p === "/agents/automations" && req.method === "POST") {
+      const a = { id: id("auto"), object: "agent.automation", created_at: now(), created_by: { type: "developer" }, metadata: {}, status: "active", ...body };
+      automations.set(a.id, a);
+      return send(200, a);
+    }
+    send(404, { error: { message: "Emulator route not implemented: " + req.method + " " + p } });
+  };
+  return { handler, sessions, automations, agents, vaults, credentials };
+}
+
+async function startAgents() {
+  const port = await freePort();
+  const api = emulator();
+  const server = http.createServer((req, res) => {
+    api.handler(req, res, new URL(req.url, "http://fixture")).catch((error) => { res.writeHead(500); res.end(String(error)); });
+  });
+  await new Promise((r) => server.listen(port, "127.0.0.1", r));
+  return { url: `http://127.0.0.1:${port}/v1`, api, stop: () => { server.closeAllConnections?.(); return new Promise((r) => server.close(r)); } };
+}
+
+/* ---------------- application ---------------- */
+async function startApp({ port, build = true } = {}) {
+  const pg = await startPostgres();
+  const supabase = await startSupabase(pg.db);
+  const agents = await startAgents();
+  const appPort = port ?? await freePort();
+  const env = {
+    ...process.env,
+    NODE_ENV: "production",
+    NEXT_TELEMETRY_DISABLED: "1",
+    NEXT_PUBLIC_SUPABASE_URL: supabase.url,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-anon-key",
+    CAFE_BUSINESS_ID: businessId,
+    OPENAI_API_KEY: "fixture-key",
+    OPENAI_BASE_URL: agents.url,
+    OPENAI_AGENT_MODEL: "gpt-6-luna",
+    AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
+    AICAFE_WORKFORCE_DATABASE_URL: pg.app,
+    AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
+  };
+  const next = path.join(root, "node_modules/next/dist/bin/next");
+  if (build) execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: "inherit" });
+  const server = spawn(process.execPath, [next, "start", "-p", String(appPort), "-H", "127.0.0.1"], { cwd: root, env, stdio: process.env.FIXTURE_VERBOSE ? "inherit" : "ignore" });
+  const url = `http://127.0.0.1:${appPort}`;
+  for (let i = 0; i < 120; i++) {
+    try { if ((await fetch(url)).ok) break; } catch { /* starting */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return {
+    url, ownerEmail, ownerPassword, pg, supabase, agents,
+    async stop() { server.kill("SIGTERM"); await agents.stop(); await supabase.stop(); await pg.stop(); },
+  };
+}
+
+/** Seeds the workspace through the application's own owner API. */
+async function seed(app) {
+  const login = await fetch(app.supabase.url + "/auth/v1/token?grant_type=password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: ownerEmail, password: ownerPassword }) });
+  const { access_token: bearer } = await login.json();
+  const call = async (p, init = {}) => {
+    const r = await fetch(app.url + p, { ...init, headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" } });
+    if (!r.ok) throw new Error(`${init.method ?? "GET"} ${p} -> ${r.status} ${await r.text()}`);
+    return r.status === 204 ? null : r.json();
+  };
+  await call("/api/workforce/initialize", { method: "POST" });
+  const { employees } = await call("/api/workforce");
+  const ids = Object.fromEntries(employees.map((employee) => [employee.name, employee.id]));
+  if (Object.keys(ids).sort().join(",") !== "Alex,Leo,Luna,Maya,Olivia" || employees.some((employee) => employee.state !== "active" || !employee.conversationId)) throw new Error("Starter workforce did not initialize native standing work");
+  await call("/api/workforce/initialize", { method: "POST" });
+  const repeated = (await call("/api/workforce")).employees;
+  if (repeated.length !== employees.length || repeated.some((employee) => ids[employee.name] !== employee.id)) throw new Error("Starter workforce was duplicated on retry");
+  if (app.agents.api.agents.size !== employees.length) throw new Error("Starter workforce native identity count changed on retry");
+  if (app.agents.api.vaults.size !== employees.length || app.agents.api.credentials.size !== employees.length) throw new Error("Starter workforce native credentials were missing or duplicated");
+  // Starter reservations share a transaction timestamp; UUID ordering is not
+  // the order assumed by the shared decision journeys. Give fixture employees
+  // explicit creation times, without changing the product's decision ordering.
+  for (const [index, name] of ["Luna", "Leo", "Olivia", "Maya", "Alex"].entries()) {
+    await app.pg.db.query("update aicafe_workforce.employees set created_at = $1 where id = $2",
+      [new Date(Date.UTC(2026, 10, 1, 0, index)).toISOString(), ids[name]]);
+  }
+  const { ownerConversations } = require("./app-fixture-script.cjs");
+  for (const c of ownerConversations) {
+    await call(`/api/workforce/${ids[c.employee]}/conversations`, { method: "POST", body: JSON.stringify({ requestId: crypto.randomUUID(), title: c.title, input: c.input }) });
+  }
+  // Lessons are business learning records kept in Supabase.
+  await app.pg.db.query(
+    `insert into aicafe_workforce.lessons (id, business_id, employee_id, topic, lesson, source, author)
+     values ($1, $2, $3, 'Sales', 'Count card tips separately from sales', 'Owner correction · 18 Nov', 'owner'),
+            ($4, $2, $3, 'Banking', 'Bank deposits land two working days after Square payouts', 'Learned from 9 payouts', 'employee')`,
+    [crypto.randomUUID(), businessId, ids.Leo, crypto.randomUUID()],
+  ).catch(() => {});
+  // Some work is still running when the owner opens the app.
+  for (const s of app.agents.api.sessions.values()) {
+    if (s.agentId && app.agents.api.agents.get(s.agentId)?.name === "Alex" && s.metadata.kind === "work") { s.status = "in_progress"; s.holdOpen = true; }
+  }
+  return { bearer, ids };
+}
+
+/** Drives the deployed application handler with the SDK and the native session’s Vault-backed fixture credential. */
+async function verifyEmployeeMcp(app) {
+  const assert = require("node:assert/strict");
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
+  const session = [...app.agents.api.sessions.values()][0];
+  const tool = session?.tools.find((tool) => tool.server_label === "aicafe");
+  const bearer = app.agents.api.credentials.get(tool?.credential_id)?.auth.token;
+  assert.ok(bearer, "The provider emulator received an employee credential");
+  const client = new Client({ name: "owner-app-fixture", version: "1.0.0" });
+  const url = new URL("/api/employee-mcp", app.url);
+  try {
+    await client.connect(new StreamableHTTPClientTransport(url, {
+      requestInit: { headers: { Authorization: `Bearer ${bearer}` } },
+    }));
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((tool) => tool.name === "query_business"));
+    const result = await client.callTool({ name: "query_business", arguments: { sql: `
+      select r.source_key, r.payload #>> '{pack,count}'
+      from external_record_changes d join external_records r on r.id = d.record_id
+    ` } });
+    assert.equal(result.isError ?? false, false);
+    assert.deepEqual(JSON.parse(result.content[0].text).rows, [["B", "11"]]);
+  } finally {
+    await client.close();
+  }
+}
+
+module.exports = { startApp, seed, verifyEmployeeMcp, ownerEmail, ownerPassword, businessId };
+
+if (require.main === module) {
+  (async () => {
+    const app = await startApp({ port: Number(process.env.PORT) || 3100, build: process.env.SKIP_BUILD !== "1" });
+    await seed(app);
+    console.log("AI Cafe fixture ready at " + app.url + " — sign in as " + ownerEmail + " / " + ownerPassword);
+    const stop = () => app.stop().then(() => process.exit(0));
+    process.on("SIGINT", stop); process.on("SIGTERM", stop);
+  })().catch((error) => { console.error(error); process.exit(1); });
+}

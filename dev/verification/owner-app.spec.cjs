@@ -1,0 +1,677 @@
+// Owner journeys against the real application, PostgreSQL and the Agents API emulator.
+const path = require("node:path");
+const fs = require("node:fs");
+const { test, expect } = require("playwright/test");
+const { ownerEmail, ownerPassword } = require("./app-fixture.cjs");
+
+const shots = process.env.OWNER_APP_SCREENSHOTS || path.resolve(__dirname, "../../.next/owner-app-screenshots");
+fs.mkdirSync(shots, { recursive: true });
+const url = () => process.env.OWNER_APP_URL;
+
+async function signIn(page) {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator(".rail .emp-item").first()).toBeVisible({ timeout: 30_000 });
+}
+async function noHorizontalScroll(page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+}
+async function capture(page, name, testInfo) {
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-${name}.png`) });
+}
+const desktop = (testInfo) => testInfo.project.name === "desktop";
+
+test("rejects a wrong password, then opens the workspace from real data", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", "wrong");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator(".form-error")).toContainText("didn't match");
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator(".rail .biz b")).toHaveText("Seiyun Cafe");
+  await expect(page.locator(".rail .emp-item")).toHaveCount(5);
+  await expect(page.locator(".lede")).toContainText("3 decisions need you");
+  await expect(page.locator(".deck .choice-who")).toContainText("1 of 3");
+  await expect(page.locator(".strip .mark")).toHaveCount(5);
+  await noHorizontalScroll(page);
+  await capture(page, "home-light", testInfo);
+  await page.emulateMedia({ colorScheme: "dark" });
+  // Still one card in dark mode: the theme's panel fill must not come back inside the deck.
+  await expect(page.locator('.deck [data-aui="card"]').first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await capture(page, "home-dark", testInfo);
+});
+
+test("answers a decision from home and sees it in the conversation", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const deck = page.locator(".deck");
+  // The deck is already the card, so Assistant UI's Card is plain inside it (no second panel).
+  const deckCard = deck.locator('[data-aui="card"]').first();
+  await expect(deckCard).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(deckCard).toHaveCSS("padding-left", "0px");
+  await expect(deck.locator('[data-aui="button"]').first()).toHaveCSS("background-color", /rgb\(11, 11, 10\)|rgb\(244, 244, 242\)/);
+  const question = await deck.locator('[data-aui="card-title"]').first().textContent();
+  await deck.locator('[data-aui="button"]').first().click();
+  await expect(page.locator(".toast")).toContainText("is on it");
+  await expect(page.locator(".deck .choice-who")).toContainText("1 of 2");
+  await expect(page.locator(".lede")).toContainText("2 decisions need you");
+  await page.goto(url() + "/#work");
+  await expect(page.locator("section[aria-label='Needs you'] .lrow")).toHaveCount(2);
+  await page.goto(url() + "/");
+  await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
+  await expect(page.locator(".title-pill")).toContainText("Leo");
+  // The answer is the prompt's native tool result: the conversation shows it answered and locked.
+  // In a conversation the same Card is the panel.
+  await expect(page.locator('[data-aui="root"] [data-aui="card"]').first()).not.toHaveCSS("padding-left", "0px");
+  const answered = page.locator('fieldset[data-aui="answered"]', { hasText: question });
+  await expect(answered).toBeVisible({ timeout: 15_000 });
+  await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
+  await expect(page.locator(".bubble").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
+});
+
+test("a chat reply leaves a decision open; only the owner's answer on it settles it", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const waiting = async () => Number((await page.locator(".lede b").textContent()).match(/\d+|One/)?.[0].replace("One", "1") ?? 0);
+  await expect.poll(waiting).toBe(2);
+  const before = await waiting();
+  await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
+  await expect(page.locator(".title-pill")).toContainText("Olivia");
+  const composer = page.getByRole("textbox", { name: /Message Olivia/ });
+  const yes = page.getByRole("button", { name: "Yes, bring Priya in" });
+  await composer.fill("How much would Priya cost for the shift?");
+  await page.getByRole("button", { name: "Send direction" }).click();
+  await expect(page.locator(".bubble").last()).toContainText("still yours", { timeout: 15_000 });
+  await expect(yes).toBeEnabled();
+  await page.goto(url() + "/");
+  await expect.poll(waiting).toBe(before);
+  await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
+  await composer.fill("Yes, bring her in.");
+  await page.getByRole("button", { name: "Send direction" }).click();
+  await expect(page.locator(".bubble").last()).toContainText("Choose", { timeout: 15_000 });
+  await expect(yes).toBeEnabled();
+  await yes.click();
+  await expect(page.locator(".bubble").last()).toContainText("Yes, bring Priya in", { timeout: 15_000 });
+  await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Bring Priya in" }).getByRole("button", { name: "Yes, bring Priya in" })).toBeDisabled();
+  await page.goto(url() + "/");
+  await expect.poll(waiting).toBe(before - 1);
+});
+
+test("streams a reply, shows working state, and keeps history after reload", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.locator('[data-aui="root"] table')).toContainText("Espresso bar");
+  // The employee's progress notes are Assistant UI's own reasoning disclosure, closed once the turn is done.
+  const reasoning = page.getByRole("button", { name: "Reasoning" }).first();
+  await expect(reasoning).toBeVisible();
+  await reasoning.click();
+  await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
+  const input = page.getByRole("textbox", { name: /Message Luna/ });
+  await input.fill("Can you check pastry waste for the last two weeks?");
+  await input.press("Enter");
+  await expect(page.locator(".msg-user").last()).toContainText("pastry waste");
+  await expect(page.locator(".working-pill")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop" }).first()).toBeVisible();
+  await expect(page.locator(".bubble").last()).toContainText("I'll post what I find here", { timeout: 20_000 });
+  await expect(page.locator(".working-pill")).toHaveCount(0, { timeout: 20_000 });
+  await capture(page, "thread-light", testInfo);
+  await page.reload();
+  await expect(page.locator(".msg-user", { hasText: "pastry waste" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".bubble", { hasText: "I'll post what I find here" })).toBeVisible();
+});
+
+// Native MCP approvals: the session holds the request until the owner answers, in Assistant UI's own approval card.
+for (const { title, conversation, employee, ask, request, decision, outcome } of [
+  { title: "allows", conversation: "Ready for Saturday's rush?", employee: "Luna", ask: "Remember that Saturdays need two people opening.",
+    request: "Save a lesson: Saturdays need two people opening.", decision: "Allow", outcome: "Saved. I'll plan Saturday openings" },
+  { title: "denies", conversation: "Tuesday and Wednesday came in", employee: "Leo", ask: "Remember that Saturdays need two people opening.",
+    request: "Save a lesson: Saturdays need two people opening.", decision: "Deny", outcome: "Understood, I won't save that." },
+]) {
+  test(`a native approval holds the employee until the owner ${title} it`, async ({ page }, testInfo) => {
+    test.skip(!desktop(testInfo));
+    await signIn(page);
+    await page.locator(".conv-item", { hasText: conversation }).click();
+    const composer = page.getByRole("textbox", { name: new RegExp("Message " + employee) });
+    await composer.fill(ask);
+    await composer.press("Enter");
+    const allow = page.getByRole("button", { name: "Allow", exact: true });
+    await expect(allow).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(request)).toBeVisible();
+    await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"topic"\s*:\s*"Saturday staffing"/);
+    // While it waits, the request is listed on Work as needing the owner.
+    await page.goto(url() + "/#work");
+    const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Save a lesson" });
+    await expect(waiting).toContainText("Waiting for your approval to continue");
+    await page.locator(".conv-item", { hasText: conversation }).click();
+    await page.getByRole("button", { name: decision, exact: true }).click();
+    await expect(page.locator(".bubble").last()).toContainText(outcome, { timeout: 20_000 });
+    await expect(allow).toHaveCount(0);
+    await page.goto(url() + "/#work");
+    await expect(waiting).toHaveCount(0);
+  });
+}
+
+test("a suggestion on Home starts a conversation with its prompt", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.getByRole("button", { name: "What needs me?" }).click();
+  await expect(page.locator(".title-pill")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".msg-user").first()).toContainText("What needs my attention right now?");
+});
+
+test("an @-mention inserts the colleague as a directive and arrives as a chip", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  const composer = page.getByRole("textbox", { name: /Message Luna/ });
+  await composer.fill("Please check with @ma");
+  await page.getByRole("option", { name: /Maya/ }).first().click();
+  await expect(composer).toHaveValue(/:coworker\[Maya\]\{name=[0-9a-f-]{36}\}/);
+  await composer.press("End");
+  await composer.pressSequentially(" whether oat milk is low");
+  await composer.press("Enter");
+  const sent = page.locator(".msg-user").last();
+  await expect(sent.locator('[data-slot="directive-text-chip"]')).toContainText("Maya", { timeout: 15_000 });
+  await expect(sent).toContainText("whether oat milk is low");
+});
+
+test("starts a new conversation from home with a chosen employee", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.getByRole("button", { name: /Choose who to ask/ }).click();
+  await page.getByRole("menuitemradio", { name: /Maya/ }).click();
+  await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
+  await expect(page.locator(".msg-user").first()).toContainText("supplier deliveries");
+  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });
+  await expect(page.locator(".conv-item", { hasText: "Which supplier deliveries" })).toBeVisible();
+});
+
+test("approves an edited draft and opens a document beside the conversation", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.goto(url() + "/#work");
+  const needs = page.locator("section[aria-label='Needs you'] .lrow");
+  await expect(needs.first()).toBeVisible();
+  const before = await needs.count();
+  await page.locator(".lrow", { hasText: "Email to Coastline Dairy" }).click();
+  // Maya's draft is a prompt_user form: the owner edits it and approves, and the edited values are the answer.
+  const draft = page.locator('form[data-aui="card"]', { hasText: "Email to Coastline Dairy" });
+  await expect(draft.locator('textarea[name="body"]')).toHaveValue(/Hi Jess/);
+  // The message field shows five full lines of text, measured inside its padding. The card can re-render as the live
+  // conversation replaces its saved copy, so wait for the settled field rather than measure one that is replaced.
+  const measure = () => draft.locator('textarea[name="body"]').evaluate((field) => {
+    const style = getComputedStyle(field);
+    return (field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
+  });
+  await expect.poll(async () => { const lines = await measure(); return lines >= 4.95 && lines <= 5.05; }).toBe(true);
+  await draft.locator('textarea[name="body"]').fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
+  await draft.getByRole("button", { name: "Approve and send" }).click();
+  await expect(page.locator(".bubble").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
+  await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Email to Coastline Dairy" }).getByRole("button", { name: "Approve and send" })).toBeDisabled();
+  await page.goto(url() + "/#work");
+  await expect(needs).toHaveCount(before - 1);
+  await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
+  await page.getByRole("button", { name: /Files/ }).click();
+  await page.getByRole("button", { name: /Weekday morning review/ }).click();
+  const panel = page.locator("aside.panel");
+  await expect(panel.locator(".doc h1")).toHaveText("Weekday morning review");
+  await expect(panel.locator("table")).toContainText("Cold brew sold out");
+  await panel.getByRole("button", {name:"Edit draft"}).click();
+  await panel.getByRole("textbox", {name:"Edit document draft"}).fill("# Revised draft\n\n| Item | Quantity |\n|---|---|\n| Coffee | 12 |");
+  await panel.getByRole("button", {name:"Preview",exact:true}).click();
+  await expect(panel.getByRole("heading",{name:"Revised draft"})).toBeVisible();
+  for (const [button,ext] of [["Markdown",".md"],["Excel",".xlsx"],["CSV",".csv"]]) {
+    const downloading = page.waitForEvent("download");
+    await panel.getByRole("button",{name:button,exact:true}).click();
+    expect((await downloading).suggestedFilename().endsWith(ext)).toBe(true);
+  }
+  await capture(page, "document-panel", testInfo);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+});
+
+test("pauses and resumes a native routine from Work", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".nav-item", { hasText: "Work" }).click();
+  await page.locator(".lrow", { hasText: "Morning trading check" }).click();
+  const panel = page.locator("aside.panel");
+  await expect(panel).toContainText("Every day at 6:40 AM");
+  await expect(panel).toContainText("Leo, within their authority");
+  await panel.getByRole("button", { name: "Pause" }).click();
+  await expect(page.locator(".toast")).toContainText("Paused");
+  await expect(page.locator("section[aria-label='Paused routines']")).toContainText("Morning trading check");
+  await capture(page, "work-routine", testInfo);
+  await panel.getByRole("button", { name: "Resume" }).click();
+  await expect(page.locator("section[aria-label='Routines']")).toContainText("Morning trading check");
+});
+
+// Runs after the routine journey: pausing an employee also puts their routines on hold.
+test("slash commands run owner operations from the composer", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
+  const composer = page.getByRole("textbox", { name: /Message Leo/ });
+  // Match a command by its own name: other commands mention "work" in their descriptions.
+  const command = (name) => page.getByRole("option", { name: new RegExp("^/" + name + "\\b") });
+  try {
+    // A navigation command.
+    await composer.fill("/work");
+    await command("work").click();
+    await expect(page.locator("section[aria-label='Routines']")).toBeVisible();
+    await expect(page.locator(".conv-item[aria-current='page']")).toHaveCount(0);
+    // A command that changes the employee, which the composer then reflects.
+    await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
+    await composer.fill("/pause");
+    await command("pause").click();
+    await expect(page.locator(".toast")).toContainText("Leo is paused");
+    await expect(page.getByRole("textbox", { name: /Message Leo/ })).toBeDisabled();
+  } finally {
+    // Leave Leo active whatever happened, so later journeys start from the same state.
+    await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
+    const resume = page.getByRole("button", { name: /Resume Leo/ });
+    if (await resume.isVisible().catch(() => false)) await resume.click();
+  }
+  await expect(page.locator(".toast")).toContainText("Leo resumed");
+});
+
+test("adds an employee, changes their look and forgets a lesson", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".nav-item", { hasText: "Work" }).click();
+  await page.getByRole("button", { name: "Manage team" }).click();
+  await page.getByRole("button", { name: "Add employee" }).click();
+  await page.fill("#new-name", "Noor");
+  await page.fill("#new-role", "Inventory and waste");
+  await page.fill("#new-obj", "Cut pastry waste by a third without running out before 2 PM.");
+  await page.getByRole("button", { name: "Add employee" }).last().click();
+  await expect(page.locator(".profile-hero h1")).toHaveText("Noor", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Ceramics" }).click();
+  await page.getByRole("button", { name: /Storage jar/ }).click();
+  await expect(page.locator(".look-prev b")).toHaveText("Storage jar");
+  await page.getByRole("button", { name: /Colour #12A5C9/i }).click();
+  await expect(page.locator(".look-prev small")).toContainText("Custom colour");
+  await capture(page, "look-editor", testInfo);
+  await page.reload();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.locator(".look-prev b")).toHaveText("Storage jar");
+  await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
+  await page.getByRole("button", { name: /Learned from you/ }).click();
+  await expect(page.locator(".g-row.static")).toHaveCount(2);
+  await page.getByRole("button", { name: "Forget" }).first().click();
+  await expect(page.locator(".g-row.static")).toHaveCount(1);
+});
+
+test("changes appearance, avatar family and signs out from Settings", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.getByRole("button", { name: /Settings and account/ }).click();
+  await page.getByRole("button", { name: "Dark" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("group", { name: "Employee avatars" }).getByRole("button", { name: "Ceramics" }).click();
+  await expect(page.getByRole("group", { name: "Employee avatars" }).getByRole("button", { name: "Ceramics" })).toHaveAttribute("aria-pressed", "true");
+  await capture(page, "settings-dark", testInfo);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await page.fill("#palette-q", "Saturday");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".title-pill")).toContainText("Luna");
+  await page.getByRole("button", { name: /Settings and account/ }).click();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
+test("mobile: navigates with the drawer and reads a conversation without sideways scrolling", async ({ page }, testInfo) => {
+  test.skip(desktop(testInfo));
+  await signIn(page).catch(async () => {
+    await page.getByRole("button", { name: /Open menu/ }).click();
+    await expect(page.locator(".rail .emp-item").first()).toBeVisible();
+  });
+  await noHorizontalScroll(page);
+  await capture(page, "home-light", testInfo);
+  await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.locator(".title-pill")).toContainText("Luna");
+  await expect(page.locator('[data-aui="root"] table')).toBeVisible();
+  await noHorizontalScroll(page);
+  // The official attachment and dictation controls belong to the same toolbar.
+  const attachment = page.getByRole("button", { name: "Attach a file" });
+  const dictate = page.getByRole("button", { name: "Dictate", exact: true });
+  const send = page.locator(".composer .send").last();
+  await expect(attachment).toBeVisible();
+  await expect(send).toBeVisible();
+  const attachmentBox = await attachment.boundingBox(), sendBox = await send.boundingBox();
+  expect(Math.abs(attachmentBox.y + attachmentBox.height / 2 - sendBox.y - sendBox.height / 2)).toBeLessThan(4);
+  expect(sendBox.x).toBeGreaterThan(attachmentBox.x + attachmentBox.width);
+  if (await dictate.isVisible()) {
+    const micBox = await dictate.boundingBox();
+    expect(Math.abs(micBox.y + micBox.height / 2 - sendBox.y - sendBox.height / 2)).toBeLessThan(4);
+    expect(micBox.x).toBeGreaterThanOrEqual(attachmentBox.x + attachmentBox.width);
+  }
+  await capture(page, "thread-light", testInfo);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await capture(page, "thread-dark", testInfo);
+  await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".rail .emp-item", { hasText: "Maya" }).click();
+  await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
+  await noHorizontalScroll(page);
+  await capture(page, "profile-dark", testInfo);
+});
+
+test("closes a native owner question when the turn is cancelled", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.getByRole("textbox", { name: /Message Luna/ }).fill("Ask which day I want deliveries checked");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const answer = page.getByRole("button", { name: "Tuesday", exact: true });
+  await expect(answer).toBeEnabled();
+  await page.locator(".composer").getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(answer).toBeDisabled();
+  await expect(page.getByText("This question has closed.")).toBeVisible();
+  await page.reload();
+  await expect(answer).toBeDisabled();
+  await page.goto(url() + "/#work");
+  await expect(page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(0);
+});
+
+
+test("native remote thread lifecycle and feedback persist across reload", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const initial = "Remote thread acceptance check";
+  const renamed = "Remote thread acceptance renamed";
+  const composer = page.locator(".composer textarea");
+  await composer.fill(initial);
+  await composer.press("Enter");
+  await expect(page.locator(".msg-user").first()).toContainText(initial, { timeout: 20_000 });
+  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });
+  const positive = page.getByRole("button", { name: "Good response" }).last();
+  const negative = page.getByRole("button", { name: "Bad response" }).last();
+  await expect(positive).toBeVisible();
+  const saved = page.waitForResponse((r) => r.url().endsWith("/feedback") && r.request().method() === "POST");
+  await positive.click();
+  expect((await saved).ok()).toBeTruthy();
+  await page.reload();
+  await expect(positive).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+  const changed = page.waitForResponse((r) => r.url().endsWith("/feedback") && r.request().method() === "POST");
+  await negative.click();
+  expect((await changed).ok()).toBeTruthy();
+  await page.reload();
+  await expect(negative).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+
+  async function openActions(title) {
+    const actions = page.getByRole("button", { name: "Actions for " + title, exact: true });
+    const more = page.getByRole("button", { name: "Load more conversations" });
+    for (let i = 0; i < 10 && !(await actions.isVisible()); i++) {
+      if (!(await more.isVisible()) || !(await more.isEnabled())) break;
+      await more.click();
+      await page.waitForTimeout(100);
+    }
+    await actions.click();
+  }
+  await openActions(initial);
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const naming = page.getByRole("dialog", { name: "Rename conversation" });
+  await naming.getByRole("textbox", { name: "Conversation name" }).fill(renamed);
+  const rename = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
+  await naming.getByRole("button", { name: "Save" }).click();
+  expect((await rename).ok()).toBeTruthy();
+  await page.reload();
+  await openActions(renamed);
+  const archive = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+  expect((await archive).ok()).toBeTruthy();
+  await expect(page.locator(".sect", { hasText: "Archived" })).toBeVisible();
+  await page.reload();
+  await openActions(renamed);
+  const unarchive = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
+  await page.getByRole("menuitem", { name: "Unarchive" }).click();
+  expect((await unarchive).ok()).toBeTruthy();
+  await openActions(renamed);
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const deletion = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "DELETE");
+  await page.getByRole("alertdialog", { name: "Delete this conversation?" }).getByRole("button", { name: "Delete" }).click();
+  expect((await deletion).status()).toBe(204);
+  await expect(page.getByRole("button", { name: "Actions for " + renamed, exact: true })).toHaveCount(0);
+});
+
+
+test("opens and reloads a native conversation even when the workspace catalog fails", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.route("**/api/managed-conversations", (route) => route.fulfill({
+    status: 503, contentType: "application/json", body: JSON.stringify({ error: "Fixture catalog unavailable" }),
+  }));
+  const prompt = "Direct native thread while the workspace is unavailable";
+  await page.locator(".composer textarea").fill(prompt);
+  await page.locator(".composer textarea").press("Enter");
+  await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
+  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
+  // The selected thread is not in the first native list page. Assistant UI's
+  // own adapter must retrieve it once; the workspace catalog remains unavailable.
+  await page.route(/\/api\/managed-conversations\?limit=20$/, (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify({ conversations: [] }),
+  }));
+  const threadReads = [];
+  page.on("request", (req) => {
+    if (req.method() === "GET" && req.url().endsWith("/thread")) threadReads.push(req.url());
+  });
+  await page.reload();
+  await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
+  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
+  expect(threadReads).toHaveLength(1);
+});
+
+
+test("native hosted computer grants access, signs in privately, streams execution and publishes files", async ({ page, browser }, testInfo) => {
+  // Generate a representative, explicitly synthetic browser frame using Chromium.
+  // The app itself remains unmodified and receives the real native event shape.
+  const preview = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
+  await preview.setContent(`<!doctype html><html lang="en"><style>body{font:16px Arial,sans-serif;margin:0;background:#f5f6f7;color:#18202a}header{padding:20px 32px;background:#243548;color:white;font-weight:bold}main{margin:28px;background:white;padding:24px;border:1px solid #ddd;border-radius:12px}small{color:#667085}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px;border-bottom:1px solid #ddd}button{padding:10px 16px;background:#243548;color:white;border:0;border-radius:6px}</style><header>Demo reports · Synthetic test data</header><main><small>Reports / Sales summary</small><h2>Monthly sales</h2><p>Sample report — not a real Toast account</p><table><tr><th>Item</th><th>Quantity</th><th>Total</th></tr><tr><td>Coffee</td><td>42</td><td>$210.00</td></tr><tr><td>Tea</td><td>18</td><td>$72.00</td></tr></table><p><button>Export CSV</button></p></main></html>`);
+  await preview.screenshot({ type: "jpeg", quality: 85, path: path.resolve(__dirname, "../../.next/owner-computer-browser-fixture.jpg") });
+  await preview.close();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("button", { name: "Computer", exact: true })).toBeVisible({ timeout: 30_000 });
+  async function captureBoth(target, name) {
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(target).toBeVisible();
+      await expect(async () => { await target.scrollIntoViewIfNeeded({timeout: 1500}); }).toPass({timeout: 10000});
+      await capture(page, name + "-" + scheme, testInfo);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  }
+  await captureBoth(page.getByRole("button", { name: "Computer", exact: true }), "computer-launch");
+  await page.getByRole("button", { name: "Computer", exact: true }).click();
+  await page.getByRole("textbox", { name: /Message Luna/ }).fill("Computer acceptance: read the report");
+  await page.keyboard.press("Enter");
+  const pane = page.getByRole("complementary", { name: "Computer", exact: true });
+  const computer = pane.getByRole("region", { name: "Hosted computer" });
+  await expect(pane).toBeVisible({timeout: 30000});
+  await expect(computer).toBeVisible({ timeout: 30_000 });
+  await expect(computer.getByText("https://reports.example.test")).toBeVisible();
+  await captureBoth(computer.getByRole("button", { name: "Allow origin" }), "computer-permission");
+  await computer.getByRole("button", { name: "Allow origin" }).click();
+  await expect(computer.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
+  await computer.getByLabel("Sign-in method").selectOption("email");
+  const code = computer.getByLabel("Verification code", { exact: true });
+  await expect(code).toHaveAttribute("type", "password");
+  await captureBoth(code, "computer-sign-in");
+  await code.fill("fixture-otp-1234");
+  await computer.getByRole("button", { name: "Submit securely" }).click();
+  await expect(page.getByText("Report saved.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
+  await expect(pane.getByAltText("Agent browser activity")).toBeVisible();
+  expect(await pane.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await captureBoth(pane.getByAltText("Agent browser activity"), "computer-browser");
+  if (desktop(testInfo)) {
+    await pane.getByRole("button", { name: "Expand computer pane" }).click();
+    await expect(pane).toHaveClass(/computer-expanded/);
+    await captureBoth(pane.getByAltText("Agent browser activity"), "computer-expanded");
+    await pane.getByRole("button", { name: "Restore computer pane" }).click();
+  }
+  await pane.getByRole("tab", { name: "Terminal" }).click();
+  await expect(pane.locator('[data-slot="terminal-block"]')).toContainText("report.csv");
+  await captureBoth(pane.locator('[data-slot="terminal-block"]').first(), "computer-terminal");
+  await computer.getByText("Workspace files", { exact: true }).click();
+  await computer.getByRole("button", { name: "Refresh files" }).click();
+  await expect(computer.locator('[data-slot="file-tree"]')).toContainText("report.csv");
+  await computer.locator('input[type="file"]').setInputFiles({ name: "owner.txt", mimeType: "text/plain", buffer: Buffer.from("fixture input") });
+  await computer.getByRole("button", { name: "Upload file" }).click();
+  await expect(computer.locator('[data-slot="file-tree"]')).toContainText("owner.txt");
+  await captureBoth(computer.locator('[data-slot="file-tree"]'), "computer-files");
+  await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
+  await expect(pane).toHaveCount(0);
+  await captureBoth(page.getByRole("button", { name: "Open computer", exact: true }), "computer-header");
+  await page.getByRole("button", { name: "Open computer", exact: true }).click();
+  await expect(pane).toBeVisible();
+  await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
+  await captureBoth(page.getByRole("button", { name: "Open or download report.csv" }), "computer-artifact");
+  await page.getByRole("button", { name: "Open or download report.csv" }).click();
+  await expect(page.getByText("coffee,42")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
+});
+
+// One real owner journey, exercised in Chromium desktop/mobile and WebKit.
+// Deliberate HTTP delay isolates presentation from provider execution latency.
+// The browser measures rendered DOM on animation frames, not Playwright poll time.
+test("mobile composer remains responsive across first and follow-up sends", async ({page}, testInfo) => {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button",{name:"Sign in"}).click();
+  await expect(page.getByRole("textbox",{name:/Message Luna/})).toBeVisible({timeout:30000});
+  const delayMs=2000;
+  const measurements=[];
+  const first="UI latency first "+Date.now(), second="UI latency follow-up "+Date.now();
+  const firstReply="FirstLatencyReply", secondReply="FollowupLatencyReply";
+
+  async function roundTrip(prompt,reply,routePattern,phase){
+    let release;
+    const gate=new Promise(resolve=>{release=resolve});
+    let count=0,arrival=0;
+    const handler=async route=>{
+      if(route.request().method()==="POST"){ count++; arrival=Date.now(); await gate; }
+      await route.continue();
+    };
+    await page.route(routePattern,handler);
+    await page.locator(".composer textarea").fill(prompt);
+    await page.evaluate(({prompt,reply})=>{
+      // Record only synthetic fixture text, never production messages.
+      const m={started:0,bubble:null,thread:null,indicator:null,nativeWorking:null,reply:null,release:null};
+      window.__ownerLatency=m;
+      const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden";
+      function sample(){
+        const elapsed=performance.now()-m.started;
+        if(m.bubble===null&&[...document.querySelectorAll(".msg-user")].some(el=>visible(el)&&el.textContent.includes(prompt))) m.bubble=elapsed;
+        if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
+        if(m.indicator===null&&[...document.querySelectorAll('.typing')].some(visible)) m.indicator=elapsed;
+        if(m.nativeWorking===null&&visible(document.querySelector('.typing[aria-label="Working"]'))) m.nativeWorking=elapsed;
+        if(m.reply===null&&[...document.querySelectorAll(".msg-ai")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
+        if(elapsed<30000&&m.reply===null&&window.__ownerLatency===m) requestAnimationFrame(sample);
+      }
+      document.addEventListener("click",function mark(event){
+        if(!event.target.closest('button[aria-label="Send"]')) return;
+        document.removeEventListener("click",mark,true);
+        m.started=performance.now();
+        requestAnimationFrame(sample);
+      },true);
+    },{prompt,reply});
+    try{
+      await page.getByRole("button",{name:"Send",exact:true}).click();
+      await expect.poll(()=>count).toBe(1);
+      await expect(page.locator(".msg-user",{hasText:prompt})).toBeVisible({timeout:5000});
+      await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
+      await expect(page.locator(".thread-root")).toBeVisible();
+      await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
+      await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.indicator)).not.toBeNull();
+      // Hold a full, known network delay after the POST arrived.
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,delayMs-(Date.now()-arrival))));
+      await expect(page.locator(".msg-ai",{hasText:reply})).toHaveCount(0);
+    } finally {
+      const observed=await page.evaluate(()=>{const m=window.__ownerLatency; if(m) m.release=performance.now()-m.started; return m;});
+      console.log("OWNER_UI_PRE_RELEASE "+JSON.stringify({phase,browser:testInfo.project.name,postCount:count,...observed}));
+      release();
+    }
+    await expect(page.locator(".msg-ai",{hasText:reply})).toBeVisible({timeout:30000});
+    await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+    await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.reply)).not.toBeNull();
+    const measured=await page.evaluate(()=>window.__ownerLatency);
+    const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured.bubble),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
+    console.log("OWNER_UI_LATENCY "+JSON.stringify(result));
+    measurements.push(result);
+    expect(measured.started).toBeGreaterThan(0);
+    expect(measured.bubble).not.toBeNull();
+    expect(measured.bubble).toBeLessThan(measured.release);
+    expect(measured.thread).not.toBeNull();
+    expect(measured.thread).toBeLessThan(measured.release);
+    expect(measured.indicator).toBeLessThan(measured.release);
+    expect(measured.reply).toBeGreaterThanOrEqual(measured.release);
+    expect(count).toBe(1);
+    await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
+    await page.unroute(routePattern,handler);
+  }
+
+  await roundTrip(first,firstReply,"**/api/workforce/*/conversations","new-thread");
+  await roundTrip(second,secondReply,"**/api/managed-conversations/*","existing-thread");
+  await page.reload();
+  for(const prompt of [first,second]) await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1,{timeout:30000});
+  for(const reply of [firstReply,secondReply]) await expect(page.locator(".msg-ai",{hasText:reply})).toHaveCount(1,{timeout:30000});
+  if(!desktop(testInfo)){
+    const aligned=()=>page.evaluate(()=>{
+      const box=document.querySelector(".composer-wrap")?.getBoundingClientRect();
+      const viewport=window.visualViewport;
+      return !!box&&!!viewport&&Math.abs(box.bottom-(viewport.offsetTop+viewport.height))<5;
+    });
+    await expect.poll(aligned).toBe(true);
+    await page.setViewportSize({width:390,height:590});
+    await expect.poll(aligned).toBe(true);
+  }
+  await noHorizontalScroll(page);
+  await testInfo.attach("owner-ui-latency",{body:JSON.stringify(measurements,null,2),contentType:"application/json"});
+  await capture(page,"conversation-latency",testInfo);
+});
+
+test("native chart renders and exports without a hosted computer",async({page},testInfo)=>{
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const prompt="Fixture native widget report";
+  await page.locator(".composer textarea").fill(prompt);
+  await page.locator(".composer textarea").press("Enter");
+  const chart=page.locator(".diagrammatic-chart svg");
+  await expect(chart).toBeVisible({timeout:30000});
+  await expect(chart).toContainText("Coffee");
+  const downloading=page.waitForEvent("download");
+  await page.getByRole("button",{name:"SVG",exact:true}).click();
+  expect((await downloading).suggestedFilename()).toBe("Fixture chart.svg");
+  const data=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Chart data",exact:true}).click();
+  expect((await data).suggestedFilename()).toBe("Fixture chart.json");
+  const widget=page.locator('[data-gf-widget="fixture_local_state"]');
+  await expect(widget).toBeVisible({timeout:30000});
+  await expect(widget.locator("iframe")).toHaveAttribute("sandbox","allow-scripts");
+  const frame=widget.frameLocator("iframe");
+  await expect(frame.getByRole("button",{name:"Add locally"})).toBeVisible();
+  await frame.getByRole("button",{name:"Add locally"}).click();
+  await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
+  await page.getByRole("button",{name:"Share settings",exact:true}).click();
+  await expect(page.locator(".composer textarea")).toHaveValue(/total/);
+  await capture(page,"native-widget-chart",testInfo);
+});

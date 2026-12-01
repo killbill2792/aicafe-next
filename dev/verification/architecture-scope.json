@@ -97,6 +97,16 @@
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
     },
     {
+      "path": "dev/verification/app-fixture-script.cjs",
+      "role": "test",
+      "reason": "Deterministic scripted agent turns used only by the disposable owner-app fixture."
+    },
+    {
+      "path": "dev/verification/app-fixture.cjs",
+      "role": "test",
+      "reason": "Disposable end-to-end fixture: PostgreSQL, a Supabase Auth stand-in and an Agents API emulator for owner-app journeys; never imported by the product."
+    },
+    {
       "path": "dev/verification/architecture-audit.cjs",
       "role": "development",
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
@@ -187,6 +197,21 @@
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
     },
     {
+      "path": "dev/verification/owner-app.config.cjs",
+      "role": "test",
+      "reason": "Official Playwright configuration for owner-app browser journeys."
+    },
+    {
+      "path": "dev/verification/owner-app.setup.cjs",
+      "role": "test",
+      "reason": "Playwright global setup that starts and seeds the disposable owner-app fixture."
+    },
+    {
+      "path": "dev/verification/owner-app.spec.cjs",
+      "role": "test",
+      "reason": "Official Playwright owner journeys against the real application and disposable services."
+    },
+    {
       "path": "dev/verification/package-lock.json",
       "role": "development",
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
@@ -225,6 +250,51 @@
       "path": "lib/luna/workforce/roster.test.ts",
       "role": "test",
       "reason": "Existing transferred unit test, not adopted product execution."
+    },
+    {
+      "path": "src/ai/managed-agents.test.ts",
+      "role": "test",
+      "reason": "Deterministic product regression executed by Vitest with disposable services; excluded from the application entrypoints."
+    },
+    {
+      "path": "src/application/conversations.test.ts",
+      "role": "test",
+      "reason": "Deterministic product regression executed by Vitest with disposable services; excluded from the application entrypoints."
+    },
+    {
+      "path": "src/business/business-records.test.ts",
+      "role": "test",
+      "reason": "Deterministic product regression executed by Vitest with disposable services; excluded from the application entrypoints."
+    },
+    {
+      "path": "src/business/test/workforce-fixture.sql",
+      "role": "test",
+      "reason": "Disposable PostgreSQL schema and synthetic rows loaded only by the product regression fixture."
+    },
+    {
+      "path": "src/integration/business-mcp.test.ts",
+      "role": "test",
+      "reason": "Deterministic product regression executed by Vitest with disposable services; excluded from the application entrypoints."
+    },
+    {
+      "path": "src/presentation/managed-conversation-adapter.test.ts",
+      "role": "test",
+      "reason": "Deterministic product regression executed by Vitest with disposable services; excluded from the application entrypoints."
+    },
+    {
+      "path": "src/presentation/managed-thread-list-adapter.test.ts",
+      "role": "test",
+      "reason": "Vitest regressions for the native remote thread adapter against disposable HTTP responses; never imported by the application."
+    },
+    {
+      "path": "src/presentation/workspace-data.test.ts",
+      "role": "test",
+      "reason": "Vitest unit tests for presentation-derived owner decisions, schedules and avatar defaults."
+    },
+    {
+      "path": "src/presentation/rich.test.tsx",
+      "role": "test",
+      "reason": "Vitest unit tests for generative UI components: readable fallbacks for incomplete drafts and choices, and charts beyond the palette rendered as tables."
     }
   ]
 }

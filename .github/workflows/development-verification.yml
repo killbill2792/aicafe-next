@@ -13,6 +13,18 @@ jobs:
   deterministic:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: aicafe_workforce_test
+          # The fixture creates independent login roles in this disposable runner.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: [5432/tcp]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aicafe_workforce_test"
+          --health-interval 5s
+          --health-retries 10
     outputs:
       tool_changes: ${{ steps.scope.outputs.tool_changes }}
     steps:
@@ -44,7 +56,16 @@ jobs:
         run: node dev/verification/kit.cjs setup --core
       - name: Exact architecture change inventory (hashes only)
         run: node dev/verification/kit.cjs architecture-audit --inventory
+      - name: Obtain the production Supabase Queues version for PostgreSQL tests
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://raw.githubusercontent.com/pgmq/pgmq/7fd411d8ffd53b5313039f59167124c861d46430/pgmq-extension/sql/pgmq.sql \
+            --output "$RUNNER_TEMP/aicafe-pgmq.sql"
+          printf '65b9302faa660539584769a572b57f2df76ccf1b3a2153c37cefc57b8db633e9  %s\n' "$RUNNER_TEMP/aicafe-pgmq.sql" | sha256sum --check
       - name: Raw verification
+        env:
+          AICAFE_TEST_PGMQ_SQL: ${{ runner.temp }}/aicafe-pgmq.sql
+          AICAFE_TEST_POSTGRES_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/aicafe_workforce_test
         run: node dev/verification/kit.cjs check
       - name: Shared context
         run: node dev/verification/kit.cjs context
@@ -67,6 +88,39 @@ jobs:
       - name: Replay actual missed architecture changes before merge
         if: steps.scope.outputs.tool_changes == 'true'
         run: node dev/verification/kit.cjs architecture-replay
+  owner-app:
+    # Owner journeys against the real application, disposable PostgreSQL and the Agents API emulator.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Locked core setup
+        run: node dev/verification/kit.cjs setup --core
+      - name: Locked application dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Official Playwright Chromium
+        run: node dev/verification/kit.cjs playwright install --with-deps chromium webkit
+      - name: Owner journeys (desktop and mobile)
+        run: |
+          export PATH="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1):$PATH"
+          node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs
+          OWNER_APP_WEBKIT=1 node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --project mobile-webkit --grep "mobile composer remains"
+      - name: Rendered screens for review
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: owner-app-screens
+          path: |
+            .next/owner-app-screenshots
+            .next/owner-app-results
+          if-no-files-found: ignore
+          retention-days: 14
   tool-compatibility:
     needs: deterministic
     if: needs.deterministic.outputs.tool_changes == 'true'

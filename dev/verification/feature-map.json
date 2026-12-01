@@ -5,10 +5,10 @@
     {
       "id": "presentation.conversation",
       "block": "presentation",
-      "status": "not-implemented",
+      "status": "active",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
-      "journey": "Conversation, rich result and reopen",
+      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator.",
+      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings",
       "roots": [
         "src/presentation/"
       ]
@@ -16,9 +16,13 @@
     {
       "id": "application.identity",
       "block": "application",
-      "status": "not-implemented",
-      "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "status": "active",
+      "paths": [
+        "lib/luna/workforce/roster.ts",
+        "next.config.ts",
+        "postcss.config.mjs"
+      ],
+      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation.",
       "journey": "Sign-in and editable employee identity",
       "roots": [
         "app/",
@@ -29,9 +33,9 @@
     {
       "id": "ai.managed-execution",
       "block": "ai",
-      "status": "not-implemented",
+      "status": "active",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "evidence": "Official OpenAI SDK for saved agents, session events, automations, direct service-origin MCP and artifacts. Disposable tests prove retries cannot start duplicate ongoing work and streams close on revoked access. Live acceptance is tracked in docs/managed-workforce.md.",
       "journey": "Proactive work, persistence and recovery",
       "roots": [
         "src/ai/"
@@ -40,9 +44,9 @@
     {
       "id": "integration.remote-mcp",
       "block": "integration",
-      "status": "not-implemented",
+      "status": "active",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Handoff contention and receipt replay are verified on disposable PostgreSQL.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
@@ -51,22 +55,131 @@
     {
       "id": "business.auth-data",
       "block": "business",
-      "status": "not-implemented",
+      "status": "active",
       "paths": [],
-      "evidence": "Implement incrementally; verify the actual connection and outcome when available.",
+      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database.",
       "journey": "Authentication, historical business data and ongoing sync",
       "roots": [
         "src/business/"
       ]
     }
   ],
-  "publicInterfaces": [],
-  "connections": [],
+  "publicInterfaces": [
+    "src/ai/managed-agents.ts",
+    "src/integration/business-mcp.ts",
+    "src/business/workforce-store.ts",
+    "src/business/business-records.ts",
+    "src/application/conversation-contract.ts",
+    "src/application/workspace-contract.ts",
+    "src/presentation/workspace.tsx",
+    "src/application/generative-ui.ts"
+  ],
+  "connections": [
+    {
+      "to": "src/ai/managed-agents.ts",
+      "reason": "Use the managed Agents API",
+      "inputs": "Saved agent, session and routine requests",
+      "outputs": "Native provider resources and events",
+      "identity": "Server-only API credential and checked session ownership",
+      "errors": "Provider SDK errors",
+      "replacementImpact": "Replace native calls and migrate provider state",
+      "from": "application"
+    },
+    {
+      "to": "src/integration/business-mcp.ts",
+      "reason": "Expose authorized business operations over MCP",
+      "inputs": "Verified employee operations and HTTP MCP request",
+      "outputs": "MCP discovery, typed outputs and recoverable tool errors",
+      "identity": "Revocable employee bearer resolved in the application",
+      "errors": "MCP errors",
+      "replacementImpact": "Replace the MCP transport without changing the database or managed sessions",
+      "from": "application"
+    },
+    {
+      "to": "src/business/workforce-store.ts",
+      "reason": "Use Supabase Auth, workforce profiles and scoped memory",
+      "inputs": "User bearer, business and employee IDs, lesson revision",
+      "outputs": "Membership result, profile, grant or lesson",
+      "identity": "Supabase user and private database role",
+      "errors": "Authorization denial, revision conflict and database failure",
+      "replacementImpact": "Only remap the application store and identity boundary",
+      "from": "application"
+    },
+    {
+      "to": "src/business/business-records.ts",
+      "reason": "Run native SQL under the authorized business and owner database login",
+      "inputs": "Verified business and authorizing owner IDs, plus native SQL",
+      "outputs": "Columns and rows",
+      "identity": "PostgreSQL session_user binding to tenant and owner, with native grants and existing canonical RLS",
+      "errors": "Native PostgreSQL errors or scope rejection",
+      "replacementImpact": "Replace the authorized business reader only",
+      "from": "application"
+    },
+    {
+      "to": "src/application/conversation-contract.ts",
+      "reason": "Render application-owned history and status from native Agents API",
+      "inputs": "Owner-authenticated conversation ID, native input and stream subscription",
+      "outputs": "Safe history, native message updates and artifact metadata",
+      "identity": "Application-supplied authorized browser fetch",
+      "errors": "Recover with a fresh snapshot or show access failure",
+      "replacementImpact": "Swap runtime adapter without changing business tools or execution",
+      "from": "presentation"
+    },
+    {
+      "from": "presentation",
+      "to": "src/application/workspace-contract.ts",
+      "reason": "The owner workspace renders the authorized employee, conversation, routine and lesson summaries returned by application endpoints.",
+      "inputs": "Typed JSON response bodies from /api/workspace, /api/workforce and /api/managed-conversations.",
+      "outputs": "Presentation state only; mutations are sent back to the same endpoints.",
+      "identity": "The signed-in owner's Supabase bearer; the application verifies business membership on every request.",
+      "errors": "Non-2xx responses carry a readable error message shown as recoverable UI.",
+      "replacementImpact": "Replacing the presentation block keeps these response shapes; changing them changes this contract."
+    },
+    {
+      "from": "application",
+      "to": "src/presentation/workspace.tsx",
+      "reason": "The Next.js page mounts the owner workspace and supplies Supabase Auth actions and an authorized fetch.",
+      "inputs": "Owner session state, sign-in/recovery actions, preferences persistence and an authorized fetch function.",
+      "outputs": "Rendered owner interface; requests go through the supplied fetch to application endpoints.",
+      "identity": "Supabase Auth session owned by the application block.",
+      "errors": "Auth failures return readable messages; an unconfigured deployment shows a configuration notice.",
+      "replacementImpact": "A different presentation implements the same Workspace props; application routes are unaffected."
+    },
+    {
+      "from": "integration",
+      "to": "src/application/conversation-contract.ts",
+      "reason": "The present tool advertises the presentation catalog so employees can discover which structured components the owner's client renders.",
+      "inputs": "The read-only presentationCatalog constant.",
+      "outputs": "Tool description text only; arguments remain free-form with required fallback.",
+      "identity": "None; static catalog text.",
+      "errors": "Unknown components still reach the owner as readable fallback text.",
+      "replacementImpact": "Changing the catalog changes the tool description; integration internals are unaffected."
+    },
+    {
+      "to": "src/application/generative-ui.ts",
+      "identity": "None; the module is static contract data with no authority",
+      "errors": "Unknown component names are dropped by the Assistant UI renderer; invalid props are rejected by the published schema",
+      "from": "presentation",
+      "reason": "Render employees' present and prompt_user calls with the same Assistant UI vocabulary they were given",
+      "inputs": "Component names and zod schemas, including the Document extension",
+      "outputs": "Client renders registered under the same names",
+      "replacementImpact": "A different client keeps the vocabulary names and schemas; no server change"
+    },
+    {
+      "to": "src/application/generative-ui.ts",
+      "identity": "None; the module is static contract data with no authority",
+      "errors": "Unknown component names are dropped by the Assistant UI renderer; invalid props are rejected by the published schema",
+      "from": "integration",
+      "reason": "Serve Assistant UI's present tool contract from the business MCP server",
+      "inputs": "present description and the schema from buildPresentParameters",
+      "outputs": "MCP tool definition and a plain acknowledgement result",
+      "replacementImpact": "Changing the vocabulary changes the published schema only"
+    }
+  ],
   "excludedPaths": [
     "lib/calc/money.ts",
     "lib/calc/alexPricingMath.ts",
     "lib/calc/statementReconciliation.ts",
-    "lib/externalData/pages.ts",
-    "lib/luna/workforce/roster.ts"
+    "lib/externalData/pages.ts"
   ]
 }

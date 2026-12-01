@@ -1,0 +1,753 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
+  WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
+  type ThreadMessageLike,
+} from "@assistant-ui/react";
+import { EventSourceParserStream } from "eventsource-parser/stream";
+import { LocalDocumentAttachmentAdapter } from "./document-attachment";
+import {
+  pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+} from "../application/conversation-contract";
+
+
+type BrowserFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+export function conversationEndpoint(id: string) {
+  return "/api/managed-conversations/" + encodeURIComponent(id);
+}
+
+function upsert(items: ConversationItem[], item: ConversationItem) {
+  const index = items.findIndex(({ id }) => id === item.id);
+  return index === -1 ? [...items, item] : items.map((entry, i) => i === index ? item : entry);
+}
+
+export function applyConversationEvent(history: ConversationHistory, event: ConversationEvent): ConversationHistory {
+  switch (event.type) {
+    case "aicafe.session.snapshot": {
+      if (!event.history.environment) return event.history;
+      // OpenAI may omit screenshot bytes from history. Preserve only images already
+      // received by this authorized, mounted session; never persist them in storage.
+      return { ...event.history, environment: { ...event.history.environment, status: event.history.environment.status ?? history.environment?.status, resetCount: event.history.environment.resetCount ?? history.environment?.resetCount },
+        items: event.history.items.map(item => {
+          if (item.type !== "computer_use_call" || item.screenshot) return item;
+          const previous = history.items.find(old => old.id === item.id && old.type === "computer_use_call");
+          return previous?.type === "computer_use_call" && typeof previous.screenshot === "string" ? { ...item, screenshot: previous.screenshot } : item;
+        }) };
+    }
+    case "agent.session.environment.reset":
+      return history.environment ? { ...history, environment: { ...history.environment, resetCount: event.resetCount, status: "pending" } } : history;
+    case "aicafe.environment.status":
+      return history.environment ? { ...history, environment: { ...history.environment, status: event.status } } : history;
+    case "agent.output.command_execution_output.delta": {
+      const existing = history.items.find(item => item.id === event.item_id);
+      if (existing && (existing.type !== "command_execution" || existing.status !== "in_progress")) return history;
+      const item = existing ?? { type: "command_execution" as const, id: event.item_id, turn_id: event.turn_id, status: "in_progress" as const, output: undefined };
+      return { ...history, items: upsert(history.items, { ...item, output: (typeof item.output === "string" ? item.output : "") + event.delta }) };
+    }
+    case "agent.session.turn.item.added": {
+      const existing = history.items.find(item => item.id === event.item.id);
+      if (existing) {
+        if (existing.type === "command_execution" && event.item.type === "command_execution" && existing.status === "in_progress") {
+          return { ...history, items: upsert(history.items, { ...event.item, ...(typeof existing.output === "string" ? { output: existing.output } : {}) }) };
+        }
+        return history;
+      }
+      return { ...history, items: upsert(history.items, event.item) };
+    }
+    case "agent.session.turn.item.done":
+      return { ...history, items: upsert(history.items, event.item) };
+    case "agent.session.turn.output_text.delta":
+    case "aicafe.session.saved_text":
+    case "agent.session.turn.output_text.done": {
+      const existing = history.items.find(({ id }) => id === event.item_id);
+      if ((existing && existing.type !== "message") || existing?.status === "completed") return history;
+      const item = existing ?? {
+        type: "message", id: event.item_id, turn_id: event.turn_id, role: "assistant",
+        status: "in_progress", content: [], phase: null,
+      } as const;
+      const content = [...item.content];
+      const previous = content[event.content_index];
+      const text = event.type === "agent.session.turn.output_text.delta" && previous?.type === "output_text"
+        ? previous.text + event.text
+        : event.text;
+      content[event.content_index] = { type: "output_text", text };
+      return { ...history, items: upsert(history.items, { ...item, content }) };
+    }
+    // A session that is working, idle or failed is no longer waiting on any required action.
+    case "agent.session.turn.in_progress":
+      return { ...history, status: "in_progress", activeTurnId: event.turn_id,
+        latestTurn: { id: event.turn_id, status: "in_progress" }, executionError: undefined, approvals: [], unsupportedActions: 0 };
+    case "agent.session.turn.completed":
+    case "agent.session.turn.failed":
+    case "agent.session.turn.cancelled":
+      if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
+      return { ...history, activeTurnId: undefined, latestTurn: event.turn, approvals: [], unsupportedActions: 0 };
+    case "agent.session.idle":
+      return { ...history, status: "idle", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
+    case "agent.session.failed":
+      return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
+    case "error":
+      // A stream error does not establish the turn outcome; recover saved state.
+      return history;
+    case "agent.session.environment.failed":
+      return { ...history, executionError: event.error, ...(history.environment ? { environment: { ...history.environment, status: "failed" } } : {}) };
+    case "agent.session.requires_action":
+      return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
+    case "agent.session.budget_reached":
+      return { ...history, status: "budget_reached", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
+    default:
+      return history;
+  }
+}
+
+type ThreadPart = Exclude<ThreadMessageLike["content"], string>[number];
+type ThreadAttachment = NonNullable<ThreadMessageLike["attachments"]>[number];
+type Turn = { id: string; turnId: string; parts: ThreadPart[]; pendingApproval: boolean; feedbackItemId?: string };
+
+/** Text files travel as text: Assistant UI's `SimpleTextAttachmentAdapter` wraps each in this envelope, and the
+ * managed session stores it as ordinary input text. Reading the envelope back restores the attachment. */
+const fileEnvelope = /^<attachment name="([^"]*)">\n([\s\S]*)\n<\/attachment>$/;
+const unescapeName = (name: string) =>
+  name.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
+
+/** A composer quote travels as a Markdown block quote ahead of the owner's words, the only form the native
+ * session accepts; reading it back restores the message's native quote. */
+export function quotedInput(quote: string, text: string) {
+  return quote.split("\n").map((line) => "> " + line).join("\n") + "\n\n" + text;
+}
+
+function readQuote(text: string): { quote?: string; text: string } {
+  const lines = text.split("\n");
+  const end = lines.findIndex((line) => !line.startsWith(">"));
+  if (end <= 0 || lines[end] !== "") return { text };
+  return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), text: lines.slice(end + 1).join("\n") };
+}
+
+function userMessage(item: Extract<ConversationItem, { type: "message" }>): ThreadMessageLike {
+  const content: ThreadPart[] = [];
+  const attachments: ThreadAttachment[] = [];
+  let quote: string | undefined;
+  item.content.forEach((part, index) => {
+    const id = `${item.id}:${index}`;
+    if (part.type === "input_image") {
+      attachments.push({ id, type: "image", name: "Image", contentType: "image/*", status: { type: "complete" }, content: [{ type: "image", image: part.image_url }] });
+      return;
+    }
+    const file = fileEnvelope.exec(part.text);
+    if (file) {
+      attachments.push({ id, type: "document", name: unescapeName(file[1]), contentType: "text/plain", status: { type: "complete" }, content: [{ type: "text", text: part.text }] });
+      return;
+    }
+    const read = content.length || quote !== undefined ? { text: part.text } : readQuote(part.text);
+    quote ??= read.quote;
+    if (read.text) content.push({ type: "text", text: read.text });
+  });
+  return {
+    id: item.id, role: "user", content, attachments,
+    metadata: { runId: item.turn_id, ...(quote !== undefined ? { custom: { quote: { text: quote, messageId: "" } } } : {}) },
+  };
+}
+
+/** One employee item as native message parts: progress commentary and reasoning summaries become reasoning,
+ * generative UI calls become tool-call parts with their native result, and final words stay text. */
+function assistantParts(
+  item: Exclude<ConversationItem, { role: "user" }>,
+  answered: Readonly<Record<string, unknown>>,
+  activeTurnId: string | undefined,
+  widgetSnapshots?: readonly WidgetSnapshot[] | null,
+): ThreadPart[] {
+  if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
+  if (item.type !== "message") {
+    const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
+    const toolName = type === "mcp_call" && server_label !== "aicafe"
+      ? `${server_label}/${name ?? type}` : name ?? type;
+    const prompt = type === "function_call" && name === "prompt_user";
+    const result = output === undefined && prompt && call_id ? answered[call_id] : output;
+    const promptState = prompt && result === undefined && status !== "in_progress"
+      ? pendingPrompt(item, activeTurnId) ? "prompt_ready" : "prompt_closed"
+      : undefined;
+    const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "render_spec");
+    const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
+    return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
+      ...(widget && widgetSnapshots === null ? {artifact:"widget_state_loading"} : {}),
+      ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
+      ...(result !== undefined || (!prompt && status !== "in_progress") ? { result: result ?? null } : {}),
+      ...(status === "incomplete" || failed === true ? { isError: true } : {}),
+      ...(promptState ? { artifact: promptState } : {}),
+      ...(messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] })
+        .map((message, index) => fromThreadMessageLike(message, `${id}:${index}`, { type: "complete", reason: "unknown" })) } : {}),
+    }];
+  }
+  return item.content.filter(Boolean).map((part): ThreadPart =>
+    part.type === "input_image" ? { type: "image", image: part.image_url }
+      : item.phase === "commentary" ? { type: "reasoning", text: part.text }
+      : { type: "text", text: part.text });
+}
+
+/** Each employee turn is one assistant message, so a reply's working steps, presentations and words read as
+ * one answer with one action bar. Native approval requests are tool-call parts carrying the approval gate. */
+export function toAssistantMessages(
+  history: ConversationHistory,
+  answeredApprovals: Readonly<Record<string, boolean>> = {},
+  answeredPrompts: Readonly<Record<string, unknown>> = {},
+  feedback: readonly ConversationFeedback[] = [],
+  widgetSnapshots?: readonly WidgetSnapshot[] | null,
+): ThreadMessageLike[] {
+  const order: Array<ThreadMessageLike | Turn> = [];
+  let current: Turn | undefined;
+  const turnFor = (id: string, turnId: string) => {
+    if (current?.turnId !== turnId) {
+      current = { id, turnId, parts: [], pendingApproval: false };
+      order.push(current);
+    }
+    return current;
+  };
+  for (const item of history.items) {
+    if (item.type === "message" && item.role === "user") {
+      order.push(userMessage(item));
+      current = undefined;
+      continue;
+    }
+    const turn = turnFor(item.id, item.turn_id);
+    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId, widgetSnapshots));
+    // A turn may begin with a tool or reasoning item; the feedback API accepts only a completed native assistant message.
+    if (item.type === "message" && item.role === "assistant" && item.status === "completed"
+      && item.phase !== "commentary" && item.content.some((part) => part.type === "output_text" && part.text.trim())) {
+      turn.feedbackItemId = item.id;
+    }
+  }
+  for (const approval of history.approvals ?? []) {
+    const turn = [...order].reverse().find((entry): entry is Turn => "parts" in entry && entry.turnId === approval.turnId)
+      ?? turnFor("approval:" + approval.id, approval.turnId);
+    const approved = answeredApprovals[approval.id];
+    turn.pendingApproval ||= approved === undefined;
+    // Browser auth and origin permissions use their separate native response event.
+    if (approval.computerRequest) continue;
+    turn.parts.push({
+      type: "tool-call", toolCallId: "approval:" + approval.id, toolName: approval.tool ?? "approval",
+      args: (approval.arguments ?? {}) as never,
+      ...(!approval.arguments ? { argsText: "" } : {}),
+      approval: { id: approval.id, prompt: approval.message, ...(approved === undefined ? {} : { approved }) },
+    });
+  }
+  if (history.unsupportedActions) {
+    const last = order.at(-1);
+    const turn = last && "parts" in last ? last : turnFor("required-action", history.activeTurnId ?? "required-action");
+    turn.parts.push({ type: "tool-call", toolCallId: "required-action", toolName: "required_action", args: { count: history.unsupportedActions }, argsText: "" });
+  }
+  const turnEnded = history.status === "idle" && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
+  const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded || !!history.executionError;
+  const nativeError = history.latestTurn?.error ?? history.executionError;
+  const nativeDetail = nativeError ? [nativeError.code, nativeError.message !== nativeError.code ? nativeError.message : undefined].filter(Boolean).join(": ") : undefined;
+  if (ended && !(order.at(-1) && "parts" in order.at(-1)!)) {
+    order.push({ id: "ended:" + (history.activeTurnId ?? history.items.at(-1)?.id ?? "session"), turnId: history.activeTurnId ?? "", parts: [], pendingApproval: false });
+  }
+  const running = history.status === "in_progress";
+  return order.map((entry, index): ThreadMessageLike => {
+    if (!("parts" in entry)) return entry;
+    const last = index === order.length - 1;
+    const status: MessageStatus = last && ended
+      ? history.status === "budget_reached"
+        ? { type: "incomplete", reason: "length", error: nativeDetail ?? "Work paused at this session's OpenAI spending limit." }
+        : history.status === "idle" && history.latestTurn?.status === "cancelled"
+          ? { type: "incomplete", reason: "cancelled" }
+          : { type: "incomplete", reason: "error", error: nativeDetail ?? (history.status === "failed"
+              ? "Managed execution failed. Your saved conversation is still available."
+              : "The latest turn failed. Saved work is still available.") }
+      : entry.pendingApproval ? { type: "requires-action", reason: "tool-calls" }
+      : last && running ? { type: "running" }
+      : { type: "complete", reason: "unknown" };
+    const feedbackItemId = status.type === "complete" && !(last && history.status === "requires_action")
+      ? entry.feedbackItemId : undefined;
+    const saved = feedback.find((rating) => rating.messageId === feedbackItemId);
+    return { id: entry.id, role: "assistant", content: entry.parts, status, metadata: {
+      runId: entry.turnId,
+      ...(feedbackItemId ? { custom: { feedbackItemId } } : {}),
+      ...(saved ? { submittedFeedback: { type: saved.rating, ...(saved.comment ? { comment: saved.comment } : {}) } } : {}),
+    } };
+  });
+}
+
+export async function* readConversationEvents(response: Response): AsyncGenerator<ConversationEvent> {
+  if (!response.ok || !response.body) throw new Error("Unable to connect to this conversation.");
+  const reader = response.body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new EventSourceParserStream())
+    .getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      yield JSON.parse(value.data) as ConversationEvent;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+const emptyHistory: ConversationHistory = { status: "idle", items: [], artifacts: [] };
+
+export async function readConversationFeedback(fetchAuthorized: BrowserFetch, endpoint: string, signal?: AbortSignal) {
+  const response = await fetchAuthorized(endpoint + "/feedback", { signal });
+  if (!response.ok) throw new Error("Saved feedback could not be read.");
+  return (await response.json() as { feedback: ConversationFeedback[] }).feedback;
+}
+
+export async function writeConversationFeedback(fetchAuthorized: BrowserFetch, endpoint: string, feedback: ConversationFeedback) {
+  const response = await fetchAuthorized(endpoint + "/feedback", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(feedback),
+  });
+  if (!response.ok) throw new Error("Feedback was not confirmed. Try the rating again.");
+  return await response.json() as ConversationFeedback;
+}
+
+type ConversationView = {
+  id: string;
+  history: ConversationHistory;
+  connected: boolean;
+  reconnecting?: boolean;
+  connectionIssue?: string;
+  seenSnapshot?: boolean;
+  failure: string | null;
+  unconfirmed: ConversationInput[];
+  feedback?: ConversationFeedback[];
+  feedbackFailure?: string;
+  widgetSnapshots?: WidgetSnapshot[];
+  widgetFailure?: string;
+};
+
+function newView(id: string, initial?: ConversationHistory): ConversationView {
+  return { id, history: initial ?? emptyHistory, connected: false, failure: null, unconfirmed: [] };
+}
+
+type SubmissionStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const submissionStoragePrefix = "aicafe.unconfirmed.";
+const submissionStorageKey = (endpoint: string) => submissionStoragePrefix + endpoint;
+
+export function clearUnconfirmedConversationInputs(storage: Storage) {
+  for (let index = storage.length - 1; index >= 0; index--) {
+    const key = storage.key(index);
+    if (key?.startsWith(submissionStoragePrefix)) storage.removeItem(key);
+  }
+}
+
+function pendingSubmissions(endpoint: string, storage: SubmissionStorage): ConversationInput[] {
+  return JSON.parse(storage.getItem(submissionStorageKey(endpoint)) ?? "[]") as ConversationInput[];
+}
+
+async function postSubmission(fetchAuthorized: BrowserFetch, endpoint: string, input: ConversationInput, storage: SubmissionStorage) {
+  const response = await fetchAuthorized(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (response.ok || [400, 401, 403, 404, 405].includes(response.status)) {
+    const remaining = pendingSubmissions(endpoint, storage).filter(({ key }) => key !== input.key);
+    const slot = submissionStorageKey(endpoint);
+    if (remaining.length) storage.setItem(slot, JSON.stringify(remaining));
+    else storage.removeItem(slot);
+  }
+  if (response.status === 400 && (await response.json().catch(() => null))?.error === "Send a valid message.") throw new MessageNotSentError("The message is invalid. Edit it and try again.");
+  if (!response.ok) throw new Error("Managed input was not confirmed.");
+}
+
+export function submitConversationInput(fetchAuthorized: BrowserFetch, endpoint: string, content: ConversationInput["content"], storage: SubmissionStorage) {
+  const input = { key: crypto.randomUUID(), content };
+  storage.setItem(submissionStorageKey(endpoint), JSON.stringify([...pendingSubmissions(endpoint, storage), input]));
+  return postSubmission(fetchAuthorized, endpoint, input, storage);
+}
+
+export function retryConversationInput(fetchAuthorized: BrowserFetch, endpoint: string, key: string, storage: SubmissionStorage) {
+  const input = pendingSubmissions(endpoint, storage).find((submission) => submission.key === key);
+  if (!input) throw new Error("This submission is no longer awaiting acknowledgement.");
+  return postSubmission(fetchAuthorized, endpoint, input, storage);
+}
+
+/** Native composer adapters. Speech and dictation use the browser's Web Speech APIs where they exist. */
+function composerAdapters() {
+  const browser = typeof window !== "undefined";
+  return {
+    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new LocalDocumentAttachmentAdapter()]),
+    ...(browser && "speechSynthesis" in window ? { speech: new WebSpeechSynthesisAdapter() } : {}),
+    ...(browser && WebSpeechDictationAdapter.isSupported() ? { dictation: new WebSpeechDictationAdapter() } : {}),
+  };
+}
+
+/** The owner's submitted message as native input: text, images, text files (already text) and a quote. */
+export function conversationInput(message: Pick<AppendMessage, "content" | "attachments" | "metadata">): ConversationInput["content"] {
+  const content: ConversationInput["content"] = [];
+  const parts = [...message.content, ...(message.attachments ?? []).flatMap((attachment) => attachment.content ?? [])];
+  for (const part of parts) {
+    if (part.type === "text") content.push({ type: "input_text", text: part.text });
+    else if (part.type === "image") content.push({ type: "input_image", image_url: part.image });
+    else throw new Error("This attachment is not supported by the managed session.");
+  }
+  const quote = (message.metadata?.custom as { quote?: { text?: unknown } } | undefined)?.quote?.text;
+  if (typeof quote === "string" && quote) {
+    const first = content.findIndex((part) => part.type === "input_text" && !fileEnvelope.test(part.text));
+    if (first === -1) content.unshift({ type: "input_text", text: quotedInput(quote, "") });
+    else content[first] = { type: "input_text", text: quotedInput(quote, (content[first] as { text: string }).text) };
+  }
+  return content;
+}
+
+export type ManagedConversationOptions = {
+  /** The conversation can't take input now (its employee is paused or not provisioned). */
+  disabled?: boolean;
+  sendDisabled?: boolean;
+  /** The workspace's conversations as Assistant UI's native thread list. */
+  threadList?: ExternalStoreThreadListAdapter;
+  /** Starts a new conversation from the composer when no conversation is open. */
+  start?: (content: ConversationInput["content"]) => Promise<void>;
+  localId?: string;
+};
+
+export function useManagedConversation(
+  id: string | null,
+  fetchAuthorized: BrowserFetch,
+  initial?: ConversationHistory,
+  options: ManagedConversationOptions = {},
+) {
+  const key = id ?? "";
+  const endpoint = id ? conversationEndpoint(id) : "";
+  const [view, setView] = useState(() => newView(key, initial));
+  const visible = view.id === key ? view : newView(key, initial);
+  // A mounted host may switch IDs without remounting its provider.
+  if (view.id !== key) setView(visible);
+  const { history, connected, failure } = visible;
+  const [submitting, setSubmitting] = useState(false);
+  // ExternalStoreRuntime expects the host to supply ordinary text rows while
+  // onNew is in flight. Attachment preparation rows remain native composer state.
+  const scope = options.localId ?? key;
+  const [outgoing, setOutgoing] = useState<{scope:string; message:ThreadMessageLike; known:Set<string>} | null>(null);
+  const pending = outgoing?.scope === scope ? outgoing : null;
+  const nativeUserArrived = !!pending && history.items.some(item => item.type === "message" && item.role === "user" && !pending.known.has(item.id));
+  useEffect(() => {
+    if (outgoing && (outgoing.scope !== scope || nativeUserArrived)) setOutgoing(current => current === outgoing ? null : current);
+  }, [outgoing, scope, nativeUserArrived]);
+  useEffect(() => {
+    if (!pending || submitting) return;
+    // A 202 is acceptance, not a saved item identifier.
+    const timer = setTimeout(() => setOutgoing(current => current === pending ? null : current), 15_000);
+    return () => clearTimeout(timer);
+  }, [pending, submitting]);
+  const [answeredApprovals, setAnsweredApprovals] = useState<Record<string, boolean>>({});
+  // Answers the provider accepted that saved history doesn't show yet; dropped from view once it does.
+  const [answeredPrompts, setAnsweredPrompts] = useState<Record<string, unknown>>({});
+  const [adapters] = useState(composerAdapters);
+  const feedbackWrites = useRef(new Map<string, Promise<void>>());
+
+  const report = (message: string | null) =>
+    setView((state) => state.id === key ? { ...state, failure: message } : state);
+  useEffect(() => {
+    if (!id) return;
+    const lifetime = new AbortController();
+    let wait: ReturnType<typeof setTimeout>;
+    let outage: ReturnType<typeof setTimeout> | undefined;
+    let wake: (() => void) | undefined;
+    const signal = lifetime.signal;
+    const update = (change: (state: ConversationView) => ConversationView) => {
+      if (!signal.aborted) setView((state) => state.id === key ? change(state) : state);
+    };
+    function showAccessFailure() {
+      clearTimeout(outage); outage = undefined;
+      if (!signal.aborted) {
+        window.sessionStorage.removeItem(submissionStorageKey(endpoint));
+        setOutgoing(null);
+      }
+      update((state) => ({
+        ...state,
+        connected: false,
+        reconnecting: false,
+        connectionIssue: undefined,
+        history: emptyHistory,
+        unconfirmed: [],
+        feedback: undefined,
+        feedbackFailure: undefined,
+        widgetSnapshots: undefined,
+        widgetFailure: undefined,
+        failure: "This conversation is unavailable. Check your sign-in and workspace access.",
+      }));
+    }
+    async function connect() {
+      let delay = 500;
+      let repeatedErrors = 0;
+      while (!signal.aborted) {
+        const connectedAt = Date.now();
+        let providerError = false;
+        try {
+          const response = await fetchAuthorized(endpoint + "/events", { signal });
+          if ([401, 403, 404].includes(response.status)) {
+            showAccessFailure();
+            return;
+          }
+          for await (const event of readConversationEvents(response)) {
+            if (signal.aborted) return;
+            if (event.type === "error") {
+              providerError = true;
+              repeatedErrors++;
+              // A generic error is not proof that the turn failed. Keep the
+              // provider code separate from native execution status.
+              if (repeatedErrors >= 2) {
+                const code = event.error?.code;
+                const detail = typeof code === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(code) ? " (" + code + ")" : "";
+                update(state => ({ ...state, reconnecting: true, connectionIssue: "The connection repeatedly failed" + detail + ". Check saved work before retrying." }));
+              }
+              break;
+            }
+            if (event.type === "aicafe.stream.interrupted") break;
+            if (event.type === "aicafe.stream.access_revoked") {
+              showAccessFailure();
+              // A new request can use Supabase's refreshed browser bearer.
+              if (event.status === 401) break;
+              return;
+            }
+            if (event.type !== "aicafe.session.snapshot") {
+              // Actual native activity demonstrates recovery; a snapshot
+              // immediately followed by another error does not.
+              repeatedErrors = 0;
+              delay = 500;
+              clearTimeout(outage); outage = undefined;
+            } else if (repeatedErrors === 0) {
+              clearTimeout(outage); outage = undefined;
+            }
+            update((state) => ({
+              ...state,
+              history: applyConversationEvent(state.history, event),
+              ...(event.type === "aicafe.session.snapshot" ? { connected: true, seenSnapshot: true, ...(repeatedErrors === 0 ? { reconnecting: false, connectionIssue: undefined } : {}), failure: state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : { reconnecting: false, connectionIssue: undefined }),
+            }));
+            // A failed session ends the stream; the failed reply carries the error as its native status.
+            if (event.type === "agent.session.failed"
+                || (event.type === "aicafe.session.snapshot" && event.history.status === "failed")) return;
+          }
+        } catch {
+          if (signal.aborted) return;
+        }
+        if (signal.aborted) return;
+        if (!providerError && Date.now() - connectedAt >= 10_000) {
+          repeatedErrors = 0;
+          delay = 500;
+          update(state => ({...state, connectionIssue: undefined, reconnecting: false}));
+        }
+        // Routine renewal is not an execution error. Report sustained interruption only.
+        update((state) => ({ ...state, connected: false }));
+        outage ??= setTimeout(() => update(state => ({ ...state, reconnecting: true })), 3000);
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+          wait = setTimeout(resolve, delay);
+        });
+        delay = Math.min(delay * 2, 8_000);
+      }
+    }
+    update((state) => ({ ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) }));
+    void connect();
+    return () => {
+      lifetime.abort();
+      clearTimeout(wait);
+      clearTimeout(outage);
+      wake?.();
+    };
+  }, [endpoint, fetchAuthorized, id, key]);
+
+  // Only show controls after the server has confirmed this conversation's saved ratings.
+  useEffect(() => {
+    if (!id || !connected) return;
+    const lifetime = new AbortController();
+    const signal = lifetime.signal;
+    void readConversationFeedback(fetchAuthorized, endpoint, signal).then((feedback) => {
+      if (!signal.aborted) setView((state) => state.id === key && state.connected
+        ? { ...state, feedback, feedbackFailure: undefined } : state);
+    }).catch(() => {
+      if (!signal.aborted) setView((state) => state.id === key && state.connected
+        ? { ...state, feedback: undefined, feedbackFailure: "Saved feedback could not be read. Reopen this conversation to retry." } : state);
+    });
+    return () => lifetime.abort();
+  }, [id, connected, endpoint, fetchAuthorized, key]);
+
+  // Read the snapshot once after the first authorized native history. Do not
+  // reload it on every short stream renewal or mount a widget before hydration.
+  useEffect(() => {
+    if(!id || !visible.seenSnapshot) return;
+    const controller=new AbortController();
+    void fetchAuthorized(endpoint+"/widget-interactions",{signal:controller.signal}).then(async response=>{
+      if(!response.ok) throw new Error("Widget state unavailable.");
+      const {snapshots}=await response.json() as {snapshots:WidgetSnapshot[]};
+      if(!controller.signal.aborted) setView(state=>state.id===key?{...state,widgetSnapshots:snapshots,widgetFailure:undefined}:state);
+    }).catch(()=>{
+      if(!controller.signal.aborted) setView(state=>state.id===key?{...state,widgetSnapshots:[],widgetFailure:"Saved widget settings could not be loaded. Changes will not be saved until you reopen this conversation."}:state);
+    });
+    return ()=>controller.abort();
+  },[id,key,endpoint,fetchAuthorized,visible.seenSnapshot]);
+
+  function saveFeedback(feedback: ConversationFeedback) {
+    // Serialize writes for the same session; the last click must be the last saved rating.
+    const previous = feedbackWrites.current.get(key) ?? Promise.resolve();
+    const pending = previous.then(async () => {
+      try {
+        const saved = await writeConversationFeedback(fetchAuthorized, endpoint, feedback);
+        setView((state) => state.id === key && state.connected && state.feedback
+          ? { ...state, feedback: [...state.feedback.filter((entry) => entry.messageId !== saved.messageId), saved], feedbackFailure: undefined } : state);
+      } catch {
+        setView((state) => state.id === key && state.connected
+          ? { ...state, feedbackFailure: "Feedback was not confirmed. Try the rating again." } : state);
+      }
+    });
+    feedbackWrites.current.set(key, pending);
+    void pending.finally(() => {
+      if (feedbackWrites.current.get(key) === pending) feedbackWrites.current.delete(key);
+    });
+  }
+
+  async function submit(work: () => Promise<void>) {
+    try {
+      await work();
+      report(null);
+    } catch (error) {
+      report(error instanceof MessageNotSentError ? error.message : "The submission was not confirmed. Check saved history or retry the original submission.");
+      throw error;
+    } finally {
+      setView((state) => state.id === key ? { ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) } : state);
+    }
+  }
+
+  const send = (content: ConversationInput["content"]) =>
+    submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage));
+
+  async function answerPrompt(callId: string, output: unknown) {
+    const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
+    if (!call || !pendingPrompt(call, history.activeTurnId)) throw new Error("This question is no longer waiting for an answer.");
+    const response = await fetchAuthorized(endpoint + "/tool-results", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ callId, turnId: call.turn_id, output }),
+    });
+    if (!response.ok) {
+      report("Your answer was not confirmed. Try again.");
+      throw new Error("Your answer was not confirmed. Try again.");
+    }
+    setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
+  }
+
+  // The native external store renders the host message array. Keep the local
+  // row outside provider history, with the upstream optimistic metadata.
+  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
+    messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
+    convertMessage: (message) => message,
+    isLoading: !!id && !initial && !visible.seenSnapshot && !failure && !visible.reconnecting,
+    isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
+    isDisabled: options.disabled,
+    isSendDisabled: options.sendDisabled || submitting || (!!pending && !nativeUserArrived),
+    activeRunId: history.activeTurnId,
+    adapters: {
+      ...adapters, threadList: options.threadList,
+      ...(id && connected && visible.feedback !== undefined ? {
+        feedback: { submit: ({ message, type, comment }) => {
+          const messageId = message.metadata.custom.feedbackItemId;
+          if (message.role !== "assistant" || message.status.type !== "complete" || typeof messageId !== "string") return;
+          saveFeedback({ messageId, rating: type, ...(comment ? { comment } : {}) });
+        } },
+      } : {}),
+    },
+    onNew: async (message) => {
+      const content = conversationInput(message);
+      if (!content.length) return;
+      // Only ordinary text needs this host projection. The native composer
+      // already projects attachments in preparation/in transit.
+      const echo = !message.attachments?.length ? { scope, known: new Set(history.items.map(item => item.id)), message: { ...userMessage({type:"message",id:"local:"+crypto.randomUUID(),turn_id:"",role:"user",phase:null,status:"in_progress",content}), metadata: { ...message.metadata, isOptimistic:true } } as ThreadMessageLike } : null;
+      if (echo) setOutgoing(echo);
+      setSubmitting(true);
+      try {
+        if (!id) {
+          if (!options.start) throw new MessageNotSentError("Choose a conversation first.");
+          await options.start(content);
+        } else {
+          await send(content);
+        }
+      } catch (error) {
+        if (echo) setOutgoing(current => current === echo ? null : current);
+        throw error;
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    onCancel: async () => {
+      const response = await fetchAuthorized(endpoint + "/cancel", { method: "POST" });
+      if (!response.ok) report("Cancellation was not confirmed. Check current work before trying again.");
+    },
+    // An employee's `prompt_user` call is answered through Assistant UI's tool result, sent as the native tool result.
+    unstable_onRecordToolInteraction: async ({toolCallId,interaction}) => {
+      if(!id || !visible.widgetSnapshots || visible.widgetFailure) throw new Error("Widget state is unavailable.");
+      if(interaction.type!=="action" || !["widgetState","setState"].includes(String(interaction.payload.type))) throw new Error("Unsupported widget interaction.");
+      try {
+        const response=await fetchAuthorized(endpoint+"/widget-interactions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({toolCallId,interaction})});
+        if(!response.ok) throw new Error("Widget settings could not be saved.");
+        const saved=await response.json() as WidgetSnapshot;
+        setView(state=>state.id===key&&state.widgetSnapshots?{...state,widgetSnapshots:[...state.widgetSnapshots.filter(s=>s.toolCallId!==toolCallId),saved]}:state);
+      } catch(error) {
+        setView(state=>state.id===key?{...state,widgetFailure:"Widget settings could not be saved. Reopen the conversation before retrying."}:state);
+        throw error;
+      }
+    },
+    onAddToolResult: async ({ toolCallId, result }) => {
+      await answerPrompt(toolCallId, result);
+    },
+    // Native MCP approval requests are answered in place; the runtime keeps the controls retryable on failure.
+    onRespondToToolApproval: async ({ approvalId, approved }) => {
+      const response = await fetchAuthorized(endpoint + "/approvals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny" }),
+      });
+      if (!response.ok) throw new Error("The approval was not confirmed. Try again.");
+      setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
+    },
+  });
+
+  return {
+    runtime,
+    failure,
+    reconnecting: visible.reconnecting === true,
+    connectionIssue: visible.connectionIssue,
+    submitting,
+    feedbackFailure: visible.feedbackFailure,
+    widgetFailure: visible.widgetFailure,
+    unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
+    retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
+    artifacts: history.artifacts,
+    history,
+    connected,
+    answeredPrompts,
+    answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
+      const result = await fetchAuthorized(endpoint + "/computer-approval", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),
+      });
+      if (!result.ok) throw new Error("The response was not confirmed. Check the current request before retrying.");
+    },
+    computerStatus: async (signal?: AbortSignal): Promise<{ status: string }> => {
+      const result = await fetchAuthorized(endpoint + "/environment", { signal });
+      if (!result.ok) throw new Error("Computer status unavailable.");
+      return result.json();
+    },
+    listComputerFiles: async (page?: string, signal?: AbortSignal): Promise<WorkspaceFilePage> => {
+      const result = await fetchAuthorized(endpoint + "/files" + (page ? "?page=" + encodeURIComponent(page) : ""), { signal });
+      if (!result.ok) throw new Error("Workspace files are unavailable.");
+      return result.json();
+    },
+    uploadComputerFile: async (file: File) => {
+      const body = new FormData(); body.set("file", file);
+      const result = await fetchAuthorized(endpoint + "/files", { method: "POST", body });
+      if (!result.ok) throw new Error("Upload was not confirmed. Refresh the workspace before retrying.");
+    },
+    downloadArtifact: async (artifactId: string) => {
+      const response = await fetchAuthorized(endpoint + "/artifacts/" + encodeURIComponent(artifactId));
+      if (!response.ok) throw new Error("This artifact is unavailable.");
+      return response.blob();
+    },
+  };
+}
+
+export type ManagedConversation = ReturnType<typeof useManagedConversation>;

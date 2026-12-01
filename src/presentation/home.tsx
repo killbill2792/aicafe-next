@@ -1,0 +1,178 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { resolveLook } from "./avatar";
+import { Icon } from "./icons";
+import { SuggestionPrimitive, ThreadPrimitive } from "@assistant-ui/react";
+import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
+import { ownerComponentLibrary } from "./rich";
+import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
+import { EmployeeMark, relativeTime, useNav } from "./ui";
+import { ConversationComposer } from "./thread";
+import { useConversationRuntime } from "./conversation-runtime";
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
+/** An approval the session is waiting on, drawn with the same vocabulary as every other prompt. The gate itself is
+ * answered in the conversation, where its native controls are. */
+const approvalCard = (employee: string, message: string) => ({
+  _type: "Card",
+  children: [
+    { _type: "Text", value: `${employee} needs your approval to continue`, weight: "semibold" },
+    { _type: "Text", value: message, color: "secondary" },
+    { _type: "Button", label: "Review in the conversation", buttonStyle: "primary", _action: { type: "open" } },
+  ],
+});
+
+function lastVisitKey() { return "aicafe:last-home-visit"; }
+
+export function Home({ preselect }: { preselect?: string }) {
+  const data = useWorkspace();
+  const nav = useNav();
+  const active = data.employees.filter((e) => e.state === "active");
+  // Home is the native thread list's new thread; its composer starts a conversation with the chosen employee.
+  const { employee: selected, chooseEmployee } = useConversationRuntime();
+  useEffect(() => { if (preselect) chooseEmployee(preselect); }, [preselect, chooseEmployee]);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [since] = useState(() => {
+    try { return Number(localStorage.getItem(lastVisitKey())) || 0; } catch { return 0; }
+  });
+  useEffect(() => () => { try { localStorage.setItem(lastVisitKey(), String(Date.now())); } catch { /* convenience only */ } }, []);
+
+  const deck = data.pending;
+  const top = deck[0];
+  const answerable = top ? canAnswerDecision(top.conversationId, data.decisions, data.catalog) : false;
+  const topEmployee = top ? data.employees.find((e) => e.id === top.employeeId) : undefined;
+  const handled = useMemo(() => data.conversations
+    .filter((c) => c.lastActiveAt && c.lastActiveAt * 1000 > since && !deck.some((d) => d.conversationId === c.id))
+    .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)), [data.conversations, deck, since]);
+
+  // The deck answers an employee's prompt outside its conversation: the same vocabulary draws it, and the owner's
+  // action returns as the call's native tool result.
+  const answer = async (action: unknown) => {
+    if (!top || top.kind !== "prompt" || !topEmployee || !answerable) return;
+    setLeaving(top.call.call_id);
+    try {
+      await data.respond(top.conversationId, top.call, action);
+      nav.toast(`Answered. ${topEmployee.name} is on it.`);
+    } catch {
+      nav.toast("Your answer wasn't confirmed. Try again.");
+    } finally {
+      setLeaving(null);
+    }
+  };
+
+  // A saved copy that is behind (its refresh failed, or newer activity hasn't been re-read) may show a question the
+  // session has since settled, so it can be read and opened but not answered until the copy is confirmed.
+
+  const header = top && topEmployee ? (
+    <div className="choice-who"><EmployeeMark employee={topEmployee} size={28} /><b>{topEmployee.name}</b>
+      <span className="tnum">{deck.length > 1 ? `1 of ${deck.length}` : "Needs you"}</span>
+      <button className="link" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Open chat</button></div>
+  ) : null;
+
+  // Only confirmed state may say nothing is waiting or that there is no team.
+  const summary = decisionSummary(data.decisions, data.catalog, active.length);
+  const lede = !data.loaded ? null : {
+    waiting: summary.kind === "waiting" && <><b>{summary.count === 1 ? "One decision needs you." : `${summary.count} decisions need you.`}</b>{{
+      complete: " Everything else is handled.",
+      refreshing: " Checking for the latest from your team.",
+      incomplete: " Some conversations couldn't be checked, so there may be more.",
+    }[summary.coverage]}</>,
+    refreshing: <><b>Checking for the latest from your team.</b> This takes a moment.</>,
+    unknown: <><b>Your workspace couldn&apos;t be loaded.</b> Your team keeps working; try again in a moment.</>,
+    incomplete: <><b>Some of your workspace couldn&apos;t be checked.</b> There may be decisions waiting.</>,
+    paused: summary.kind === "paused" && <><b>Nothing needs you right now.</b> {summary.count === 1 ? "One decision waits" : `${summary.count} decisions wait`} for a paused employee.</>,
+    "no-team": <>Add your first employee to get started.</>,
+    clear: data.startupFailure ? <><b>Your team is saved.</b> Standing work has not finished starting.</> : <><b>You&apos;re all caught up.</b> Your team is handling the rest.</>,
+  }[summary.kind];
+  const gaps = data.decisions.unchecked.length;
+
+  return (
+    <div className="scroll"><div className="col home">
+      <h1 className="greet">{greeting()}</h1>
+      <p className="lede">{lede ?? <span className="skeleton" style={{ display: "inline-block", width: 280, height: 20 }} />}</p>
+
+      {top && topEmployee && (
+        <div className="deck">
+          {deck.length > 2 && <div className="ghost g2" />}{deck.length > 1 && <div className="ghost g1" />}
+          <div className={"rich choice" + (leaving && top.kind === "prompt" && leaving === top.call.call_id ? " leaving" : "")} key={pendingKey(top)}>
+            {header}
+            <fieldset className="closed-prompt" disabled={top.kind === "prompt" && !answerable}>
+              <div data-aui="root">{renderGenerativeUI(
+              top.kind === "prompt" ? top.call.arguments : approvalCard(topEmployee.name, pendingTitle(top)),
+              ownerComponentLibrary,
+              { status: "done", dispatch: top.kind === "prompt" ? (answerable ? answer : undefined) : () => nav.go({ name: "thread", id: top.conversationId }) },
+              )}</div>
+            </fieldset>
+            {top.kind === "prompt" && !answerable && <p role="status">Refresh this decision before answering.</p>}
+          </div>
+        </div>
+      )}
+
+      <div style={{ marginTop: top ? 30 : 0 }}>
+        {active.length > 0
+          ? <><ConversationComposer home={{
+              employees: data.employees, selected, onSelect: chooseEmployee, autoFocus: !top,
+              placeholder: selected ? `Ask ${selected.name} anything, or give the team a goal` : "Message your team",
+            }} />
+          <div className="suggest" aria-label="Suggestions">
+            <ThreadPrimitive.Suggestions>
+              {() => (
+                <SuggestionPrimitive.Trigger send asChild>
+                  <button type="button"><SuggestionPrimitive.Title /></button>
+                </SuggestionPrimitive.Trigger>
+              )}
+            </ThreadPrimitive.Suggestions>
+          </div></>
+          : data.catalog === "confirmed" && <div className="notice plain"><Icon n="userplus" /><div><b style={{ fontWeight: 600 }}>No employees yet.</b> Add an employee, or start from a suggested role, to begin. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Open Team</button></div></div>}
+      </div>
+
+      {data.employees.length > 0 && (
+        <div className="strip" aria-label="Your team">
+          {data.employees.map((e) => (
+            <button key={e.id} onClick={() => nav.go({ name: "employee", id: e.id })} aria-label={`${e.name}, ${e.role}`}>
+              <EmployeeMark employee={e} size={64} status halo state={data.employeeMood(e)} /><span>{e.name}</span>
+            </button>
+          ))}
+          <button onClick={() => nav.go({ name: "team" })} aria-label="Manage team"><span className="add-tile"><Icon n="userplus" /></span><span>Team</span></button>
+        </div>
+      )}
+
+      {handled.length > 0 && (
+        <>
+          <button className="digest" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <span className="marks-stack">{[...new Map(handled.map((c) => [c.employee.id, c])).values()].slice(0, 4).map((c) => {
+              const e = data.employees.find((x) => x.id === c.employee.id);
+              return e ? <EmployeeMark key={c.id} employee={e} size={32} /> : null;
+            })}</span>
+            <span className="dg-t"><b>{handled.length === 1 ? "1 update" : `${handled.length} updates`}</b> while you were away<small>{handled.slice(0, 4).map((c) => `${c.employee.name}: ${data.titleOf(c)}`).join(" · ")}</small></span>
+            <Icon n={open ? "down" : "right"} sm />
+          </button>
+          {open && (
+            <ul className="feed" style={{ marginTop: 8 }}>
+              {handled.map((c) => {
+                const e = data.employees.find((x) => x.id === c.employee.id);
+                return (
+                  <li key={c.id}><button className="feed-row" onClick={() => nav.go({ name: "thread", id: c.id })}>
+                    {e ? <EmployeeMark employee={e} size={34} /> : <span />}
+                    <span style={{ minWidth: 0 }}><span className="who"><b>{c.employee.name}</b>{c.employee.role}</span><span className="what">{data.titleOf(c)}</span></span>
+                    <span className="when">{relativeTime(c.lastActiveAt)}</span>
+                  </button></li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+      {gaps > 0 && !data.failure && <div className="banner warn" role="status"><Icon n="alert" /><span>{gaps === 1 ? "1 conversation" : `${gaps} conversations`} couldn&apos;t be checked for decisions.</span><button onClick={() => void data.refresh()}>Retry</button></div>}
+      {data.startupFailure && <div className="banner warn" role="alert"><Icon n="alert" /><span>Starter workforce setup: {data.startupFailure}</span><button onClick={() => void data.retryStartup()}>Retry setup</button></div>}
+      {data.failure && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.failure}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
+    </div></div>
+  );
+}
+

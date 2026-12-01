@@ -1,0 +1,472 @@
+import { postgresPool, workforceTransactionUrl, workforceSessionUrl, scopedReaderUrl } from "./postgres-connection";
+import { createClient } from "@supabase/supabase-js";
+import { Pool, type PoolClient } from "pg";
+
+export type WorkforceConnection = PoolClient;
+/** Persisted UI interaction receipt; storage owns this shape, not the conversation runtime. */
+export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
+export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
+export type Owner = { userId: string; businessId: string };
+export type Employee = {
+  id: string;
+  business_id: string;
+  authorized_by: string;
+  name: string;
+  role: string;
+  objectives: string;
+  state: "provisioning" | "active" | "paused" | "removed";
+  agent_id: string | null;
+  work_session_id: string | null;
+  autonomous: boolean;
+  appearance: Appearance;
+};
+/** Owner-chosen presentation of an employee. Grants no authority. */
+export type Appearance = { kind?: string; color?: string | null };
+export type BusinessProfile = { name: string | null; timezone: string | null; currency: string | null };
+type VersionedEmployee = Employee & { row_version: string };
+type GrantedEmployee = Employee & { authorization_version: string };
+export type EmployeeProfile = Pick<Employee, "name" | "role" | "objectives" | "autonomous">;
+export type Lesson = {
+  id: string;
+  topic: string;
+  lesson: string;
+  source: string;
+  revision: number;
+  author: "employee" | "owner";
+  updated_at: string;
+};
+export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential"; requesterId: string; id: string };
+type WorkReceipt = {
+  kind: WorkRequest["kind"];
+  requester_id: string;
+  request_id: string;
+  recipient_id: string;
+  input_digest: string;
+  dispatched: boolean;
+  native_id: string | null;
+};
+const requestKeys = (request: WorkRequest) => [request.businessId, request.kind, request.requesterId, request.id];
+
+export class Membership {
+  constructor(private readonly url: string, private readonly key: string, private readonly defaultBusinessId?: string) {}
+
+  async authorize(bearer: string, requestedBusinessId?: string): Promise<Owner | "unauthenticated" | "forbidden"> {
+    const supabase = createClient(this.url, this.key, {
+      global: { headers: { Authorization: `Bearer ${bearer}` } },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { data, error } = await supabase.auth.getUser(bearer);
+    if (error && (error.status === undefined || error.status >= 500)) throw error;
+    if (!data.user) return "unauthenticated";
+    // The application owns Supabase. Auth identifies the owner; existing RLS
+    // and membership rows decide which workspace(s) the owner may use.
+    let memberships = supabase.from("memberships")
+      .select("business_id, role, can_see_profit").eq("user_id", data.user.id)
+      .eq("role", "owner").eq("can_see_profit", true);
+    if (requestedBusinessId) memberships = memberships.eq("business_id", requestedBusinessId);
+    const result = await memberships;
+    if (result.error) throw result.error;
+    const eligible = (result.data ?? []).filter(row => row.role === "owner" && row.can_see_profit);
+    // A single café needs no selector. For existing multi-café accounts a
+    // configured default is permitted only if membership independently proves it.
+    const selected = eligible.length === 1 ? eligible[0]
+      : eligible.find(row => row.business_id === this.defaultBusinessId && !requestedBusinessId);
+    return selected ? { userId: data.user.id, businessId: selected.business_id } : "forbidden";
+  }
+
+  /** Reads the business profile with the owner's own row-level access. */
+  async business(bearer: string, owner: Owner): Promise<BusinessProfile | null> {
+    const supabase = createClient(this.url, this.key, {
+      global: { headers: { Authorization: `Bearer ${bearer}` } },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { data, error } = await supabase.from("businesses")
+      .select("name, timezone, currency").eq("id", owner.businessId).maybeSingle();
+    if (error) throw error;
+    return data ?? null;
+  }
+}
+
+export class WorkforceStore {
+  private readonly pool: Pool;
+  private readonly lockPool: Pool;
+
+  constructor(private readonly connectionString: string) {
+    const transactionUrl = workforceTransactionUrl(connectionString);
+    this.pool = postgresPool(transactionUrl, "transaction");
+    const sessionUrl = workforceSessionUrl(connectionString);
+    // Keep long-lived advisory locks isolated from ordinary short operations.
+    this.lockPool = transactionUrl === sessionUrl && process.env.VERCEL !== "1" ? this.pool : postgresPool(sessionUrl, "session");
+  }
+
+  async close() {
+    await Promise.all([this.pool.end(), ...(this.lockPool === this.pool ? [] : [this.lockPool.end()])]);
+  }
+
+  async lock<T>(id: string | readonly string[], run: (connection: PoolClient) => Promise<T>): Promise<T | undefined> {
+    // Session advisory locks must never travel through transaction pooling.
+    const connection = await this.lockPool.connect();
+    try {
+      const keys = typeof id === "string" ? [id] : id;
+      for (const key of [...new Set(keys.map((value) => value.toLowerCase()))].sort()) {
+        const lock = await connection.query<{ acquired: boolean }>(
+          "select pg_try_advisory_lock(hashtextextended($1, 0)) as acquired",
+          [`aicafe-workforce:${key}`],
+        );
+        if (!lock.rows[0].acquired) return;
+      }
+      return await run(connection);
+    } finally {
+      // Release native session locks before returning; socket close alone can leave a short
+      // race before PostgreSQL observes disconnect. Destroy the connection as a fallback.
+      try { await connection.query("select pg_advisory_unlock_all()"); }
+      catch { /* A broken connection is discarded; PostgreSQL releases its session locks. */ }
+      finally { connection.release(true); }
+    }
+  }
+
+  async employees(owner: Owner, connection: Pool | PoolClient = this.pool, forShare = false) {
+    return (await connection.query<VersionedEmployee>(
+      `select *, xmin::text || ':' || ctid::text as row_version from aicafe_workforce.employees
+       where business_id = $1 and authorized_by = $2 and state <> 'removed' order by created_at, id
+       ${forShare ? "for share" : ""}`,
+      [owner.businessId, owner.userId],
+    )).rows;
+  }
+
+  async employee(owner: Owner, id: string, connection = this.pool as Pool | PoolClient, forShare = false) {
+    return (await connection.query<VersionedEmployee>(
+      `select *, xmin::text || ':' || ctid::text as row_version from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 and id = $3
+       ${forShare ? "for share" : ""}`,
+      [owner.businessId, owner.userId, id],
+    )).rows[0];
+  }
+
+  async allEmployeeIds(owner: Owner, connection: WorkforceConnection) {
+    const { rows } = await connection.query<{ id: string }>(
+      "select id from aicafe_workforce.employees where business_id = $1 and authorized_by = $2",
+      [owner.businessId, owner.userId],
+    );
+    return rows.map(({ id }) => id);
+  }
+
+  async widgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
+    return (await connection.query<WidgetSnapshot>(
+      'select tool_call_id as "toolCallId", interaction from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 order by updated_at',
+      [owner.businessId,owner.userId,employeeId,sessionId])).rows;
+  }
+
+  async saveWidgetInteraction(owner:Owner,employeeId:string,sessionId:string,snapshot:WidgetSnapshot,connection:WorkforceConnection) {
+    return (await connection.query<WidgetSnapshot>(
+      'insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction) values($1,$2,$3,$4,$5,$6::jsonb) on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update set interaction=excluded.interaction,updated_at=now() returning tool_call_id as "toolCallId",interaction',
+      [owner.businessId,owner.userId,employeeId,sessionId,snapshot.toolCallId,JSON.stringify(snapshot.interaction)])).rows[0];
+  }
+
+  async deleteWidgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
+    await connection.query("delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4",[owner.businessId,owner.userId,employeeId,sessionId]);
+  }
+
+  async conversationFeedback(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ messageId: string; rating: "positive" | "negative"; comment: string | null }>(
+      `select message_id as "messageId", rating, comment from aicafe_workforce.conversation_feedback
+       where business_id = $1 and owner_id = $2 and employee_id = $3 and session_id = $4 order by message_id`,
+      [owner.businessId, owner.userId, employeeId, sessionId],
+    )).rows;
+  }
+
+  async saveConversationFeedback(owner: Owner, employeeId: string, sessionId: string,
+    feedback: { messageId: string; rating: "positive" | "negative"; comment?: string | null }, connection: WorkforceConnection) {
+    return (await connection.query<{ messageId: string; rating: "positive" | "negative"; comment: string | null }>(
+      `insert into aicafe_workforce.conversation_feedback (business_id, owner_id, employee_id, session_id, message_id, rating, comment)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (business_id, owner_id, employee_id, session_id, message_id)
+       do update set rating = excluded.rating, comment = excluded.comment, updated_at = now()
+       returning message_id as "messageId", rating, comment`,
+      [owner.businessId, owner.userId, employeeId, sessionId, feedback.messageId, feedback.rating, feedback.comment ?? null],
+    )).rows[0];
+  }
+
+  async deleteConversationFeedback(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
+    await connection.query(
+      "delete from aicafe_workforce.conversation_feedback where business_id = $1 and owner_id = $2 and employee_id = $3 and session_id = $4",
+      [owner.businessId, owner.userId, employeeId, sessionId],
+    );
+  }
+
+  async claimMembershipRevocations(businessId: string | null = null) {
+    return (await this.pool.query<{ receipt: string; business_id: string; owner_id: string }>(
+      "select * from aicafe_workforce.claim_membership_revocations($1)", [businessId],
+    )).rows;
+  }
+
+  async acknowledgeMembershipRevocation(owner: Owner, receipt: string) {
+    await this.pool.query("select aicafe_workforce.acknowledge_membership_revocation($1, $2, $3)",
+      [receipt, owner.businessId, owner.userId]);
+  }
+
+  async ownerOfNativeEmployee(agentId: string, businessId: string, employeeId: string) {
+    return (await this.pool.query<Owner>(
+      `select business_id as "businessId", authorized_by as "userId"
+       from aicafe_workforce.employees where agent_id = $1 and business_id = $2 and id = $3`,
+      [agentId, businessId, employeeId],
+    )).rows[0];
+  }
+
+  async authorizedEmployee(owner: Owner, id: string, connection = this.pool as Pool | PoolClient) {
+    return (await connection.query<Employee>(
+      `select * from aicafe_workforce.employees
+       where business_id = $1 and authorized_by = $2 and id = $3 and state = 'active'
+         and aicafe_workforce.owner_authorized(business_id, authorized_by)`,
+      [owner.businessId, owner.userId, id],
+    )).rows[0];
+  }
+
+  async grant(id: string, digest: string, connection = this.pool as Pool | PoolClient) {
+    return (await connection.query<GrantedEmployee>(
+      `select e.*, e.xmin::text || ':' || e.ctid::text || '/' || membership.version as authorization_version
+       from aicafe_workforce.employees e
+       cross join lateral (select aicafe_workforce.owner_authorization_version(e.business_id,e.authorized_by) as version) membership
+       where e.id = $1 and e.grant_digest = $2 and e.state = 'active'
+         and membership.version is not null
+       for share of e`,
+      [id, digest],
+    )).rows[0];
+  }
+
+  async readerConnection(principal: { businessId: string; ownerId: string; employeeId?: string; grantDigest?: string }) {
+    if (!principal.employeeId || !principal.grantDigest) throw new Error("Employee reader grant unavailable");
+    const { rows: [credential] } = await this.pool.query<{
+      reader_login: string; reader_password: string; business_id: string; owner_id: string;
+    }>("select * from aicafe_workforce.reader_credential($1,$2)", [principal.employeeId, principal.grantDigest]);
+    if (!credential || credential.business_id !== principal.businessId || credential.owner_id !== principal.ownerId)
+      throw new Error("Business reader is not scoped to this workspace and authorizing owner.");
+    return scopedReaderUrl(this.connectionString, credential.reader_login, credential.reader_password);
+  }
+
+  async ownerAuthorizationVersion(connection: WorkforceConnection, owner: Owner) {
+    const { rows: [row] } = await connection.query<{ version: string | null }>(
+      "select aicafe_workforce.owner_authorization_version($1,$2) as version",
+      [owner.businessId, owner.userId]);
+    return row.version;
+  }
+
+  async ownerAuthorized(connection: WorkforceConnection, owner: Owner) {
+    const result = await connection.query<{ allowed: boolean }>(
+      "select aicafe_workforce.owner_authorized($1, $2) as allowed",
+      [owner.businessId, owner.userId],
+    );
+    return result.rows[0].allowed;
+  }
+
+  async withConnection<T>(run: (connection: PoolClient) => Promise<T>) {
+    const connection = await this.pool.connect();
+    try {
+      const result = await run(connection);
+      connection.release();
+      return result;
+    } catch (error) {
+      connection.release(true);
+      throw error;
+    }
+  }
+
+  withGrant<T>(id: string, digest: string, run: (employee: GrantedEmployee | undefined, connection: PoolClient) => Promise<T>) {
+    return this.withConnection((connection) =>
+      this.transaction(connection, async () => run(await this.grant(id, digest, connection), connection)));
+  }
+
+  async transaction<T>(connection: WorkforceConnection, run: () => Promise<T>) {
+    await connection.query("begin");
+    try {
+      const result = await run();
+      await connection.query("commit");
+      return result;
+    } catch (error) {
+      await connection.query("rollback");
+      throw error;
+    }
+  }
+
+  async reserve(connection: PoolClient, owner: Owner, id: string, profile: EmployeeProfile, digest: string) {
+    await connection.query(
+      `insert into aicafe_workforce.employees
+       (id, business_id, authorized_by, name, role, objectives, autonomous, grant_digest)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
+       on conflict (id) do nothing`,
+      [id, owner.businessId, owner.userId, profile.name, profile.role, profile.objectives, profile.autonomous, digest],
+    );
+    return this.employee(owner, id, connection);
+  }
+
+  async providerReference(connection: PoolClient, employee: Employee, field: "agent_id" | "work_session_id", value: string) {
+    const updated = await connection.query<VersionedEmployee>(
+      `update aicafe_workforce.employees
+       set ${field} = $1
+       where id = $2 and business_id = $3
+       returning *, xmin::text || ':' || ctid::text as row_version`,
+      [value, employee.id, employee.business_id],
+    );
+    if (!updated.rows[0]) throw new Error("Employee update did not match a record.");
+    return updated.rows[0];
+  }
+
+  async setState(connection: PoolClient, employee: Employee, state: Employee["state"]) {
+    const updated = await connection.query<VersionedEmployee>(
+      `update aicafe_workforce.employees set state = $1
+       where id = $2 and business_id = $3
+       returning *, xmin::text || ':' || ctid::text as row_version`,
+      [state, employee.id, employee.business_id],
+    );
+    if (!updated.rows[0]) throw new Error("Employee update did not match a record.");
+    return updated.rows[0];
+  }
+
+  async setAppearance(owner: Owner, id: string, appearance: Appearance, connection: Pool | PoolClient = this.pool) {
+    const updated = await connection.query<Employee>(
+      `update aicafe_workforce.employees set appearance = $1
+       where business_id = $2 and authorized_by = $3 and id = $4 and state <> 'removed' returning *`,
+      [appearance, owner.businessId, owner.userId, id],
+    );
+    return updated.rows[0];
+  }
+
+  async edit(connection: PoolClient, employee: Employee, changes: Pick<EmployeeProfile, "name" | "role" | "objectives">) {
+    await connection.query(
+      `update aicafe_workforce.employees set name = $1, role = $2, objectives = $3
+       where id = $4 and business_id = $5`,
+      [changes.name, changes.role, changes.objectives, employee.id, employee.business_id],
+    );
+    return { ...employee, ...changes };
+  }
+
+  async reserveRequest(connection: PoolClient, request: WorkRequest, recipientId: string, digest: string) {
+    const inserted = await connection.query(
+      `insert into aicafe_workforce.work_requests
+       (business_id, kind, requester_id, request_id, recipient_id, input_digest)
+       values ($1, $2, $3, $4, $5, $6) on conflict do nothing`,
+      [...requestKeys(request), recipientId, digest],
+    );
+    return inserted.rowCount === 1;
+  }
+
+  async workRequest(connection: PoolClient, request: WorkRequest) {
+    return (await connection.query<WorkReceipt>(
+      `select * from aicafe_workforce.work_requests
+       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4`,
+      requestKeys(request),
+    )).rows[0];
+  }
+
+  async dispatchRequest(connection: PoolClient, request: WorkRequest) {
+    const result = await connection.query(
+      `update aicafe_workforce.work_requests set dispatched = true
+       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and not dispatched and native_id is null`,
+      requestKeys(request),
+    );
+    return result.rowCount === 1;
+  }
+
+  async employeeRequests(connection: PoolClient | undefined, employee: Employee) {
+    return (await (connection ?? this.pool).query<WorkReceipt>(
+      `select * from aicafe_workforce.work_requests where business_id = $1 and recipient_id = $2`,
+      [employee.business_id, employee.id],
+    )).rows;
+  }
+
+  // OpenAI owns session history and pagination. Only confirmed native IDs
+  // which have never been positively observed in its index need reconciliation.
+  async pendingConversationReceipts(owner: Owner, connection: WorkforceConnection, limit?: number) {
+    return (await connection.query<WorkReceipt>(
+      `select r.* from aicafe_workforce.work_requests r
+       join aicafe_workforce.employees e on e.business_id=r.business_id and e.id=r.recipient_id
+       where r.business_id=$1 and r.requester_id=$2 and r.kind='conversation'
+         and r.native_id is not null and r.native_indexed_at is null
+         and e.authorized_by=$2 and e.state<>'removed'
+       order by r.native_confirmed_at desc nulls last,r.request_id
+       limit $3`, [owner.businessId,owner.userId,limit ?? null])).rows;
+  }
+
+  async observeIndexedConversations(owner: Owner, connection: WorkforceConnection, nativeIds: readonly string[]) {
+    if (!nativeIds.length) return;
+    await connection.query(
+      `update aicafe_workforce.work_requests set native_indexed_at=now()
+       where business_id=$1 and requester_id=$2 and kind='conversation'
+         and native_id=any($3::text[]) and native_indexed_at is null`,
+      [owner.businessId,owner.userId,nativeIds]);
+  }
+
+  async releaseRequest(connection: PoolClient, request: WorkRequest) {
+    await connection.query(
+      `delete from aicafe_workforce.work_requests
+       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and native_id is null`,
+      requestKeys(request),
+    );
+  }
+
+  async recordRequest(connection: PoolClient, request: WorkRequest, nativeId: string) {
+    await connection.query(
+      `update aicafe_workforce.work_requests set native_id = $5, dispatched = true,
+         native_confirmed_at = case when kind='conversation' and (native_id is distinct from $5 or native_confirmed_at is null) then now() else native_confirmed_at end,
+         native_indexed_at = case when native_id is distinct from $5 then null else native_indexed_at end
+       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4`,
+      [...requestKeys(request), nativeId],
+    );
+  }
+
+  async ownsPeerSession(requester: Employee, sessionId: string, connection: Pool | PoolClient = this.pool) {
+    return (await connection.query(
+      `select 1 from aicafe_workforce.work_requests r
+       join aicafe_workforce.employees recipient on recipient.business_id = r.business_id and recipient.id = r.recipient_id
+       where r.business_id = $1 and r.kind = 'peer' and r.requester_id = $2 and r.native_id = $3
+         and recipient.authorized_by = $4 and recipient.state <> 'removed'
+       for share of recipient`,
+      [requester.business_id, requester.id, sessionId, requester.authorized_by],
+    )).rowCount === 1;
+  }
+
+  async lessons(employee: Employee, connection: Pool | PoolClient = this.pool) {
+    return (await connection.query<Lesson>(
+      `select id, topic, lesson, source, revision, author, updated_at
+       from aicafe_workforce.lessons
+       where business_id = $1 and employee_id = $2 and revoked_at is null
+       order by updated_at, id`,
+      [employee.business_id, employee.id],
+    )).rows;
+  }
+
+  async remember(employee: Employee, id: string, learning: Learning, connection: Pool | PoolClient = this.pool) {
+    const result = await connection.query<Lesson>(
+      `insert into aicafe_workforce.lessons (business_id, employee_id, id, topic, lesson, source, author)
+       values ($1, $2, $3, $4, $5, $6, 'employee')
+       on conflict (business_id, employee_id, id) do nothing
+       returning id, topic, lesson, source, revision, author, updated_at`,
+      [employee.business_id, employee.id, id, learning.topic, learning.lesson, learning.source],
+    );
+    return result.rows[0];
+  }
+
+  async reviseLesson(employee: Employee, id: string, revision: number, author: Lesson["author"], learning?: Learning,
+    connection: Pool | PoolClient = this.pool) {
+    const scope = [employee.business_id, employee.id, id, revision, author];
+    const result = learning
+      ? await connection.query<Lesson>(
+        `update aicafe_workforce.lessons
+         set topic = $6, lesson = $7, source = $8, author = $5,
+             revision = revision + 1, updated_at = now()
+         where business_id = $1 and employee_id = $2 and id = $3 and revision = $4
+           and revoked_at is null and ($5 = 'owner' or author = 'employee')
+         returning id, topic, lesson, source, revision, author, updated_at`,
+        [...scope, learning.topic, learning.lesson, learning.source],
+      )
+      : await connection.query<Lesson>(
+        `update aicafe_workforce.lessons
+         set revoked_at = now(), author = $5, revision = revision + 1, updated_at = now()
+         where business_id = $1 and employee_id = $2 and id = $3 and revision = $4
+           and revoked_at is null and ($5 = 'owner' or author = 'employee')
+         returning id, topic, lesson, source, revision, author, updated_at`,
+        scope,
+      );
+    return result.rows[0];
+  }
+}

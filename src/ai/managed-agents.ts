@@ -1,0 +1,297 @@
+import OpenAI from "openai";
+import type {
+  AgentSession,
+  AgentSessionEvent,
+  AgentSessionInputMessageParam,
+  AgentSessionItem,
+  AgentBrowserAuthenticationSubmitParam,
+  AgentBrowserAuthenticationCancelParam,
+  AgentBrowserOriginAccessParam,
+  AgentToolParam,
+  PersistedAgentToolParam,
+} from "openai/resources/beta/agents";
+import type {
+  Automation,
+  AutomationCreateParams,
+  AutomationUpdateParams,
+} from "openai/resources/beta/agents/automations/automations";
+import type { Turn } from "openai/resources/beta/agents/sessions/turns/turns";
+
+export type { AgentSession, AgentSessionEvent, AgentSessionItem, Turn, Automation };
+export type ComputerApprovalResponse = AgentBrowserAuthenticationSubmitParam | AgentBrowserAuthenticationCancelParam | AgentBrowserOriginAccessParam;
+export type ComputerApprovalRequest = Extract<AgentSession["required_actions"][number], { type: "computer_use_approval_request" }>["request"];
+export type AgentInput = AgentSessionInputMessageParam["content"];
+export type Routine = Omit<
+  Extract<AutomationCreateParams, { type: "periodic" }>,
+  "target"
+> | Omit<Extract<AutomationCreateParams, { type: "once" }>, "target">;
+
+type ConversationInput = {
+  agentId: string;
+  tools: AgentToolParam[];
+  businessVault?: { vaultId: string; credentialId: string };
+  metadata: Record<string, string>;
+  input?: string | AgentInput;
+  hosted?: boolean;
+};
+
+const message = (input: AgentInput): AgentSessionInputMessageParam => ({
+  role: "user",
+  content: input,
+});
+
+export class ManagedAgents {
+  private readonly api;
+
+  constructor(
+    private readonly client: OpenAI,
+    private readonly model: string,
+    private readonly mcpUrl: string,
+    /** Native function tools the owner's client answers, such as Assistant UI's `prompt_user`. */
+    private readonly functionTools: Extract<PersistedAgentToolParam, { type: "function" }>[] = [],
+    private readonly stagingMcp?: { url: string; protectionSecret: string },
+  ) {
+    this.api = client.beta.agents;
+  }
+
+  private tools(autonomous: boolean): PersistedAgentToolParam[] {
+    const tools: PersistedAgentToolParam[] = [{
+      type: "mcp",
+      server_label: "aicafe",
+      required: true,
+      connection_origin: "service",
+      transport: { type: "http", server_url: this.mcpUrl },
+    }, { type: "web_search" }];
+    if (autonomous) tools.push({ type: "automations" });
+    return [...tools, ...this.functionTools];
+  }
+
+  saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string; autonomous: boolean }) {
+    // Native creates have no documented idempotency key. Let receipts reconcile
+    // an uncertain acknowledgement instead of letting the transport repeat it.
+    return this.api.create({
+      name: profile.name,
+      instructions: profile.instructions,
+      model: this.model,
+      metadata: { employee_id: profile.id, business_id: profile.businessId },
+      tools: this.tools(profile.autonomous),
+      multi_agent: { enabled: true },
+    }, { maxRetries: 0 });
+  }
+
+  editEmployee(id: string, name: string) {
+    return this.api.update(id, { name, model: this.model }, { maxRetries: 0 });
+  }
+
+  async agentForEmployee(businessId: string, employeeId: string) {
+    for await (const agent of this.api.list()) {
+      if (agent.metadata?.business_id === businessId && agent.metadata?.employee_id === employeeId) return agent;
+    }
+  }
+
+  get businessMcpUrl() { return this.stagingMcp?.url ?? this.mcpUrl; }
+
+  createEmployeeVault(metadata: Record<string, string>) {
+    return this.api.vaults.create({ name: "AI Cafe employee MCP", metadata }, { maxRetries: 0 });
+  }
+
+  async findEmployeeVault(metadata: Record<string, string>) {
+    // Metadata search can lag; the application receipt forbids another create after an uncertain response.
+    for await (const vault of this.api.vaults.list({ metadata })) {
+      if (Object.entries(metadata).every(([key, value]) => vault.metadata[key] === value)) return vault;
+    }
+  }
+
+  createBusinessCredential(vaultId: string, metadata: Record<string, string>, token: string) {
+    return this.api.vaults.credentials.create(vaultId, {
+      name: "AI Cafe scoped business MCP",
+      metadata,
+      auth: { type: "static_bearer", mcp_server_url: this.businessMcpUrl, token },
+    }, { maxRetries: 0 });
+  }
+
+  async findBusinessCredential(vaultId: string, metadata: Record<string, string>) {
+    for await (const credential of this.api.vaults.credentials.list(vaultId, { metadata })) {
+      if (credential.auth.type === "static_bearer" && credential.auth.mcp_server_url === this.businessMcpUrl &&
+          Object.entries(metadata).every(([key, value]) => credential.metadata[key] === value)) return credential;
+    }
+  }
+
+  async deleteEmployeeVault(vaultId: string) {
+    try { await this.api.vaults.delete(vaultId, { maxRetries: 0 }); }
+    catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
+  }
+
+  async sessionTools(agentId: string): Promise<AgentToolParam[]> {
+    const saved = await this.api.retrieve(agentId);
+    // Session tool overrides replace the whole native list. Only the verified
+    // AI Cafe service origin receives this employee's business credential.
+    let connected = false;
+    const tools = saved.tools.map((tool) => {
+      if (tool.type !== "mcp" || tool.server_label !== "aicafe") return tool;
+      if (tool.transport.type !== "http" || tool.transport.server_url !== this.mcpUrl || tool.credential_id) {
+        throw new Error("The saved employee does not have the configured business MCP origin.");
+      }
+      connected = true;
+      return { ...tool, connection_origin: "service" as const,
+        transport: { type: "http" as const, server_url: this.businessMcpUrl,
+          ...(this.stagingMcp ? { headers: { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } } : {}) } };
+    });
+    if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
+    if (saved.model !== this.model) {
+      const updated = await this.api.update(agentId, { model: this.model }, { maxRetries: 0 });
+      if (updated.model !== this.model) throw new Error("OpenAI has not confirmed the required employee model.");
+    }
+    // Employees saved before a function tool existed never persisted it. The session list is the whole list, so any
+    // configured function tool the saved agent lacks is added here and every conversation reaches it.
+    const present = new Set(tools.flatMap((tool) => tool.type === "function" ? [tool.name] : []));
+    return [...tools, ...this.functionTools.filter((tool) => tool.type === "function" && !present.has(tool.name))];
+  }
+
+  createSession(input: ConversationInput) {
+    const tools: AgentToolParam[] = input.tools.filter(tool => tool.type !== "computer_use");
+    if (input.hosted) tools.push({ type: "computer_use", include_screenshots: true });
+    return this.api.sessions.create({
+      agent_id: input.agentId,
+      agent: { model: this.model, tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+        ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
+      ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
+      environment: input.hosted ? { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } : { type: "none" },
+      metadata: input.metadata,
+      ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
+    }, { maxRetries: 0 });
+  }
+
+  session(id: string, signal?: AbortSignal) {
+    return this.api.sessions.retrieve(id, { signal });
+  }
+
+  /** Saved-agent changes do not propagate to existing native sessions. */
+  private async ensureSessionModel(sessionId: string) {
+    const session = await this.session(sessionId);
+    if (session.agent.model === this.model) return;
+    const updated = await this.api.sessions.update(sessionId, { agent: { model: this.model } }, { maxRetries: 0 });
+    if (updated.agent.model !== this.model) throw new Error("OpenAI has not confirmed the required session model.");
+  }
+
+  sessions(agentId: string, metadata: Record<string, string>, signal?: AbortSignal) {
+    return this.api.sessions.list({ agent_id: agentId, metadata }, { signal });
+  }
+
+  sessionPage(metadata: Record<string, string>, pagination: { after?: string; limit?: number }, signal?: AbortSignal) {
+    return this.api.sessions.list({ metadata, ...pagination }, { signal });
+  }
+
+  updateSessionMetadata(id: string, metadata: Record<string, string>) {
+    return this.api.sessions.update(id, { metadata }, { maxRetries: 0 });
+  }
+
+  deleteSession(id: string) {
+    return this.api.sessions.delete(id, { maxRetries: 0 });
+  }
+
+  items(sessionId: string, signal?: AbortSignal, order: "asc" | "desc" = "asc") {
+    return this.api.sessions.items.list(sessionId, { order }, { signal });
+  }
+
+  turns(sessionId: string) {
+    return this.api.sessions.turns.list(sessionId);
+  }
+
+  environment(id: string, signal?: AbortSignal) {
+    return this.api.environments.retrieve(id, { signal });
+  }
+
+  environmentFiles(id: string, page?: string, signal?: AbortSignal) {
+    return this.api.environments.files.list(id, { page }, { signal });
+  }
+
+  uploadEnvironmentFile(id: string, path: string, data: string) {
+    return this.api.environments.files.create(id, { type: "inline", path, data }, { maxRetries: 0 });
+  }
+
+  answerComputerApproval(sessionId: string, requestId: string, response: ComputerApprovalResponse) {
+    return this.api.sessions.events.create(sessionId, {
+      events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: requestId, response }],
+    }, { maxRetries: 0 });
+  }
+
+  artifacts(sessionId: string, signal?: AbortSignal) {
+    return this.api.sessions.artifacts.list(sessionId, {}, { signal });
+  }
+
+  artifact(sessionId: string, artifactId: string, signal?: AbortSignal) {
+    return this.api.sessions.artifacts.content(artifactId, { session_id: sessionId }, { signal });
+  }
+
+  subscribe(sessionId: string, signal: AbortSignal) {
+    return this.api.sessions.events.stream(sessionId, { include_obfuscation: false }, { signal });
+  }
+
+  unwrapWebhook(payload: string, headers: Headers, secret: string) {
+    return this.client.webhooks.unwrap(payload, headers, secret);
+  }
+
+  async steer(sessionId: string, input: AgentInput, key: string) {
+    await this.ensureSessionModel(sessionId);
+    await this.api.sessions.events.create(sessionId, {
+      "Idempotency-Key": key,
+      events: [{ type: "agent.session.input.message", input: [message(input)] }],
+    });
+  }
+
+  answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny" | "cancel") {
+    return this.api.sessions.events.create(sessionId, {
+      events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId,
+        response: { type: "mcp_tool_call", decision } }],
+    }, { maxRetries: 0 });
+  }
+
+  /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
+  submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }) {
+    return this.api.sessions.events.create(sessionId, {
+      events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],
+    }, { maxRetries: 0 });
+  }
+
+  cancel(sessionId: string) {
+    return this.api.sessions.events.create(sessionId, {
+      events: [{ type: "agent.session.input.cancel" }],
+    }, { maxRetries: 0 });
+  }
+
+  routines(sessionId: string) {
+    return this.api.automations.list({ session_id: sessionId });
+  }
+
+  routine(id: string) {
+    return this.api.automations.retrieve(id);
+  }
+
+  async schedule(sessionId: string, schedule: Routine, instructions: string) {
+    await this.ensureSessionModel(sessionId);
+    return this.api.automations.create({
+      ...schedule,
+      target: { type: "existing_session", session_id: sessionId, instructions },
+    }, { maxRetries: 0 });
+  }
+
+  editRoutine(id: string, fields: AutomationUpdateParams) {
+    return this.api.automations.update(id, fields, { maxRetries: 0 });
+  }
+
+  pauseRoutine(id: string) {
+    return this.api.automations.pause(id, { maxRetries: 0 });
+  }
+
+  async resumeRoutine(id: string) {
+    const routine = await this.routine(id);
+    if (routine.target.type === "existing_session") await this.ensureSessionModel(routine.target.session_id);
+    return this.api.automations.resume(id, { maxRetries: 0 });
+  }
+
+  deleteRoutine(id: string) {
+    return this.api.automations.delete(id, { maxRetries: 0 });
+  }
+
+}

@@ -1,0 +1,1638 @@
+import { createHash, createHmac } from "node:crypto";
+import OpenAI from "openai";
+import { ManagedAgents } from "../ai/managed-agents";
+import { Workforce } from "../application/workforce";
+import * as workforceRuntime from "../application/workforce";
+import { managedLifecycleRequest } from "../application/managed-lifecycle";
+import { managedConversationRequest } from "../application/conversations";
+import * as ownerHttp from "../application/http";
+import { readFileSync } from "node:fs";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { BusinessRecords } from "./business-records";
+import { serveBusinessMcp } from "../integration/business-mcp";
+import { Membership, WorkforceStore } from "./workforce-store";
+
+const url = process.env.AICAFE_TEST_POSTGRES_URL;
+const businessId = "11111111-1111-4111-8111-111111111111";
+const otherBusiness = "22222222-2222-4222-8222-222222222222";
+const owner = { businessId, userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+const readerPrincipal = { businessId, ownerId: owner.userId };
+const otherOwner = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const employeeId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const colleagueId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const lessonId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const businessTool = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://fixture.test/mcp" } };
+const isSavedAgentRead = (path: string, method?: string) =>
+  method === "GET" && /\/agents\/(?!sessions$|automations$)[^/]+$/.test(path);
+
+
+function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCredential?: (employee: string, token: string) => void) {
+  const original = options?.fetch;
+  return new OpenAI({ ...options, fetch: async (request, init) => {
+    const path = new URL(String(request)).pathname;
+    if (path.includes("/vaults")) {
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (init?.method === "GET") return Response.json({ data: [], has_more: false });
+      if (init?.method === "DELETE") return Response.json({ deleted: true });
+      if (path.endsWith("/credentials")) onCredential?.(body.metadata.employee_id, body.auth.token);
+      const suffix = createHash("sha256").update(JSON.stringify(body.metadata)).digest("hex");
+      return Response.json({ id: (path.endsWith("/credentials") ? "cred_" : "vault_") + suffix, metadata: body.metadata });
+    }
+    if (!original) throw new Error("Unexpected fixture request");
+    return original(request, init);
+  } });
+}
+
+describe("shared Supabase owner identity", () => {
+  it("resolves a tenant from actual membership and rejects unauthorized selection", async () => {
+    const otherUserId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const token = "fixture-owner-token";
+    const memberships = [
+      { business_id: businessId, user_id: owner.userId, role: "owner", can_see_profit: true },
+      { business_id: otherBusiness, user_id: otherUserId, role: "owner", can_see_profit: true },
+    ];
+    let signedIn = otherUserId;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      expect(headers.get("authorization")).toBe("Bearer " + token);
+      if (url.pathname === "/auth/v1/user") return Response.json({ id: signedIn, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} });
+      if (url.pathname === "/rest/v1/memberships") {
+        const eq = (field: string) => url.searchParams.get(field)?.replace(/^eq\./, "");
+        expect(eq("user_id")).toBe(signedIn);
+        return Response.json(memberships.filter(m => m.user_id === signedIn
+          && (!eq("business_id") || m.business_id === eq("business_id"))
+          && (!eq("role") || m.role === eq("role"))
+          && (!eq("can_see_profit") || String(m.can_see_profit) === eq("can_see_profit"))));
+      }
+      if (url.pathname === "/rest/v1/businesses") {
+        expect(url.searchParams.get("id")).toBe("eq." + otherBusiness);
+        return Response.json({ name: "Another tenant", timezone: "Europe/London", currency: "GBP" });
+      }
+      throw Error("Unexpected shared Auth fixture " + url.pathname);
+    });
+    try {
+      const membership = new Membership("https://fixture.test", "fixture-key", businessId);
+      const other = { userId: otherUserId, businessId: otherBusiness };
+      expect(await membership.authorize(token)).toEqual(other);
+      expect(await membership.authorize(token, businessId)).toBe("forbidden");
+      expect(await membership.authorize(token, otherBusiness)).toEqual(other);
+      expect(await membership.business(token, other)).toMatchObject({ name: "Another tenant" });
+      signedIn = owner.userId;
+      expect(await membership.authorize(token)).toEqual(owner);
+      expect(await membership.authorize(token, otherBusiness)).toBe("forbidden");
+      memberships.push({ business_id: otherBusiness, user_id: owner.userId, role: "owner", can_see_profit: true });
+      const noDefault = new Membership("https://fixture.test", "fixture-key");
+      expect(await noDefault.authorize(token)).toBe("forbidden");
+      expect(await noDefault.authorize(token, otherBusiness)).toEqual({ userId: owner.userId, businessId: otherBusiness });
+      memberships[2].can_see_profit = false;
+      expect(await noDefault.authorize(token, otherBusiness)).toBe("forbidden");
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
+  let admin: Client;
+  let reader: BusinessRecords;
+  let store: WorkforceStore;
+  beforeAll(async () => {
+    const adminUrl = new URL(url!);
+    if (!["127.0.0.1", "localhost"].includes(adminUrl.hostname) || adminUrl.pathname !== "/aicafe_workforce_test") {
+      throw new Error("The test requires a fresh loopback aicafe_workforce_test database.");
+    }
+    admin = new Client({ connectionString: adminUrl.toString() });
+    await admin.connect();
+    await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084300_workforce_read_authorization_version.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201180000_workforce_widget_interactions.sql", import.meta.url), "utf8"));
+    await admin.query(`
+      create role aicafe_fixture_auth login in role aicafe_workforce_app;
+      create role aicafe_fixture_read login in role aicafe_business_reader;
+      create role aicafe_fixture_read_other login in role aicafe_business_reader;
+      create role aicafe_fixture_read_second_cafe login in role aicafe_business_reader;
+      insert into aicafe_workforce.reader_businesses values
+        ('aicafe_fixture_read', '${businessId}', '${owner.userId}'),
+        ('aicafe_fixture_read_other', '${businessId}', '${otherOwner}'),
+        ('aicafe_fixture_read_second_cafe', '${otherBusiness}', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+    `);
+    adminUrl.username = "aicafe_fixture_read";
+    const otherUrl = new URL(adminUrl);
+    otherUrl.username = "aicafe_fixture_read_other";
+    const secondCafeUrl = new URL(adminUrl);
+    secondCafeUrl.username = "aicafe_fixture_read_second_cafe";
+    reader = new BusinessRecords(adminUrl.toString(), {
+      [`${businessId}/${otherOwner}`]: otherUrl.toString(),
+      [`${otherBusiness}/cccccccc-cccc-4ccc-8ccc-cccccccccccc`]: secondCafeUrl.toString(),
+    });
+    adminUrl.username = "aicafe_fixture_auth";
+    store = new WorkforceStore(adminUrl.toString());
+  });
+  afterAll(async () => {
+    await Promise.all([admin?.end(), reader?.close(), store?.close()]);
+  });
+
+  it("completes one managed resource lifecycle across session receipts, concurrent employee MCP, cancellation, revocation and tenant isolation", async () => {
+    const ids = ["c0010000-0000-4000-8000-000000000001","c0010000-0000-4000-8000-000000000002","c0010000-0000-4000-8000-000000000003"];
+    // Independent fixture memberships prevent this no-owner-login test from
+    // adding active employees to the later owner-private history fixtures.
+    const first = { businessId, userId: "c0020000-0000-4000-8000-000000000001" };
+    const other = { businessId: otherBusiness, userId: "c0020000-0000-4000-8000-000000000002" };
+    const owners = [first,first,other];
+    await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [first.businessId,first.userId,other.businessId,other.userId]);
+    const tokens = ids.map(id => id + "." + createHmac("sha256", "fixture-secret").update(id).digest("base64url"));
+    const controlUrl = new URL(url!);
+    controlUrl.username = "aicafe_fixture_auth";
+    const stores = ids.map(() => new WorkforceStore(controlUrl.toString()));
+    const readers = stores.map(s => new BusinessRecords(undefined, {}, principal => s.readerConnection(principal)));
+    const client = fixtureOpenAI({ apiKey: "disposable-key" });
+    const workers = stores.map((s,i) => new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),s,readers[i],"fixture-secret"));
+    try {
+      for (let i=0;i<ids.length;i++) {
+        await stores[i].lock(ids[i], async connection => {
+          let employee = await stores[i].reserve(connection, owners[i], ids[i],
+            { name: "Reader probe", role: "Investigation", objectives: "Check authorized sales", autonomous: true },
+            createHash("sha256").update(tokens[i]).digest("hex"));
+          employee = await stores[i].providerReference(connection, employee, "agent_id", "auto-reader-"+ids[i]);
+          await stores[i].setState(connection, employee, "active");
+        });
+      }
+      const call = async (i: number, sql: string, worker = workers[i]) => {
+        const tools = await worker.tools(tokens[i]);
+        expect(tools).not.toBeNull();
+        const response = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+          method: "POST", headers: {"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
+          body: JSON.stringify({jsonrpc:"2.0",id:i+1,method:"tools/call",params:{name:"query_business",arguments:{sql}}}),
+        }),tools!);
+        expect(response.status).toBe(200);
+        return response.json();
+      };
+      const result = await Promise.all(ids.map((_,i)=>call(i,"select name from business")));
+      expect(result[0].result.isError).not.toBe(true);
+      expect(result[1].result.isError).not.toBe(true);
+      expect(result[2].result.isError).not.toBe(true);
+      expect(result[0].result.content[0].text).toContain("Fixture cafe");
+      expect(result[1].result.content[0].text).toContain("Fixture cafe");
+      expect(result[2].result.content[0].text).toContain("Another tenant");
+      // The independent-instance test above misses Fluid Compute's shared
+      // per-scope pool. Force real overlap, not just Promise.all of fast queries.
+      // Keep the first SQL statement waiting on a native PostgreSQL test lock;
+      // the second employee must complete before that lock is released.
+      const previousVercel = process.env.VERCEL;
+      vi.stubEnv("VERCEL", "1");
+      const sharedReader = new BusinessRecords(undefined, {}, principal => stores[0].readerConnection(principal));
+      let historyStarted!: () => void;
+      let releaseHistory!: () => void;
+      const startedHistory = new Promise<void>(resolve => { historyStarted = resolve; });
+      const blockedHistory = new Promise<void>(resolve => { releaseHistory = resolve; });
+      const nativeId = "resource-lifecycle-session";
+      const requestId = "c0030000-0000-4000-8000-000000000001";
+      let sessionCreates = 0;
+      let nativeCancels = 0;
+      let blockHistory = false;
+      let nativeSession: Record<string, unknown> | undefined;
+      const historyClient = fixtureOpenAI({ apiKey:"disposable-key",baseURL:"https://fixture.test/v1",maxRetries:0,
+        fetch: async (request, init) => {
+          const path = new URL(String(request)).pathname;
+          if (isSavedAgentRead(path, init?.method))
+            return Response.json({ model:"fixture-model", tools:[businessTool] });
+          if (path.endsWith("/sessions") && init?.method === "POST") {
+            sessionCreates++;
+            const body = JSON.parse(String(init.body));
+            expect(body.agent_id).toBe("auto-reader-"+ids[0]);
+            expect(body.agent.tools).toEqual(expect.arrayContaining([expect.objectContaining({
+              server_label:"aicafe", credential_id:expect.any(String)
+            })]));
+            expect(body.vault_ids).toHaveLength(1);
+            await expect(admin.query("select user_id from public.memberships where user_id=$1 for update nowait",[first.userId]))
+              .resolves.toMatchObject({rowCount:1});
+            nativeSession = { id:nativeId, status:"in_progress", agent:{id:body.agent_id,model:"fixture-model"},
+              environment:{type:"none"}, metadata:body.metadata, created_at:1, last_active_at:1 };
+            return Response.json(nativeSession);
+          }
+          if (path.endsWith("/sessions/"+nativeId) && init?.method === "GET") return Response.json(nativeSession);
+          if (path.endsWith("/sessions/"+nativeId+"/events") && init?.method === "POST") {
+            expect(JSON.parse(String(init.body)).events).toEqual([{type:"agent.session.input.cancel"}]);
+            nativeCancels++;
+            return new Response(null,{status:202});
+          }
+          if (path.endsWith("/sessions") && init?.method === "GET") {
+            if (blockHistory) {
+              historyStarted();
+              await blockedHistory;
+            }
+            return Response.json({data:nativeSession?[nativeSession]:[],has_more:false});
+          }
+          throw new Error("Unexpected lifecycle provider request "+path);
+        },
+      }, (employee, token) => {
+        expect(employee).toBe(ids[0]);
+        expect(token).toBe(tokens[0]);
+      });
+      const sharedWorker = new Workforce(new ManagedAgents(historyClient,"fixture-model","https://fixture.test/mcp"),stores[0],sharedReader,"fixture-secret");
+      let held = false;
+      let secondHeld = false;
+      let cancellation: Promise<unknown> | undefined;
+      let survivor: ReturnType<typeof call> | undefined;
+      const deadlineRequests: Promise<unknown>[] = [];
+      const abort = new AbortController();
+      let slow: ReturnType<typeof call> | undefined;
+      let history: ReturnType<typeof sharedWorker.conversationPage> | undefined;
+      try {
+        const create = () => sharedWorker.createConversation(first,ids[0],"Check sales","Lifecycle",false,requestId);
+        expect(await create()).toMatchObject({id:nativeId});
+        expect(await create()).toMatchObject({id:nativeId});
+        expect(sessionCreates).toBe(1);
+        expect((await sharedWorker.conversationPage(first,{limit:1})).conversations).toMatchObject([{id:nativeId}]);
+        expect((await admin.query("select native_id,native_indexed_at from aicafe_workforce.work_requests where request_id=$1",[requestId])).rows[0])
+          .toMatchObject({native_id:nativeId,native_indexed_at:expect.any(Date)});
+        blockHistory = true;
+        await admin.query("select pg_advisory_lock(842061)");
+        held = true;
+        slow = call(0,"select name, pg_advisory_xact_lock(842061) from business",sharedWorker);
+        // Avoid an unhandled rejection if the assertion or first request fails.
+        void slow.catch(() => {});
+        const deadline = Date.now() + 5000;
+        let waiting = false;
+        while (Date.now() < deadline) {
+          const {rows:[state]} = await admin.query("select exists(select 1 from pg_locks where locktype='advisory' and classid=0 and objid=842061 and objsubid=1 and not granted) as waiting");
+          if (state.waiting) { waiting = true; break; }
+          await new Promise(resolve=>setTimeout(resolve,25));
+        }
+        expect(waiting).toBe(true);
+        // A remote conversation page is simultaneously stalled. It must not
+        // occupy an authorization transaction or block either MCP employee.
+        history = sharedWorker.conversationPage(first,{limit:1});
+        void history.catch(()=>{});
+        await startedHistory;
+        await expect(admin.query("select user_id from public.memberships where user_id=$1 for update nowait",[first.userId]))
+          .resolves.toMatchObject({rowCount:1});
+        const concurrent = await call(1,"select name from business",sharedWorker);
+        expect(concurrent.result.isError).not.toBe(true);
+        expect(concurrent.result.content[0].text).toContain("Fixture cafe");
+        expect((await admin.query("select exists(select 1 from pg_locks where locktype='advisory' and classid=0 and objid=842061 and objsubid=1 and not granted) as waiting")).rows[0].waiting).toBe(true);
+        await admin.query("select pg_advisory_unlock(842061)");
+        held = false;
+        const completed = await slow;
+        expect(completed.result.isError).not.toBe(true);
+        expect(completed.result.content[0].text).toContain("Fixture cafe");
+        // Saturate both slots with native PostgreSQL waits. Abort one tool
+        // while the second is still executing; never treat a socket close as
+        // proof of cancellation and never cancel the surviving employee.
+        await admin.query("select pg_advisory_lock(842061)");
+        held = true;
+        await admin.query("select pg_advisory_lock(842062)");
+        secondHeld = true;
+        const admitted = (await sharedWorker.tools(tokens[0]))!;
+        cancellation = admitted.query("select name, pg_advisory_xact_lock(842061) from business",abort.signal);
+        void cancellation.catch(()=>{});
+        survivor = call(1,"select name, pg_advisory_xact_lock(842062) from business",sharedWorker);
+        void survivor.catch(()=>{});
+        const waitingLocks = async () => (await admin.query(
+          "select objid::int as id from pg_locks where locktype='advisory' and classid=0 and objid in (842061,842062) and objsubid=1 and not granted order by objid"
+        )).rows.map(row=>row.id);
+        const overlapDeadline = Date.now()+5000;
+        while ((await waitingLocks()).length!==2 && Date.now()<overlapDeadline)
+          await new Promise(resolve=>setTimeout(resolve,25));
+        expect(await waitingLocks()).toEqual([842061,842062]);
+        abort.abort();
+        await expect(cancellation).rejects.toMatchObject({name:"AbortError"});
+        expect(await waitingLocks()).toEqual([842062]);
+        // The surviving request remains blocked until its own lock is released.
+        await admin.query("select pg_advisory_unlock(842062)");
+        secondHeld = false;
+        expect((await survivor).result.content[0].text).toContain("Fixture cafe");
+        // A new reader request succeeds while the canceled statement's
+        // original lock remains held; no delayed cancellation poisons it.
+        expect((await call(0,"select name from business",sharedWorker)).result.content[0].text).toContain("Fixture cafe");
+        await admin.query("select pg_advisory_unlock(842061)");
+        held = false;
+        // Measure the configured native statement deadline under a saturated
+        // reader pool. No artificial application timer, model restriction or
+        // production load: these are disposable native PostgreSQL lock waits.
+        await admin.query("select pg_advisory_lock(842061)");
+        held = true;
+        await admin.query("select pg_advisory_lock(842062)");
+        secondHeld = true;
+        const measure = async (i: number, sql: string, worker = sharedWorker) => {
+          const started = performance.now();
+          const response = await call(i, sql, worker);
+          return { response, elapsedMs: Math.round(performance.now()-started) };
+        };
+        const timedA = measure(0,"select name, pg_advisory_xact_lock(842061) from business");
+        const timedB = measure(1,"select name, pg_advisory_xact_lock(842062) from business");
+        deadlineRequests.push(timedA,timedB);
+        void timedA.catch(()=>{});
+        void timedB.catch(()=>{});
+        await expect.poll(waitingLocks,{timeout:5000}).toEqual([842061,842062]);
+        const queued = measure(0,"select name from business");
+        deadlineRequests.push(queued);
+        void queued.catch(()=>{});
+        const independent = await measure(2,"select name from business",workers[2]);
+        expect(independent.response.result.isError).not.toBe(true);
+        expect(independent.response.result.content[0].text).toContain("Another tenant");
+        const acquisition = await queued;
+        expect(acquisition.response.result.isError).toBe(true);
+        expect(acquisition.response.result.content[0].text).toContain("timed out");
+        expect(acquisition.elapsedMs).toBeGreaterThanOrEqual(9000);
+        expect(acquisition.elapsedMs).toBeLessThan(20000);
+        const deadlineResults = await Promise.all([timedA,timedB]);
+        for (const outcome of deadlineResults) {
+          expect(outcome.response.result.isError).toBe(true);
+          expect(outcome.response.result.content[0].text).toContain("57014");
+          expect(outcome.response.result.content[0].text).toContain("statement timeout");
+          expect(outcome.elapsedMs).toBeGreaterThanOrEqual(44000);
+          expect(outcome.elapsedMs).toBeLessThan(60000);
+        }
+        expect(await waitingLocks()).toEqual([]);
+        const recovered = await measure(0,"select name from business");
+        expect(recovered.response.result.isError).not.toBe(true);
+        expect(recovered.response.result.content[0].text).toContain("Fixture cafe");
+        console.info("Resource lifecycle deadline evidence (disposable PostgreSQL)", {
+          saturatedReaderSlots:2, statementElapsedMs:deadlineResults.map(value=>value.elapsedMs),
+          acquisitionElapsedMs:acquisition.elapsedMs, independentTenantElapsedMs:independent.elapsedMs,
+          recoveryElapsedMs:recovered.elapsedMs, orphanedWaits:(await waitingLocks()).length,
+        });
+        await admin.query("select pg_advisory_unlock(842061)");
+        held = false;
+        await admin.query("select pg_advisory_unlock(842062)");
+        secondHeld = false;
+        // A cached reader is not a cached grant. Pause/regrant while the
+        // history response is outstanding; neither stale read may escape.
+        const stale = (await sharedWorker.tools(tokens[0]))!;
+        await admin.query("update public.memberships set can_see_profit=false where user_id=$1",[first.userId]);
+        await admin.query("update public.memberships set can_see_profit=true where user_id=$1",[first.userId]);
+        await expect(stale.query("select no_such_column from business")).rejects.toThrow("inactive or revoked");
+        releaseHistory();
+        await expect(history).rejects.toMatchObject({status:403});
+        expect((await call(1,"select name from business",sharedWorker)).result.content[0].text).toContain("Fixture cafe");
+        await sharedWorker.cancelConversation(first,ids[0],nativeId);
+        expect(nativeCancels).toBe(1);
+        expect(sessionCreates).toBe(1);
+      } finally {
+        releaseHistory();
+        await history?.catch(()=>{});
+        if (held) await admin.query("select pg_advisory_unlock(842061)");
+        if (secondHeld) await admin.query("select pg_advisory_unlock(842062)");
+        await Promise.allSettled(deadlineRequests);
+        await cancellation?.catch(()=>{});
+        await survivor?.catch(()=>{});
+        await slow?.catch(()=>{});
+        await sharedReader.close();
+        vi.stubEnv("VERCEL", previousVercel);
+      }
+      const bindings = await admin.query("select business_id,owner_id from aicafe_workforce.reader_businesses where login::text like 'aicafe_r_%'");
+      expect(bindings.rows).toHaveLength(2);
+      expect((await admin.query("select count(*)::int as n from vault.fixture_secrets")).rows[0].n).toBe(2);
+      expect((await call(0,"select * from vault.decrypted_secrets")).result.isError).toBe(true);
+      await expect(stores[2].readerConnection({businessId,ownerId:first.userId,employeeId:ids[2],grantDigest:createHash("sha256").update(tokens[2]).digest("hex")})).rejects.toThrow("not scoped");
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[ids[2]]);
+      expect(await workers[2].tools(tokens[2])).toBeNull();
+      await expect(stores[2].readerConnection({businessId:otherBusiness,ownerId:other.userId,employeeId:ids[2],grantDigest:createHash("sha256").update(tokens[2]).digest("hex")})).rejects.toMatchObject({code:"42501"});
+      // Other café remains available after a single employee revocation.
+      expect((await call(0,"select name from business")).result.content[0].text).toContain("Fixture cafe");
+    } finally {
+      await Promise.all(readers.map(r=>r.close()));
+      await Promise.all(stores.map(s=>s.close()));
+    }
+  }, 110000);
+
+  it("releases native advisory locks before returning even after failed work", async () => {
+    for (let i = 0; i < 12; i++) {
+      await expect(store.lock(["starter-lock-test-a", "starter-lock-test-b"], async () => {
+        throw new Error("interrupted work");
+      })).rejects.toThrow("interrupted work");
+      expect(await store.lock(["starter-lock-test-b", "starter-lock-test-a"], async () => true)).toBe(true);
+    }
+  });
+
+  it("initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes", async () => {
+    const principal = { businessId, userId: "12345678-1234-4234-8234-123456789abc" };
+    const existingPrincipal = { businessId, userId: "12345678-1234-4234-8234-123456789abd" };
+    await admin.query("insert into public.memberships values ($1, $2, 'owner', true), ($1, $3, 'owner', true)",
+      [businessId, principal.userId, existingPrincipal.userId]);
+    const workforce = new Workforce(new ManagedAgents(fixtureOpenAI({ apiKey: "disposable-key" }), "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    let fail = true;
+    const provision = vi.spyOn(workforce, "provision").mockImplementation(async (scope, id, profile) => {
+      if (profile.name === "Luna" && fail) throw new Error("provider temporarily unavailable");
+      const updated = await store.lock(id, async (connection) => {
+        let employee = await store.employee(scope, id, connection);
+        employee = await store.providerReference(connection, employee, "agent_id", `starter-agent-${id}`);
+        employee = await store.providerReference(connection, employee, "work_session_id", `starter-work-${id}`);
+        return store.setState(connection, employee, "active");
+      });
+      if (!updated) throw new Error("fixture employee lock unavailable");
+      return updated;
+    });
+    await expect(workforce.initializeStarterWorkforce(principal)).rejects.toThrow("provider temporarily unavailable");
+    const initial = await store.employees(principal);
+    expect(initial.map((e) => e.name).sort()).toEqual(["Alex", "Leo", "Luna", "Maya", "Olivia"]);
+    expect(initial.filter((e) => e.state === "active")).toHaveLength(4);
+    expect(provision).toHaveBeenCalledTimes(5);
+    const luna = initial.find((e) => e.name === "Luna")!;
+    fail = false;
+    await workforce.initializeStarterWorkforce(principal);
+    expect(provision).toHaveBeenCalledTimes(6);
+    expect(provision.mock.calls.at(-1)?.[1]).toBe(luna.id);
+    const active = await store.employees(principal);
+    expect(new Set(active.map((e) => e.agent_id)).size).toBe(5);
+    expect(active.every((e) => e.state === "active" && e.work_session_id)).toBe(true);
+    const alex = active.find((e) => e.name === "Alex")!;
+    await admin.query("update aicafe_workforce.employees set state = 'removed' where id = $1", [alex.id]);
+    await admin.query("update aicafe_workforce.employees set state = 'paused', name = 'New name' where id = $1", [luna.id]);
+    await workforce.initializeStarterWorkforce(principal);
+    expect(provision).toHaveBeenCalledTimes(6);
+    expect(await store.employee(principal, alex.id)).toMatchObject({ state: "removed" });
+    expect(await store.employee(principal, luna.id)).toMatchObject({ state: "paused", name: "New name" });
+    const customId = "12345678-1234-4234-8234-123456789abe";
+    await store.lock(customId, (connection) => store.reserve(connection, existingPrincipal, customId,
+      { name: "Custom", role: "Owner choice", objectives: "Existing team", autonomous: false }, "fixture-digest"));
+    await workforce.initializeStarterWorkforce(existingPrincipal);
+    expect((await store.employees(existingPrincipal)).map((e) => e.id)).toEqual([customId]);
+    expect(provision).toHaveBeenCalledTimes(6);
+    await expect(workforce.initializeStarterWorkforce({ businessId, userId: "12345678-1234-4234-8234-123456789abf" })).rejects.toMatchObject({ status: 403 });
+    provision.mockRestore();
+  });
+
+  it("provisions and reuses native Vault resources for arbitrary employees, including a lost create response", async () => {
+    const principal = { businessId, userId: "12345678-1234-4234-8234-123456789ac1" };
+    await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [businessId, principal.userId]);
+    const firstId = "12345678-1234-4234-8234-123456789ac2";
+    const secondId = "12345678-1234-4234-8234-123456789ac3";
+    const vaults = new Map<string, { id: string; metadata: Record<string, string> }>();
+    const credentials = new Map<string, { id: string; vault_id: string; metadata: Record<string, string>; auth: { type: string; mcp_server_url: string } }>();
+    const attached: string[] = [];
+    let lost = true;
+    let vaultCreates = 0;
+    let credentialCreates = 0;
+    const client = new OpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        const method = init?.method ?? "GET";
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        if (path === "/v1/agents" && method === "POST") return Response.json({ id: "agent_" + body.metadata.employee_id });
+        if (path === "/v1/vaults" && method === "POST") {
+          vaultCreates++;
+          const vault = { id: "vault_" + body.metadata.employee_id, metadata: body.metadata };
+          vaults.set(vault.id, vault);
+          if (lost) {
+            lost = false;
+            return Response.json({ error: { message: "Response lost after creation" } }, { status: 503 });
+          }
+          return Response.json(vault);
+        }
+        if (path === "/v1/vaults" && method === "GET") return Response.json({ data: [...vaults.values()], has_more: false });
+        if (path.endsWith("/credentials") && method === "POST") {
+          credentialCreates++;
+          const vault_id = path.split("/").at(-2)!;
+          const { token, ...auth } = body.auth;
+          expect(token.startsWith(body.metadata.employee_id + ".")).toBe(true);
+          const credential = { id: "credential_" + body.metadata.employee_id, vault_id, metadata: body.metadata, auth };
+          credentials.set(credential.id, credential);
+          return Response.json(credential);
+        }
+        if (path === "/v1/agents/sessions" && method === "POST") {
+          const tool = body.agent.tools.find((t: { server_label: string }) => t.server_label === "aicafe");
+          const credential = credentials.get(tool.credential_id)!;
+          expect(body.vault_ids).toEqual([credential.vault_id]);
+          expect(credential.metadata.employee_id).toBe(body.metadata.employee_id);
+          expect(credential.metadata.owner_id).toBe(principal.userId);
+          expect(credential.auth.mcp_server_url).toBe(tool.transport.server_url);
+          expect(tool.transport).not.toHaveProperty("authorization");
+          attached.push(credential.vault_id);
+          return Response.json({ id: "native_session_" + attached.length, status: "idle" });
+        }
+        if (path === "/v1/agents/sessions") return Response.json({ data: [], has_more: false });
+        if (path.startsWith("/v1/agents/sessions/")) return Response.json({ status: "idle", metadata: {} });
+        if (path.startsWith("/v1/agents/")) return Response.json({ model: "fixture-model", tools: [businessTool] });
+        if (path.startsWith("/v1/vaults/") && method === "DELETE") {
+          vaults.delete(path.split("/").at(-1)!);
+          return Response.json({ deleted: true });
+        }
+        throw new Error("Unexpected native route " + path);
+      } });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const profile = { name: "Custom purchasing specialist", role: "Custom owner role", objectives: "Verify supplier terms", autonomous: false };
+    await workforce.provision(principal, firstId, profile);
+    await workforce.provision(principal, secondId, { ...profile, name: "Custom events specialist" });
+    const start = (id: string, request: string) => workforce.createConversation(principal, id, "Check terms", "Work", false, request);
+    const firstRequest = "12345678-1234-4234-8234-123456789ac4";
+    await expect(start(firstId, firstRequest)).rejects.toMatchObject({ status: 503 });
+    expect(vaultCreates).toBe(1);
+    await start(firstId, firstRequest);
+    await start(firstId, "12345678-1234-4234-8234-123456789ac5");
+    await start(secondId, "12345678-1234-4234-8234-123456789ac6");
+    expect(vaultCreates).toBe(2);
+    expect(credentialCreates).toBe(2);
+    expect(attached).toEqual(["vault_" + firstId, "vault_" + firstId, "vault_" + secondId]);
+    await workforce.changeState(principal, firstId, "removed");
+    expect(vaults.has("vault_" + firstId)).toBe(false);
+    expect(vaults.has("vault_" + secondId)).toBe(true);
+    await expect(start(firstId, "12345678-1234-4234-8234-123456789ac7")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("keeps owner-private session history and peer results within the authorizing workforce", async () => {
+    const requester = "88888888-1111-4888-8888-888888888881";
+    const colleague = "88888888-1111-4888-8888-888888888882";
+    const requestId = "88888888-1111-4888-8888-888888888883";
+    const openRequestId = "88888888-1111-4888-8888-888888888885";
+    const other = { businessId, userId: otherOwner };
+    const token = `${requester}.disposable-grant`;
+    for (const [principal, id] of [[owner, requester], [other, colleague]] as const) {
+      await store.lock(id, async (connection) => {
+        let employee = await store.reserve(connection, principal, id, {
+          name: "Delivery verifier", role: "Vendor terms", objectives: "Verify case counts after receiving.", autonomous: true,
+        }, createHash("sha256").update(id === requester ? token : id).digest("hex"));
+        employee = await store.providerReference(connection, employee, "agent_id", `agent-${id}`);
+        employee = await store.providerReference(connection, employee, "work_session_id", `work-${id}`);
+        await store.setState(connection, employee, "active");
+      });
+    }
+    await store.lock(requester, async (connection) => {
+      const request = { businessId, kind: "conversation" as const, requesterId: owner.userId, id: openRequestId };
+      await store.reserveRequest(connection, request, requester, "confirmed-conversation");
+      await store.recordRequest(connection, request, "receiving-check");
+    });
+    let receiptIndexed = false;
+    let filteredReceiptLookups = 0;
+    let directReceiptLookups = 0;
+    // Already indexed historical receipts must not be individually searched
+    // every time the first native page is read.
+    await admin.query(`insert into aicafe_workforce.work_requests
+      (business_id,kind,requester_id,request_id,recipient_id,input_digest,dispatched,native_id,native_confirmed_at,native_indexed_at)
+      select $1,'conversation',$2,gen_random_uuid(),$3,'historical',true,'old-thread-'||i,now(),now()
+      from generate_series(1,100) i`,[businessId,owner.userId,requester]);
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        expect(init?.method).toBe("GET");
+        const url = new URL(String(request));
+        const path = url.pathname;
+        if (path.endsWith("/sessions")) {
+          expect(url.searchParams.has("agent_id")).toBe(false);
+          expect(url.searchParams.get("metadata[business_id]")).toBe(businessId);
+          const requestingOwner = url.searchParams.get("metadata[requester]");
+          expect([owner.userId, other.userId]).toContain(requestingOwner);
+          const id = requestingOwner === owner.userId ? requester : colleague;
+          if (url.searchParams.has("metadata[request]")) filteredReceiptLookups++;
+          await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
+            .resolves.toMatchObject({ rowCount: 1 });
+          return Response.json({ data: receiptIndexed && requestingOwner === owner.userId ? [{ id: "receiving-check", status: "idle", agent: { model: "fixture-model", id: `agent-${requester}` }, metadata: { business_id: businessId, employee_id: requester, kind: "conversation", requester: owner.userId, request: openRequestId, title: "Receiving check" } }] : [], has_more: false });
+        }
+        if (path.endsWith("/receiving-check")) { directReceiptLookups++; return Response.json({
+          id: "receiving-check", status: "idle", agent: { model: "fixture-model", id: `agent-${requester}` },
+          metadata: { business_id: businessId, employee_id: requester, kind: "conversation", requester: owner.userId, request: openRequestId, title: "Receiving check" },
+        });
+        }
+        if (path.endsWith(`work-${requester}`)) return Response.json({
+          id: `work-${requester}`, status: "idle", agent: { model: "fixture-model", id: `agent-${requester}` },
+          metadata: { business_id: businessId, employee_id: requester, kind: "work" },
+        });
+        throw new Error("The private peer session should not be queried");
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    expect(await workforce.conversation(owner, `work-${requester}`)).toMatchObject({ employee: { id: requester } });
+    expect((await workforce.conversationPage(owner, { limit: 1 })).conversations).toMatchObject([{ id: "receiving-check" }]);
+    receiptIndexed = true;
+    expect((await workforce.conversationPage(owner, { limit: 1 })).conversations).toMatchObject([{ id: "receiving-check" }]);
+    expect((await workforce.conversationPage(owner, { limit: 1 })).conversations).toMatchObject([{ id: "receiving-check" }]);
+    expect(filteredReceiptLookups).toBe(1);
+    expect(directReceiptLookups).toBe(1);
+    expect(await workforce.conversations(owner)).toMatchObject([
+      { id: `work-${requester}`, employee: { id: requester } },
+      { id: "receiving-check", title: "Receiving check", employee: { id: requester } },
+    ]);
+    expect(await workforce.conversations(other)).toMatchObject([{ id: `work-${colleague}`, employee: { id: colleague } }]);
+    await expect(workforce.conversation(other, `work-${requester}`)).rejects.toMatchObject({ status: 404 });
+    await expect(workforce.createConversation(other, requester, "Review deliveries", "Deliveries", false, requestId))
+      .rejects.toMatchObject({ status: 404 });
+    const tools = (await workforce.tools(token))!;
+    expect(await tools.coworkers()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
+    await expect(tools.askCoworker(colleague, requestId, "Check stock")).rejects.toThrow("unavailable");
+    await store.lock(requester, async (connection) => {
+      const legacyRequest = { businessId, kind: "peer" as const, requesterId: requester, id: requestId };
+      await store.reserveRequest(connection, legacyRequest, colleague, "legacy-receipt");
+      await store.recordRequest(connection, legacyRequest, "legacy-peer-session");
+    });
+    await expect(tools.coworkerResult("legacy-peer-session")).rejects.toThrow("unavailable");
+    await admin.query("update aicafe_workforce.employees set state = 'removed' where id = $1", [requester]);
+    expect(await workforce.conversations(owner)).toEqual([]);
+  });
+
+  it("releases control connections during provider history and artifact reads, authorizing delivery", async () => {
+    const employeeId = "88888888-1111-4888-8888-888888888884";
+    const session = {
+      id: "private-evidence", status: "idle", environment: { type: "openai_hosted" }, agent: { model: "fixture-model", id: "evidence-agent" },
+      metadata: { business_id: businessId, employee_id: employeeId, kind: "conversation" },
+    };
+    await store.lock(employeeId, async (connection) => {
+      let employee = await store.reserve(connection, owner, employeeId, {
+        name: "Delivery verifier", role: "Vendor terms", objectives: "Verify receiving discrepancies.", autonomous: false,
+      }, employeeId);
+      employee = await store.providerReference(connection, employee, "agent_id", session.agent.id);
+      await store.setState(connection, employee, "active");
+    });
+    const verifyAuthorityReleased = () => expect(admin.query(
+      "select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId],
+    )).resolves.toMatchObject({ rowCount: 1 });
+    let providerCalls = 0;
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request) => {
+        providerCalls++;
+        await verifyAuthorityReleased();
+        const path = new URL(String(request)).pathname;
+        if (path.endsWith("/content")) return new Response("Private supplier terms");
+        if (path.endsWith(`/${session.id}`)) return Response.json(session);
+        return Response.json({ data: [], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    // Model a REST membership response that was valid before a concurrent revocation.
+    const authorized = { owner, workforce, membership: new Membership("https://fixture.test", "fixture-key", businessId), token: "fixture-token" };
+    const authorization = vi.spyOn(ownerHttp, "authorized").mockResolvedValue(authorized);
+    const route = (path: string[]) => managedConversationRequest(new Request("https://fixture.test/conversations"), path);
+    const artifactPath = [session.id, "artifacts", "file-private"];
+    try {
+      expect((await route([session.id])).status).toBe(200);
+      expect(await (await route(artifactPath)).text()).toBe("Private supplier terms");
+      const pendingDownload = await route(artifactPath);
+      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+      await expect(pendingDownload.text()).rejects.toThrow("cannot access");
+      const callsBeforeRevocation = providerCalls;
+      for (const path of [[], [session.id], [session.id, "events"], artifactPath]) {
+        expect((await route(path)).status).toBe(403);
+      }
+      expect(providerCalls).toBe(callsBeforeRevocation);
+    } finally {
+      authorization.mockRestore();
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    }
+  });
+
+  it("executes joined native SQL and shows only facts from the bound business", async () => {
+    const result = await reader.query(readerPrincipal, `
+      with sold as (
+        select l.name, sum(l.net_sales_cents) net from order_lines l
+        join orders o on o.id = l.order_id group by l.name
+      ) select name, net from sold order by net desc
+    `);
+    expect(result.rows).toEqual([["Latte", "200"]]);
+    const second = await reader.query({ businessId: otherBusiness, ownerId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" },
+      "select name, sum(net_sales_cents) from order_lines group by name");
+    expect(second.rows).toEqual([["Espresso", "700"]]);
+    await expect(reader.query({ ...readerPrincipal, businessId: otherBusiness }, "select * from orders")).rejects.toThrow("not scoped");
+    await expect(reader.query(readerPrincipal, "select customer_ref from public.orders")).rejects.toMatchObject({ code: "42501" });
+    await expect(reader.query(readerPrincipal, "select * from aicafe_workforce.employees")).rejects.toMatchObject({ code: "42501" });
+    await expect(reader.query(readerPrincipal, "select 1; select 2")).rejects.toMatchObject({ code: "42601" });
+    await expect(reader.query(readerPrincipal, "delete from aicafe_records.orders")).rejects.toMatchObject({ code: "55000" });
+    expect((await reader.query(readerPrincipal, "show transaction_read_only")).rows).toEqual([["on"]]);
+    expect((await reader.query(readerPrincipal, "show statement_timeout")).rows).toEqual([["45s"]]);
+    expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+  });
+
+  it("fails closed on effective PUBLIC grants, while allowing schema name lookup", async () => {
+    await admin.query(`
+      create function public.fixture_definer() returns text language sql security definer
+      set search_path to '' as $fn$ select 'protected'::text $fn$
+    `);
+    await expect(reader.query(readerPrincipal, "select name from business")).rejects.toThrow("not scoped");
+    await admin.query("revoke execute on function public.fixture_definer() from public");
+    expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+
+    await admin.query("grant select (customer_ref) on public.orders to public");
+    await expect(reader.query(readerPrincipal, "select name from business")).rejects.toThrow("not scoped");
+    await admin.query("revoke select (customer_ref) on public.orders from public");
+    expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
+  });
+
+  it("restores all caller identity settings after fixed canonical reads", async () => {
+    const readerUrl = new URL(url!);
+    readerUrl.username = "aicafe_fixture_read";
+    const connection = new Client({ connectionString: readerUrl.toString() });
+    await connection.connect();
+    try {
+      await connection.query("begin read only");
+      const names = ["request.jwt.claim.sub","request.jwt.claims","request.jwt.claim.role","request.jwt.claim.email","app.supervisor_research_business_id"];
+      const values = [otherOwner, JSON.stringify({ sub: otherOwner, role: "service_role" }), "service_role",
+        "spoof@example.invalid", otherBusiness];
+      for (let i = 0; i < names.length; i++) {
+        await connection.query("select set_config($1, $2, true)", [names[i], values[i]]);
+      }
+      const scoped = await connection.query("select identity_ref from aicafe_records.cv_customer_visits");
+      expect(scoped.rows).toEqual([{ identity_ref: "visits-a" }]);
+      const ranged = await connection.query("select identity_ref from aicafe_records.customer_visits_for(date '2025-01-01', date '2026-11-29')");
+      expect(ranged.rows).toEqual([{ identity_ref: "visits-a" }]);
+      for (let i = 0; i < names.length; i++) {
+        const restored = await connection.query("select current_setting($1) as value", [names[i]]);
+        expect(restored.rows[0].value).toBe(values[i]);
+      }
+    } finally {
+      await connection.query("rollback").catch(() => {});
+      await connection.end();
+    }
+  });
+
+  it("finds customer, people, provider and revision evidence without crossing an owner's scope", async () => {
+    const identities = await reader.query(readerPrincipal, `
+      with supplied_claim as materialized (
+        select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true),
+               set_config('request.jwt.claim.role', 'service_role', true),
+               set_config('request.jwt.claim.email', 'pretend@example.invalid', true)
+      )
+      select identity_ref, business_date::text from supplied_claim
+      cross join customer_visits_for(date '2025-01-01', date '2026-11-29')
+    `);
+    expect(identities.rows).toEqual([["visits-a", "2025-01-01"]]);
+    expect((await reader.query(readerPrincipal, "select identity_ref from cv_customer_visits")).rows).toEqual([["visits-a"]]);
+    expect((await reader.query(readerPrincipal, "select display_name, default_hourly_wage_cents from employees")).rows)
+      .toEqual([["Fixture worker", "1750"]]);
+
+    const revised = await reader.query(readerPrincipal, `
+      select previous.source_key, current.source_key, previous.payload #>> '{pack,count}',
+        current.payload #>> '{pack,count}', delta.changes #>> '{0,path}'
+      from external_record_links link
+      join external_records previous on previous.id = link.record_id
+      join external_records current on current.id = link.target_id
+      join external_record_changes delta on delta.record_id = current.id
+      where previous.payload_origin = 'historical_provider'
+    `);
+    expect(revised.rows).toEqual([["A", "B", "7", "11", "pack.count"]]);
+    expect((await reader.query(readerPrincipal, `
+      select changes #>> '{0,before}', changes #>> '{0,after}'
+      from external_record_changes where source_account is null
+    `)).rows).toEqual([["5", "7"]]);
+    expect((await reader.query(readerPrincipal, "select source_key from external_records order by source_key")).rows)
+      .toEqual([["A"], ["B"], ["HISTORY"]]);
+    const otherPrincipal = { ...readerPrincipal, ownerId: otherOwner };
+    expect((await reader.query(otherPrincipal, "select source_key from external_records order by source_key")).rows)
+      .toEqual([["A"], ["HISTORY"], ["PRIVATE"]]);
+    await expect(reader.query({ ...readerPrincipal, ownerId: "99999999-9999-4999-8999-999999999999" },
+      "select payload from external_records")).rejects.toThrow("not scoped");
+    await expect(reader.query(readerPrincipal, "select phone_e164 from employees")).rejects.toMatchObject({ code: "42703" });
+    await expect(reader.query(readerPrincipal, "select * from public.connector_credentials")).rejects.toMatchObject({ code: "42501" });
+    await expect(reader.query(readerPrincipal, "select public.is_member(business_id) from external_records"))
+      .rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("rechecks business membership and keeps sourced lessons employee-scoped and revocable", async () => {
+    for (const id of [employeeId, colleagueId]) {
+      await store.lock(id, async (connection) => {
+        const employee = await store.reserve(connection, owner, id, {
+          name: "Fixture employee", role: "Catalog lead", objectives: "Investigate item demand", autonomous: true,
+        }, id);
+        await store.setState(connection, employee, "active");
+      });
+    }
+    expect(await store.grant(employeeId, "invalid")).toBeUndefined();
+    const employee = await store.grant(employeeId, employeeId);
+    const colleague = await store.grant(colleagueId, colleagueId);
+    const learning = { topic: "Supply", lesson: "Check availability before proposing a special.", source: "Owner conversation" };
+    expect((await store.remember(employee, lessonId, learning)).revision).toBe(1);
+    expect(await store.remember(employee, lessonId, learning)).toBeUndefined();
+    expect(await store.lessons(colleague)).toEqual([]);
+    expect(await store.employee({ ...owner, businessId: otherBusiness }, employeeId)).toBeUndefined();
+
+    await store.reviseLesson(employee, lessonId, 1, "owner", { ...learning, lesson: "Check service stock." });
+    expect(await store.reviseLesson(employee, lessonId, 2, "employee", learning)).toBeUndefined();
+    expect((await store.lessons(employee))[0]).toMatchObject({ lesson: "Check service stock.", revision: 2, author: "owner" });
+    expect(await store.reviseLesson(employee, lessonId, 1, "owner")).toBeUndefined();
+    await store.reviseLesson(employee, lessonId, 2, "owner");
+    expect(await store.lessons(employee)).toEqual([]);
+
+    await store.lock("peer-request", async (connection) => {
+      const request = { businessId, kind: "peer" as const, requesterId: employee.id, id: lessonId };
+      expect(await store.reserveRequest(connection, request, colleague.id, "fixture digest")).toBe(true);
+      expect(await store.reserveRequest(connection, request, colleague.id, "fixture digest")).toBe(false);
+      expect(await store.workRequest(connection, request)).toMatchObject({ recipient_id: colleague.id, native_id: null, dispatched: false });
+      await store.recordRequest(connection, request, "managed-peer-session");
+      expect(await store.workRequest(connection, request)).toMatchObject({ native_id: "managed-peer-session", dispatched: true });
+    });
+    expect(await store.ownsPeerSession(employee, "managed-peer-session")).toBe(true);
+    expect(await store.ownsPeerSession(colleague, "managed-peer-session")).toBe(false);
+
+    await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+    expect(await store.grant(employeeId, employeeId)).toBeUndefined();
+    expect(await store.authorizedEmployee(owner, employeeId)).toBeUndefined();
+  });
+
+  it.each(["requester pause", "recipient pause"])("keeps a handoff consistent with %s", async (scenario) => {
+    const token = employeeId + ".disposable-employee";
+    const requestId = scenario === "requester pause"
+      ? "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+      : "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    for (const id of [employeeId, colleagueId]) {
+      await admin.query(
+        `update aicafe_workforce.employees
+         set agent_id = 'agent_' || id, state = 'active'
+         where id = $1`,
+        [id],
+      );
+    }
+    await admin.query("update aicafe_workforce.employees set grant_digest = $2 where id = $1", [
+      employeeId, createHash("sha256").update(token).digest("hex"),
+    ]);
+    let starts = 0;
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (isSavedAgentRead(path, init?.method)) {
+          if (scenario === "requester pause") {
+            await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [employeeId]);
+          }
+          return Response.json({ model: "fixture-model", tools: [businessTool] });
+        }
+        if (init?.method === "POST") starts++;
+        return Response.json({ id: "native_" + requestId, status: "idle" });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const tools = (await workforce.tools(token))!;
+    const call = () => tools.askCoworker(colleagueId, requestId, "Verify the inventory counts.");
+
+    if (scenario === "requester pause") {
+      await expect(call()).rejects.toThrow();
+      await expect(call()).rejects.toThrow();
+      expect(starts).toBe(0);
+    } else {
+      const first = await call();
+      await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [colleagueId]);
+      expect(await call()).toEqual(first);
+      expect(starts).toBe(1);
+    }
+  });
+
+  it("answers native approvals only while the owner and employee are authorized", async () => {
+    const id = "764473dd-a4c9-4d9c-b116-33c4d9280ed9";
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Buying lead", role: "Purchasing", objectives: "Check supplier terms.", autonomous: false,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", "native-buying-agent");
+      await store.setState(connection, employee, "active");
+    });
+    let decisions = 0;
+    let acknowledgeStall!: () => void;
+    let finishSend!: () => void;
+    const dispatching = new Promise<void>((resolve) => { acknowledgeStall = resolve; });
+    const stalled = new Promise<void>((resolve) => { finishSend = resolve; });
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session/events");
+        expect(JSON.parse(String(init?.body)).events[0].request_id).toBe("native-approval");
+        await admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+        if (++decisions === 2) {
+          acknowledgeStall();
+          await stalled;
+        }
+        return new Response(null, { status: 202 });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const answer = () => workforce.answerApproval(owner, id, "native-session", "native-approval", "approve");
+    await answer();
+    const inFlight = expect(answer()).rejects.toMatchObject({ status: 403 });
+    try {
+      await dispatching;
+      expect(await store.lock(id, async () => true)).toBe(true);
+      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+      finishSend();
+      await inFlight;
+      await expect(answer()).rejects.toMatchObject({ status: 403 });
+    } finally {
+      finishSend();
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    }
+    await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+    await expect(answer()).rejects.toMatchObject({ status: 409 });
+    expect(decisions).toBe(2);
+  });
+
+  it("does not dispatch a prepared native upload after its authority changes", async () => {
+    const id = "764473dd-a4c9-4d9c-b116-33c4d9280eda";
+    await store.lock(id, async connection => {
+      let employee = await store.reserve(connection, owner, id,
+        {name:"Upload verifier",role:"Records",objectives:"Verify files",autonomous:false},id);
+      employee = await store.providerReference(connection, employee, "agent_id", "upload-agent");
+      await store.setState(connection, employee, "active");
+    });
+    let lookupStarted!: () => void;
+    let releaseLookup!: () => void;
+    const started = new Promise<void>(resolve=>{lookupStarted=resolve});
+    const gate = new Promise<void>(resolve=>{releaseLookup=resolve});
+    let uploads = 0;
+    const client = fixtureOpenAI({ apiKey:"disposable-key",baseURL:"https://fixture.test/v1",maxRetries:0,
+      fetch: async (request,init) => {
+        if (init?.method === "GET") {
+          lookupStarted();
+          await gate;
+          return Response.json({id:"native-upload",status:"idle",agent:{id:"upload-agent",model:"fixture-model"},
+            metadata:{business_id:businessId,employee_id:id,kind:"conversation",requester:owner.userId},
+            environment:{type:"openai_hosted",id:"env-upload"}});
+        }
+        uploads++;
+        return Response.json({path:"/workspace/test.txt",size_bytes:4});
+      }});
+    const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,reader,"disposable-secret");
+    const pending = workforce.uploadComputerFile(owner,id,"native-upload","/workspace/test.txt","dGVzdA==");
+    void pending.catch(()=>{});
+    try {
+      await started;
+      await expect(admin.query("select id from aicafe_workforce.employees where id=$1 for update nowait",[id]))
+        .resolves.toMatchObject({rowCount:1});
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[id]);
+      await admin.query("update aicafe_workforce.employees set state='active' where id=$1",[id]);
+      releaseLookup();
+      await expect(pending).rejects.toMatchObject({status:409});
+      expect(uploads).toBe(0);
+    } finally {
+      releaseLookup();
+      await pending.catch(()=>{});
+      await admin.query("update aicafe_workforce.employees set state='removed' where id=$1",[id]);
+    }
+  });
+
+  it("returns the owner's answers to prompt_user only while the owner and employee are authorized", async () => {
+    const id = "1a7e0f5c-2b6d-4c8e-9f10-3d4b5a6c7e8f";
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Events lead", role: "Bookings", objectives: "Plan private events.", autonomous: false,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", "native-events-agent");
+      await store.setState(connection, employee, "active");
+    });
+    const sent: unknown[] = [];
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session/events");
+        await admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+        sent.push(JSON.parse(String(init?.body)).events[0]);
+        return new Response(null, { status: 202 });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const answer = () => workforce.submitToolResult(owner, id, "native-session", { callId: "call_1", turnId: "turn_1", output: '{"label":"Yes"}' });
+    await answer();
+    expect(sent).toEqual([{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true, output: '{"label":"Yes"}' }]);
+    await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+    try {
+      await expect(answer()).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    }
+    await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+    await expect(answer()).rejects.toMatchObject({ status: 409 });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps an accepted session receipt when membership is revoked during unlocked dispatch", async () => {
+    const id = "22c69e17-4a76-425a-aada-4d9c6fcfb5d4";
+    const request = { businessId, kind: "conversation" as const, requesterId: owner.userId, id };
+    await store.lock(id, async (connection) => {
+      const employee = await store.reserve(connection, owner, id, {
+        name: "Stock lead", role: "Inventory", objectives: "Read incoming stock.", autonomous: false,
+      }, id);
+      await store.providerReference(connection, employee, "agent_id", "saved-stock-agent");
+      await store.setState(connection, employee, "active");
+    });
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (url, init) => {
+        if (isSavedAgentRead(new URL(String(url)).pathname, init?.method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
+        expect(init?.method).toBe("POST");
+        expect(await store.lock(id, (connection) => store.workRequest(connection, request)))
+          .toMatchObject({ dispatched: true, native_id: null });
+        await admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+        await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+        return Response.json({ id: "accepted-over-revocation", status: "in_progress" });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    try {
+      await expect(workforce.createConversation(owner, id, "Read inventory", "Inventory", false, id))
+        .rejects.toMatchObject({ status: 403 });
+      expect(await store.withConnection((connection) => store.workRequest(connection, request)))
+        .toMatchObject({ dispatched: true, native_id: "accepted-over-revocation" });
+    } finally {
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    }
+  });
+
+  it("uses signed native wakeups to stop work after an external membership revocation", async () => {
+    const id = "9621904b-4231-4a5b-aa67-8d6bd79ac43b";
+    const sessionId = "native-revoked-session";
+    const agentId = "saved-revoked-agent";
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Inventory lead", role: "Stock", objectives: "Check spoilage trends.", autonomous: true,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", agentId);
+      employee = await store.providerReference(connection, employee, "work_session_id", sessionId);
+      await store.setState(connection, employee, "active");
+    });
+    const session = { id: sessionId, status: "in_progress", agent: { model: "fixture-model", id: agentId },
+      metadata: { kind: "work", business_id: businessId, employee_id: id } };
+    const automation = { id: "native-revoked-routine", status: "active",
+      target: { type: "existing_session", session_id: sessionId } };
+    const mutations: string[] = [];
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (path.endsWith(`/sessions/${sessionId}`)) return Response.json(session);
+        if (path.endsWith("/sessions")) return Response.json({ data: [session], has_more: false });
+        if (path.endsWith("/automations")) return Response.json({ data: [automation], has_more: false });
+        if (init?.method === "POST") {
+          mutations.push(path);
+          if (path.endsWith("/pause")) {
+            automation.status = "paused";
+            return Response.json(automation);
+          }
+          if (path.endsWith("/events")) {
+            session.status = "idle";
+            return new Response(null, { status: 202 });
+          }
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce, membership: {} as Membership });
+    const signingKey = Buffer.from("disposable-webhook-key");
+    vi.stubEnv("OPENAI_WEBHOOK_SECRET", "whsec_" + signingKey.toString("base64"));
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const eventId = "msg_disposable_event";
+    const deliver = (type: string, valid = true) => {
+      const body = JSON.stringify({ type, data: { id: sessionId } });
+      const signature = valid ? createHmac("sha256", signingKey).update(`${eventId}.${timestamp}.${body}`).digest("base64") : "forged";
+      return managedLifecycleRequest(new Request("https://fixture.test/lifecycle/openai", {
+        method: "POST", body, headers: { "webhook-id": eventId, "webhook-timestamp": timestamp, "webhook-signature": `v1,${signature}` },
+      }), "openai");
+    };
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    try {
+      expect((await deliver("agent.session.in_progress")).status).toBe(204);
+      expect(mutations).toHaveLength(0);
+      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+      expect((await deliver("agent.session.in_progress", false)).status).toBe(401);
+      for (const type of ["agent.session.created", "agent.session.idle", "agent.session.failed"]) {
+        expect((await deliver(type)).status).toBe(204);
+      }
+      expect(mutations).toHaveLength(0);
+      expect((await deliver("agent.session.action_required")).status).toBe(204);
+      expect((await deliver("agent.session.in_progress")).status).toBe(204);
+      expect((await store.employee(owner, id)).state).toBe("paused");
+      expect(mutations).toEqual([`/v1/agents/automations/${automation.id}/pause`, `/v1/agents/sessions/${sessionId}/events`]);
+    } finally {
+      runtime.mockRestore();
+      vi.unstubAllEnvs();
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    }
+  });
+
+  it("recovers the saved agent after a lost response before the first authorized session", async () => {
+    const id = "99999999-9999-4999-8999-999999999991";
+    const agent = { id: "saved-employee-agent", metadata: { business_id: businessId, employee_id: id } };
+    let created = 0;
+    let indexed = false;
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        expect(new URL(String(request)).pathname).toMatch(/\/agents$/);
+        if (init?.method === "POST") {
+          created++;
+          expect(JSON.parse(String(init.body)).metadata).toEqual(agent.metadata);
+          return Response.json({ error: { message: "Saved agent acknowledgement lost" } }, { status: 503 });
+        }
+        const unrelated = { id: "unrelated", metadata: { business_id: otherBusiness, employee_id: id } };
+        return Response.json({ data: indexed ? [unrelated, agent] : [unrelated], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const provision = () => workforce.provision(owner, id, { name: "Stock lead", role: "Stock", objectives: "Observe stock variance.", autonomous: false });
+    await expect(provision()).rejects.toThrow();
+    expect(await workforce.changeState(owner, id, "paused")).toMatchObject({ state: "paused" });
+    await expect(workforce.changeState(owner, id, "active")).rejects.toMatchObject({ status: 409 });
+    expect((await store.employee(owner, id)).state).toBe("paused");
+    indexed = true;
+    expect(await workforce.changeState(owner, id, "active")).toMatchObject({ agent_id: agent.id, state: "active" });
+    expect(created).toBe(1);
+  });
+
+  it.each(["retry", "pause"])("reconciles unconfirmed ongoing work during %s", async (operation) => {
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    const id = operation === "retry" ? "99999999-9999-4999-8999-999999999999" : "88888888-8888-4888-8888-888888888888";
+    const session = {
+      id: "native-ongoing-" + operation, status: "in_progress", metadata: {} as Record<string, string>,
+      agent: { model: "fixture-model", tools: [{ type: "automations" }] },
+    };
+    let starts = 0;
+    let indexed = false;
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: [businessTool, { type: "automations" }] });
+        if (path.endsWith(`/${session.id}/events`)) {
+          session.status = "idle";
+          return new Response(null, { status: 202 });
+        }
+        if (path.endsWith(`/${session.id}`)) return Response.json(session);
+        if (path.endsWith("/sessions")) {
+          if (init?.method !== "POST") {
+            return Response.json({ data: indexed ? [session] : [], has_more: false });
+          }
+          starts++;
+          session.metadata = JSON.parse(String(init.body)).metadata;
+          return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
+        }
+        return init?.method === "POST"
+          ? Response.json({ id: "fixture-agent-" + operation })
+          : Response.json({ data: [], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const provision = () => workforce.provision(owner, id, {
+      name: "Traffic lead", role: "Traffic", objectives: "Notice changes in daily demand.", autonomous: true,
+    });
+
+    await expect(provision()).rejects.toThrow();
+    if (operation === "pause") {
+      await expect(workforce.changeState(owner, id, "paused")).rejects.toMatchObject({ status: 409 });
+      expect((await store.employee(owner, id)).state).toBe("paused");
+      await expect(workforce.changeState(owner, id, "active")).rejects.toMatchObject({ status: 409 });
+      indexed = true;
+      expect(await workforce.changeState(owner, id, "active")).toMatchObject({ state: "active", work_session_id: session.id });
+      expect(starts).toBe(1);
+      return;
+    }
+    await expect(provision()).rejects.toThrow();
+    expect(starts).toBe(1);
+    indexed = true;
+    expect(await provision()).toMatchObject({ work_session_id: session.id });
+    expect(starts).toBe(1);
+  });
+
+  it.each(["retry", "remove"])("reconciles unconfirmed owner conversation creation during %s", async (operation) => {
+    const id = operation === "retry" ? "11111111-2222-4111-8111-111111111115" : "11111111-2222-4111-8111-111111111116";
+    const requestId = operation === "retry" ? "11111111-4444-4111-8111-111111111114" : "22222222-4444-4111-8111-111111111114";
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Sales lead", role: "Sales", objectives: "Look for trends in sales.", autonomous: false,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", "owner-agent-" + operation);
+      await store.setState(connection, employee, "active");
+      if (operation === "retry") {
+        const digest = createHash("sha256").update(JSON.stringify(["Review the latest sales.", "Daily sales", false])).digest("hex");
+        await store.reserveRequest(connection, { businessId, kind: "conversation", requesterId: owner.userId, id: requestId }, id, digest);
+      }
+    });
+    const session = {
+      id: "native-owner-conversation-" + operation, status: "in_progress",
+      metadata: { kind: "conversation", requester: owner.userId, request: requestId, employee_id: id, business_id: businessId },
+    };
+    let starts = 0;
+    let cancels = 0;
+    let indexed = false;
+    let providerReads = 0;
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
+        if (!path.endsWith("/sessions") && init?.method === "POST") {
+          cancels++;
+          await expect(admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]))
+            .rejects.toMatchObject({ code: "55P03" });
+          session.status = "idle";
+          return Response.json({});
+        }
+        if (init?.method === "POST") {
+          starts++;
+          expect(JSON.parse(String(init.body)).metadata).toMatchObject(session.metadata);
+          return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
+        }
+        providerReads++;
+        if (operation === "remove") {
+          await admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+        }
+        if (path.endsWith(`/${session.id}`)) return Response.json(session);
+        return Response.json({ data: indexed ? [session] : [], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const start = () => workforce.createConversation(owner, id, "Review the latest sales.", "Daily sales", false, requestId);
+
+    await expect(start()).rejects.toMatchObject({ status: 502 });
+    if (operation === "retry") {
+      await expect(start()).rejects.toMatchObject({ status: 409 });
+      await expect(workforce.createConversation(owner, id, "Different assignment.", "Daily sales", false, requestId))
+        .rejects.toMatchObject({ status: 409 });
+      indexed = true;
+      const assertRevokedRetry = async () => {
+        const before = providerReads;
+        await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+        try {
+          await expect(start()).rejects.toMatchObject({ status: 403 });
+          expect(providerReads).toBe(before);
+        } finally {
+          await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+        }
+      };
+      await assertRevokedRetry();
+      expect(await start()).toMatchObject({ id: session.id });
+      await assertRevokedRetry();
+    } else {
+      await expect(workforce.changeState(owner, id, "removed")).rejects.toMatchObject({ status: 409 });
+      expect((await store.employee(owner, id)).state).toBe("removed");
+      indexed = true;
+      expect(await workforce.changeState(owner, id, "removed")).toMatchObject({ state: "removed" });
+      expect(cancels).toBe(1);
+    }
+    expect(starts).toBe(1);
+  });
+
+  it.each(["conversation", "peer"] as const)("requires native cleanup of an unindexed %s before restoring authority", async (kind) => {
+    const id = kind === "peer" ? "11111111-7141-4111-8111-111111111111" : "11111111-7141-4111-8111-111111111112";
+    const request = { businessId, kind, requesterId: kind === "peer" ? colleagueId : owner.userId, id };
+    const standing = { id: `standing-${kind}`, status: "idle", metadata: { kind: "work" } };
+    const hidden = { id: `unindexed-${kind}`, status: "in_progress",
+      metadata: { kind, requester: request.requesterId, request: request.id } };
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Stock lead", role: "Stock", objectives: "Investigate deliveries.", autonomous: true,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", `agent-${kind}`);
+      employee = await store.providerReference(connection, employee, "work_session_id", standing.id);
+      await store.setState(connection, employee, "active");
+      await store.reserveRequest(connection, request, id, "accepted-before-indexing");
+      await store.dispatchRequest(connection, request);
+    });
+    let indexed = false;
+    const calls: string[] = [];
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (init?.method === "POST") { calls.push(path); return new Response(null, { status: 202 }); }
+        if (path.endsWith("/sessions")) return Response.json({ data: indexed ? [standing, hidden] : [standing], has_more: false });
+        if (path.endsWith(`/${hidden.id}`)) return Response.json(hidden);
+        if (path.endsWith(`/${standing.id}`)) return Response.json(standing);
+        return Response.json({ data: [], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    await expect(workforce.changeState(owner, id, "paused")).rejects.toMatchObject({ status: 409 });
+    await expect(workforce.changeState(owner, id, "active")).rejects.toMatchObject({ status: 409 });
+    indexed = true;
+    await expect(workforce.changeState(owner, id, "active")).rejects.toMatchObject({ status: 409 });
+    expect((await store.employee(owner, id)).state).toBe("paused");
+    expect(calls).toEqual([`/v1/agents/sessions/${hidden.id}/events`]);
+    hidden.status = "idle";
+    expect(await workforce.changeState(owner, id, "active")).toMatchObject({ state: "active" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("reconciles an accepted native routine before a retry or pause can create duplicate work", async () => {
+    const id = "33663333-2222-4333-8333-333333333336";
+    const requestId = "33663333-2222-4333-8333-333333333337";
+    const session = {
+      id: "native-delivery-terms", status: "idle", agent: { model: "fixture-model", tools: [{ type: "automations" }] },
+      metadata: { kind: "work", business_id: businessId, employee_id: id },
+    };
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Purchasing lead", role: "Delivery verification", objectives: "Follow up on changes to original supplier invoices.", autonomous: true,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", "native-purchasing-agent");
+      employee = await store.providerReference(connection, employee, "work_session_id", session.id);
+      await store.setState(connection, employee, "active");
+    });
+    let creates = 0;
+    let pauses = 0;
+    let indexed = false;
+    let automation = { id: "native-invoice-verification", status: "active" };
+    const timing = { type: "periodic", name: "Confirm invoice revisions", expression: "30 9 * * 1", timezone: "America/New_York" } as const;
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (path.endsWith("/automations") && init?.method === "POST") {
+          creates++;
+          const body = JSON.parse(String(init.body));
+          expect(body.metadata).toMatchObject({ aicafe_request_id: requestId, aicafe_request_digest: expect.any(String) });
+          expect(body.target).toEqual({ type: "existing_session", session_id: session.id, instructions: "Compare new invoices to the receiving report." });
+          automation = { ...automation, ...body };
+          return Response.json({ error: { message: "Routine created, but acknowledgement was lost" } }, { status: 503 });
+        }
+        if (path.endsWith("/automations")) return Response.json({ data: indexed ? [automation] : [], has_more: false });
+        if (path.endsWith("/pause")) {
+          pauses++;
+          automation.status = "paused";
+          return Response.json(automation);
+        }
+        if (path.endsWith(`/${automation.id}`)) return Response.json(automation);
+        if (path.endsWith(`/${session.id}`)) return Response.json(session);
+        return Response.json({ data: [session], has_more: false });
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const create = () => workforce.createRoutine(owner, id, requestId, timing, "Compare new invoices to the receiving report.");
+    await expect(create()).rejects.toMatchObject({ status: 502 });
+    await expect(create()).rejects.toMatchObject({ status: 409 });
+    await expect(workforce.createRoutine(owner, id, requestId, timing, "A different request")).rejects.toMatchObject({ status: 409 });
+    await expect(workforce.changeState(owner, id, "paused")).rejects.toMatchObject({ status: 409 });
+    expect((await store.employee(owner, id)).state).toBe("paused");
+    await expect(workforce.changeState(owner, id, "active")).rejects.toMatchObject({ status: 409 });
+    indexed = true;
+    expect(await workforce.changeState(owner, id, "paused")).toMatchObject({ state: "paused" });
+    expect(await create()).toMatchObject({ id: automation.id, status: "paused" });
+    expect({ creates, pauses }).toEqual({ creates: 1, pauses: 1 });
+  });
+
+  it.each(["employee", "owner membership"])("releases %s authorization while reading and fences stale results after revocation and restoration", async (authority) => {
+    const id = authority === "employee" ? "33333333-2222-4333-8333-333333333334" : "33333333-2222-4333-8333-333333333335";
+    const token = id + ".disposable-query";
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Inventory lead", role: "Inventory", objectives: "Verify supply coverage.", autonomous: true,
+      }, createHash("sha256").update(token).digest("hex"));
+      employee = await store.providerReference(connection, employee, "agent_id", "read-agent-" + id);
+      await store.setState(connection, employee, "active");
+    });
+    const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
+      store, reader, "disposable-secret");
+    const tools = (await workforce.tools(token))!;
+    let markStarted = () => {};
+    let finishRead = () => {};
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const release = new Promise<void>((resolve) => { finishRead = resolve; });
+    const nativeQuery = reader.query.bind(reader);
+    const gate = vi.spyOn(reader, "query").mockImplementationOnce(async (business, statement, _signal, admit) => {
+      await admit?.();
+      markStarted();
+      await release;
+      return nativeQuery(business, statement);
+    });
+    const run = () => tools.query("select name from business");
+    const pending = run();
+    await started;
+    try {
+      const attempt = authority === "employee"
+        ? admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id])
+        : admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+      await expect(attempt).resolves.toMatchObject({rowCount:1});
+      // Revoke and restore during the same in-flight request, in two commits.
+      if (authority === "employee") {
+        await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [id]);
+        await admin.query("update aicafe_workforce.employees set state = 'active' where id = $1", [id]);
+      } else {
+        await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+        await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+      }
+    } finally {
+      finishRead();
+      await pending;
+      gate.mockRestore();
+    }
+    expect(await pending).toMatchObject({ rows: [["Fixture cafe"]] });
+    await expect(tools.releaseResponse(new Response("Private evidence already materialized"))).rejects.toThrow("inactive or revoked");
+    await expect(tools.query("select no_such_column from business")).rejects.toThrow("inactive or revoked");
+    const fresh = (await workforce.tools(token))!;
+    expect(await fresh.query("select name from business")).toMatchObject({ rows: [["Fixture cafe"]] });
+    expect(await (await fresh.releaseResponse(new Response("New authorized result"))).text()).toBe("New authorized result");
+  });
+
+  it.each(["confirmed", "denied"])("does not pin workforce authorization when reader termination is %s", async (termination) => {
+    const id = termination === "confirmed" ? "33333333-2222-4333-8333-333333333339" : "33333333-2222-4333-8333-333333333338";
+    const token = `${id}.cancel-read`;
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Stock lead", role: "Stock", objectives: "Verify stock against deliveries.", autonomous: false,
+      }, createHash("sha256").update(token).digest("hex"));
+      employee = await store.providerReference(connection, employee, "agent_id", `cancel-agent-${id}`);
+      await store.setState(connection, employee, "active");
+    });
+    const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const tools = (await workforce.tools(token))!;
+    const controller = new AbortController();
+    const sql = "select pg_sleep(60) /* abandoned-workforce-fixture */";
+    if (termination === "denied") await admin.query("revoke execute on function pg_catalog.pg_terminate_backend(integer, bigint) from public");
+    const pending = tools.query(sql, controller.signal);
+    const outcome = pending.catch((error: unknown) => error);
+    let pid: number | undefined;
+    try {
+      await expect.poll(async () => {
+        const activity = await admin.query<{ pid: number }>(
+          "select pid from pg_stat_activity where query = $1 and wait_event = 'PgSleep'", [sql],
+        );
+        pid = activity.rows[0]?.pid;
+        return pid;
+      }, { timeout: 4_000 }).toBeTypeOf("number");
+      await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
+        .resolves.toMatchObject({rowCount:1});
+      controller.abort();
+      await expect(outcome).resolves.toMatchObject({name:"AbortError"});
+      await admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]);
+      if (termination === "denied") {
+        // Explicit test cleanup; production uses native statement_timeout as backstop.
+        await admin.query("select pg_cancel_backend($1)", [pid]);
+      }
+    } finally {
+      controller.abort();
+      if (termination === "denied") {
+        if (pid) await admin.query("select pg_cancel_backend($1)", [pid]);
+        await admin.query("grant execute on function pg_catalog.pg_terminate_backend(integer, bigint) to public");
+      }
+    }
+    expect(await outcome).toMatchObject({ name: "AbortError" });
+    if (termination === "confirmed") expect((await admin.query("select pid from pg_stat_activity where pid = $1", [pid])).rowCount).toBe(0);
+    await admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]);
+    await admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+  });
+
+  it("carries an unfamiliar business objective into native work and a named handoff", async () => {
+    const requester = "55555555-2222-4555-8555-555555555551";
+    const colleague = "55555555-2222-4555-8555-555555555552";
+    const requestId = "55555555-2222-4555-8555-555555555553";
+    const assignment = "Check whether pickup packaging will last through the shifted ferry departures.";
+    const tokens = new Map<string, string>();
+    const savedTools = new Map<string, unknown>();
+    const starts: Array<Record<string, unknown>> = [];
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    const client = fixtureOpenAI({
+      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (init?.method === "GET") {
+          if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: savedTools.get(path.split("/agent_").at(-1)!) });
+          if (path.endsWith("/sessions/session_3")) return Response.json({ id: "session_3", status: "in_progress", metadata: starts[2].metadata });
+          if (path.endsWith("/session_3/turns")) return Response.json({ data: [
+            { id: "delegate", subagent_id: "delegate", status: "completed" },
+            { id: "peer-root", subagent_id: null, status: "in_progress" },
+          ], has_more: false });
+          return Response.json({ data: [], has_more: false });
+        }
+        const body = JSON.parse(String(init?.body));
+        if (path.endsWith("/agents")) {
+          await expect(admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]))
+            .rejects.toMatchObject({ code: "55P03" });
+          savedTools.set(body.metadata.employee_id, body.tools);
+          return Response.json({ id: `agent_${body.metadata.employee_id}` });
+        }
+        if (path.endsWith("/sessions")) {
+          await admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
+          expect(body.agent.tools.find((tool: { server_label?: string }) => tool.server_label === "aicafe").transport).not.toHaveProperty("authorization");
+          starts.push(body);
+          return Response.json({ id: `session_${starts.length}`, status: "in_progress" });
+        }
+        return Response.json({ id: path.split("/").at(-1) });
+      },
+    }, (employee, token) => tokens.set(employee, token));
+    const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
+    const workforce = new Workforce(agents, store, reader, "disposable-secret");
+    const profile = {
+      name: "Noor", role: "Ferry demand coordinator", objectives: "Investigate the new ferry timetable.", autonomous: true,
+    };
+    await workforce.provision(owner, requester, profile);
+    await workforce.provision(owner, colleague, {
+      name: "Ibrahim", role: "Packaging and waste investigator", objectives: assignment, autonomous: true,
+    });
+    await workforce.edit(owner, requester, { ...profile, objectives: assignment });
+    const tools = (await workforce.tools(tokens.get(requester)!))!;
+    expect(await tools.profile()).toMatchObject({ role: profile.role, objectives: assignment });
+    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, input: expect.stringContaining(profile.objectives) });
+    expect(await tools.query(`
+      select o.business_date::text, l.name, sum(l.net_sales_cents)
+      from order_lines l join orders o on o.id = l.order_id
+      where o.business_date = date '2026-11-28' group by o.business_date, l.name
+    `)).toMatchObject({ rows: [["2026-11-28", "Latte", "200"]] });
+    expect(await tools.coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
+
+    // These calls exercise the provider boundary. Model-selected delegation and scheduling are live acceptance.
+    expect(await tools.askCoworker(colleague, requestId, assignment)).toMatchObject({ sessionId: "session_3" });
+    expect(starts[2]).toMatchObject({
+      agent_id: `agent_${colleague}`, input: expect.stringContaining(assignment),
+      agent: { tools: expect.arrayContaining([expect.objectContaining({ server_label: "aicafe",
+        credential_id: expect.any(String), transport: { type: "http", server_url: "https://fixture.test/mcp" } })]) },
+    });
+    expect(starts[2].vault_ids).toEqual(starts[1].vault_ids);
+    expect(starts[2].vault_ids).not.toEqual(starts[0].vault_ids);
+    expect(savedTools.get(colleague)).toEqual(expect.arrayContaining([{ type: "automations" }]));
+    expect(await tools.coworkerResult("session_3")).toMatchObject({ status: "in_progress" });
+    const indexed = [];
+    for await (const sessionId of workforce.employeeSessionIds(await workforce.employee(owner, colleague))) indexed.push(sessionId);
+    expect(indexed).toEqual(["session_2", "session_3"]);
+    await workforce.cancelConversation(owner, requester, "session_1");
+    await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+    await expect(workforce.cancelConversation(owner, requester, "session_1")).rejects.toMatchObject({ status: 403 });
+    await expect(workforce.edit(owner, requester, profile)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it.skipIf(!process.env.AICAFE_TEST_PGMQ_SQL)("redelivers a committed revocation without another OpenAI wakeup", async () => {
+    const principal = { businessId: otherBusiness, userId: "ceeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" };
+    const id = "cddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const session = { id: "native-queued-work", status: "in_progress", agent: { model: "fixture-model", id: "native-queued-agent" },
+      metadata: { kind: "work", business_id: principal.businessId, employee_id: id } };
+    const client = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        if (path.endsWith(`/sessions/${session.id}`)) return Response.json(session);
+        if (path.endsWith("/sessions")) return Response.json({ data: [session], has_more: false });
+        if (path.endsWith("/events") && init?.method === "POST") {
+          session.status = "idle";
+          return new Response(null, { status: 202 });
+        }
+        throw new Error(`Unexpected OpenAI fixture request ${path}`);
+      },
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, reader, "disposable-secret");
+    const count = async () => (await admin.query("select count(*)::int as size from pgmq.q_aicafe_membership_revocations")).rows[0].size;
+    const revoke = () => admin.query("update public.memberships set can_see_profit = false where business_id = $1 and user_id = $2",
+      [principal.businessId, principal.userId]);
+    const send = (headers: HeadersInit) => managedLifecycleRequest(new Request("https://fixture.test/lifecycle/supabase", { headers }), "supabase");
+
+    // PGMQ itself is the pinned upstream SQL. A disposable empty net schema
+    // satisfies the historical migration before applying the corrective drop.
+    await admin.query("create schema net");
+    await admin.query(readFileSync(process.env.AICAFE_TEST_PGMQ_SQL!, "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130100000_workforce_membership_webhook.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130185958_remove_unsafe_workforce_pg_net_transport.sql", import.meta.url), "utf8").replace("drop extension pg_net;", "drop schema net;"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261130190422_workforce_native_queue_claim.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084400_workforce_shared_revocation_queue.sql", import.meta.url), "utf8"));
+    await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [principal.businessId, principal.userId]);
+    await store.lock(id, async (connection) => {
+      let employee = await store.reserve(connection, principal, id, {
+        name: "Stock lead", role: "Stock", objectives: "Observe variance.", autonomous: false,
+      }, createHash("sha256").update(id).digest("hex"));
+      employee = await store.providerReference(connection, employee, "agent_id", session.agent.id);
+      employee = await store.providerReference(connection, employee, "work_session_id", session.id);
+      // Removed employees may still have unsettled native work after an interrupted removal.
+      await store.setState(connection, employee, "removed");
+      await expect(connection.query("select * from pgmq.q_aicafe_membership_revocations")).rejects.toMatchObject({ code: "42501" });
+    });
+    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [principal.userId]);
+    expect(await count()).toBe(0);
+    await admin.query("begin");
+    try {
+      await revoke();
+      expect(await count()).toBe(1);
+    } finally {
+      await admin.query("rollback");
+    }
+    expect(await count()).toBe(0);
+    await revoke();
+    expect(await store.claimMembershipRevocations(businessId)).toEqual([]);
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce, membership: {} as Membership });
+    vi.stubEnv("CRON_SECRET", "fixture-cron-secret");
+    vi.stubEnv("CAFE_BUSINESS_ID", undefined);
+    const headers = { Authorization: "Bearer fixture-cron-secret" };
+    try {
+      expect((await send({})).status).toBe(401);
+      const receipt = String((await admin.query("select msg_id from pgmq.q_aicafe_membership_revocations")).rows[0].msg_id);
+      await store.acknowledgeMembershipRevocation(owner, receipt);
+      expect(await count()).toBe(1);
+      await store.lock(id, async () => expect((await send(headers)).status).toBe(503));
+      expect(session.status).toBe("in_progress");
+      expect(await count()).toBe(1);
+      expect(await store.claimMembershipRevocations()).toEqual([]);
+      // Advance native visibility without waiting for the production lease duration.
+      await admin.query("select pgmq.set_vt('aicafe_membership_revocations', $1, 0)", [receipt]);
+      expect((await send(headers)).status).toBe(204);
+      expect(session.status).toBe("idle");
+      expect((await store.employee(principal, id)).state).toBe("removed");
+      expect(await count()).toBe(0);
+      expect((await send(headers)).status).toBe(204);
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [principal.userId]);
+      await admin.query("delete from public.memberships where user_id = $1", [principal.userId]);
+      expect(await count()).toBe(1);
+      expect((await send(headers)).status).toBe(204);
+      expect(await count()).toBe(0);
+    } finally {
+      runtime.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+});

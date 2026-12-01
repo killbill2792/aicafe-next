@@ -1,0 +1,267 @@
+-- Disposable PostgreSQL test only.
+create role authenticated nologin;
+create role anon nologin;
+-- Stock PostgreSQL CI has no Supabase Vault extension. This test-only
+-- contract double exercises the resolver, role DDL and grant boundaries;
+-- it does not claim encryption-at-rest or actual Vault integration coverage.
+create schema vault;
+revoke all on schema vault from public;
+create table vault.fixture_secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text not null);
+create view vault.decrypted_secrets as select id,name,secret as decrypted_secret from vault.fixture_secrets;
+create function vault.create_secret(secret text, name text, description text default '', key_id uuid default null)
+returns uuid language sql as $vault$ insert into vault.fixture_secrets(name,secret) values($2,$1) returning id $vault$;
+revoke all on function vault.create_secret(text,text,text,uuid) from public;
+create schema auth;
+grant usage on schema auth to authenticated;
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+create function auth.role() returns text language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')
+$$;
+create function auth.email() returns text language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.email', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'email')
+$$;
+create table public.businesses (id uuid primary key, name text, timezone text, currency text);
+create table public.memberships (business_id uuid, user_id uuid, role text, can_see_profit boolean);
+create table public.locations (id uuid, business_id uuid, name text, timezone text, open_hours jsonb);
+create table public.orders (
+  id uuid primary key, business_id uuid, location_id uuid, closed_at timestamptz,
+  business_date date, gross_sales_cents bigint, discounts_cents bigint, refunds_cents bigint,
+  tax_cents bigint, tip_cents bigint, net_sales_cents bigint, processing_fee_cents bigint,
+  processing_fee_status text, dining_option text, source_channel text, guest_count integer,
+  service_charges_cents bigint, gratuity_cents bigint, toast_excluded boolean, superseded_by text,
+  customer_ref text, employee_id uuid, pos_order_id text
+);
+create table public.order_lines (
+  id uuid, order_id uuid, menu_item_id uuid, name text, quantity numeric, net_sales_cents bigint,
+  voided boolean, category text, ordered_at timestamptz, fulfillment_status text
+);
+create table public.cv_sales_days (
+  business_id uuid, business_date date, net_sales_cents bigint, orders_count bigint, source text, status text
+);
+create table public.cv_labor_entries (
+  business_id uuid, business_date date, regular_hours numeric, overtime_hours numeric, source text, status text
+);
+create table public.cv_inventory (
+  business_id uuid, business_date date, source text, status text, menu_item_ref text, stock_status text, quantity numeric
+);
+create table public.cv_expenses (
+  business_id uuid, id uuid, spent_on date, amount_cents bigint, category_code text, source text, status text
+);
+create table public.cv_running_cost_months (
+  business_id uuid, business_date date, category_code text, amount_cents bigint, as_of_date date, source text, status text
+);
+insert into public.businesses values
+  ('11111111-1111-4111-8111-111111111111', 'Fixture cafe', 'Asia/Aden', 'YER'),
+  ('22222222-2222-4222-8222-222222222222', 'Another tenant', 'Europe/London', 'GBP');
+insert into public.memberships values
+  ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'owner', true);
+insert into public.orders (id, business_id, business_date, net_sales_cents, customer_ref) values
+  ('11111111-1111-4111-8111-111111111112', '11111111-1111-4111-8111-111111111111', '2026-11-28', 200, 'private-fixture-a'),
+  ('22222222-2222-4222-8222-222222222223', '22222222-2222-4222-8222-222222222222', '2026-11-28', 700, 'private-fixture-b');
+insert into public.order_lines (id, order_id, name, net_sales_cents) values
+  ('11111111-1111-4111-8111-111111111113', '11111111-1111-4111-8111-111111111112', 'Latte', 200),
+  ('22222222-2222-4222-8222-222222222224', '22222222-2222-4222-8222-222222222223', 'Espresso', 700);
+
+create table public.employees (
+  id uuid primary key, business_id uuid, pos_team_member_id text, display_name text, role text, active boolean,
+  default_hourly_wage_cents bigint, wage_period text, wage_amount_cents bigint,
+  min_weekly_minutes integer, max_weekly_minutes integer, available_days smallint[],
+  preferred_language text, preferred_schedule_channel text, pos_display_name text,
+  pos_last_role text, pos_last_wage_cents bigint, pos_last_active boolean, pos_last_synced_at timestamptz,
+  phone_e164 text, staff_auth_user_id uuid
+);
+create table public.external_records (
+  id uuid primary key, business_id uuid, provider text, entity text, source_account text, source_key text,
+  reader_owner_user_id uuid, payload jsonb, payload_origin text, business_date date
+);
+create table public.external_record_changes (
+  id bigint primary key, business_id uuid, provider text, source_account text, record_id uuid,
+  reader_owner_user_id uuid, changed_at timestamptz, changes jsonb
+);
+create table public.external_resources (
+  business_id uuid, provider text, source_account text, reader_owner_user_id uuid, resource text, status text
+);
+create table public.external_identifiers (
+  business_id uuid, provider text, record_id uuid, namespace text, value text
+);
+create table public.external_record_links (
+  business_id uuid, provider text, record_id uuid, target_provider text, target_id uuid
+);
+create table public.purchase_orders (id uuid primary key, business_id uuid, owner_user_id uuid);
+create table public.ingredient_prices (id uuid, ingredient_id uuid, cost_per_base_unit_micros bigint);
+create table public.ingredient_unit_conversions (id uuid, ingredient_id uuid, unit text);
+create table public.expense_lines (id uuid, expense_id uuid, amount_cents bigint);
+create table public.recipe_lines (menu_item_id uuid, ingredient_id uuid, quantity numeric);
+create table public.connector_credentials (access_token_enc text);
+create function public.is_member(target_business_id uuid) returns boolean
+language sql security definer set search_path='' as $$
+  select exists(select from public.memberships where business_id = target_business_id and user_id = auth.uid())
+$$;
+
+-- Values are invented. Two other principals occupy the same and another business.
+insert into public.memberships values
+ ('11111111-1111-4111-8111-111111111111', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'owner', true),
+ ('22222222-2222-4222-8222-222222222222', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'owner', true);
+insert into public.employees (id, business_id, display_name, role, default_hourly_wage_cents, phone_e164) values
+ ('10101010-1010-4010-8010-101010101010','11111111-1111-4111-8111-111111111111','Fixture worker','Prep',1750,'fixture-private-contact'),
+ ('20202020-2020-4020-8020-202020202020','22222222-2222-4222-8222-222222222222','Other worker','Prep',2200,'other-private-contact');
+
+insert into public.external_records values
+ ('55555555-5555-4555-8555-555555555551','11111111-1111-4111-8111-111111111111','toast','delivery','account-a','A',
+  null,'{"pack":{"count":7},"historical":{"confirmed":true}}','historical_provider','2026-05-18'),
+ ('55555555-5555-4555-8555-555555555552','11111111-1111-4111-8111-111111111111','toast','delivery','account-a','B',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','{"pack":{"count":11}}','provider','2026-11-28'),
+ ('55555555-5555-4555-8555-555555555553','11111111-1111-4111-8111-111111111111','toast','delivery','account-b','PRIVATE',
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','{"pack":{"count":101}}','provider','2026-11-28'),
+ ('55555555-5555-4555-8555-555555555554','22222222-2222-4222-8222-222222222222','toast','delivery','account-c','OTHER',
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc','{"pack":{"count":211}}','provider','2026-11-28'),
+ ('55555555-5555-4555-8555-555555555555','11111111-1111-4111-8111-111111111111','toast','delivery',null,'UNLINKED',
+  null,'{"pack":{"count":251}}','provider','2026-11-28');
+insert into public.external_record_changes values
+ (1,'11111111-1111-4111-8111-111111111111','toast','account-a','55555555-5555-4555-8555-555555555552',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-11-28T10:00Z','[{"path":"pack.count","before":7,"after":11}]'),
+ (2,'11111111-1111-4111-8111-111111111111','toast','account-b','55555555-5555-4555-8555-555555555553',
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-11-28T10:00Z','[{"path":"pack.count","after":101}]');
+insert into public.external_record_links values
+ ('11111111-1111-4111-8111-111111111111','toast','55555555-5555-4555-8555-555555555551','toast','55555555-5555-4555-8555-555555555552'),
+ ('11111111-1111-4111-8111-111111111111','toast','55555555-5555-4555-8555-555555555551','toast','55555555-5555-4555-8555-555555555553');
+
+create table public.customer_visit_fixture (business_id uuid, owner_id uuid, business_date date, identity_ref text);
+alter table public.customer_visit_fixture enable row level security;
+create policy owner_visits on public.customer_visit_fixture for select to authenticated using (
+  auth.role() = 'service_role'
+  or (owner_id = auth.uid() and auth.role() = 'authenticated' and auth.email() is null)
+);
+insert into public.customer_visit_fixture values
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2025-01-01','visits-a'),
+ ('11111111-1111-4111-8111-111111111111','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-11-28','visits-private'),
+ ('22222222-2222-4222-8222-222222222222','cccccccc-cccc-4ccc-8ccc-cccccccccccc','2026-11-28','visits-other');
+create view public.cv_customer_visits with (security_invoker=true) as
+select business_id,business_date,identity_ref from public.customer_visit_fixture;
+create view public.cv_customer_products with (security_invoker=true) as
+select business_id,business_date,identity_ref from public.customer_visit_fixture;
+create function public.customer_visits_for(cafe uuid, from_day date, to_day date)
+returns setof public.cv_customer_visits language sql as $$
+  select * from public.cv_customer_visits where business_id = cafe
+    and (from_day is null or business_date >= from_day) and (to_day is null or business_date <= to_day)
+$$;
+create function public.customer_products_for(cafe uuid, from_day date, to_day date)
+returns setof public.cv_customer_products language sql as $$
+  select * from public.cv_customer_products where business_id = cafe
+    and (from_day is null or business_date >= from_day) and (to_day is null or business_date <= to_day)
+$$;
+create table public.cafe_decisions (id uuid primary key, business_id uuid);
+create table public.cafe_events (id uuid primary key, business_id uuid);
+create table public.cafe_neighborhood_evidence (id uuid primary key, business_id uuid);
+create table public.cafe_neighborhood_source_coverage (id uuid primary key, business_id uuid);
+create table public.cafe_notes (id uuid primary key, business_id uuid);
+create table public.cafe_suppliers (id uuid primary key, business_id uuid);
+create table public.catalog_cost_history (id uuid primary key, business_id uuid);
+create table public.catalog_cost_history_start (id uuid primary key, business_id uuid);
+create table public.csv_import_jobs (id uuid primary key, business_id uuid);
+create table public.csv_labor_import_rows (id uuid primary key, business_id uuid);
+create table public.csv_sales_import_groups (id uuid primary key, business_id uuid);
+create table public.daily_rollups (id uuid primary key, business_id uuid);
+create table public.decision_outcomes (id uuid primary key, business_id uuid);
+create table public.employee_pay_period_facts (id uuid primary key, business_id uuid);
+create table public.employee_sales_rollup (id uuid primary key, business_id uuid);
+create table public.expenses (id uuid primary key, business_id uuid);
+create table public.hourly_sales_rollup (id uuid primary key, business_id uuid);
+create table public.ingredients (id uuid primary key, business_id uuid);
+create table public.menu_category_labels (id uuid primary key, business_id uuid);
+create table public.menu_combo_components (id uuid primary key, business_id uuid);
+create table public.menu_item_cost_fallbacks (id uuid primary key, business_id uuid);
+create table public.menu_item_modifier_groups (id uuid primary key, business_id uuid);
+create table public.menu_items (id uuid primary key, business_id uuid);
+create table public.menu_market_price_observations (id uuid primary key, business_id uuid);
+create table public.menu_price_history (id uuid primary key, business_id uuid);
+create table public.menu_product_addons (id uuid primary key, business_id uuid);
+create table public.modifier_recipes (id uuid primary key, business_id uuid);
+create table public.owner_facts (id uuid primary key, business_id uuid);
+create table public.pantry_modifier_links (id uuid primary key, business_id uuid);
+create table public.pantry_stock_counts (id uuid primary key, business_id uuid);
+create table public.pantry_stock_purchases (id uuid primary key, business_id uuid);
+create table public.pos_import_reviews (id uuid primary key, business_id uuid);
+create table public.pos_item_aliases (id uuid primary key, business_id uuid);
+create table public.pos_scheduled_shifts (id uuid primary key, business_id uuid);
+create table public.processing_fee_daily_candidates (id uuid primary key, business_id uuid);
+create table public.processing_fee_daily_facts (id uuid primary key, business_id uuid);
+create table public.processing_fee_rate_plans (id uuid primary key, business_id uuid);
+create table public.recurring_costs (id uuid primary key, business_id uuid);
+create table public.scheduled_shifts (id uuid primary key, business_id uuid);
+create table public.staff_availability_exceptions (id uuid primary key, business_id uuid);
+create table public.staff_availability_rules (id uuid primary key, business_id uuid);
+create table public.staff_preference_windows (id uuid primary key, business_id uuid);
+create table public.staff_qualifications (id uuid primary key, business_id uuid);
+create table public.staff_rule_alerts (id uuid primary key, business_id uuid);
+create table public.staff_schedules (id uuid primary key, business_id uuid);
+create table public.staff_scheduling_compensation (id uuid primary key, business_id uuid);
+create table public.timecards (id uuid primary key, business_id uuid);
+create table public.toast_catalog_facts (id uuid primary key, business_id uuid);
+create table public.toast_catalog_price_versions (id uuid primary key, business_id uuid);
+create table public.toast_day_status (id uuid primary key, business_id uuid);
+create table public.toast_employee_directory (id uuid primary key, business_id uuid);
+create table public.toast_labor_entries (id uuid primary key, business_id uuid);
+create table public.toast_location_mappings (business_id uuid, restaurant_guid uuid, verified_at timestamptz);
+create table public.toast_order_revisions (id uuid primary key, business_id uuid);
+create table public.toast_payment_facts (id uuid primary key, business_id uuid);
+create table public.toast_refund_facts (id uuid primary key, business_id uuid);
+create table public.toast_verified_report_evidence (id uuid primary key, business_id uuid);
+create table public.toast_void_facts (id uuid primary key, business_id uuid);
+create view public.cv_bills with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_card_fees with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_cash with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_dining_options with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_discounts with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_employee_sales with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_financial_periods with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_item_sales with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_item_sales_daily with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_kitchen with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_menu with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_menu_product_costs with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_orders with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_owner_facts with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_payments with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_running_cost_days with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_sales_hours with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_sales_live with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_shifts with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_staff with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_staff_clock_entries with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_toast_records with (security_invoker=true) as select id as business_id from public.businesses;
+create view public.cv_voids_refunds with (security_invoker=true) as select id as business_id from public.businesses;
+create table public.purchase_order_lines (id uuid primary key, business_id uuid);
+create table public.purchase_receipts (id uuid primary key, business_id uuid);
+create table public.purchase_receipt_lines (id uuid primary key, business_id uuid);
+create table public.purchase_reconciliation_events (id uuid primary key, business_id uuid);
+create table public.supplier_invoices (id uuid primary key, business_id uuid);
+create table public.supplier_invoice_lines (id uuid primary key, business_id uuid);
+
+create table public.toast_sync_runs (
+  id uuid, business_id uuid, restaurant_guid uuid, kind text, requested_from date, requested_to date,
+  state text, days_done integer, days_total integer, orders_seen integer, orders_unparsed integer,
+  last_error_category text, started_at timestamptz, finished_at timestamptz
+);
+create table public.toast_day_pages (run_id uuid, business_date date, page integer, payload jsonb);
+create table public.toast_order_events (
+  business_id uuid, event_guid uuid, restaurant_guid uuid, event_time timestamptz, received_at timestamptz,
+  state text, last_failure_category text, order_guid uuid, event_kind text, event_version integer, item_guid uuid
+);
+alter table public.external_record_changes add column restaurant_guid uuid;
+alter table public.external_records add column restaurant_guid uuid;
+insert into public.toast_location_mappings values
+  ('11111111-1111-4111-8111-111111111111', '33333333-3333-4333-8333-333333333331', '2026-11-24T12:00Z'),
+  ('22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333332', '2026-11-24T12:00Z');
+insert into public.external_records (id, business_id, provider, source_key, restaurant_guid, payload, payload_origin) values
+  ('55555555-5555-4555-8555-555555555556','11111111-1111-4111-8111-111111111111','toast','HISTORY',
+   '33333333-3333-4333-8333-333333333331','{"pack":{"count":5}}','historical_provider');
+insert into public.external_record_changes (id, business_id, provider, restaurant_guid, changes) values
+  (3, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333331', '[{"path":"pack.count","before":5,"after":7}]'),
+  (4, '11111111-1111-4111-8111-111111111111', 'toast', '33333333-3333-4333-8333-333333333332', '[{"path":"private","after":51}]'),
+  (5, '11111111-1111-4111-8111-111111111111', 'other', '33333333-3333-4333-8333-333333333331', '[{"path":"private","after":52}]');
+grant select on all tables in schema public to authenticated;

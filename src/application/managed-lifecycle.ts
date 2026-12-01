@@ -1,0 +1,47 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { bearer, failure, noCache } from "./http";
+import { AccessError, configuredWorkforce } from "./workforce";
+
+const digest = (value: string) => createHash("sha256").update(value).digest();
+
+export async function managedLifecycleRequest(request: Request, source: string) {
+  try {
+    if (source !== "openai" && source !== "supabase") throw new AccessError(404, "Lifecycle source unavailable.");
+    let settled = true;
+    if (source === "openai") {
+      if (request.method !== "POST") throw new AccessError(405, "Method unavailable.");
+      const secret = process.env.OPENAI_WEBHOOK_SECRET;
+      if (!secret) throw new AccessError(503, "Lifecycle delivery is being configured.");
+      const { workforce } = configuredWorkforce();
+      const payload = await request.text();
+      const event = await workforce.agents.unwrapWebhook(payload, request.headers, secret).catch(() => {
+        throw new AccessError(401, "OpenAI webhook rejected.");
+      });
+      if (event?.type === "agent.session.in_progress" || event?.type === "agent.session.action_required") {
+        if (!event.data?.id) throw new AccessError(400, "OpenAI session ID is missing.");
+        settled = await workforce.stopRevokedNativeSession(event.data.id);
+      }
+    } else {
+      // Vercel Cron makes an authenticated GET. PGMQ leases and acknowledges
+      // the durable events directly; no database HTTP queue or bearer exists.
+      if (request.method !== "GET") throw new AccessError(405, "Method unavailable.");
+      const secret = process.env.CRON_SECRET;
+      if (!secret) throw new AccessError(503, "Lifecycle delivery is being configured.");
+      if (!timingSafeEqual(digest(bearer(request)), digest(secret))) throw new AccessError(401, "Cron authorization rejected.");
+      const { workforce } = configuredWorkforce();
+      const claims = await workforce.store.claimMembershipRevocations();
+      const outcomes = await Promise.allSettled(claims.map(async (claim) => {
+        // This claim came from the private native queue, not an HTTP body.
+        const owner = { businessId: z.uuid().parse(claim.business_id), userId: z.uuid().parse(claim.owner_id) };
+        if (!await workforce.stopRevokedOwner(owner)) return false;
+        await workforce.store.acknowledgeMembershipRevocation(owner, claim.receipt);
+        return true;
+      }));
+      settled = outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+    }
+    return new Response(null, { status: settled ? 204 : 503, headers: noCache });
+  } catch (error) {
+    return failure(error);
+  }
+}
