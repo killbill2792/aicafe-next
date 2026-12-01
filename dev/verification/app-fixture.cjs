@@ -275,7 +275,8 @@ function emulator() {
       // A provider-contract fixture only: the actual application does not recognize this task string.
       if (s.hosted && input.includes("Computer acceptance")) {
         const turn = id("turn");
-        s.items.push(text(turn, "user", input), text(turn, "assistant", "Opening the requested report site.", "commentary"));
+        const prompt = typeof body.input === "string" ? body.input : body.input.flatMap(message => message.content ?? []).filter(part => part.type === "input_text").map(part => part.text).join("\n");
+        s.items.push(text(turn, "user", prompt), text(turn, "assistant", "Opening the requested report site.", "commentary"));
         s.turns.push({ id: turn, status: "waiting", subagent_id: null });
         s.required = [{ type: "computer_use_approval_request", request_id: id("req"), turn_id: turn,
           request: { type: "browser_origin_access", origin: "https://reports.example.test", reason: "Read reports" } }];
