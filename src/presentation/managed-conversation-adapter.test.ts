@@ -206,3 +206,18 @@ it("displays the native customer-safe error code and explanation without an erro
     { type: "agent.session.environment.failed", error: { code: "future_environment_code", message: "Environment explanation" } });
   expect(toAssistantMessages(live).at(-1)?.status).toMatchObject({ type: "incomplete", error: "future_environment_code: Environment explanation" });
 });
+
+
+it("streams native terminal output and recovers observed browser screenshots by item identity", () => {
+  const terminal: ConversationItem = { type: "command_execution", id: "cmd", turn_id: "t1", status: "in_progress", command: "ls", output: "" };
+  const screenshot: ConversationItem = { type: "computer_use_call", id: "browser", turn_id: "t1", status: "completed",
+    output: { type: "computer_screenshot", image_url: "data:image/jpeg;base64,AA==" } };
+  let history: ConversationHistory = { ...initial, status: "in_progress", computer: { desktop: true }, items: [terminal, screenshot] };
+  history = applyConversationEvent(history, { type: "agent.output.command_execution_output.delta", item_id: "cmd", turn_id: "t1", delta: "report.csv\n" });
+  expect(history.items[0]).toMatchObject({ output: "report.csv\n" });
+  expect(applyConversationEvent(history, { type: "agent.output.command_execution_output.delta", item_id: "cmd", turn_id: "other", delta: "unrelated" })).toEqual(history);
+  history = applyConversationEvent(history, { type: "aicafe.environment.status", status: "connected" });
+  expect(history.computer?.status).toBe("connected");
+  history = applyConversationEvent(history, { type: "aicafe.session.snapshot", history: { ...history, items: [terminal, { ...screenshot, output: undefined }] } });
+  expect(history.items[1]).toMatchObject({ output: { type: "computer_screenshot", image_url: "data:image/jpeg;base64,AA==" } });
+});
