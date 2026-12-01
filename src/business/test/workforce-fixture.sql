@@ -304,4 +304,12 @@ insert into public.timecards (id,business_id,hourly_wage_cents,clock_in,clock_ou
  ('99999999-9999-4999-8999-999999999993','11111111-1111-4111-8111-111111111111',2000,'2026-11-28T12:00Z','2026-11-28T14:00Z','owner_schedule','estimate'),
  ('99999999-9999-4999-8999-999999999994','22222222-2222-4222-8222-222222222222',2300,'2026-11-28T08:00Z','2026-11-28T10:00Z','connected_pos','pos');
 
+-- The legacy repository owns and independently tests the actual native
+-- source writer and payment reconciliation. This fixture models the deployed
+-- catalog prerequisite only; do not duplicate the source implementation here.
+create view public.toast_payment_reconciliation with (security_invoker=true) as
+ select business_id,payment_ref,original_processing_fee_cents from public.toast_payment_facts;
+create function public.pos_refresh_daily_fees(uuid,date,text,boolean) returns void
+language plpgsql security invoker as $fixture$ begin null; end $fixture$;
+revoke all on function public.pos_refresh_daily_fees(uuid,date,text,boolean) from public;
 grant select on all tables in schema public to authenticated;
