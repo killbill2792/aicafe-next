@@ -103,7 +103,7 @@ export function HostedComputerPanel({ managed, employee, active }: { managed: Ma
     fileRead.current?.abort();
     setFiles([]); setNext(undefined); setListed(false);
     return () => { generation.current++; fileRead.current?.abort(); };
-  }, [managed.connected, history.environment?.resetCount]);
+  }, [managed.connected, history.environment?.resetCount, history.environment?.status === "expired"]);
   useEffect(() => {
     if (!managed.connected) { setFiles([]); setNext(undefined); setListed(false); setStatus(undefined); return; }
     const controller = new AbortController();
@@ -146,7 +146,7 @@ export function HostedComputerPanel({ managed, employee, active }: { managed: Ma
     <details>
       <summary>Workspace files</summary>
       <div className="btnrow"><button type="button" className="btn" disabled={busy || !managed.connected} onClick={() => void refresh()}>Refresh files</button></div>
-      {managed.connected && listed && <FileTree nodes={nodes} visibleCount={nodes.length} totalAdditions={0} totalDeletions={0} workspace />}
+      {managed.connected && history.environment?.status !== "expired" && listed && <FileTree nodes={nodes} visibleCount={nodes.length} totalAdditions={0} totalDeletions={0} workspace />}
       {managed.connected && next && <button type="button" className="btn" disabled={busy || !managed.connected} onClick={() => void refresh(next)}>Load more files</button>}
       <form onSubmit={upload}>
         <label>Upload to /workspace (replaces a file with the same name)<input type="file" name="file" required disabled={!active || history.status !== "idle" || busy || !managed.connected} /></label>

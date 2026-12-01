@@ -184,7 +184,7 @@ test("an @-mention inserts the colleague as a directive and arrives as a chip", 
 test("starts a new conversation from home with a chosen employee", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
-  await page.locator(".composer .chip-btn").click();
+  await page.getByRole("button", { name: /Choose who to ask/ }).click();
   await page.getByRole("menuitemradio", { name: /Maya/ }).click();
   await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
   await page.keyboard.press("Enter");
@@ -461,4 +461,43 @@ test("opens and reloads a native conversation even when the workspace catalog fa
   await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
   await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
   expect(threadReads).toHaveLength(1);
+});
+
+
+test("native hosted computer grants access, signs in privately, streams execution and publishes files", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.getByRole("button", { name: "Computer", exact: true }).click();
+  await page.getByRole("textbox", { name: /Message Luna/ }).fill("Computer acceptance: read the report");
+  await page.keyboard.press("Enter");
+  const computer = page.getByRole("region", { name: "Hosted computer" });
+  await expect(computer).toBeVisible({ timeout: 30_000 });
+  await expect(computer.getByText("https://reports.example.test")).toBeVisible();
+  await computer.getByRole("button", { name: "Allow origin" }).click();
+  await expect(computer.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
+  await computer.getByLabel("Sign-in method").selectOption("email");
+  const code = computer.getByLabel("Verification code", { exact: true });
+  await expect(code).toHaveAttribute("type", "password");
+  await code.fill("fixture-otp-1234");
+  await computer.getByRole("button", { name: "Submit securely" }).click();
+  await expect(page.getByText("Report saved.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
+  const groups = page.locator('[data-slot="tool-group-trigger"]');
+  for (const trigger of await groups.all()) {
+    if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  }
+  await expect(page.locator('[data-slot="terminal-block"]')).toContainText("report.csv");
+  await expect(page.getByAltText("Agent browser activity")).toBeVisible();
+  expect(await page.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await computer.getByText("Workspace files", { exact: true }).click();
+  await computer.getByRole("button", { name: "Refresh files" }).click();
+  await expect(computer.locator('[data-slot="file-tree"]')).toContainText("report.csv");
+  await computer.locator('input[type="file"]').setInputFiles({ name: "owner.txt", mimeType: "text/plain", buffer: Buffer.from("fixture input") });
+  await computer.getByRole("button", { name: "Upload file" }).click();
+  await expect(computer.locator('[data-slot="file-tree"]')).toContainText("owner.txt");
+  await page.getByRole("button", { name: "Open or download report.csv" }).click();
+  await expect(page.getByText("coffee,42")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
 });
