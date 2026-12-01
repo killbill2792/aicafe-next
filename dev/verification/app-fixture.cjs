@@ -406,7 +406,6 @@ async function startApp({ port, build = true } = {}) {
     OPENAI_AGENT_MODEL: "gpt-6-luna",
     AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
     AICAFE_WORKFORCE_DATABASE_URL: pg.app,
-    AICAFE_BUSINESS_READER_DATABASE_URL: pg.reader,
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
   };
   const next = path.join(root, "node_modules/next/dist/bin/next");
