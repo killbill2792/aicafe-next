@@ -46,6 +46,15 @@ export class BusinessRecords {
       await connection.query("begin read only");
       await connection.query("set local search_path = aicafe_records, pg_catalog");
       const { rows: [scope] } = await connection.query<ScopeCheck & ReaderBackend>(`
+        with accessible_schemas as materialized (
+          select oid from pg_catalog.pg_namespace
+          where nspname not in ('pg_catalog', 'information_schema', 'aicafe_records')
+            and has_schema_privilege(session_user, oid, 'USAGE')
+        ), relations as materialized (
+          select c.oid, c.relkind from pg_catalog.pg_class c
+          join accessible_schemas n on n.oid = c.relnamespace
+          where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+        )
         select (select business_id from aicafe_records.reader_context) as business_id,
           (select owner_id from aicafe_records.reader_context) as owner_id,
           pg_backend_pid() as pid,
@@ -62,29 +71,28 @@ export class BusinessRecords {
               and (r.rolsuper or r.rolcreaterole or r.rolcreatedb or r.rolreplication or r.rolbypassrls)
           )
           and not exists (
-            select 1 from pg_catalog.pg_class c
-            join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-            where n.nspname not in ('pg_catalog', 'information_schema', 'aicafe_records')
-              and has_schema_privilege(session_user, n.oid, 'USAGE')
-              and case
-                when c.relkind in ('r', 'p', 'v', 'm', 'f') then
-                  has_any_column_privilege(session_user, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
-                  or has_table_privilege(session_user, c.oid, 'DELETE, TRUNCATE, TRIGGER')
-                when c.relkind = 'S' then
-                  has_sequence_privilege(session_user, c.oid, 'USAGE, SELECT, UPDATE')
-                else false
+            select 1 from relations c
+            where case when c.relkind = 'S' then
+                has_sequence_privilege(session_user, c.oid, 'USAGE, SELECT, UPDATE')
+              else
+                has_table_privilege(session_user, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES, DELETE, TRUNCATE, TRIGGER')
+                or exists (
+                  select 1 from pg_catalog.pg_attribute a
+                  where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                    and a.attacl is not null
+                    and has_column_privilege(session_user, c.oid, a.attnum, 'SELECT, INSERT, UPDATE, REFERENCES')
+                )
               end
           )
           and not exists (
             select 1 from pg_catalog.pg_proc p
-            join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-            where n.nspname not in ('pg_catalog', 'information_schema', 'aicafe_records')
-              and p.prosecdef
+            join accessible_schemas n on n.oid = p.pronamespace
+            where p.prosecdef
               and p.prorettype not in ('pg_catalog.trigger'::regtype, 'pg_catalog.event_trigger'::regtype)
-              and has_schema_privilege(session_user, n.oid, 'USAGE')
               and has_function_privilege(session_user, p.oid, 'EXECUTE')
           ) as safe_role
       `);
+      // Table rights include implicit/inherited privileges; only columns with an ACL can add column rights.
       // PUBLIC schema usage alone grants name lookup. Effective object grants
       // and callable definer routines can bypass the employee tenant boundary.
       if (!scope.safe_role || scope.business_id !== principal.businessId || scope.owner_id !== principal.ownerId) {

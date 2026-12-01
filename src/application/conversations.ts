@@ -241,12 +241,16 @@ function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
 
 // Bound the time a live connection can rely on an old membership check.
 const accessRefreshMs = 30_000;
+// Vercel's default invocation limit is 300 seconds. End the view stream
+// gracefully and let the existing client reconnect to durable native items.
+const streamLifetimeMs = 120_000;
 
 function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request) {
   const reader = new AbortController();
   const signal = AbortSignal.any([request.signal, reader.signal]);
   const encoder = new TextEncoder();
   let accessTimer: ReturnType<typeof setInterval> | undefined;
+  let lifetimeTimer: ReturnType<typeof setTimeout> | undefined;
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       function emit(event: ConversationEvent) {
@@ -256,6 +260,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
 
       function finish(event?: ConversationEvent) {
         clearInterval(accessTimer);
+        clearTimeout(lifetimeTimer);
         if (!signal.aborted) {
           if (event) emit(event);
           controller.close();
@@ -285,17 +290,18 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         return checking;
       }
 
+      lifetimeTimer = setTimeout(() => finish(), streamLifetimeMs);
       accessTimer = setInterval(() => {
         if (signal.aborted) clearInterval(accessTimer);
         else void reauthorize();
       }, accessRefreshMs);
       try {
         // Subscribe before reading persisted state. The provider does not replay deltas.
-        const { stream, snapshot } = await workforce.withEmployeeRead(owner, employeeId, async (employee, connection) => {
-          const stream = await workforce.agents.subscribe(id, signal);
+        const stream = await workforce.agents.subscribe(id, signal);
+        const snapshot = await workforce.withEmployeeRead(owner, employeeId, async (employee, connection) => {
           const snapshot = await conversationHistory(workforce, id, signal, { employee, connection });
           emit({ type: "aicafe.session.snapshot", history: snapshot });
-          return { stream, snapshot };
+          return snapshot;
         });
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
@@ -356,6 +362,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
     },
     cancel() {
       clearInterval(accessTimer);
+      clearTimeout(lifetimeTimer);
       reader.abort();
     },
   });

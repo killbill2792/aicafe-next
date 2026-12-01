@@ -41,3 +41,16 @@ export function postgresPool(connectionString: string) {
   if (managed) attachDatabasePool(pool);
   return pool;
 }
+
+
+// Supavisor's documented transaction endpoint multiplexes short transactions
+// across serverless clients. Keep the original session endpoint for advisory
+// locks and model-controlled reader sessions; never change other providers.
+export function workforceTransactionUrl(connectionString: string) {
+  const url = new URL(connectionString);
+  if (/^aws-[a-z0-9-]+\.pooler\.supabase\.com$/.test(url.hostname) && url.port === "5432") {
+    url.port = "6543";
+    return url.toString();
+  }
+  return connectionString;
+}

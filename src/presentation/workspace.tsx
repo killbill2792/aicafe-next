@@ -10,10 +10,12 @@ import { ThreadView } from "./thread";
 import { Home } from "./home";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
-import { WorkspaceProvider, failed, useAccount, useWorkspace, type Account } from "./workspace-data";
+import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
 import { ThreadListItemPrimitive, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider } from "./conversation-runtime";
+import type { ConversationThread } from "../application/conversation-contract";
+import { workspaceEndpoints, type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 
 export type { Account } from "./workspace-data";
@@ -231,8 +233,34 @@ function Shell() {
 
   const nav: Nav = useMemo(() => ({ view, go, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, panel, toast, family]);
 
-  const conversation = view.name === "thread" ? data.conversations.find((c) => c.id === view.id) : undefined;
-  const threadEmployee = conversation ? data.employees.find((e) => e.id === conversation.employee.id) : undefined;
+  const selectedId = view.name === "thread" ? view.id : undefined;
+  const listed = selectedId ? data.conversations.find((c) => c.id === selectedId) : undefined;
+  const listedEmployee = listed ? data.employees.find((e) => e.id === listed.employee.id) : undefined;
+  const [direct, setDirect] = useState<{ id: string; conversation?: ConversationSummary; employee?: EmployeeSummary; error?: string }>();
+  const [threadRetry, setThreadRetry] = useState(0);
+  const hasListed = !!listed && !!listedEmployee;
+  const { request } = data;
+  useEffect(() => {
+    if (!selectedId || hasListed) return;
+    const lifetime = new AbortController();
+    const signal = lifetime.signal;
+    setDirect({ id: selectedId });
+    void (async () => {
+      try {
+        // The existing native thread endpoint is independent of the aggregate workspace.
+        const { status: _archiveStatus, ...conversation } = await request<ConversationThread>(
+          conversationEndpoint(selectedId) + "/thread", { signal });
+        const employee = await request<EmployeeSummary>(workspaceEndpoints.employee(conversation.employee.id), { signal });
+        if (!signal.aborted) setDirect({ id: selectedId, conversation, employee });
+      } catch (error) {
+        if (!signal.aborted) setDirect({ id: selectedId, error: error instanceof Error ? error.message : "The conversation is unavailable." });
+      }
+    })();
+    return () => lifetime.abort();
+  }, [selectedId, hasListed, request, threadRetry]);
+  const selected = direct?.id === selectedId ? direct : undefined;
+  const conversation = listed ?? selected?.conversation;
+  const threadEmployee = listedEmployee ?? (conversation ? data.employees.find((e) => e.id === conversation.employee.id) ?? selected?.employee : undefined);
   const unread = data.conversations.filter((c) => c.lastActiveAt && (data.seen[c.id] ?? 0) < c.lastActiveAt && c.id !== conversation?.id).length;
   const needsCount = data.pending.length;
   const isThread = view.name === "thread" && !!conversation && !!threadEmployee;
@@ -240,7 +268,7 @@ function Shell() {
   return (
     <NavContext.Provider value={nav}>
       <Toast.Provider swipeDirection="down">
-      <ConversationRuntimeProvider>
+      <ConversationRuntimeProvider selectedConversation={conversation} selectedEmployee={threadEmployee}>
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
         {drawer && <div className="scrim only-mobile" style={{ zIndex: 54 }} onClick={() => setDrawer(false)} />}
@@ -286,11 +314,9 @@ function Shell() {
           {view.name === "home" && <Home preselect={view.employee} />}
           {isThread && conversation && threadEmployee && <ThreadView key={conversation.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} />}
           {view.name === "thread" && !isThread && (
-            <div className="scroll"><div className="col mgmt">{data.loaded && failed(data.catalog)
-              ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b>Your workspace couldn&apos;t be refreshed.<div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void data.refresh()}>Try again</button></div></div>
-              : data.catalog === "confirmed"
-              ? <div className="empty"><b>This conversation isn&apos;t available</b>It may belong to a removed employee or another workspace.<div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
-              : <div className="skeleton" style={{ height: 240, marginTop: 40 }} />}</div></div>
+            <div className="scroll"><div className="col mgmt">{selected?.error
+              ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b>{selected.error}<div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => setThreadRetry((n) => n + 1)}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
+              : <div role="status">Opening conversation…<div className="skeleton" style={{ height: 240, marginTop: 40 }} /></div>}</div></div>
           )}
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}

@@ -296,7 +296,7 @@ export async function readWorkspace(
   ]);
   const routines: Record<string, RoutineSummary[]> = {};
   const routineGaps: string[] = [];
-  await Promise.all(team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused")).map(async (e) => {
+  for (const e of team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused"))) {
     try {
       routines[e.id] = confirmedRoutines[e.id] = (await request<{ routines: RoutineSummary[] }>(endpoints.employee(e.id) + "/routines")).routines;
     } catch {
@@ -304,15 +304,15 @@ export async function readWorkspace(
       routineGaps.push(e.id);
       if (confirmedRoutines[e.id]) routines[e.id] = confirmedRoutines[e.id];
     }
-  }));
+  }
   // Every conversation's saved history is read once and refreshed only when its activity changes,
   // so a decision raised long ago still reaches Home and Work. A conversation without an activity
   // time can't show that it changed, so its history is read on every refresh.
   const ordered = [...catalog.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
   const stale = ordered.filter((c) => histories.needsRead(c.id, c.lastActiveAt));
   const historyGaps: string[] = [];
-  for (let i = 0; i < stale.length; i += 4) {
-    await Promise.all(stale.slice(i, i + 4).map(async (c) => {
+  for (let i = 0; i < stale.length; i += 2) {
+    await Promise.all(stale.slice(i, i + 2).map(async (c) => {
       const sequence = histories.begin();
       try {
         histories.commit(c.id, sequence, c.lastActiveAt, await request<ConversationHistory>(conversationEndpoint(c.id)));
@@ -514,7 +514,9 @@ function useWorkspaceState(account: Account) {
       method: "POST", json: { requestId, title, input },
     });
     creating.current.delete(signature);
-    await changed();
+    // Native creation is confirmed. Do not make Assistant UI wait for
+    // unrelated routine/history reads before opening this exact session.
+    void changed();
     return created.id;
   }, [changed, request]);
 

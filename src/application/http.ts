@@ -42,7 +42,7 @@ export function failure(error: unknown) {
   if (!(error instanceof OpenAI.APIError)) console.error("Workforce service operation failed", {
     name: /^[a-zA-Z0-9_]{1,64}$/.test(name) ? name : "UnknownError",
     code: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : undefined,
-    category: code === "53300" || /too many connections|connection limit|too many clients/i.test(error instanceof Error ? error.message : "")
+    category: code === "53300" || /too many connections|connection limit|too many clients|max client/i.test(error instanceof Error ? error.message : "")
       ? "database connection limit" : /timeout|timed out/i.test(error instanceof Error ? error.message : "")
       ? "connection timeout" : "service failure",
   });

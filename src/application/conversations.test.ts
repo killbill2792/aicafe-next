@@ -330,3 +330,40 @@ it("exposes the native thread and feedback adapter operations without altering e
   expect((await call("DELETE", [thread.id, "thread"])).status).toBe(403);
   expect(workforce.deleteConversationThread).toHaveBeenCalledTimes(1);
 });
+
+
+it("closes a quiet native event stream before the Vercel invocation deadline", async () => {
+  const session = { id: "quiet", status: "idle", environment: { type: "none" } };
+  const owner = { businessId: "fixture-business", userId: "fixture-owner" };
+  const employee = { id: "fixture-employee" };
+  let aborted = false;
+  const workforce = {
+    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
+    withEmployeeRead: async (_owner: unknown, _employeeId: string, read: (employee: unknown) => unknown) => read(employee),
+    employee: async () => employee,
+    agents: {
+      async *subscribe(_id: string, signal: AbortSignal) {
+        await new Promise<void>((resolve) => {
+          if (signal.aborted) resolve();
+          else signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+        aborted = signal.aborted;
+      },
+      session: async () => session,
+      async *items() {},
+      async *turns() {},
+    },
+  } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  vi.useFakeTimers();
+  try {
+    const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
+    const reader = response.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain("aicafe.session.snapshot");
+    const pending = reader.read();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await pending).toMatchObject({ done: true });
+    expect(aborted).toBe(true);
+    await reader.cancel();
+  } finally { vi.useRealTimers(); }
+});

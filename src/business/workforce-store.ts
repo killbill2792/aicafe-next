@@ -1,4 +1,4 @@
-import { postgresPool } from "./postgres-connection";
+import { postgresPool, workforceTransactionUrl } from "./postgres-connection";
 import { createClient } from "@supabase/supabase-js";
 import { Pool, type PoolClient } from "pg";
 
@@ -78,17 +78,21 @@ export class Membership {
 
 export class WorkforceStore {
   private readonly pool: Pool;
+  private readonly lockPool: Pool;
 
   constructor(connectionString: string) {
-    this.pool = postgresPool(connectionString);
+    const transactionUrl = workforceTransactionUrl(connectionString);
+    this.pool = postgresPool(transactionUrl);
+    this.lockPool = transactionUrl === connectionString ? this.pool : postgresPool(connectionString);
   }
 
-  close() {
-    return this.pool.end();
+  async close() {
+    await Promise.all([this.pool.end(), ...(this.lockPool === this.pool ? [] : [this.lockPool.end()])]);
   }
 
   async lock<T>(id: string | readonly string[], run: (connection: PoolClient) => Promise<T>): Promise<T | undefined> {
-    const connection = await this.pool.connect();
+    // Session advisory locks must never travel through transaction pooling.
+    const connection = await this.lockPool.connect();
     try {
       const keys = typeof id === "string" ? [id] : id;
       for (const key of [...new Set(keys.map((value) => value.toLowerCase()))].sort()) {

@@ -41,8 +41,11 @@ async function result(work: () => Promise<unknown>) {
       const code = error instanceof Error && "code" in error ? error.code : undefined;
       console.error("Business MCP operation failed", {
         code: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : undefined,
-        category: code === "53300" || /too many connections|connection limit|too many clients/i.test(error instanceof Error ? error.message : "")
-          ? "database connection limit" : "business tool failure",
+        category: code === "53300" || /too many connections|connection limit|too many clients|max client/i.test(error instanceof Error ? error.message : "")
+          ? "database connection limit" : /statement timeout|canceling statement/i.test(error instanceof Error ? error.message : "") || code === "57014"
+          ? "database statement canceled" : /timeout|timed out/i.test(error instanceof Error ? error.message : "")
+          ? "connection timeout" : /not scoped to this workspace/i.test(error instanceof Error ? error.message : "")
+          ? "reader authorization failed" : "business tool failure",
       });
     }
     const text = error instanceof ToolFailure

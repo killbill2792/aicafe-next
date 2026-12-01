@@ -421,3 +421,20 @@ test("native remote thread lifecycle and feedback persist across reload", async 
   expect((await deletion).status()).toBe(204);
   await expect(page.getByRole("button", { name: "Actions for " + renamed, exact: true })).toHaveCount(0);
 });
+
+
+test("opens and reloads a native conversation even when the workspace catalog fails", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.route("**/api/managed-conversations", (route) => route.fulfill({
+    status: 503, contentType: "application/json", body: JSON.stringify({ error: "Fixture catalog unavailable" }),
+  }));
+  const prompt = "Direct native thread while the workspace is unavailable";
+  await page.locator(".composer textarea").fill(prompt);
+  await page.locator(".composer textarea").press("Enter");
+  await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
+  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
+  await page.reload();
+  await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
+  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
+});
