@@ -57,9 +57,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("./test/workforce-fixture.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
-    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201073500_retire_workforce_screen_views.sql", import.meta.url), "utf8"));
-    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql", import.meta.url), "utf8"));
-    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201083100_retire_shared_pos_screen_views.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -360,84 +357,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await reader.query(readerPrincipal, "select name from business")).rows).toEqual([["Fixture cafe"]]);
   });
 
-  it("retires only screen wrappers while preserving native source reads and shared POS objects", async () => {
-    const retired = await admin.query(`
-      select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'aicafe_records' and
-        (left(relname, 3) = 'cv_' or relname in ('sales_days','inventory','running_cost_months','labor_days'))
-    `);
-    expect(retired.rows).toEqual([]);
-    const functions = await admin.query(`
-      select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'aicafe_records' and left(proname, 3) = 'cv_'
-    `);
-    expect(functions.rows).toEqual([]);
-    const sources = await admin.query(`
-      select to_regclass('public.orders') is not null as orders,
-             to_regclass('public.order_lines') is not null as items,
-             to_regclass('public.external_records') is not null as originals,
-             to_regclass('public.external_record_changes') is not null as revisions
-    `);
-    expect(sources.rows).toEqual([{ orders: true, items: true, originals: true, revisions: true }]);
-    const legacy = await admin.query(`
-      select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-      where n.nspname='public' and p.proname in (
-        'financial_periods_as_of','running_cost_lines_for_month','initiative_daily_order_sales_proof',
-        'inventory_evidence_for','menu_item_quantities_sold')
-    `);
-    expect(legacy.rows).toEqual([{count:"0"}]);
-    const legacyViews = await admin.query(`
-      select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
-      where n.nspname='public' and c.relname in (
-        'cv_financial_periods','cv_running_cost_days','cv_running_cost_months','cv_inventory','cv_item_sales_daily',
-        'cv_orders','cv_item_sales','cv_payments','cv_staff_clock_entries')
-    `);
-    expect(legacyViews.rows).toEqual([{count:"0"}]);
-    const totals = await reader.query(readerPrincipal, `
-      select l.name, sum(l.net_sales_cents)
-      from order_lines l join orders o on o.id = l.order_id
-      where o.business_date = date '2026-11-28'
-        and o.toast_excluded is not true and o.superseded_by is null
-        and l.voided is not true
-      group by l.name
-    `);
-    expect(totals.rows).toEqual([["Latte", "200"]]);
-    expect((await reader.query(readerPrincipal, "select identity_ref from customer_visits_for()")).rows)
-      .toEqual([["visits-a"]]);
-    await expect(reader.query(readerPrincipal, "select * from public.orders")).rejects.toMatchObject({ code: "42501" });
-  });
-
-  it("answers provider and wage questions with scoped source SQL, without CVs", async () => {
-    expect((await reader.query(readerPrincipal, `
-      select processing_fee_provider, sum(net_sales_cents)
-      from orders where business_date = date '2026-11-28'
-      and toast_excluded is not true and superseded_by is null
-      group by processing_fee_provider
-    `)).rows).toEqual([["toast","200"]]);
-    expect((await reader.query(readerPrincipal, `
-      select fee_status, count(*), sum(original_processing_fee_cents)
-      from toast_payment_facts where business_date = date '2026-11-28'
-      group by fee_status order by fee_status
-    `)).rows).toEqual([["actual","1","31"],["missing","1",null]]);
-    expect((await reader.query(readerPrincipal, `
-      select sum(extract(epoch from clock_out-clock_in)/3600*hourly_wage_cents)::bigint,
-             count(*) filter (where clock_out is null or hourly_wage_cents is null)
-      from timecards where source_type <> 'owner_schedule'
-    `)).rows).toEqual([["3500","1"]]);
-    expect((await reader.query(readerPrincipal, `
-      select r.source_key from external_observation_members m
-      join external_records r on (r.business_id,r.provider,r.id)=(m.business_id,m.provider,m.record_id)
-      where m.observed_sha256=r.payload_sha256 order by r.source_key
-    `)).rows).toEqual([["A"],["B"]]);
-    expect((await reader.query({...readerPrincipal,ownerId:otherOwner}, `
-      select r.source_key from external_observation_members m
-      join external_records r on (r.business_id,r.provider,r.id)=(m.business_id,m.provider,m.record_id)
-      where m.observed_sha256=r.payload_sha256 order by r.source_key
-    `)).rows).toEqual([["A"],["PRIVATE"]]);
-    expect((await reader.query(readerPrincipal, "select kind from toast_payment_day_events")).rows)
-      .toEqual([["refunded"]]);
-  });
-
   it("fails closed on effective PUBLIC grants, while allowing schema name lookup", async () => {
     await admin.query(`
       create function public.fixture_definer() returns text language sql security definer
@@ -466,7 +385,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       for (let i = 0; i < names.length; i++) {
         await connection.query("select set_config($1, $2, true)", [names[i], values[i]]);
       }
-      const scoped = await connection.query("select identity_ref from aicafe_records.customer_visits_for()");
+      const scoped = await connection.query("select identity_ref from aicafe_records.cv_customer_visits");
       expect(scoped.rows).toEqual([{ identity_ref: "visits-a" }]);
       const ranged = await connection.query("select identity_ref from aicafe_records.customer_visits_for(date '2025-01-01', date '2026-11-29')");
       expect(ranged.rows).toEqual([{ identity_ref: "visits-a" }]);
@@ -491,7 +410,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       cross join customer_visits_for(date '2025-01-01', date '2026-11-29')
     `);
     expect(identities.rows).toEqual([["visits-a", "2025-01-01"]]);
-    expect((await reader.query(readerPrincipal, "select identity_ref from customer_visits_for()")).rows).toEqual([["visits-a"]]);
+    expect((await reader.query(readerPrincipal, "select identity_ref from cv_customer_visits")).rows).toEqual([["visits-a"]]);
     expect((await reader.query(readerPrincipal, "select display_name, default_hourly_wage_cents from employees")).rows)
       .toEqual([["Fixture worker", "1750"]]);
 
