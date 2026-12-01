@@ -58,6 +58,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261129084139_managed_workforce.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130233000_workforce_native_vault_receipts.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201073500_retire_workforce_screen_views.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261201080100_retire_legacy_screen_calculations.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -377,6 +378,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
              to_regclass('public.external_record_changes') is not null as revisions
     `);
     expect(sources.rows).toEqual([{ orders: true, items: true, originals: true, revisions: true }]);
+    const legacy = await admin.query(`
+      select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and p.proname in (
+        'financial_periods_as_of','running_cost_lines_for_month','initiative_daily_order_sales_proof',
+        'inventory_evidence_for','menu_item_quantities_sold')
+    `);
+    expect(legacy.rows).toEqual([{count:"0"}]);
+    const legacyViews = await admin.query(`
+      select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='public' and c.relname in (
+        'cv_financial_periods','cv_running_cost_days','cv_running_cost_months','cv_inventory','cv_item_sales_daily')
+    `);
+    expect(legacyViews.rows).toEqual([{count:"0"}]);
     const totals = await reader.query(readerPrincipal, `
       select l.name, sum(l.net_sales_cents)
       from order_lines l join orders o on o.id = l.order_id
