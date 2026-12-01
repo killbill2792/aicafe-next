@@ -109,7 +109,10 @@ async function startSupabase(db) {
       const table = url.pathname.slice("/rest/v1/".length);
       const eq = (k) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
       let rows = [];
-      if (table === "memberships") rows = (await db.query("select role, can_see_profit from public.memberships where business_id = $1 and user_id = $2", [eq("business_id"), eq("user_id")])).rows;
+      if (table === "memberships") rows = (await db.query(
+        "select business_id, role, can_see_profit from public.memberships where ($1::uuid is null or business_id = $1) and user_id = $2",
+        [eq("business_id") || null, eq("user_id")])).rows.filter(row =>
+          (!eq("role") || row.role === eq("role")) && (!eq("can_see_profit") || String(row.can_see_profit) === eq("can_see_profit")));
       else if (table === "businesses") rows = (await db.query("select name, timezone, currency from public.businesses where id = $1", [eq("id")])).rows;
       const single = (req.headers.accept ?? "").includes("vnd.pgrst.object");
       if (single) return rows.length === 1 ? send(res, 200, rows[0]) : send(res, 406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: `The result contains ${rows.length} rows` });
@@ -406,7 +409,7 @@ async function startApp({ port, build = true } = {}) {
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
   };
   const next = path.join(root, "node_modules/next/dist/bin/next");
-  if (build) execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: process.env.FIXTURE_VERBOSE ? "inherit" : "ignore" });
+  if (build) execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: "inherit" });
   const server = spawn(process.execPath, [next, "start", "-p", String(appPort), "-H", "127.0.0.1"], { cwd: root, env, stdio: process.env.FIXTURE_VERBOSE ? "inherit" : "ignore" });
   const url = `http://127.0.0.1:${appPort}`;
   for (let i = 0; i < 120; i++) {
