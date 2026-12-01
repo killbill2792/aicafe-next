@@ -281,22 +281,26 @@ export class WorkforceStore {
   }
 
   async providerReference(connection: PoolClient, employee: Employee, field: "agent_id" | "work_session_id", value: string) {
-    await connection.query(
+    const updated = await connection.query<VersionedEmployee>(
       `update aicafe_workforce.employees
        set ${field} = $1
-       where id = $2 and business_id = $3`,
+       where id = $2 and business_id = $3
+       returning *, xmin::text || ':' || ctid::text as row_version`,
       [value, employee.id, employee.business_id],
     );
-    return { ...employee, [field]: value };
+    if (!updated.rows[0]) throw new Error("Employee update did not match a record.");
+    return updated.rows[0];
   }
 
   async setState(connection: PoolClient, employee: Employee, state: Employee["state"]) {
-    await connection.query(
+    const updated = await connection.query<VersionedEmployee>(
       `update aicafe_workforce.employees set state = $1
-       where id = $2 and business_id = $3`,
+       where id = $2 and business_id = $3
+       returning *, xmin::text || ':' || ctid::text as row_version`,
       [state, employee.id, employee.business_id],
     );
-    return { ...employee, state };
+    if (!updated.rows[0]) throw new Error("Employee update did not match a record.");
+    return updated.rows[0];
   }
 
   async setAppearance(owner: Owner, id: string, appearance: Appearance, connection: Pool | PoolClient = this.pool) {

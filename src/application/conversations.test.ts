@@ -270,7 +270,7 @@ it("groups native child turns and only the receipt-authorized coworker transcrip
   const peerMessage = { ...childMessage, id: "peer-text", turn_id: "peer-turn", content: [{ type: "output_text", text: "Coworker result" }] };
   const peerCall = (id: string) => ({ type: "mcp_call", id, turn_id: "root", status: "completed",
     server_label: "aicafe", name: "ask_coworker", output: { structuredContent: { sessionId: id } } });
-  const readPeerSession = vi.fn(async (_employee: unknown, id: string) => id === "authorized" ? { id } : undefined);
+  const readPeerSession = vi.fn(async (id: string) => id === "authorized" ? { id } : undefined);
   const workforce = {
     readPeerSession,
     agents: {
@@ -293,7 +293,7 @@ it("groups native child turns and only the receipt-authorized coworker transcrip
       },
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
-  const scope = { employee: {}, connection: {} } as NonNullable<Parameters<typeof conversationHistory>[3]>;
+  const scope = { readPeer: readPeerSession } as unknown as NonNullable<Parameters<typeof conversationHistory>[3]>;
   const { items } = await conversationHistory(workforce, "parent", undefined, scope);
   expect(items).toMatchObject([
     { id: "wait", messages: [childMessage] },
@@ -301,7 +301,7 @@ it("groups native child turns and only the receipt-authorized coworker transcrip
     { id: "unrelated" },
   ]);
   expect(items[2]).not.toHaveProperty("messages");
-  expect(readPeerSession.mock.calls.map(([, id]) => id)).toEqual(["authorized", "unrelated"]);
+  expect(readPeerSession.mock.calls.map(([id]) => id)).toEqual(["authorized", "unrelated"]);
 });
 
 it("exposes the native thread and feedback adapter operations without altering existing history routes", async () => {
