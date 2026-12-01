@@ -940,7 +940,7 @@ export function configuredWorkforce() {
   const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const businessId = env.CAFE_BUSINESS_ID;
-  if (!key || !mcpUrl || !controlUrl || !readerUrl || !grantSecret || !supabaseUrl || !supabaseKey || !businessId) {
+  if (!key || !mcpUrl || !controlUrl || !readerUrl || !grantSecret || !supabaseUrl || !supabaseKey) {
     throw new AccessError(503, "The managed workforce is being configured.");
   }
   const url = new URL(mcpUrl);
