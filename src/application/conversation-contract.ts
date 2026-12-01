@@ -1,4 +1,4 @@
-import type { AgentSessionItem } from "../ai/managed-agents";
+import type { AgentSessionItem, ComputerApprovalRequest, ComputerApprovalResponse } from "../ai/managed-agents";
 
 export type MessagePart =
   | { type: "input_text" | "output_text"; text: string }
@@ -62,13 +62,19 @@ export type ConversationApproval = {
   server: string;
   message: string;
   arguments?: Record<string, unknown>;
+  computerRequest?: ComputerApprovalRequest;
 };
+
+export type { ComputerApprovalResponse };
+export type WorkspaceFile = { path: string; size: number };
+export type WorkspaceFilePage = { files: WorkspaceFile[]; next?: string };
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
 
 export type ConversationHistory = {
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
+  environment?: { type: "openai_hosted"; desktop: boolean; status?: string };
   latestTurn?: ConversationTurn;
   executionError?: NativeExecutionError;
   approvals?: ConversationApproval[];
@@ -95,6 +101,8 @@ export type ConversationEvent =
       content_index: number;
       text: string;
     }
+  | { type: "agent.output.command_execution_output.delta"; item_id: string; turn_id: string; delta: string }
+  | { type: "aicafe.environment.status"; status: string }
   | { type: "agent.session.turn.in_progress"; turn_id: string }
   | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn }
   | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }
