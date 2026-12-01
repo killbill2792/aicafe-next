@@ -3808,6 +3808,10 @@
         {
           "path": "src/integration/pos/toast/credentialHandoff.test.ts",
           "observation": "Synthetic tests for destination-key validation, wrong-key and stale-version rejection, replay and missing staging; not live proof."
+        },
+        {
+          "path": "vercel.json",
+          "observation": "Temporary native one-minute Vercel cron cadence during the already implemented validation-only handoff, to avoid a full ten-minute race between old and new jobs. No runtime change or parallel scheduler. Restore the exact reviewed ten-minute cadence before ordinary ongoing operation."
         }
       ],
       "changes": [
@@ -4039,7 +4043,7 @@
         {
           "id": "artifact:vercel.json",
           "before": "b39b827a156686ccfbe435c1a5491dfffd2d6844fa85a413931f97f422d678d9",
-          "after": "1ef77106c62e1904227c94a0855e6231b7e51f3c43a626f702808c8093a726a1"
+          "after": "66d14395ca5dd94aa45d1a5b5508a5b188e32111c6cdd7bf4987b2bbcc25e6e8"
         },
         {
           "id": "contract:application->src/integration/pos/source-sync.ts",
@@ -4204,7 +4208,7 @@
         {
           "id": "service-or-data-config:vercel.json",
           "before": "b39b827a156686ccfbe435c1a5491dfffd2d6844fa85a413931f97f422d678d9",
-          "after": "1ef77106c62e1904227c94a0855e6231b7e51f3c43a626f702808c8093a726a1"
+          "after": "66d14395ca5dd94aa45d1a5b5508a5b188e32111c6cdd7bf4987b2bbcc25e6e8"
         },
         {
           "id": "transport:app/api/cron/pos-sources/route.test.ts",
