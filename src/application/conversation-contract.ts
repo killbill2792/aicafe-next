@@ -13,11 +13,19 @@ export type ConversationItem =
       phase: "commentary" | "final_answer" | null;
     }
   | {
-      type: "presentation";
+      /** An employee's Assistant UI generative UI call: `present` shows a composed UI, `prompt_user` asks the owner
+       * through one. `id` is the native call ID; `result` is the native tool result (for `prompt_user`, the owner's
+       * answer), absent while the owner hasn't answered. */
+      type: "tool_call";
       id: string;
       turn_id: string;
-      content: { component: string; props: Record<string, unknown>; fallback: string };
+      name: GenerativeToolName;
+      arguments: Record<string, unknown>;
+      status: "in_progress" | "completed" | "incomplete";
+      result?: unknown;
     };
+
+export type GenerativeToolName = "present" | "prompt_user";
 
 export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
 

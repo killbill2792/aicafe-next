@@ -40,6 +40,16 @@ describe("business MCP over the official HTTP transport", () => {
       expect(query).toHaveBeenCalledWith(sql, expect.any(AbortSignal));
       expect(result).toMatchObject({ content: [{ type: "text", text: expect.stringContaining("237") }] });
       expect(await client.callTool({ name: "query_business", arguments: { sql: "select unavailable" } })).toMatchObject({ isError: true });
+      // `present` publishes Assistant UI's generative UI vocabulary, with its recursive children intact.
+      const present = listed.find(({ name }) => name === "present")!;
+      const schema = JSON.stringify(present.inputSchema);
+      for (const component of ["Card", "Chart", "Table", "Form", "Button", "Document"]) expect(schema).toContain(`"${component}"`);
+      expect(schema).toContain("$ref");
+      const tree = { _type: "Card", title: "This week", children: [
+        { _type: "Fact", label: "Net sales", value: "$2,370" },
+        { _type: "Chart", variant: "bar", data: [{ label: "Mon", value: 4 }, { label: "Tue", value: 6 }] },
+      ] };
+      expect(await client.callTool({ name: "present", arguments: tree })).toMatchObject({ content: [{ type: "text", text: "Shown to the owner." }] });
       revokeAfterQuery = true;
       const blocked = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
         method: "POST",

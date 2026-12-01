@@ -1,11 +1,14 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
-import { applyConversationEvent, readConversationEvents, retryConversationInput, submitConversationInput, toAssistantMessages } from "./managed-conversation-adapter";
+import {
+  applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
+  submitConversationInput, toAssistantMessages,
+} from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
 const presentation: ConversationItem = {
-  id: "art-1", type: "presentation", turn_id: "t1",
-  content: { component: "UnknownControl", props: { value: 4 }, fallback: "Four found." },
+  id: "art-1", type: "tool_call", turn_id: "t1", name: "present", status: "completed",
+  arguments: { _type: "Fact", label: "Found", value: "4" }, result: "Shown to the owner.",
 };
 const completed: ConversationItem = {
   id: "m1", type: "message", turn_id: "t1", status: "completed", role: "assistant",
@@ -23,10 +26,14 @@ it("recovers proactive text and structured content by native ID without resubmit
   let history = initial;
   for await (const event of read) history = applyConversationEvent(history, event);
   expect(history.activeTurnId).toBe("t1");
-  expect(toAssistantMessages(history)).toMatchObject([
-    { id: "m1", content: [{ type: "text", text: "Stock **verified**." }] },
-    { id: "art-1", content: [{ type: "text", text: "Four found." }, { type: "generative-ui" }] },
-  ]);
+  // One turn is one native message: its words and its presented component are parts of the same reply.
+  expect(toAssistantMessages(history)).toMatchObject([{
+    id: "m1", status: { type: "running" }, metadata: { runId: "t1" },
+    content: [
+      { type: "text", text: "Stock **verified**." },
+      { type: "tool-call", toolCallId: "art-1", toolName: "present", args: { _type: "Fact", label: "Found", value: "4" }, result: "Shown to the owner." },
+    ],
+  }]);
 
   history = applyConversationEvent(history, {
     type: "aicafe.session.snapshot", history: { ...initial, items: [completed, presentation] },
@@ -62,6 +69,73 @@ it("reuses the native input key when retrying an ambiguous send after reload", a
   expect(pending.size).toBe(0);
 });
 
+it("shows commentary as working steps and an accepted answer on its prompt until saved history has it", () => {
+  const commentary: ConversationItem = {
+    id: "c1", type: "message", turn_id: "t2", status: "completed", role: "assistant",
+    phase: "commentary", content: [{ type: "output_text", text: "Checking supplier invoices." }],
+  };
+  expect(toAssistantMessages({ ...initial, items: [commentary] })).toMatchObject([
+    { id: "c1", content: [{ type: "reasoning", text: "Checking supplier invoices." }] },
+  ]);
+  const prompt: ConversationItem = { id: "call_1", type: "tool_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Approve" } };
+  const [waiting] = toAssistantMessages({ ...initial, items: [prompt] });
+  expect(waiting.content).toEqual([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user", args: { _type: "Button", label: "Approve" } }]);
+  const [accepted] = toAssistantMessages({ ...initial, items: [prompt] }, {}, { call_1: { type: "approve" } });
+  expect(accepted.content).toMatchObject([{ toolCallId: "call_1", result: { type: "approve" } }]);
+  // The saved native result wins over the local record.
+  const [saved] = toAssistantMessages({ ...initial, items: [{ ...prompt, result: { type: "decline" } }] }, {}, { call_1: { type: "approve" } });
+  expect(saved.content).toMatchObject([{ result: { type: "decline" } }]);
+});
+
+it("maps a turn's commentary, approvals and outcome onto Assistant UI's own parts and statuses", () => {
+  const user: ConversationItem = { id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content: [{ type: "input_text", text: "Check stock" }] };
+  const progress: ConversationItem = { id: "c1", type: "message", turn_id: "t1", status: "completed", role: "assistant", phase: "commentary", content: [{ type: "output_text", text: "Comparing counts" }] };
+  const approval = { id: "req_1", turnId: "t1", tool: "remember_lesson", server: "aicafe", message: "Save this lesson?" };
+  const waiting: ConversationHistory = { status: "requires_action", activeTurnId: "t1", artifacts: [], items: [user, progress], approvals: [approval] };
+  const [, reply] = toAssistantMessages(waiting);
+  expect(reply).toMatchObject({
+    id: "c1", role: "assistant", status: { type: "requires-action", reason: "tool-calls" },
+    content: [
+      { type: "reasoning", text: "Comparing counts" },
+      { type: "tool-call", toolCallId: "approval:req_1", toolName: "remember_lesson", argsText: "", approval: { id: "req_1", prompt: "Save this lesson?" } },
+    ],
+  });
+  // Once answered, the gate records the decision and no longer holds the reply.
+  const [, answered] = toAssistantMessages(waiting, { req_1: false });
+  expect(answered).toMatchObject({ status: { type: "complete" }, content: [{}, { approval: { approved: false } }] });
+  // A failed session ends its last reply with the native error status, even when it produced nothing.
+  const failed = toAssistantMessages({ status: "failed", activeTurnId: "t1", artifacts: [], items: [user] });
+  expect(failed).toMatchObject([{ id: "u1" }, { role: "assistant", content: [], status: { type: "incomplete", reason: "error" } }]);
+  // A failed or cancelled latest turn on an idle session is the reply's native outcome too.
+  const idle = (status: "failed" | "cancelled"): ConversationHistory => ({ status: "idle", latestTurn: { id: "t1", status }, artifacts: [], items: [user, progress] });
+  expect(toAssistantMessages(idle("cancelled"))[1]).toMatchObject({ status: { type: "incomplete", reason: "cancelled" } });
+  expect(toAssistantMessages(idle("failed"))[1]).toMatchObject({ status: { type: "incomplete", reason: "error" } });
+  expect(applyConversationEvent(waiting, { type: "agent.session.turn.in_progress", turn_id: "t1" }).approvals).toEqual([]);
+});
+
+it("round-trips composer quotes, images and text files through native input", () => {
+  const file = '<attachment name="stock &amp; counts.csv">\nsku,qty\n</attachment>';
+  const content = conversationInput({
+    content: [{ type: "text", text: "Is this right?" }],
+    attachments: [
+      { id: "a", type: "image", name: "shelf.png", contentType: "image/png", status: { type: "complete" }, content: [{ type: "image", image: "data:image/png;base64,AA" }] },
+      { id: "b", type: "document", name: "stock & counts.csv", contentType: "text/csv", status: { type: "complete" }, content: [{ type: "text", text: file }] },
+    ],
+    metadata: { custom: { quote: { text: "Flour is low.\nOrder Monday.", messageId: "m1" } } },
+  } as never);
+  expect(content).toEqual([
+    { type: "input_text", text: quotedInput("Flour is low.\nOrder Monday.", "Is this right?") },
+    { type: "input_image", image_url: "data:image/png;base64,AA" },
+    { type: "input_text", text: file },
+  ]);
+  const [message] = toAssistantMessages({ ...initial, items: [{ id: "u1", type: "message", turn_id: "t1", status: "completed", role: "user", phase: null, content }] });
+  expect(message).toMatchObject({
+    content: [{ type: "text", text: "Is this right?" }],
+    attachments: [{ type: "image", content: [{ image: "data:image/png;base64,AA" }] }, { type: "document", name: "stock & counts.csv" }],
+    metadata: { custom: { quote: { text: "Flour is low.\nOrder Monday." } } },
+  });
+});
+
 it("reads standard SSE frames across chunk boundaries", async () => {
   const input = new ReadableStream<Uint8Array>({ start(controller) {
     const encoder = new TextEncoder();
@@ -82,4 +156,27 @@ it("preserves native turn cancellation when the session returns to idle", () => 
   history = applyConversationEvent(history, { type: "agent.session.turn.cancelled", turn: { id: "new", status: "cancelled" } });
   history = applyConversationEvent(history, { type: "agent.session.idle" });
   expect(history).toMatchObject({ status: "idle", latestTurn: { id: "new", status: "cancelled" } });
+});
+
+it("hydrates the official message feedback metadata using the completed native message, not the leading tool ID", () => {
+  const history = { ...initial, items: [presentation, completed] };
+  expect(toAssistantMessages(history, {}, {}, [{ messageId: "m1", rating: "positive", comment: "Useful" }])[0]).toMatchObject({
+    id: "art-1", metadata: { custom: { feedbackItemId: "m1" }, submittedFeedback: { type: "positive", comment: "Useful" } },
+  });
+  expect(toAssistantMessages({ ...history, status: "in_progress" })[0].metadata?.custom?.feedbackItemId).toBeUndefined();
+  expect(toAssistantMessages({ ...initial, items: [presentation] })[0].metadata?.custom?.feedbackItemId).toBeUndefined();
+});
+
+it("uses the existing authorized feedback endpoints and rejects failed persistence", async () => {
+  const rating = { messageId: "m1", rating: "negative" as const };
+  const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
+  const fetch = async (url: string, init?: RequestInit) => {
+    calls.push({ url, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    return Response.json(init?.method === "POST" ? rating : { feedback: [rating] });
+  };
+  expect(await readConversationFeedback(fetch, "/conversation")).toEqual([rating]);
+  expect(await writeConversationFeedback(fetch, "/conversation", rating)).toEqual(rating);
+  expect(calls).toEqual([{ url: "/conversation/feedback", method: undefined, body: undefined },
+    { url: "/conversation/feedback", method: "POST", body: rating }]);
+  await expect(writeConversationFeedback(async () => new Response(null, { status: 403 }), "/conversation", rating)).rejects.toThrow("not confirmed");
 });

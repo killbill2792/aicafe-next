@@ -1,8 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
+import { presentTool } from "../application/generative-ui";
 
 type Learning = { topic: string; lesson: string; source: string };
+
+
+/** The vocabulary schema as the MCP SDK takes it; the SDK publishes it back as JSON Schema with its recursion intact. */
+const presentSchema = z.fromJSONSchema(presentTool.parameters as Parameters<typeof z.fromJSONSchema>[0]);
 
 export type EmployeeTools = {
   releaseResponse: (response: Response) => Promise<Response>;
@@ -77,15 +82,13 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     inputSchema: { sessionId: z.string().min(1) },
     annotations: { readOnlyHint: true },
   }, ({ sessionId }) => result(() => tools.coworkerResult(sessionId)));
-  server.registerTool("present", {
-    description: "Share optional structured content with the owner. Include readable fallback text for clients that do not render the component.",
-    inputSchema: {
-      component: z.string().min(1),
-      props: z.record(z.string(), z.json()),
-      fallback: z.string().min(1),
-    },
+  // Assistant UI's generative UI `present` tool: the schema comes from the owner client's component vocabulary,
+  // so whatever the employee composes, the owner's client can render.
+  server.registerTool(presentTool.name, {
+    description: presentTool.description,
+    inputSchema: presentSchema,
     annotations: { readOnlyHint: true },
-  }, ({ fallback }) => ({ content: [{ type: "text", text: fallback }] }));
+  }, () => ({ content: [{ type: "text", text: "Shown to the owner." }] }));
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
   try {

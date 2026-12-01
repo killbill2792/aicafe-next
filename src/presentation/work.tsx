@@ -1,0 +1,158 @@
+"use client";
+
+import { useState } from "react";
+import type { RoutineSummary } from "../application/workspace-contract";
+import { Icon, StatusIcon } from "./icons";
+import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
+import { EmployeeMark, relativeTime, useNav } from "./ui";
+
+type Row = { key: string; s: "needs" | "progress" | "routine" | "done" | "paused"; title: string; why: string; side: string; employeeId: string; open: () => void };
+
+const weekMs = 7 * 24 * 3600 * 1000;
+
+export function useWorkRows() {
+  const data = useWorkspace();
+  const nav = useNav();
+  const rows: Row[] = [];
+  const { actionable, paused: pausedDecisions } = data.decisions;
+  for (const p of [...actionable, ...pausedDecisions]) {
+    const paused = pausedDecisions.includes(p) ? data.employees.find((e) => e.id === p.employeeId) : undefined;
+    const why = paused ? `Waiting · ${paused.name} is paused`
+      : p.kind === "approval" ? "Waiting for your approval to continue" : "Waiting for your answer";
+    rows.push({ key: "p" + pendingKey(p), s: "needs", title: pendingTitle(p), why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
+  }
+  for (const c of data.conversations) {
+    if (c.status === "in_progress" || c.status === "requires_action") {
+      rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Waiting for you" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
+    } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs && !data.pending.some((p) => p.conversationId === c.id)) {
+      rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : "Finished", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
+    }
+  }
+  for (const employee of data.employees) {
+    const employeeId = employee.id;
+    const { routines } = data.routinesOf(employeeId);
+    const owner = data.employees.find((e) => e.id === employeeId);
+    const ownerPaused = owner?.state === "paused";
+    for (const r of routines) {
+      rows.push({ key: "r" + r.id, s: r.status === "paused" || ownerPaused ? "paused" : "routine", title: r.name,
+        why: ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
+    }
+  }
+  return rows;
+}
+
+export function Work() {
+  const data = useWorkspace();
+  const nav = useNav();
+  const [filter, setFilter] = useState<string>("all");
+  const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
+  // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
+  const unconfirmedRoutines = data.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused") && failed(data.routinesOf(e.id).certainty));
+  const unchecked = data.decisions.unchecked.length;
+  const notices = [
+    data.catalog === "unavailable" ? "Your team's work couldn't be loaded." : data.catalog === "stale" ? "Work couldn't be refreshed. This is the last known state." : "",
+    !failed(data.catalog) && unchecked ? `${unchecked === 1 ? "1 conversation" : `${unchecked} conversations`} couldn't be checked for decisions.` : "",
+    !failed(data.catalog) && unconfirmedRoutines.length ? `Routines for ${unconfirmedRoutines.map((e) => e.name).join(", ")} couldn't be confirmed; any that exist keep running.` : "",
+  ].filter(Boolean);
+  // "Nothing to show" is a claim of absence, so it needs confirmed, complete state.
+  const confirmed = notices.length === 0 && data.catalog === "confirmed" && data.decisions.complete;
+  const groups: Array<[Row["s"], string]> = [["needs", "Needs you"], ["progress", "In progress"], ["routine", "Routines"], ["done", "Finished this week"], ["paused", "Paused routines"]];
+  return (
+    <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
+      <div className="mgmt-h"><h1>Work</h1><p>Everything your team is doing on its own, including routines they set up themselves. Pause or change any of it.</p></div>
+      <div className="filters" role="toolbar" aria-label="Filter by employee">
+        <button aria-pressed={filter === "all"} onClick={() => setFilter("all")}>Everyone</button>
+        {data.employees.map((e) => <button key={e.id} aria-pressed={filter === e.id} onClick={() => setFilter(e.id)}><EmployeeMark employee={e} size={20} />{e.name}</button>)}
+      </div>
+      {!data.loaded && <div className="skeleton" style={{ height: 160, marginTop: 16 }} />}
+      {data.loaded && notices.length > 0 && (
+        <div className={"banner" + (failed(data.catalog) ? " bad" : " warn")} role={failed(data.catalog) ? "alert" : "status"} style={{ marginTop: 16 }}><Icon n="alert" />
+          <span>{notices.join(" ")}</span>
+          <button onClick={() => void data.refresh()}>Retry</button></div>
+      )}
+      {data.loaded && !rows.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
+      {groups.map(([g, label]) => {
+        const list = rows.filter((r) => r.s === g);
+        if (!list.length) return null;
+        return (
+          <section key={g} aria-label={label}>
+            <div className="group-h"><StatusIcon s={g} />{label}<span className="n">{list.length}</span></div>
+            <ul className="row-list">{list.map((r) => {
+              const e = data.employees.find((x) => x.id === r.employeeId);
+              const current = nav.panel?.kind === "routine" && "r" + nav.panel.routineId === r.key;
+              return (
+                <li key={r.key}><button className="lrow" aria-current={current ? "true" : undefined} onClick={r.open}>
+                  <StatusIcon s={r.s} /><span className="tt"><b>{r.title}</b><small>{r.why}</small></span>
+                  <span className="side hide-sm">{r.side}</span>
+                  {e ? <EmployeeMark employee={e} size={22} /> : <span />}
+                </button></li>
+              );
+            })}</ul>
+          </section>
+        );
+      })}
+    </div></div>
+  );
+}
+
+export function RoutineDetail({ employeeId, routineId }: { employeeId: string; routineId: string }) {
+  const data = useWorkspace();
+  const nav = useNav();
+  const routine = data.routinesOf(employeeId).routines.find((r) => r.id === routineId);
+  const employee = data.employees.find((e) => e.id === employeeId);
+  const [instructions, setInstructions] = useState(routine?.instructions ?? "");
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  if (!routine || !employee) return <div className="panel-body"><p className="empty">This routine is no longer available.</p></div>;
+  const path = `/api/workforce/${encodeURIComponent(employeeId)}/routines/${encodeURIComponent(routineId)}`;
+  async function run(label: string, init: RequestInit & { json?: unknown }) {
+    setBusy(true);
+    try {
+      await data.mutate(path, init);
+      nav.toast(label);
+    } catch (error) {
+      nav.toast(error instanceof Error ? error.message : "That didn't work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const schedule = (r: RoutineSummary) => r.type === "periodic"
+    ? { type: "periodic", name: r.name, expression: r.expression, timezone: r.timezone, instructions }
+    : { type: "once", name: r.name, run_at: r.run_at, instructions };
+  return (
+    <div className="panel-body">
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><StatusIcon s={routine.status === "paused" ? "paused" : "routine"} /><span style={{ fontSize: 13, color: "var(--fg-2)" }}>{routine.status === "paused" ? "Paused" : "Routine"}</span></div>
+      <h2 style={{ fontSize: 20, letterSpacing: "-.015em", margin: "0 0 14px" }}>{routine.name}</h2>
+      <dl className="kv">
+        <dt>Owner</dt><dd><EmployeeMark employee={employee} size={22} />{employee.name}</dd>
+        <dt>Schedule</dt><dd>{describeSchedule(routine)}</dd>
+        {routine.timezone && <><dt>Time zone</dt><dd>{routine.timezone}</dd></>}
+        <dt>Set up by</dt><dd>{routine.created_by?.type === "agent" ? `${employee.name}, within their authority` : "You"}</dd>
+        {routine.pause_reason && <><dt>Note</dt><dd>Paused because its conversation stopped with a problem.</dd></>}
+      </dl>
+      {employee.state === "paused" ? (
+        // Routines can't change while their employee is paused; say how to continue instead of offering controls that fail.
+        <p className="empty" style={{ padding: 0 }}>{employee.name} is paused. Resume {employee.name} from their profile to change this routine.</p>
+      ) : <>
+      <div className="btnrow">
+        {routine.status === "paused"
+          ? <button className="btn" disabled={busy} onClick={() => run("Routine resumed", { method: "PATCH", json: { operation: "resume" } })}><Icon n="play" sm />Resume</button>
+          : <button className="btn" disabled={busy} onClick={() => run(`Paused. ${employee.name} won't run this until you resume it.`, { method: "PATCH", json: { operation: "pause" } })}><Icon n="pause" sm />Pause</button>}
+        {confirm
+          ? <><button className="btn danger sm" disabled={busy} onClick={async () => { await run("Routine deleted", { method: "DELETE" }); nav.openPanel(null); }}>Delete routine</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></>
+          : <button className="btn danger ghost" onClick={() => setConfirm(true)}>Delete</button>}
+      </div>
+      {routine.instructions !== undefined && (
+        <>
+          <div className="p-sect">Instructions</div>
+          <textarea className="input" id={"routine-" + routine.id} aria-label="Instructions for this routine" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+          <div className="btnrow" style={{ marginTop: 10 }}>
+            <button className="btn emp" style={{ "--emp": "var(--ink)" } as React.CSSProperties} disabled={busy || !instructions.trim() || instructions === routine.instructions}
+              onClick={() => run("Instructions saved", { method: "PATCH", json: { operation: "edit", schedule: schedule(routine) } })}>Save instructions</button>
+          </div>
+        </>
+      )}
+      </>}
+    </div>
+  );
+}

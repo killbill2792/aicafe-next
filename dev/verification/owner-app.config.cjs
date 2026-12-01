@@ -1,0 +1,22 @@
+// Official Playwright configuration for the owner application journeys.
+// Run: node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs
+const path = require("node:path");
+const { defineConfig, devices } = require("playwright/test");
+
+const executablePath = process.env.AICAFE_CHROMIUM || undefined;
+module.exports = defineConfig({
+  testDir: __dirname,
+  testMatch: "owner-app.spec.cjs",
+  globalSetup: require.resolve("./owner-app.setup.cjs"),
+  outputDir: process.env.OWNER_APP_OUTPUT || path.resolve(__dirname, "../../.next/owner-app-results"),
+  timeout: 90_000,
+  workers: 1,
+  fullyParallel: false,
+  retries: 0,
+  reporter: [["list"]],
+  use: { trace: "off", screenshot: "only-on-failure", launchOptions: executablePath ? { executablePath } : {} },
+  projects: [
+    { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
+    { name: "mobile", use: { ...devices["iPhone 13"], browserName: "chromium", defaultBrowserType: "chromium" } },
+  ],
+});

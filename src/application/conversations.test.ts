@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { AccessError } from "./workforce";
 import { authorized } from "./http";
-import { managedConversationRequest } from "./conversations";
+import { conversationHistory, managedConversationRequest } from "./conversations";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -38,7 +38,7 @@ it.each([
   } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
   vi.mocked(authorized).mockImplementation(async () => {
     if (revoked && authority === "membership") throw new AccessError(403, "Membership revoked.");
-    return { owner, workforce };
+    return { owner, workforce } as Awaited<ReturnType<typeof authorized>>;
   });
 
   vi.useFakeTimers();
@@ -136,6 +136,33 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   ]);
 });
 
+it("maps generative UI calls by native call ID, answering a prompt only with its native result", async () => {
+  const tree = { _type: "Card", title: "Saturday", children: [{ _type: "Fact", label: "Staff", value: "4" }] };
+  const question = { _type: "Card", title: "Close early?", asForm: true, children: [{ _type: "Button", label: "Yes", _action: { type: "answer" } }] };
+  const prompt = (callId: string) => ({ type: "function_call", id: "item-" + callId, call_id: callId, turn_id: "turn", name: "prompt_user", status: "completed", arguments: JSON.stringify(question) });
+  const workforce = {
+    agents: {
+      session: async () => ({ id: "s", status: "idle", environment: { type: "none" } }),
+      async *items() {
+        yield { type: "mcp_call", id: "shown", turn_id: "turn", server_label: "aicafe", name: "present", status: "completed", arguments: JSON.stringify(tree), output: "Shown to the owner." };
+        yield prompt("answered");
+        yield prompt("open");
+        yield { type: "function_call_output", id: "out", call_id: "answered", turn_id: "turn", status: "completed", error: null, output: JSON.stringify({ type: "answer", label: "Yes" }) };
+        yield { type: "mcp_call", id: "legacy", turn_id: "turn", server_label: "aicafe", name: "present", status: "completed",
+          arguments: JSON.stringify({ component: "choice", props: { question: "Approve?" }, fallback: "Approve the order?" }), output: "{}" };
+      },
+      async *turns() {},
+    },
+  } as unknown as Parameters<typeof conversationHistory>[0];
+  const history = await conversationHistory(workforce, "s");
+  expect(history.items).toEqual([
+    { type: "tool_call", id: "shown", turn_id: "turn", name: "present", arguments: tree, status: "completed", result: "Shown to the owner." },
+    { type: "tool_call", id: "answered", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed", result: { type: "answer", label: "Yes" } },
+    { type: "tool_call", id: "open", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed" },
+    { type: "message", id: "legacy", role: "assistant", turn_id: "turn", phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "Approve the order?" }] },
+  ]);
+});
+
 it("exposes the native thread and feedback adapter operations without altering existing history routes", async () => {
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
   const thread = { id: "native-session", title: "Before", kind: "conversation", status: "regular" };
@@ -147,7 +174,7 @@ it("exposes the native thread and feedback adapter operations without altering e
     conversationFeedback: vi.fn(async () => [{ messageId: "reply", rating: "positive", comment: null }]),
     saveConversationFeedback: vi.fn(async (_owner, _id, feedback) => feedback),
   } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
-  vi.mocked(authorized).mockResolvedValue({ owner, workforce });
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
   const call = (method: string, path: string[], body?: object, search = "") => managedConversationRequest(
     new Request("https://example.test/api/managed-conversations" + search, { method, ...(body ? { body: JSON.stringify(body) } : {}) }), path);
   expect(await (await call("GET", [], undefined, "?limit=2&after=previous")).json()).toMatchObject({ nextCursor: thread.id });

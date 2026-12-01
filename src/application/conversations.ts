@@ -3,6 +3,7 @@ import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, type Workforce } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
+import { presentTool, promptUserTool } from "./generative-ui";
 import type {
   ConversationApproval, ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem, ConversationTurn,
 } from "./conversation-contract";
@@ -17,11 +18,26 @@ const threadChange = z.object({ title: z.string().trim().min(1).max(512).optiona
 const feedbackInput = z.object({ messageId: z.string().min(1), rating: z.enum(["positive", "negative"]), comment: z.string().nullable().optional() });
 const pageInput = z.object({ after: z.string().min(1).optional(), limit: z.coerce.number().int().positive().optional() });
 
-const presentation = z.object({
-  component: z.string(),
-  props: z.record(z.string(), z.unknown()),
-  fallback: z.string(),
-});
+const toolResult = z.object({ callId: z.string().min(1).max(512), turnId: z.string().min(1).max(512), output: z.json() });
+
+/** The readable text a saved presentation from before the generative UI vocabulary carried for any client. */
+const legacyPresentation = z.object({ component: z.string(), props: z.record(z.string(), z.unknown()), fallback: z.string().min(1) });
+
+const parsed = (value: unknown): unknown => {
+  if (typeof value !== "string") return value;
+  try { return JSON.parse(value); } catch { return value; }
+};
+const object = (value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+const callStatus = (status: string | null | undefined) =>
+  status === "completed" ? "completed" as const : status === "in_progress" ? "in_progress" as const : "incomplete" as const;
+
+/** A native function call's output: the owner's answer, as submitted. */
+function functionOutput(output: unknown) {
+  if (typeof output === "string") return parsed(output);
+  if (Array.isArray(output)) return parsed(output.map((part) => (part as { text?: string }).text ?? "").join(""));
+  return output;
+}
 
 function visibleItem(item: AgentSessionItem, index?: number): ConversationItem | undefined {
   if (item.type === "message") {
@@ -33,14 +49,21 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
       status: item.status === "completed" ? "completed" : item.status === "in_progress" ? "in_progress" : "incomplete",
     };
   }
-  if (item.type === "mcp_call" && item.server_label === "aicafe"
-      && item.name === "present" && item.status === "completed") {
-    let input = item.arguments;
-    if (typeof input === "string") {
-      try { input = JSON.parse(input); } catch { return; }
+  if (item.type === "mcp_call" && item.server_label === "aicafe" && item.name === presentTool.name) {
+    const args = object(parsed(item.arguments));
+    if (!args) return;
+    const legacy = legacyPresentation.safeParse(args);
+    if (legacy.success) {
+      return { id: item.id, type: "message", role: "assistant", turn_id: item.turn_id, phase: "final_answer", status: "completed",
+        content: [{ type: "output_text", text: legacy.data.fallback }] };
     }
-    const rich = presentation.safeParse(input);
-    if (rich.success) return { type: "presentation", id: item.id, turn_id: item.turn_id, content: rich.data };
+    return { type: "tool_call", id: item.id, turn_id: item.turn_id, name: "present", arguments: args, status: callStatus(item.status),
+      ...(item.status === "completed" ? { result: functionOutput(item.output) } : {}) };
+  }
+  if (item.type === "function_call" && item.name === promptUserTool.name) {
+    const args = object(parsed(item.arguments));
+    if (!args) return;
+    return { type: "tool_call", id: item.call_id, turn_id: item.turn_id, name: "prompt_user", arguments: args, status: callStatus(item.status) };
   }
 }
 
@@ -60,10 +83,21 @@ export async function conversationHistory(workforce: Workforce, id: string, sign
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
   const files: ConversationArtifact[] = [];
+  const results = new Map<string, unknown>();
   let index = 0;
   for await (const item of workforce.agents.items(id, signal)) {
+    if (item.type === "function_call_output") {
+      results.set(item.call_id, functionOutput(item.output));
+      continue;
+    }
     const visible = visibleItem(item, index++);
     if (visible) messages.push(visible);
+  }
+  // A `prompt_user` call is answered exactly when the session holds its native result.
+  for (const [position, item] of messages.entries()) {
+    if (item.type === "tool_call" && item.name === "prompt_user" && results.has(item.id)) {
+      messages[position] = { ...item, result: results.get(item.id) };
+    }
   }
   if (session.environment.type === "openai_hosted") {
     for await (const file of workforce.agents.artifacts(id, signal)) {
@@ -174,7 +208,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           return { stream, snapshot };
         });
         if (snapshot.status === "failed") return;
-        const complete = new Set(snapshot.items.filter((item) => item.type === "presentation" || item.status !== "in_progress").map((item) => item.id));
+        const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
         // A native delta has no snapshot-relative offset. Recover an ambiguous
         // part from saved items or the provider's full-text completion event.
         const snapshotText = new Map(snapshot.items.flatMap((item) => item.type === "message" && item.status === "in_progress"
@@ -311,6 +345,15 @@ export async function managedConversationRequest(request: Request, path: string[
       }, request.signal);
     }
     const { session, employee } = await workforce.conversation(owner, id, request.signal);
+    if (request.method === "POST" && operation === "tool-results") {
+      if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
+      const decoded = toolResult.safeParse(await request.json().catch(() => null));
+      if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
+      await workforce.submitToolResult(owner, employee.id, session.id, {
+        callId: decoded.data.callId, turnId: decoded.data.turnId, output: JSON.stringify(decoded.data.output),
+      });
+      return new Response(null, { status: 202, headers: noCache });
+    }
     if (request.method === "POST" && operation === "approvals") {
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));

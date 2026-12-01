@@ -94,6 +94,37 @@ it("uses SDK retries for safe reads and keyed messages but never repeats an unce
   expect(submissions).toEqual(["original-key", "original-key"]);
 });
 
+it("saves Assistant UI's prompt_user as an async native function tool and returns the owner's answer as its result", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const api = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (_request, init) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Response.json({ id: "saved", status: "active" });
+    },
+  });
+  const promptUser = { type: "function" as const, async: true, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
+  const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp", [promptUser]);
+  await agents.saveEmployee({ id: "employee", businessId: "tenant", name: "Luna", instructions: "Plan events", autonomous: false });
+  await agents.submitToolResult("session-id", { callId: "call_1", turnId: "turn_1", output: '{"label":"Yes"}' });
+  expect(bodies[0].tools).toEqual(expect.arrayContaining([promptUser]));
+  expect(bodies[1]).toEqual({ events: [{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true, output: '{"label":"Yes"}' }] });
+});
+
+it("adds the configured function tools to sessions of employees saved before they existed", async () => {
+  const mcp = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } };
+  const api = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async () => Response.json({ id: "agent-id", tools: [mcp] }),
+  });
+  const promptUser = { type: "function" as const, async: true, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
+  const tools = await new ManagedAgents(api, "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id", "token");
+  expect(tools.filter((tool) => tool.type === "function")).toEqual([promptUser]);
+  const saved = await new ManagedAgents(new OpenAI({ apiKey: "k", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async () => Response.json({ id: "agent-id", tools: [mcp, promptUser] }) }), "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id", "token");
+  expect(saved.filter((tool) => tool.type === "function")).toHaveLength(1);
+});
+
 it("uses native session pagination, metadata updates and deletion without starting a turn", async () => {
   const calls: Array<{ method: string; url: URL; body: unknown }> = [];
   const client = new OpenAI({

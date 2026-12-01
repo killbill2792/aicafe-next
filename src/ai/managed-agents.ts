@@ -41,6 +41,8 @@ export class ManagedAgents {
     private readonly client: OpenAI,
     private readonly model: string,
     private readonly mcpUrl: string,
+    /** Native function tools the owner's client answers, such as Assistant UI's `prompt_user`. */
+    private readonly functionTools: PersistedAgentToolParam[] = [],
   ) {
     this.api = client.beta.agents;
   }
@@ -54,7 +56,7 @@ export class ManagedAgents {
       transport: { type: "http", server_url: this.mcpUrl },
     }, { type: "web_search" }];
     if (autonomous) tools.push({ type: "automations" });
-    return tools;
+    return [...tools, ...this.functionTools];
   }
 
   saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string; autonomous: boolean }) {
@@ -95,7 +97,10 @@ export class ManagedAgents {
         transport: { ...tool.transport, authorization: `Bearer ${businessToken}` } };
     });
     if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
-    return tools;
+    // Employees saved before a function tool existed never persisted it. The session list is the whole list, so any
+    // configured function tool the saved agent lacks is added here and every conversation reaches it.
+    const present = new Set(tools.flatMap((tool) => tool.type === "function" ? [tool.name] : []));
+    return [...tools, ...this.functionTools.filter((tool) => tool.type === "function" && !present.has(tool.name))];
   }
 
   createSession(input: ConversationInput) {
@@ -163,6 +168,13 @@ export class ManagedAgents {
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId,
         response: { type: "mcp_tool_call", decision } }],
+    }, { maxRetries: 0 });
+  }
+
+  /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
+  submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }) {
+    return this.api.sessions.events.create(sessionId, {
+      events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],
     }, { maxRetries: 0 });
   }
 

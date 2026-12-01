@@ -1,9 +1,10 @@
 import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
 import { z } from "zod";
+import { promptUserTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type AgentSession, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
-import { Membership, WorkforceStore, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
+import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
 import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback } from "./conversation-contract";
 
@@ -130,6 +131,16 @@ export class Workforce {
     const employee = await this.store.employee(owner, id, connection, connection !== undefined);
     if (!employee || employee.state === "removed") throw missing();
     return employee;
+  }
+
+  async setAppearance(owner: Owner, id: string, appearance: Appearance) {
+    const updated = await this.store.lock(id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
+      const employee = await this.store.setAppearance(owner, id, appearance, connection);
+      if (!employee) throw missing();
+      return employee;
+    }));
+    if (!updated) throw conflict();
+    return updated;
   }
 
   async edit(owner: Owner, id: string, change: Pick<EmployeeProfile, "name" | "role" | "objectives">) {
@@ -383,14 +394,15 @@ export class Workforce {
     }
     const metadata = { ...scope(employee), kind: request.kind, requester: request.requesterId, request: request.id };
     if (receipt?.dispatched) {
+      // Authority is checked before the provider read and again before anything is recorded or returned.
+      // No transaction, and so no membership row lock, is held while waiting for the provider.
+      await this.store.transaction(connection, verifyRequester);
+      const confirmed = receipt.native_id;
+      const session = confirmed ? await this.agents.session(confirmed) : (await this.agents.sessions(agentId, metadata)).data[0];
+      if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
       return this.store.transaction(connection, async () => {
         await verifyRequester();
-        const confirmed = receipt.native_id;
-        if (confirmed) return this.agents.session(confirmed);
-        const previous = await this.agents.sessions(agentId, metadata);
-        const session = previous.data[0];
-        if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
-        await this.store.recordRequest(connection, request, session.id);
+        if (!confirmed) await this.store.recordRequest(connection, request, session.id);
         return session;
       });
     }
@@ -443,6 +455,11 @@ export class Workforce {
 
   submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string) {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.steer(sessionId, input, key));
+  }
+
+  /** Answers an employee's `prompt_user` call under the same authority as owner input. */
+  submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
+    return this.submitOwnerInput(owner, employeeId, () => this.agents.submitToolResult(sessionId, result));
   }
 
   answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
@@ -500,16 +517,28 @@ export class Workforce {
     const employees = await this.store.employees(owner, connection, true);
     const catalog = await Promise.allSettled(employees.map(async (employee) => {
       if (!employee.agent_id) return [];
+      const summarize = (session: AgentSession) => ({
+        id: session.id,
+        title: session.metadata.title,
+        employee: employeeDisplay(employee),
+        kind: session.metadata.kind === "work" ? "work" as const : "conversation" as const,
+        status: session.status,
+        createdAt: session.created_at,
+        lastActiveAt: session.last_active_at,
+      });
       const sessions = [];
       for await (const session of this.agents.sessions(employee.agent_id, scope(employee), signal)) {
         if (!["work", "conversation"].includes(session.metadata.kind)
           || session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
           || session.metadata.employee_id !== employee.id) continue;
-        sessions.push(threadSummary(session, employee));
+        sessions.push(summarize(session));
       }
       // Session metadata indexing is eventually consistent on OpenAI.
+      // Read an unindexed ongoing-work session directly so its status and activity stay current.
       if (employee.work_session_id && !sessions.some((session) => session.id === employee.work_session_id)) {
-        sessions.unshift({ id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee), kind: "work", status: "regular" });
+        const work = await this.agents.session(employee.work_session_id, signal).then(summarize, () => undefined);
+        sessions.unshift(work ? { ...work, title: work.title ?? "Ongoing work", kind: "work" as const }
+          : { id: employee.work_session_id, title: "Ongoing work", employee: employeeDisplay(employee), kind: "work" as const });
       }
       const found = new Set(sessions.map(({ id }) => id));
       for (const { kind, requester_id, native_id } of await this.store.employeeRequests(connection, employee)) {
@@ -517,7 +546,7 @@ export class Workforce {
         try {
           const { session } = await this.ownedConversation(owner, native_id, connection, signal);
           if (session.metadata.kind === "conversation" && session.metadata.employee_id === employee.id) {
-            sessions.push(threadSummary(session, employee));
+            sessions.push(summarize(session));
             found.add(session.id);
           }
         } catch (error) {
@@ -757,7 +786,7 @@ export function configuredWorkforce() {
   }
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString()),
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }]),
       new WorkforceStore(controlUrl),
       new BusinessRecords(readerUrl, scopedReaders),
       grantSecret,

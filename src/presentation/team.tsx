@@ -1,0 +1,265 @@
+"use client";
+
+import { useEffect, useState, type CSSProperties } from "react";
+import type { EmployeeSummary, EmployeeTemplate, LessonSummary } from "../application/workspace-contract";
+import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
+import { Icon, StatusIcon } from "./icons";
+import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
+import { EmployeeMark, relativeTime, useNav } from "./ui";
+
+function activity(data: ReturnType<typeof useWorkspace>, e: EmployeeSummary) {
+  if (e.state === "paused") return "Paused";
+  if (e.state === "provisioning") return "Getting set up";
+  const running = data.conversations.find((c) => c.employee.id === e.id && (c.status === "in_progress" || c.status === "requires_action"));
+  if (running) return "Working on " + data.titleOf(running);
+  if (data.pending.some((p) => p.employeeId === e.id)) return "Waiting for you";
+  return e.role;
+}
+export { activity as employeeActivity };
+
+
+/** The `Document` nodes an employee presented, wherever they sit in the composed tree. */
+function documentsIn(node: unknown): Array<{ title: string; byline?: string; markdown: string }> {
+  if (Array.isArray(node)) return node.flatMap(documentsIn);
+  if (!node || typeof node !== "object") return [];
+  const value = node as Record<string, unknown>;
+  const own = (value._type ?? value.$type) === "Document" && typeof value.markdown === "string"
+    ? [{ title: typeof value.title === "string" && value.title ? value.title : "Document", markdown: value.markdown,
+        ...(typeof value.byline === "string" ? { byline: value.byline } : {}) }]
+    : [];
+  return [...own, ...documentsIn(value.children)];
+}
+
+export function Team() {
+  const data = useWorkspace();
+  const nav = useNav();
+  const [adding, setAdding] = useState(false);
+  return (
+    <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
+      <div className="mgmt-h"><h1>Team</h1>
+        <button className="btn sm" onClick={() => setAdding(true)}><Icon n="userplus" sm />Add employee</button>
+        <p>Each employee has their own conversations, responsibilities and access. Employees can propose new roles when the business needs them.</p></div>
+      {!data.loaded && <div className="skeleton" style={{ height: 200 }} />}
+      {data.loaded && failed(data.catalog) && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.catalog === "unavailable" ? "Your team couldn't be loaded." : "Your team couldn't be refreshed. This is the last known list."}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
+      {data.catalog === "confirmed" && !data.employees.length && <div className="empty"><b>No employees yet</b>Add your first employee to start delegating work.</div>}
+      <ul className="row-list">{data.employees.map((e) => (
+        <li key={e.id}><button className="lrow" style={{ gridTemplateColumns: "44px minmax(0,1fr) auto auto" }} onClick={() => nav.go({ name: "employee", id: e.id })}>
+          <EmployeeMark employee={e} size={40} status state={data.employeeMood(e)} />
+          <span className="tt"><b style={{ fontWeight: 600 }}>{e.name}</b><small>{activity(data, e)}</small></span>
+          <span className="side hide-sm">{data.conversations.filter((c) => c.employee.id === e.id).length} conversations</span>
+          <Icon n="right" sm />
+        </button></li>
+      ))}</ul>
+      {adding && <AddEmployee close={() => setAdding(false)} />}
+    </div></div>
+  );
+}
+
+function AddEmployee({ close }: { close: () => void }) {
+  const data = useWorkspace();
+  const nav = useNav();
+  const [templates, setTemplates] = useState<EmployeeTemplate[]>([]);
+  const [form, setForm] = useState({ name: "", role: "", objectives: "", autonomous: true });
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [id] = useState(() => crypto.randomUUID());
+  useEffect(() => { data.templates().then((t) => setTemplates(t.templates)).catch(() => setTemplates([])); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true); setFailure(null);
+    try {
+      await data.mutate("/api/workforce", { method: "POST", json: { id, ...form } });
+      nav.toast(`${form.name} joined the team`);
+      close();
+      nav.go({ name: "employee", id });
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "The employee couldn't be added. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="scrim" onClick={close} />
+      <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="add-title" onSubmit={submit}>
+        <h2 id="add-title">Add employee</h2>
+        <p>Describe the role the way you&apos;d brief a new manager. The employee decides how to carry it out.</p>
+        {templates.length > 0 && <div className="templates" aria-label="Suggested roles">{templates.map((t) => (
+          <button type="button" key={t.role} onClick={() => setForm({ ...form, role: t.role, objectives: t.objectives, name: form.name || "" })}>{t.role}</button>
+        ))}</div>}
+        <div className="field"><label htmlFor="new-name">Name</label><input id="new-name" className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+        <div className="field"><label htmlFor="new-role">Role</label><input id="new-role" className="input" required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} /></div>
+        <div className="field"><label htmlFor="new-obj">Responsibilities and objectives</label><textarea id="new-obj" className="input" rows={5} required value={form.objectives} onChange={(e) => setForm({ ...form, objectives: e.target.value })} /></div>
+        <div className="toggle-row"><span className="tt"><b>Works on their own</b><small>Starts standing work and sets up routines without waiting for a message</small></span>
+          <button type="button" className="switch" role="switch" aria-checked={form.autonomous} aria-label="Works on their own" onClick={() => setForm({ ...form, autonomous: !form.autonomous })} /></div>
+        {failure && <p className="form-error" role="alert">{failure}</p>}
+        <div className="btnrow"><button type="button" className="btn ghost" onClick={close}>Cancel</button><button className="btn primary" disabled={busy || !form.name.trim() || !form.role.trim() || !form.objectives.trim()}>{busy ? "Adding…" : "Add employee"}</button></div>
+      </form>
+    </>
+  );
+}
+
+export function LookEditor({ employee, onChange }: { employee: EmployeeSummary; onChange: (look: { kind: string; color: string | null }) => Promise<void> }) {
+  const nav = useNav();
+  const look = resolveLook(employee.id, employee.appearance, nav.family);
+  const [family, setFamily] = useState<AvatarFamily>(look.kind.family);
+  const kinds = Object.entries(avatarKinds).filter(([, k]) => k.family === family);
+  return (
+    <div className="field look"><label>Look</label>
+      <div className="look-prev"><Mark id={employee.id} appearance={employee.appearance} family={nav.family} size={84} halo /><div><b>{look.kind.label}</b><small>{avatarFamilies[look.kind.family]} · {look.custom ? "Custom colour" : "Original colour"}</small></div></div>
+      <div className="seg" role="group" aria-label="Avatar family">{(Object.keys(avatarFamilies) as AvatarFamily[]).map((k) => <button type="button" key={k} aria-pressed={family === k} onClick={() => setFamily(k)}>{avatarFamilies[k]}</button>)}</div>
+      <div className="kinds" role="group" aria-label={avatarFamilies[family]}>{kinds.map(([k, def]) => (
+        <button type="button" key={k} className="kind" aria-pressed={look.kindId === k} onClick={() => onChange({ kind: k, color: null })}>
+          <Mark id={employee.id} appearance={{ kind: k, color: null }} size={48} /><span>{def.label}</span></button>
+      ))}</div>
+      <div className="swatches" role="group" aria-label="Colour">
+        <button type="button" className="sw orig" aria-pressed={!look.custom} aria-label={"Original colour, " + look.kind.label} style={{ background: look.kind.color }} onClick={() => onChange({ kind: look.kindId, color: null })}><span>Original</span></button>
+        {customColours.filter((h) => h.toLowerCase() !== look.kind.color.toLowerCase()).map((h) => (
+          <button type="button" key={h} className="sw" aria-label={"Colour " + h} aria-pressed={employee.appearance?.color === h} style={{ background: h }} onClick={() => onChange({ kind: look.kindId, color: h })} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type Sub = "look" | "brief" | "routines" | "learned" | "files" | "history" | "team" | "active" | "needs" | "finished";
+
+export function Profile({ id }: { id: string }) {
+  const data = useWorkspace();
+  const nav = useNav();
+  const employee = data.employees.find((e) => e.id === id);
+  const [sub, setSub] = useState<Sub | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [lessons, setLessons] = useState<LessonSummary[] | null>(null);
+  const [lessonsFailed, setLessonsFailed] = useState(false);
+  const [form, setForm] = useState({ name: "", role: "", objectives: "" });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (employee) setForm({ name: employee.name, role: employee.role, objectives: employee.objectives }); }, [employee?.id, employee?.name, employee?.role, employee?.objectives]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A failed read is not an empty list: it says so and offers a retry instead of claiming nothing was learned.
+  const loadLessons = () => { setLessons(null); setLessonsFailed(false); data.lessons(id).then((l) => setLessons(l.lessons)).catch(() => setLessonsFailed(true)); };
+  useEffect(() => { setSub(null); loadLessons(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!employee) {
+    return <div className="scroll"><div className="col mgmt">{data.loaded && failed(data.catalog) ? <div className="empty"><b>This employee couldn&apos;t be loaded</b><button className="btn" onClick={() => void data.refresh()}>Try again</button></div> : data.catalog === "confirmed" ? <div className="empty"><b>This employee is no longer on the team</b><button className="btn" onClick={() => nav.go({ name: "team" })}>Back to team</button></div> : <div className="skeleton" style={{ height: 300, marginTop: 40 }} />}</div></div>;
+  }
+  const look = resolveLook(employee.id, employee.appearance, nav.family);
+  const mood = data.employeeMood(employee);
+  const conversations = data.conversations.filter((c) => c.employee.id === id);
+  const active = conversations.filter((c) => c.status === "in_progress" || c.status === "requires_action");
+  const needs = [...data.decisions.actionable, ...data.decisions.paused].filter((p) => p.employeeId === id);
+  // Files and decisions come from saved histories; say so when some of this employee's couldn't be read.
+  const unread = data.catalog !== "confirmed" || data.decisions.unchecked.some((cid) => data.conversations.find((c) => c.id === cid)?.employee.id === id)
+    || data.conversations.some((c) => c.employee.id === id && !data.histories[c.id]);
+  const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
+  const { certainty: routineCertainty, routines } = data.routinesOf(id);
+  const files = conversations.flatMap((c) => {
+    const history = data.histories[c.id]?.history;
+    const docs = (history?.items ?? []).flatMap((i) => i.type === "tool_call" ? documentsIn(i.arguments).map((doc, n) => ({
+      key: i.id + ":" + n, title: doc.title, open: () => nav.openPanel({ kind: "document", ...doc }),
+    })) : []);
+    const artifacts = (history?.artifacts ?? []).map((a) => ({ key: a.id, title: a.name, open: () => nav.go({ name: "thread", id: c.id }) }));
+    return [...docs, ...artifacts];
+  });
+  const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");
+  const moodLine = { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: employee.state === "provisioning" ? "Getting set up" : "Ready for work" }[mood];
+  const style = { maxWidth: 600, "--emp": look.accent } as CSSProperties;
+
+  async function run(label: string, path: string, init: RequestInit & { json?: unknown }) {
+    setBusy(true);
+    try { await data.mutate(path, init); nav.toast(label); return true; }
+    catch (error) { nav.toast(error instanceof Error ? error.message : "That didn't work. Try again."); return false; }
+    finally { setBusy(false); }
+  }
+  const base = "/api/workforce/" + encodeURIComponent(id);
+  const Row = ({ ic, label, value, onClick, attn }: { ic: string; label: string; value: React.ReactNode; onClick: () => void; attn?: boolean }) => (
+    <button className="g-row" onClick={onClick}><Icon n={ic} /><span>{label}</span><span className={"v" + (attn ? " attn" : "")}><span className="vt">{value}</span><Icon n="right" sm /></span></button>
+  );
+  const list = (items: typeof conversations, empty: string) => items.length
+    ? <ul className="row-list">{items.map((c) => <li key={c.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: c.id })}><Icon n="compose" sm /><span className="tt"><b>{data.titleOf(c)}</b><small>{c.kind === "work" ? "Standing work" : "Conversation"}</small></span><span className="side">{relativeTime(c.lastActiveAt)}</span></button></li>)}</ul>
+    : <p className="foot">{empty}</p>;
+  const titles: Record<Sub, string> = { look: "Name and look", brief: "Role and objectives", routines: "Routines", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
+
+  if (sub) return (
+    <div className="scroll"><div className="col mgmt" style={{ ...style, maxWidth: 640 }}>
+      <div className="sub-h"><button className="round" aria-label={"Back to " + employee.name} onClick={() => setSub(null)}><Icon n="left" /></button><EmployeeMark employee={employee} size={28} /><h1>{titles[sub]}</h1></div>
+      {(sub === "look" || sub === "brief") && (
+        <form onSubmit={async (e) => { e.preventDefault(); if (await run("Saved", base, { method: "PATCH", json: form })) setSub(null); }}>
+          {sub === "look" && <div className="field"><label htmlFor="f-name">Name</label><input id="f-name" className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>}
+          {sub === "look" && <LookEditor employee={employee} onChange={async (appearance) => { try { await data.setAppearance(id, appearance); } catch { nav.toast("The new look wasn't saved. Try again."); } }} />}
+          {sub === "brief" && <>
+            <div className="field"><label htmlFor="f-role">Role</label><input id="f-role" className="input" required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} /></div>
+            <div className="field"><label htmlFor="f-obj">Responsibilities and objectives</label><textarea id="f-obj" className="input" rows={7} required value={form.objectives} onChange={(e) => setForm({ ...form, objectives: e.target.value })} /><span className="help">Say what good looks like. {employee.name} plans their own work and routines around it.</span></div>
+          </>}
+          <div className="btnrow"><button className="btn emp" disabled={busy || (form.name === employee.name && form.role === employee.role && form.objectives === employee.objectives)}>Save</button></div>
+        </form>
+      )}
+      {sub === "routines" && routineCertainty === "refreshing" && <p className="foot" role="status">Checking for the latest schedule.</p>}
+      {sub === "routines" && routineCertainty === "stale" && <p className="foot" role="status">These routines couldn&apos;t be refreshed just now. This is the last known schedule. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {sub === "routines" && employee.autonomous && routineCertainty === "unavailable" && <p className="foot" role="alert">{employee.name}&apos;s routines couldn&apos;t be loaded, so they aren&apos;t shown here. Any that exist keep running. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {sub === "routines" && !(employee.autonomous && routineCertainty === "unavailable") && (routines.length || (employee.autonomous && routineCertainty !== "confirmed")
+        ? <ul className="row-list">{routines.map((r) => <li key={r.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { nav.go({ name: "work" }); nav.openPanel({ kind: "routine", employeeId: id, routineId: r.id }); }}><StatusIcon s={r.status === "paused" ? "paused" : "routine"} /><span className="tt"><b>{r.name}</b><small>{describeSchedule(r)}</small></span><span className="side">{r.created_by?.type === "agent" ? "Set up by " + employee.name : "Set up by you"}</span></button></li>)}</ul>
+        : <p className="foot">{employee.autonomous ? `${employee.name} hasn't set up any routines yet.` : `${employee.name} works when given an assignment and doesn't run routines.`}</p>)}
+      {sub === "learned" && lessonsFailed && <p className="foot" role="status">What {employee.name} has learned couldn&apos;t be loaded just now. <button className="link" onClick={loadLessons}>Retry</button></p>}
+      {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
+        ? <div className="group">{lessons.map((l) => (
+            <div className="g-row static" key={l.id}><Icon n="check" /><span className="tt"><b>{l.lesson}</b><small>{l.topic} · {l.source}{l.author === "owner" ? " · your correction" : ""}</small></span>
+              <button className="btn sm ghost" disabled={busy} onClick={async () => { if (await run(`${employee.name} will no longer use that`, `${base}/lessons/${l.id}`, { method: "PATCH", json: { revision: l.revision } })) setLessons(lessons.filter((x) => x.id !== l.id)); }}>Forget</button></div>
+          ))}</div>
+        : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
+      {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Each shows where it came from, and forgetting one takes effect straight away.</p>}
+      {(sub === "files" || sub === "needs") && unread && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span>{f.title}</span><span className="v"><Icon n="right" sm /></span></button>)}</div> : (unread ? null : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>))}
+      {sub === "history" && list(conversations, "No conversations yet.")}
+      {sub === "active" && list(active, "Nothing in progress right now.")}
+      {sub === "finished" && list(finished, "Nothing finished this week.")}
+      {sub === "needs" && (needs.length ? <ul className="row-list">{needs.map((p) => <li key={pendingKey(p)}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: p.conversationId })}><StatusIcon s="needs" /><span className="tt"><b>{pendingTitle(p)}</b><small>Open the conversation to answer</small></span><span /></button></li>)}</ul> : unread ? null : <p className="foot">Nothing needs you.</p>)}
+      {sub === "team" && <>
+        <div className="group">{colleagues.map((c) => <button className="g-row" key={c.id} onClick={() => nav.go({ name: "employee", id: c.id })}><EmployeeMark employee={c} size={30} status state={data.employeeMood(c)} /><span className="tt"><b>{c.name}</b><small>{c.role}</small></span><span className="v"><Icon n="right" sm /></span></button>)}</div>
+        <p className="foot">{employee.name} brings colleagues in when they can help. You don&apos;t need to set up a chain of command.</p>
+      </>}
+    </div></div>
+  );
+
+  return (
+    <div className="scroll"><div className="col mgmt profile" style={style}>
+      <div className="profile-hero"><div className="aura" /><EmployeeMark employee={employee} size={128} halo state={mood} />
+        <h1>{employee.name}</h1><p>{employee.role}</p>
+        <div className={"mood mood-" + mood}><i />{moodLine}</div>
+        <div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}>
+          <button className="btn emp" onClick={() => { const recent = conversations.find((c) => c.kind === "conversation"); nav.go(recent ? { name: "thread", id: recent.id } : { name: "home", employee: id }); }} disabled={employee.state !== "active"}>Message</button>
+          <button className="btn" onClick={() => setSub("look")}>Edit</button></div>
+      </div>
+      <div className="pulse-row" role="group" aria-label="This week">
+        <button onClick={() => setSub("active")}><b className="tnum">{active.length}</b><span>In progress</span></button>
+        <button className={needs.length ? "attn" : ""} onClick={() => setSub("needs")}><b className="tnum">{needs.length}</b><span>Needs you</span></button>
+        <button onClick={() => setSub("finished")}><b className="tnum">{finished.length}</b><span>Finished</span></button>
+      </div>
+      <div className="cap">Responsibilities</div>
+      <div className="group">
+        <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => setSub("brief")} />
+        <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => setSub("routines")} />
+      </div>
+      <p className="foot">{employee.autonomous ? `${employee.name} works on their own, sets up routines and follows up without waiting for a message.` : `${employee.name} works when given an assignment.`}</p>
+      <div className="cap">Knowledge</div>
+      <div className="group">
+        <Row ic="sliders" label="Learned from you" value={lessonsFailed ? "Unavailable" : lessons === null ? "…" : lessons.length} onClick={() => setSub("learned")} />
+        <Row ic="folder" label="Files" value={files.length || "None"} onClick={() => setSub("files")} />
+        <Row ic="compose" label="Conversations" value={conversations.length} onClick={() => setSub("history")} />
+      </div>
+      <div className="cap">Works with</div>
+      <div className="group">
+        <Row ic="users" label="Colleagues" value={colleagues.length ? <span className="mini-stack">{colleagues.slice(0, 4).map((c) => <EmployeeMark key={c.id} employee={c} size={22} />)}</span> : "None"} onClick={() => setSub("team")} />
+        <button className="g-row" onClick={() => nav.go({ name: "connections" })}><Icon n="plug" /><span>Systems</span><span className="v">Business records<Icon n="right" sm /></span></button>
+      </div>
+      <div className="group" style={{ marginTop: 24 }}>
+        {employee.state === "paused"
+          ? <button className="g-row" disabled={busy} onClick={() => run(`${employee.name} resumed`, base + "/state", { method: "POST", json: { state: "active" } })}><Icon n="play" /><span>Resume {employee.name}</span></button>
+          : <button className="g-row" disabled={busy || employee.state !== "active"} onClick={() => run(`${employee.name} is paused. Routines and ongoing work are on hold.`, base + "/state", { method: "POST", json: { state: "paused" } })}><Icon n="pause" /><span>Pause {employee.name}</span></button>}
+        {confirm
+          ? <div className="g-row static"><span style={{ flex: 1 }}>Remove {employee.name}? Their access ends and ongoing work stops.</span><button className="btn danger sm" disabled={busy} onClick={async () => { if (await run(`${employee.name} removed`, base, { method: "DELETE" })) nav.go({ name: "team" }); }}>Remove</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></div>
+          : <button className="g-row danger" onClick={() => setConfirm(true)}><Icon n="x" /><span>Remove from team</span></button>}
+      </div>
+      <p className="foot">Pausing stops {employee.name}&apos;s routines and ongoing work until you resume. Removing ends their access.</p>
+    </div></div>
+  );
+}
