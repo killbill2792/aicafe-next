@@ -174,9 +174,13 @@ it("reconciles the first live snapshot even when the catalog timestamp is unchan
   expect(live.observe(true, firstSnapshot)).toBe(true);
   cache.invalidate("c1");
   expect(cache.needsRead("c1", 1)).toBe(true);
-  // Streaming text alone doesn't supersede it again; a completed item or new status does; a reconnect starts over.
+  // Streaming text and ordinary native tool completions do not refresh the workspace; decisions and native status changes do.
   const streaming = historyOf(...firstSnapshot.items, { ...said("a1", "…"), role: "assistant" as const, status: "in_progress" as const });
   expect(live.observe(true, streaming)).toBe(false);
+  expect(live.observe(true, { ...streaming, items: [...streaming.items,
+    { type: "mcp_call", id: "sql", turn_id: "t1", status: "completed", name: "query_business", server_label: "aicafe", output: [] },
+    { type: "computer_use_call", id: "browser", turn_id: "t1", status: "completed" },
+  ] })).toBe(false);
   expect(live.observe(true, { ...streaming, status: "requires_action" })).toBe(true);
   expect(live.observe(true, { ...streaming, status: "requires_action", activeTurnId: undefined })).toBe(true);
   expect(live.observe(false, streaming)).toBe(false);

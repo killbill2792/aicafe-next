@@ -184,8 +184,8 @@ export function routineView(state: Pick<State, "catalog" | "routineGaps" | "rout
 /**
  * Decides when an open conversation's live stream supersedes the workspace's saved copy: on every
  * authoritative snapshot the stream connects with (never assumed to match the saved copy), and on every
- * settled change after it (an item completes or the session status changes). Streamed text deltas alone
- * don't count; they settle into a completed item.
+ * owner-visible change after it. Ordinary tool calls and text deltas remain in the
+ * native thread stream; they do not invalidate the separate workspace catalog.
  */
 export class LiveReconciler {
   private last: string | null = null;
@@ -196,9 +196,13 @@ export class LiveReconciler {
       this.last = null;
       return false;
     }
-    const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
-      .filter((item) => item.status !== "in_progress")
-      .map((item) => item.type === "function_call" && item.output !== undefined ? item.id + ":answered" : item.id).join(",");
+    const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
+      .filter((item) => item.status !== "in_progress" && (
+        (item.type === "function_call" && item.name === "prompt_user") ||
+        (item.type === "mcp_call" && item.server_label === "aicafe" && item.name === "present") ||
+        (item.type === "message" && item.phase === "final_answer")
+      ))
+      .map((item) => item.type === "function_call" && item.output !== undefined ? item.id + ":answered" : item.id).join(",") + "|" + history.artifacts.map(file => file.id).join(",");
     const superseded = this.last !== settled;
     this.last = settled;
     return superseded;
@@ -286,9 +290,9 @@ export async function readWorkspace(
   request: Request,
   histories: HistoryCache,
   confirmedRoutines: Record<string, RoutineSummary[]>,
-  base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] } },
+  base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] }; started?: number },
 ) {
-  const started = histories.begin();
+  const started = base?.started ?? histories.begin();
   const [workspace, team, catalog] = await Promise.all([
     // The business profile is display data; its absence never blocks the workspace.
     base?.workspace ?? request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
@@ -397,6 +401,7 @@ function useWorkspaceState(account: Account) {
   const confirmedRoutines = useRef<Record<string, RoutineSummary[]>>({});
   const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
   const loadOnce = useCallback(async () => {
+    const started = histories.current.begin();
     try {
       // Business profile and employee data are independent of native thread state.
       const [workspace, initialTeam] = await Promise.all([
@@ -404,17 +409,17 @@ function useWorkspaceState(account: Account) {
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
       let team = initialTeam;
-      setState((s) => ({ ...s, loaded: true, business: workspace.business, employees: team.employees }));
+      setState((s) => ({ ...s, loaded: true, business: workspace.business, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
       if (!startup.current.attempted) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
           startup.current.failure = await initializeWorkspace(request);
           team = await request<{ employees: EmployeeSummary[] }>(endpoints.employees);
-          setState((s) => ({ ...s, employees: team.employees, startupFailure: startup.current.failure }));
+          setState((s) => ({ ...s, employees: histories.current.catalogSuperseded() ? s.employees : team.employees, startupFailure: startup.current.failure }));
         }
       }
-      const read = await readWorkspace(request, histories.current, confirmedRoutines.current, { workspace, team });
-      setState({ loaded: true, failure: null, startupFailure: startup.current.failure, ...read, histories: histories.current.snapshot() });
+      const read = await readWorkspace(request, histories.current, confirmedRoutines.current, { workspace, team, started });
+      setState(s => ({ loaded: true, failure: null, startupFailure: startup.current.failure, ...read, employees: read.catalog === "confirmed" ? read.employees : s.employees, histories: histories.current.snapshot() }));
     } catch (error) {
       // A provider catalog outage must not hide the independently persisted employee list.
       const team = await request<{ employees: EmployeeSummary[] }>(endpoints.employees).catch(() => null);
@@ -422,7 +427,7 @@ function useWorkspaceState(account: Account) {
       setState((s) => ({
         ...s, loaded: true, catalog: s.catalog === "unavailable" ? "unavailable" : "stale",
         startupFailure: startup.current.failure,
-        ...(team ? { employees: team.employees } : {}),
+        ...(team && !histories.current.catalogSuperseded() ? { employees: team.employees } : {}),
         failure: error instanceof Error ? error.message : "The workspace is unavailable.",
       }));
     }
@@ -534,13 +539,18 @@ function useWorkspaceState(account: Account) {
 
   const mutate = useCallback(async <T,>(path: string, init: RequestInit & { json?: unknown }, onConfirmed?: (result: T) => void) => {
     const result = await request<T>(path, init);
-    // A confirmed mutation need not wait for unrelated history/routine reads
-    // before the owner hears its outcome. Existing callers still await refresh.
     const refreshed = changed();
-    onConfirmed?.(result);
-    await refreshed;
+    if (onConfirmed) onConfirmed(result);
+    else await refreshed;
     return result;
   }, [changed, request]);
+
+  // Both employee controls project the confirmed API response into the existing
+  // workspace store; a catalog read started before it cannot replace that state.
+  const changeEmployeeState = useCallback((id: string, state: "active" | "paused") =>
+    mutate<EmployeeSummary>(endpoints.employee(id) + "/state", { method: "POST", json: { state } }, employee => {
+      setState(s => ({ ...s, employees: s.employees.map(e => e.id === employee.id ? employee : e) }));
+    }), [mutate]);
 
   const employeeMood = useCallback((employee: EmployeeSummary, openThread?: { employeeId: string; running: boolean; awaitingReply: boolean }): AvatarState => {
     if (employee.state === "paused") return "paused";
@@ -569,7 +579,7 @@ function useWorkspaceState(account: Account) {
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, flash, respond, startConversation, employeeMood,
-    refresh: load, retryStartup, refreshCatalog: changed, request, mutate,
+    refresh: load, retryStartup, refreshCatalog: changed, request, mutate, changeEmployeeState,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>

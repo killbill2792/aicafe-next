@@ -10,7 +10,7 @@ import {
   unstable_useSlashCommandAdapter, useAui, useAuiState, type TriggerAdapter, type Unstable_SlashCommand,
 } from "@assistant-ui/react";
 import type { ConversationHistory } from "../application/conversation-contract";
-import { workspaceEndpoints, type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
+import { type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
 import { useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { resolveLook } from "./avatar";
@@ -177,7 +177,8 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
     const state = (next: "active" | "paused", message: string) => async () => {
       nav.toast(`${next === "paused" ? "Pausing" : "Resuming"} ${commandsFor.name}…`);
       try {
-        await data.mutate(workspaceEndpoints.employee(commandsFor.id) + "/state", { method: "POST", json: { state: next } }, () => nav.toast(message));
+        await data.changeEmployeeState(commandsFor.id, next);
+        nav.toast(message);
       } catch {
         void data.refreshCatalog();
         nav.toast("That change wasn't confirmed. Try again.");

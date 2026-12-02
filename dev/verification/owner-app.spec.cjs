@@ -280,6 +280,7 @@ test("slash commands run owner operations from the composer", async ({ page }, t
     try {
       await command("pause").click();
       await expect(page.locator(".toast")).toContainText("Leo is paused");
+      await expect(page.getByRole("textbox", { name: /Message Leo/ })).toBeDisabled();
     } finally {
       releaseRefresh();
       await page.unroute("**/api/workforce", holdRefresh);

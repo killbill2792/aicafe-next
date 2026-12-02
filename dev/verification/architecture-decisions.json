@@ -4916,23 +4916,31 @@
         {
           "path": "src/ai/managed-agents.test.ts",
           "observation": "Native SDK request tests assert limit=100 without changing scoped IDs; exact-head CI pending."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Official hosted-agent reference uses native runtime projection. Existing workspace refresh triggers no longer include ordinary SQL/browser completions; employee state projects the confirmed POST response and earlier catalog reads cannot overwrite it. No additional runtime or persisted state."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing owner acceptance checks that the composer disables on pause before the unrelated workforce GET is released; CI not yet verified."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "08f087a9f9e5d9be1faf504beec35876a37335a781a7cdd16cf68b9db491205d",
-          "after": "cc76378671b517e857fae77a5337d2c59cb03ad6c74463c66d25eb3098efb535"
+          "after": "50b003e634beacb82a11b0e6b921b69469d261de27d792494d42988ba77f053e"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "df8c10de9d70ff003077828aab7190d2ef092bae318a2b4f60dccf4dc07284c0",
-          "after": "3a9c341791cb29f6a03eab1c5763dad9c3fa62514309a4c4b13a5a0b4c5112fb"
+          "after": "4da93ceb46d1d61028a2bf76a3f53fdc21483414a921985edbc19ff7311a17c1"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "8225983a7f803b14cdb970d79b4f6ff05b6ba2952829b77d6c1f3d184cfb3294",
-          "after": "57665ddf69451109cf0ada59b105a1387aa8455c113053d37ac27ab925772bb0"
+          "after": "0772d4d32f058ba88eca869437b93a3b3da167e8a83d088d6c0ea1d2dfa346c5"
         },
         {
           "id": "artifact:src/presentation/ui.tsx",
@@ -4942,7 +4950,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "509496b5ca53babb18857a13d786ee1230091d08542f3e341fc04e165f6c3fab",
-          "after": "a89406a120e11486a7c9bbf7e5629367cae8008848fb82bee00e88ee473f7f9a"
+          "after": "be34ebdea3e43265e661e435fa220c970b9245ff59981d563fa539f54f39ba9a"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
@@ -4958,6 +4966,11 @@
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "d3896f03f80936f46a5c6663729e4001561676d4081b760d2a553aa06eb26f73",
           "after": "85f9653b22beef4dfb87948ac3169b161485dc4ccaf3d28414c701a29d29bab6"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "25a65e04b9bff8313d2dc6a18f80a9865a9f1d00c912602e13a9ff80cda7f8e6",
+          "after": "e31ccf04c9213f31188207435b9998e725078c1b402af9e2b7ef045fff9c3324"
         }
       ]
     },
