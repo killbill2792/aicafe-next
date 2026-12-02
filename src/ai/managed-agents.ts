@@ -66,6 +66,7 @@ export class ManagedAgents {
       transport: { type: "http", server_url: this.mcpUrl },
     }, { type: "web_search" }];
     if (autonomous) tools.push({ type: "automations" });
+    if (this.functionTools.some(tool => tool.defer_loading)) tools.push({ type: "tool_search" });
     return [...tools, ...this.functionTools];
   }
 
@@ -148,7 +149,11 @@ export class ManagedAgents {
     // The configured frontend tool is the upstream contract. Replace only that
     // named function on new sessions; preserve every unrelated native tool.
     const configured = new Set(this.functionTools.map(tool => tool.name));
-    return [...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools];
+    const merged = [...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools];
+    if (this.functionTools.some(tool => tool.defer_loading) && !merged.some(tool => tool.type === "tool_search")) {
+      merged.push({ type: "tool_search" });
+    }
+    return merged;
   }
 
   createSession(input: ConversationInput) {
@@ -195,7 +200,7 @@ export class ManagedAgents {
   }
 
   items(sessionId: string, signal?: AbortSignal, order: "asc" | "desc" = "asc") {
-    return this.api.sessions.items.list(sessionId, { order }, { signal });
+    return this.api.sessions.items.list(sessionId, { order, limit: 100 }, { signal });
   }
 
   turns(sessionId: string) {

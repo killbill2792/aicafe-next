@@ -1110,7 +1110,7 @@ export function configuredWorkforce() {
   const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp),
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp),
       store,
       new BusinessRecords(undefined, {}, (principal) => store.readerConnection(principal)),
       grantSecret,

@@ -55,3 +55,27 @@ AI Cafe-only: Home decisions, Team and profiles, appearance, Work and routines, 
 ## Verification
 
 No stylesheet, visual assets, dependencies, production data or deployment changed in this pass. Regression additions cover true input matching, missing tool output and confirmed mutation without unrelated refresh. Prior run 46986820135 failed before browser launch in production retirement migration 20261202073257 because disposable fixture lacks public.toast_poll_leases. Deterministic gate also has incomplete earlier Toast experiment evidence. Do not restore retired production tables or skip those checks merely to pass. Exact-head CI and integrated owner acceptance still required; no claim that every behavior or visual transition is validated.
+
+## Guide-wide capability crosswalk — continuation at dc5a3b8
+
+Reference: [implementation guide](https://www.assistant-ui.com/docs/runtimes/claude-managed-agents), upstream pinned README.md and skill.md in the quickstart above. Interpret each capability by ownership and supported OpenAI equivalents, not textual duplication of Claude's API.
+
+| Guide requirement | Existing AI Cafe choice and why | Native-first decision / evidence needed |
+|---|---|---|
+| One conversation = one hosted session | OpenAI session identity with business and employee metadata; SQL business records are not a second chat transcript | Keep native authority. Verify reopen, reload, restart and archive. |
+| RemoteThreadListRuntime and ExternalStoreRuntime | Native hooks via managed-thread-list-adapter and conversation-runtime | Keep; selected thread and native IDs own rendering. |
+| Session creation and title, list, rename, archive, delete | OpenAI native session operations and scoped owner endpoint; atomic initial input differs from Claude create-then-send | Keep provider-specific API, no new CRUD store. |
+| Stream before posting; replay and reconnect | Claude event-log replay is not the same as OpenAI live stream plus saved items | Keep one reducer and authorized native snapshot/tail. Test reconnect and no duplicate parts. First-send stable root remains open. |
+| Optimistic echo and status | Assistant UI requires a pending projection, matched to native user input | Keep one temporary row and stable key, no invented provider message or timer-based eviction. |
+| Text/reasoning deltas | OpenAI event projection and safe summary; Claude thinking signal is not a reasoning transcript | Native output only; no fabricated reasoning or artificial stream. |
+| Tool approval and custom result | Provider approval request and result events plus native Assistant UI toolkit | Keep approval ID and call ID distinct, unresolved gates visible. No local executor, no copied Claude batching absent equivalent contract. |
+| Stop, resume, errors | Native interrupt/steer and provider failure mapping | Keep. Transport errors do not mean execution failed. Employee-wide pause remains a separate authority boundary with active-session checks. |
+| Render-only tool UIs | Assistant UI registered backend toolkit, browser, terminal, chart, widget, prompt, generic fallback | Keep. Search/file/edit specialized cards must use actual OpenAI payloads; do not alias Claude-only tool names. |
+| Original attachments before execution | Previous browser PDF/Office extraction had no native mount | Replaced active path in abce75e/dc5a3b8 with initial environment.files and subsequent native upload. Historical attachments still render. Existing non-hosted sessions cannot receive mounted files. Verify byte fidelity and first/follow-up sends. Dead parser modules/dependency cleanup remains. |
+| File previews and generated outputs | Existing Assistant UI chips and authorized native Artifacts API | Keep; mounted uploads and output artifacts differ. Verify output download and cross-tenant denial. |
+| Server-held credentials and session/file ownership | Supabase Auth, business/employee membership, native session scope | Required production boundary; retain, unlike single-user demo's simpler owner check. |
+| On-demand tools | Large configured prompt_user definition previously eager | Native tool_search + defer_loading on new agent/session tool configuration; SDK supports both. No routing layer. Verify compatibility and token/latency impact in actual run; existing sessions are unchanged. |
+| History paging | Native SDK item iterator used default page size | Request 100 items per page (native documented limit); still consumes all pages, no history truncation. |
+| Install/env/setup/golden turn | Existing package, provider configuration and owner acceptance | No copied demo CSS, sample prompts, secrets or dependencies. Need exact-head successful acceptance before claiming full parity. |
+
+Additional AI Cafe-only areas: workspace history census still reads business overview histories; do not remove profile files, decisions or work evidence without replacing their native source. Single-root Home-to-thread transition, safe employee-level pause reconciliation, and specialized native search/file rendering remain unverified/open. Production data and design are not changed in this continuation. Latest completed run 46991967418 fails architecture evidence (including new file changes) and disposable database migration before browser launch. Do not bypass the gate. Added SDK tool discovery test is not yet executed.

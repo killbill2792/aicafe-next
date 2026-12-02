@@ -303,3 +303,26 @@ it("uses the native maximum page size for employee session and automation reconc
   expect(calls[0].searchParams.get("agent_id")).toBe("agent-id");
   expect(calls[1].searchParams.get("session_id")).toBe("session-id");
 });
+
+
+it("delegates deferred function discovery to native tool search without duplicating it", async () => {
+  const mcp = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/mcp" } };
+  const prompt = { type: "function" as const, name: "prompt_user", async: false, defer_loading: true, description: "Ask the owner", parameters: { type: "object" } };
+  for (const alreadyConfigured of [false, true]) {
+    const bodies: Record<string, unknown>[] = [];
+    const client = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (_url, init) => {
+        if (init?.method === "POST") {
+          bodies.push(JSON.parse(String(init.body)));
+          return Response.json({ id: "agent-id" });
+        }
+        return Response.json({ id: "agent-id", model: "m", tools: [mcp, ...(alreadyConfigured ? [{ type: "tool_search" }] : [])] });
+      } });
+    const agents = new ManagedAgents(client, "m", "https://cafe.test/mcp", [prompt]);
+    await agents.saveEmployee({ id: "employee", businessId: "tenant", name: "Luna", instructions: "Work", autonomous: false });
+    expect(bodies[0].tools).toEqual(expect.arrayContaining([prompt, { type: "tool_search" }]));
+    const tools = await agents.sessionTools("agent-id");
+    expect(tools.filter(tool => tool.type === "tool_search")).toEqual([{ type: "tool_search" }]);
+    expect(tools).toContainEqual(prompt);
+  }
+});
