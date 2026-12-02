@@ -10,8 +10,8 @@ import {configuredToastLiveRead} from "../../src/integration/pos/toast/live-read
 const business="0200c26e-b971-4236-ac6b-56dd191ec59b";
 const employee="de79f725-eb4a-57a5-af65-ed82931c6796";
 const agentId="agent_6b0df6e363588191b52c01e3f2fef103";
-const emit=(key:string,v:unknown)=>console.log("TOAST_GUIDANCE_REPEAT "+key+" "+JSON.stringify(v));
-const questions=[["labor","Did any of our employees miss meal breaks in November 2026? How many, and are there any payroll discrepancies I should look into?"]] as const;
+const emit=(key:string,v:unknown)=>console.log("TOAST_GUIDANCE_COMPARE "+key+" "+JSON.stringify(v));
+const questions=[["business","How has our cafe performed since opening on August 22, 2026? What should I focus on next month?"],["today_sales","What are the sales for today?"],["best_drink","What is the best-selling drink so far today?"]] as const;
 type Dict=Record<string,any>;
 const asObject=(v:unknown):Dict=>v&&typeof v==="object"&&!Array.isArray(v)?v as Dict:{};
 function project(v:unknown,paths:string[][]):unknown{
