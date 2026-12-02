@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import {
   applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
-  submitConversationInput, toAssistantMessages,
+  submitConversationInput, toAssistantMessages, nativeTurnRunning,
 } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
@@ -255,4 +255,19 @@ it("projects native blocking owner actions onto Assistant UI without treating an
   const ended = applyConversationEvent(waiting, { type: "agent.session.turn.cancelled", turn: { id: "root", status: "cancelled" } });
   expect(ended.promptActions).toEqual([]);
   expect(toAssistantMessages(ended)[0].content).toMatchObject([{ artifact: "prompt_closed" }]);
+});
+
+it("keeps earlier answers complete and uses the same native turn identity before and after idle", () => {
+  let history: ConversationHistory = { ...initial, items: [completed] };
+  history = applyConversationEvent(history, { type: "agent.session.turn.in_progress", turn_id: "t2" });
+  expect(nativeTurnRunning(history)).toBe(true);
+  expect(toAssistantMessages(history)[0]).toMatchObject({ id: "turn:t1", status: { type: "complete" } });
+  history = applyConversationEvent(history, { type: "agent.session.turn.item.done", item: {
+    ...completed, id: "m2", turn_id: "t2", content: [{ type: "output_text", text: "New answer." }],
+  } });
+  expect(toAssistantMessages(history).at(-1)).toMatchObject({ id: "turn:t2", status: { type: "running" } });
+  history = applyConversationEvent(history, { type: "agent.session.turn.completed", turn: { id: "t2", status: "completed" } });
+  expect(nativeTurnRunning(history)).toBe(false);
+  expect(toAssistantMessages(history).at(-1)).toMatchObject({ id: "turn:t2", status: { type: "complete" } });
+  expect(toAssistantMessages(applyConversationEvent(history, { type: "agent.session.idle" }))).toEqual(toAssistantMessages(history));
 });

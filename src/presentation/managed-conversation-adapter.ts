@@ -187,6 +187,11 @@ function assistantParts(
       : { type: "text", text: part.text });
 }
 
+export function nativeTurnRunning(history: ConversationHistory) {
+  return (history.status === "in_progress" || history.status === "requires_action")
+    && (!!history.activeTurnId || !history.latestTurn || ["queued", "in_progress", "waiting"].includes(history.latestTurn.status));
+}
+
 /** Each employee turn is one assistant message, so a reply's working steps, presentations and words read as
  * one answer with one action bar. Native approval requests are tool-call parts carrying the approval gate. */
 export function toAssistantMessages(
@@ -246,14 +251,20 @@ export function toAssistantMessages(
   const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded || !!history.executionError;
   const nativeError = history.latestTurn?.error ?? history.executionError;
   const nativeDetail = nativeError ? [nativeError.code, nativeError.message !== nativeError.code ? nativeError.message : undefined].filter(Boolean).join(": ") : undefined;
-  if (ended && !(order.at(-1) && "parts" in order.at(-1)!)) {
-    turnFor("", history.latestTurn?.id ?? history.activeTurnId ?? "session");
+  const nativeTurnId = history.activeTurnId ?? history.latestTurn?.id;
+  if (ended && !(nativeTurnId
+    ? order.some(entry => "parts" in entry && entry.turnId === nativeTurnId)
+    : order.at(-1) && "parts" in order.at(-1)!)) {
+    turnFor("", nativeTurnId ?? "session");
   }
-  const running = history.status === "in_progress";
+  const running = history.status === "in_progress" && nativeTurnRunning(history);
+  const activeIndex = nativeTurnId
+    ? order.reduce((index, entry, position) => "parts" in entry && entry.turnId === nativeTurnId ? position : index, -1)
+    : order.length - 1;
   return order.map((entry, index): ThreadMessageLike => {
     if (!("parts" in entry)) return entry;
-    const last = index === order.length - 1;
-    const status: MessageStatus = last && ended
+    const isCurrent = index === activeIndex;
+    const status: MessageStatus = isCurrent && ended
       ? history.status === "budget_reached"
         ? { type: "incomplete", reason: "length", error: nativeDetail ?? "Work paused at this session's OpenAI spending limit." }
         : turnEnded && history.latestTurn?.status === "cancelled"
@@ -262,9 +273,9 @@ export function toAssistantMessages(
               ? "Managed execution failed. Your saved conversation is still available."
               : "The latest turn failed. Saved work is still available.") }
       : entry.pendingApproval ? { type: "requires-action", reason: "tool-calls" }
-      : last && running ? { type: "running" }
+      : isCurrent && running ? { type: "running" }
       : { type: "complete", reason: "unknown" };
-    const feedbackItemId = status.type === "complete" && !(last && history.status === "requires_action")
+    const feedbackItemId = status.type === "complete" && !(isCurrent && history.status === "requires_action")
       ? entry.feedbackItemId : undefined;
     const saved = feedback.find((rating) => rating.messageId === feedbackItemId);
     return { id: entry.id, role: "assistant", content: entry.parts, status, metadata: {
@@ -324,8 +335,8 @@ type ConversationView = {
   widgetFailure?: string;
 };
 
-function newView(id: string, initial?: ConversationHistory): ConversationView {
-  return { id, history: initial ?? emptyHistory, connected: false, failure: null, unconfirmed: [] };
+function newView(id: string): ConversationView {
+  return { id, history: emptyHistory, connected: false, failure: null, unconfirmed: [] };
 }
 
 type SubmissionStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -400,6 +411,8 @@ export function conversationInput(message: Pick<AppendMessage, "content" | "atta
 }
 
 export type ManagedConversationOptions = {
+  /** Only the selected native thread attaches a live stream. */
+  active?: boolean;
   /** The conversation can't take input now (its employee is paused or not provisioned). */
   disabled?: boolean;
   sendDisabled?: boolean;
@@ -413,13 +426,13 @@ export type ManagedConversationOptions = {
 export function useManagedConversation(
   id: string | null,
   fetchAuthorized: BrowserFetch,
-  initial?: ConversationHistory,
   options: ManagedConversationOptions = {},
 ) {
   const key = id ?? "";
   const endpoint = id ? conversationEndpoint(id) : "";
-  const [view, setView] = useState(() => newView(key, initial));
-  const visible = view.id === key ? view : newView(key, initial);
+  const active = options.active !== false;
+  const [view, setView] = useState(() => newView(key));
+  const visible = view.id === key ? view : newView(key);
   // A mounted host may switch IDs without remounting its provider.
   if (view.id !== key) setView(visible);
   const { history, connected, failure } = visible;
@@ -449,6 +462,12 @@ export function useManagedConversation(
     setView((state) => state.id === key ? { ...state, failure: message } : state);
   useEffect(() => {
     if (!id) return;
+    if (!active) {
+      // The product has tenant authorization, unlike the public quickstart.
+      // Drop the detached projection and obtain an authorized saved snapshot on return.
+      setView(state => state.id === key ? newView(key) : state);
+      return;
+    }
     const lifetime = new AbortController();
     let wait: ReturnType<typeof setTimeout>;
     let outage: ReturnType<typeof setTimeout> | undefined;
@@ -467,6 +486,7 @@ export function useManagedConversation(
         ...state,
         connected: false,
         reconnecting: false,
+        seenSnapshot: false,
         connectionIssue: undefined,
         history: emptyHistory,
         unconfirmed: [],
@@ -555,27 +575,27 @@ export function useManagedConversation(
       clearTimeout(outage);
       wake?.();
     };
-  }, [endpoint, fetchAuthorized, id, key]);
+  }, [endpoint, fetchAuthorized, id, key, active]);
 
   // Only show controls after the server has confirmed this conversation's saved ratings.
   useEffect(() => {
-    if (!id || !connected) return;
+    if (!id || !active || !visible.seenSnapshot) return;
     const lifetime = new AbortController();
     const signal = lifetime.signal;
     void readConversationFeedback(fetchAuthorized, endpoint, signal).then((feedback) => {
-      if (!signal.aborted) setView((state) => state.id === key && state.connected
+      if (!signal.aborted) setView((state) => state.id === key && state.seenSnapshot
         ? { ...state, feedback, feedbackFailure: undefined } : state);
     }).catch(() => {
-      if (!signal.aborted) setView((state) => state.id === key && state.connected
+      if (!signal.aborted) setView((state) => state.id === key && state.seenSnapshot
         ? { ...state, feedback: undefined, feedbackFailure: "Saved feedback could not be read. Reopen this conversation to retry." } : state);
     });
     return () => lifetime.abort();
-  }, [id, connected, endpoint, fetchAuthorized, key]);
+  }, [id, active, visible.seenSnapshot, endpoint, fetchAuthorized, key]);
 
   // Read the snapshot once after the first authorized native history. Do not
   // reload it on every short stream renewal or mount a widget before hydration.
   useEffect(() => {
-    if(!id || !visible.seenSnapshot) return;
+    if(!id || !active || !visible.seenSnapshot) return;
     const controller=new AbortController();
     void fetchAuthorized(endpoint+"/widget-interactions",{signal:controller.signal}).then(async response=>{
       if(!response.ok) throw new Error("Widget state unavailable.");
@@ -585,7 +605,7 @@ export function useManagedConversation(
       if(!controller.signal.aborted) setView(state=>state.id===key?{...state,widgetSnapshots:[],widgetFailure:"Saved widget settings could not be loaded. Changes will not be saved until you reopen this conversation."}:state);
     });
     return ()=>controller.abort();
-  },[id,key,endpoint,fetchAuthorized,visible.seenSnapshot]);
+  },[id,key,endpoint,fetchAuthorized,visible.seenSnapshot,active]);
 
   function saveFeedback(feedback: ConversationFeedback) {
     // Serialize writes for the same session; the last click must be the last saved rating.
@@ -593,10 +613,10 @@ export function useManagedConversation(
     const pending = previous.then(async () => {
       try {
         const saved = await writeConversationFeedback(fetchAuthorized, endpoint, feedback);
-        setView((state) => state.id === key && state.connected && state.feedback
+        setView((state) => state.id === key && state.seenSnapshot && state.feedback
           ? { ...state, feedback: [...state.feedback.filter((entry) => entry.messageId !== saved.messageId), saved], feedbackFailure: undefined } : state);
       } catch {
-        setView((state) => state.id === key && state.connected
+        setView((state) => state.id === key && state.seenSnapshot
           ? { ...state, feedbackFailure: "Feedback was not confirmed. Try the rating again." } : state);
       }
     });
@@ -636,20 +656,62 @@ export function useManagedConversation(
     setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
   }
 
+  const extras = {
+    id: id ?? scope,
+    failure,
+    reconnecting: visible.reconnecting === true,
+    connectionIssue: visible.connectionIssue,
+    submitting,
+    feedbackFailure: visible.feedbackFailure,
+    widgetFailure: visible.widgetFailure,
+    unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
+    retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
+    artifacts: history.artifacts,
+    history,
+    connected,
+    answeredPrompts,
+    answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
+      const result = await fetchAuthorized(endpoint + "/computer-approval", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),
+      });
+      if (!result.ok) throw new Error("The response was not confirmed. Check the current request before retrying.");
+    },
+    computerStatus: async (signal?: AbortSignal): Promise<{ status: string }> => {
+      const result = await fetchAuthorized(endpoint + "/environment", { signal });
+      if (!result.ok) throw new Error("Computer status unavailable.");
+      return result.json();
+    },
+    listComputerFiles: async (page?: string, signal?: AbortSignal): Promise<WorkspaceFilePage> => {
+      const result = await fetchAuthorized(endpoint + "/files" + (page ? "?page=" + encodeURIComponent(page) : ""), { signal });
+      if (!result.ok) throw new Error("Workspace files are unavailable.");
+      return result.json();
+    },
+    uploadComputerFile: async (file: File) => {
+      const body = new FormData(); body.set("file", file);
+      const result = await fetchAuthorized(endpoint + "/files", { method: "POST", body });
+      if (!result.ok) throw new Error("Upload was not confirmed. Refresh the workspace before retrying.");
+    },
+    downloadArtifact: async (artifactId: string) => {
+      const response = await fetchAuthorized(endpoint + "/artifacts/" + encodeURIComponent(artifactId));
+      if (!response.ok) throw new Error("This artifact is unavailable.");
+      return response.blob();
+    },
+  };
+
   // The native external store renders the host message array. Keep the local
   // row outside provider history, with the upstream optimistic metadata.
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
     convertMessage: (message) => message,
-    isLoading: !!id && !initial && !visible.seenSnapshot && !failure && !visible.reconnecting,
-    isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action")
-      && (!!history.activeTurnId || (history.latestTurn?.status !== "cancelled" && history.latestTurn?.status !== "failed")),
+    isLoading: !!id && active && !visible.seenSnapshot && !failure && !visible.reconnecting,
+    isRunning: !!id && nativeTurnRunning(history),
+    extras,
     isDisabled: options.disabled,
-    isSendDisabled: options.sendDisabled || submitting || (!!pending && !nativeUserArrived),
+    isSendDisabled: options.sendDisabled || (!!id && !connected) || submitting || (!!pending && !nativeUserArrived),
     activeRunId: history.activeTurnId,
     adapters: {
       ...adapters, threadList: options.threadList,
-      ...(id && connected && visible.feedback !== undefined ? {
+      ...(id && visible.feedback !== undefined ? {
         feedback: { submit: ({ message, type, comment }) => {
           const messageId = message.metadata.custom.feedbackItemId;
           if (message.role !== "assistant" || message.status.type !== "complete" || typeof messageId !== "string") return;
@@ -712,47 +774,7 @@ export function useManagedConversation(
     },
   });
 
-  return {
-    runtime,
-    failure,
-    reconnecting: visible.reconnecting === true,
-    connectionIssue: visible.connectionIssue,
-    submitting,
-    feedbackFailure: visible.feedbackFailure,
-    widgetFailure: visible.widgetFailure,
-    unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
-    retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
-    artifacts: history.artifacts,
-    history,
-    connected,
-    answeredPrompts,
-    answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
-      const result = await fetchAuthorized(endpoint + "/computer-approval", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),
-      });
-      if (!result.ok) throw new Error("The response was not confirmed. Check the current request before retrying.");
-    },
-    computerStatus: async (signal?: AbortSignal): Promise<{ status: string }> => {
-      const result = await fetchAuthorized(endpoint + "/environment", { signal });
-      if (!result.ok) throw new Error("Computer status unavailable.");
-      return result.json();
-    },
-    listComputerFiles: async (page?: string, signal?: AbortSignal): Promise<WorkspaceFilePage> => {
-      const result = await fetchAuthorized(endpoint + "/files" + (page ? "?page=" + encodeURIComponent(page) : ""), { signal });
-      if (!result.ok) throw new Error("Workspace files are unavailable.");
-      return result.json();
-    },
-    uploadComputerFile: async (file: File) => {
-      const body = new FormData(); body.set("file", file);
-      const result = await fetchAuthorized(endpoint + "/files", { method: "POST", body });
-      if (!result.ok) throw new Error("Upload was not confirmed. Refresh the workspace before retrying.");
-    },
-    downloadArtifact: async (artifactId: string) => {
-      const response = await fetchAuthorized(endpoint + "/artifacts/" + encodeURIComponent(artifactId));
-      if (!response.ok) throw new Error("This artifact is unavailable.");
-      return response.blob();
-    },
-  };
+  return { runtime, view: extras };
 }
 
-export type ManagedConversation = ReturnType<typeof useManagedConversation>;
+export type ManagedConversation = ReturnType<typeof useManagedConversation>["view"];

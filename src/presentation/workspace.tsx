@@ -327,7 +327,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {collapsed && <button className="icon-btn only-desktop" aria-label="Expand sidebar" onClick={() => setCollapsed(false)}><Icon n="panel" /></button>}
             {view.name === "employee" && <button className="icon-btn round" aria-label="Back to team" onClick={() => go({ name: "team" })}><Icon n="left" /></button>}
             {isThread && threadEmployee
-              ? <button className="title-pill" onClick={() => go({ name: "employee", id: threadEmployee.id })} aria-label={`${threadEmployee.name}, ${threadEmployee.role}. Open profile`}><EmployeeMark employee={threadEmployee} size={34} status state={data.employeeMood(threadEmployee)} /><b>{threadEmployee.name}</b></button>
+              ? <button className="title-pill" onClick={() => go({ name: "employee", id: threadEmployee.id })} aria-label={`${threadEmployee.name}, ${threadEmployee.role}. Open profile`}><EmployeeMark employee={threadEmployee} size={34} /><b>{threadEmployee.name}</b></button>
               : <div className="title" />}
             <span ref={setHeaderSlot} style={{ marginLeft: "auto", display: "contents" }} />
             {view.name === "home" && !draft && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}

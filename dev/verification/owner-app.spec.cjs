@@ -105,8 +105,18 @@ test("a chat reply leaves a decision open; only the owner's answer on it settles
 test("streams a reply, shows working state, and keeps history after reload", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
+  // The provider quickstart keeps only the selected thread's event tail attached.
+  const streams = new Set();
+  page.on("request", request => {
+    if (request.method() === "GET" && /^\/api\/managed-conversations\/[^/]+\/events$/.test(new URL(request.url()).pathname)) streams.add(request);
+  });
+  page.on("requestfinished", request => streams.delete(request));
+  page.on("requestfailed", request => streams.delete(request));
+  const streamPaths = () => [...streams].map(request => new URL(request.url()).pathname);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.locator('[data-aui="root"] table')).toContainText("Espresso bar");
+  await expect.poll(() => streamPaths().length).toBe(1);
+  const lunaStream = streamPaths()[0];
   // Native commentary is visible as ordinary assistant text, without opening a reasoning disclosure.
   await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
@@ -119,6 +129,12 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await expect(page.locator(".bubble").last()).toContainText("I'll post what I find here", { timeout: 20_000 });
   await expect(page.locator(".working-pill")).toHaveCount(0, { timeout: 20_000 });
   await capture(page, "thread-light", testInfo);
+  await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
+  await expect(page.locator(".title-pill")).toContainText("Leo");
+  await expect.poll(() => streamPaths().length === 1 && streamPaths()[0] !== lunaStream).toBe(true);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect.poll(streamPaths).toEqual([lunaStream]);
+  await expect(page.locator(".bubble", { hasText: "I'll post what I find here" })).toBeVisible();
   await page.reload();
   await expect(page.locator(".msg-user", { hasText: "pastry waste" })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(".bubble", { hasText: "I'll post what I find here" })).toBeVisible();

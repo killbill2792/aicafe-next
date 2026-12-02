@@ -4958,7 +4958,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "509496b5ca53babb18857a13d786ee1230091d08542f3e341fc04e165f6c3fab",
-          "after": "8dd94ee60815481d5551d223ef9e211fca75c193fdb72c25863a7a7380f48066"
+          "after": "a79f274dcabde2f96f252effaeaecbe7f76515c490e7cf9eeb35b32d98d590ec"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
@@ -5020,12 +5020,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "d74e86d3408ac45d97aa79422b21c321ff7abd48ce0cde86693c38c3522bd739",
-          "after": "5bfe02a83bfc5fdb54455aa8620ff0d6af7217e3b22f25c3f38de159b98aa9a7"
+          "after": "9c1a4601e1e1c0d3d57512bd900ea12e9f58917e60cfdf4fc2c3ea67a8070f5e"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "2eddd6079f39aff0cae9132ec7bab6c24d82b510aa2f745a7e5a7188b14e1ced",
-          "after": "c918dea0ba1c811c63ed8b18c0eb50f39ec107ff086304e113ce5b91569d1e8f"
+          "after": "dfb0c13557249a1e81a08b59424bd5e44bf29791cdc4c2182a0e33e9a1fed2cf"
         }
       ]
     },
@@ -5045,7 +5045,114 @@
         {
           "id": "artifact:src/presentation/conversation-runtime.tsx",
           "before": "7f40a5dee122a54f937779de444aa9d77029e93d49db0b087ae16005cfaa3058",
-          "after": "625c648207da7b0f799a007aa70b27f57178e7387c1951058ad25f948e206634"
+          "after": "ac905a2ed9aadfc8d526055fa7963983dfedeb4542c142ee78c98ac4dd3c7de5"
+        }
+      ]
+    },
+    {
+      "id": "native-active-thread-and-stale-order-reader-dec2",
+      "title": "Use one native Assistant UI snapshot and current source reader",
+      "owner": "presentation",
+      "necessity": "The official Claude Managed Agents reference gates tails by mainThreadId. AI Cafe kept mounted background streams and republished per-thread views through an independent registry. Replace the duplicate publisher using the exact installed Assistant UI extras field. Preserve native stable identities and root turn outcome.",
+      "ownership": "Assistant UI owns selection and the presentation snapshot, OpenAI owns execution/items, the application protects business authorization. Supabase PostgreSQL native grants own database visibility.",
+      "replacementImpact": "Existing runtime remains, no new package, transport, storage, or execution workflow. Background tails are aborted; return reads authorized native history. Remove catalog-derived working avatar from active header. The source-archive grant is retained.",
+      "authorization": "Owner explicitly asked to follow the Claude reference and remove stale read surfaces. Historical shared data is retained.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Anthropic Claude Managed Agents Assistant UI runtime-provider",
+          "reference": "https://github.com/anthropics/claude-quickstarts/blob/main/managed-agents/assistant-ui/lib/managed-agents/runtime-provider.tsx",
+          "result": "Actual source inspected: active-thread gate detaches mounted background runtimes. Reused the same mainThreadId selector."
+        },
+        {
+          "name": "Assistant UI pinned native extras",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/d640d5107d1e12d90047768d2bc6ff6ffbfd0e4b/packages/core/src/runtimes/external-store/external-store-adapter.ts",
+          "result": "Verified extras in installed core adapter, runtime core and getThreadState. Replaces independent ManagedViews publication."
+        },
+        {
+          "name": "OpenAI native history and stream",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Unlike Claude event replay, OpenAI streams cannot replay missed events. Retain native saved-item recovery and auth; root turn outcome maps directly."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "ManagedViews removed; read the selected runtime's native extras. Mounting a background thread no longer creates a live stream."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Single adapter snapshot carries messages, provider status and extras; root turn status applied only to its own message. No alternate workspace history seed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Extend existing streaming acceptance journey with single active stream, thread switch, history return and reload. Not yet run."
+        },
+        {
+          "path": "src/presentation/hosted-computer.tsx",
+          "observation": "Previously received native screenshot stays visible during normal stream renewal; authorization failure or detach clears view."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "163bb6ae8795873640ae122748bfff1f1ca60e67aa9aef59e5006c9004c6d954",
+          "after": "09618e8607274ecae5dfcec693435e59285521c7fe887c6f8217cf7054e8a0c1"
+        },
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "802ce02dc6ad43e088d87602a99cad025e1ef65b9963e5de6960757c9a51baab",
+          "after": "275e5bd2e6fa3451144452868c07843317a58da948c92bdb3bdb7d8d0595e348"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "b45833f714216a9ffa3456985e8e22b983903ac083fa499346c9d0d0cec7b4dc",
+          "after": "bfba9a8063faf9134289279475b909bad9ea45a0857eeafecfc01bd39faf8e95"
+        },
+        {
+          "id": "transport:src/presentation/conversation-runtime.tsx",
+          "before": "8cda9e9e9b76438317a914b74021031ee3bde02048cfe46998ff5660ceab16aa",
+          "after": null
+        }
+      ]
+    },
+    {
+      "id": "native-reader-retire-stale-order-views-dec2",
+      "title": "Remove obsolete sales projections from the AI Cafe reader",
+      "owner": "business",
+      "necessity": "Live derived orders latest November 30; raw Toast archive current December 2. Two scoped reader roles inherited access to misleading derived orders and order lines.",
+      "ownership": "PostgreSQL native object privileges, no application-side filter or agent instruction.",
+      "replacementImpact": "REVOKE SELECT only from shared AI Cafe business-reader role. Both existing readers are scoped to Seiyun. Preserve underlying historical data (other business has original-archive coverage gap), source ingestion, and current archive access.",
+      "authorization": "Owner explicitly requested removal of stale data access. Actual production migration 20261202222943 applied and verified: 0/2 reader roles can read the two stale views, 2/2 retain archive access, 85 current order records retained.",
+      "capabilities": [
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL object privilege revocation",
+          "reference": "https://www.postgresql.org/docs/current/sql-revoke.html",
+          "result": "Native grants remove discoverable SELECT access; no need to delete shared physical data or hand-code catalog restrictions."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261202222943_retire_stale_order_projections_from_reader.sql",
+          "observation": "Exact SQL from production migration history; live grants checked after applying."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261202222943_retire_stale_order_projections_from_reader.sql",
+          "before": null,
+          "after": "57551d087ce05f496423fcfbfa7f15703aab26e8fcc97420e474f416185e45df"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261202222943_retire_stale_order_projections_from_reader.sql",
+          "before": null,
+          "after": "57551d087ce05f496423fcfbfa7f15703aab26e8fcc97420e474f416185e45df"
         }
       ]
     }
