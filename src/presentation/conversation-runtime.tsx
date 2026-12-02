@@ -77,12 +77,18 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
 
   useEffect(() => () => remote.abandonUnsubmitted(localId), [localId, remote]);
 
-  // The workspace's cross-conversation decisions reconcile from native saved history.
+  // Use the selected authorized native stream for business overview evidence too.
+  // Ordinary message/tool deltas never trigger a second history request.
   const reconciler = useRef(new LiveReconciler());
   useEffect(() => { reconciler.current = new LiveReconciler(); }, [id]);
   useEffect(() => {
-    if (id && reconciler.current.observe(active && managed.view.connected, managed.view.history)) data.invalidate(id);
-  }, [id, active, managed.view.history, managed.view.connected, data.invalidate]);
+    const connected = !!id && active && managed.view.connected;
+    const changed = reconciler.current.observe(connected, managed.view.history);
+    if (!id) return;
+    if (changed) data.observeNativeHistory(id, managed.view.history);
+    else if (!connected) data.releaseNativeHistory(id);
+  }, [id, active, managed.view.history, managed.view.connected, data.observeNativeHistory, data.releaseNativeHistory]);
+  useEffect(() => () => { if (id) data.releaseNativeHistory(id); }, [id, data.releaseNativeHistory]);
   return managed.runtime;
 }
 

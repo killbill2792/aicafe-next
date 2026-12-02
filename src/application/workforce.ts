@@ -325,9 +325,13 @@ export class Workforce {
       if (stopped.status !== "paused") unsettled = true;
     };
     const pauseRoutines = async (sessionId: string) => {
+      let active = false;
       for await (const automation of this.agents.routines(sessionId)) {
         if (automation.target.type !== "existing_session" || automation.target.session_id !== sessionId) continue;
-        if (automation.status === "active") await pauseRoutine(automation.id);
+        if (automation.status === "active") {
+          active = true;
+          await pauseRoutine(automation.id);
+        }
         knownRoutines.delete(automation.id);
         const key = automation.metadata?.aicafe_request_id;
         const request = key ? pendingRoutines.get(key) : undefined;
@@ -338,12 +342,15 @@ export class Workforce {
           pendingRoutines.delete(request.request_id);
         }
       }
+      return active;
     };
     const isWorking = (session: AgentSession | undefined) => session?.status === "in_progress" || session?.status === "requires_action";
-    const stop = async (sessionId: string) => {
-      const session = await this.sessionIfPresent(sessionId);
+    const stop = async (sessionId: string, listed?: AgentSession) => {
+      let session = listed ?? await this.sessionIfPresent(sessionId);
+      // The native list supplies session status. Read again only where a live
+      // automation may have delivered work after listing, or after cancellation.
       if (employee.autonomous) {
-        try { await pauseRoutines(sessionId); }
+        try { if (await pauseRoutines(sessionId) && !isWorking(session)) session = await this.sessionIfPresent(sessionId); }
         catch (error) { if (!(error instanceof OpenAI.NotFoundError) || session) throw error; }
       }
       if (!isWorking(session)) return;
@@ -353,7 +360,7 @@ export class Workforce {
       if (employee.autonomous) await pauseRoutines(sessionId);
     };
     for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
-      await stop(session.id);
+      await stop(session.id, session);
       known.delete(session.id);
       if (!updated.work_session_id && session.metadata.kind === "work") {
         updated = await this.store.providerReference(connection, updated, "work_session_id", session.id);

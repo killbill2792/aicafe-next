@@ -298,3 +298,18 @@ it("uses exact provider pending calls for blocking owner decisions, not active t
   expect(open({ ...h, promptActions: [{ callId: "b", turnId: "other" }] })).toEqual([]);
   expect(open({ ...h, promptActions: [] })).toEqual([]);
 });
+
+it("reuses selected native evidence and never reads a competing transcript while attached", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  const older = cache.begin();
+  cache.observeNative("c1", historyOf(decision("native"), {type:"computer_use_call",id:"screen",turn_id:"t1",status:"completed",screenshot:"private-image"}));
+  api.during(() => { throw new Error("No saved history read should occur for the selected stream"); });
+  const read = await readWorkspace(api.request, cache, {});
+  expect(read.historyGaps).toEqual([]);
+  expect(open(cache.entries.c1.history)).toEqual(["native"]);
+  expect(cache.entries.c1.history.items.map(item => item.id)).toEqual(["native"]);
+  expect(cache.commit("c1", older, 1, historyOf(decision("old")))).toBe(false);
+  expect(cache.releaseNative("c1")).toBe(true);
+  expect(cache.needsRead("c1", 1)).toBe(true);
+});

@@ -175,28 +175,34 @@ export function routineView(state: Pick<State, "catalog" | "routineGaps" | "rout
   return { certainty: state.catalog, routines };
 }
 
+/** Business overview projection, not a second transcript. Preserve only the native
+ * items used by Home decisions, profile documents and the standing-work title. */
+export function workspaceEvidence(history: ConversationHistory): ConversationHistory {
+  const first = history.items.find(item => item.type === "message" && item.role === "assistant"
+    && item.phase !== "commentary" && item.status !== "in_progress"
+    && item.content.some(part => part.type === "output_text" && part.text.trim()));
+  return {
+    status: history.status, activeTurnId: history.activeTurnId, latestTurn: history.latestTurn,
+    approvals: history.approvals, promptActions: history.promptActions, artifacts: history.artifacts,
+    items: history.items.filter(item => item === first
+      || item.type === "function_call" && item.name === "prompt_user"
+      || item.type === "mcp_call" && item.server_label === "aicafe" && item.name === "present"),
+  };
+}
 /**
- * The workspace's saved conversation history. It holds only authoritative snapshots read from the
- * server; nothing else writes here. An open conversation renders its own live stream and, when that
- * stream records a settled change, invalidates its entry so the next read replaces it. Reads are
- * sequenced: a read that started earlier can never replace one that started later.
- */
-/**
- * Decides when an open conversation's live stream supersedes the workspace's saved copy: on every
- * authoritative snapshot the stream connects with (never assumed to match the saved copy), and on every
- * owner-visible change after it. Ordinary tool calls and text deltas remain in the
- * native thread stream; they do not invalidate the separate workspace catalog.
+ * Identifies a meaningful change in native business overview evidence.
+ * Text deltas and unrelated tool activity are not another dashboard refresh.
  */
 export class LiveReconciler {
   private last: string | null = null;
 
-  /** Returns true when the saved copy must be re-read. */
+  /** Returns true when the selected native projection changes. */
   observe(connected: boolean, history: ConversationHistory) {
     if (!connected) {
       this.last = null;
       return false;
     }
-    const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
+    const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + (history.promptActions ?? []).map(action => action.callId + ":" + action.turnId).join(",") + "|" + history.items
       .filter((item) => item.status !== "in_progress" && (
         (item.type === "function_call" && item.name === "prompt_user") ||
         (item.type === "mcp_call" && item.server_label === "aicafe" && item.name === "present") ||
@@ -217,9 +223,30 @@ export class HistoryCache {
   private readonly invalidUntil = new Map<string, number>();
   private readonly committed = new Map<string, number>();
   private sequence = 0;
+  private readonly live = new Set<string>();
+
+  /** A selected authorized stream already supplies native evidence. No second
+   * request or transcript while it is attached. A later saved read must not
+   * overwrite its state. */
+  observeNative(id: string, history: ConversationHistory) {
+    this.live.add(id);
+    this.commit(id, this.begin(), this.entries[id]?.lastActiveAt, history, true);
+  }
+
+  releaseNative(id: string) {
+    if (!this.live.delete(id)) return false;
+    this.invalidate(id);
+    return true;
+  }
+
+  applyNativeStatus(conversation: ConversationSummary): ConversationSummary {
+    const entry = this.live.has(conversation.id) && this.entries[conversation.id];
+    return entry ? { ...conversation, status: entry.history.status } : conversation;
+  }
 
   /** Whether a conversation needs reading, given the catalog's latest activity time for it. */
   needsRead(id: string, lastActiveAt: number | undefined) {
+    if (this.live.has(id)) return false;
     const entry = this.entries[id];
     return !entry || lastActiveAt == null || entry.lastActiveAt !== lastActiveAt || this.invalidUntil.has(id);
   }
@@ -236,10 +263,10 @@ export class HistoryCache {
   }
 
   /** Commits a read. Returns false when a read that started later has already been committed. */
-  commit(id: string, sequence: number, lastActiveAt: number | undefined, history: ConversationHistory) {
-    if ((this.committed.get(id) ?? 0) > sequence) return false;
+  commit(id: string, sequence: number, lastActiveAt: number | undefined, history: ConversationHistory, native = false) {
+    if ((!native && this.live.has(id)) || (this.committed.get(id) ?? 0) > sequence) return false;
     this.committed.set(id, sequence);
-    this.entries[id] = { lastActiveAt, history };
+    this.entries[id] = { lastActiveAt, history: workspaceEvidence(history) };
     const until = this.invalidUntil.get(id);
     if (until !== undefined && sequence >= until) this.invalidUntil.delete(id);
     return true;
@@ -318,6 +345,7 @@ export async function readWorkspace(
   const historyGaps: string[] = [];
   for (let i = 0; i < stale.length; i += 2) {
     await Promise.all(stale.slice(i, i + 2).map(async (c) => {
+      if (!histories.needsRead(c.id, c.lastActiveAt)) return;
       const sequence = histories.begin();
       try {
         histories.commit(c.id, sequence, c.lastActiveAt, await request<ConversationHistory>(conversationEndpoint(c.id)));
@@ -333,7 +361,7 @@ export async function readWorkspace(
   // A catalog read that began before the owner's latest change is not current; the follow-up read is.
   const current = histories.reconcileCatalog(started);
   return {
-    business: workspace.business, employees: team.employees, conversations: catalog.conversations, routines, routineGaps, historyGaps, superseded,
+    business: workspace.business, employees: team.employees, conversations: catalog.conversations.map(c => histories.applyNativeStatus(c)), routines, routineGaps, historyGaps, superseded,
     catalog: current ? "confirmed" as const : "refreshing" as const,
   };
 }
@@ -465,7 +493,21 @@ function useWorkspaceState(account: Account) {
     });
   }, []);
 
-  /** Called when an open conversation's live stream records a settled change: re-read its saved history. */
+  /** Share the authorized native session projection with the business overview.
+   * Do not restart the catalog or fetch the same conversation on every native state change. */
+  const observeNativeHistory = useCallback((id: string, history: ConversationHistory) => {
+    histories.current.observeNative(id, history);
+    setState(s => ({ ...s, conversations: s.conversations.map(c => histories.current.applyNativeStatus(c)),
+      histories: histories.current.snapshot(), historyGaps: s.historyGaps.filter(cid => cid !== id),
+      superseded: histories.current.superseded().filter(cid => s.conversations.some(c => c.id === cid)) }));
+  }, []);
+  const releaseNativeHistory = useCallback((id: string) => {
+    if (histories.current.releaseNative(id)) setState(s => ({
+      ...s, superseded: histories.current.superseded().filter(cid => s.conversations.some(c => c.id === cid)),
+    }));
+  }, []);
+
+  /** An owner answer outside the open native stream requires a fresh saved read. */
   const invalidate = useCallback((id: string) => {
     histories.current.invalidate(id);
     // Publish the supersession at once, so nothing reads as complete before the reconciling read finishes.
@@ -594,7 +636,7 @@ function useWorkspaceState(account: Account) {
   // Routines and gaps are exposed only with their certainty, so no surface can mistake unknown for empty.
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, flash, respond, startConversation, employeeMood,
+    ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, flash, respond, startConversation, employeeMood,
     refresh: load, retryStartup, refreshCatalog: changed, request, mutate, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),

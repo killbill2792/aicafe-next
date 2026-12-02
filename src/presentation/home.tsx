@@ -43,10 +43,14 @@ export function Home({ preselect, showingHome, threadReady, threadBody, threadSt
   useEffect(() => { if (showingHome && preselect) chooseEmployee(preselect); }, [showingHome, preselect, chooseEmployee]);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [since] = useState(() => {
+  const [since, setSince] = useState(() => {
     try { return Number(localStorage.getItem(lastVisitKey())) || 0; } catch { return 0; }
   });
-  useEffect(() => { if (showingHome) return () => { try { localStorage.setItem(lastVisitKey(), String(Date.now())); } catch { /* convenience only */ } }; }, [showingHome]);
+  useEffect(() => {
+    if (!showingHome) return;
+    try { setSince(Number(localStorage.getItem(lastVisitKey())) || 0); } catch { /* convenience only */ }
+    return () => { try { localStorage.setItem(lastVisitKey(), String(Date.now())); } catch { /* convenience only */ } };
+  }, [showingHome]);
 
   const deck = data.pending;
   const top = deck[0];
