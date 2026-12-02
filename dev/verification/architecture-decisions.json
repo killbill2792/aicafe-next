@@ -4526,7 +4526,7 @@
         {
           "id": "architecture-proposal:docs/native-openai-trace-audit.md",
           "before": null,
-          "after": "713aee7b159d87b3558248d1e53948326dec61427ea5caa45d3fe52a4d171103"
+          "after": "4efe6909b0b175268b913b912445f4d60ddcab49aaab78045d244275b0cfca47"
         },
         {
           "id": "artifact:AGENTS.md",
@@ -4541,7 +4541,7 @@
         {
           "id": "artifact:docs/native-openai-trace-audit.md",
           "before": null,
-          "after": "713aee7b159d87b3558248d1e53948326dec61427ea5caa45d3fe52a4d171103"
+          "after": "4efe6909b0b175268b913b912445f4d60ddcab49aaab78045d244275b0cfca47"
         }
       ]
     },
@@ -4645,6 +4645,67 @@
           "id": "service-or-data-config:supabase/migrations/20261202073448_retire_unreferenced_legacy_screen_views.sql",
           "before": null,
           "after": "e9376ee7a940ed3e995269b28d6b3a6131a62d56965c9893344574fa1fbe4c3a"
+        }
+      ]
+    },
+    {
+      "id": "complete-known-legacy-daily-rollup-retirement",
+      "title": "Finish physical daily financial summaries and obsolete refresh queue",
+      "owner": "business",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "managed-tools-and-delegation"
+      ],
+      "necessity": "Owner reaffirmed #13/#14 as source authority and explicitly waived legacy application compatibility. Native source parity proves remaining daily sales and fee aggregates reproduce from source; historical recipe proof empty; old refresh queue no longer has a target.",
+      "ownership": "Existing native PostgreSQL migrations, locked source comparisons, dependency RESTRICT, exact scoped customer and source correction function modifications; no new data store, calculation, agent scheduler or API. Keep operational health still read by deployed Next source code.",
+      "replacementImpact": "Applied production DDL; 80 scoped relations unchanged, all old rollup/fee/queue names absent from non-system routine bodies, source archive, scoped reader authorization and source correction routines retained. Existing customer historical cost columns now NULL instead of unused rollup proof. Fresh source receipt after final migration. Legacy pending tasks expired; native automation delete blocked, zero active, seven paused/completed records remain. Other unrelated table candidates require source classification; no blanket database retirement claim.",
+      "authorization": "Owner explicitly requested cleanup even if retired legacy application breaks; retain source and Next dependencies, no paid inference, no alias changes.",
+      "nativeAlternatives": [
+        {
+          "name": "PR #14 source-only scope",
+          "reference": "https://github.com/killbill2792/aicafe-next/pull/14",
+          "result": "Reuse original source and prior parity. Remove derived copies, not actual source or tenant boundary."
+        },
+        {
+          "name": "PostgreSQL native constraints and dependency tracking",
+          "reference": "https://www.postgresql.org/docs/17/ddl-depend.html",
+          "result": "Guard source parity, drop only verified targets with RESTRICT, keep exact migration history."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261202075929_retire_remaining_legacy_daily_financial_summaries.sql",
+          "observation": "Applied: 191/191 sales/order totals, 41/41 certified voids, 101/101 actual fee totals, retained rate plans and zero historical cost proof rows; drops three summary tables, one view and 27 legacy functions."
+        },
+        {
+          "path": "supabase/migrations/20261202080207_retire_legacy_rollup_refresh_queue.sql",
+          "observation": "Applied: drop obsolete rollup queue and four queue functions; preserve source relink/fee correction logic minus obsolete enqueue side effect."
+        },
+        {
+          "path": "docs/native-openai-trace-audit.md",
+          "observation": "Live reader/source roots, conservative residual inventory, direct postchecks, zero active native routines and blocked delete, source receipt after final DDL."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261202075929_retire_remaining_legacy_daily_financial_summaries.sql",
+          "before": null,
+          "after": "87cca44fae453a8bb361c713476d4b07f4affb85c059e8e2d607a269986746d8"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261202075929_retire_remaining_legacy_daily_financial_summaries.sql",
+          "before": null,
+          "after": "87cca44fae453a8bb361c713476d4b07f4affb85c059e8e2d607a269986746d8"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261202080207_retire_legacy_rollup_refresh_queue.sql",
+          "before": null,
+          "after": "afabd513be97920184bad0dc94428811ce03cf42e2c14f1b65171139b27e6281"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261202080207_retire_legacy_rollup_refresh_queue.sql",
+          "before": null,
+          "after": "afabd513be97920184bad0dc94428811ce03cf42e2c14f1b65171139b27e6281"
         }
       ]
     }
