@@ -532,9 +532,13 @@ function useWorkspaceState(account: Account) {
     return created.id;
   }, [changed, request]);
 
-  const mutate = useCallback(async <T,>(path: string, init: RequestInit & { json?: unknown }) => {
+  const mutate = useCallback(async <T,>(path: string, init: RequestInit & { json?: unknown }, onConfirmed?: (result: T) => void) => {
     const result = await request<T>(path, init);
-    await changed();
+    // A confirmed mutation need not wait for unrelated history/routine reads
+    // before the owner hears its outcome. Existing callers still await refresh.
+    const refreshed = changed();
+    onConfirmed?.(result);
+    await refreshed;
     return result;
   }, [changed, request]);
 

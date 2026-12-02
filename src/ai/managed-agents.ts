@@ -174,7 +174,7 @@ export class ManagedAgents {
   }
 
   sessions(agentId: string, metadata: Record<string, string>, signal?: AbortSignal) {
-    return this.api.sessions.list({ agent_id: agentId, metadata }, { signal });
+    return this.api.sessions.list({ agent_id: agentId, metadata, limit: 100 }, { signal });
   }
 
   sessionPage(metadata: Record<string, string>, pagination: { after?: string; limit?: number }, signal?: AbortSignal) {
@@ -260,7 +260,7 @@ export class ManagedAgents {
   }
 
   routines(sessionId: string) {
-    return this.api.automations.list({ session_id: sessionId });
+    return this.api.automations.list({ session_id: sessionId, limit: 100 });
   }
 
   routine(id: string) {

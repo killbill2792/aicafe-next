@@ -166,10 +166,17 @@ export function Profile({ id }: { id: string }) {
   const moodLine = { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: employee.state === "provisioning" ? "Getting set up" : "Ready for work" }[mood];
   const style = { maxWidth: 600, "--emp": look.accent } as CSSProperties;
 
-  async function run(label: string, path: string, init: RequestInit & { json?: unknown }) {
+  async function run(label: string, path: string, init: RequestInit & { json?: unknown }, pendingLabel?: string) {
     setBusy(true);
-    try { await data.mutate(path, init); nav.toast(label); return true; }
-    catch (error) { nav.toast(error instanceof Error ? error.message : "That didn't work. Try again."); return false; }
+    if (pendingLabel) nav.toast(pendingLabel);
+    try { await data.mutate(path, init, () => nav.toast(label)); return true; }
+    catch (error) {
+      // A failed pause may have already revoked business access. Read back
+      // authoritative state rather than assuming the previous state survived.
+      if (pendingLabel) void data.refreshCatalog();
+      nav.toast(error instanceof Error ? error.message : "That didn't work. Try again.");
+      return false;
+    }
     finally { setBusy(false); }
   }
   const base = "/api/workforce/" + encodeURIComponent(id);
@@ -255,8 +262,8 @@ export function Profile({ id }: { id: string }) {
       </div>
       <div className="group" style={{ marginTop: 24 }}>
         {employee.state === "paused"
-          ? <button className="g-row" disabled={busy} onClick={() => run(`${employee.name} resumed`, base + "/state", { method: "POST", json: { state: "active" } })}><Icon n="play" /><span>Resume {employee.name}</span></button>
-          : <button className="g-row" disabled={busy || employee.state !== "active"} onClick={() => run(`${employee.name} is paused. Routines and ongoing work are on hold.`, base + "/state", { method: "POST", json: { state: "paused" } })}><Icon n="pause" /><span>Pause {employee.name}</span></button>}
+          ? <button className="g-row" disabled={busy} aria-busy={busy} onClick={() => run(`${employee.name} resumed`, base + "/state", { method: "POST", json: { state: "active" } }, `Resuming ${employee.name}…`)}><Icon n="play" /><span>Resume {employee.name}</span></button>
+          : <button className="g-row" disabled={busy || employee.state !== "active"} aria-busy={busy} onClick={() => run(`${employee.name} is paused. Routines and ongoing work are on hold.`, base + "/state", { method: "POST", json: { state: "paused" } }, `Pausing ${employee.name}…`)}><Icon n="pause" /><span>Pause {employee.name}</span></button>}
         {confirm
           ? <div className="g-row static"><span style={{ flex: 1 }}>Remove {employee.name}? Their access ends and ongoing work stops.</span><button className="btn danger sm" disabled={busy} onClick={async () => { if (await run(`${employee.name} removed`, base, { method: "DELETE" })) nav.go({ name: "team" }); }}>Remove</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></div>
           : <button className="g-row danger" onClick={() => setConfirm(true)}><Icon n="x" /><span>Remove from team</span></button>}

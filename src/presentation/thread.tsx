@@ -175,10 +175,11 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
     ];
     if (!commandsFor) return list;
     const state = (next: "active" | "paused", message: string) => async () => {
+      nav.toast(`${next === "paused" ? "Pausing" : "Resuming"} ${commandsFor.name}…`);
       try {
-        await data.mutate(workspaceEndpoints.employee(commandsFor.id) + "/state", { method: "POST", json: { state: next } });
-        nav.toast(message);
+        await data.mutate(workspaceEndpoints.employee(commandsFor.id) + "/state", { method: "POST", json: { state: next } }, () => nav.toast(message));
       } catch {
+        void data.refreshCatalog();
         nav.toast("That change wasn't confirmed. Try again.");
       }
     };

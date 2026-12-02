@@ -282,3 +282,22 @@ it("uses the native hosted environment, browser tool, file service and separate 
   expect(calls[5].body).toEqual({ events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: "origin", response: { type: "browser_origin_access", decision: "approve" } }] });
   expect(calls[6].body).toMatchObject({ events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: "signin", response: { type: "browser_authentication", action: "submit" } }] });
 });
+
+it("uses the native maximum page size for employee session and automation reconciliation", async () => {
+  const calls: URL[] = [];
+  const api = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request) => {
+      calls.push(new URL(String(request)));
+      return Response.json({ data: [], has_more: false, object: "list" });
+    },
+  });
+  const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp");
+  for await (const _session of agents.sessions("agent-id", { employee_id: "employee" })) { /* empty */ }
+  for await (const _automation of agents.routines("session-id")) { /* empty */ }
+  expect(calls.map(url => [url.pathname, url.searchParams.get("limit")])).toEqual([
+    ["/v1/agents/sessions", "100"], ["/v1/agents/automations", "100"],
+  ]);
+  expect(calls[0].searchParams.get("agent_id")).toBe("agent-id");
+  expect(calls[1].searchParams.get("session_id")).toBe("session-id");
+});

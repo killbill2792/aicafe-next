@@ -4875,6 +4875,91 @@
           "after": "e08dbb8e5600550ec9f348100edfb87e63021e26135b0f379952ce16edbd335e"
         }
       ]
+    },
+    {
+      "id": "native-pause-presentation-and-pagination-dec2",
+      "title": "Native state acknowledgement and bounded provider pagination",
+      "owner": "presentation",
+      "necessity": "Owner reports slow employee pause/resume. Confirmed POST was blocked in presentation on unrelated workspace reads; historical session and automation lists use the native default of 20. Preserve native cancellation, authorization, per-routine intent and existing refresh ordering.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native automations pause/resume and sessions cancellation",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Retained direct provider mutations. No documented saved-agent-wide pause or resume; no inference, bulk engine or scheduler added."
+        },
+        {
+          "name": "Native cursor pagination",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/sessions/methods/list",
+          "result": "Use supported maximum 100 for existing employee session and automation iterators, retaining SDK pagination and exact scope."
+        },
+        {
+          "name": "Assistant UI external store runtime",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Existing workspace state and native thread projection retained. Employee identity uses persisted appearance and paused state, not a replacement agent UI or optimistic authority."
+        }
+      ],
+      "ownership": "OpenAI owns schedule and session status. Application owns business authorization and current employee state. Presentation acknowledges only confirmed POSTs and retains existing coalesced refresh, shared identity and native transcript.",
+      "capabilities": [
+        "managed-tools-and-delegation"
+      ],
+      "replacementImpact": "Only existing SDK list parameters and presentation confirmation/identity mapping; no new endpoint, schema, dependency, model, tool, lifecycle or service.",
+      "authorization": "Owner requested implementation in existing PR #26 with no Codex review; subsequent clarification requires native upstream capabilities first. Do not deploy or reactivate employees.",
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Confirmation callback runs after POST and before unrelated existing refresh completes; original callers still await the refresh."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing acceptance holds GET /api/workforce while expecting confirmed pause toast, then checks paused composer and identity after release. Exact-head CI pending."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Native SDK request tests assert limit=100 without changing scoped IDs; exact-head CI pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "08f087a9f9e5d9be1faf504beec35876a37335a781a7cdd16cf68b9db491205d",
+          "after": "cc76378671b517e857fae77a5337d2c59cb03ad6c74463c66d25eb3098efb535"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "df8c10de9d70ff003077828aab7190d2ef092bae318a2b4f60dccf4dc07284c0",
+          "after": "3a9c341791cb29f6a03eab1c5763dad9c3fa62514309a4c4b13a5a0b4c5112fb"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "8225983a7f803b14cdb970d79b4f6ff05b6ba2952829b77d6c1f3d184cfb3294",
+          "after": "57665ddf69451109cf0ada59b105a1387aa8455c113053d37ac27ab925772bb0"
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "db578371266a9b0961e71f928a0eda5f63a641ae6b048f8d621b13a9cf1226e8",
+          "after": "5bbe2a16206f249668c4a5f015e7026ed017bd0d80191789c707aa8613f38ef8"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "509496b5ca53babb18857a13d786ee1230091d08542f3e341fc04e165f6c3fab",
+          "after": "a89406a120e11486a7c9bbf7e5629367cae8008848fb82bee00e88ee473f7f9a"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "893569d173cd04debf601162d2bd8ee3bbb9e303b577763054cc53567735a182",
+          "after": "881dd9c01be4695afa484a056cb7625a605a4a08889da86a9286e89d8cae6965"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "356fac7284fd656293270987a61dd0608d1d4cb96cbbe90d32fd89811dd5f8e4",
+          "after": "caa39861fd95dd47f69b6dd19d5b536ad840f366caf86fe566ddb381ddb8abc1"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "d3896f03f80936f46a5c6663729e4001561676d4081b760d2a553aa06eb26f73",
+          "after": "85f9653b22beef4dfb87948ac3169b161485dc4ccaf3d28414c701a29d29bab6"
+        }
+      ]
     }
   ]
 }

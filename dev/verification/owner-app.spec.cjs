@@ -268,9 +268,24 @@ test("slash commands run owner operations from the composer", async ({ page }, t
     // A command that changes the employee, which the composer then reflects.
     await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
     await composer.fill("/pause");
-    await command("pause").click();
-    await expect(page.locator(".toast")).toContainText("Leo is paused");
+    // Hold native-independent workspace refresh to prove confirmation is
+    // delivered on the mutation response, not after the catalog/history reads.
+    let releaseRefresh;
+    const refreshGate = new Promise(resolve => { releaseRefresh = resolve; });
+    const holdRefresh = async route => {
+      if (route.request().method() === "GET") await refreshGate;
+      await route.continue();
+    };
+    await page.route("**/api/workforce", holdRefresh);
+    try {
+      await command("pause").click();
+      await expect(page.locator(".toast")).toContainText("Leo is paused");
+    } finally {
+      releaseRefresh();
+      await page.unroute("**/api/workforce", holdRefresh);
+    }
     await expect(page.getByRole("textbox", { name: /Message Leo/ })).toBeDisabled();
+    await expect(page.locator(".title-pill .mark")).toHaveAttribute("data-state", "paused");
   } finally {
     // Leave Leo active whatever happened, so later journeys start from the same state.
     await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
