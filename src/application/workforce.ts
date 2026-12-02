@@ -6,7 +6,7 @@ import { promptUserTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
-import { ToolFailure, type EmployeeTools } from "../integration/business-mcp";
+import { ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
 import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot } from "./conversation-contract";
 
@@ -61,6 +61,7 @@ export class Workforce {
     readonly store: WorkforceStore,
     readonly records: BusinessRecords,
     private readonly grantSecret: string,
+    private readonly liveToast?: (businessId: string) => Promise<ToastLiveTools>,
   ) {}
 
   private token(id: string) {
@@ -981,7 +982,18 @@ export class Workforce {
     const current = async (connection?: WorkforceConnection) => check(await this.store.grant(id, digest, connection));
     const withCurrent = <T>(run: (employee: Employee, connection: WorkforceConnection) => Promise<T>) =>
       this.store.withGrant(id, digest, (employee, connection) => run(check(employee), connection));
+    const toast = this.liveToast;
     return {
+      ...(toast ? { toast: {
+        operations: async () => {
+          const employee = await current();
+          return (await toast(employee.business_id)).operations();
+        },
+        read: async (input) => {
+          const employee = await current();
+          return (await toast(employee.business_id)).read(input);
+        },
+      } } : {}),
       releaseResponse: (response) => withCurrent(async (employee, connection) => {
         for (const peer of peerReads)
           if (!await this.store.ownsPeerSession(employee, peer, connection))
@@ -1101,6 +1113,9 @@ export function configuredWorkforce() {
       store,
       new BusinessRecords(undefined, {}, (principal) => store.readerConnection(principal)),
       grantSecret,
+      env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY
+        ? async (businessId) => (await import("../integration/pos/toast/live-read.server")).configuredToastLiveRead(businessId)
+        : undefined,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),
   };

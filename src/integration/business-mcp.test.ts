@@ -20,6 +20,10 @@ describe("business MCP over the official HTTP transport", () => {
         if (revoked) throw new ToolFailure("Grant revoked.");
         return response;
       },
+      toast: {
+        operations: async () => ({ locations: ["fixture"], operations: ["orders/v2/ordersBulk"] }),
+        read: async (input) => ({ source: "Live Toast API", input, payload: [{ guid: "fixture-order" }] }),
+      },
       query, profile: async () => ({ name: "Luna" }), lessons: async () => [],
       learn: async (_id, lesson) => lesson, revise: async (_id, revision) => ({ revision }),
       coworkers: async () => [], askCoworker: async () => ({ status: "idle" }),
@@ -38,6 +42,10 @@ describe("business MCP over the official HTTP transport", () => {
       expect(listed.map(({ name }) => name)).toEqual(expect.arrayContaining([
         "query_business", "employee_lessons", "ask_coworker", "present",
       ]));
+      expect(listed.map(({name}) => name)).toEqual(expect.arrayContaining(["toast_operations","toast_read"]));
+      expect(await client.callTool({name:"toast_read",arguments:{restaurantId:"00000000-0000-4000-8000-000000000001",operation:"orders/v2/ordersBulk"}}))
+        .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}]});
+      expect(query).not.toHaveBeenCalled();
       const sql = "with current as (select sum(net_sales_cents) total from orders) select * from current";
       const result = await client.callTool({ name: "query_business", arguments: { sql } });
       expect(query).toHaveBeenCalledWith(sql, expect.any(AbortSignal));

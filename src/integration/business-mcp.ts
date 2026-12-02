@@ -9,7 +9,19 @@ type Learning = { topic: string; lesson: string; source: string };
 /** The vocabulary schema as the MCP SDK takes it; the SDK publishes it back as JSON Schema with its recursion intact. */
 const presentSchema = z.fromJSONSchema(presentTool.parameters as Parameters<typeof z.fromJSONSchema>[0]);
 
+export type ToastLiveInput = {
+  restaurantId: string;
+  operation: string;
+  entityId?: string;
+  query?: Record<string, string>;
+};
+export type ToastLiveTools = {
+  operations: () => Promise<unknown>;
+  read: (input: ToastLiveInput) => Promise<unknown>;
+};
+
 export type EmployeeTools = {
+  toast?: ToastLiveTools;
   releaseResponse: (response: Response) => Promise<Response>;
   profile: () => Promise<unknown>;
   query: (sql: string, signal?: AbortSignal) => Promise<unknown>;
@@ -78,6 +90,23 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     inputSchema: { sql: z.string().min(1) },
     annotations: { readOnlyHint: true },
   }, ({ sql }, { signal }) => result(() => tools.query(sql, AbortSignal.any([request.signal, signal]))));
+  if (tools.toast) {
+    const toast = tools.toast;
+    server.registerTool("toast_operations", {
+      description: "Discover verified Toast restaurant locations and official read-only Toast API operations. These are live provider capabilities, not stored POS records.",
+      annotations: { readOnlyHint: true },
+    }, () => result(toast.operations));
+    server.registerTool("toast_read", {
+      description: "Retrieve one live, read-only Toast API response for a verified restaurant. Use the official operation metadata and pagination. The provider payload is returned without business calculations; payment/authentication secrets are removed.",
+      inputSchema: {
+        restaurantId: z.uuid(),
+        operation: z.string().min(1),
+        entityId: z.uuid().optional(),
+        query: z.record(z.string(), z.string()).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    }, input => result(() => toast.read(input)));
+  }
   server.registerTool("employee_lessons", {
     description: "Read your retained lessons and owner corrections from previous work.",
     annotations: { readOnlyHint: true },
