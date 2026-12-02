@@ -104,7 +104,7 @@ test("owner-authorized blind Luna to live Toast",async()=>{
     let output:string[]=[];let nativeItems:Record<string,number>={};
     try{
       const session=await api.sessions.create({agent_id:agentId,agent:{
-        model:saved.model,multi_agent:saved.multi_agent,
+        model:saved.model, // Inherit the saved agent\x27s native multi-agent configuration.
         instructions:(saved.instructions??"").split("\n").filter(line=>!line.includes("The business SQL connection exposes")).map(line=>line.replace(" Your assigned responsibilities and objectives are available through employee_profile.","")).join("\n")+"\nUse direct tool calls for individual lookups and tasks requiring judgment. Use native programmatic execution for bulk retrieval, pagination, filtering and calculations. Reuse retrieved results rather than requesting them again.",
         tools:[...saved.tools.filter(t=>t.type==="web_search"||t.type==="tool_search"),{type:"computer_use",include_screenshots:true},{type:"programmatic_tool_calling",enabled:true},...tools] as any},environment:{type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"}},spend_control:{limit:75},
         metadata:{kind:"toast_direct_acceptance",acceptance_id:randomUUID(),case:label},input:question});
@@ -172,8 +172,8 @@ test("owner-authorized blind Luna to live Toast",async()=>{
             const answer=output.reverse().join("\n").replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,"[identifier]").replace(/tab_[a-f0-9]{18}/g,"[tab identifier]").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,"[redacted]").slice(0,9000);
             emit("RESULT",{label,sessionId,turnId:turn.id,status:turn.status,elapsedMs:Date.now()-start,toolCalls:calls.length,liveReads:calls.filter(c=>c.name==="toast_read"&&c.status===200).length,usage:turn.usage??final.usage??null,spend:final.spend_control??null,nativeItems});
             // Do not output private employee-level wage or break details in build logs.
-            if(label!=="labor")for(let i=0;i<answer.length;i+=1200)emit("ANSWER",{label,part:i/1200+1,text:answer.slice(i,i+1200)});
-            else {const safeLines=answer.split("\n").filter(line=>/\b(total|overall|aggregate|missed meal breaks|payroll register|payroll records|cannot confirm|unable to verify|not available|no access|unknown)\b/i.test(line)&&!line.includes("|")&&!/\b(employee|staff)\s+[A-Z][a-z]+\s+[A-Z][a-z]+\b/.test(line));emit("ANSWER",{label,text:safeLines.join("\n").slice(0,1600),aggregateOnly:true});}
+            // The answer stays in the native session; build logs contain only non-content evidence.
+            emit("ANSWER_AVAILABLE",{label,characters:answer.length});
             await auditTrace(label,sessionId);
             break;
           }
