@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
 import { ThumbsUp, ThumbsDown, Monitor } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -25,6 +25,7 @@ import { DirectiveText } from "./assistant-ui/elements/directive-text.aui";
 import { ToolGroupContent, ToolGroupRoot, ToolGroupTrigger } from "./assistant-ui/elements/tool-group.aui";
 import { useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
+import { Home } from "./home";
 
 /** Reasoning and tool calls fold into Assistant UI's own working-steps groups. Generative UI calls (`present`,
  * `prompt_user`) are standalone, so they render on their own surface outside the groups. */
@@ -152,7 +153,7 @@ function AssistantMessage() {
   );
 }
 
-type HomeChoice = {
+export type HomeChoice = {
   employees: EmployeeSummary[];
   selected: EmployeeSummary | undefined;
   onSelect: (id: string) => void;
@@ -291,39 +292,40 @@ function ConversationStatus({ employee, history, submitting }: { employee: Emplo
 }
 
 type ThreadViewProps = {
-  conversation: ConversationSummary; employee: EmployeeSummary; headerSlot: HTMLElement | null; draft?: boolean;
+  conversation?: ConversationSummary; employee?: EmployeeSummary; headerSlot: HTMLElement | null; draft?: boolean;
+  showingHome: boolean; preselect?: string; fallback?: ReactNode;
 };
 
 export function ThreadView(props: ThreadViewProps) {
-  const managed = useManagedConversationView(props.conversation.id);
-  if (!managed) return <div className="scroll" role="status"><div className="col mgmt">Opening conversation…</div></div>;
+  const managed = useManagedConversationView(props.conversation?.id ?? "");
   return <ThreadViewContent {...props} managed={managed} />;
 }
 
-function ThreadViewContent({ conversation, employee, headerSlot, managed, draft }: ThreadViewProps & { managed: ManagedConversation }) {
+function ThreadViewContent({ conversation, employee, headerSlot, managed, draft, showingHome, preselect, fallback }: ThreadViewProps & { managed?: ManagedConversation }) {
   const data = useWorkspace();
   const nav = useNav();
-  const { history } = managed;
-  const look = resolveLook(employee.id, employee.appearance, nav.family);
+  const history = managed?.history;
+  const look = employee ? resolveLook(employee.id, employee.appearance, nav.family) : undefined;
   const [downloading, setDownloading] = useState<string | null>(null);
 
-  useEffect(() => { if (!draft) data.markSeen(conversation); }, [conversation.id, conversation.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!draft && conversation) data.markSeen(conversation); }, [conversation?.id, conversation?.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const computerApproval = history.approvals?.some(approval => approval.computerRequest) === true;
+  const computerApproval = history?.approvals?.some(approval => approval.computerRequest) === true;
   const openedFor = useRef<string | undefined>(undefined);
   // Open once per native active turn; closing the pane does not cancel or restart execution.
-  const computerTurn = history.activeTurnId ?? history.approvals?.find(approval => approval.computerRequest)?.turnId;
-  const needsComputer = history.approvals?.some(approval => approval.computerRequest) ||
-    history.items.some(item => item.turn_id === computerTurn && (item.type === "computer_use_call" || item.type === "command_execution"));
+  const computerTurn = history?.activeTurnId ?? history?.approvals?.find(approval => approval.computerRequest)?.turnId;
+  const needsComputer = history?.approvals?.some(approval => approval.computerRequest) ||
+    history?.items.some(item => item.turn_id === computerTurn && (item.type === "computer_use_call" || item.type === "command_execution"));
   useEffect(() => {
-    if (!managed.connected || !history.environment || !computerTurn || !needsComputer || openedFor.current === computerTurn) return;
+    if (!managed?.connected || !history?.environment || !conversation || !computerTurn || !needsComputer || openedFor.current === computerTurn) return;
     if (!nav.panel) {
       openedFor.current = computerTurn;
       nav.openPanel({ kind: "computer", conversationId: conversation.id });
     }
-  }, [managed.connected, history.environment, computerTurn, needsComputer, nav.panel, nav.openPanel, conversation.id]);
+  }, [managed?.connected, history?.environment, computerTurn, needsComputer, nav.panel, nav.openPanel, conversation?.id]);
 
   async function openFile(artifactId: string, name: string) {
+    if (!managed || !conversation) return;
     if (/\.(md|markdown|txt|csv|json)$/i.test(name)) {
       nav.openPanel({ kind: "file", conversationId: conversation.id, artifactId, name });
       return;
@@ -342,12 +344,13 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
     }
   }
 
-  const style = { "--emp": look.accent } as CSSProperties;
+  const style = look ? { "--emp": look.accent } as CSSProperties : undefined;
+  const threadReady = !showingHome && !!(managed && employee && conversation && history);
   return (
     <>
-      {headerSlot && createPortal(<><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: conversation.id })}><Monitor size={21} /></button></>, headerSlot)}
-      <ThreadPrimitive.Root className="thread-root">
-        <ThreadPrimitive.Viewport className="scroll" autoScroll>
+      {threadReady && conversation && headerSlot && createPortal(<><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: conversation.id })}><Monitor size={21} /></button></>, headerSlot)}
+      <Home preselect={preselect} showingHome={showingHome} threadReady={threadReady} style={style}
+        threadBody={managed && employee && conversation && history ? <>
           <div className="col thread" style={style} role="log" aria-label={"Conversation with " + employee.name} aria-live="polite">
             <ThreadPrimitive.Empty>
               <div className="intro"><EmployeeMark employee={employee} size={84} halo state={employee.state === "paused" ? "paused" : "idle"} />
@@ -383,19 +386,17 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
               </div>
             )}
           </div>
-        </ThreadPrimitive.Viewport>
         <SelectionToolbarPrimitive.Root className="selection-toolbar">
           <SelectionToolbarPrimitive.Quote className="chip-btn"><Icon n="quote" sm />Quote</SelectionToolbarPrimitive.Quote>
         </SelectionToolbarPrimitive.Root>
-        <div className="composer-wrap" style={style}>
-          <div className="col">
-            <ThreadPrimitive.ScrollToBottom className="scroll-down icon-btn" aria-label="Scroll to the latest"><Icon n="arrowdown" /></ThreadPrimitive.ScrollToBottom>
-            <ConversationStatus employee={employee} history={history} submitting={managed.submitting} />
-            <ConversationComposer />
-            <div className="composer-note">{employee.name} keeps working after you leave. Updates arrive here.</div>
-          </div>
-        </div>
-      </ThreadPrimitive.Root>
+        </> : fallback ?? <div role="status" className="col mgmt">Opening conversation…</div>}
+        threadStatus={managed && employee && history ? <>
+          <ThreadPrimitive.ScrollToBottom className="scroll-down icon-btn" aria-label="Scroll to the latest"><Icon n="arrowdown" /></ThreadPrimitive.ScrollToBottom>
+          <ConversationStatus employee={employee} history={history} submitting={managed.submitting} />
+        </> : null}
+        threadNote={employee ? <div className="composer-note">{employee.name} keeps working after you leave. Updates arrive here.</div> : null}
+        renderComposer={home => <ConversationComposer home={home} />}
+      />
     </>
   );
 }

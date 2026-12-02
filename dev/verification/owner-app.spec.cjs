@@ -201,11 +201,13 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   await page.getByRole("button", { name: /Choose who to ask/ }).click();
   await page.getByRole("menuitemradio", { name: /Maya/ }).click();
   await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
+  await page.evaluate(() => { window.__firstComposer = document.querySelector(".composer"); window.__firstThread = document.querySelector(".thread-root"); });
   await page.keyboard.press("Enter");
   await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
   await expect(page.locator(".msg-user").first()).toContainText("supplier deliveries");
   await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });
   await expect(page.locator(".conv-item", { hasText: "Which supplier deliveries" })).toBeVisible();
+  expect(await page.evaluate(() => window.__firstComposer === document.querySelector(".composer") && window.__firstThread === document.querySelector(".thread-root"))).toBe(true);
 });
 
 test("approves an edited draft and opens a document beside the conversation", async ({ page }, testInfo) => {

@@ -10,7 +10,6 @@ import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { HostedComputerWorkspace } from "./hosted-computer";
-import { Home } from "./home";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
@@ -339,12 +338,13 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             <span ref={setHeaderSlot} style={{ marginLeft: "auto", display: "contents" }} />
             {view.name === "home" && !draft && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
           </header>
-          {view.name === "home" && !draft && <Home preselect={view.employee} />}
-          {isThread && conversation && threadEmployee && <ThreadView key={nativeThread.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft} />}
-          {view.name === "thread" && !isThread && (
-            <div className="scroll"><div className="col mgmt">{loadError != null
-              ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
-              : <div role="status">Opening conversation…<div className="skeleton" style={{ height: 240, marginTop: 40 }} /></div>}</div></div>
+          {(view.name === "home" || view.name === "thread") && (
+            <ThreadView conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft}
+              showingHome={view.name === "home" && !draft} preselect={view.name === "home" ? view.employee : undefined}
+              fallback={<div className="col mgmt">{loadError != null
+                ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
+                : <div role="status">Opening conversation…<div className="skeleton" style={{ height: 240, marginTop: 40 }} /></div>}</div>}
+            />
           )}
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}

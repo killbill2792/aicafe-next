@@ -53,9 +53,32 @@ async function startPostgres() {
     "20261130190422_workforce_native_queue_claim.sql",
     "20261201084400_workforce_shared_revocation_queue.sql",
   ]);
-  for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort().filter((name) => !deliveryOnly.has(name))) {
+  // These five production-only retirements require the actual legacy catalog,
+  // exact stored routine bodies and original source receipts. The synthetic
+  // fixture never contained them. Establish the equivalent post-retirement
+  // fixture schema while retaining the actual workforce and reader security DDL.
+  // This browser fixture does not certify production migration safety.
+  const legacyRetirements = new Set([
+    "20261202073257_retire_reproducible_legacy_sales_snapshots.sql",
+    "20261202073448_retire_unreferenced_legacy_screen_views.sql",
+    "20261202075929_retire_remaining_legacy_daily_financial_summaries.sql",
+    "20261202080207_retire_legacy_rollup_refresh_queue.sql",
+    "20261202081519_retire_verified_legacy_runtime_tables.sql",
+  ]);
+  for (const file of fs.readdirSync(path.join(root, "supabase/migrations")).sort()) {
+    if (deliveryOnly.has(file) || legacyRetirements.has(file)) continue;
     await db.query(fs.readFileSync(path.join(root, "supabase/migrations", file), "utf8"));
   }
+  await db.query(`
+    drop view public.cv_bills, public.cv_card_fees, public.cv_cash, public.cv_dining_options,
+      public.cv_discounts, public.cv_employee_sales, public.cv_kitchen, public.cv_menu,
+      public.cv_menu_product_costs, public.cv_owner_facts, public.cv_sales_hours,
+      public.cv_sales_live, public.cv_shifts, public.cv_staff, public.cv_toast_records,
+      public.cv_voids_refunds restrict;
+    drop table public.cv_expenses, public.cv_labor_entries, public.cv_sales_days,
+      public.employee_sales_rollup, public.hourly_sales_rollup, public.daily_rollups,
+      public.processing_fee_daily_candidates, public.processing_fee_daily_facts restrict;
+  `);
   await db.query(`
     create role aicafe_fixture_auth login in role aicafe_workforce_app;
     create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -280,7 +303,7 @@ function emulator() {
             !s.tools.some(tool => tool.type === "computer_use" && tool.include_screenshots) || s.model !== "gpt-6-luna") {
           return send(400, { error: { message: "Expected native Luna hosted computer configuration" } });
         }
-        s.environmentId = id("env"); s.files = [];
+        s.environmentId = id("env"); s.files = (body.environment.files ?? []).map(file => ({ environment_id: s.environmentId, object: "agent.environment.file", path: file.path, size_bytes: Buffer.from(file.data, "base64").length }));
       }
       sessions.set(s.id, s);
       const input = typeof body.input === "string" ? body.input : JSON.stringify(body.input);
