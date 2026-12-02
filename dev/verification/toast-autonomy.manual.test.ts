@@ -10,8 +10,8 @@ import {configuredToastLiveRead} from "../../src/integration/pos/toast/live-read
 const business="0200c26e-b971-4236-ac6b-56dd191ec59b";
 const employee="de79f725-eb4a-57a5-af65-ed82931c6796";
 const agentId="agent_6b0df6e363588191b52c01e3f2fef103";
-const emit=(key:string,v:unknown)=>console.log("TOAST_UNINTERRUPTED "+key+" "+JSON.stringify(v));
-const questions=[["business","How has our cafe performed since opening on August 22, 2026? What should I focus on next month?"],["labor","Did any of our employees miss meal breaks in November 2026? How many, and are there any payroll discrepancies I should look into?"],["mixed","What are nearby cafes doing to attract more customers, and what should we try at Seiyun Cafe next month?"]] as const;
+const emit=(key:string,v:unknown)=>console.log("TOAST_GUIDANCE_REPEAT "+key+" "+JSON.stringify(v));
+const questions=[["labor","Did any of our employees miss meal breaks in November 2026? How many, and are there any payroll discrepancies I should look into?"]] as const;
 type Dict=Record<string,any>;
 const asObject=(v:unknown):Dict=>v&&typeof v==="object"&&!Array.isArray(v)?v as Dict:{};
 function project(v:unknown,paths:string[][]):unknown{
@@ -92,11 +92,7 @@ test("owner-authorized blind Luna to live Toast",async()=>{
       if(!page.data.length)emit("TRACE_NOT_READY",{label,id});
     }catch(e){const x=e as any;emit("TRACE_ERROR",{label,id,status:x?.status??null,code:x?.code??null});}
   }
-  await Promise.all([
-    auditTrace("previous_daily","sess_0698e90cfc2f5cc7806b0fe34dbf7c819890f8fac49823d8db"),
-    auditTrace("previous_labor","sess_0e962c18d8b7d0d7806b0fe34d8ba4819a85a1c6c384250efe"),
-    auditTrace("previous_business","sess_0192fd97b256100b806b0fe34d9e6c8198905eeb120ed0be21")
-  ]);
+  // No extra inference or trace requests before the controlled repeat.
   const active=new Set<string>();
   const started=Date.now();
   async function run([label,question]:typeof questions[number]){
@@ -109,11 +105,11 @@ test("owner-authorized blind Luna to live Toast",async()=>{
     try{
       const session=await api.sessions.create({agent_id:agentId,agent:{
         model:saved.model,multi_agent:saved.multi_agent,
-        instructions:(saved.instructions??"").split("\n").filter(line=>!line.includes("The business SQL connection exposes")).map(line=>line.replace(" Your assigned responsibilities and objectives are available through employee_profile.","")).join("\n"),
+        instructions:(saved.instructions??"").split("\n").filter(line=>!line.includes("The business SQL connection exposes")).map(line=>line.replace(" Your assigned responsibilities and objectives are available through employee_profile.","")).join("\n")+"\nUse direct tool calls for individual lookups and tasks requiring judgment. Use native programmatic execution for bulk retrieval, pagination, filtering and calculations. Reuse retrieved results rather than requesting them again.",
         tools:[...saved.tools.filter(t=>t.type==="web_search"||t.type==="tool_search"),{type:"computer_use",include_screenshots:true},{type:"programmatic_tool_calling",enabled:true},...tools] as any},environment:{type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"}},spend_control:{limit:75},
         metadata:{kind:"toast_direct_acceptance",acceptance_id:randomUUID(),case:label},input:question});
       sessionId=session.id;active.add(sessionId);
-      emit("START",{label,sessionId,question,tools:session.agent.tools.map((t:any)=>({type:t.type,name:t.name})),spendLimitCents:75,harnessDeadline:null,harnessCallCeiling:null,environment:session.environment?.type??null,preloadedFiles:0,savedInstructions:true,unavailableSqlAndProfileReferencesRemoved:true,multiAgent:saved.multi_agent?.enabled??null});
+      emit("START",{label,sessionId,question,tools:session.agent.tools.map((t:any)=>({type:t.type,name:t.name})),spendLimitCents:75,harnessDeadline:null,harnessCallCeiling:null,environment:session.environment?.type??null,preloadedFiles:0,savedInstructions:true,generalToolUseGuidance:true,unavailableSqlAndProfileReferencesRemoved:true,multiAgent:saved.multi_agent?.enabled??null});
       let turn:any;
       for(;;){
         const s=await api.sessions.retrieve(sessionId);
