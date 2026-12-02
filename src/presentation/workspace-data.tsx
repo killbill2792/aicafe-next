@@ -99,7 +99,7 @@ export class RequestFailure extends Error {
 /** What waits for the owner in an active native turn. Ordinary chat does not count as a tool result. */
 export function pendingItems(conversationId: string, employeeId: string, history: ConversationHistory | undefined): PendingItem[] {
   const prompts = (history?.items ?? []).flatMap((item): PendingItem[] =>
-    pendingPrompt(item, history?.activeTurnId)
+    pendingPrompt(item, history?.activeTurnId, history?.promptActions)
       ? [{ kind: "prompt", conversationId, employeeId, call: item }] : []);
   const approvals = (history?.approvals ?? []).map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
   return [...prompts, ...approvals];
@@ -514,16 +514,16 @@ function useWorkspaceState(account: Account) {
   }, [decisions, flash, invalidate, request, state.catalog, state.conversations]);
 
   const creating = useRef(new Map<string, string>());
-  const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"], hosted = false) => {
+  const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"]) => {
     // The same composer submission reuses its request ID, so a retried start creates one conversation.
-    const signature = employeeId + "\0" + JSON.stringify([hosted, input]);
+    const signature = employeeId + "\0" + JSON.stringify([false, input]);
     const requestId = creating.current.get(signature) ?? crypto.randomUUID();
     creating.current.set(signature, requestId);
     const words = input.map((part) => part.type === "input_text" ? part.text : "").join(" ").replace(/\s+/g, " ").trim();
     const summary = words || "Shared an image";
     const title = summary.length > 60 ? summary.slice(0, 57).trimEnd() + "…" : summary;
     const created = await request<{ id: string }>(endpoints.employee(employeeId) + "/conversations", {
-      method: "POST", json: { requestId, title, input, ...(hosted ? { hosted: true } : {}) },
+      method: "POST", json: { requestId, title, input },
     });
     creating.current.delete(signature);
     // Native creation is confirmed. Do not make Assistant UI wait for

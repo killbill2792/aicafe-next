@@ -107,10 +107,7 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await signIn(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.locator('[data-aui="root"] table')).toContainText("Espresso bar");
-  // The employee's progress notes are Assistant UI's own reasoning disclosure, closed once the turn is done.
-  const reasoning = page.getByRole("button", { name: "Reasoning" }).first();
-  await expect(reasoning).toBeVisible();
-  await reasoning.click();
+  // Native commentary is visible as ordinary assistant text, without opening a reasoning disclosure.
   await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("Can you check pastry waste for the last two weeks?");
@@ -485,7 +482,8 @@ test("native hosted computer grants access, signs in privately, streams executio
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("button", { name: "Computer", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("textbox", { name: /Message Luna/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Computer", exact: true })).toHaveCount(0);
   async function captureBoth(target, name) {
     for (const scheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: scheme });
@@ -495,8 +493,6 @@ test("native hosted computer grants access, signs in privately, streams executio
     }
     await page.emulateMedia({ colorScheme: "light" });
   }
-  await captureBoth(page.getByRole("button", { name: "Computer", exact: true }), "computer-launch");
-  await page.getByRole("button", { name: "Computer", exact: true }).click();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Computer acceptance: read the report");
   await page.keyboard.press("Enter");
   const pane = page.getByRole("complementary", { name: "Computer", exact: true });
@@ -648,7 +644,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   await capture(page,"conversation-latency",testInfo);
 });
 
-test("native chart renders and exports without a hosted computer",async({page},testInfo)=>{
+test("native chart renders and exports without using the hosted computer",async({page},testInfo)=>{
   test.skip(!desktop(testInfo));
   await signIn(page);
   const prompt="Fixture native widget report";

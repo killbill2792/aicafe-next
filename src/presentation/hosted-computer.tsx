@@ -104,7 +104,7 @@ export function HostedComputerWorkspace({ conversationId, employee }: { conversa
   const commands = actions.filter(item => item.type === "command_execution");
   const steps = actions.map(item => ({ id: item.id, verb: item.type === "computer_use_call" ? "Browser" : "Command", chip: String(item.type === "computer_use_call" ? item.title ?? "Browser activity" : item.command ?? "Terminal activity"), icon: item.type === "computer_use_call" ? Monitor : Terminal }));
   return <div className="panel-body aui-kit computer-body">
-    {!history.environment ? <p role="status" className="foot">This conversation has no hosted computer. Start a new conversation with Computer enabled to use a browser and terminal.</p> : <>
+    {!history.environment ? <p role="status" className="foot">This conversation was created without a hosted computer. Start a new conversation to use a browser and terminal.</p> : <>
       <Tabs.Root defaultValue="screen">
         <Tabs.List className="seg computer-tabs" aria-label="Computer views">
           <Tabs.Trigger value="screen"><Monitor size={16} /> Screen</Tabs.Trigger>

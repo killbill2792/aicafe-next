@@ -168,7 +168,7 @@ it("maps generative UI calls by native call ID, answering a prompt only with its
 });
 
 it("accepts only the active, unanswered native prompt and recovers its matching result from saved items", async () => {
-  const session = { id: "native-session", status: "in_progress", environment: { type: "none" }, required_actions: [] };
+  const session = { id: "native-session", status: "requires_action", environment: { type: "none" }, agent: { tools: [{ type: "function", name: "prompt_user", async: false }] }, required_actions: [{ type: "function_call", name: "prompt_user", call_id: "prompt", turn_id: "native-turn" }] };
   const turn = { id: "native-turn", status: "in_progress", subagent_id: null };
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
   const employee = { id: "fixture-employee", state: "active" };
@@ -200,7 +200,7 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
   const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((frame) => JSON.parse(frame.slice(6)));
   expect(frames).toMatchObject([
-    { history: { activeTurnId: turn.id, items: [
+    { history: { activeTurnId: turn.id, promptActions: [{ callId: "prompt", turnId: turn.id }], items: [
       { type: "function_call", id: prompt.id, call_id: prompt.call_id },
       { type: "function_call", id: unrelated.id, call_id: unrelated.call_id, name: unrelated.name },
     ] } },
@@ -211,9 +211,12 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
     method: "POST", body: JSON.stringify({ callId, turnId: turn.id, output: answer }),
   }), [session.id, "tool-results"]);
   expect((await send(unrelated.call_id)).status).toBe(409);
+  const actions = session.required_actions;
+  session.required_actions = [];
   turn.status = "cancelled";
   expect((await send(prompt.call_id)).status).toBe(409);
-  turn.status = "in_progress";
+  turn.status = "waiting";
+  session.required_actions = actions;
   expect((await send(prompt.call_id)).status).toBe(202);
   expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, employee.id, session.id, {
     callId: prompt.call_id, turnId: turn.id, output: JSON.stringify(answer),

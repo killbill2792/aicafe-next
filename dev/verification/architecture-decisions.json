@@ -4582,8 +4582,8 @@
       "changes": [
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "5b2831f5b20172afbbec852dcc90b0395e92f2569e59bd940a5d8b396c2739a5",
-          "after": "5dee5a3f32fd6e8e3a8c4ee40c652735c1434ffed9b419e6840346f9525be63c"
+          "before": "f4131aba2b141b3c34848de577f6e9110bdaa8a9534c10ab89f26b0ac777b3b9",
+          "after": "2b7cb8df383225bb4946180539a439d99d2e819ba7bccc893cf7c66281c029f4"
         }
       ]
     },

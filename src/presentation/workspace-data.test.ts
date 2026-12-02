@@ -287,3 +287,10 @@ it("retains the existing team when native standing-work initialization is reject
   expect(read.employees.map((employee) => employee.id)).toEqual(["e1"]);
   expect(read.catalog).toBe("confirmed");
 });
+
+it("uses exact provider pending calls for blocking owner decisions, not active turn guesses", () => {
+  const h: ConversationHistory = { ...historyOf(decision("a"), decision("b")), status: "requires_action", promptActions: [{ callId: "b", turnId: "t1" }] };
+  expect(open(h)).toEqual(["b"]);
+  expect(open({ ...h, promptActions: [{ callId: "b", turnId: "other" }] })).toEqual([]);
+  expect(open({ ...h, promptActions: [] })).toEqual([]);
+});

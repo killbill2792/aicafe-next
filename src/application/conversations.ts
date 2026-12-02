@@ -142,6 +142,7 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
 function requiredActions(session: AgentSession) {
   const approvals: ConversationApproval[] = [];
   let unsupportedActions = 0;
+  const promptActions: NonNullable<ConversationHistory["promptActions"]> = [];
   for (const action of session.required_actions ?? []) {
     if (action.type === "mcp_approval_request") {
       const args = object(parsed(action.request.arguments));
@@ -155,9 +156,12 @@ function requiredActions(session: AgentSession) {
       approvals.push({ id: action.request_id, turnId: action.turn_id, tool: request.type, server,
         message: request.reason ?? (request.type === "browser_origin_access" ? "Allow website access?" : "Sign in to continue."),
         computerRequest: request });
-    } else if (action.type !== "function_call" || action.name !== promptUserTool.name) unsupportedActions++;
+    } else if (action.type === "function_call" && action.name === promptUserTool.name) {
+      promptActions.push({ callId: action.call_id, turnId: action.turn_id });
+    } else unsupportedActions++;
   }
-  return { approvals, unsupportedActions };
+  const blocking = session.agent?.tools?.some(tool => tool.type === "function" && tool.name === promptUserTool.name && tool.async !== true);
+  return { approvals, unsupportedActions, ...(blocking || promptActions.length ? { promptActions } : {}) };
 }
 
 export async function conversationHistory(
@@ -561,7 +565,7 @@ export async function managedConversationRequest(request: Request, path: string[
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
       const { callId, turnId, output } = decoded.data;
       const history = await conversationHistory(workforce, session.id, request.signal);
-      if (!history.items.some((item) => pendingPrompt(item, history.activeTurnId) && item.call_id === callId && item.turn_id === turnId)) {
+      if (!history.items.some((item) => pendingPrompt(item, history.activeTurnId, history.promptActions) && item.call_id === callId && item.turn_id === turnId)) {
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       }
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });

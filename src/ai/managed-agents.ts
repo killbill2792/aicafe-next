@@ -32,7 +32,6 @@ type ConversationInput = {
   businessVault?: { vaultId: string; credentialId: string };
   metadata: Record<string, string>;
   input?: string | AgentInput;
-  hosted?: boolean;
 };
 
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
@@ -58,7 +57,7 @@ export class ManagedAgents {
     const tools: PersistedAgentToolParam[] = [{
       type: "mcp",
       server_label: "aicafe",
-      required: true,
+      required: false,
       connection_origin: "service",
       transport: { type: "http", server_url: this.mcpUrl },
     }, { type: "web_search" }];
@@ -133,7 +132,7 @@ export class ManagedAgents {
         throw new Error("The saved employee does not have the configured business MCP origin.");
       }
       connected = true;
-      return { ...tool, connection_origin: "service" as const,
+      return { ...tool, required: false, connection_origin: "service" as const,
         transport: { type: "http" as const, server_url: this.businessMcpUrl,
           ...(this.stagingMcp ? { headers: { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } } : {}) } };
     });
@@ -142,21 +141,21 @@ export class ManagedAgents {
       const updated = await this.api.update(agentId, { model: this.model }, { maxRetries: 0 });
       if (updated.model !== this.model) throw new Error("OpenAI has not confirmed the required employee model.");
     }
-    // Employees saved before a function tool existed never persisted it. The session list is the whole list, so any
-    // configured function tool the saved agent lacks is added here and every conversation reaches it.
-    const present = new Set(tools.flatMap((tool) => tool.type === "function" ? [tool.name] : []));
-    return [...tools, ...this.functionTools.filter((tool) => tool.type === "function" && !present.has(tool.name))];
+    // The configured frontend tool is the upstream contract. Replace only that
+    // named function on new sessions; preserve every unrelated native tool.
+    const configured = new Set(this.functionTools.map(tool => tool.name));
+    return [...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools];
   }
 
   createSession(input: ConversationInput) {
-    const tools: AgentToolParam[] = input.tools.filter(tool => tool.type !== "computer_use");
-    if (input.hosted) tools.push({ type: "computer_use", include_screenshots: true });
+    const tools: AgentToolParam[] = input.tools.some(tool => tool.type === "computer_use")
+      ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }];
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
-      environment: input.hosted ? { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } : { type: "none" },
+      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } },
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });
