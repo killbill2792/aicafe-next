@@ -4938,7 +4938,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "08f087a9f9e5d9be1faf504beec35876a37335a781a7cdd16cf68b9db491205d",
-          "after": "81f7b61015f105c82293a3cfb005fe030849e67eb2ebf6d6494fe848ea72ba62"
+          "after": "841c395091169e13ac40e19714156659976a8aab7e160e79c5fe63ca9a163e33"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
@@ -4948,7 +4948,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "8225983a7f803b14cdb970d79b4f6ff05b6ba2952829b77d6c1f3d184cfb3294",
-          "after": "05ecdeb8ba4a524108f474cfcc7683af87bd7ffe387b6ebd485e67d146f1ce0c"
+          "after": "e1bb501aa30d3fc3d1c6923b0d2902b6f10063889f1591cd929a4cd47f1711c2"
         },
         {
           "id": "artifact:src/presentation/ui.tsx",
@@ -5020,12 +5020,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "d74e86d3408ac45d97aa79422b21c321ff7abd48ce0cde86693c38c3522bd739",
-          "after": "f85d21cdcd38bf6d0f81c1d560403206b7e5b0eff38d98a9d51e0352915136f9"
+          "after": "eaedcc75661678972d014b3dcbffe5a8a9a3f3473450c7f4dc421b1153e2ef4f"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "2eddd6079f39aff0cae9132ec7bab6c24d82b510aa2f745a7e5a7188b14e1ced",
-          "after": "c82cf3c1dfd5f6f12e81f6c140a323e1971080f4ad6428fb306711dbce1bb8d2"
+          "after": "0a20731bd727eb8f57f2bb2a1401a4168369308363b8c7ec938a476b9aa25ad0"
         }
       ]
     },
@@ -5045,7 +5045,7 @@
         {
           "id": "artifact:src/presentation/conversation-runtime.tsx",
           "before": "7f40a5dee122a54f937779de444aa9d77029e93d49db0b087ae16005cfaa3058",
-          "after": "ac905a2ed9aadfc8d526055fa7963983dfedeb4542c142ee78c98ac4dd3c7de5"
+          "after": "a4831cd4ade1b17348add3283508b463d995a4f81cd4db68aa7a7709be8d90a3"
         }
       ]
     },
@@ -5211,7 +5211,7 @@
         {
           "id": "artifact:src/presentation/managed-thread-list-adapter.ts",
           "before": "6142c7479b95cd2fb9c3bde1298072208a187f954fb2ba9667659df17327f3b5",
-          "after": "39d4404efe65ac617ce76510f7aa677629b3ba11b2a86dc18fa40f0a38b9e337"
+          "after": "8b0246d0500c72ac176dc52625a8e705a39fa7589faad1f53c03ca95ca6deb0f"
         },
         {
           "id": "artifact:src/presentation/managed-thread-list-adapter.test.ts",
@@ -5271,7 +5271,53 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "31ac644fd56e05221142826b0ed61ac01f81021bb679fad6d3e9bdfa8458fbe1",
-          "after": "3121f330b77d3d69c056ea64e477d86683607d7a72d3ee0f959c6f3ab3fa7dc7"
+          "after": "d1ff20ded76171e420e43818268be5b762782e49b170abe29ec2f071d5c5e5bb"
+        }
+      ]
+    },
+    {
+      "id": "native-composer-file-mount-dec2",
+      "title": "Use original hosted documents through the existing Assistant UI attachment adapter",
+      "owner": "presentation",
+      "necessity": "Claude guide mounts files before sending the path. OpenAI provides environment.files at creation and native environment file writes later. Local PDF/Office extraction was redundant.",
+      "ownership": "Assistant UI owns attachments, OpenAI owns original file bytes, existing authenticated routes enforce access.",
+      "replacementImpact": "Replace browser text extraction with native environment references and original multipart bytes. Preserve historical attachment text, existing controls and file previews for historical messages. 4 MB transport bound; native upload between turns.",
+      "authorization": "Owner specifically asked to remove custom PDF/Office processing in favor of native capability.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Claude hosted attachment adapter",
+          "reference": "https://github.com/anthropics/claude-quickstarts/blob/4a4224bdf0e9cfb3332167b69c90457403813625/managed-agents/assistant-ui/lib/managed-agents/attachments.ts",
+          "result": "Original file mounted before its path is sent."
+        },
+        {
+          "name": "OpenAI native files and artifacts",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/environments/files",
+          "result": "Native initial files and subsequent file upload; no local extraction."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/document-attachment.ts",
+          "observation": "Replaces extraction in the existing attachment adapter; original bytes retained only for send."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Existing session files uploaded before input; first turn passes files to native create."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Regression asserts byte preservation and path-only native input. Not run."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/document-attachment.ts",
+          "before": "cb32283ef1c0ec4971ca315747b3ff432e129a958c81de8810523e2def8b57bc",
+          "after": "2060b8273e579657b51c276e784bc79cbfd2b0a3eca3123c8fb04f835a1f2866"
         }
       ]
     }

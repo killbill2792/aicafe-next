@@ -42,7 +42,9 @@ function AttachmentTile({ removable }: { removable?: boolean }) {
   const attachment = useAuiState((s) => s.attachment);
   const nav = useNav();
   const extracted = attachment.type === "document" ? attachment.content?.find(part => part.type === "text") : undefined;
-  const preview = extracted?.type === "text" ? extracted.text.replace(/^<attachment name="[^"]*">\n/, "").replace(/\n<\/attachment>$/, "") : undefined;
+  const documentText = extracted?.type === "text" ? extracted.text.replace(/^<attachment name="[^"]*">\n/, "").replace(/\n<\/attachment>$/, "") : undefined;
+  const mounted = documentText?.startsWith("Original file in the hosted workspace: ");
+  const preview = mounted ? undefined : documentText;
   const file = attachment.type === "image" ? attachment.file : undefined;
   const [previewUrl, setPreviewUrl] = useState<string>();
   useEffect(() => {

@@ -7,7 +7,7 @@ import {
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
-import { LocalDocumentAttachmentAdapter } from "./document-attachment";
+import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
   pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
@@ -397,13 +397,13 @@ export function retryConversationInput(fetchAuthorized: BrowserFetch, endpoint: 
 function composerAdapters() {
   const browser = typeof window !== "undefined";
   return {
-    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new LocalDocumentAttachmentAdapter()]),
+    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new HostedDocumentAttachmentAdapter()]),
     ...(browser && "speechSynthesis" in window ? { speech: new WebSpeechSynthesisAdapter() } : {}),
     ...(browser && WebSpeechDictationAdapter.isSupported() ? { dictation: new WebSpeechDictationAdapter() } : {}),
   };
 }
 
-/** The owner's submitted message as native input: text, images, text files (already text) and a quote. */
+/** Native input: text, images, mounted file references, and quotes. */
 export function conversationInput(message: Pick<AppendMessage, "content" | "attachments" | "metadata">): ConversationInput["content"] {
   const content: ConversationInput["content"] = [];
   const parts = [...message.content, ...(message.attachments ?? []).flatMap((attachment) => attachment.content ?? [])];
@@ -430,7 +430,7 @@ export type ManagedConversationOptions = {
   /** The workspace's conversations as Assistant UI's native thread list. */
   threadList?: ExternalStoreThreadListAdapter;
   /** Starts a new conversation from the composer when no conversation is open. */
-  start?: (content: ConversationInput["content"]) => Promise<void>;
+  start?: (content: ConversationInput["content"], files?: File[]) => Promise<void>;
   localId?: string;
 };
 
@@ -740,6 +740,7 @@ export function useManagedConversation(
     },
     onNew: async (message) => {
       const content = conversationInput(message);
+      const files = hostedDocumentFiles(message.attachments);
       if (!content.length) return;
       // Only ordinary text needs this host projection. The native composer
       // already projects attachments in preparation/in transit.
@@ -750,8 +751,14 @@ export function useManagedConversation(
       try {
         if (!id) {
           if (!options.start) throw new MessageNotSentError("Choose a conversation first.");
-          await options.start(content);
+          await options.start(content, files.length ? files : undefined);
         } else {
+          // Native environment upload must finish before the agent is told the path.
+          for (const file of files) {
+            const body = new FormData(); body.set("file", file);
+            const result = await fetchAuthorized(endpoint + "/files", { method: "POST", body });
+            if (!result.ok) throw new MessageNotSentError("The original file could not be mounted. Upload documents between turns and retry.");
+          }
           await send(content);
         }
       } catch (error) {

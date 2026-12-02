@@ -4,7 +4,7 @@ import type { ConversationInput, ConversationThread, ConversationThreadChange, C
 import { workspaceEndpoints } from "../application/workspace-contract";
 
 type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
-type FirstInput = { employeeId: string; content: ConversationInput["content"] };
+type FirstInput = { employeeId: string; content: ConversationInput["content"]; files?: File[] };
 type Draft = {
   input: Promise<FirstInput>;
   provide: (input: FirstInput) => void;
@@ -32,7 +32,7 @@ const metadata = (thread: ConversationThread) => ({
  */
 export function createManagedThreadListAdapter(
   request: Request,
-  start: (employeeId: string, content: ConversationInput["content"]) => Promise<string>,
+  start: (employeeId: string, content: ConversationInput["content"], files?: File[]) => Promise<string>,
   changed: () => Promise<unknown>,
   report: (message: string) => void,
 ) {
@@ -78,8 +78,8 @@ export function createManagedThreadListAdapter(
     initialize(id) {
       const slot = draft(id);
       slot.creation ??= slot.input
-        .then(async ({ employeeId, content }) => {
-          const id = await start(employeeId, content);
+        .then(async ({ employeeId, content, files }) => {
+          const id = await (files?.length ? start(employeeId, content, files) : start(employeeId, content));
           return { remoteId: id, externalId: id };
         })
         .finally(() => { if (drafts.get(id) === slot) drafts.delete(id); });

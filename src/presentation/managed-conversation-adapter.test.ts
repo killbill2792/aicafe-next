@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import {
   applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
@@ -287,4 +288,15 @@ it("distinguishes omitted native tool output from a real null result", () => {
   const supplied = toAssistantMessages({ ...initial, items: [{ ...item, output: null }] })[0].content;
   expect(supplied).toMatchObject([{ toolCallId: "sql", result: null }]);
   expect(supplied).not.toMatchObject([{ artifact: "native_result_unavailable" }]);
+});
+
+it("passes original document bytes to native hosted files, not extracted text in the prompt", async () => {
+  const original = new File([new Uint8Array([37,80,68,70,0,255])], "Sales report.pdf", {type:"application/pdf"});
+  const adapter = new HostedDocumentAttachmentAdapter();
+  const attachment = await adapter.send(await adapter.add({file:original}));
+  const [mounted] = hostedDocumentFiles([attachment]);
+  expect(new Uint8Array(await mounted.arrayBuffer())).toEqual(new Uint8Array(await original.arrayBuffer()));
+  const content = conversationInput({content:[{type:"text",text:"Summarize this"}],attachments:[attachment]} as never);
+  expect(content).toEqual([{type:"input_text",text:"Summarize this"},{type:"input_text",text:`<attachment name="Sales report.pdf">\nOriginal file in the hosted workspace: /workspace/${mounted.name}\n</attachment>`}]);
+  expect(toAssistantMessages({...initial,items:[{id:"u",turn_id:"t",type:"message",role:"user",phase:null,status:"completed",content}]} )[0]).toMatchObject({attachments:[{name:"Sales report.pdf"}]});
 });

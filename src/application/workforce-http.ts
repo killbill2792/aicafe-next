@@ -142,7 +142,10 @@ export async function workforceRequest(request: Request, path: string[]) {
       if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
         const form = await request.formData();
         const raw = form.get("message");
-        const parsed = schema.safeParse(typeof raw === "string" ? JSON.parse(raw) : null);
+        let decoded: unknown;
+        try { decoded = typeof raw === "string" ? JSON.parse(raw) : null; }
+        catch { throw new AccessError(400, "The request fields are invalid."); }
+        const parsed = schema.safeParse(decoded);
         if (!parsed.success) throw new AccessError(400, "The request fields are invalid.");
         fields = parsed.data;
         const originals = form.getAll("files");

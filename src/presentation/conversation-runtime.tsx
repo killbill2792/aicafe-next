@@ -50,13 +50,13 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
   const active = selected && (nav.view.name === "home" || (nav.view.name === "thread" && nav.view.id === id));
   const [starting, setStarting] = useState(false);
 
-  const start = async (content: ConversationInput["content"]) => {
+  const start = async (content: ConversationInput["content"], files?: File[]) => {
     try {
       if (!employee || employee.state !== "active") throw new MessageNotSentError("Choose who to ask first.");
       setStarting(true);
       // ExternalStoreRuntime can initiate native initialization before dispatching
       // onNew. Supply the input to that same draft, and await the same result.
-      remote.provideFirstInput(localId, { employeeId: employee.id, content });
+      remote.provideFirstInput(localId, { employeeId: employee.id, content, files });
       await aui.threadListItem.initialize();
     } catch (error) {
       nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Check your conversations before retrying.");
