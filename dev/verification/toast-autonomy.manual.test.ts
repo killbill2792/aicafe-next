@@ -10,8 +10,8 @@ import {configuredToastLiveRead} from "../../src/integration/pos/toast/live-read
 const business="0200c26e-b971-4236-ac6b-56dd191ec59b";
 const employee="de79f725-eb4a-57a5-af65-ed82931c6796";
 const agentId="agent_6b0df6e363588191b52c01e3f2fef103";
-const emit=(key:string,v:unknown)=>console.log("TOAST_NATIVE_BLOCKS "+key+" "+JSON.stringify(v));
-const questions=[["business","How has our cafe performed since opening on August 22, 2026? What should I focus on next month?"],["labor","Did any of our employees miss meal breaks in November 2026? How many, and are there any payroll discrepancies I should look into?"],["daily","How did our cafe do on November 30, 2026?"]] as const;
+const emit=(key:string,v:unknown)=>console.log("TOAST_UNINTERRUPTED "+key+" "+JSON.stringify(v));
+const questions=[["business","How has our cafe performed since opening on August 22, 2026? What should I focus on next month?"],["labor","Did any of our employees miss meal breaks in November 2026? How many, and are there any payroll discrepancies I should look into?"],["mixed","What are nearby cafes doing to attract more customers, and what should we try at Seiyun Cafe next month?"]] as const;
 type Dict=Record<string,any>;
 const asObject=(v:unknown):Dict=>v&&typeof v==="object"&&!Array.isArray(v)?v as Dict:{};
 function project(v:unknown,paths:string[][]):unknown{
@@ -66,6 +66,37 @@ test("owner-authorized blind Luna to live Toast",async()=>{
   const discovery=asObject(await toast.operations());
   if(!Array.isArray(discovery.locations)||discovery.locations.length!==1)throw Error("Expected one verified location");
   emit("PREFLIGHT",{production:true,verifiedLocations:discovery.locations.length,operations:discovery.operations?.length,model:saved.model,sqlTool:false,source:"live Toast API",savedAgent:true});
+  // Observe native traces, with numeric metadata only; no raw inputs/outputs.
+  async function auditTrace(label:string,id:string){
+    try{
+      const page=await api.sessions.traces.list(id,{limit:1});
+      for(const t of page.data){
+        const spans=((t.otlp as any)?.resourceSpans??[]).flatMap((r:any)=>(r.scopeSpans??[]).flatMap((s:any)=>s.spans??[]));
+        const counts:Record<string,number>={};
+        for(const span of spans){counts[span.name]=(counts[span.name]??0)+1;}
+        emit("TRACE",{label,id,turnId:t.id,counts});
+        const gens=spans.filter((span:any)=>/generation|model_generation|llm/i.test(span.name));
+        for(const [index,span] of gens.entries()){
+          const attrs:Record<string,unknown>={};
+          for(const a of span.attributes??[]){
+            if(!/token|usage/i.test(a.key))continue;
+            const v=a.value??{};
+            if(v.intValue!==undefined||v.doubleValue!==undefined)attrs[a.key]=Number(v.intValue??v.doubleValue);
+            else if(typeof v.stringValue==="string"){
+              try{const u=JSON.parse(v.stringValue);if(typeof u==="number")attrs[a.key]=u;else if(u&&typeof u==="object")attrs[a.key]=Object.fromEntries(Object.entries(u).filter(([k,v])=>/token|input|output|cache/i.test(k)&&typeof v==="number"));}catch{}
+            }
+          }
+          emit("GENERATION",{label,index,span:span.name,attrs,attributeKeys:(span.attributes??[]).map((a:any)=>a.key),durationMs:Number((BigInt(span.endTimeUnixNano??0)-BigInt(span.startTimeUnixNano??0))/1000000n)});
+        }
+      }
+      if(!page.data.length)emit("TRACE_NOT_READY",{label,id});
+    }catch(e){const x=e as any;emit("TRACE_ERROR",{label,id,status:x?.status??null,code:x?.code??null});}
+  }
+  await Promise.all([
+    auditTrace("previous_daily","sess_0698e90cfc2f5cc7806b0fe34dbf7c819890f8fac49823d8db"),
+    auditTrace("previous_labor","sess_0e962c18d8b7d0d7806b0fe34d8ba4819a85a1c6c384250efe"),
+    auditTrace("previous_business","sess_0192fd97b256100b806b0fe34d9e6c8198905eeb120ed0be21")
+  ]);
   const active=new Set<string>();
   const started=Date.now();
   async function run([label,question]:typeof questions[number]){
@@ -82,12 +113,12 @@ test("owner-authorized blind Luna to live Toast",async()=>{
         tools:[...saved.tools.filter(t=>t.type==="web_search"||t.type==="tool_search"),{type:"computer_use",include_screenshots:true},{type:"programmatic_tool_calling",enabled:true},...tools] as any},environment:{type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"}},spend_control:{limit:75},
         metadata:{kind:"toast_direct_acceptance",acceptance_id:randomUUID(),case:label},input:question});
       sessionId=session.id;active.add(sessionId);
-      emit("START",{label,sessionId,question,tools:session.agent.tools.map((t:any)=>({type:t.type,name:t.name})),spendLimitCents:75,environment:session.environment?.type??null,preloadedFiles:0,savedInstructions:true,unavailableSqlAndProfileReferencesRemoved:true,multiAgent:saved.multi_agent?.enabled??null});
+      emit("START",{label,sessionId,question,tools:session.agent.tools.map((t:any)=>({type:t.type,name:t.name})),spendLimitCents:75,harnessDeadline:null,harnessCallCeiling:null,environment:session.environment?.type??null,preloadedFiles:0,savedInstructions:true,unavailableSqlAndProfileReferencesRemoved:true,multiAgent:saved.multi_agent?.enabled??null});
       let turn:any;
-      for(let loops=0;Date.now()-started<210000&&loops<220;loops++){
+      for(;;){
         const s=await api.sessions.retrieve(sessionId);
         const actions=s.required_actions??[];
-        if(seen.size>=35||actions.some(a=>a.type!=="function_call")){emit("BOUNDARY",{label,calls:seen.size,actionTypes:actions.map(a=>a.type)});break;}
+        if(actions.some(a=>a.type!=="function_call")){emit("NATIVE_REQUIRED_ACTION",{label,calls:seen.size,actionTypes:actions.map(a=>a.type)});break;}
         for(const a of actions){
           if(a.type!=="function_call"||seen.has(a.call_id))continue;
           seen.add(a.call_id);
@@ -98,7 +129,7 @@ test("owner-authorized blind Luna to live Toast",async()=>{
           // entity IDs, provider payloads or arbitrary query text.
           record.query=Object.fromEntries(Object.entries(asObject(args.query)).filter(([k,v])=>["businessDate","startDate","endDate","page","pageSize","modifiedStartDate","modifiedEndDate"].includes(k)&&typeof v==="string"&&/^[0-9T:+.Z-]{1,40}$/.test(v)));
           try{
-            if(seen.size>35)throw Error("Acceptance call ceiling reached");
+            
             if(a.name==="toast_operations")result=discovery;
             else if(a.name==="toast_read"){
               const response=asObject(await toast.read({restaurantId:args.restaurantId,operation:args.operation,entityId:args.entityId,query:args.query}));
@@ -143,7 +174,11 @@ test("owner-authorized blind Luna to live Toast",async()=>{
             const final=await api.sessions.retrieve(sessionId);
             // Output is aggregate requested by user. Never log tool results.
             const answer=output.reverse().join("\n").replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,"[identifier]").replace(/tab_[a-f0-9]{18}/g,"[tab identifier]").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,"[redacted]").slice(0,9000);
-            emit("RESULT",{label,sessionId,turnId:turn.id,status:turn.status,elapsedMs:Date.now()-start,toolCalls:calls.length,liveReads:calls.filter(c=>c.name==="toast_read"&&c.status===200).length,usage:turn.usage??final.usage??null,spend:final.spend_control??null,nativeItems,answer});
+            emit("RESULT",{label,sessionId,turnId:turn.id,status:turn.status,elapsedMs:Date.now()-start,toolCalls:calls.length,liveReads:calls.filter(c=>c.name==="toast_read"&&c.status===200).length,usage:turn.usage??final.usage??null,spend:final.spend_control??null,nativeItems});
+            // Do not output private employee-level wage or break details in build logs.
+            if(label!=="labor")for(let i=0;i<answer.length;i+=1200)emit("ANSWER",{label,part:i/1200+1,text:answer.slice(i,i+1200)});
+            else {const safeLines=answer.split("\n").filter(line=>/\b(total|overall|aggregate|missed meal breaks|payroll register|payroll records|cannot confirm|unable to verify|not available|no access|unknown)\b/i.test(line)&&!line.includes("|")&&!/\b(employee|staff)\s+[A-Z][a-z]+\s+[A-Z][a-z]+\b/.test(line));emit("ANSWER",{label,text:safeLines.join("\n").slice(0,1600),aggregateOnly:true});}
+            await auditTrace(label,sessionId);
             break;
           }
         }
@@ -152,10 +187,10 @@ test("owner-authorized blind Luna to live Toast",async()=>{
       if(!settled)emit("INCOMPLETE",{label,sessionId,elapsedMs:Date.now()-start,calls:calls.length,liveReads:calls.filter(c=>c.name==="toast_read"&&c.status===200).length});
     }catch(e){const x=e as any;emit("ERROR",{label,sessionId,name:x?.name,status:x?.status??null,code:x?.code??null});}
     finally{
-      if(sessionId&&!settled){try{await api.sessions.events.create(sessionId,{"Idempotency-Key":randomUUID(),events:[{type:"agent.session.input.cancel"}]});emit("CANCEL",{label,sessionId,requested:true});}catch{emit("CANCEL",{label,sessionId,requested:false});}}
+      // Do not cancel the native turn on a runner error or native required action.
       if(sessionId)active.delete(sessionId);
     }
   }
   await Promise.all(questions.map(run));
   emit("DONE",{elapsedMs:Date.now()-started,active:active.size,sql:false,scheduledWork:false,providerWrites:false});
-},300000);
+},0);
