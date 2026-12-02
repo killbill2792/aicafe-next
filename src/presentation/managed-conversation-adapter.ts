@@ -239,7 +239,7 @@ export function toAssistantMessages(
     const turn = last && "parts" in last ? last : turnFor("required-action", history.activeTurnId ?? "required-action");
     turn.parts.push({ type: "tool-call", toolCallId: "required-action", toolName: "required_action", args: { count: history.unsupportedActions }, argsText: "" });
   }
-  const turnEnded = history.status === "idle" && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
+  const turnEnded = !history.activeTurnId && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
   const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded || !!history.executionError;
   const nativeError = history.latestTurn?.error ?? history.executionError;
   const nativeDetail = nativeError ? [nativeError.code, nativeError.message !== nativeError.code ? nativeError.message : undefined].filter(Boolean).join(": ") : undefined;
@@ -253,7 +253,7 @@ export function toAssistantMessages(
     const status: MessageStatus = last && ended
       ? history.status === "budget_reached"
         ? { type: "incomplete", reason: "length", error: nativeDetail ?? "Work paused at this session's OpenAI spending limit." }
-        : history.status === "idle" && history.latestTurn?.status === "cancelled"
+        : turnEnded && history.latestTurn?.status === "cancelled"
           ? { type: "incomplete", reason: "cancelled" }
           : { type: "incomplete", reason: "error", error: nativeDetail ?? (history.status === "failed"
               ? "Managed execution failed. Your saved conversation is still available."
@@ -639,7 +639,8 @@ export function useManagedConversation(
     messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
     convertMessage: (message) => message,
     isLoading: !!id && !initial && !visible.seenSnapshot && !failure && !visible.reconnecting,
-    isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action"),
+    isRunning: !!id && (history.status === "in_progress" || history.status === "requires_action")
+      && (!!history.activeTurnId || (history.latestTurn?.status !== "cancelled" && history.latestTurn?.status !== "failed")),
     isDisabled: options.disabled,
     isSendDisabled: options.sendDisabled || submitting || (!!pending && !nativeUserArrived),
     activeRunId: history.activeTurnId,

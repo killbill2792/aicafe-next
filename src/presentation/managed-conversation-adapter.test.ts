@@ -170,6 +170,10 @@ it("preserves native turn cancellation when the session returns to idle", () => 
   history = applyConversationEvent(history, { type: "agent.session.turn.failed", turn: { id: "older", status: "failed" } });
   expect(history.activeTurnId).toBe("new");
   history = applyConversationEvent(history, { type: "agent.session.turn.cancelled", turn: { id: "new", status: "cancelled" } });
+  // The native root turn has ended; no additional session-idle event is
+  // required to present the interrupted answer as cancelled.
+  expect(toAssistantMessages(history).at(-1)?.status).toMatchObject({ type: "incomplete", reason: "cancelled" });
+  expect(history.activeTurnId).toBeUndefined();
   history = applyConversationEvent(history, { type: "agent.session.idle" });
   expect(history).toMatchObject({ status: "idle", latestTurn: { id: "new", status: "cancelled" } });
 });

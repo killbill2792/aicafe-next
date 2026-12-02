@@ -4960,6 +4960,53 @@
           "after": "85f9653b22beef4dfb87948ac3169b161485dc4ccaf3d28414c701a29d29bab6"
         }
       ]
+    },
+    {
+      "id": "native-browser-image-and-turn-outcome-projection-dec2",
+      "title": "Preserve native browser output and terminal root turn status",
+      "owner": "application",
+      "disposition": "non-material",
+      "rationale": "Correct existing event projection and remove two presentation dependencies on later provider state without changing the native provider, execution authority, transport, public interfaces, database, or storage. Preserve scoped evidence delivery, live image retention, native thread identity, and provider session status.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "OpenAI computer use guide requires consuming image bytes from item.done even when history omits them; completed-ID filtering previously discarded that output. Existing authenticated SSE sends the real image, no fabricated coordinates."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Assistant UI ExternalStoreRuntime maps native root turn outcome directly; no locally invented cancellation, session status, or execution mechanism. Native subsequent turn events still restore active state."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Synthetic race regression exercises snapshot then streamed completion with image. No live inference or proof of passing CI yet."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Regression checks cancelled presentation before native idle event; preserves saved native state."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "f62a83974f820c77c120f37985c8ef30b18e2855ade61319d374fd0a397dc593",
+          "after": "98a90f303fff3657d1d4f502ef07dc08b42705072118b736069285c3a45cccde"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "20992e44742093b7e4d246b87be09399f7340da7e82f03c4e8efa26bb1d960af",
+          "after": "addcfe661388fd3dff9b32764aae000f81f392d1dbe06d9e248dc05e44edc0f6"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "d74e86d3408ac45d97aa79422b21c321ff7abd48ce0cde86693c38c3522bd739",
+          "after": "af4f70ce8de539cbf6eb49cfaa3526222e5afbc5534f139caf618984c01ad5d6"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "2eddd6079f39aff0cae9132ec7bab6c24d82b510aa2f745a7e5a7188b14e1ced",
+          "after": "4e626ac3f792a9302a7c084f02cee430bb1db0466d747c20cb20405ed8bd9efd"
+        }
+      ]
     }
   ]
 }

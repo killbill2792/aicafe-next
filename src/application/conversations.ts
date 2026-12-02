@@ -394,7 +394,10 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
                 code: typeof code === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(code) ? code : undefined });
             }
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
-            if (itemId && complete.has(itemId)) continue;
+            // A saved completed browser item can omit the image that is still
+            // queued on the native stream. Do not discard that provider output.
+            if (itemId && complete.has(itemId) && !(visible.type === "agent.session.turn.item.done"
+                && visible.item.type === "computer_use_call" && visible.item.screenshot)) continue;
             // A reconnect delta has no offset. Use the complete native command item rather than duplicating saved output.
             if (visible.type === "agent.output.command_execution_output.delta" && existingCommands.has(visible.item_id)) continue;
             if (visible.type === "agent.session.turn.output_text.delta") {
