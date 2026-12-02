@@ -1,0 +1,90 @@
+# OpenAI Managed Sessions — production trace audit runbook
+
+Developer-only guidance; never inject this document into employee prompts, tool results, or runtime. The OpenAI Agents API is the sole authority for recorded model usage and execution. No new monitoring service, API key, runtime wrapper, or database token ledger is required.
+
+## Reproduce the working access path
+
+Verified on December 1, 2026, using the existing authenticated Vercel connector and the official pinned OpenAI Node SDK 7.65.0. The original prompt/staffing inspection was a Vercel preview build (AJgFr2mdZfkCjoiPQ2AiLdfiJD63). Subsequent read-only audits: [session/turn/token audit](https://vercel.com/stylits-projects/aicafe-next/6EhzWpWkrULtHu8HRd9ow57UJ9Kw), [OTLP generation spans](https://vercel.com/stylits-projects/aicafe-next/Hr7gQjE1guDAxCV3WnQakHewmFL3), [causal tool/result audit](https://vercel.com/stylits-projects/aicafe-next/82obQH4xB1q6y4XfrXcVguMpApcj).
+
+1. Discover the connected Vercel team and Git-linked AI Cafe Next project (project name `aicafe-next`). Verify preview environment authorization and the presence, not the value, of the existing sensitive `OPENAI_API_KEY` variable. It was available in preview in the verified audits. Do not ask the owner for another key, extract a protected secret, copy it out, or create a key as a substitute for trace access.
+2. Prefer an already authorized local execution environment if available. For connector-only ChatGPT, reproduce the verified isolated preview build on the **existing** project using Vercel create_deployment with inlined files, omit target (preview), no production alias/promotion, no Git branch deployment, and per-deployment build settings: framework null, buildCommand "npm run build", outputDirectory "public", installCommand "npm install --ignore-scripts --no-audit --no-fund". Never change project-wide settings; verify returned target null and alias empty. This uses the existing project's build environment to call the native API. It is diagnostic build compute, not a new model inference, though Vercel build costs may apply. No public diagnostic endpoint or raw trace artifacts; write only an inert index page. Use this method only within authorized investigation scope and the project's protection rules. Never deploy to production.
+3. Inline package.json with type module, scripts.build "node run.mjs", dependencies.openai "7.65.0" (or the reviewed exact current project pin); vercel.json with the same build settings. Use the following reviewed pattern in run.mjs. Restrict session IDs to the authorized business and requested time range; correlate owner/business receipts in Supabase, native session metadata and agent identities. Do not scan or emit unrelated tenant content. Explicit IDs below must be supplied by the investigator, not guessed.
+4. Retrieve build events through Vercel list_deployment_events with builds:1, authenticated team, deployment ID, limit and cursor/time/direction as needed. Check final build status. Log one compact JSON line per record to avoid line truncation. No prompts, credentials, actual customer records, payroll data, screenshots, raw SQL literals, or raw OTLP payloads in build logs or public artifacts. Summaries, byte counts, safe schema/table names, status, timestamps and token counts are sufficient. Inspect raw authorized details only in an appropriately secured environment if needed.
+5. Use native session and turn usage, cache breakdown, chronological items and traces. Do not rerun a task merely to observe it. Keep production and acceptance tests separate by metadata and receipt. Do not double-count session aggregates plus their turns, root plus already included subagents, or reasoning/cached tokens on top of their parent counts. Null usage is unknown; provider accounting may lag. Trace chat spans observed here had no per-generation token attributes and did not expose complete effective input. Count spans, use turn aggregates and state limitations; never fabricate token attribution.
+
+```js
+import OpenAI from "openai";
+import { mkdir, writeFile } from "node:fs/promises";
+const sessionIds = []; // populate only with authorized IDs from receipts
+const since = 0; // supply actual UTC epoch seconds for the requested interval
+const emit = (kind, data) => console.log("TRACE_AUDIT " + kind + " " + JSON.stringify(data));
+const size = v => Buffer.byteLength(typeof v === "string" ? v : JSON.stringify(v ?? null));
+try {
+  if (process.env.VERCEL_ENV !== "preview" || !process.env.OPENAI_API_KEY)
+    throw Error("preview_key_required");
+  const api = new OpenAI({ maxRetries: 0, timeout: 20000 }).beta.agents;
+  for (const id of sessionIds) {
+    const session = await api.sessions.retrieve(id);
+    emit("SESSION", { id, model: session.agent.model, environment: session.environment.type,
+      acceptance: session.metadata?.acceptance ?? null, usage: session.usage,
+      compaction: session.agent.compaction, reasoning: session.agent.reasoning,
+      tools: session.agent.tools.map(t => ({ type: t.type, name: t.name ?? t.server_label,
+        schemaBytes: size(t.parameters ?? null), deferred: t.defer_loading ?? null,
+        async: t.async ?? null })) });
+    for await (const turn of api.sessions.turns.list(id)) {
+      if (turn.created_at < since) continue;
+      emit("TURN", { id, turn: turn.id, status: turn.status, usage: turn.usage });
+    }
+    const counts = {};
+    for await (const item of api.sessions.items.list(id, { order: "asc" })) {
+      const key = item.turn_id + ":" + (item.name ?? item.type);
+      const c = counts[key] ??= { n: 0, args: 0, output: 0, failed: 0 };
+      c.n++; c.args += size(item.arguments ?? item.action); c.output += size(item.output);
+      c.failed += item.status === "failed" || item.error ? 1 : 0;
+    }
+    for (const [key, summary] of Object.entries(counts)) emit("ITEMS", { id, key, ...summary });
+    for await (const trace of api.sessions.traces.list(id, { order: "desc", limit: 10 })) {
+      if (trace.created_at < since) break;
+      const spans = (trace.otlp?.resourceSpans ?? []).flatMap(r =>
+        (r.scopeSpans ?? []).flatMap(s => s.spans ?? []));
+      const types = {};
+      for (const span of spans) types[span.name] = (types[span.name] ?? 0) + 1;
+      emit("TRACE", { id, trace: trace.id, spanTypes: types });
+    }
+  }
+  emit("DONE", { readOnly: true, sessions: sessionIds.length });
+} catch (e) {
+  emit("ERROR", { status: e.status ?? null, code: e.code ?? null, name: e.name });
+  process.exitCode = 1;
+}
+await mkdir("public", { recursive: true });
+await writeFile("public/index.html", "<!doctype html><title>Read-only audit</title>");
+```
+
+This is a diagnostic template, not a product integration or independently verified executable test. Adapt explicit pagination/bounds and verify current SDK fields. The successful historical scripts are preserved as preview deployment source. Never call sessions.create, events.create, agent.update, session.update, or other state-changing endpoints in a read-only audit. Do not reproduce earlier scripts that publish raw findings in static output. Do not open temporary public/share URLs to retrieve private traces; authenticated build logs suffice.
+
+## December 1 causal findings and follow-up
+
+All highlighted production tasks were gpt-6-luna, not Astra. Native input totals include cached input. A few high-value observations, not a claim of complete provider-side context accounting:
+
+- Event registration: 18 model generations, 1,220,127 input tokens (1,110,052 cached); two searches and nine computer calls followed seven business queries. A first unbounded cafe_events query returned 65,557 serialized bytes, approximately 83% of the recorded 78.6 KB database result volume; a later bounded query returned 677 bytes. The catalog discovery queries returned another 10,602 bytes. No query failures in that turn. Earlier large tool results can be carried into subsequent generations. Computer screenshots were enabled, but computer outputs in the exported history were null; their effective model input size and screenshot contribution are not known.
+- Simple browser follow-up: one native web_search open_page action, two model spans, 156,503 input (147,568 cached), after a staffing turn with 50 items and 60,741 serialized bytes of recorded history. No hosted environment or computer_use tool. The native session retained prior context; no compaction item was recorded. Do not equate serialized bytes with tokens or infer the full effective prompt from exported generation inputs. The current app only enables computer use at session creation when hosted is requested, so a text-only existing session cannot perform browser actions with that configuration.
+- Prompt card: two generations, 57,638 input (56,351 cached) after an adaptive-card turn whose preceding saved items totaled 24,426 bytes. A fresh isolated prompt-only test had two generations and 20,375 input; the test used a different instruction and tool configuration, so this is directional evidence, not a controlled causal effect. The adaptive-card request itself performed seven database queries including three catalog discovery calls.
+- All sampled production sessions have a 40,483-byte eager prompt_user function definition (defer_loading false), plus MCP in production; isolated inventory/staffing tests registered both prompt_user and present (two 40,483-byte schemas). OpenAI functions load eagerly unless native tool_search and defer_loading are configured. This establishes avoidable model-facing tool context for tasks not using it; it does not measure its exact token contribution. MCP discovery is native; do not assume present is eagerly loaded in production just because it is in the catalog.
+- Existing saved-agent configuration is a separate real defect: managed-agents.ts sessionTools preserves existing named function definitions, only appends missing ones; ensureSessionModel updates only model. Main workforce.ts declares async:true while Olivia, Luna and Maya's audited historical sessions had async:false; Leo's audited session and isolated prompt test had async:true. Reconcile saved and existing session tool definitions through supported native updates without replacing historical sessions or altering authorized MCP origins/vault grants. Do not conclude async is the cause of the cost spike or of every prompt issue.
+- Native reasoning medium, web context medium, compaction async false in sampled sessions. Native compaction is automatic/blocking; the async parameter is accepted for compatibility and ignored. Responses API compact_threshold is not an Agents API configuration knob. Do not build a second compactor or arbitrarily lower reasoning/cap data.
+- Repeated schema discovery is observable: profile and lessons are retrieved through native tools, with catalog SQL before the actual task. This is consistent with generic instructions and tool discoverability, not proof all calls were unnecessary. Do not hardcode task-specific queries, task routing, schema shortcuts, business views or tool-choice rules. Investigate maintained MCP resource discovery and safe concise upstream descriptions/metadata, preserve arbitrary authorized SQL and original records.
+
+## Causal verification gate
+
+The evidence shows amplification from retained native context, eager function definition and large early results, not a complete numerical attribution of internal provider context. Verify changes by an owner-authorized controlled test, isolated from live operations: same model/prompt/evidence, fresh vs previous-turn history, eager vs deferred function with native tool_search, small vs large *equivalent relevant* data result where a real source supports it, and hosted computer observation behavior. Preserve the prompt/card native round-trip and approved action semantics. Compare usage deltas, cached and uncached input, model-call/tool sequence, result bytes, latency, quality and actual billing where available; require real native traces. Include a fresh minimal native web-only control to establish the provider-managed harness baseline. If the excessive context persists with minimal tools and no prior history, escalate to OpenAI with authorized session/turn IDs and measured differential. Never claim the native provider defect or token savings until verified. No additional paid model calls were used to establish this incident evidence.
+
+Official references:
+- https://developers.openai.com/api/docs/guides/agents-api/tracing
+- https://developers.openai.com/api/docs/guides/agents-api/observability
+- https://developers.openai.com/api/docs/guides/agents-api/tools/functions
+- https://developers.openai.com/api/docs/guides/tools-tool-search
+- https://developers.openai.com/api/docs/guides/agents-api/configuration
+- https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/sessions/methods/create
+
+No production app settings, native sessions or business database rows were changed by these read-only audits. The temporary previews created diagnostic build records only.
