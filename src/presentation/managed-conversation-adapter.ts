@@ -79,25 +79,25 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     // A session that is working, idle or failed is no longer waiting on any required action.
     case "agent.session.turn.in_progress":
       return { ...history, status: "in_progress", activeTurnId: event.turn_id,
-        latestTurn: { id: event.turn_id, status: "in_progress" }, executionError: undefined, approvals: [], unsupportedActions: 0 };
+        latestTurn: { id: event.turn_id, status: "in_progress" }, executionError: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.turn.completed":
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
       if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
-      return { ...history, activeTurnId: undefined, latestTurn: event.turn, approvals: [], unsupportedActions: 0 };
+      return { ...history, activeTurnId: undefined, latestTurn: event.turn, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.idle":
-      return { ...history, status: "idle", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
+      return { ...history, status: "idle", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.failed":
-      return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
+      return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "error":
       // A stream error does not establish the turn outcome; recover saved state.
       return history;
     case "agent.session.environment.failed":
       return { ...history, executionError: event.error, ...(history.environment ? { environment: { ...history.environment, status: "failed" } } : {}) };
     case "agent.session.requires_action":
-      return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
+      return { ...history, status: "requires_action", approvals: event.approvals, promptActions: event.promptActions, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
-      return { ...history, status: "budget_reached", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
+      return { ...history, status: "budget_reached", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     default:
       return history;
   }
@@ -151,12 +151,13 @@ function userMessage(item: Extract<ConversationItem, { type: "message" }>): Thre
   };
 }
 
-/** One employee item as native message parts: progress commentary and reasoning summaries become reasoning,
+/** One employee item as native message parts: progress commentary remains assistant text and reasoning summaries become reasoning,
  * generative UI calls become tool-call parts with their native result, and final words stay text. */
 function assistantParts(
   item: Exclude<ConversationItem, { role: "user" }>,
   answered: Readonly<Record<string, unknown>>,
   activeTurnId: string | undefined,
+  promptActions: ConversationHistory["promptActions"],
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
 ): ThreadPart[] {
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
@@ -167,7 +168,7 @@ function assistantParts(
     const prompt = type === "function_call" && name === "prompt_user";
     const result = output === undefined && prompt && call_id ? answered[call_id] : output;
     const promptState = prompt && result === undefined && status !== "in_progress"
-      ? pendingPrompt(item, activeTurnId) ? "prompt_ready" : "prompt_closed"
+      ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : undefined) : "prompt_closed"
       : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "render_spec");
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
@@ -183,7 +184,6 @@ function assistantParts(
   }
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
-      : item.phase === "commentary" ? { type: "reasoning", text: part.text }
       : { type: "text", text: part.text });
 }
 
@@ -212,7 +212,8 @@ export function toAssistantMessages(
       continue;
     }
     const turn = turnFor(item.id, item.turn_id);
-    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId, widgetSnapshots));
+    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots));
+    if (history.promptActions !== undefined && pendingPrompt(item, history.activeTurnId, history.promptActions) && answeredPrompts[item.call_id] === undefined) turn.pendingApproval = true;
     // A turn may begin with a tool or reasoning item; the feedback API accepts only a completed native assistant message.
     if (item.type === "message" && item.role === "assistant" && item.status === "completed"
       && item.phase !== "commentary" && item.content.some((part) => part.type === "output_text" && part.text.trim())) {
@@ -619,7 +620,7 @@ export function useManagedConversation(
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
-    if (!call || !pendingPrompt(call, history.activeTurnId)) throw new Error("This question is no longer waiting for an answer.");
+    if (!call || !pendingPrompt(call, history.activeTurnId, history.promptActions)) throw new Error("This question is no longer waiting for an answer.");
     const response = await fetchAuthorized(endpoint + "/tool-results", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

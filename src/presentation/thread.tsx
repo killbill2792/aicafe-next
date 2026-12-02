@@ -98,7 +98,7 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
               // A group holding an approval that waits for the owner opens itself.
               const waiting = part.counts.requiresAction > 0;
               return (
-                <ToolGroupRoot key={waiting ? "waiting" : "idle"} defaultOpen={waiting}>
+                <ToolGroupRoot open={waiting ? true : undefined} defaultOpen={waiting}>
                   <ToolGroupTrigger count={part.indices.length} active={part.status.type === "running"} />
                   <ToolGroupContent>{children}</ToolGroupContent>
                 </ToolGroupRoot>
@@ -157,7 +157,7 @@ type HomeChoice = {
  * text files (dropped, pasted or picked), a quote of selected reply text, and dictation.
  */
 export function ConversationComposer({ home }: { home?: HomeChoice }) {
-  const { employee, computerMode, setComputerMode } = useConversationRuntime();
+  const { employee } = useConversationRuntime();
   const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
   const canSteer = useAuiState((s) => !s.thread.isDisabled && s.composer.canSend);
@@ -238,7 +238,7 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         )}
-        {home && <button type="button" className="chip-btn" aria-pressed={computerMode} title="Use an OpenAI hosted computer; separate sandbox usage charges apply" onClick={() => setComputerMode(!computerMode)}><Monitor size={16} />{computerMode ? "Computer on" : "Computer"}</button>}
+
         <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Attach a file"><Icon n="clip" /></ComposerPrimitive.AddAttachment>
         {dictation && (
           <>

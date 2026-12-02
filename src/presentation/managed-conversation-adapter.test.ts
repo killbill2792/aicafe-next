@@ -82,13 +82,13 @@ it("reuses the native input key when retrying an ambiguous send after reload", a
   expect(pending.size).toBe(0);
 });
 
-it("shows commentary as working steps and an accepted answer on its prompt until saved history has it", () => {
+it("shows native commentary as text and an accepted answer on its prompt until saved history has it", () => {
   const commentary: ConversationItem = {
     id: "c1", type: "message", turn_id: "t2", status: "completed", role: "assistant",
     phase: "commentary", content: [{ type: "output_text", text: "Checking supplier invoices." }],
   };
   expect(toAssistantMessages({ ...initial, items: [commentary] })).toMatchObject([
-    { id: "c1", content: [{ type: "reasoning", text: "Checking supplier invoices." }] },
+    { id: "c1", content: [{ type: "text", text: "Checking supplier invoices." }] },
   ]);
   const prompt: ConversationItem = { id: "native-item-1", call_id: "call_1", type: "function_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Approve" } };
   const [waiting] = toAssistantMessages({ ...initial, status: "in_progress", activeTurnId: "t2", items: [prompt] });
@@ -110,7 +110,7 @@ it("maps a turn's commentary, approvals and outcome onto Assistant UI's own part
   expect(reply).toMatchObject({
     id: "c1", role: "assistant", status: { type: "requires-action", reason: "tool-calls" },
     content: [
-      { type: "reasoning", text: "Comparing counts" },
+      { type: "text", text: "Comparing counts" },
       { type: "tool-call", toolCallId: "approval:req_1", toolName: "remember_lesson",
         args: approval.arguments,
         approval: { id: "req_1", prompt: "Save this lesson?" } },
@@ -237,4 +237,16 @@ it("does not treat a lost or revoked response as proof the native message was ne
   const content: ConversationInput["content"] = [{type:"input_text",text:"Hi"}];
   await expect(submitConversationInput(async()=>new Response(null,{status:403}),"/revoked",content,storage)).rejects.not.toHaveProperty("name","MessageNotSentError");
   await expect(submitConversationInput(async()=>Response.json({error:"Send a valid message."},{status:400}),"/invalid",content,storage)).rejects.toHaveProperty("name","MessageNotSentError");
+});
+
+it("projects native blocking owner actions onto Assistant UI without treating an active turn as permission", () => {
+  const prompt: ConversationItem = { id: "item", call_id: "call", type: "function_call", turn_id: "root", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Continue" } };
+  const history: ConversationHistory = { ...initial, status: "in_progress", activeTurnId: "root", promptActions: [], items: [prompt] };
+  expect(toAssistantMessages(history)[0].content).toMatchObject([{ artifact: "prompt_closed" }]);
+  const waiting = applyConversationEvent(history, { type: "agent.session.requires_action", approvals: [], unsupportedActions: 0, promptActions: [{ callId: "call", turnId: "root" }] });
+  expect(toAssistantMessages(waiting)[0]).toMatchObject({ id: "item", status: { type: "requires-action", reason: "tool-calls" }, content: [{ toolCallId: "call", args: prompt.arguments }] });
+  expect(toAssistantMessages(waiting)[0].content).not.toMatchObject([{ artifact: "prompt_ready" }]);
+  const ended = applyConversationEvent(waiting, { type: "agent.session.turn.cancelled", turn: { id: "root", status: "cancelled" } });
+  expect(ended.promptActions).toEqual([]);
+  expect(toAssistantMessages(ended)[0].content).toMatchObject([{ artifact: "prompt_closed" }]);
 });
