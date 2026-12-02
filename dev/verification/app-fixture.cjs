@@ -349,11 +349,11 @@ function emulator() {
         for (const event of body.events ?? []) {
           if (event.type === "agent.session.input.cancel") {
             const turn = s.turns.at(-1);
-            if (turn?.status === "in_progress") {
+            if (["in_progress", "waiting"].includes(turn?.status)) {
               turn.status = "cancelled";
               emit(s.id, { type: "agent.session.turn.cancelled", turn });
             }
-            s.status = "idle"; s.holdOpen = false; emit(s.id, { type: "agent.session.idle" });
+            s.status = "idle"; s.required = []; s.holdOpen = false; emit(s.id, { type: "agent.session.idle" });
             continue;
           }
           if (event.type === "agent.session.input.computer_use_approval_request_result") {
