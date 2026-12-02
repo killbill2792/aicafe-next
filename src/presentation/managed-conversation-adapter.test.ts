@@ -238,3 +238,15 @@ it("does not treat a lost or revoked response as proof the native message was ne
   await expect(submitConversationInput(async()=>new Response(null,{status:403}),"/revoked",content,storage)).rejects.not.toHaveProperty("name","MessageNotSentError");
   await expect(submitConversationInput(async()=>Response.json({error:"Send a valid message."},{status:400}),"/invalid",content,storage)).rejects.toHaveProperty("name","MessageNotSentError");
 });
+
+it("projects native blocking owner actions onto Assistant UI without treating an active turn as permission", () => {
+  const prompt: ConversationItem = { id: "item", call_id: "call", type: "function_call", turn_id: "root", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Continue" } };
+  const history: ConversationHistory = { ...initial, status: "in_progress", activeTurnId: "root", promptActions: [], items: [prompt] };
+  expect(toAssistantMessages(history)[0].content).toMatchObject([{ artifact: "prompt_closed" }]);
+  const waiting = applyConversationEvent(history, { type: "agent.session.requires_action", approvals: [], unsupportedActions: 0, promptActions: [{ callId: "call", turnId: "root" }] });
+  expect(toAssistantMessages(waiting)[0]).toMatchObject({ id: "item", status: { type: "requires-action", reason: "tool-calls" }, content: [{ toolCallId: "call", args: prompt.arguments }] });
+  expect(toAssistantMessages(waiting)[0].content).not.toMatchObject([{ artifact: "prompt_ready" }]);
+  const ended = applyConversationEvent(waiting, { type: "agent.session.turn.cancelled", turn: { id: "root", status: "cancelled" } });
+  expect(ended.promptActions).toEqual([]);
+  expect(toAssistantMessages(ended)[0].content).toMatchObject([{ artifact: "prompt_closed" }]);
+});

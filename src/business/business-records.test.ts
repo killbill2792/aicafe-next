@@ -306,13 +306,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         await startedHistory;
         await expect(admin.query("select user_id from public.memberships where user_id=$1 for update nowait",[first.userId]))
           .resolves.toMatchObject({rowCount:1});
+        const concurrentStarted = performance.now();
         const concurrent = await call(1,"select name from business",sharedWorker);
+        const concurrentElapsedMs = Math.round(performance.now()-concurrentStarted);
         expect(concurrent.result.isError).not.toBe(true);
         expect(concurrent.result.content[0].text).toContain("Fixture cafe");
         expect((await admin.query("select exists(select 1 from pg_locks where locktype='advisory' and classid=0 and objid=842061 and objsubid=1 and not granted) as waiting")).rows[0].waiting).toBe(true);
+        // Hold the legitimate request beyond a brief overlap. Release its native lock, not the worker or another connection.
+        await new Promise(resolve => setTimeout(resolve,1500));
         await admin.query("select pg_advisory_unlock(842061)");
         held = false;
         const completed = await slow;
+        console.info("Resource lifecycle independent-work evidence (disposable PostgreSQL)", { concurrentElapsedMs });
         expect(completed.result.isError).not.toBe(true);
         expect(completed.result.content[0].text).toContain("Fixture cafe");
         // Saturate both slots with native PostgreSQL waits. Abort one tool

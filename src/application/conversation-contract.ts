@@ -78,15 +78,18 @@ export type ConversationHistory = {
   latestTurn?: ConversationTurn;
   executionError?: NativeExecutionError;
   approvals?: ConversationApproval[];
+  /** Native pending human function calls; absent only for historical async sessions. */
+  promptActions?: { callId: string; turnId: string }[];
   unsupportedActions?: number;
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
 };
 
-/** Async questions are answerable while their provider turn is active, even before a blocking action exists. */
-export function pendingPrompt(item: ConversationItem, activeTurnId: string | undefined): item is OwnerPrompt {
+/** Native required_actions is authoritative for blocking prompts. Older async sessions retain their original lifecycle. */
+export function pendingPrompt(item: ConversationItem, activeTurnId: string | undefined, actions?: ConversationHistory["promptActions"]): item is OwnerPrompt {
   return item.type === "function_call" && item.name === "prompt_user" && item.status === "completed"
-    && !!item.call_id && !!item.arguments && item.turn_id === activeTurnId && item.output === undefined;
+    && !!item.call_id && !!item.arguments && item.output === undefined
+    && (actions !== undefined ? actions.some(action => action.callId === item.call_id && action.turnId === item.turn_id) : item.turn_id === activeTurnId);
 }
 
 export type ConversationEvent =
@@ -106,7 +109,7 @@ export type ConversationEvent =
   | { type: "agent.session.environment.reset"; resetCount: number }
   | { type: "agent.session.turn.in_progress"; turn_id: string }
   | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn }
-  | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }
+  | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number; promptActions?: ConversationHistory["promptActions"] }
   | { type: "agent.session.failed"; error?: NativeExecutionError }
   | { type: "error" | "agent.session.environment.failed"; error: NativeExecutionError }
   | { type: "agent.session.idle" | "agent.session.budget_reached" };

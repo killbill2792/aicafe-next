@@ -46,7 +46,7 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
   expect(calls[2].body.agent).toEqual({ model: "configured-model", tools: [
-    { type: "mcp", server_label: "aicafe", required: true, connection_origin: "service",
+    { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
       credential_id: "cred-1", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
     { type: "web_search" }, { type: "automations" }, connector, { type: "computer_use", include_screenshots: true },
   ] });
@@ -97,7 +97,7 @@ it("uses SDK retries for safe reads and keyed messages but never repeats an unce
   expect(submissions).toEqual(["original-key", "original-key"]);
 });
 
-it("saves Assistant UI's prompt_user as an async native function tool and returns the owner's answer as its result", async () => {
+it("saves Assistant UI's prompt_user as a blocking native function tool and returns the owner's answer as its result", async () => {
   const bodies: Array<Record<string, unknown>> = [];
   const api = new OpenAI({
     apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -110,7 +110,7 @@ it("saves Assistant UI's prompt_user as an async native function tool and return
       return Response.json({ id: "saved", status: "active" });
     },
   });
-  const promptUser = { type: "function" as const, async: true, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
+  const promptUser = { type: "function" as const, async: false, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
   const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp", [promptUser]);
   await agents.saveEmployee({ id: "employee", businessId: "tenant", name: "Luna", instructions: "Plan events", autonomous: false });
   expect(await agents.sessionTools("existing-profile")).toEqual(expect.arrayContaining([promptUser, { type: "web_search" }]));
@@ -125,12 +125,12 @@ it("adds the configured function tools to sessions of employees saved before the
     apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
     fetch: async () => Response.json({ id: "agent-id", model: "m", tools: [mcp] }),
   });
-  const promptUser = { type: "function" as const, async: true, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
+  const promptUser = { type: "function" as const, async: false, name: "prompt_user", description: "Ask the owner.", parameters: { type: "object" } };
   const tools = await new ManagedAgents(api, "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id");
   expect(tools.filter((tool) => tool.type === "function")).toEqual([promptUser]);
   const saved = await new ManagedAgents(new OpenAI({ apiKey: "k", baseURL: "https://fixture.test/v1", maxRetries: 0,
-    fetch: async () => Response.json({ id: "agent-id", model: "m", tools: [mcp, promptUser] }) }), "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id");
-  expect(saved.filter((tool) => tool.type === "function")).toHaveLength(1);
+    fetch: async () => Response.json({ id: "agent-id", model: "m", tools: [mcp, { ...promptUser, async: true }] }) }), "m", "https://cafe.test/api/employee-mcp", [promptUser]).sessionTools("agent-id");
+  expect(saved.filter((tool) => tool.type === "function")).toEqual([promptUser]);
 });
 
 it("uses native session pagination, metadata updates and deletion without starting a turn", async () => {
@@ -170,14 +170,14 @@ it("uses the native Vercel machine header only on the verified business MCP in s
     ] }) });
   const agents = new ManagedAgents(api, "fixture-model", canonical, [], { url: staging, protectionSecret: "fixture-bypass" });
   expect(await agents.sessionTools("agent")).toEqual([
-    { type: "mcp", server_label: "aicafe", connection_origin: "service",
+    { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
       transport: { type: "http", server_url: staging,
         headers: { "x-vercel-protection-bypass": "fixture-bypass" } } },
     unrelated,
   ]);
   const prod = new ManagedAgents(api, "fixture-model", canonical);
   expect(await prod.sessionTools("agent")).toEqual([
-    { type: "mcp", server_label: "aicafe", connection_origin: "service",
+    { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
       transport: { type: "http", server_url: canonical } }, unrelated,
   ]);
 });

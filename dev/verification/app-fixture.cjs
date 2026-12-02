@@ -146,7 +146,7 @@ function emulator() {
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
   // Assistant UI's generative UI tools: `present` runs on the business MCP server and returns at once; `prompt_user`
-  // is a native async function call whose result is the owner's answer.
+  // is a native blocking function call whose result is the owner's answer.
   const present = (turn, tree) => ({
     type: "mcp_call", id: id("mcp"), turn_id: turn, server_label: "aicafe", name: "present", status: "completed",
     arguments: JSON.stringify(tree), output: "Shown to the owner.", error: null,
@@ -176,14 +176,20 @@ function emulator() {
 
   function completeTurn(s, input, { stream, answer }) {
     const last = s.turns.at(-1);
-    const continuing = last?.status === "in_progress" && (answer || openPrompt(s, last.id));
+    const continuing = ["in_progress", "waiting"].includes(last?.status) && (answer || openPrompt(s, last.id));
     const { turn, items: scripted } = reply(s, input, answer, continuing ? last.id : undefined);
     const pendingApproval = scripted.find((item) => item.type === "__approval");
     const items = scripted.filter((item) => item.type !== "__approval");
     if (!continuing) s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
-    s.status = "in_progress"; s.active = now();
+    s.status = "in_progress"; s.active = now(); s.required = [];
+    s.turns.at(-1).status = "in_progress";
     const finish = () => {
-      if (openPrompt(s, turn)) return;
+      if (openPrompt(s, turn)) {
+        s.required = s.items.filter(item => item.type === "function_call" && item.name === "prompt_user" && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
+        s.status = "requires_action"; s.turns.at(-1).status = "waiting";
+        emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
+        return;
+      }
       s.turns.at(-1).status = "completed";
       s.status = s.holdOpen ? "in_progress" : "idle"; s.active = now();
       emit(s.id, { type: "agent.session.idle" });
@@ -406,13 +412,14 @@ function emulator() {
           if (event.type === "agent.session.input.tool_result") {
             // The owner answered a `prompt_user` call: record its native result, then the employee continues.
             const call = s.items.find((item) => item.type === "function_call" && item.call_id === event.call_id && item.turn_id === event.turn_id);
-            if (!call || s.turns.at(-1)?.id !== event.turn_id || s.turns.at(-1)?.status !== "in_progress") {
+            if (!call || s.turns.at(-1)?.id !== event.turn_id || !["in_progress", "waiting"].includes(s.turns.at(-1)?.status)) {
               return send(409, { error: { message: "No pending function call" } });
             }
             if (s.items.some((item) => item.type === "function_call_output" && item.call_id === event.call_id)) continue;
             const output = JSON.parse(event.output);
             const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
             s.items.push(result);
+            s.required = (s.required ?? []).filter(action => action.call_id !== event.call_id);
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             continue;
           }

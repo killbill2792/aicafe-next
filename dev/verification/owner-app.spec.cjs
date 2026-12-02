@@ -107,10 +107,7 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await signIn(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.locator('[data-aui="root"] table')).toContainText("Espresso bar");
-  // The employee's progress notes are Assistant UI's own reasoning disclosure, closed once the turn is done.
-  const reasoning = page.getByRole("button", { name: "Reasoning" }).first();
-  await expect(reasoning).toBeVisible();
-  await reasoning.click();
+  // Native commentary is visible as ordinary assistant text, without opening a reasoning disclosure.
   await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("Can you check pastry waste for the last two weeks?");

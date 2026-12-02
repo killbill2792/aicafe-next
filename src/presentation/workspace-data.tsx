@@ -99,7 +99,7 @@ export class RequestFailure extends Error {
 /** What waits for the owner in an active native turn. Ordinary chat does not count as a tool result. */
 export function pendingItems(conversationId: string, employeeId: string, history: ConversationHistory | undefined): PendingItem[] {
   const prompts = (history?.items ?? []).flatMap((item): PendingItem[] =>
-    pendingPrompt(item, history?.activeTurnId)
+    pendingPrompt(item, history?.activeTurnId, history?.promptActions)
       ? [{ kind: "prompt", conversationId, employeeId, call: item }] : []);
   const approvals = (history?.approvals ?? []).map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
   return [...prompts, ...approvals];
