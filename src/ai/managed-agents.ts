@@ -26,12 +26,16 @@ export type Routine = Omit<
   "target"
 > | Omit<Extract<AutomationCreateParams, { type: "once" }>, "target">;
 
+/** Original bytes mounted by the native hosted environment, never document text in the prompt. */
+export type HostedInputFile = { type: "inline"; path: string; data: string };
+
 type ConversationInput = {
   agentId: string;
   tools: AgentToolParam[];
   businessVault?: { vaultId: string; credentialId: string };
   metadata: Record<string, string>;
   input?: string | AgentInput;
+  files?: HostedInputFile[];
 };
 
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
@@ -155,7 +159,8 @@ export class ManagedAgents {
       agent: { model: this.model, tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
-      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } },
+      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },
+        ...(input.files?.length ? { files: input.files } : {}) },
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });

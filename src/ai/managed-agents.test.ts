@@ -27,6 +27,7 @@ it("uses native session authorization, automations and input idempotency", async
     { type: "input_image", image_url: "https://cafe.test/delivery.jpg" }] as const;
   await agents.createSession({
     agentId: "agent-id", tools, businessVault: { vaultId: "vault-1", credentialId: "cred-1" }, metadata: { employee_id: "employee" }, input: [...input],
+    files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }],
   });
   await agents.schedule("session-id", { type: "once", name: "Verify", run_at: 1_801_999_000 }, "Follow up");
   await agents.steer("session-id", [{ type: "input_text", text: "Check stock" }], "input-key");
@@ -44,6 +45,7 @@ it("uses native session authorization, automations and input idempotency", async
   expect(JSON.stringify(calls[0].body)).not.toContain("employee-token");
   expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } }, input: [{ role: "user", content: input }] });
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
+  expect(calls[2].body).toMatchObject({ environment: { files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }] } });
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
   expect(calls[2].body.agent).toEqual({ model: "configured-model", tools: [
     { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",

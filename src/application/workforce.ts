@@ -3,7 +3,7 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
 import { promptUserTool } from "./generative-ui";
-import { ManagedAgents, type AgentInput, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
+import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { BusinessRecords } from "../business/business-records";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
@@ -575,7 +575,7 @@ export class Workforce {
   private async requestedSession(
     request: WorkRequest,
     employee: Employee,
-    assignment: { input?: string | AgentInput; digest: string; title?: string },
+    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[] },
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>,
   ) {
     const agentId = employee.agent_id;
@@ -616,6 +616,7 @@ export class Workforce {
         agentId, tools, businessVault,
         metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
         input: assignment.input,
+        ...(assignment.files?.length ? { files: assignment.files } : {}),
       });
     } catch (error) {
       if (error instanceof OpenAI.APIError) {
@@ -639,12 +640,12 @@ export class Workforce {
     return session;
   }
 
-  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string) {
+  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string, files?: HostedInputFile[]) {
     if (input === undefined && !hosted) throw new AccessError(400, "Send the first message to start a conversation.");
     const employee = await this.employee(owner, employeeId);
     return this.requestedSession({
       businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
-    }, employee, { input, title, digest: this.digest(JSON.stringify([input, title, hosted])) },
+    }, employee, { input, title, files, digest: this.digest(JSON.stringify(files?.length ? [input, title, hosted, files] : [input, title, hosted])) },
     (connection) => this.verifyOwner(connection, owner));
   }
 

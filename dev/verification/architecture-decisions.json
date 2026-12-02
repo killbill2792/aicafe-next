@@ -4963,17 +4963,17 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "893569d173cd04debf601162d2bd8ee3bbb9e303b577763054cc53567735a182",
-          "after": "881dd9c01be4695afa484a056cb7625a605a4a08889da86a9286e89d8cae6965"
+          "after": "87eb660b5fe0093375688d502ea3eae33021cdc763c0ff74267e485094e7cabc"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "356fac7284fd656293270987a61dd0608d1d4cb96cbbe90d32fd89811dd5f8e4",
-          "after": "caa39861fd95dd47f69b6dd19d5b536ad840f366caf86fe566ddb381ddb8abc1"
+          "after": "3bfb2315ca8f9b06f3e32c373e068b00d416510c0a82235a1557f542ee433ac5"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "d3896f03f80936f46a5c6663729e4001561676d4081b760d2a553aa06eb26f73",
-          "after": "85f9653b22beef4dfb87948ac3169b161485dc4ccaf3d28414c701a29d29bab6"
+          "after": "3a09daf38d305d82d75421bbf1e53176591190f60e2462fa71be40652a1c506f"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
@@ -5227,6 +5227,51 @@
           "id": "architecture-proposal:docs/assistant-ui-claude-reference-audit-dec2.md",
           "before": null,
           "after": "92bb4543d1105c095d62cece635b47d093f20067a72dbf270c95d9138bd8a392"
+        }
+      ]
+    },
+    {
+      "id": "native-initial-files-dec2",
+      "title": "Mount original files in the native OpenAI session",
+      "owner": "application",
+      "necessity": "Claude reference mounts attachments before first send. OpenAI session create supports files before initial input; use native inline bytes without extraction or an additional file store.",
+      "ownership": "OpenAI environment owns bytes. Application checks scoped session creation and multipart limits; native idempotency receipt includes file digest.",
+      "replacementImpact": "Existing route accepts multipart as well as JSON. No new service, parser, database or endpoint.",
+      "authorization": "Owner explicitly requested native document attachments.",
+      "capabilities": [
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI files and artifacts",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/environments/files",
+          "result": "Native environment.files at creation and native write for later upload."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Initial files forwarded unchanged to native SDK."
+        },
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Scoped existing create route accepts bounded original multipart files."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "SDK fixture asserts native environment.files payload; not yet executed."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "13a43fa179e1615167e90d748ab29c4dc0b6902057bb1b5724b4c4e8b26a973d",
+          "after": "c12988494ed7819d17e843530174ab7e3feaa99ad17d2c407981c8e73ad6239f"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "31ac644fd56e05221142826b0ed61ac01f81021bb679fad6d3e9bdfa8458fbe1",
+          "after": "3121f330b77d3d69c056ea64e477d86683607d7a72d3ee0f959c6f3ab3fa7dc7"
         }
       ]
     }
