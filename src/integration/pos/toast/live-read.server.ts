@@ -12,7 +12,7 @@ const locationFamilies = /^(orders|menus|config|labor|cashmgmt|stock|kitchen|pac
 const operations = TOAST_READ_ENDPOINTS.filter(op =>
   op.scope !== "unsupported" && op.scope !== "era_request" &&
   (locationFamilies.test(op.endpoint) || op.endpoint === "restaurants/v1/restaurants/{restaurantGUID}"));
-const queryNames = new Set(["businessDate","startDate","endDate","modifiedStartDate","modifiedEndDate","page","pageSize","pageToken","lastModified","includeArchived","includeDeleted"]);
+const queryNames = new Set(["businessDate","startDate","endDate","modifiedStartDate","modifiedEndDate","page","pageSize","pageToken","lastModified","includeArchived","includeDeleted","includeMissedBreaks","timeEntryIds"]);
 
 /** Transport-only validation: no arbitrary URL, host, method, location or
  * credential override. Native Toast interprets the actual provider parameters. */
