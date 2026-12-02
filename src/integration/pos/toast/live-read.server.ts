@@ -14,6 +14,26 @@ const operations = TOAST_READ_ENDPOINTS.filter(op =>
   (locationFamilies.test(op.endpoint) || op.endpoint === "restaurants/v1/restaurants/{restaurantGUID}"));
 const queryNames = new Set(["businessDate","startDate","endDate","modifiedStartDate","modifiedEndDate","page","pageSize","pageToken","lastModified","includeArchived","includeDeleted","includeMissedBreaks","timeEntryIds"]);
 
+
+// Provider request semantics transcribed from Toast's published operation
+// reference. Describes transport, not business calculations or agent workflow.
+const dateFormat="ISO-8601 with milliseconds and numeric offset, e.g. 2018-11-14T01:00:00.000-0000; URL encoding handled by transport.";
+const dayFormat="Business date in yyyymmdd, using restaurant closeout hour.";
+const orderParameters={
+  businessDate:dayFormat,startDate:"Inclusive modified timestamp. "+dateFormat,
+  endDate:"Exclusive modified timestamp. "+dateFormat,
+  page:"One-based page number (first page 1).",pageSize:"Integer 1–100."
+};
+const requestContracts:Record<string,unknown>={
+ "orders/v2/ordersBulk":{query:orderParameters,selection:"Either one businessDate (opened/promised business day), or both startDate and endDate (order modification time; not order creation time). Historical modified-date intervals at most one month, requests spaced 5–10 seconds.",pagination:"Continue pages until fewer than pageSize records. No page 0.",response:"Array of Order objects with checks, selections, payments and other original source fields."},
+ "orders/v2/orders":{query:orderParameters,deprecated:true,response:"Array of order identifiers, not detailed orders."},
+ "labor/v1/timeEntries":{query:{businessDate:dayFormat,startDate:"Inclusive clock-in timestamp. "+dateFormat,endDate:"Exclusive clock-in timestamp. "+dateFormat,modifiedStartDate:dateFormat,modifiedEndDate:dateFormat,includeArchived:"Boolean string true/false; applicable to clock-in date ranges.",includeMissedBreaks:"Boolean string true/false; includes reported missed breaks in breaks array.",timeEntryIds:"One entry identifier (GUID)."},selection:"One businessDate, both startDate and endDate, both modifiedStartDate and modifiedEndDate, or timeEntryIds. Date range at most one month.",response:"Array of TimeEntry objects; inDate/outDate, businessDate, regularHours, overtimeHours, hourlyWage, employeeReference, breaks (paid, missed, waived, inDate, outDate), deleted, tips. Not a payroll register."},
+ "labor/v1/shifts":{query:{startDate:dateFormat,endDate:dateFormat},selection:"Both dates; period at most one month.",response:"Scheduled shifts, not actual clock-in and break records."},
+ "labor/v1/employees":{query:{},response:"Employee records for verified restaurant."},
+ "cashmgmt/v1/deposits":{query:{businessDate:dayFormat},response:"Deposits recorded during one business day."},
+ "cashmgmt/v1/entries":{query:{businessDate:dayFormat},response:"Cash entries recorded during one business day."}
+};
+
 /** Transport-only validation: no arbitrary URL, host, method, location or
  * credential override. Native Toast interprets the actual provider parameters. */
 export function toastReadPath(input:ToastLiveInput) {
@@ -49,7 +69,7 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
         .select("restaurant_guid,toast_time_zone,closeout_hour")
         .eq("business_id",businessId).not("verified_at","is",null);
       if(error)throw new ToolFailure("The verified Toast locations could not be retrieved.");
-      return {locations:data??[],operations:operations.map(op=>({operation:op.endpoint,scope:op.scope,pagination:!!op.page,documentation:op.doc})),
+      return {locations:data??[],operations:operations.map(op=>({operation:op.endpoint,scope:op.scope,pagination:!!op.page,documentation:op.doc,requestContract:requestContracts[op.endpoint]??null})),
         source:"Live Toast API"};
     },
     read:async input=>{
