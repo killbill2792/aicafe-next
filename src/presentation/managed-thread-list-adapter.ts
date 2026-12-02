@@ -16,16 +16,19 @@ type Draft = {
 const threadPath = (id: string) => workspaceEndpoints.conversations + "/" + encodeURIComponent(id) + "/thread";
 const metadata = (thread: ConversationThread) => ({
   remoteId: thread.id,
+  externalId: thread.id,
   title: thread.title,
   status: thread.status,
-  custom: { employeeId: thread.employee.id, kind: thread.kind, lastActiveAt: thread.lastActiveAt },
+  lastMessageAt: thread.lastActiveAt === undefined ? undefined : new Date(thread.lastActiveAt * 1000),
+  custom: { employeeId: thread.employee.id, kind: thread.kind },
 });
 
 /**
  * Adapter only: OpenAI owns session identity, title, archive metadata and history.
  * Assistant UI owns draft IDs, thread pagination and optimistic mutations.
- * Environment-free OpenAI creation needs first input. The library may call
- * initialize before onNew, so bridge those two calls without starting a second turn.
+ * OpenAI can atomically create a session with its first input. The library may call
+ * initialize before onNew; retain one native create rather than creating an empty
+ * hosted session and then posting a second input request.
  */
 export function createManagedThreadListAdapter(
   request: Request,
@@ -49,7 +52,8 @@ export function createManagedThreadListAdapter(
   async function mutate(id: string, init: RequestInit & { json?: ConversationThreadChange }) {
     try {
       await request(threadPath(id), init);
-      await changed();
+      // Confirmed native mutation is independent of the business overview refresh.
+      void changed().catch(() => report("Conversation changed. The workspace overview could not refresh."));
     } catch (error) {
       report(error instanceof Error ? error.message : "The conversation change could not be confirmed.");
       throw error;
@@ -74,7 +78,10 @@ export function createManagedThreadListAdapter(
     initialize(id) {
       const slot = draft(id);
       slot.creation ??= slot.input
-        .then(async ({ employeeId, content }) => ({ remoteId: await start(employeeId, content) }))
+        .then(async ({ employeeId, content }) => {
+          const id = await start(employeeId, content);
+          return { remoteId: id, externalId: id };
+        })
         .finally(() => { if (drafts.get(id) === slot) drafts.delete(id); });
       return slot.creation;
     },

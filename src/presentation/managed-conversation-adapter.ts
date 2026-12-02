@@ -167,6 +167,7 @@ function assistantParts(
       ? `${server_label}/${name ?? type}` : name ?? type;
     const prompt = type === "function_call" && name === "prompt_user";
     const result = output === undefined && prompt && call_id ? answered[call_id] : output;
+    const missingResult = result === undefined && !prompt && status !== "in_progress";
     const promptState = prompt && result === undefined && status !== "in_progress"
       ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : undefined) : "prompt_closed"
       : undefined;
@@ -177,7 +178,7 @@ function assistantParts(
       ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
       ...(result !== undefined || (!prompt && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
-      ...(promptState ? { artifact: promptState } : {}),
+      ...(promptState ? { artifact: promptState } : missingResult && !(widget && widgetSnapshots === null) ? { artifact: "native_result_unavailable" } : {}),
       ...(messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] })
         .map((message, index) => fromThreadMessageLike(message, `${id}:${index}`, { type: "complete", reason: "unknown" })) } : {}),
     }];
@@ -185,6 +186,16 @@ function assistantParts(
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
       : { type: "text", text: part.text });
+}
+
+export function matchingNativeInput(history: ConversationHistory, known: ReadonlySet<string>, content: ConversationInput["content"]) {
+  return history.items.find(item => item.type === "message" && item.role === "user" && !known.has(item.id)
+    && item.content.length === content.length
+    && item.content.every((part, index) => {
+      const sent = content[index];
+      return part.type === sent.type && (part.type === "input_text" && sent.type === "input_text"
+        ? part.text === sent.text : part.type === "input_image" && sent.type === "input_image" && part.image_url === sent.image_url);
+    }))?.id;
 }
 
 export function nativeTurnRunning(history: ConversationHistory) {
@@ -440,18 +451,21 @@ export function useManagedConversation(
   // ExternalStoreRuntime expects the host to supply ordinary text rows while
   // onNew is in flight. Attachment preparation rows remain native composer state.
   const scope = options.localId ?? key;
-  const [outgoing, setOutgoing] = useState<{scope:string; message:ThreadMessageLike; known:Set<string>} | null>(null);
+  const [outgoing, setOutgoing] = useState<{scope:string; id:string; content:ConversationInput["content"]; message:ThreadMessageLike; known:Set<string>} | null>(null);
+  const [echoIds, setEchoIds] = useState<{scope:string; ids:Record<string,string>}>({scope, ids:{}});
   const pending = outgoing?.scope === scope ? outgoing : null;
-  const nativeUserArrived = !!pending && history.items.some(item => item.type === "message" && item.role === "user" && !pending.known.has(item.id));
+  const echoedId = pending ? matchingNativeInput(history, pending.known, pending.content) : undefined;
+  const nativeUserArrived = echoedId !== undefined;
+  const ids = echoIds.scope === scope ? echoIds.ids : {};
+  // Keep the native item ID in history; reconcile only the mounted Assistant UI key.
   useEffect(() => {
-    if (outgoing && (outgoing.scope !== scope || nativeUserArrived)) setOutgoing(current => current === outgoing ? null : current);
-  }, [outgoing, scope, nativeUserArrived]);
-  useEffect(() => {
-    if (!pending || submitting) return;
-    // A 202 is acceptance, not a saved item identifier.
-    const timer = setTimeout(() => setOutgoing(current => current === pending ? null : current), 15_000);
-    return () => clearTimeout(timer);
-  }, [pending, submitting]);
+    if (pending && echoedId) {
+      setEchoIds(previous => ({ scope, ids: { ...(previous.scope === scope ? previous.ids : {}), [echoedId]: pending.id } }));
+      setOutgoing(current => current === pending ? null : current);
+    } else if (outgoing && outgoing.scope !== scope) {
+      setOutgoing(current => current === outgoing ? null : current);
+    }
+  }, [outgoing, pending, scope, echoedId]);
   const [answeredApprovals, setAnsweredApprovals] = useState<Record<string, boolean>>({});
   // Answers the provider accepted that saved history doesn't show yet; dropped from view once it does.
   const [answeredPrompts, setAnsweredPrompts] = useState<Record<string, unknown>>({});
@@ -481,6 +495,7 @@ export function useManagedConversation(
       if (!signal.aborted) {
         window.sessionStorage.removeItem(submissionStorageKey(endpoint));
         setOutgoing(null);
+        setEchoIds({scope, ids:{}});
       }
       update((state) => ({
         ...state,
@@ -701,7 +716,11 @@ export function useManagedConversation(
   // The native external store renders the host message array. Keep the local
   // row outside provider history, with the upstream optimistic metadata.
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
+    messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null).map(message => {
+      if (message.role !== "user" || !message.id) return message;
+      const alias = message.id === echoedId ? pending?.id : ids[message.id];
+      return alias ? { ...message, id: alias } : message;
+    }) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
     convertMessage: (message) => message,
     isLoading: !!id && active && !visible.seenSnapshot && !failure && !visible.reconnecting,
     isRunning: !!id && nativeTurnRunning(history),
@@ -724,7 +743,8 @@ export function useManagedConversation(
       if (!content.length) return;
       // Only ordinary text needs this host projection. The native composer
       // already projects attachments in preparation/in transit.
-      const echo = !message.attachments?.length ? { scope, known: new Set(history.items.map(item => item.id)), message: { ...userMessage({type:"message",id:"local:"+crypto.randomUUID(),turn_id:"",role:"user",phase:null,status:"in_progress",content}), metadata: { ...message.metadata, isOptimistic:true } } as ThreadMessageLike } : null;
+      const optimisticId = "local:" + crypto.randomUUID();
+      const echo = !message.attachments?.length ? { scope, id: optimisticId, content, known: new Set(history.items.map(item => item.id)), message: { ...userMessage({type:"message",id:optimisticId,turn_id:"",role:"user",phase:null,status:"in_progress",content}), metadata: { ...message.metadata, isOptimistic:true } } as ThreadMessageLike } : null;
       if (echo) setOutgoing(echo);
       setSubmitting(true);
       try {

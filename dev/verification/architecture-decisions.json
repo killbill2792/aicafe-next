@@ -4948,7 +4948,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "8225983a7f803b14cdb970d79b4f6ff05b6ba2952829b77d6c1f3d184cfb3294",
-          "after": "91309b9b0277db03bdf0546f8f400484ee02b5dd3a15a184d586ee16fbfe9937"
+          "after": "05ecdeb8ba4a524108f474cfcc7683af87bd7ffe387b6ebd485e67d146f1ce0c"
         },
         {
           "id": "artifact:src/presentation/ui.tsx",
@@ -5020,12 +5020,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "d74e86d3408ac45d97aa79422b21c321ff7abd48ce0cde86693c38c3522bd739",
-          "after": "9c1a4601e1e1c0d3d57512bd900ea12e9f58917e60cfdf4fc2c3ea67a8070f5e"
+          "after": "f85d21cdcd38bf6d0f81c1d560403206b7e5b0eff38d98a9d51e0352915136f9"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "2eddd6079f39aff0cae9132ec7bab6c24d82b510aa2f745a7e5a7188b14e1ced",
-          "after": "dfb0c13557249a1e81a08b59424bd5e44bf29791cdc4c2182a0e33e9a1fed2cf"
+          "after": "c82cf3c1dfd5f6f12e81f6c140a323e1971080f4ad6428fb306711dbce1bb8d2"
         }
       ]
     },
@@ -5100,7 +5100,7 @@
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "163bb6ae8795873640ae122748bfff1f1ca60e67aa9aef59e5006c9004c6d954",
-          "after": "09618e8607274ecae5dfcec693435e59285521c7fe887c6f8217cf7054e8a0c1"
+          "after": "07f640d47b9188b14e67c5b5216529424eb10105b604c19e122b3a4407e2615e"
         },
         {
           "id": "artifact:src/presentation/hosted-computer.tsx",
@@ -5110,7 +5110,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "b45833f714216a9ffa3456985e8e22b983903ac083fa499346c9d0d0cec7b4dc",
-          "after": "bfba9a8063faf9134289279475b909bad9ea45a0857eeafecfc01bd39faf8e95"
+          "after": "7bf2f95a7a4d3072607a93ba8ef0b6ea982524ed516e9b607e0f03dbc4a8ed7f"
         },
         {
           "id": "transport:src/presentation/conversation-runtime.tsx",
@@ -5153,6 +5153,80 @@
           "id": "service-or-data-config:supabase/migrations/20261202222943_retire_stale_order_projections_from_reader.sql",
           "before": null,
           "after": "57551d087ce05f496423fcfbfa7f15703aab26e8fcc97420e474f416185e45df"
+        }
+      ]
+    },
+    {
+      "id": "claude-reference-full-functional-review-dec2",
+      "title": "Apply hosted-agent reference across native Assistant UI integration",
+      "owner": "presentation",
+      "necessity": "Owner requested source comparison beyond visual symptoms; native list timestamps, repeated traversal, attachment remount, unresolved gates, tool UI dispatch and user echo handling differ.",
+      "ownership": "Assistant UI owns native thread identity, list items, message primitives and backend toolkit. OpenAI owns events and execution. Mounted connector reconciles native input without altering provider IDs.",
+      "replacementImpact": "No design styles, dependencies or additional runtime; existing computer link registered in backend toolkit, native timestamps and indexing replace custom metadata, distinguish absent tool result.",
+      "authorization": "Owner requests comprehensive source comparison and correction in existing PR without changing design.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Claude hosted-agent quickstart",
+          "reference": "https://github.com/anthropics/claude-quickstarts/tree/4a4224bdf0e9cfb3332167b69c90457403813625/managed-agents/assistant-ui",
+          "result": "Functional source ranges inspected across runtime, controller, reducer, list, attachments, tools, approvals and routes. Provider-specific differences retained."
+        },
+        {
+          "name": "Assistant UI external store",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/d640d5107d1e12d90047768d2bc6ff6ffbfd0e4b/packages/core/src/runtimes/external-store/external-store-thread-runtime-core.ts",
+          "result": "Native host append requires optimistic projection. Use genuine echo without changing visible key."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/assistant-ui-claude-reference-audit-dec2.md",
+          "observation": "Pinned functional source comparison, remaining gaps and prior verification failure."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Unresolved gates outside tool groups; stable attachments and native data parts."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Genuine native input echo and missing-result distinction."
+        },
+        {
+          "path": "src/presentation/managed-thread-list-adapter.ts",
+          "observation": "Native session identity, timestamp and confirmed mutations."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Native list indexing with existing visual grouping."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "df833765a638a106450e233d15e041f38ce576f5afdeff55009fea5a17fb9227",
+          "after": "f92a9722cc4a3bdd459b243e92c4c8c83c3f738a3018c8195e165de2163d0506"
+        },
+        {
+          "id": "artifact:src/presentation/managed-thread-list-adapter.ts",
+          "before": "6142c7479b95cd2fb9c3bde1298072208a187f954fb2ba9667659df17327f3b5",
+          "after": "39d4404efe65ac617ce76510f7aa677629b3ba11b2a86dc18fa40f0a38b9e337"
+        },
+        {
+          "id": "artifact:src/presentation/managed-thread-list-adapter.test.ts",
+          "before": "cf7468d833236f71abfb213ff04b74a87100b0324d126c788e85c9b2f70a22f2",
+          "after": "24fe316bceea3334916b78fe0fa1b2cee876b33971be74f5986d06571ac46ac6"
+        },
+        {
+          "id": "artifact:docs/assistant-ui-claude-reference-audit-dec2.md",
+          "before": null,
+          "after": "92bb4543d1105c095d62cece635b47d093f20067a72dbf270c95d9138bd8a392"
+        },
+        {
+          "id": "architecture-proposal:docs/assistant-ui-claude-reference-audit-dec2.md",
+          "before": null,
+          "after": "92bb4543d1105c095d62cece635b47d093f20067a72dbf270c95d9138bd8a392"
         }
       ]
     }

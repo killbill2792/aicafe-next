@@ -28,11 +28,14 @@ import { EmployeeMark, useNav } from "./ui";
 
 /** Reasoning and tool calls fold into Assistant UI's own working-steps groups. Generative UI calls (`present`,
  * `prompt_user`) are standalone, so they render on their own surface outside the groups. */
-const stepGroups = groupPartByType({
+const stepGroupsBase = groupPartByType({
   reasoning: ["group-chainOfThought", "group-reasoning"],
   "tool-call": ["group-chainOfThought", "group-tool"],
   "standalone-tool-call": [],
 });
+const stepGroups: typeof stepGroupsBase = (part, context) =>
+  part.type === "tool-call" && part.approval && part.approval.approved === undefined
+    ? [] : stepGroupsBase(part, context);
 
 /** An attachment in a message or the composer: images show themselves, files show their name. */
 function AttachmentTile({ removable }: { removable?: boolean }) {
@@ -40,9 +43,16 @@ function AttachmentTile({ removable }: { removable?: boolean }) {
   const nav = useNav();
   const extracted = attachment.type === "document" ? attachment.content?.find(part => part.type === "text") : undefined;
   const preview = extracted?.type === "text" ? extracted.text.replace(/^<attachment name="[^"]*">\n/, "").replace(/\n<\/attachment>$/, "") : undefined;
+  const file = attachment.type === "image" ? attachment.file : undefined;
+  const [previewUrl, setPreviewUrl] = useState<string>();
+  useEffect(() => {
+    if (!file) { setPreviewUrl(undefined); return; }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
   const image = attachment.type === "image"
-    ? attachment.content?.find((part) => part.type === "image")?.image
-      ?? (attachment.file ? URL.createObjectURL(attachment.file) : undefined)
+    ? attachment.content?.find((part) => part.type === "image")?.image ?? previewUrl
     : undefined;
   return (
     <AttachmentPrimitive.Root className={"attachment" + (image ? " image" : "")}>
@@ -52,16 +62,13 @@ function AttachmentTile({ removable }: { removable?: boolean }) {
   );
 }
 
-function ComputerActivityLink() {
-  const { view, openPanel } = useNav();
-  return <button type="button" className="chip-btn" onClick={() => { if (view.name === "thread") openPanel({ kind: "computer", conversationId: view.id }); }}><Monitor size={16} />View computer activity</button>;
-}
+function ComposerAttachment() { return <AttachmentTile removable />; }
 
 function UserMessage() {
   return (
     <MessagePrimitive.Root className="msg-user aui-kit" aria-label="You">
       <MessagePrimitive.Quote>{({ text }) => <blockquote className="msg-quote">{text}</blockquote>}</MessagePrimitive.Quote>
-      <div className="attachments"><MessagePrimitive.Attachments components={{ Attachment: () => <AttachmentTile /> }} /></div>
+      <div className="attachments"><MessagePrimitive.Attachments components={{ Attachment: AttachmentTile }} /></div>
       <MessagePrimitive.Parts components={{ Text: DirectiveText }} />
     </MessagePrimitive.Root>
   );
@@ -96,23 +103,22 @@ function AssistantMessage() {
               );
             }
             case "group-tool": {
-              // A group holding an approval that waits for the owner opens itself.
-              const waiting = part.counts.requiresAction > 0;
               return (
-                <ToolGroupRoot open={waiting ? true : undefined} defaultOpen={waiting}>
+                <ToolGroupRoot>
                   <ToolGroupTrigger count={part.indices.length} active={part.status.type === "running"} />
                   <ToolGroupContent>{children}</ToolGroupContent>
                 </ToolGroupRoot>
               );
             }
             case "indicator": return null;
+            case "data": return part.dataRendererUI;
             case "text": return <div className="bubble"><MessageMarkdown /></div>;
             case "reasoning": return <Reasoning {...part} />;
             case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
             case "tool-call": {
-              if (part.toolName === "computer_use_call" || part.toolName === "command_execution") return <ComputerActivityLink />;
               return part.toolUI ?? <>
-              <ToolFallback {...part} toolName={toolLabel(part.toolName)} />
+              <ToolFallback {...part} toolName={toolLabel(part.toolName)}
+                result={part.artifact === "native_result_unavailable" ? undefined : part.result} />
               <MessagePartPrimitive.Messages>
                 {({ message }) => message.role === "user" ? <UserMessage /> : (
                   <MessagePrimitive.Root className="msg-ai"><MessagePrimitive.Parts components={{ Text: MessageMarkdown }} /></MessagePrimitive.Root>
@@ -213,7 +219,7 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
         <Icon n="quote" sm /><ComposerPrimitive.QuoteText />
         <ComposerPrimitive.QuoteDismiss className="icon-btn" aria-label="Remove quote"><Icon n="x" sm /></ComposerPrimitive.QuoteDismiss>
       </ComposerPrimitive.Quote>
-      <div className="attachments"><ComposerPrimitive.Attachments components={{ Attachment: () => <AttachmentTile removable /> }} /></div>
+      <div className="attachments"><ComposerPrimitive.Attachments components={{ Attachment: ComposerAttachment }} /></div>
       <ComposerPrimitive.Input className="composer-input" rows={1} aria-label={"Message " + name} placeholder={placeholder}
         autoFocus={home?.autoFocus} {...history} />
       <ComposerPrimitive.If dictation><ComposerPrimitive.DictationTranscript className="dictation" /></ComposerPrimitive.If>

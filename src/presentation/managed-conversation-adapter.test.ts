@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import {
   applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
-  submitConversationInput, toAssistantMessages, nativeTurnRunning,
+  submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput,
 } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
@@ -270,4 +270,21 @@ it("keeps earlier answers complete and uses the same native turn identity before
   expect(nativeTurnRunning(history)).toBe(false);
   expect(toAssistantMessages(history).at(-1)).toMatchObject({ id: "turn:t2", status: { type: "complete" } });
   expect(toAssistantMessages(applyConversationEvent(history, { type: "agent.session.idle" }))).toEqual(toAssistantMessages(history));
+});
+
+it("reconciles genuine native input, not unrelated user items", () => {
+  const sent = [{ type: "input_text" as const, text: "Check today's sales" }];
+  const user = (id: string, text: string): ConversationItem => ({ id, type: "message", turn_id: "root", role: "user", status: "completed", phase: null, content: [{ type: "input_text", text }] });
+  const history: ConversationHistory = { ...initial, items: [user("old", sent[0].text), user("different", "A separate request")] };
+  const known = new Set(["old"]);
+  expect(matchingNativeInput(history, known, sent)).toBeUndefined();
+  expect(matchingNativeInput({ ...history, items: [...history.items, user("echo", sent[0].text)] }, known, sent)).toBe("echo");
+});
+
+it("distinguishes omitted native tool output from a real null result", () => {
+  const item: ConversationItem = { type: "mcp_call", id: "sql", turn_id: "root", status: "completed", name: "query_business", server_label: "aicafe" };
+  expect(toAssistantMessages({ ...initial, items: [item] })[0].content).toMatchObject([{ toolCallId: "sql", artifact: "native_result_unavailable" }]);
+  const supplied = toAssistantMessages({ ...initial, items: [{ ...item, output: null }] })[0].content;
+  expect(supplied).toMatchObject([{ toolCallId: "sql", result: null }]);
+  expect(supplied).not.toMatchObject([{ artifact: "native_result_unavailable" }]);
 });
