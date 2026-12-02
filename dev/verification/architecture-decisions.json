@@ -4303,6 +4303,203 @@
           "after": "e680bbd4f21740269355cb72f5dde077cd4e92e564ed8b9cbad1b8b03564227e"
         }
       ]
+    },
+    {
+      "id": "native-connector-contract-december-2026",
+      "title": "Return native computer, human input and tool ownership to OpenAI and Assistant UI",
+      "owner": "application",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping",
+        "business-auth-data-storage-sync"
+      ],
+      "necessity": "Owner's actual production exercises exposed a premature prompt closure, manual computer availability, and commentary hidden as reasoning. Existing required business MCP also causes unrelated turns to fail when initialization fails. Historical audit records why these mechanisms existed. Prior live provider HTTP 400 required vault_ids; native subagents inherit parent credentials rather than the independently authorized named employee; the 45s SQL deadline was introduced after an observed ~60s MCP deadline. Preserve those legitimate boundaries until a verified native replacement exists.",
+      "ownership": "OpenAI owns all model decisions, hosted environments, sessions, required function actions, native subagents, automations and results. Assistant UI owns rendering and tool interaction. AI Cafe projects only authorized provider state and retains business grant, exact call identity, credential binding, historical async compatibility and request receipts. Business MCP initialization becomes optional through the native flag; permission checks remain enforced regardless of whether tools initialize. Upstream generated UI schema is unchanged. PostgreSQL owns cancellation and statement limits; no SQL deadline or pool change is made.",
+      "replacementImpact": "New sessions provide native hosted capability, no mode switch. Current native prompt definition replaces only the matching configured function for new sessions; other saved tools are preserved. Required action identities map to Assistant UI's waiting status, with historical async behavior retained. Remove forced group key remount and preserve commentary text. Existing native session history, vaults, named independent identities, routines, credentials and POS source data remain unchanged. Tests updated to replay blocking function requests and native cancellation, and measure overlap in the existing PostgreSQL lifecycle. The documented prior CI run failed architecture coverage and an old commentary assertion; neither native parity nor current exact-head test success is claimed.",
+      "authorization": "Owner directed consolidated PR #25, default hosted computer capability, native-only execution and UI, historical review before removing credential or resource protections, and complete end-to-end verification. No production release or additional paid inference authorized by this record.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Managed Agents MCP",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Use native optional initialization for the AI Cafe MCP; preserve verified Vault after historical inline authorization HTTP 400; check current provider before switching."
+        },
+        {
+          "name": "OpenAI Managed Agents multi-agent",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/multi-agent",
+          "result": "Use provider-owned delegation within each session; inherited credentials do not substitute for separately authorized saved employee identity."
+        },
+        {
+          "name": "OpenAI native function result",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/functions",
+          "result": "Use blocking native prompt_user and exact required_actions identity rather than assuming every active turn has a pending prompt."
+        },
+        {
+          "name": "Assistant UI tool lifecycle",
+          "reference": "https://www.assistant-ui.com/docs/tools/tool-ui",
+          "result": "Use upstream requires-action state and original renderer for blocking prompts; retain historical async compatibility until old sessions migrate."
+        },
+        {
+          "name": "Supabase pooling and PostgreSQL deadlines",
+          "reference": "https://supabase.com/docs/guides/database/connecting-to-postgres",
+          "result": "Use existing native pool/cancel boundaries and measure before increasing the statement deadline. No production pool, timeout or role setting changed."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/native-conversation-contract-review.md",
+          "observation": "Git history, previous provider error, current live read-only aggregate SQL statistics, source authority and acceptance gaps recorded."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Updated native SDK request-shape regression for default environment, optional business MCP, scoped Vault and one blocking prompt tool. Exact-head CI pending."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Regression exercises exact native pending call and turn, cancellation and saved result; existing browser fixture now emits native required action. Exact-head CI pending."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing combined lifecycle scenario extended to record independent-query latency while legitimate request and provider history overlap. Native timeout/saturation assertions retained; no new production load."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Correct outdated commentary expectation to visible text. Existing desktop/mobile end-to-end journeys retained. No claim of current pass."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "5e7de408f73b2e0f30f2c9805683d282d7e361448eeff6fb0e4d3afe7b53d081",
+          "after": "2c7414cf48c7450eb11a56746b4aa2d78e536c569f362e9a34b6b7cc257b1d6b"
+        },
+        {
+          "id": "architecture-proposal:docs/native-conversation-contract-review.md",
+          "before": null,
+          "after": "ed68aad4b9acf0380912a1bb0067a05201db6dc15a8fa923c714954c7c0d0c1a"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "5e7de408f73b2e0f30f2c9805683d282d7e361448eeff6fb0e4d3afe7b53d081",
+          "after": "2c7414cf48c7450eb11a56746b4aa2d78e536c569f362e9a34b6b7cc257b1d6b"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "f9fcf1f228b735c77d35a8cab3419d1e5ddb5b75e0e83a419293075afbfbb477",
+          "after": "b0a99ae5c7b41a352f737971fd6636fda959a44e69fdaf8262078c296218e056"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "0defa048ddea7bf45d08b33a7249d7fa713535a42427c08a406ce073127ac4bc",
+          "after": "509496b5ca53babb18857a13d786ee1230091d08542f3e341fc04e165f6c3fab"
+        },
+        {
+          "id": "artifact:docs/native-conversation-contract-review.md",
+          "before": null,
+          "after": "ed68aad4b9acf0380912a1bb0067a05201db6dc15a8fa923c714954c7c0d0c1a"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "037e950486c6c0fe0575200422fa257092073ac9d917d2b66aa3d2c87360de4f",
+          "after": "356fac7284fd656293270987a61dd0608d1d4cb96cbbe90d32fd89811dd5f8e4"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "ce37ef45133563be4ad78e95d7873a43a0442bc821ba6dfbc45591e62d70fda6",
+          "after": "893569d173cd04debf601162d2bd8ee3bbb9e303b577763054cc53567735a182"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "f9ef72333631627e82d746815eaeb5d938b8c0b4a0e51f4368e8b10d90e220ec",
+          "after": "e581772364acf492bf0978d083850e83d16d5fbd328eb63283288010a43ab480"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "429f33bd95541c9980dafa3e0eeee7b2b208a4ce4961bdaa25adfd81fb135e28",
+          "after": "20992e44742093b7e4d246b87be09399f7340da7e82f03c4e8efa26bb1d960af"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "ad79692b80d39ab6db4494cce39c5434259bbf9c3980b4b3da8b48f9bf298cb5",
+          "after": "f62a83974f820c77c120f37985c8ef30b18e2855ade61319d374fd0a397dc593"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "5b2831f5b20172afbbec852dcc90b0395e92f2569e59bd940a5d8b396c2739a5",
+          "after": "f4131aba2b141b3c34848de577f6e9110bdaa8a9534c10ab89f26b0ac777b3b9"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "fdd187fca1e8dded98bb6f6848bdadbef54de5dfd9bbf95eea8e3313377b7db1",
+          "after": "81ce128ef0a9a53461d50cb451b3c61219c31bb4210b34c0c0d96e561baae2b3"
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "5747587c26a60d6a1508f54e00e5141264a78eaddd4158f899f2984483b73e3a",
+          "after": "7f40a5dee122a54f937779de444aa9d77029e93d49db0b087ae16005cfaa3058"
+        },
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "0d409a3c561429624d742c380e62b5cc52652d10793275528edcf2280198fdd5",
+          "after": "802ce02dc6ad43e088d87602a99cad025e1ef65b9963e5de6960757c9a51baab"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "e235a507d2877eb445a5d4538e506c6294fed68d6a8a6b8d7354741b5fccdb09",
+          "after": "2eddd6079f39aff0cae9132ec7bab6c24d82b510aa2f745a7e5a7188b14e1ced"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "5a7a2d1af3c8f161b535cb1c5d1ec806ed4652cb91dcf10806977d5c23917f88",
+          "after": "d74e86d3408ac45d97aa79422b21c321ff7abd48ce0cde86693c38c3522bd739"
+        },
+        {
+          "id": "artifact:src/presentation/managed-thread-list-adapter.test.ts",
+          "before": "47d9b9b234bb91e2dab64bf49bb52fe4a133ef25508b68da215e3b5013502fad",
+          "after": "cf7468d833236f71abfb213ff04b74a87100b0324d126c788e85c9b2f70a22f2"
+        },
+        {
+          "id": "artifact:src/presentation/managed-thread-list-adapter.ts",
+          "before": "fcdca6460e269243cf8e9f29dfbebbce1320e35d9ce1b43495940fc90deb667a",
+          "after": "6142c7479b95cd2fb9c3bde1298072208a187f954fb2ba9667659df17327f3b5"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "98fad26c91fd62922287184a7c0510e0fc7d178fde9463c8686819991e694f1e",
+          "after": "8225983a7f803b14cdb970d79b4f6ff05b6ba2952829b77d6c1f3d184cfb3294"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "a49432851a9e6d8f18931e74b41d4e148880bbf7468b56db1067bdb6d5c87127",
+          "after": "25a65e04b9bff8313d2dc6a18f80a9865a9f1d00c912602e13a9ff80cda7f8e6"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "67ed6c17da61eab49e72a496becbafb73a5eafe9b559c2fd5f33c1f5515eb455",
+          "after": "08f087a9f9e5d9be1faf504beec35876a37335a781a7cdd16cf68b9db491205d"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "6888993ca3ebfeb03cd26484038838ab9b91a990e3cb94c0c2d3850db2426424",
+          "after": "0c6858b95f59a998014fc61a50a4b346ab941ad1c0ac399ce63b662344851b7c"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "1eaf26699622742384f21d4d23c0b4d616adb3bfb78708a93569baf3cc891292",
+          "after": "d3896f03f80936f46a5c6663729e4001561676d4081b760d2a553aa06eb26f73"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "5c2718aeb3459872f7de76de78e33eba91c35948a68bdd692a509f555778a6e7",
+          "after": "406f93e985311cb6eacdac7bd738b5b89d21ef22f392019f7f3ab0540520562a"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "f011de6260f748d2d3888790dccc2a3df9ea34b37f13daeb8b2983ba1123af82",
+          "after": "6aa02be8089b22d9e77a1c0415d082b723b2822548b0692c18b8889a36d45ae6"
+        }
+      ]
     }
   ]
 }
