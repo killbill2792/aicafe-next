@@ -573,7 +573,7 @@ export class Workforce {
   private async requestedSession(
     request: WorkRequest,
     employee: Employee,
-    assignment: { input?: string | AgentInput; digest: string; title?: string; hosted?: boolean },
+    assignment: { input?: string | AgentInput; digest: string; title?: string },
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>,
   ) {
     const agentId = employee.agent_id;
@@ -613,7 +613,7 @@ export class Workforce {
       session = await this.agents.createSession({
         agentId, tools, businessVault,
         metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
-        input: assignment.input, hosted: assignment.hosted,
+        input: assignment.input,
       });
     } catch (error) {
       if (error instanceof OpenAI.APIError) {
@@ -638,11 +638,11 @@ export class Workforce {
   }
 
   async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string) {
-    if (input === undefined && !hosted) throw new AccessError(400, "Send the first message to start an environment-free session.");
+    if (input === undefined && !hosted) throw new AccessError(400, "Send the first message to start a conversation.");
     const employee = await this.employee(owner, employeeId);
     return this.requestedSession({
       businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
-    }, employee, { input, title, hosted, digest: this.digest(JSON.stringify([input, title, hosted])) },
+    }, employee, { input, title, digest: this.digest(JSON.stringify([input, title, hosted])) },
     (connection) => this.verifyOwner(connection, owner));
   }
 

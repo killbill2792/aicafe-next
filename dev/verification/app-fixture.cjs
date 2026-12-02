@@ -268,6 +268,7 @@ function emulator() {
           credential.metadata.business_id !== s.metadata.business_id) {
         return send(400, { error: { message: "MCP credentials must come from the scoped session Vault" } });
       }
+      if (!s.hosted) return send(400, { error: { message: "Expected default OpenAI hosted environment" } });
       if (s.hosted) {
         if (!body.environment.desktop?.enabled || body.environment.network?.access !== "enabled" ||
             !s.tools.some(tool => tool.type === "computer_use" && tool.include_screenshots) || s.model !== "gpt-6-luna") {

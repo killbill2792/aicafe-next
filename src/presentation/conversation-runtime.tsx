@@ -32,8 +32,6 @@ type ConversationRuntime = {
   views: ManagedViews;
   employee: EmployeeSummary | undefined;
   chooseEmployee: (id: string | undefined) => void;
-  computerMode: boolean;
-  setComputerMode: (enabled: boolean) => void;
 };
 const ConversationContext = createContext<ConversationRuntime | null>(null);
 export function useConversationRuntime() {
@@ -49,9 +47,9 @@ export function useManagedConversationView(id: string) {
   return selected === id ? view : undefined;
 }
 
-function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views, computerMode, setComputerMode }: {
+function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views }: {
   account: Account; data: WorkspaceData; nav: Nav; homeEmployee: EmployeeSummary | undefined;
-  remote: ManagedThreadListAdapter; views: ManagedViews; computerMode: boolean; setComputerMode: (enabled: boolean) => void;
+  remote: ManagedThreadListAdapter; views: ManagedViews;
 }) {
   const aui = useAui();
   const localId = useAuiState((s) => s.threadListItem.id);
@@ -75,9 +73,8 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
       setStarting(true);
       // ExternalStoreRuntime can initiate native initialization before dispatching
       // onNew. Supply the input to that same draft, and await the same result.
-      remote.provideFirstInput(localId, { employeeId: employee.id, content, hosted: computerMode });
+      remote.provideFirstInput(localId, { employeeId: employee.id, content });
       await aui.threadListItem.initialize();
-      setComputerMode(false);
       void aui.threads.reload();
     } catch (error) {
       nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Check your conversations before retrying.");
@@ -118,7 +115,6 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   const data = useWorkspace();
   const nav = useNav();
   const [selectedEmployee, chooseEmployee] = useState<string | undefined>();
-  const [computerMode, setComputerMode] = useState(false);
   const [views] = useState(() => new ManagedViews());
   const active = data.employees.filter((e) => e.state === "active");
   const homeEmployee = active.find((e) => e.id === selectedEmployee) ?? active.find((e) => e.name === "Luna") ?? active[0];
@@ -131,7 +127,7 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
     adapter: remote.adapter,
     threadId: view.name === "thread" ? view.id : undefined,
     onThreadIdChange: (id) => nav.go(id ? { name: "thread", id } : { name: "home" }),
-    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views, computerMode, setComputerMode }),
+    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, views }),
   });
 
   const config = AuiConfig({
@@ -144,22 +140,20 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   });
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
-      <ConversationSelection views={views} homeEmployee={homeEmployee} chooseEmployee={chooseEmployee} computerMode={computerMode} setComputerMode={setComputerMode}>{children}</ConversationSelection>
+      <ConversationSelection views={views} homeEmployee={homeEmployee} chooseEmployee={chooseEmployee}>{children}</ConversationSelection>
     </AssistantRuntimeProvider>
   );
 }
 
 /** Select the employee from the native thread metadata, not a second thread fetch. */
-function ConversationSelection({ children, views, homeEmployee, chooseEmployee, computerMode, setComputerMode }: {
+function ConversationSelection({ children, views, homeEmployee, chooseEmployee }: {
   children: ReactNode; views: ManagedViews; homeEmployee?: EmployeeSummary;
   chooseEmployee: (id: string | undefined) => void;
-  computerMode: boolean;
-  setComputerMode: (enabled: boolean) => void;
 }) {
   const data = useWorkspace();
   const remoteId = useAuiState((s) => s.threadListItem.remoteId);
   const employeeId = useAuiState((s) => s.threadListItem.custom?.employeeId);
   const employee = remoteId ? data.employees.find((e) => e.id === employeeId) : homeEmployee;
-  const value = useMemo(() => ({ views, employee, chooseEmployee, computerMode, setComputerMode }), [views, employee, chooseEmployee, computerMode, setComputerMode]);
+  const value = useMemo(() => ({ views, employee, chooseEmployee }), [views, employee, chooseEmployee]);
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
 }

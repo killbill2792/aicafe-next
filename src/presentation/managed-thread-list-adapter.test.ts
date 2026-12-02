@@ -68,11 +68,11 @@ describe("native remote thread list adapter", () => {
 });
 
 
-it("forwards an explicit computer choice through the existing native draft initialization", async () => {
+it("starts the native draft without a computer-mode choice", async () => {
   const start = vi.fn(async () => thread.id);
   const remote = createManagedThreadListAdapter(unused, start, async () => {}, () => {});
   const first = remote.adapter.initialize("computer-draft");
-  remote.provideFirstInput("computer-draft", { ...input, hosted: true });
+  remote.provideFirstInput("computer-draft", input);
   expect(await first).toEqual({ remoteId: thread.id });
-  expect(start).toHaveBeenCalledExactlyOnceWith(input.employeeId, input.content, true);
+  expect(start).toHaveBeenCalledExactlyOnceWith(input.employeeId, input.content);
 });

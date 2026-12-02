@@ -42,13 +42,13 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[0].body.tools).toEqual(expect.arrayContaining([{ type: "automations" }, { type: "web_search" }]));
   expect(calls[0].body.tools).not.toEqual(expect.arrayContaining([{ type: "programmatic_tool_calling", enabled: false }]));
   expect(JSON.stringify(calls[0].body)).not.toContain("employee-token");
-  expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "none" }, input: [{ role: "user", content: input }] });
+  expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } }, input: [{ role: "user", content: input }] });
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
   expect(calls[2].body.agent).toEqual({ model: "configured-model", tools: [
     { type: "mcp", server_label: "aicafe", required: true, connection_origin: "service",
       credential_id: "cred-1", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
-    { type: "web_search" }, { type: "automations" }, connector,
+    { type: "web_search" }, { type: "automations" }, connector, { type: "computer_use", include_screenshots: true },
   ] });
   expect(calls[4].body).toMatchObject({ target: { type: "existing_session", session_id: "session-id", instructions: "Follow up" } });
   expect(calls[6].headers.get("idempotency-key")).toBe("input-key");
@@ -266,7 +266,7 @@ it("uses the native hosted environment, browser tool, file service and separate 
     } });
   const agents = new ManagedAgents(client, "gpt-6-luna", "https://fixture.test/mcp");
   const tools = [{ type: "web_search" as const }];
-  await agents.createSession({ agentId: "employee", tools, hosted: true, metadata: {}, input: "Read reports" });
+  await agents.createSession({ agentId: "employee", tools, metadata: {}, input: "Read reports" });
   await agents.createSession({ agentId: "employee", tools, metadata: {}, input: "Read SQL" });
   await agents.environment("env-native");
   await agents.environmentFiles("env-native");
@@ -275,7 +275,7 @@ it("uses the native hosted environment, browser tool, file service and separate 
   await agents.answerComputerApproval("native", "signin", { type: "browser_authentication", action: "submit", fields: [{ field_id: "code", value: "fixture-only" }] });
   expect(calls[0].body).toMatchObject({ agent: { model: "gpt-6-luna", tools: [{ type: "web_search" }, { type: "computer_use", include_screenshots: true }] },
     environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } });
-  expect(calls[1].body).toMatchObject({ environment: { type: "none" }, agent: { tools } });
+  expect(calls[1].body).toMatchObject({ environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } }, agent: { tools: [...tools, { type: "computer_use", include_screenshots: true }] } });
   expect(calls[2].path).toBe("/v1/agents/environments/env-native");
   expect(calls[3].path).toBe("/v1/agents/environments/env-native/files");
   expect(calls[4].body).toEqual({ type: "inline", path: "/workspace/report.csv", data: "YQ==" });

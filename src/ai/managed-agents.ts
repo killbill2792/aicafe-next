@@ -32,7 +32,6 @@ type ConversationInput = {
   businessVault?: { vaultId: string; credentialId: string };
   metadata: Record<string, string>;
   input?: string | AgentInput;
-  hosted?: boolean;
 };
 
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
@@ -149,14 +148,14 @@ export class ManagedAgents {
   }
 
   createSession(input: ConversationInput) {
-    const tools: AgentToolParam[] = input.tools.filter(tool => tool.type !== "computer_use");
-    if (input.hosted) tools.push({ type: "computer_use", include_screenshots: true });
+    const tools: AgentToolParam[] = input.tools.some(tool => tool.type === "computer_use")
+      ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }];
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
-      environment: input.hosted ? { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } : { type: "none" },
+      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } },
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });

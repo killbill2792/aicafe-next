@@ -151,7 +151,7 @@ function userMessage(item: Extract<ConversationItem, { type: "message" }>): Thre
   };
 }
 
-/** One employee item as native message parts: progress commentary and reasoning summaries become reasoning,
+/** One employee item as native message parts: progress commentary remains assistant text and reasoning summaries become reasoning,
  * generative UI calls become tool-call parts with their native result, and final words stay text. */
 function assistantParts(
   item: Exclude<ConversationItem, { role: "user" }>,
@@ -183,7 +183,6 @@ function assistantParts(
   }
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
-      : item.phase === "commentary" ? { type: "reasoning", text: part.text }
       : { type: "text", text: part.text });
 }
 

@@ -82,13 +82,13 @@ it("reuses the native input key when retrying an ambiguous send after reload", a
   expect(pending.size).toBe(0);
 });
 
-it("shows commentary as working steps and an accepted answer on its prompt until saved history has it", () => {
+it("shows native commentary as text and an accepted answer on its prompt until saved history has it", () => {
   const commentary: ConversationItem = {
     id: "c1", type: "message", turn_id: "t2", status: "completed", role: "assistant",
     phase: "commentary", content: [{ type: "output_text", text: "Checking supplier invoices." }],
   };
   expect(toAssistantMessages({ ...initial, items: [commentary] })).toMatchObject([
-    { id: "c1", content: [{ type: "reasoning", text: "Checking supplier invoices." }] },
+    { id: "c1", content: [{ type: "text", text: "Checking supplier invoices." }] },
   ]);
   const prompt: ConversationItem = { id: "native-item-1", call_id: "call_1", type: "function_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Approve" } };
   const [waiting] = toAssistantMessages({ ...initial, status: "in_progress", activeTurnId: "t2", items: [prompt] });
@@ -110,7 +110,7 @@ it("maps a turn's commentary, approvals and outcome onto Assistant UI's own part
   expect(reply).toMatchObject({
     id: "c1", role: "assistant", status: { type: "requires-action", reason: "tool-calls" },
     content: [
-      { type: "reasoning", text: "Comparing counts" },
+      { type: "text", text: "Comparing counts" },
       { type: "tool-call", toolCallId: "approval:req_1", toolName: "remember_lesson",
         args: approval.arguments,
         approval: { id: "req_1", prompt: "Save this lesson?" } },
