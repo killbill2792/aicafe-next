@@ -4555,7 +4555,7 @@
       ],
       "necessity": "Original native trace returned 297 pg_tables rows including retired and unauthorized names, while information_schema returned 64 accessible names. Scope is a factual connector contract, not SQL routing.",
       "ownership": "OpenAI saved-agent configuration owns the single short factual instruction; PostgreSQL owns native SQL, discovery and permissions. Existing worker template persists it for future employees; five paused saved agents updated directly, no session mutation.",
-      "replacementImpact": "No new mechanism or SQL limits. Old sessions cannot update instructions natively; preserve histories. No token-savings or model behavior claim.",
+      "replacementImpact": "No new mechanism or SQL limits. Old sessions cannot update instructions natively; preserve histories. No token-savings or model behavior claim. The same file now composes the optional live Toast read capability, reviewed separately; no live direct-agent run yet.",
       "authorization": "Owner explicitly authorized end-to-end correction and migrations; do not reactivate employees or change Next aliases.",
       "nativeAlternatives": [
         {
@@ -4583,7 +4583,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "f4131aba2b141b3c34848de577f6e9110bdaa8a9534c10ab89f26b0ac777b3b9",
-          "after": "2b7cb8df383225bb4946180539a439d99d2e819ba7bccc893cf7c66281c029f4"
+          "after": "13a43fa179e1615167e90d748ab29c4dc0b6902057bb1b5724b4c4e8b26a973d"
         }
       ]
     },
@@ -4753,6 +4753,126 @@
           "id": "service-or-data-config:supabase/migrations/20261202081519_retire_verified_legacy_runtime_tables.sql",
           "before": null,
           "after": "dbd66f4a92b9f1f067bb232b72e8a0c76b34a074c24fec5287876f644cbd5661"
+        }
+      ]
+    },
+    {
+      "id": "direct-toast-read-native-mcp-test",
+      "title": "Connect existing authorized Toast client to native remote MCP for on-demand reads",
+      "owner": "integration",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "business-auth-data-storage-sync"
+      ],
+      "necessity": "The production employee MCP currently exposes SQL only; the owner explicitly requests a direct Toast-only blind comparison to determine whether recurring POS storage can be reduced. No official Toast-hosted MCP verified. Existing authenticated Toast client already works in the production integration.",
+      "ownership": "Existing MCP SDK publishes the two thin discovery/read transport tools, using existing provider operation metadata and Toast client. Employee grant/release fence and provider location/credential version fence remain authoritative. No task-specific calculations, new database tables, job, credential copy or model runtime. OpenAI native allowed_tools can omit SQL for the test.",
+      "replacementImpact": "Branch-only transport and fixtures, no deployment, no live Luna call or credential transfer. Current preview lacks production credentials and available deployment connector cannot explicitly stage production without domain assignment. Actual parity, cost, latency and rate-limit behavior unknown; source sync unchanged. Explicit location-scoped GET operation/query-parameter transport boundary excludes arbitrary URL, account-wide calls, write/report request endpoints; guest analytics POST requires separate authorization and evaluation. Existing legacy migration fixture failure blocks release.",
+      "authorization": "Owner explicitly requests using existing authorization for direct test, no production alias changes or new paid infrastructure. Preserve paused employee state and source retention.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native MCP allowed_tools",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Restrict isolated session to toast_operations and toast_read; do not supply SQL tools or expected answers."
+        },
+        {
+          "name": "Official Toast API operation definitions",
+          "reference": "https://doc.toasttab.com/openapi/",
+          "result": "Reuse existing readOperations.ts and authenticated client; no new POS store or calculations."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Two optional transport tools on existing authorized MCP."
+        },
+        {
+          "path": "src/integration/pos/toast/live-read.server.ts",
+          "observation": "Verified location and read-operation metadata, native provider transport, credential fence, existing payload sanitization; no analytics."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Fixture calls direct tool and asserts SQL not invoked."
+        },
+        {
+          "path": "src/integration/pos/toast/live-read.test.ts",
+          "observation": "Provider path/pagination and location-override tests added; execution not verified yet."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "f2e3295da53b29ccdb6e7b5b46bce75e32890f7e56ccbf60f772116816993b1a",
+          "after": "271405b9f59e3820da4c0329d716b28e5872f52d6c2892cccbcd4b82e277a385"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "b65d5843193a797f8bc40de426d51fc4b57055a9ead905e8df1719506672f6aa",
+          "after": "d889e7224517d836dd579c8415bdc2c469692e005ba23d249e66fefb015f491f"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": null,
+          "after": "70ea631e406e703c07f67df1ee876eb355dee14fd1ccf5b5e1c595a10dd13c4a"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.test.ts",
+          "before": null,
+          "after": "d4cd2bef162241a0852a4241f488dffec57ced5bf63c61c8690d0183d1b82b89"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "259c6aff8305d6385eb470bc1434837e85306f99638d39a0e07bdc6ba13283d3",
+          "after": "d942d2a62ef354dc274cdaa45e9741f75dc58728bc54c1ed8d58b057fcd89291"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/pos/toast/live-read.server.ts",
+          "before": null,
+          "after": "2419cfe7f2ed8985be17b4c8702dd45e2d3a6346a83471f49cf0dc5149532f2a"
+        },
+        {
+          "id": "external-interface:integration:@supabase/supabase-js",
+          "before": "f3efcd790b89092ebc2ffdf491ec0716758a2f937d273f0990fb1a92fe2f2375",
+          "after": "0191801afe936170e4ab7cdf0a57a1a75335131038af5e33a2ec08ff02182233"
+        },
+        {
+          "id": "external-interface:integration:server-only",
+          "before": "73b55b1c2f3d20e05c12f0279da96106ee2718c4a7839b1ce49cff88b427adaf",
+          "after": "981515cbb6f4d4dc9099facf88b464c25d59802bde8d8c910c601b272ffaec61"
+        },
+        {
+          "id": "external-interface:integration:vitest",
+          "before": "0d7ea1e3a3eacaffb0b54d970f222daa3c1688dbc817548e29fb1338ddedd5ee",
+          "after": "8f3a9068af8d96490d69518053cc32db8b9e6cf2cef10342b84098e9ffd493d4"
+        },
+        {
+          "id": "external-interface:integration:zod",
+          "before": "a77a76bfb6fe9625862d56405a6bb6a4b9ac77dd72c135ae58dffc63e71c3873",
+          "after": "b97ec16aee9c3048430c66410aec079ac1aaba5c560dd7e29abdea9bbe71f400"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "95988f828d80f9e17dd1b8859b14ee0df1f85158b696a1bb7d570cf4082c6e2a",
+          "after": "b99f115a1ebd089f920ddc4e91039aa02f2c3c98e17d6bbe360e3dd167755f4a"
+        },
+        {
+          "id": "runtime-env:integration:NEXT_PUBLIC_SUPABASE_URL",
+          "before": "d0d13961e545b6a1c3d42993fc1b34ce0db22e424e23e942a8f64cd05671197b",
+          "after": "647830fb3a75d8eef43480a77c5f2a9e0ac3278ab34136824ce5e7d827e05a4c"
+        },
+        {
+          "id": "runtime-env:integration:SUPABASE_SERVICE_ROLE",
+          "before": "fc71d964283e46e82f3b56ba3941157c4da311c75e4c24930a88928766f701e4",
+          "after": "51a02c757fd6947a170cdad3eb26f30c170a6bbc3665c6283ed523ef651e4333"
+        },
+        {
+          "id": "runtime-env:integration:TOKEN_ENCRYPTION_KEY",
+          "before": "1bdb01038f64d6b7d9f23d6e4ea624223bee810393c1014fdd8d603f9e81c711",
+          "after": "c0ce083445a245fcc85a335f7c71cc8a3582f6627fe22b010f76c8bdfc3ae640"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/live-read.server.ts",
+          "before": null,
+          "after": "e08dbb8e5600550ec9f348100edfb87e63021e26135b0f379952ce16edbd335e"
         }
       ]
     }
