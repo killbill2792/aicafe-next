@@ -85,7 +85,7 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, vie
     }
   };
 
-  const managed = useManagedConversation(id, account.fetch, id ? data.histories[id]?.history : undefined, {
+  const managed = useManagedConversation(id, account.fetch, undefined, {
     disabled: !employee || employee.state !== "active",
     sendDisabled: starting,
     localId,

@@ -4924,23 +4924,31 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Existing owner acceptance checks that the composer disables on pause before the unrelated workforce GET is released; CI not yet verified."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Static Assistant UI message component and single composer status remove duplicated working, stall, sending and Stop surfaces; persistent pending owner request is distinct from confirmed employee state."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Owner journey asserts exactly one Stop and persistent paused status; not verified on live browser."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "08f087a9f9e5d9be1faf504beec35876a37335a781a7cdd16cf68b9db491205d",
-          "after": "50b003e634beacb82a11b0e6b921b69469d261de27d792494d42988ba77f053e"
+          "after": "81f7b61015f105c82293a3cfb005fe030849e67eb2ebf6d6494fe848ea72ba62"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "df8c10de9d70ff003077828aab7190d2ef092bae318a2b4f60dccf4dc07284c0",
-          "after": "4da93ceb46d1d61028a2bf76a3f53fdc21483414a921985edbc19ff7311a17c1"
+          "after": "573f0430511d22c45c58b4f16fc708d3e37bc3ef5adcade0000af80f5329313f"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "8225983a7f803b14cdb970d79b4f6ff05b6ba2952829b77d6c1f3d184cfb3294",
-          "after": "0772d4d32f058ba88eca869437b93a3b3da167e8a83d088d6c0ea1d2dfa346c5"
+          "after": "91309b9b0277db03bdf0546f8f400484ee02b5dd3a15a184d586ee16fbfe9937"
         },
         {
           "id": "artifact:src/presentation/ui.tsx",
@@ -4950,7 +4958,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "509496b5ca53babb18857a13d786ee1230091d08542f3e341fc04e165f6c3fab",
-          "after": "be34ebdea3e43265e661e435fa220c970b9245ff59981d563fa539f54f39ba9a"
+          "after": "8dd94ee60815481d5551d223ef9e211fca75c193fdb72c25863a7a7380f48066"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
@@ -5012,12 +5020,32 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "d74e86d3408ac45d97aa79422b21c321ff7abd48ce0cde86693c38c3522bd739",
-          "after": "af4f70ce8de539cbf6eb49cfaa3526222e5afbc5534f139caf618984c01ad5d6"
+          "after": "5bfe02a83bfc5fdb54455aa8620ff0d6af7217e3b22f25c3f38de159b98aa9a7"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "2eddd6079f39aff0cae9132ec7bab6c24d82b510aa2f745a7e5a7188b14e1ced",
-          "after": "4e626ac3f792a9302a7c084f02cee430bb1db0466d747c20cb20405ed8bd9efd"
+          "after": "c918dea0ba1c811c63ed8b18c0eb50f39ec107ff086304e113ce5b91569d1e8f"
+        }
+      ]
+    },
+    {
+      "id": "native-stable-conversation-runtime-dec2",
+      "title": "One native conversation renderer and status surface",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Remove the redundant initial workspace history projection; keep one native SSE/saved item fold and native Assistant UI runtime. Stable component and turn identity preserve rendering across updates. No new transport, execution, or persistence.",
+      "evidence": [
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "Open thread no longer seeds the runtime with a separate workspace cache; the authorized native stream supplies history."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "7f40a5dee122a54f937779de444aa9d77029e93d49db0b087ae16005cfaa3058",
+          "after": "625c648207da7b0f799a007aa70b27f57178e7387c1951058ad25f948e206634"
         }
       ]
     }

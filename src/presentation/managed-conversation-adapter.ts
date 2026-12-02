@@ -197,10 +197,13 @@ export function toAssistantMessages(
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
 ): ThreadMessageLike[] {
   const order: Array<ThreadMessageLike | Turn> = [];
+  const userTurns = new Set(history.items.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id));
   let current: Turn | undefined;
-  const turnFor = (id: string, turnId: string) => {
+  const turnFor = (_id: string, turnId: string) => {
     if (current?.turnId !== turnId) {
-      current = { id, turnId, parts: [], pendingApproval: false };
+      // The root turn identity is independent of which streamed or saved item arrives first.
+      const segment = order.filter(entry => "parts" in entry && entry.turnId === turnId).length;
+      current = { id: "turn:" + turnId + (segment ? ":" + segment : ""), turnId, parts: [], pendingApproval: false };
       order.push(current);
     }
     return current;
@@ -244,7 +247,7 @@ export function toAssistantMessages(
   const nativeError = history.latestTurn?.error ?? history.executionError;
   const nativeDetail = nativeError ? [nativeError.code, nativeError.message !== nativeError.code ? nativeError.message : undefined].filter(Boolean).join(": ") : undefined;
   if (ended && !(order.at(-1) && "parts" in order.at(-1)!)) {
-    order.push({ id: "ended:" + (history.activeTurnId ?? history.items.at(-1)?.id ?? "session"), turnId: history.activeTurnId ?? "", parts: [], pendingApproval: false });
+    turnFor("", history.latestTurn?.id ?? history.activeTurnId ?? "session");
   }
   const running = history.status === "in_progress";
   return order.map((entry, index): ThreadMessageLike => {
@@ -266,7 +269,7 @@ export function toAssistantMessages(
     const saved = feedback.find((rating) => rating.messageId === feedbackItemId);
     return { id: entry.id, role: "assistant", content: entry.parts, status, metadata: {
       runId: entry.turnId,
-      ...(feedbackItemId ? { custom: { feedbackItemId } } : {}),
+      custom: { ...(feedbackItemId ? { feedbackItemId } : {}), ...(!userTurns.has(entry.turnId) && status.type === "complete" ? { proactive: true } : {}) },
       ...(saved ? { submittedFeedback: { type: saved.rating, ...(saved.comment ? { comment: saved.comment } : {}) } } : {}),
     } };
   });

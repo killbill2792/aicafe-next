@@ -114,7 +114,8 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await input.press("Enter");
   await expect(page.locator(".msg-user").last()).toContainText("pastry waste");
   await expect(page.locator(".working-pill")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stop" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(page.locator(".bubble").last()).toContainText("I'll post what I find here", { timeout: 20_000 });
   await expect(page.locator(".working-pill")).toHaveCount(0, { timeout: 20_000 });
   await capture(page, "thread-light", testInfo);
@@ -281,6 +282,7 @@ test("slash commands run owner operations from the composer", async ({ page }, t
       await command("pause").click();
       await expect(page.locator(".toast")).toContainText("Leo is paused");
       await expect(page.getByRole("textbox", { name: /Message Leo/ })).toBeDisabled();
+      await expect(page.locator(".working-pill")).toHaveText("Paused");
     } finally {
       releaseRefresh();
       await page.unroute("**/api/workforce", holdRefresh);

@@ -163,12 +163,12 @@ export function Profile({ id }: { id: string }) {
     return [...docs, ...artifacts];
   });
   const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");
+  const statePending = data.employeeStatePending[id];
   const moodLine = { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: employee.state === "provisioning" ? "Getting set up" : "Ready for work" }[mood];
   const style = { maxWidth: 600, "--emp": look.accent } as CSSProperties;
 
   async function run(label: string, operation: () => Promise<unknown>, pendingLabel?: string) {
     setBusy(true);
-    if (pendingLabel) nav.toast(pendingLabel);
     try { await operation(); nav.toast(label); return true; }
     catch (error) {
       // A failed pause may have already revoked business access. Read back
@@ -233,7 +233,7 @@ export function Profile({ id }: { id: string }) {
     <div className="scroll"><div className="col mgmt profile" style={style}>
       <div className="profile-hero"><div className="aura" /><EmployeeMark employee={employee} size={128} halo state={mood} />
         <h1>{employee.name}</h1><p>{employee.role}</p>
-        <div className={"mood mood-" + mood}><i />{moodLine}</div>
+        <div className={"mood mood-" + mood} role="status">{statePending === "paused" ? "Pausing…" : statePending === "active" ? "Resuming…" : moodLine}</div>
         <div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}>
           <button className="btn emp" onClick={() => { const recent = conversations.find((c) => c.kind === "conversation"); nav.go(recent ? { name: "thread", id: recent.id } : { name: "home", employee: id }); }} disabled={employee.state !== "active"}>Message</button>
           <button className="btn" onClick={() => setSub("look")}>Edit</button></div>
@@ -262,8 +262,8 @@ export function Profile({ id }: { id: string }) {
       </div>
       <div className="group" style={{ marginTop: 24 }}>
         {employee.state === "paused"
-          ? <button className="g-row" disabled={busy} aria-busy={busy} onClick={() => run(`${employee.name} resumed`, () => data.changeEmployeeState(id, "active"), `Resuming ${employee.name}…`)}><Icon n="play" /><span>Resume {employee.name}</span></button>
-          : <button className="g-row" disabled={busy || employee.state !== "active"} aria-busy={busy} onClick={() => run(`${employee.name} is paused. Routines and ongoing work are on hold.`, () => data.changeEmployeeState(id, "paused"), `Pausing ${employee.name}…`)}><Icon n="pause" /><span>Pause {employee.name}</span></button>}
+          ? <button className="g-row" disabled={busy || !!statePending} aria-busy={busy || !!statePending} onClick={() => run(`${employee.name} resumed`, () => data.changeEmployeeState(id, "active"), `Resuming ${employee.name}…`)}><Icon n="play" /><span>{statePending === "active" ? "Resuming…" : `Resume ${employee.name}`}</span></button>
+          : <button className="g-row" disabled={busy || !!statePending || employee.state !== "active"} aria-busy={busy || !!statePending} onClick={() => run(`${employee.name} is paused. Routines and ongoing work are on hold.`, () => data.changeEmployeeState(id, "paused"), `Pausing ${employee.name}…`)}><Icon n="pause" /><span>{statePending === "paused" ? "Pausing…" : `Pause ${employee.name}`}</span></button>}
         {confirm
           ? <div className="g-row static"><span style={{ flex: 1 }}>Remove {employee.name}? Their access ends and ongoing work stops.</span><button className="btn danger sm" disabled={busy} onClick={async () => { if (await run(`${employee.name} removed`, () => data.mutate(base, { method: "DELETE" }))) nav.go({ name: "team" }); }}>Remove</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></div>
           : <button className="g-row danger" onClick={() => setConfirm(true)}><Icon n="x" /><span>Remove from team</span></button>}

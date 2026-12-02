@@ -381,6 +381,8 @@ function useWorkspaceState(account: Account) {
   });
   const histories = useRef(new HistoryCache());
   const [flashes, setFlashes] = useState<Record<string, number>>({});
+  // This describes the outstanding owner request, not a provider execution state.
+  const [employeeStatePending, setEmployeeStatePending] = useState<Record<string, "active" | "paused" | undefined>>({});
   const [seen, setSeen] = useState<Record<string, number>>(() => readLocal("aicafe:seen", {}));
 
   const request = useCallback(async <T,>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> => {
@@ -547,10 +549,16 @@ function useWorkspaceState(account: Account) {
 
   // Both employee controls project the confirmed API response into the existing
   // workspace store; a catalog read started before it cannot replace that state.
-  const changeEmployeeState = useCallback((id: string, state: "active" | "paused") =>
-    mutate<EmployeeSummary>(endpoints.employee(id) + "/state", { method: "POST", json: { state } }, employee => {
-      setState(s => ({ ...s, employees: s.employees.map(e => e.id === employee.id ? employee : e) }));
-    }), [mutate]);
+  const changeEmployeeState = useCallback(async (id: string, state: "active" | "paused") => {
+    setEmployeeStatePending(s => ({ ...s, [id]: state }));
+    try {
+      return await mutate<EmployeeSummary>(endpoints.employee(id) + "/state", { method: "POST", json: { state } }, employee => {
+        setState(s => ({ ...s, employees: s.employees.map(e => e.id === employee.id ? employee : e) }));
+      });
+    } finally {
+      setEmployeeStatePending(s => ({ ...s, [id]: undefined }));
+    }
+  }, [mutate]);
 
   const employeeMood = useCallback((employee: EmployeeSummary, openThread?: { employeeId: string; running: boolean; awaitingReply: boolean }): AvatarState => {
     if (employee.state === "paused") return "paused";
@@ -579,7 +587,7 @@ function useWorkspaceState(account: Account) {
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, flash, respond, startConversation, employeeMood,
-    refresh: load, retryStartup, refreshCatalog: changed, request, mutate, changeEmployeeState,
+    refresh: load, retryStartup, refreshCatalog: changed, request, mutate, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>
