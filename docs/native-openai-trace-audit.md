@@ -95,3 +95,26 @@ Official references:
 - https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/sessions/methods/create
 
 No production app settings, native sessions or business database rows were changed by these read-only audits. The temporary previews created diagnostic build records only.
+
+
+## Owner-authorized direct native reference run (December 1, 2026 PST)
+
+This is the provider-only reference, not AI Cafe acceptance. Used the protected preview build path above with official OpenAI SDK 7.65.0 and gpt-6-luna, fresh synthetic sessions, no application runtime/business credentials, no GitHub workflow, and no existing employee reactivation. The two native session spending limits were 30 and 100 cents. Temporary diagnostic source was inlined in preview builds only, not shipped to the application. Three previews were necessary because the observer initially mistook an idle session or unchanged pending-action snapshot for a settled turn; no ambiguous input was automatically replayed. The latter diagnostic explicitly cancelled a test turn and then issued a new test question.
+
+Evidence: [initial](https://vercel.com/stylits-projects/aicafe-next/Eos69AhqLwHrter4J9Rk4pHfZgiN), [same-session recovery](https://vercel.com/stylits-projects/aicafe-next/5atFKhzoQTdRySJSen4s4RgpePSk), [completed diagnostic build](https://vercel.com/stylits-projects/aicafe-next/HLhBxxYb6ffFboLb8X4ovSZgezxu). Final build READY, target null, aliases empty; browser test cancel requested, terminal cancellation not re-read. No production changes.
+
+| Native exercise | Recorded result | Input / cached / output tokens | Observation time |
+| --- | --- | --- | --- |
+| Fresh web-only, environment none, example.com page title | Correct answer, one web_search call | 19,031 / 9,429 / 62 | 7.793s |
+| Same web question in hosted session with native MCP, computer and deferred small function | Correct answer, one web_search call; later settled usage | 24,374 / 12,074 / 163 | 7.958s to initial idle snapshot, not durable completion |
+| First human question, answer then diagnostic cancellation | Native required_action + waiting turn; persisted function_call_output; cancelled | 39,079 / 24,765 / 261 | Not comparable due to observer correction |
+| Reopened session, blocking synthetic color question and answer | Same turn completed, answer persisted, final text “You prefer blue.” | 28,466 / 28,253 / 111 | 5.625s to pending + 5.491s from answer to completion |
+| Official OpenAI docs MCP | Three search calls and one fetch, correct cancellation event | Turn usage unavailable at snapshot | 18.909s |
+| Two native subagents and hosted artifact | Two create_subagent calls; native command execution; artifact listed at 106 bytes | Root turn 225,591 / 210,899 / 1,133 | 28.098s |
+| Hosted browser | Native browser_origin_access approval observed; not granted; cancel requested | Not settled at snapshot | 22.014s to permission request |
+
+The hosted aggregate at last observed snapshot was 472,305 input, 412,499 cached input and 2,321 output; spend consumed 2 cents at that snapshot. Web-only consumed 1 cent. Accounting visibly lagged and aggregation includes subagent work; do not sum aggregate and child/root totals, or call these final billed amounts. The two web controls have different tool configurations, so the difference is not a controlled estimate of any specific feature.
+
+**Native contracts demonstrated:** creation, web search, persisted history/recovery, exact blocking call and turn identity, same-turn result and continuation, cancellation and reopening, optional direct public service-origin MCP, native delegation and artifact listing, native browser approval. Idle was returned concurrently with an in_progress turn; after tool-result acknowledgement a stale waiting snapshot was visible. In both cases subsequent reads converged. Use native event/turn/result evidence, not inferred ready/closed flags or auto-resubmission. No demonstrated need for a custom lifecycle engine. This does not prove streaming event order or the actual Assistant UI renderer contract.
+
+**Not proven:** browser navigation after approval; native UI form rendering, attachments, widgets and mobile reconnection; independent saved-agent credentials/delegation vs in-session subagents; production business MCP/Vault and tenant authorization; native scheduling, source sync, full resource lifecycle; controlled eager/deferred production schema, history, data volume and hosted screenshot comparisons. No custom limits or tool-choice policy proposed. Keep this reference as developer-only evidence, never inject it into employee prompts. Maintain a source-backed native capability inventory and use direct upstream examples/pinned interfaces before any connector code change.
