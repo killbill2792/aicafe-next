@@ -10,8 +10,8 @@ import {configuredToastLiveRead} from "../../src/integration/pos/toast/live-read
 const business="0200c26e-b971-4236-ac6b-56dd191ec59b";
 const employee="de79f725-eb4a-57a5-af65-ed82931c6796";
 const agentId="agent_6b0df6e363588191b52c01e3f2fef103";
-const emit=(key:string,v:unknown)=>console.log("TOAST_AUTONOMY "+key+" "+JSON.stringify(v));
-const questions=[["business","How has our cafe performed since opening on August 22, 2026? What should I focus on next month?"],["labor","Did any of our employees miss meal breaks in November 2026? How many, and are there any payroll discrepancies I should look into?"]] as const;
+const emit=(key:string,v:unknown)=>console.log("TOAST_NATIVE_BLOCKS "+key+" "+JSON.stringify(v));
+const questions=[["business","How has our cafe performed since opening on August 22, 2026? What should I focus on next month?"],["labor","Did any of our employees miss meal breaks in November 2026? How many, and are there any payroll discrepancies I should look into?"],["daily","How did our cafe do on November 30, 2026?"]] as const;
 type Dict=Record<string,any>;
 const asObject=(v:unknown):Dict=>v&&typeof v==="object"&&!Array.isArray(v)?v as Dict:{};
 function project(v:unknown,paths:string[][]):unknown{
@@ -38,9 +38,21 @@ function shape(v:unknown,depth=0):unknown{
   if(v&&typeof v==="object")return Object.fromEntries(Object.entries(v).slice(0,100).map(([k,x])=>[k,shape(x,depth+1)]));
   return v===null?"null":typeof v;
 }
+// Preserve the original response, not precomputed metrics. Function output
+// arrays are the native Agents API format; each string stays below its cap.
+function contentBlocks(encoded:string){
+  const blocks:{type:"input_text";text:string}[]=[];
+  let i=0;
+  while(i<encoded.length){
+    let end=Math.min(i+480000,encoded.length);
+    if(end<encoded.length&&/[\uD800-\uDBFF]/.test(encoded[end-1]))end--;
+    blocks.push({type:"input_text",text:encoded.slice(i,end)});i=end;
+  }
+  return blocks;
+}
 const tools=[
-  {type:"function",name:"toast_operations",description:"Discover the authorized live Toast restaurant and official read-only operations. Source metadata includes scope, pagination and documentation.",async:false,parameters:{type:"object",properties:{},additionalProperties:false}},
-  {type:"function",name:"toast_read",description:"Fetch one live Toast API response. Use operation and restaurant ID from discovery. Pass provider query parameters as strings. Optional fields are dot-separated JSON field paths selected by you to reduce the response size; array structure is preserved. Tab labels are pseudonymized consistently for this aggregate test. A response that exceeds the transport limit returns a field shape, not a partial result.",async:false,parameters:{type:"object",properties:{restaurantId:{type:"string"},operation:{type:"string"},entityId:{type:"string"},query:{type:"object",additionalProperties:{type:"string"}},fields:{type:"array",items:{type:"string"}}},required:["restaurantId","operation"],additionalProperties:false}},
+  {type:"function",name:"toast_operations",description:"Discover the authorized live Toast restaurant and official read-only operations. Source metadata includes scope, official request parameters where available, pagination and documentation.",async:false,parameters:{type:"object",properties:{},additionalProperties:false}},
+  {type:"function",name:"toast_read",description:"Fetch one live Toast API response. Use operation and restaurant ID from discovery. Pass provider query parameters as strings. Optional fields are dot-separated JSON field paths selected by you to reduce the response size; array structure is preserved. Tab labels are pseudonymized consistently for this aggregate test. Output is JSON. Large responses use native text content blocks: concatenate their text in order to reconstruct the same JSON. A response beyond the total payload limit returns a field shape, not a partial result.",async:false,parameters:{type:"object",properties:{restaurantId:{type:"string"},operation:{type:"string"},entityId:{type:"string"},query:{type:"object",additionalProperties:{type:"string"}},fields:{type:"array",items:{type:"string"}}},required:["restaurantId","operation"],additionalProperties:false}},
 ] as const;
 test("owner-authorized blind Luna to live Toast",async()=>{
   if(process.env.VERCEL_ENV!=="production"||!process.env.OPENAI_API_KEY||!process.env.SUPABASE_SERVICE_ROLE||!process.env.TOKEN_ENCRYPTION_KEY||!process.env.TOAST_ALLOWED_API_HOSTS){
@@ -66,11 +78,11 @@ test("owner-authorized blind Luna to live Toast",async()=>{
     try{
       const session=await api.sessions.create({agent_id:agentId,agent:{
         model:saved.model,multi_agent:saved.multi_agent,
-        instructions:saved.instructions??"",
-        tools:[...saved.tools.filter(t=>t.type==="web_search"||t.type==="computer_use"||t.type==="tool_search"),{type:"programmatic_tool_calling",enabled:true},...tools] as any},environment:{type:"openai_hosted",network:{access:"enabled"}},spend_control:{limit:75},
+        instructions:(saved.instructions??"").split("\n").filter(line=>!line.includes("The business SQL connection exposes")).map(line=>line.replace(" Your assigned responsibilities and objectives are available through employee_profile.","")).join("\n"),
+        tools:[...saved.tools.filter(t=>t.type==="web_search"||t.type==="tool_search"),{type:"computer_use",include_screenshots:true},{type:"programmatic_tool_calling",enabled:true},...tools] as any},environment:{type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"}},spend_control:{limit:75},
         metadata:{kind:"toast_direct_acceptance",acceptance_id:randomUUID(),case:label},input:question});
       sessionId=session.id;active.add(sessionId);
-      emit("START",{label,sessionId,question,tools:session.agent.tools.map((t:any)=>({type:t.type,name:t.name})),spendLimitCents:75,environment:session.environment?.type??null,preloadedFiles:0,savedInstructions:true,multiAgent:saved.multi_agent?.enabled??null});
+      emit("START",{label,sessionId,question,tools:session.agent.tools.map((t:any)=>({type:t.type,name:t.name})),spendLimitCents:75,environment:session.environment?.type??null,preloadedFiles:0,savedInstructions:true,unavailableSqlAndProfileReferencesRemoved:true,multiAgent:saved.multi_agent?.enabled??null});
       let turn:any;
       for(let loops=0;Date.now()-started<210000&&loops<220;loops++){
         const s=await api.sessions.retrieve(sessionId);
@@ -103,7 +115,20 @@ test("owner-authorized blind Luna to live Toast",async()=>{
           const encoded=JSON.stringify(result);
           record.ok=success;record.ms=Date.now()-at;record.bytes=Buffer.byteLength(encoded);if(!success)record.error=asObject(result).error;
           calls.push(record);emit("CALL",{label,...record});
-          await api.sessions.events.create(sessionId,{"Idempotency-Key":randomUUID(),events:[{type:"agent.session.input.tool_result",turn_id:a.turn_id,call_id:a.call_id,success,output:encoded}]});
+          const blocks=contentBlocks(encoded);
+          let output: string | typeof blocks=encoded.length>480000?blocks:encoded;
+          if(Buffer.byteLength(JSON.stringify(output))>3900000){success=false;result={error:"Result exceeds total payload limit; request smaller provider pages or select fields."};output=JSON.stringify(result);}
+          try{
+            await api.sessions.events.create(sessionId,{"Idempotency-Key":randomUUID(),events:[{type:"agent.session.input.tool_result",turn_id:a.turn_id,call_id:a.call_id,success,...(success?{output}:{error:String(asObject(result).error??"Request failed")})}]});
+            emit("DELIVERED",{label,operation:record.operation,success,format:Array.isArray(output)?"content_blocks":"string",blocks:Array.isArray(output)?output.length:1,characters:encoded.length,bytes:record.bytes});
+          }catch(e){
+            const failure=e as any;
+            emit("DELIVERY_REJECTED",{label,operation:record.operation,status:failure?.status??null,code:failure?.code??null,format:Array.isArray(output)?"content_blocks":"string",characters:encoded.length});
+            if(failure?.status!==400&&failure?.status!==413)throw e;
+            const state=await api.sessions.retrieve(sessionId);
+            if(!state.required_actions?.some(x=>x.type==="function_call"&&x.call_id===a.call_id))throw e;
+            await api.sessions.events.create(sessionId,{"Idempotency-Key":randomUUID(),events:[{type:"agent.session.input.tool_result",turn_id:a.turn_id,call_id:a.call_id,success:false,error:"Native tool output size or format rejected. Request fewer records or fields."}]});
+          }
         }
         if(!actions.length){
           const ts=await api.sessions.turns.list(sessionId,{limit:10});
