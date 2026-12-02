@@ -4526,7 +4526,7 @@
         {
           "id": "architecture-proposal:docs/native-openai-trace-audit.md",
           "before": null,
-          "after": "4efe6909b0b175268b913b912445f4d60ddcab49aaab78045d244275b0cfca47"
+          "after": "1958c5ebd6be14777c700cbdac4b9ea7282a3fca9c16d42b40cc2a7f5e9f0968"
         },
         {
           "id": "artifact:AGENTS.md",
@@ -4541,7 +4541,7 @@
         {
           "id": "artifact:docs/native-openai-trace-audit.md",
           "before": null,
-          "after": "4efe6909b0b175268b913b912445f4d60ddcab49aaab78045d244275b0cfca47"
+          "after": "1958c5ebd6be14777c700cbdac4b9ea7282a3fca9c16d42b40cc2a7f5e9f0968"
         }
       ]
     },
@@ -4706,6 +4706,53 @@
           "id": "service-or-data-config:supabase/migrations/20261202080207_retire_legacy_rollup_refresh_queue.sql",
           "before": null,
           "after": "afabd513be97920184bad0dc94428811ce03cf42e2c14f1b65171139b27e6281"
+        }
+      ]
+    },
+    {
+      "id": "retire-verified-legacy-runtime-tables",
+      "title": "Retire 74 explicitly verified legacy tables and direct obsolete SQL routines",
+      "owner": "business",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "managed-tools-and-delegation"
+      ],
+      "necessity": "Owner authorized deletion of the 97 prior legacy candidates. Expanded native dependency inspection separates actual obsolete runtime from a required archive partition, reachable legacy dependencies and source/consent evidence. Remove confirmed legacy runtime rather than preserve duplicate workforce.",
+      "ownership": "Native PostgreSQL migration with exact explicit targets, RESTRICT, current Next root inspection, source-receipt and inactive legacy lease guards. No new model routing, scheduler, storage mechanism or connector.",
+      "replacementImpact": "Applied production migration removes 74 tables and 123 directly associated functions. Immediate catalog verifies 80 Next-readable relations, 13,204 archived orders, archive partition and five paused employees retained. Most recent receipt at first check preceded migration; live post-DDL sync not yet established. 23 candidates retained for explicit dependency or original data disposition, including actual archive partition. Existing full legacy-schema replay remains unverified. Proposed provider-direct test is documented only, not connected; no credential transfer or inference.",
+      "authorization": "Owner explicitly requested legacy retirement; original source and authorization preservation remains mandatory, no CASCADE or unrelated archive partition deletion.",
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL dependency tracking",
+          "reference": "https://www.postgresql.org/docs/17/ddl-depend.html",
+          "result": "Exact target and function catalog, RESTRICT, no external FK or catalog dependent outside selected group."
+        },
+        {
+          "name": "OpenAI native sandbox Vault",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/vaults",
+          "result": "Document isolated direct Toast test with restricted host and short-lived authorized access token. No new POS replica or agent framework; actual permission and authentication not tested."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261202081519_retire_verified_legacy_runtime_tables.sql",
+          "observation": "Exact applied live migration SQL, 74 tables and 123 obsolete routines, verified catalog and source receipt guard."
+        },
+        {
+          "path": "docs/native-openai-trace-audit.md",
+          "observation": "Direct-provider experiment contract, existing credential blocker, exact 23 retained candidates and immediate postchecks."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261202081519_retire_verified_legacy_runtime_tables.sql",
+          "before": null,
+          "after": "dbd66f4a92b9f1f067bb232b72e8a0c76b34a074c24fec5287876f644cbd5661"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261202081519_retire_verified_legacy_runtime_tables.sql",
+          "before": null,
+          "after": "dbd66f4a92b9f1f067bb232b72e8a0c76b34a074c24fec5287876f644cbd5661"
         }
       ]
     }
