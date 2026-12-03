@@ -56,6 +56,16 @@ jobs:
         run: node dev/verification/kit.cjs setup --core
       - name: Exact architecture change inventory (hashes only)
         run: node dev/verification/kit.cjs architecture-audit --inventory
+      - name: Live NVIDIA inference contract
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          if [ -z "${NVIDIA_API_KEY:-}" ]; then
+            echo "No NVIDIA credential configured. Raw verification runs the recorded inference test."
+            exit 0
+          fi
+          npm test -- src/ai/managed-agents.test.ts -t "configurable inference"
       - name: Obtain the production Supabase Queues version for PostgreSQL tests
         run: |
           curl --fail --silent --show-error --location --retry 3 \
@@ -69,16 +79,6 @@ jobs:
         run: node dev/verification/kit.cjs check
       - name: Shared context
         run: node dev/verification/kit.cjs context
-      - name: Live NVIDIA inference contract
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-        env:
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-        run: |
-          if [ -z "${NVIDIA_API_KEY:-}" ]; then
-            echo "No NVIDIA credential configured. Raw verification already ran the recorded inference test."
-            exit 0
-          fi
-          npm test -- src/ai/managed-agents.test.ts -t "configurable inference"
       - name: Read historical PR 6 snapshot
         if: steps.scope.outputs.tool_changes == 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683

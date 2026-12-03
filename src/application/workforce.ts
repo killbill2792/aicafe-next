@@ -5,7 +5,7 @@ import { z } from "zod";
 import { promptUserTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
-import { ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
+import { connectLiveToast, ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
 import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot } from "./conversation-contract";
 
@@ -1106,7 +1106,7 @@ export function configuredWorkforce() {
       store,
       grantSecret,
       env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY
-        ? async (businessId) => (await import("../integration/pos/toast/live-read.server")).configuredToastLiveRead(businessId)
+        ? connectLiveToast
         : undefined,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),

@@ -5650,13 +5650,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Single synthetic browser thread covers approvals, widgets, artifacts, pending-question reload, interruption and persisted answer recovery."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Exercises the public integration entry point for the live vendor connector with a synthetic transport."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/handoffs/team1.md",
           "before": null,
-          "after": "a70a0d01978160c58b0e37362d1d066256eb84031ed6478baed06bfe25bdb571"
+          "after": "04c52589fb6f1589823e6ee6479da47d0f51c0a4a12ac71118af8253d36f687e"
         },
         {
           "id": "artifact:app/api/employee-mcp/route.ts",
@@ -5671,17 +5675,17 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "02fc478686bed1d9e0b404a4ad50e1b7fc28d8859b6dbd1b8f3b452d34c94246",
-          "after": "d1cbee819d57cf381b2cdcd72e8222a673bd4f25edcc0e57c44beb13c9417ee3"
+          "after": "53c4e633c070afb17d56f347c0f3164ae9b15be067bf9d9cd818b487b88fa641"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "99895e1208fc714dd999a0d3fb5878b254e170cbb3a386bce8c414df06770c21",
-          "after": "e77915052191cf942b3d19db1a2654d0b2cc1b2bc12296a2ce04ac454f191ac4"
+          "after": "779e741fe3e8b0f49a3a08f22c5721b201482543722dcf504983680bc8c4e489"
         },
         {
           "id": "artifact:docs/handoffs/team1.md",
           "before": null,
-          "after": "a70a0d01978160c58b0e37362d1d066256eb84031ed6478baed06bfe25bdb571"
+          "after": "04c52589fb6f1589823e6ee6479da47d0f51c0a4a12ac71118af8253d36f687e"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
@@ -5701,7 +5705,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "fad81fd75b23d3009762d1abf1d0d34b84f9801e6ed2bbc4b918473c2f402ae6",
-          "after": "dc05fb448976e6d1f6d7b3bef15ebaf6e49abafdf6b636376ece29af802d4ccb"
+          "after": "da004708618fd4a4faae6db06f18cdff231dbedbd231b210b98faa1c55da1257"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -5716,12 +5720,12 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "9d17a73b455b533985d80cd810c887d4ad336f1c0d918fb441625751a0b9cb66",
-          "after": "b9c2632d7846bfe95d492f3ba38b71c6d89b674d77d47b496759fd9b968ed58d"
+          "after": "69ffac4e307c4aa8c507c22644aa8305b342812c51804d7adde20786a1e9b490"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "85e0bb4db948ad75557d7ad9515347e7eeba1e602e82f8f8f807c0c70ef1901b",
-          "after": "f63e0aa4e0ce344e9cbbeab094a61306086159418d6baf5fe8a089e086592f37"
+          "after": "fbabfc3397e839c6fd36e92dfa023fc4d12fcd5f57a5fc41d35b44d711e1dc9d"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
@@ -5736,6 +5740,16 @@
         {
           "id": "cross-block-use:application->src/business/business-records.ts",
           "before": "fce92cffd489cc4b07ce49a0b5643025292c9761cf9b91890dfe48deac3599e3",
+          "after": null
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "d942d2a62ef354dc274cdaa45e9741f75dc58728bc54c1ed8d58b057fcd89291",
+          "after": "f83a424622f7f7c667e3ac2a772b77e73475c8f7304ea5cfd13ef741d6b991b8"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/pos/toast/live-read.server.ts",
+          "before": "2419cfe7f2ed8985be17b4c8702dd45e2d3a6346a83471f49cf0dc5149532f2a",
           "after": null
         },
         {
@@ -5756,7 +5770,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "78d8a738a3d4e958e8339b952c78f8f174141edbff086b5188f932ad7881d3ae",
-          "after": "fd0cf778fc25245e437b1f89a71295c7cf21697adc3c785aa5d2a977c9b80641"
+          "after": "b7bcebfd1537743bdf79bca190feb3d3795c3ed088c0bbd1c06c4983a1b09f88"
         },
         {
           "id": "transport:app/api/employee-mcp/route.ts",
@@ -5780,7 +5794,7 @@
       "title": "Run the NVIDIA inference contract when trusted CI has a credential",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "A manually dispatched main-branch workflow can pass an optional NVIDIA credential to the existing synthetic test. Pull requests use recorded inference and receive no NVIDIA secret. The workflow does not add product execution, storage or dependencies.",
+      "rationale": "A manually dispatched main-branch workflow can pass an optional NVIDIA credential to the existing synthetic test. Pull requests use recorded inference and receive no NVIDIA secret. The workflow does not add product execution, storage or dependencies. Run the optional contract before the broader verification gate so an unrelated failure cannot suppress its result.",
       "evidence": [
         {
           "path": ".github/workflows/development-verification.yml",
@@ -5795,7 +5809,17 @@
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6",
-          "after": "2917237be54f31605eff22245c8b904f7739ebcff74c64d6d3fc75a12b583adc"
+          "after": "eb618a3cbdcca26f32e02e185b65298b658def38886f531e00c8bcfd24b378e8"
+        },
+        {
+          "id": "artifact:node_modules",
+          "before": null,
+          "after": "cdbbf226a3d395dcbf73afb45ebf1222651dea0f1c676517f1318ab601ce1c60"
+        },
+        {
+          "id": "runtime-artifact:node_modules",
+          "before": null,
+          "after": "cdbbf226a3d395dcbf73afb45ebf1222651dea0f1c676517f1318ab601ce1c60"
         }
       ]
     }

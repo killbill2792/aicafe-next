@@ -168,6 +168,12 @@ function emulator() {
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
+  const userInput = (turn, input) => {
+    const content = typeof input === "string" ? [{ type: "input_text", text: input }] : input ?? [];
+    return { ...text(turn, "user", ""), content };
+  };
+  const inputText = (messages) => messages.flatMap(message => message.content)
+    .filter(part => part.type === "input_text").map(part => part.text).join("\n");
   // Assistant UI's generative UI tools: `present` runs on the business MCP server and returns at once; `prompt_user`
   // is a native blocking function call whose result is the owner's answer.
   const present = (turn, tree) => ({
@@ -311,24 +317,25 @@ function emulator() {
         s.environmentId = id("env"); s.files = (body.environment.files ?? []).map(file => ({ environment_id: s.environmentId, object: "agent.environment.file", path: file.path, size_bytes: Buffer.from(file.data, "base64").length }));
       }
       sessions.set(s.id, s);
-      const input = typeof body.input === "string" ? body.input : JSON.stringify(body.input);
+      const messages = typeof body.input === "string"
+        ? [userInput("t0", body.input)]
+        : (body.input ?? []).map(message => userInput("t0", message.content));
+      const input = inputText(messages);
       // A provider-contract fixture only: the actual application does not recognize this task string.
       if (s.hosted && input.includes("Computer acceptance")) {
         const turn = id("turn");
-        const prompt = typeof body.input === "string" ? body.input : body.input.flatMap(message => message.content ?? []).filter(part => part.type === "input_text").map(part => part.text).join("\n");
-        s.items.push(text(turn, "user", prompt), text(turn, "assistant", "Opening the requested report site.", "commentary"));
+        s.items.push(...messages.map(message => ({ ...message, turn_id: turn })), text(turn, "assistant", "Opening the requested report site.", "commentary"));
         s.turns.push({ id: turn, status: "waiting", subagent_id: null });
         s.required = [{ type: "computer_use_approval_request", request_id: id("req"), turn_id: turn,
           request: { type: "browser_origin_access", origin: "https://reports.example.test", reason: "Read reports" } }];
         s.status = "requires_action";
         return send(200, sessionView(s));
       }
-      s.items.push(text("t0", "user", input));
       s.turns.push({ id: "t0", status: "completed", subagent_id: null });
       const proactive = s.metadata.kind === "work";
-      if (proactive) s.items.shift();
+      if (!proactive) s.items.push(...messages);
       completeTurn(s, input, { stream: false });
-      if (!proactive) s.items.find((i) => i.role === "user").turn_id = s.turns.at(-1).id;
+      if (!proactive) for (const message of messages) message.turn_id = s.turns.at(-1).id;
       return send(200, sessionView(s));
     }
     if (p === "/agents/sessions" && req.method === "GET") {
@@ -451,16 +458,16 @@ function emulator() {
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             continue;
           }
-          const content = event.input?.[0]?.content;
-          const value = typeof content === "string" ? content : (content ?? []).map((c) => c.text ?? "").join("\n");
           const key = req.headers["idempotency-key"];
           if (key && s.keys?.has(key)) continue;
           (s.keys ??= new Set()).add(key);
-          const user = text("pending", "user", value);
-          completeTurn(s, value, { stream: true });
-          user.turn_id = s.turns.at(-1)?.id ?? user.turn_id;
-          s.items.push(user);
-          emit(s.id, { type: "agent.session.turn.item.done", item: user });
+          const messages = (event.input ?? []).map(message => userInput("pending", message.content));
+          completeTurn(s, inputText(messages), { stream: true });
+          for (const user of messages) {
+            user.turn_id = s.turns.at(-1)?.id ?? user.turn_id;
+            s.items.push(user);
+            emit(s.id, { type: "agent.session.turn.item.done", item: user });
+          }
         }
         return send(200, { object: "list", data: [] });
       }
