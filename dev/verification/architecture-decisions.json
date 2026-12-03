@@ -5592,6 +5592,59 @@
           "after": "02fc478686bed1d9e0b404a4ad50e1b7fc28d8859b6dbd1b8f3b452d34c94246"
         }
       ]
+    },
+    {
+      "id": "team1-native-root-turn-recovery-dec3",
+      "title": "Keep native root-turn state through idle and recovery",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Corrects the existing session and turn projection using the same native SDK reads and event, snapshot and runtime interfaces. No second state authority, transport or capability owner. The handoff records observations and outstanding verification.",
+      "evidence": [
+        {
+          "path": "docs/handoffs/team1.md",
+          "observation": "Links to the provider contract and authenticated historical native trace with simultaneous idle session and in-progress root turn."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Saved root status and pending call survive an idle session response. A settled root stays idle."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "One synthetic lifecycle keeps a pending question visible, recovers saved content and renders the next interruption through existing message parts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/handoffs/team1.md",
+          "before": null,
+          "after": "1a22b9f198bb5c2285e01538a1a114a58ddf571b27b54668881ff5370aab83d2"
+        },
+        {
+          "id": "artifact:docs/handoffs/team1.md",
+          "before": null,
+          "after": "1a22b9f198bb5c2285e01538a1a114a58ddf571b27b54668881ff5370aab83d2"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "addcfe661388fd3dff9b32764aae000f81f392d1dbe06d9e248dc05e44edc0f6",
+          "after": "49391861137c5e82a223d9faf1fb5aad3c59f14bfd2c740b5bac956ddc29eb6b"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "98a90f303fff3657d1d4f502ef07dc08b42705072118b736069285c3a45cccde",
+          "after": "054b300e0efff2b2b67f1f8202002bb3df88ad8df6b3472782ec4c214ce1c4cf"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "0a20731bd727eb8f57f2bb2a1401a4168369308363b8c7ec938a476b9aa25ad0",
+          "after": "b89ab4452c288f08448efa5ccdeca1c21711abc1349f55731fce17e773ae0814"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "eaedcc75661678972d014b3dcbffe5a8a9a3f3473450c7f4dc421b1153e2ef4f",
+          "after": "be854e791acc8aa25b2faefaffc3c76a6b0bce755aeb948d484567cb92578a9d"
+        }
+      ]
     }
   ]
 }

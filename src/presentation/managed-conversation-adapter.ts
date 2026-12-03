@@ -76,7 +76,6 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       content[event.content_index] = { type: "output_text", text };
       return { ...history, items: upsert(history.items, { ...item, content }) };
     }
-    // A session that is working, idle or failed is no longer waiting on any required action.
     case "agent.session.turn.in_progress":
       return { ...history, status: "in_progress", activeTurnId: event.turn_id,
         latestTurn: { id: event.turn_id, status: "in_progress" }, executionError: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
@@ -86,6 +85,9 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
       return { ...history, activeTurnId: undefined, latestTurn: event.turn, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.idle":
+      // The session event triggers a saved-state refresh. The known root
+      // turn and its required actions remain visible until native evidence changes.
+      if (nativeTurnRunning(history)) return history;
       return { ...history, status: "idle", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.failed":
       return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
