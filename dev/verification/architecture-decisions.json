@@ -5592,6 +5592,274 @@
           "after": "02fc478686bed1d9e0b404a4ad50e1b7fc28d8859b6dbd1b8f3b452d34c94246"
         }
       ]
+    },
+    {
+      "id": "team2-employee-live-vendor-boundary",
+      "title": "Limit employee business system reads to authorized provider tools",
+      "owner": "integration",
+      "necessity": "The old MCP tool accepted employee-written PostgreSQL and delegated to a reader that exposed copied POS evidence. The owner requires employee POS access through authorized vendor tools and continued independent Toast synchronization.",
+      "ownership": "The official MCP server owns tool discovery and dispatch. AI Cafe grants scope the employee and workplace. Toast owns the native response and effective scope checks. The archival source writer and owner evidence remain under the separate business service.",
+      "replacementImpact": "Remove the employee SQL registration, request callback, credential issuer call and stale instruction. Use the existing configured Toast transport behind the public integration entry point. Separately revoke the previously issued database logins in the shared migration. Synchronization keeps its existing source writer and schedule.",
+      "authorization": "Owner employee data-access rule and instruction to make recorded-provider CI pass, keep Toast sync running and block employee POS-table access, December 3, 2026.",
+      "capabilities": [
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Official MCP tool registry through Streamable HTTP",
+          "reference": "https://github.com/modelcontextprotocol/typescript-sdk",
+          "result": "Tool registration and discovery are the execution allowlist. Both listing and invocation omit the retired tool. This removes the callback and dedicated SQL result path without adding middleware."
+        },
+        {
+          "name": "Toast API machine credentials and effective restaurant permissions",
+          "reference": "https://doc.toasttab.com/doc/devguide/authentication.html",
+          "result": "Reuse existing vendor transport, provider bearer renewal and verified location mapping. Permission metadata applies consistently to live discovery and invocation, while the native vendor remains authoritative."
+        },
+        {
+          "name": "PostgreSQL privilege revocation",
+          "reference": "https://www.postgresql.org/docs/17/sql-revoke.html",
+          "result": "The separate shared database migration withdraws previously issued reader access without changing the source archive or employee memory. This complements retiring the tool and its credential-issuance call."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Official MCP transport rejects the retired SQL tool and exercises a synthetic live Toast response, scoped discovery, wrong-tenant denial, bearer recovery and revocation before release."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL verifies authorized employee and owner lifecycle, native receipts, vendor result revocation and tenant isolation using synthetic provider sessions."
+        },
+        {
+          "path": "app/api/cron/pos-sources/route.test.ts",
+          "observation": "The existing cron authorization test stays in the application suite. Cron configuration, route, and the Toast source writer stay in the same production paths."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/api/employee-mcp/route.ts",
+          "before": "4feeaccec65d9df9ecc8120dcbed8bd3a67d8eeee6b4de9a90227ea78c310bb1",
+          "after": "1b2bfb290dbe1d4b232e9ced3cf4ca008f4f15b75bf3dacbae60b6232fadd78e"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "fad81fd75b23d3009762d1abf1d0d34b84f9801e6ed2bbc4b918473c2f402ae6",
+          "after": "da004708618fd4a4faae6db06f18cdff231dbedbd231b210b98faa1c55da1257"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "0ef81dfef4010c9534c77c972734cda6c700b311d6b2b0acbbec82a9462ba212",
+          "after": "5bc67ec4eec9aad02d1974228e48e08bb0d29ad432fad75317e12e4c96f12326"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "d889e7224517d836dd579c8415bdc2c469692e005ba23d249e66fefb015f491f",
+          "after": "fbabfc3397e839c6fd36e92dfa023fc4d12fcd5f57a5fc41d35b44d711e1dc9d"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.ts",
+          "before": "7f60401e6b26147548b9c53ba614d7f67c9dfba2ca3706dc250f4b5cd97e0698",
+          "after": "fd5cd0c10080405d23968d3e4d784dc6d503ba1d3f2e26cae2ed5a4378abe106"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "63b35641dbb6624a01f2718f7dfa4b12eecac7da97c68ef1b8c89f69a3f8780f",
+          "after": "b1ee467e7c688f65c6f80b69637276fe61e8b29d1a224851e37212e337494d29"
+        },
+        {
+          "id": "cross-block-use:application->src/business/business-records.ts",
+          "before": "fce92cffd489cc4b07ce49a0b5643025292c9761cf9b91890dfe48deac3599e3",
+          "after": null
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "d942d2a62ef354dc274cdaa45e9741f75dc58728bc54c1ed8d58b057fcd89291",
+          "after": "f83a424622f7f7c667e3ac2a772b77e73475c8f7304ea5cfd13ef741d6b991b8"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/pos/toast/live-read.server.ts",
+          "before": "2419cfe7f2ed8985be17b4c8702dd45e2d3a6346a83471f49cf0dc5149532f2a",
+          "after": null
+        },
+        {
+          "id": "cross-block-use:unowned->src/integration/pos/toast/live-read.server.ts",
+          "before": "639e22c60fb9526acf65a3ce1cd2cc376993cab7b2cdf91ecb65aede89b65541",
+          "after": null
+        },
+        {
+          "id": "endpoint:app/api/employee-mcp/route.ts",
+          "before": "c7ba24cbd3fe4cec08d4e8bd44a83fcf8a0332f05f48c3c5e151b264066f7d2b",
+          "after": "67786e6193b3dab24d8239a6816afddb00a53ec3da2cbf809f829737dbdf3787"
+        },
+        {
+          "id": "external-interface:application:next/server",
+          "before": "af135d19c1a1017822a34a2d31c6b74ae127abd9df179ac789fe772e6427869f",
+          "after": null
+        },
+        {
+          "id": "external-interface:unowned:node:crypto",
+          "before": "59976acfab3a3e7012574c4e8aa41a32f4df47c68a570b32b88581179834809a",
+          "after": null
+        },
+        {
+          "id": "external-interface:unowned:node:timers/promises",
+          "before": "23b025c6bd851623bb900e7a805bcda03965ba7279ac6bd6fb42cc8cf0167f46",
+          "after": null
+        },
+        {
+          "id": "external-interface:unowned:node:zlib",
+          "before": "efc7772d2d742a30a559291e5a6457882323cf5901040401fb2a1a658ab2f128",
+          "after": null
+        },
+        {
+          "id": "external-interface:unowned:openai",
+          "before": "b7fd8d7638b77847105f3f20ac446fa86b46c8d35bb4ffbd75fd8bbce6e3717d",
+          "after": null
+        },
+        {
+          "id": "external-interface:unowned:vitest",
+          "before": "1cda65813f3c65f19802540fb7b5b432329de7cd09fe2d2f504adcff17dea1cc",
+          "after": null
+        },
+        {
+          "id": "native-capability-candidate:dev/verification/toast-autonomy.manual.test.ts",
+          "before": "0c45734450d703a49e17dbd7be0b5f21a1d210ac665502550272a7d2b9b5f81a",
+          "after": null
+        },
+        {
+          "id": "native-capability-candidate:dev/verification/toast-live-acceptance.test.ts",
+          "before": "f88e7433eb12c9a64fb587833222e2a109cabe653baa9cb307c118e23a978bb6",
+          "after": null
+        },
+        {
+          "id": "native-capability-candidate:dev/verification/toast-live-file-acceptance.test.ts",
+          "before": "955266744f74fb6fb4208926a933c0ccbe8a2ba774437a10b5609ab94bf009dc",
+          "after": null
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "91e5907d7b6872555aa7a8cad6a2d4af17cdc88c9605e93e5449e88c48f6916b",
+          "after": "ca3860de5b5cc642eac4ab00c25e734279f87b89b9a64f14a058453e392e2fbe"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "b99f115a1ebd089f920ddc4e91039aa02f2c3c98e17d6bbe360e3dd167755f4a",
+          "after": "b7bcebfd1537743bdf79bca190feb3d3795c3ed088c0bbd1c06c4983a1b09f88"
+        },
+        {
+          "id": "runtime-env:unowned:OPENAI_API_KEY",
+          "before": "c27ea2ea8f1f0fd0ea05b7b521742b74c7619877ed058b2a86b3a206d79d9f6e",
+          "after": null
+        },
+        {
+          "id": "runtime-env:unowned:SUPABASE_SERVICE_ROLE",
+          "before": "e90ec5531f95961f3029d3375475f524c4db429f45fd75a008803ab23650c457",
+          "after": null
+        },
+        {
+          "id": "runtime-env:unowned:TOAST_ALLOWED_API_HOSTS",
+          "before": "823cd2754cdce5076b8f7d395c87a9eaaed309945a34f50081ee6a5179ee54bb",
+          "after": null
+        },
+        {
+          "id": "runtime-env:unowned:TOKEN_ENCRYPTION_KEY",
+          "before": "6297a0d231f57a87c364550c405efc7f15ef9a3ef4c049f4e393ac0e70634dfc",
+          "after": null
+        },
+        {
+          "id": "runtime-env:unowned:VERCEL_ENV",
+          "before": "a65955ceb552917f192ca6152f85f5b83875d900757c6fe8680fd7fdff77656e",
+          "after": null
+        },
+        {
+          "id": "transport:app/api/employee-mcp/route.ts",
+          "before": "b4bc57beefa899f161cd31f1dae455e9f9ebce9a09e1f818d6b42d72827330e1",
+          "after": null
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "965ddcf59c97deb29c01283d2ace076e5b5910ca752f79f88a51b9c36db5d54d",
+          "after": "7bb45763cd19d1b96fd198daa1b21c5cab997ca550d01742f8b11176733d15f5"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "1e009ab2f3ef0112725441e8e677467cb610a76543019e69c34cb5828c3b2e8c",
+          "after": "aca90fa8ec3f83eacd9e8f074c19138989ef713d55ef883a5fe37d2a9ff94587"
+        },
+        {
+          "id": "transport:src/integration/business-mcp.ts",
+          "before": "ffc454906741634fc6b377ef8b0ba0eaeab97e881471d18fc9cc1e4fdf415dbd",
+          "after": "2e5ada5f4b2def36a9cbc41263465f17840720af5100c1522cb277ce3d1c88ed"
+        }
+      ]
+    },
+    {
+      "id": "team2-recorded-employee-access-acceptance",
+      "title": "Verify employee data boundaries with recorded provider responses",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Replace the old positive employee SQL expectations with permission-denial probes using fake café data, synthesize the provider response in the existing fixture, and record reproducible commands. These are development verification and handoff changes.",
+      "evidence": [
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "The recorded provider supplies five synthetic employee grants. Each grant is checked through the real Next.js HTTP route for current profile and memory access and denial of reads of two existing synthetic replica relations. The emulator preserves structured user-message parts across submit and persisted history, matching the pinned SDK event shape."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Owner journeys use the synthetic café label, existing composer controls and current working status surface."
+        },
+        {
+          "path": "docs/handoffs/team2.md",
+          "observation": "Documents exact verification commands and the separate role revocation."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Classify the three existing manual-only Toast scripts as non-runtime test files for the boundary scanner. The application and CI continue to exclude them. Their separate retirement PR removes them."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/handoffs/team2.md",
+          "before": null,
+          "after": "00a17351da2d60edae10b8011d9f175ec8080447211a11f9af03c8833a3c2ab9"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "ee25e37192b3b5ca734133c4969e6433695e5e7c926cdf6ce55007549e730748",
+          "after": "af11f0f9bda02008510159cdc73ddb82a8bee4fa5c8ee085e9a47b9deb14f0b0"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "02fc478686bed1d9e0b404a4ad50e1b7fc28d8859b6dbd1b8f3b452d34c94246",
+          "after": "110785be7cc850c5fb1224f410c32900086214e32a26fdaec89c23eaaca01618"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "e9fb5206aa2d1e2ca152976e7b809658deef4c62f670e017e19f6c37966c873b",
+          "after": "ac7cef50046a129f239afa8b7c9a3a23da958914cc626297e84f815f2e68091f"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "99895e1208fc714dd999a0d3fb5878b254e170cbb3a386bce8c414df06770c21",
+          "after": "e17b015c900caf30b8eaf84d4c6665985f7da775ec5e69a78eef2370468f15b3"
+        },
+        {
+          "id": "artifact:docs/handoffs/team2.md",
+          "before": null,
+          "after": "00a17351da2d60edae10b8011d9f175ec8080447211a11f9af03c8833a3c2ab9"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "81ce128ef0a9a53461d50cb451b3c61219c31bb4210b34c0c0d96e561baae2b3",
+          "after": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "271405b9f59e3820da4c0329d716b28e5872f52d6c2892cccbcd4b82e277a385",
+          "after": "69ffac4e307c4aa8c507c22644aa8305b342812c51804d7adde20786a1e9b490"
+        }
+      ]
     }
   ]
 }

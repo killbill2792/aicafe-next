@@ -20,11 +20,15 @@ export type ToastLiveTools = {
   read: (input: ToastLiveInput) => Promise<unknown>;
 };
 
+export async function connectLiveToast(businessId: string): Promise<ToastLiveTools> {
+  const { configuredToastLiveRead } = await import("./pos/toast/live-read.server");
+  return configuredToastLiveRead(businessId);
+}
+
 export type EmployeeTools = {
   toast?: ToastLiveTools;
   releaseResponse: (response: Response) => Promise<Response>;
   profile: () => Promise<unknown>;
-  query: (sql: string, signal?: AbortSignal) => Promise<unknown>;
   lessons: () => Promise<unknown>;
   learn: (id: string, learning: Learning) => Promise<unknown>;
   revise: (id: string, revision: number, learning?: Learning) => Promise<unknown>;

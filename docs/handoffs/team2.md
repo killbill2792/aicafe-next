@@ -4,24 +4,26 @@ The owner requires employees to get POS and other external business-system data 
 
 ## Changes
 
-- The employee MCP registry omits arbitrary SQL. A direct call using the retired tool name fails even when a valid employee already knows the name. Profile, lessons, and live Toast remain available through the existing MCP transport.
+- The employee MCP registry and application wiring omit arbitrary SQL. The workforce app no longer issues internal reader credentials for employee requests. A direct call using the retired tool name fails, while profile, lessons, and live Toast remain available through the existing MCP transport.
 - Toast discovery uses the same active-connection and scope metadata as invocation. It omits disconnected locations and recorded scope denials and leaves unrecorded entitlements to Toast. Reads recheck the existing connection and employee authorization before delivery.
 - The separate shared migration removes grants from the legacy database-reader role, disables its generated logins, and revokes the app's access to the credential issuer. Original source evidence remains available to its separately authorized owner.
+- The existing Vercel Cron schedule, cron route, and Toast source writer remain in place. Sync and archival tests still use the original ingestion paths.
 
 ## Rerun
 
 ```sh
 npx --no-install vitest run src/integration/business-mcp.test.ts src/integration/pos/toast/client.test.ts src/integration/pos/toast/live-read.test.ts
 npm run typecheck
+node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs
 ```
 
-The synthetic Alder and Birch test uses the real MCP transport and Supabase SDK with a synthetic Toast endpoint. It checks scope and tenant denials, bearer renewal after a provider rejection, redacted live results, and disconnection during a read. The denial test probes the retired tool with a synthetic table name and verifies the SQL callback stays uncalled. The shared migration has its own PostgreSQL privilege proof.
+The Alder and Birch test checks permission and tenant denials, bearer renewal, response redaction, and disconnection while a live vendor result is in flight. The Playwright setup checks all five employee credentials through the real Next.js route and the existing fake Agents API. It verifies profile and memory access and denies attempted reads of two existing synthetic replica views. The shared migration has its own PostgreSQL privilege proof.
 
 ## Release dependencies
 
-Coordinate removal of old SQL wiring, saved-agent guidance, and employee acceptance fixtures with the owning teams. Existing hosted sessions need the retired tool denied at the server even if they retained its name. Use Team 5's synthetic café facts behind the vendor fixture for employee scenarios. Keep the database proof focused on effective privileges.
+The application reuses the published employee SQL removal from [PR #31](https://github.com/killbill2792/aicafe-next/pull/31). The database grants are revoked separately in [PR #30](https://github.com/killbill2792/aicafe-next/pull/30). Existing sessions receive a server-side denial even if they retained the retired tool name.
 
-An isolated Supabase Auth and PostgREST lifecycle verified sign-up, resource creation under RLS, café isolation, refresh, membership revocation and restoration, and logout. Vercel rejected the zero-priced Nemotron request before inference with a payment-card requirement. OpenAI-hosted sessions still need a synthetic vendor-browser run under a permitted inference account.
+An isolated Supabase Auth and PostgREST lifecycle verified sign-up, resource creation under RLS, café isolation, refresh, membership revocation and restoration, and logout. CI uses the fake Agents API and requires no external inference key.
 
 References
 
