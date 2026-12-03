@@ -415,3 +415,30 @@ it("accepts only bounded, matching widget interaction snapshots on the owner rou
   expect((await send({...snapshot,interaction:{...snapshot.interaction,payload:{...snapshot.interaction.payload,state:"x".repeat(20000)}}})).status).toBe(400);
   expect(saveWidgetInteraction).toHaveBeenCalledTimes(1);
 });
+
+it("does not discard a native streamed screenshot when saved history already has the completed item without bytes", async () => {
+  const session = { id: "browser-race", status: "idle", environment: { type: "openai_hosted", desktop: { enabled: true } } };
+  const owner = { businessId: "fixture-business", userId: "fixture-owner" };
+  const employee = { id: "fixture-employee" };
+  const item = { id: "browser", type: "computer_use_call", turn_id: "turn", status: "completed", title: "Browser activity" };
+  const image_url = "data:image/jpeg;base64,AA==";
+  const workforce = {
+    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
+    withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_owner: unknown, _id: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
+    agents: {
+      session: async () => session,
+      async *items() { yield { ...item, output: null }; },
+      async *turns() {},
+      async *artifacts() {},
+      async *subscribe() { yield { type: "agent.session.turn.item.done", item: { ...item, output: { type: "computer_screenshot", image_url } } }; },
+    },
+  } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
+  const frames = (await response.text()).trim().split("\n\n").map((frame) => JSON.parse(frame.slice(6)));
+  expect(frames).toMatchObject([
+    { type: "aicafe.session.snapshot", history: { items: [{ id: "browser", status: "completed" }] } },
+    { type: "agent.session.turn.item.done", item: { id: "browser", screenshot: image_url } },
+  ]);
+});

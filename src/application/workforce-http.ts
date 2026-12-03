@@ -3,7 +3,7 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { AccessError, employeeDisplay, type Workforce } from "./workforce";
 import type { Employee, Owner } from "../business/workforce-store";
-import type { Automation } from "../ai/managed-agents";
+import type { Automation, HostedInputFile } from "../ai/managed-agents";
 
 const text = z.string().trim().min(1);
 const uuid = z.uuid();
@@ -134,10 +134,36 @@ export async function workforceRequest(request: Request, path: string[]) {
       return json(employeeSummary(await workforce.changeState(owner, id, state)));
     }
     if (operation === "conversations" && !child && request.method === "POST") {
-      const fields = await input(request, z.object({
+      const schema = z.object({
         requestId: uuid, title: text.max(512), input: z.union([text, conversationInputParts]).optional(), hosted: z.boolean().default(false),
-      }));
-      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId);
+      });
+      let fields: z.infer<typeof schema>;
+      let files: HostedInputFile[] | undefined;
+      if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
+        const form = await request.formData();
+        const raw = form.get("message");
+        let decoded: unknown;
+        try { decoded = typeof raw === "string" ? JSON.parse(raw) : null; }
+        catch { throw new AccessError(400, "The request fields are invalid."); }
+        const parsed = schema.safeParse(decoded);
+        if (!parsed.success) throw new AccessError(400, "The request fields are invalid.");
+        fields = parsed.data;
+        const originals = form.getAll("files");
+        if (originals.length > 50 || originals.some(file => !(file instanceof File) || !/^[a-zA-Z0-9_-]{1,80}--[a-zA-Z0-9_.-]{1,120}$/.test(file.name))) {
+          throw new AccessError(400, "Select valid attachment names.");
+        }
+        const documents = originals as File[];
+        if (new Set(documents.map(file => file.name)).size !== documents.length) throw new AccessError(400, "Attachment names must be distinct.");
+        if (new TextEncoder().encode(String(raw)).length + documents.reduce((size, file) => size + file.size, 0) > 4_000_000) {
+          throw new AccessError(413, "Combined attachments and message are limited to 4 MB.");
+        }
+        files = await Promise.all(documents.map(async file => ({
+          type: "inline" as const, path: "/workspace/" + file.name, data: Buffer.from(await file.arrayBuffer()).toString("base64"),
+        })));
+      } else {
+        fields = await input(request, schema);
+      }
+      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId, files);
       return json({ id: session.id, status: session.status }, 201);
     }
     if (operation === "appearance" && !child && request.method === "PATCH") {

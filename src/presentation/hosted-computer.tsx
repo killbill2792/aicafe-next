@@ -112,9 +112,9 @@ export function HostedComputerWorkspace({ conversationId, employee }: { conversa
         </Tabs.List>
         <Tabs.Content value="screen" className="computer-tab-content">
           <ComputerUse className="max-w-none" url={typeof browser?.title === "string" ? browser.title : employee.name + "'s computer"} steps={[]} activeIndex={-1}>
-            {managed.connected && frame && typeof frame.screenshot === "string" ? <img src={frame.screenshot} alt="Agent browser activity" className="computer-frame" /> : <div className="computer-empty">{managed.connected ? "No browser screenshot received yet. It appears when the employee uses the browser." : "Reconnecting to the native session."}</div>}
+            {frame && typeof frame.screenshot === "string" ? <img src={frame.screenshot} alt="Agent browser activity" className="computer-frame" /> : <div className="computer-empty">{managed.connected ? "No browser screenshot received yet. It appears when the employee uses the browser." : "Reconnecting to the native session."}</div>}
           </ComputerUse>
-          <p className="foot">{frame ? "Latest received browser screenshot · read-only" : "Waiting for browser activity"}</p>
+          <p className="foot">{frame ? managed.connected ? "Latest received browser screenshot · read-only" : "Last received screenshot · reconnecting" : "Waiting for browser activity"}</p>
         </Tabs.Content>
         <Tabs.Content value="terminal" className="computer-tab-content">
           {commands.length ? commands.map(item => {

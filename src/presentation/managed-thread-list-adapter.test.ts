@@ -15,8 +15,8 @@ describe("native remote thread list adapter", () => {
     expect(first).toBe(again);
     expect(start).not.toHaveBeenCalled();
     remote.provideFirstInput("draft", input);
-    expect(await first).toEqual({ remoteId: thread.id });
-    expect(await again).toEqual({ remoteId: thread.id });
+    expect(await first).toEqual({ remoteId: thread.id, externalId: thread.id });
+    expect(await again).toEqual({ remoteId: thread.id, externalId: thread.id });
     expect(start).toHaveBeenCalledExactlyOnceWith(input.employeeId, input.content);
   });
 
@@ -73,6 +73,14 @@ it("starts the native draft without a computer-mode choice", async () => {
   const remote = createManagedThreadListAdapter(unused, start, async () => {}, () => {});
   const first = remote.adapter.initialize("computer-draft");
   remote.provideFirstInput("computer-draft", input);
-  expect(await first).toEqual({ remoteId: thread.id });
+  expect(await first).toEqual({ remoteId: thread.id, externalId: thread.id });
   expect(start).toHaveBeenCalledExactlyOnceWith(input.employeeId, input.content);
+});
+
+it("returns a confirmed native rename without waiting for unrelated workspace refresh", async () => {
+  let finish!: () => void;
+  const refresh = new Promise<void>(resolve => { finish = resolve; });
+  const request = async <T,>(): Promise<T> => thread as T;
+  const { adapter } = createManagedThreadListAdapter(request, async () => thread.id, () => refresh, () => {});
+  try { await adapter.rename(thread.id, "Confirmed"); } finally { finish(); }
 });

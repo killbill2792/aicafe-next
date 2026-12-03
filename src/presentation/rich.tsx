@@ -5,7 +5,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode
 import { Chart } from "diagrammatic/spec";
 import { download, safeName } from "./file-export";
 import { createPortal } from "react-dom";
-import { Maximize2 } from "lucide-react";
+import { Maximize2, Monitor } from "lucide-react";
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { createWidgetToolkit } from "generative-frame/assistant-ui";
 import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
@@ -176,10 +176,18 @@ const chartEntry = {
   render: (props: PresentProps) => <ExpandablePresentation toolCallId={props.toolCallId} title="Chart"><ChartSurface spec={props.args.spec}/></ExpandablePresentation>,
 };
 
-/** Assistant UI's generative UI tools, registered on the runtime by name. */
+function ComputerActivityLink() {
+  const id = useAuiState(s => s.threadListItem.remoteId);
+  const { openPanel } = useNav();
+  return <button type="button" className="chip-btn" disabled={!id} onClick={() => { if (id) openPanel({ kind: "computer", conversationId: id }); }}><Monitor size={16} />View computer activity</button>;
+}
+
+/** Assistant UI's backend and generative UI renderers, registered once by native tool name. */
 export const generativeToolkit = defineToolkit({
   // Presented UI is an answer in its own right, so it renders on its own surface, not inside the working steps.
   ...expandedWidgets,
+  computer_use_call: { type: "backend", render: ComputerActivityLink },
+  command_execution: { type: "backend", render: ComputerActivityLink },
   render_chart: chartEntry,
   present: { ...presentEntry, render: PresentSurface },
   prompt_user: { ...promptUser, render: OwnerPrompt },

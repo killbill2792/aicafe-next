@@ -10,7 +10,6 @@ import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { HostedComputerWorkspace } from "./hosted-computer";
-import { Home } from "./home";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
@@ -117,7 +116,7 @@ function ConversationItem() {
   const employee = data.employees.find((e) => e.id === custom?.employeeId);
   const kind = custom?.kind;
   const open = nav.view.name === "thread" && nav.view.id === id;
-  const lastActiveAt = typeof custom?.lastActiveAt === "number" ? custom.lastActiveAt : undefined;
+  const lastActiveAt = useAuiState(s => { const date = s.threadListItem.lastMessageAt; return date ? date.getTime() / 1000 : undefined; });
   const unread = !!id && !!lastActiveAt && (data.seen[id] ?? 0) < lastActiveAt && !open;
   if (!id) return null;
   return (
@@ -171,14 +170,21 @@ function ConversationItem() {
 function ConversationList() {
   const aui = useAui();
   const items = useAuiState((s) => s.threads.threadItems);
+  const threadIds = useAuiState(s => s.threads.threadIds);
   const archived = useAuiState((s) => s.threads.archivedThreadIds);
   const hasMore = useAuiState((s) => s.threads.hasMore);
   const loadError = useAuiState((s) => s.threads.loadError);
-  const groups = ["Today", "Yesterday", "Previous 7 days", "Earlier"];
-  const group = (id: string | undefined) => {
-    const time = items.find((item) => item.remoteId === id)?.custom?.lastActiveAt;
-    return timeGroup(typeof time === "number" ? time : undefined);
-  };
+  const groups = useMemo(() => {
+    const itemsById = new Map(items.map(item => [item.id, item]));
+    const grouped = new Map<string, number[]>(["Today", "Yesterday", "Previous 7 days", "Earlier"].map(label => [label, []]));
+    threadIds.forEach((id, index) => {
+      const item = itemsById.get(id);
+      if (item?.status !== "regular" || !item.remoteId) return;
+      const date = item.lastMessageAt;
+      grouped.get(timeGroup(date ? date.getTime() / 1000 : undefined))?.push(index);
+    });
+    return [...grouped];
+  }, [threadIds, items]);
   // A visible tab can discover sessions created elsewhere or while it was closed.
   useEffect(() => {
     const wake = () => { if (document.visibilityState === "visible") void aui.threads.reload(); };
@@ -186,10 +192,10 @@ function ConversationList() {
     return () => document.removeEventListener("visibilitychange", wake);
   }, [aui]);
   return <ThreadListPrimitive.Root aria-label="Conversations">
-    {groups.map((g) => items.some((item) => item.status === "regular" && item.remoteId && group(item.remoteId) === g) && (
+    {groups.map(([g, indices]) => indices.length > 0 && (
       <div key={g}>
         <div className="sect"><span>{g}</span></div>
-        <ThreadListPrimitive.Items>{({ threadListItem }) => group(threadListItem.remoteId) === g ? <ConversationItem /> : null}</ThreadListPrimitive.Items>
+        {indices.map(index => <ThreadListPrimitive.ItemByIndex key={threadIds[index]} index={index} components={{ ThreadListItem: ConversationItem }} />)}
       </div>
     ))}
     {archived.length > 0 && <div><div className="sect"><span>Archived</span></div><ThreadListPrimitive.Items archived>{() => <ConversationItem />}</ThreadListPrimitive.Items></div>}
@@ -265,7 +271,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const conversation: ConversationSummary | undefined = view.name === "thread" && nativeThread.remoteId === view.id && threadEmployee
     ? { id: view.id, title: nativeThread.title, employee: threadEmployee,
         kind: nativeThread.custom?.kind === "work" ? "work" : "conversation",
-        lastActiveAt: typeof nativeThread.custom?.lastActiveAt === "number" ? nativeThread.custom.lastActiveAt : undefined }
+        lastActiveAt: nativeThread.lastMessageAt ? nativeThread.lastMessageAt.getTime() / 1000 : undefined }
     : draft && threadEmployee ? { id: nativeThread.remoteId ?? nativeThread.id, title: "New conversation", employee: threadEmployee, kind: "conversation" } : undefined;
   const unread = data.conversations.filter((c) => c.lastActiveAt && (data.seen[c.id] ?? 0) < c.lastActiveAt && c.id !== conversation?.id).length;
   const needsCount = data.pending.length;
@@ -301,7 +307,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           </div>
           <div className="rail-scroll">
             <nav className="nav" aria-label="Main">
-              <ThreadListPrimitive.New className="nav-item" onClick={() => go({ name: "home" })} aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListPrimitive.New>
+              <ThreadListPrimitive.New className="nav-item" aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListPrimitive.New>
               <button className="nav-item" onClick={() => { setSearch(true); setDrawer(false); }}><Icon n="search" />Search<span className="kbd only-desktop">⌘K</span></button>
               <button className="nav-item" onClick={() => go({ name: "work" })} aria-current={view.name === "work" ? "page" : undefined}><Icon n="work" />Work{needsCount > 0 && <span className="count attn">{needsCount}</span>}</button>
               <button className="nav-item" onClick={() => go({ name: "connections" })} aria-current={view.name === "connections" ? "page" : undefined}><Icon n="plug" />Connections</button>
@@ -327,17 +333,18 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {collapsed && <button className="icon-btn only-desktop" aria-label="Expand sidebar" onClick={() => setCollapsed(false)}><Icon n="panel" /></button>}
             {view.name === "employee" && <button className="icon-btn round" aria-label="Back to team" onClick={() => go({ name: "team" })}><Icon n="left" /></button>}
             {isThread && threadEmployee
-              ? <button className="title-pill" onClick={() => go({ name: "employee", id: threadEmployee.id })} aria-label={`${threadEmployee.name}, ${threadEmployee.role}. Open profile`}><EmployeeMark employee={threadEmployee} size={34} status state={data.employeeMood(threadEmployee)} /><b>{threadEmployee.name}</b></button>
+              ? <button className="title-pill" onClick={() => go({ name: "employee", id: threadEmployee.id })} aria-label={`${threadEmployee.name}, ${threadEmployee.role}. Open profile`}><EmployeeMark employee={threadEmployee} size={34} /><b>{threadEmployee.name}</b></button>
               : <div className="title" />}
             <span ref={setHeaderSlot} style={{ marginLeft: "auto", display: "contents" }} />
             {view.name === "home" && !draft && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
           </header>
-          {view.name === "home" && !draft && <Home preselect={view.employee} />}
-          {isThread && conversation && threadEmployee && <ThreadView key={nativeThread.id} conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft} />}
-          {view.name === "thread" && !isThread && (
-            <div className="scroll"><div className="col mgmt">{loadError != null
-              ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
-              : <div role="status">Opening conversation…<div className="skeleton" style={{ height: 240, marginTop: 40 }} /></div>}</div></div>
+          {(view.name === "home" || view.name === "thread") && (
+            <ThreadView conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft}
+              showingHome={view.name === "home" && !draft} preselect={view.name === "home" ? view.employee : undefined}
+              fallback={<div className="col mgmt">{loadError != null
+                ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
+                : <div role="status">Opening conversation…<div className="skeleton" style={{ height: 240, marginTop: 40 }} /></div>}</div>}
+            />
           )}
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}

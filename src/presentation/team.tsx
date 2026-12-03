@@ -163,13 +163,20 @@ export function Profile({ id }: { id: string }) {
     return [...docs, ...artifacts];
   });
   const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");
+  const statePending = data.employeeStatePending[id];
   const moodLine = { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: employee.state === "provisioning" ? "Getting set up" : "Ready for work" }[mood];
   const style = { maxWidth: 600, "--emp": look.accent } as CSSProperties;
 
-  async function run(label: string, path: string, init: RequestInit & { json?: unknown }) {
+  async function run(label: string, operation: () => Promise<unknown>, pendingLabel?: string) {
     setBusy(true);
-    try { await data.mutate(path, init); nav.toast(label); return true; }
-    catch (error) { nav.toast(error instanceof Error ? error.message : "That didn't work. Try again."); return false; }
+    try { await operation(); nav.toast(label); return true; }
+    catch (error) {
+      // A failed pause may have already revoked business access. Read back
+      // authoritative state rather than assuming the previous state survived.
+      if (pendingLabel) void data.refreshCatalog();
+      nav.toast(error instanceof Error ? error.message : "That didn't work. Try again.");
+      return false;
+    }
     finally { setBusy(false); }
   }
   const base = "/api/workforce/" + encodeURIComponent(id);
@@ -185,7 +192,7 @@ export function Profile({ id }: { id: string }) {
     <div className="scroll"><div className="col mgmt" style={{ ...style, maxWidth: 640 }}>
       <div className="sub-h"><button className="round" aria-label={"Back to " + employee.name} onClick={() => setSub(null)}><Icon n="left" /></button><EmployeeMark employee={employee} size={28} /><h1>{titles[sub]}</h1></div>
       {(sub === "look" || sub === "brief") && (
-        <form onSubmit={async (e) => { e.preventDefault(); if (await run("Saved", base, { method: "PATCH", json: form })) setSub(null); }}>
+        <form onSubmit={async (e) => { e.preventDefault(); if (await run("Saved", () => data.mutate(base, { method: "PATCH", json: form }))) setSub(null); }}>
           {sub === "look" && <div className="field"><label htmlFor="f-name">Name</label><input id="f-name" className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>}
           {sub === "look" && <LookEditor employee={employee} onChange={async (appearance) => { try { await data.setAppearance(id, appearance); } catch { nav.toast("The new look wasn't saved. Try again."); } }} />}
           {sub === "brief" && <>
@@ -205,7 +212,7 @@ export function Profile({ id }: { id: string }) {
       {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
         ? <div className="group">{lessons.map((l) => (
             <div className="g-row static" key={l.id}><Icon n="check" /><span className="tt"><b>{l.lesson}</b><small>{l.topic} · {l.source}{l.author === "owner" ? " · your correction" : ""}</small></span>
-              <button className="btn sm ghost" disabled={busy} onClick={async () => { if (await run(`${employee.name} will no longer use that`, `${base}/lessons/${l.id}`, { method: "PATCH", json: { revision: l.revision } })) setLessons(lessons.filter((x) => x.id !== l.id)); }}>Forget</button></div>
+              <button className="btn sm ghost" disabled={busy} onClick={async () => { if (await run(`${employee.name} will no longer use that`, () => data.mutate(`${base}/lessons/${l.id}`, { method: "PATCH", json: { revision: l.revision } }))) setLessons(lessons.filter((x) => x.id !== l.id)); }}>Forget</button></div>
           ))}</div>
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Each shows where it came from, and forgetting one takes effect straight away.</p>}
@@ -226,7 +233,7 @@ export function Profile({ id }: { id: string }) {
     <div className="scroll"><div className="col mgmt profile" style={style}>
       <div className="profile-hero"><div className="aura" /><EmployeeMark employee={employee} size={128} halo state={mood} />
         <h1>{employee.name}</h1><p>{employee.role}</p>
-        <div className={"mood mood-" + mood}><i />{moodLine}</div>
+        <div className={"mood mood-" + mood} role="status">{statePending === "paused" ? "Pausing…" : statePending === "active" ? "Resuming…" : moodLine}</div>
         <div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}>
           <button className="btn emp" onClick={() => { const recent = conversations.find((c) => c.kind === "conversation"); nav.go(recent ? { name: "thread", id: recent.id } : { name: "home", employee: id }); }} disabled={employee.state !== "active"}>Message</button>
           <button className="btn" onClick={() => setSub("look")}>Edit</button></div>
@@ -255,10 +262,10 @@ export function Profile({ id }: { id: string }) {
       </div>
       <div className="group" style={{ marginTop: 24 }}>
         {employee.state === "paused"
-          ? <button className="g-row" disabled={busy} onClick={() => run(`${employee.name} resumed`, base + "/state", { method: "POST", json: { state: "active" } })}><Icon n="play" /><span>Resume {employee.name}</span></button>
-          : <button className="g-row" disabled={busy || employee.state !== "active"} onClick={() => run(`${employee.name} is paused. Routines and ongoing work are on hold.`, base + "/state", { method: "POST", json: { state: "paused" } })}><Icon n="pause" /><span>Pause {employee.name}</span></button>}
+          ? <button className="g-row" disabled={busy || !!statePending} aria-busy={busy || !!statePending} onClick={() => run(`${employee.name} resumed`, () => data.changeEmployeeState(id, "active"), `Resuming ${employee.name}…`)}><Icon n="play" /><span>{statePending === "active" ? "Resuming…" : `Resume ${employee.name}`}</span></button>
+          : <button className="g-row" disabled={busy || !!statePending || employee.state !== "active"} aria-busy={busy || !!statePending} onClick={() => run(`${employee.name} is paused. Routines and ongoing work are on hold.`, () => data.changeEmployeeState(id, "paused"), `Pausing ${employee.name}…`)}><Icon n="pause" /><span>{statePending === "paused" ? "Pausing…" : `Pause ${employee.name}`}</span></button>}
         {confirm
-          ? <div className="g-row static"><span style={{ flex: 1 }}>Remove {employee.name}? Their access ends and ongoing work stops.</span><button className="btn danger sm" disabled={busy} onClick={async () => { if (await run(`${employee.name} removed`, base, { method: "DELETE" })) nav.go({ name: "team" }); }}>Remove</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></div>
+          ? <div className="g-row static"><span style={{ flex: 1 }}>Remove {employee.name}? Their access ends and ongoing work stops.</span><button className="btn danger sm" disabled={busy} onClick={async () => { if (await run(`${employee.name} removed`, () => data.mutate(base, { method: "DELETE" }))) nav.go({ name: "team" }); }}>Remove</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></div>
           : <button className="g-row danger" onClick={() => setConfirm(true)}><Icon n="x" /><span>Remove from team</span></button>}
       </div>
       <p className="foot">Pausing stops {employee.name}&apos;s routines and ongoing work until you resume. Removing ends their access.</p>

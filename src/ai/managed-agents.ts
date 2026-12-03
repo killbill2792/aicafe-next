@@ -26,12 +26,16 @@ export type Routine = Omit<
   "target"
 > | Omit<Extract<AutomationCreateParams, { type: "once" }>, "target">;
 
+/** Original bytes mounted by the native hosted environment, never document text in the prompt. */
+export type HostedInputFile = { type: "inline"; path: string; data: string };
+
 type ConversationInput = {
   agentId: string;
   tools: AgentToolParam[];
   businessVault?: { vaultId: string; credentialId: string };
   metadata: Record<string, string>;
   input?: string | AgentInput;
+  files?: HostedInputFile[];
 };
 
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
@@ -62,6 +66,7 @@ export class ManagedAgents {
       transport: { type: "http", server_url: this.mcpUrl },
     }, { type: "web_search" }];
     if (autonomous) tools.push({ type: "automations" });
+    if (this.functionTools.some(tool => tool.defer_loading)) tools.push({ type: "tool_search" });
     return [...tools, ...this.functionTools];
   }
 
@@ -144,7 +149,11 @@ export class ManagedAgents {
     // The configured frontend tool is the upstream contract. Replace only that
     // named function on new sessions; preserve every unrelated native tool.
     const configured = new Set(this.functionTools.map(tool => tool.name));
-    return [...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools];
+    const merged = [...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools];
+    if (this.functionTools.some(tool => tool.defer_loading) && !merged.some(tool => tool.type === "tool_search")) {
+      merged.push({ type: "tool_search" });
+    }
+    return merged;
   }
 
   createSession(input: ConversationInput) {
@@ -155,7 +164,8 @@ export class ManagedAgents {
       agent: { model: this.model, tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
-      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } },
+      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },
+        ...(input.files?.length ? { files: input.files } : {}) },
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });
@@ -174,7 +184,7 @@ export class ManagedAgents {
   }
 
   sessions(agentId: string, metadata: Record<string, string>, signal?: AbortSignal) {
-    return this.api.sessions.list({ agent_id: agentId, metadata }, { signal });
+    return this.api.sessions.list({ agent_id: agentId, metadata, limit: 100 }, { signal });
   }
 
   sessionPage(metadata: Record<string, string>, pagination: { after?: string; limit?: number }, signal?: AbortSignal) {
@@ -190,7 +200,7 @@ export class ManagedAgents {
   }
 
   items(sessionId: string, signal?: AbortSignal, order: "asc" | "desc" = "asc") {
-    return this.api.sessions.items.list(sessionId, { order }, { signal });
+    return this.api.sessions.items.list(sessionId, { order, limit: 100 }, { signal });
   }
 
   turns(sessionId: string) {
@@ -260,7 +270,7 @@ export class ManagedAgents {
   }
 
   routines(sessionId: string) {
-    return this.api.automations.list({ session_id: sessionId });
+    return this.api.automations.list({ session_id: sessionId, limit: 100 });
   }
 
   routine(id: string) {

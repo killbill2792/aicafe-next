@@ -174,9 +174,13 @@ it("reconciles the first live snapshot even when the catalog timestamp is unchan
   expect(live.observe(true, firstSnapshot)).toBe(true);
   cache.invalidate("c1");
   expect(cache.needsRead("c1", 1)).toBe(true);
-  // Streaming text alone doesn't supersede it again; a completed item or new status does; a reconnect starts over.
+  // Streaming text and ordinary native tool completions do not refresh the workspace; decisions and native status changes do.
   const streaming = historyOf(...firstSnapshot.items, { ...said("a1", "…"), role: "assistant" as const, status: "in_progress" as const });
   expect(live.observe(true, streaming)).toBe(false);
+  expect(live.observe(true, { ...streaming, items: [...streaming.items,
+    { type: "mcp_call", id: "sql", turn_id: "t1", status: "completed", name: "query_business", server_label: "aicafe", output: [] },
+    { type: "computer_use_call", id: "browser", turn_id: "t1", status: "completed" },
+  ] })).toBe(false);
   expect(live.observe(true, { ...streaming, status: "requires_action" })).toBe(true);
   expect(live.observe(true, { ...streaming, status: "requires_action", activeTurnId: undefined })).toBe(true);
   expect(live.observe(false, streaming)).toBe(false);
@@ -293,4 +297,19 @@ it("uses exact provider pending calls for blocking owner decisions, not active t
   expect(open(h)).toEqual(["b"]);
   expect(open({ ...h, promptActions: [{ callId: "b", turnId: "other" }] })).toEqual([]);
   expect(open({ ...h, promptActions: [] })).toEqual([]);
+});
+
+it("reuses selected native evidence and never reads a competing transcript while attached", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  const older = cache.begin();
+  cache.observeNative("c1", historyOf(decision("native"), {type:"computer_use_call",id:"screen",turn_id:"t1",status:"completed",screenshot:"private-image"}));
+  api.during(() => { throw new Error("No saved history read should occur for the selected stream"); });
+  const read = await readWorkspace(api.request, cache, {});
+  expect(read.historyGaps).toEqual([]);
+  expect(open(cache.entries.c1.history)).toEqual(["native"]);
+  expect(cache.entries.c1.history.items.map(item => item.id)).toEqual(["native"]);
+  expect(cache.commit("c1", older, 1, historyOf(decision("old")))).toBe(false);
+  expect(cache.releaseNative("c1")).toBe(true);
+  expect(cache.needsRead("c1", 1)).toBe(true);
 });

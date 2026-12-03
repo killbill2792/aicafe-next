@@ -56,10 +56,10 @@ export function hashToView(hash: string): View {
 
 /** Employee mark with its stored appearance and the owner's family preference. */
 export function EmployeeMark({ employee, size = 28, state, status, halo }: {
-  employee: Pick<EmployeeSummary, "id" | "appearance">; size?: number; state?: Parameters<typeof Mark>[0]["state"]; status?: boolean; halo?: boolean;
+  employee: Pick<EmployeeSummary, "id" | "appearance"> & Partial<Pick<EmployeeSummary, "state">>; size?: number; state?: Parameters<typeof Mark>[0]["state"]; status?: boolean; halo?: boolean;
 }) {
   const { family } = useNav();
-  return <Mark id={employee.id} appearance={employee.appearance} family={family} size={size} state={state} status={status} halo={halo} />;
+  return <Mark id={employee.id} appearance={employee.appearance} family={family} size={size} state={employee.state === "paused" ? "paused" : state} status={status} halo={halo} />;
 }
 
 /* ---------------- ambient light (opening screen) ---------------- */

@@ -27,6 +27,7 @@ it("uses native session authorization, automations and input idempotency", async
     { type: "input_image", image_url: "https://cafe.test/delivery.jpg" }] as const;
   await agents.createSession({
     agentId: "agent-id", tools, businessVault: { vaultId: "vault-1", credentialId: "cred-1" }, metadata: { employee_id: "employee" }, input: [...input],
+    files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }],
   });
   await agents.schedule("session-id", { type: "once", name: "Verify", run_at: 1_801_999_000 }, "Follow up");
   await agents.steer("session-id", [{ type: "input_text", text: "Check stock" }], "input-key");
@@ -44,6 +45,7 @@ it("uses native session authorization, automations and input idempotency", async
   expect(JSON.stringify(calls[0].body)).not.toContain("employee-token");
   expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } }, input: [{ role: "user", content: input }] });
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
+  expect(calls[2].body).toMatchObject({ environment: { files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }] } });
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
   expect(calls[2].body.agent).toEqual({ model: "configured-model", tools: [
     { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
@@ -281,4 +283,46 @@ it("uses the native hosted environment, browser tool, file service and separate 
   expect(calls[4].body).toEqual({ type: "inline", path: "/workspace/report.csv", data: "YQ==" });
   expect(calls[5].body).toEqual({ events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: "origin", response: { type: "browser_origin_access", decision: "approve" } }] });
   expect(calls[6].body).toMatchObject({ events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: "signin", response: { type: "browser_authentication", action: "submit" } }] });
+});
+
+it("uses the native maximum page size for employee session and automation reconciliation", async () => {
+  const calls: URL[] = [];
+  const api = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request) => {
+      calls.push(new URL(String(request)));
+      return Response.json({ data: [], has_more: false, object: "list" });
+    },
+  });
+  const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp");
+  for await (const _session of agents.sessions("agent-id", { employee_id: "employee" })) { /* empty */ }
+  for await (const _automation of agents.routines("session-id")) { /* empty */ }
+  expect(calls.map(url => [url.pathname, url.searchParams.get("limit")])).toEqual([
+    ["/v1/agents/sessions", "100"], ["/v1/agents/automations", "100"],
+  ]);
+  expect(calls[0].searchParams.get("agent_id")).toBe("agent-id");
+  expect(calls[1].searchParams.get("session_id")).toBe("session-id");
+});
+
+
+it("delegates deferred function discovery to native tool search without duplicating it", async () => {
+  const mcp = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/mcp" } };
+  const prompt = { type: "function" as const, name: "prompt_user", async: false, defer_loading: true, description: "Ask the owner", parameters: { type: "object" } };
+  for (const alreadyConfigured of [false, true]) {
+    const bodies: Record<string, unknown>[] = [];
+    const client = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (_url, init) => {
+        if (init?.method === "POST") {
+          bodies.push(JSON.parse(String(init.body)));
+          return Response.json({ id: "agent-id" });
+        }
+        return Response.json({ id: "agent-id", model: "m", tools: [mcp, ...(alreadyConfigured ? [{ type: "tool_search" }] : [])] });
+      } });
+    const agents = new ManagedAgents(client, "m", "https://cafe.test/mcp", [prompt]);
+    await agents.saveEmployee({ id: "employee", businessId: "tenant", name: "Luna", instructions: "Work", autonomous: false });
+    expect(bodies[0].tools).toEqual(expect.arrayContaining([prompt, { type: "tool_search" }]));
+    const tools = await agents.sessionTools("agent-id");
+    expect(tools.filter(tool => tool.type === "tool_search")).toEqual([{ type: "tool_search" }]);
+    expect(tools).toContainEqual(prompt);
+  }
 });

@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
 import { ThumbsUp, ThumbsDown, Monitor } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePartPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
-  ThreadPrimitive, defaultDirectiveFormatter, groupPartByType, unstable_useComposerInputHistory, unstable_useMessageStallDetection,
+  ThreadPrimitive, defaultDirectiveFormatter, groupPartByType, unstable_useComposerInputHistory,
   unstable_useSlashCommandAdapter, useAui, useAuiState, type TriggerAdapter, type Unstable_SlashCommand,
 } from "@assistant-ui/react";
 import type { ConversationHistory } from "../application/conversation-contract";
-import { workspaceEndpoints, type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
+import { type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
 import { useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { resolveLook } from "./avatar";
@@ -25,24 +25,37 @@ import { DirectiveText } from "./assistant-ui/elements/directive-text.aui";
 import { ToolGroupContent, ToolGroupRoot, ToolGroupTrigger } from "./assistant-ui/elements/tool-group.aui";
 import { useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
+import { Home } from "./home";
 
 /** Reasoning and tool calls fold into Assistant UI's own working-steps groups. Generative UI calls (`present`,
  * `prompt_user`) are standalone, so they render on their own surface outside the groups. */
-const stepGroups = groupPartByType({
+const stepGroupsBase = groupPartByType({
   reasoning: ["group-chainOfThought", "group-reasoning"],
   "tool-call": ["group-chainOfThought", "group-tool"],
   "standalone-tool-call": [],
 });
+const stepGroups: typeof stepGroupsBase = (part, context) =>
+  part.type === "tool-call" && part.approval && part.approval.approved === undefined
+    ? [] : stepGroupsBase(part, context);
 
 /** An attachment in a message or the composer: images show themselves, files show their name. */
 function AttachmentTile({ removable }: { removable?: boolean }) {
   const attachment = useAuiState((s) => s.attachment);
   const nav = useNav();
   const extracted = attachment.type === "document" ? attachment.content?.find(part => part.type === "text") : undefined;
-  const preview = extracted?.type === "text" ? extracted.text.replace(/^<attachment name="[^"]*">\n/, "").replace(/\n<\/attachment>$/, "") : undefined;
+  const documentText = extracted?.type === "text" ? extracted.text.replace(/^<attachment name="[^"]*">\n/, "").replace(/\n<\/attachment>$/, "") : undefined;
+  const mounted = documentText?.startsWith("Original file in the hosted workspace: ");
+  const preview = mounted ? undefined : documentText;
+  const file = attachment.type === "image" ? attachment.file : undefined;
+  const [previewUrl, setPreviewUrl] = useState<string>();
+  useEffect(() => {
+    if (!file) { setPreviewUrl(undefined); return; }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
   const image = attachment.type === "image"
-    ? attachment.content?.find((part) => part.type === "image")?.image
-      ?? (attachment.file ? URL.createObjectURL(attachment.file) : undefined)
+    ? attachment.content?.find((part) => part.type === "image")?.image ?? previewUrl
     : undefined;
   return (
     <AttachmentPrimitive.Root className={"attachment" + (image ? " image" : "")}>
@@ -52,36 +65,34 @@ function AttachmentTile({ removable }: { removable?: boolean }) {
   );
 }
 
-function ComputerActivityLink() {
-  const { view, openPanel } = useNav();
-  return <button type="button" className="chip-btn" onClick={() => { if (view.name === "thread") openPanel({ kind: "computer", conversationId: view.id }); }}><Monitor size={16} />View computer activity</button>;
-}
+function ComposerAttachment() { return <AttachmentTile removable />; }
 
 function UserMessage() {
   return (
     <MessagePrimitive.Root className="msg-user aui-kit" aria-label="You">
       <MessagePrimitive.Quote>{({ text }) => <blockquote className="msg-quote">{text}</blockquote>}</MessagePrimitive.Quote>
-      <div className="attachments"><MessagePrimitive.Attachments components={{ Attachment: () => <AttachmentTile /> }} /></div>
+      <div className="attachments"><MessagePrimitive.Attachments components={{ Attachment: AttachmentTile }} /></div>
       <MessagePrimitive.Parts components={{ Text: DirectiveText }} />
     </MessagePrimitive.Root>
   );
 }
 
-function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummary; proactiveIds: Set<string> }) {
-  const id = useAuiState((s) => s.message.id);
-  const running = useAuiState((s) => s.message.status?.type === "running");
+// A module-level component keeps the same React identity through native deltas.
+function AssistantMessage() {
+  const { employee } = useConversationRuntime();
+  const proactive = useAuiState((s) => s.message.metadata.custom.proactive === true);
   const textual = useAuiState((s) => s.message.content.some((p) => p.type === "text"));
   const copied = useAuiState((s) => s.message.isCopied);
   const rateable = useAuiState((s) => s.thread.capabilities.feedback && s.message.status?.type === "complete" && typeof s.message.metadata.custom.feedbackItemId === "string");
   const speaking = useAuiState((s) => !!s.message.speech);
   const speech = useAuiState((s) => s.thread.capabilities.speech);
-  const { stalled } = unstable_useMessageStallDetection({ thresholdMs: 6000 });
+  if (!employee) return null;
   return (
     <MessagePrimitive.Root className="msg-ai aui-kit" aria-label={employee.name}>
-      {proactiveIds.has(id) && (
+      {proactive && (
         <div className="meta-line"><EmployeeMark employee={employee} size={22} /><span><b>{employee.name}</b> · Started on their own</span></div>
       )}
-      <MessagePrimitive.GroupedParts groupBy={stepGroups} indicator="empty">
+      <MessagePrimitive.GroupedParts groupBy={stepGroups}>
         {({ part, children }) => {
           switch (part.type) {
             case "group-chainOfThought": return <div>{children}</div>;
@@ -95,23 +106,22 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
               );
             }
             case "group-tool": {
-              // A group holding an approval that waits for the owner opens itself.
-              const waiting = part.counts.requiresAction > 0;
               return (
-                <ToolGroupRoot open={waiting ? true : undefined} defaultOpen={waiting}>
+                <ToolGroupRoot>
                   <ToolGroupTrigger count={part.indices.length} active={part.status.type === "running"} />
                   <ToolGroupContent>{children}</ToolGroupContent>
                 </ToolGroupRoot>
               );
             }
-            case "indicator": return <div className="typing" aria-label="Working"><i /><i /><i /></div>;
+            case "indicator": return null;
+            case "data": return part.dataRendererUI;
             case "text": return <div className="bubble"><MessageMarkdown /></div>;
             case "reasoning": return <Reasoning {...part} />;
             case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
             case "tool-call": {
-              if (part.toolName === "computer_use_call" || part.toolName === "command_execution") return <ComputerActivityLink />;
               return part.toolUI ?? <>
-              <ToolFallback {...part} toolName={toolLabel(part.toolName)} />
+              <ToolFallback {...part} toolName={toolLabel(part.toolName)}
+                result={part.artifact === "native_result_unavailable" ? undefined : part.result} />
               <MessagePartPrimitive.Messages>
                 {({ message }) => message.role === "user" ? <UserMessage /> : (
                   <MessagePrimitive.Root className="msg-ai"><MessagePrimitive.Parts components={{ Text: MessageMarkdown }} /></MessagePrimitive.Root>
@@ -123,7 +133,6 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
           }
         }}
       </MessagePrimitive.GroupedParts>
-      {running && stalled && <div className="status-line" role="status"><i className="pulse" /><span>{employee.name} is still working</span></div>}
       <MessagePrimitive.Error>
         <ErrorPrimitive.Root className="banner bad" role="alert"><Icon n="alert" /><ErrorPrimitive.Message /></ErrorPrimitive.Root>
       </MessagePrimitive.Error>
@@ -144,7 +153,7 @@ function AssistantMessage({ employee, proactiveIds }: { employee: EmployeeSummar
   );
 }
 
-type HomeChoice = {
+export type HomeChoice = {
   employees: EmployeeSummary[];
   selected: EmployeeSummary | undefined;
   onSelect: (id: string) => void;
@@ -173,12 +182,13 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
       { id: "new", description: "Start a new conversation", execute: () => nav.go({ name: "home" }) },
       { id: "work", description: "Open Work", execute: () => nav.go({ name: "work" }) },
     ];
-    if (!commandsFor) return list;
+    if (!commandsFor || data.employeeStatePending[commandsFor.id]) return list;
     const state = (next: "active" | "paused", message: string) => async () => {
       try {
-        await data.mutate(workspaceEndpoints.employee(commandsFor.id) + "/state", { method: "POST", json: { state: next } });
+        await data.changeEmployeeState(commandsFor.id, next);
         nav.toast(message);
       } catch {
+        void data.refreshCatalog();
         nav.toast("That change wasn't confirmed. Try again.");
       }
     };
@@ -212,7 +222,7 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
         <Icon n="quote" sm /><ComposerPrimitive.QuoteText />
         <ComposerPrimitive.QuoteDismiss className="icon-btn" aria-label="Remove quote"><Icon n="x" sm /></ComposerPrimitive.QuoteDismiss>
       </ComposerPrimitive.Quote>
-      <div className="attachments"><ComposerPrimitive.Attachments components={{ Attachment: () => <AttachmentTile removable /> }} /></div>
+      <div className="attachments"><ComposerPrimitive.Attachments components={{ Attachment: ComposerAttachment }} /></div>
       <ComposerPrimitive.Input className="composer-input" rows={1} aria-label={"Message " + name} placeholder={placeholder}
         autoFocus={home?.autoFocus} {...history} />
       <ComposerPrimitive.If dictation><ComposerPrimitive.DictationTranscript className="dictation" /></ComposerPrimitive.If>
@@ -268,64 +278,54 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
   );
 }
 
-function WorkingPill({ employee }: { employee: EmployeeSummary }) {
-  const running = useAuiState((s) => s.thread.isRunning);
-  if (!running) return null;
-  return (
-    <span className="working-pill" role="status"><i className="pulse" /><span className="t">{employee.name} is working</span>
-      <ComposerPrimitive.Cancel asChild><button>Stop</button></ComposerPrimitive.Cancel>
-    </span>
-  );
-}
-
-function proactiveMessages(history: ConversationHistory) {
-  const userTurns = new Set(history.items.filter((i) => i.type === "message" && i.role === "user").map((i) => i.turn_id));
-  const seenTurns = new Set<string>();
-  const ids = new Set<string>();
-  for (const item of history.items) {
-    if (item.type === "message" && item.role === "user") continue;
-    if (!userTurns.has(item.turn_id) && !seenTurns.has(item.turn_id)) ids.add(item.id);
-    seenTurns.add(item.turn_id);
-  }
-  return ids;
+function ConversationStatus({ employee, history, submitting }: { employee: EmployeeSummary; history: ConversationHistory; submitting: boolean }) {
+  const { employeeStatePending } = useWorkspace();
+  const running = useAuiState(s => s.thread.isRunning);
+  const preparing = useAuiState(s => !!s.composer.submission);
+  const pending = employeeStatePending[employee.id];
+  const label = pending === "paused" ? "Pausing…" : pending === "active" ? "Resuming…"
+    : employee.state === "paused" ? "Paused"
+    : history.status === "requires_action" && running ? "Waiting for your input"
+    : running ? "Working…" : preparing || submitting ? "Sending…" : null;
+  // One stable status surface on desktop and mobile; Stop lives only in the composer.
+  return label ? <div className="status-line working-pill" role="status">{label}</div> : null;
 }
 
 type ThreadViewProps = {
-  conversation: ConversationSummary; employee: EmployeeSummary; headerSlot: HTMLElement | null; draft?: boolean;
+  conversation?: ConversationSummary; employee?: EmployeeSummary; headerSlot: HTMLElement | null; draft?: boolean;
+  showingHome: boolean; preselect?: string; fallback?: ReactNode;
 };
 
 export function ThreadView(props: ThreadViewProps) {
-  const managed = useManagedConversationView(props.conversation.id);
-  if (!managed) return <div className="scroll" role="status"><div className="col mgmt">Opening conversation…</div></div>;
+  const managed = useManagedConversationView(props.conversation?.id ?? "");
   return <ThreadViewContent {...props} managed={managed} />;
 }
 
-function ThreadViewContent({ conversation, employee, headerSlot, managed, draft }: ThreadViewProps & { managed: ManagedConversation }) {
+function ThreadViewContent({ conversation, employee, headerSlot, managed, draft, showingHome, preselect, fallback }: ThreadViewProps & { managed?: ManagedConversation }) {
   const data = useWorkspace();
   const nav = useNav();
-  const { history } = managed;
-  const look = resolveLook(employee.id, employee.appearance, nav.family);
+  const history = managed?.history;
+  const look = employee ? resolveLook(employee.id, employee.appearance, nav.family) : undefined;
   const [downloading, setDownloading] = useState<string | null>(null);
 
-  useEffect(() => { if (!draft) data.markSeen(conversation); }, [conversation.id, conversation.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!draft && conversation) data.markSeen(conversation); }, [conversation?.id, conversation?.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const proactiveIds = useMemo(() => proactiveMessages(history), [history]);
-  const preparing = useAuiState(s => !!s.composer.submission);
-  const computerApproval = history.approvals?.some(approval => approval.computerRequest) === true;
+  const computerApproval = history?.approvals?.some(approval => approval.computerRequest) === true;
   const openedFor = useRef<string | undefined>(undefined);
   // Open once per native active turn; closing the pane does not cancel or restart execution.
-  const computerTurn = history.activeTurnId ?? history.approvals?.find(approval => approval.computerRequest)?.turnId;
-  const needsComputer = history.approvals?.some(approval => approval.computerRequest) ||
-    history.items.some(item => item.turn_id === computerTurn && (item.type === "computer_use_call" || item.type === "command_execution"));
+  const computerTurn = history?.activeTurnId ?? history?.approvals?.find(approval => approval.computerRequest)?.turnId;
+  const needsComputer = history?.approvals?.some(approval => approval.computerRequest) ||
+    history?.items.some(item => item.turn_id === computerTurn && (item.type === "computer_use_call" || item.type === "command_execution"));
   useEffect(() => {
-    if (!managed.connected || !history.environment || !computerTurn || !needsComputer || openedFor.current === computerTurn) return;
+    if (!managed?.connected || !history?.environment || !conversation || !computerTurn || !needsComputer || openedFor.current === computerTurn) return;
     if (!nav.panel) {
       openedFor.current = computerTurn;
       nav.openPanel({ kind: "computer", conversationId: conversation.id });
     }
-  }, [managed.connected, history.environment, computerTurn, needsComputer, nav.panel, nav.openPanel, conversation.id]);
+  }, [managed?.connected, history?.environment, computerTurn, needsComputer, nav.panel, nav.openPanel, conversation?.id]);
 
   async function openFile(artifactId: string, name: string) {
+    if (!managed || !conversation) return;
     if (/\.(md|markdown|txt|csv|json)$/i.test(name)) {
       nav.openPanel({ kind: "file", conversationId: conversation.id, artifactId, name });
       return;
@@ -344,12 +344,13 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
     }
   }
 
-  const style = { "--emp": look.accent } as CSSProperties;
+  const style = look ? { "--emp": look.accent } as CSSProperties : undefined;
+  const threadReady = !showingHome && !!(managed && employee && conversation && history);
   return (
     <>
-      {headerSlot && createPortal(<><WorkingPill employee={employee} /><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: conversation.id })}><Monitor size={21} /></button></>, headerSlot)}
-      <ThreadPrimitive.Root className="thread-root">
-        <ThreadPrimitive.Viewport className="scroll" autoScroll>
+      {threadReady && conversation && headerSlot && createPortal(<><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: conversation.id })}><Monitor size={21} /></button></>, headerSlot)}
+      <Home preselect={preselect} showingHome={showingHome} threadReady={threadReady} style={style}
+        threadBody={managed && employee && conversation && history ? <>
           <div className="col thread" style={style} role="log" aria-label={"Conversation with " + employee.name} aria-live="polite">
             <ThreadPrimitive.Empty>
               <div className="intro"><EmployeeMark employee={employee} size={84} halo state={employee.state === "paused" ? "paused" : "idle"} />
@@ -358,7 +359,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
             {managed.failure && (
               <div className="banner bad" role="status"><Icon n="alert" /><span>{managed.failure}</span></div>
             )}
-            {managed.reconnecting && <div className="status-line" role="status"><i className="pulse" /><span>{managed.connectionIssue ?? "Reconnecting… saved messages remain visible."}</span></div>}
+            {managed.reconnecting && <div className="status-line" role="status">{managed.connectionIssue ?? "Reconnecting… saved messages remain visible."}</div>}
             {computerApproval && <div className="banner" role="status"><Icon n="alert" /><span>Computer needs your input.</span><button className="chip-btn" onClick={() => nav.openPanel({kind:"computer",conversationId:conversation.id})}>Open request</button></div>}
             {managed.widgetFailure && <div className="banner" role="status">{managed.widgetFailure}</div>}
             {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}
@@ -373,9 +374,8 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
             )}
             <ThreadPrimitive.Messages components={{
               UserMessage,
-              AssistantMessage: () => <AssistantMessage employee={employee} proactiveIds={proactiveIds} />,
+              AssistantMessage,
             }} />
-            {(preparing || managed.submitting) && history.status !== "in_progress" && history.status !== "requires_action" && <div className="typing" aria-label="Sending message"><i /><i /><i /></div>}
             {history.artifacts.length > 0 && (
               <div className="files" aria-label="Files">
                 {history.artifacts.map((file) => (
@@ -386,18 +386,17 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft 
               </div>
             )}
           </div>
-        </ThreadPrimitive.Viewport>
         <SelectionToolbarPrimitive.Root className="selection-toolbar">
           <SelectionToolbarPrimitive.Quote className="chip-btn"><Icon n="quote" sm />Quote</SelectionToolbarPrimitive.Quote>
         </SelectionToolbarPrimitive.Root>
-        <div className="composer-wrap" style={style}>
-          <div className="col">
-            <ThreadPrimitive.ScrollToBottom className="scroll-down icon-btn" aria-label="Scroll to the latest"><Icon n="arrowdown" /></ThreadPrimitive.ScrollToBottom>
-            <ConversationComposer />
-            <div className="composer-note">{employee.name} keeps working after you leave. Updates arrive here.</div>
-          </div>
-        </div>
-      </ThreadPrimitive.Root>
+        </> : fallback ?? <div role="status" className="col mgmt">Opening conversation…</div>}
+        threadStatus={managed && employee && history ? <>
+          <ThreadPrimitive.ScrollToBottom className="scroll-down icon-btn" aria-label="Scroll to the latest"><Icon n="arrowdown" /></ThreadPrimitive.ScrollToBottom>
+          <ConversationStatus employee={employee} history={history} submitting={managed.submitting} />
+        </> : null}
+        threadNote={employee ? <div className="composer-note">{employee.name} keeps working after you leave. Updates arrive here.</div> : null}
+        renderComposer={home => <ConversationComposer home={home} />}
+      />
     </>
   );
 }

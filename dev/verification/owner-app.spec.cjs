@@ -105,8 +105,18 @@ test("a chat reply leaves a decision open; only the owner's answer on it settles
 test("streams a reply, shows working state, and keeps history after reload", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
+  // The provider quickstart keeps only the selected thread's event tail attached.
+  const streams = new Set();
+  page.on("request", request => {
+    if (request.method() === "GET" && /^\/api\/managed-conversations\/[^/]+\/events$/.test(new URL(request.url()).pathname)) streams.add(request);
+  });
+  page.on("requestfinished", request => streams.delete(request));
+  page.on("requestfailed", request => streams.delete(request));
+  const streamPaths = () => [...streams].map(request => new URL(request.url()).pathname);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.locator('[data-aui="root"] table')).toContainText("Espresso bar");
+  await expect.poll(() => streamPaths().length).toBe(1);
+  const lunaStream = streamPaths()[0];
   // Native commentary is visible as ordinary assistant text, without opening a reasoning disclosure.
   await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
@@ -114,10 +124,17 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await input.press("Enter");
   await expect(page.locator(".msg-user").last()).toContainText("pastry waste");
   await expect(page.locator(".working-pill")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stop" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(page.locator(".bubble").last()).toContainText("I'll post what I find here", { timeout: 20_000 });
   await expect(page.locator(".working-pill")).toHaveCount(0, { timeout: 20_000 });
   await capture(page, "thread-light", testInfo);
+  await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
+  await expect(page.locator(".title-pill")).toContainText("Leo");
+  await expect.poll(() => streamPaths().length === 1 && streamPaths()[0] !== lunaStream).toBe(true);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect.poll(streamPaths).toEqual([lunaStream]);
+  await expect(page.locator(".bubble", { hasText: "I'll post what I find here" })).toBeVisible();
   await page.reload();
   await expect(page.locator(".msg-user", { hasText: "pastry waste" })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(".bubble", { hasText: "I'll post what I find here" })).toBeVisible();
@@ -184,11 +201,13 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   await page.getByRole("button", { name: /Choose who to ask/ }).click();
   await page.getByRole("menuitemradio", { name: /Maya/ }).click();
   await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
+  await page.evaluate(() => { window.__firstComposer = document.querySelector(".composer"); window.__firstThread = document.querySelector(".thread-root"); });
   await page.keyboard.press("Enter");
   await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
   await expect(page.locator(".msg-user").first()).toContainText("supplier deliveries");
   await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });
   await expect(page.locator(".conv-item", { hasText: "Which supplier deliveries" })).toBeVisible();
+  expect(await page.evaluate(() => window.__firstComposer === document.querySelector(".composer") && window.__firstThread === document.querySelector(".thread-root"))).toBe(true);
 });
 
 test("approves an edited draft and opens a document beside the conversation", async ({ page }, testInfo) => {
@@ -268,9 +287,26 @@ test("slash commands run owner operations from the composer", async ({ page }, t
     // A command that changes the employee, which the composer then reflects.
     await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
     await composer.fill("/pause");
-    await command("pause").click();
-    await expect(page.locator(".toast")).toContainText("Leo is paused");
+    // Hold native-independent workspace refresh to prove confirmation is
+    // delivered on the mutation response, not after the catalog/history reads.
+    let releaseRefresh;
+    const refreshGate = new Promise(resolve => { releaseRefresh = resolve; });
+    const holdRefresh = async route => {
+      if (route.request().method() === "GET") await refreshGate;
+      await route.continue();
+    };
+    await page.route("**/api/workforce", holdRefresh);
+    try {
+      await command("pause").click();
+      await expect(page.locator(".toast")).toContainText("Leo is paused");
+      await expect(page.getByRole("textbox", { name: /Message Leo/ })).toBeDisabled();
+      await expect(page.locator(".working-pill")).toHaveText("Paused");
+    } finally {
+      releaseRefresh();
+      await page.unroute("**/api/workforce", holdRefresh);
+    }
     await expect(page.getByRole("textbox", { name: /Message Leo/ })).toBeDisabled();
+    await expect(page.locator(".title-pill .mark")).toHaveAttribute("data-state", "paused");
   } finally {
     // Leave Leo active whatever happened, so later journeys start from the same state.
     await page.locator(".rail .emp-item", { hasText: "Leo" }).click();

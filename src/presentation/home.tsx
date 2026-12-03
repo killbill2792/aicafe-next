@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { resolveLook } from "./avatar";
 import { Icon } from "./icons";
 import { SuggestionPrimitive, ThreadPrimitive } from "@assistant-ui/react";
@@ -8,7 +8,7 @@ import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary } from "./rich";
 import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
-import { ConversationComposer } from "./thread";
+import type { HomeChoice } from "./thread";
 import { useConversationRuntime } from "./conversation-runtime";
 
 function greeting() {
@@ -29,19 +29,28 @@ const approvalCard = (employee: string, message: string) => ({
 
 function lastVisitKey() { return "aicafe:last-home-visit"; }
 
-export function Home({ preselect }: { preselect?: string }) {
+/** One native thread surface for both the welcome layout and the running session. */
+export function Home({ preselect, showingHome, threadReady, threadBody, threadStatus, threadNote, style, renderComposer }: {
+  preselect?: string; showingHome: boolean; threadReady: boolean;
+  threadBody: ReactNode; threadStatus: ReactNode; threadNote: ReactNode;
+  style?: CSSProperties; renderComposer: (home?: HomeChoice) => ReactNode;
+}) {
   const data = useWorkspace();
   const nav = useNav();
   const active = data.employees.filter((e) => e.state === "active");
   // Home is the native thread list's new thread; its composer starts a conversation with the chosen employee.
   const { employee: selected, chooseEmployee } = useConversationRuntime();
-  useEffect(() => { if (preselect) chooseEmployee(preselect); }, [preselect, chooseEmployee]);
+  useEffect(() => { if (showingHome && preselect) chooseEmployee(preselect); }, [showingHome, preselect, chooseEmployee]);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [since] = useState(() => {
+  const [since, setSince] = useState(() => {
     try { return Number(localStorage.getItem(lastVisitKey())) || 0; } catch { return 0; }
   });
-  useEffect(() => () => { try { localStorage.setItem(lastVisitKey(), String(Date.now())); } catch { /* convenience only */ } }, []);
+  useEffect(() => {
+    if (!showingHome) return;
+    try { setSince(Number(localStorage.getItem(lastVisitKey())) || 0); } catch { /* convenience only */ }
+    return () => { try { localStorage.setItem(lastVisitKey(), String(Date.now())); } catch { /* convenience only */ } };
+  }, [showingHome]);
 
   const deck = data.pending;
   const top = deck[0];
@@ -93,7 +102,10 @@ export function Home({ preselect }: { preselect?: string }) {
   const gaps = data.decisions.unchecked.length;
 
   return (
-    <div className="scroll"><div className="col home">
+    <ThreadPrimitive.Root className="thread-root">
+      <ThreadPrimitive.Viewport className="scroll" autoScroll={!showingHome} scrollToBottomOnInitialize={!showingHome} scrollToBottomOnThreadSwitch={!showingHome}>
+        <div className={showingHome ? "col home" : "conversation-flow"}>
+      {showingHome ? <>
       <h1 className="greet">{greeting()}</h1>
       <p className="lede">{lede ?? <span className="skeleton" style={{ display: "inline-block", width: 280, height: 20 }} />}</p>
 
@@ -114,24 +126,23 @@ export function Home({ preselect }: { preselect?: string }) {
         </div>
       )}
 
-      <div style={{ marginTop: top ? 30 : 0 }}>
-        {active.length > 0
-          ? <><ConversationComposer home={{
-              employees: data.employees, selected, onSelect: chooseEmployee, autoFocus: !top,
-              placeholder: selected ? `Ask ${selected.name} anything, or give the team a goal` : "Message your team",
-            }} />
-          <div className="suggest" aria-label="Suggestions">
-            <ThreadPrimitive.Suggestions>
-              {() => (
-                <SuggestionPrimitive.Trigger send asChild>
-                  <button type="button"><SuggestionPrimitive.Title /></button>
-                </SuggestionPrimitive.Trigger>
-              )}
-            </ThreadPrimitive.Suggestions>
-          </div></>
-          : data.catalog === "confirmed" && <div className="notice plain"><Icon n="userplus" /><div><b style={{ fontWeight: 600 }}>No employees yet.</b> Add an employee, or start from a suggested role, to begin. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Open Team</button></div></div>}
-      </div>
-
+      </> : threadBody}
+      <ThreadPrimitive.ViewportFooter className={showingHome ? undefined : "composer-wrap"} style={showingHome ? { marginTop: top ? 30 : 0 } : style} hidden={!showingHome && !threadReady}>
+        <div className={showingHome ? undefined : "col"}>
+          {!showingHome && threadStatus}
+          {active.length > 0 || (!showingHome && selected) ? renderComposer(showingHome ? {
+            employees: data.employees, selected, onSelect: chooseEmployee, autoFocus: !top,
+            placeholder: selected ? `Ask ${selected.name} anything, or give the team a goal` : "Message your team",
+          } : undefined) : showingHome && data.catalog === "confirmed" && <div className="notice plain"><Icon n="userplus" /><div><b style={{ fontWeight: 600 }}>No employees yet.</b> Add an employee, or start from a suggested role, to begin. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Open Team</button></div></div>}
+          {showingHome && active.length > 0 && <div className="suggest" aria-label="Suggestions">
+            <ThreadPrimitive.Suggestions>{() => (
+              <SuggestionPrimitive.Trigger send asChild><button type="button"><SuggestionPrimitive.Title /></button></SuggestionPrimitive.Trigger>
+            )}</ThreadPrimitive.Suggestions>
+          </div>}
+          {!showingHome && threadNote}
+        </div>
+      </ThreadPrimitive.ViewportFooter>
+      {showingHome && <>
       {data.employees.length > 0 && (
         <div className="strip" aria-label="Your team">
           {data.employees.map((e) => (
@@ -172,7 +183,10 @@ export function Home({ preselect }: { preselect?: string }) {
       {gaps > 0 && !data.failure && <div className="banner warn" role="status"><Icon n="alert" /><span>{gaps === 1 ? "1 conversation" : `${gaps} conversations`} couldn&apos;t be checked for decisions.</span><button onClick={() => void data.refresh()}>Retry</button></div>}
       {data.startupFailure && <div className="banner warn" role="alert"><Icon n="alert" /><span>Starter workforce setup: {data.startupFailure}</span><button onClick={() => void data.retryStartup()}>Retry setup</button></div>}
       {data.failure && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.failure}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
-    </div></div>
+      </>}
+        </div>
+      </ThreadPrimitive.Viewport>
+    </ThreadPrimitive.Root>
   );
 }
 
