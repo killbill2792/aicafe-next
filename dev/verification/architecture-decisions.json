@@ -5774,6 +5774,30 @@
           "after": "aca90fa8ec3f83eacd9e8f074c19138989ef713d55ef883a5fe37d2a9ff94587"
         }
       ]
+    },
+    {
+      "id": "shared-trusted-nvidia-contract-verification",
+      "title": "Run the NVIDIA inference contract when trusted CI has a credential",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A manually dispatched main-branch workflow can pass an optional NVIDIA credential to the existing synthetic test. Pull requests use recorded inference and receive no NVIDIA secret. The workflow does not add product execution, storage or dependencies.",
+      "evidence": [
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Parsed the workflow and ran both shell branches locally. Missing key exits after the explanatory message. A dummy key selected the exact npm test through a stub without exposing it in command arguments."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "The unchanged test selects recorded mode in the default suite and calls only the NVIDIA synthetic inference endpoint when supplied a key."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6",
+          "after": "2917237be54f31605eff22245c8b904f7739ebcff74c64d6d3fc75a12b583adc"
+        }
+      ]
     }
   ]
 }
