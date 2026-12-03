@@ -6005,6 +6005,131 @@
           "after": "515fe00f3beaab99a3ef3e5518ae7aa0a83a20610998c82dde785df57d8e543f"
         }
       ]
+    },
+    {
+      "id": "team2-verify-synthetic-native-browser-lifecycle",
+      "title": "Verify a browser-only inventory lifecycle with native Playwright MCP",
+      "owner": "integration",
+      "necessity": "The existing recorded Agents API test verifies the owner handoff and shows browser output. A disposable inventory portal and real Chromium verify native actions and application-owned access control with no model call.",
+      "ownership": "Playwright owns browser sessions, accessibility snapshots and actions. The synthetic portal owns its authorization and in-memory fixture records. The existing application keeps its OpenAI hosted browser integration.",
+      "replacementImpact": "The opt-in script and handoff are test evidence. They add no production route, model, package or service.",
+      "authorization": "The owner requested native browser lifecycle verification on synthetic businesses with recorded or fake model execution in CI.",
+      "capabilities": [
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Microsoft Playwright MCP",
+          "reference": "https://github.com/microsoft/playwright-mcp",
+          "result": "Use the MCP server from the verification lock for snapshots, navigation, typing and clicking."
+        },
+        {
+          "name": "Playwright BrowserType launchServer",
+          "reference": "https://playwright.dev/docs/api/class-browsertype#browser-type-launch-server",
+          "result": "Use disposable browsers bound to loopback for the MCP transport."
+        },
+        {
+          "name": "OpenAI managed browser",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
+          "result": "Retain the application-native hosted browser and its recorded approval and authentication tests."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/browser-lifecycle.proof.cjs",
+          "observation": "Playwright 1.65.0 with real Chromium verified sign-in, creation, read-back, role and tenant isolation, reauthentication, revocation, and another tenant continuing unaffected."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "The existing employee fixture refuses the retired arbitrary SQL tool and still supports permitted live business data."
+        },
+        {
+          "path": "docs/handoffs/team2.md",
+          "observation": "Records exact reproduction and the scope of the recorded hosted-browser contract check."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/handoffs/team2.md",
+          "before": "00a17351da2d60edae10b8011d9f175ec8080447211a11f9af03c8833a3c2ab9",
+          "after": "fc46be82e988e8404441c6f5b9b1c840844e9ac2539dba1e1c35f0f0567a9669"
+        },
+        {
+          "id": "artifact:docs/handoffs/team2.md",
+          "before": "00a17351da2d60edae10b8011d9f175ec8080447211a11f9af03c8833a3c2ab9",
+          "after": "fc46be82e988e8404441c6f5b9b1c840844e9ac2539dba1e1c35f0f0567a9669"
+        },
+        {
+          "id": "artifact:src/integration/browser-lifecycle.proof.cjs",
+          "before": null,
+          "after": "ad50f1225318daa5e25c427f70411bd1d98a36a5e4da67237c66019639aa11fb"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/client/index.js",
+          "before": null,
+          "after": "f0e5c235e2081ef683212b03f97dfac60e523d1df72f95991990e251a0b11b9d"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/client/stdio.js",
+          "before": null,
+          "after": "72fabe9393d480b02cf0ea37a3ead4c63555f87b7b6d19709ed872929b9e01e2"
+        },
+        {
+          "id": "external-interface:integration:node:assert/strict",
+          "before": null,
+          "after": "e075bec806eb0d3f00410488b3f371b22707e8ff8b8d66a60ab289505c67bf75"
+        },
+        {
+          "id": "external-interface:integration:node:crypto",
+          "before": "dc79ef6768e691bdff9fa4ac88dc47df3c68c162d7725a37b623eb6009700003",
+          "after": "16eae9bbad9144f5165ccd690c7a152c3d5c682263b176766a17ad3f1acaea9f"
+        },
+        {
+          "id": "external-interface:integration:node:fs/promises",
+          "before": null,
+          "after": "1fd14844dbcfa6d2e7a20c4fa148966bbed8765c87ffe3a165c530c1128a9467"
+        },
+        {
+          "id": "external-interface:integration:node:http",
+          "before": null,
+          "after": "52c5066f8cbd54e9a3824f43ae333aa411ced6251935b531c30e65f17b2093bf"
+        },
+        {
+          "id": "external-interface:integration:node:module",
+          "before": null,
+          "after": "57973de4bdf01585249c4c955ef7850803ef211ffff83a2366a4d9aed14083b5"
+        },
+        {
+          "id": "external-interface:integration:node:os",
+          "before": null,
+          "after": "1c8c55f7cc8fafda18947122308fc177d3809d9d78642ff3ab5d2ecbf028583e"
+        },
+        {
+          "id": "external-interface:integration:node:path",
+          "before": null,
+          "after": "2e103f4d5283aad624adfd5c6d29e8142a2e8d2b38d74d278ac9fb7c43580a8d"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/browser-lifecycle.proof.cjs",
+          "before": null,
+          "after": "596ad0669860d139be328b3e57b147ce39aecfa113f4abc769cf0fb36532fe70"
+        },
+        {
+          "id": "runtime-env:integration:AICAFE_FIXTURE_CHROMIUM",
+          "before": null,
+          "after": "f9c505e7bfaa05f0ab6a0105d86b88d4b4b5daf4f01c6c0644796f0ab492cb01"
+        },
+        {
+          "id": "transport:src/integration/browser-lifecycle.proof.cjs",
+          "before": null,
+          "after": "4e0a4641685f5d43690a346e2accdf75ae2ac2ea87780c8f249980dcb02b926d"
+        },
+        {
+          "id": "wire-format:src/integration/browser-lifecycle.proof.cjs",
+          "before": null,
+          "after": "1b684963cbc1bef0a50f528fefc903a6c981d03b9bb4bf8fc8d71c6296a19dbf"
+        }
+      ]
     }
   ]
 }
