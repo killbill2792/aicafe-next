@@ -12,6 +12,16 @@ const locationFamilies = /^(orders|menus|config|labor|cashmgmt|stock|kitchen|pac
 const operations = TOAST_READ_ENDPOINTS.filter(op =>
   op.scope !== "unsupported" && op.scope !== "era_request" &&
   (locationFamilies.test(op.endpoint) || op.endpoint === "restaurants/v1/restaurants/{restaurantGUID}"));
+// The saved connection uses the source family's keys from operationalArchive.server.ts.
+const permissionKeys:Readonly<Record<string,string>>={
+  "restaurant-availability":"availability",
+  "ordermgmt-config":"ordering",
+};
+function connectionPermissions(endpoint:string) {
+  const family=endpoint.split("/")[0];
+  const permission=permissionKeys[family];
+  return permission?[family,permission]:[family];
+}
 const queryNames = new Set(["businessDate","startDate","endDate","modifiedStartDate","modifiedEndDate","page","pageSize","pageToken","lastModified","includeArchived","includeDeleted","includeMissedBreaks","timeEntryIds"]);
 
 
@@ -65,11 +75,18 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
   const client=createToastClient(db,businessId);
   return {
     operations:async()=>{
-      const {data,error}=await db.from("toast_location_mappings")
-        .select("restaurant_guid,toast_time_zone,closeout_hour")
-        .eq("business_id",businessId).not("verified_at","is",null);
+      const [{data,error},configuration]=await Promise.all([
+        db.from("toast_location_mappings").select("restaurant_guid,toast_time_zone,closeout_hour")
+          .eq("business_id",businessId).not("verified_at","is",null),
+        client.sourceConfiguration(),
+      ]);
       if(error)throw new ToolFailure("The verified Toast locations could not be retrieved.");
-      return {locations:data??[],operations:operations.map(op=>({operation:op.endpoint,scope:op.scope,pagination:!!op.page,documentation:op.doc,requestContract:requestContracts[op.endpoint]??null})),
+      const locations=configuration?data??[]:[];
+      // Toast decides effective entitlement for scopes without a recorded denial.
+      const available=locations.length?operations.filter(op=>
+        connectionPermissions(op.endpoint).every(permission=>configuration?.scopes_available?.[permission]!==false)
+      ):[];
+      return {locations,operations:available.map(op=>({operation:op.endpoint,scope:op.scope,pagination:!!op.page,documentation:op.doc,requestContract:requestContracts[op.endpoint]??null})),
         source:"Live Toast API"};
     },
     read:async input=>{
@@ -77,14 +94,14 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
       // The existing provider credential version/location fence is checked
       // before and after transport; the existing MCP release fence separately
       // rechecks employee authorization before returning the response.
-      const permission=operation.endpoint.split("/")[0];
+      const permissions=connectionPermissions(operation.endpoint);
       try{
-        const before=await client.assertSourceAccess(input.restaurantId,permission);
+        const before=await client.assertSourceAccess(input.restaurantId,...permissions);
         let meta:{status:number;nextPageToken:string|null}|undefined;
         const payload=await client.request(path,input.restaurantId,z.unknown(),{
           deadlineAt:Date.now()+45_000,onResponse:value=>{meta=value;}
         });
-        if(before!==await client.assertSourceAccess(input.restaurantId,permission))
+        if(before!==await client.assertSourceAccess(input.restaurantId,...permissions))
           throw new ToolFailure("The Toast connection authorization changed.");
         return {source:"Live Toast API",operation:operation.endpoint,restaurantId:input.restaurantId,
           retrievedAt:new Date().toISOString(),status:meta?.status,nextPageToken:meta?.nextPageToken??null,
