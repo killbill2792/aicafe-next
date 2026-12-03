@@ -4,7 +4,7 @@ import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {decryptToken,encryptToken} from "../security/tokenCrypto";
 
-export type ToastFailure = "invalid_host"|"authentication"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"not_configured"|"too_many_payments";
+export type ToastFailure = "invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"not_configured"|"too_many_payments";
 export class ToastApiError extends Error {
   constructor(public readonly category:ToastFailure, public readonly status?:number, public readonly retryAt?:string, public readonly toastCode?:string, public readonly toastMessage?:string) {
     super("Toast request failed: "+category);
@@ -61,18 +61,25 @@ export function toastRetryAt(response:Response,now=Date.now()):string {
   if(ms>8640000000000000)throw new ToastApiError("invalid_response",429);
   return new Date(ms).toISOString();
 }
-type Credential={api_origin:string;client_id:string;client_secret_enc:string;
+type Credential={api_origin:string;client_id:string;client_secret_enc:string;configuration_version:number|string;
   bearer_token_enc:string|null;bearer_expires_at:string|null;retry_after:string|null};
 const MIN_VALIDITY_MS=600000;
 const inflight=new Map<string,Promise<string>>();
 /** Persisted encrypted tokens + a nonce lease across isolated Vercel invocations. */
 export function createToastClient(db:SupabaseClient,businessId:string) {
-  async function row():Promise<Credential> {
+  async function row(expected?:Credential):Promise<Credential> {
     const {data,error}=await db.from("toast_api_credentials")
-      .select("api_origin,client_id,client_secret_enc,bearer_token_enc,bearer_expires_at,retry_after")
+      .select("api_origin,client_id,client_secret_enc,configuration_version,bearer_token_enc,bearer_expires_at,retry_after")
       .eq("business_id",businessId).neq("state","disconnected").maybeSingle();
     if(error||!data)throw new ToastApiError("not_configured");
     trustedToastOrigin(data.api_origin);
+    if (expected && (
+      data.configuration_version !== expected.configuration_version ||
+      data.api_origin !== expected.api_origin ||
+      data.client_id !== expected.client_id
+    )) {
+      throw new ToastApiError("authorization_changed", 409);
+    }
     return data as Credential;
   }
   function validCached(current:Credential):string|null {
@@ -80,17 +87,22 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
       Date.parse(current.bearer_expires_at)>Date.now()+MIN_VALIDITY_MS
       ?decryptToken(current.bearer_token_enc):null;
   }
-  async function token():Promise<string> {
-    const initial=await row();
+  async function token(expected?:Credential):Promise<string> {
+    const initial=await row(expected);
     const cached=validCached(initial);
     if(cached)return cached;
     if(initial.retry_after&&Date.parse(initial.retry_after)>Date.now())
       throw new ToastApiError("rate_limited",429,initial.retry_after);
-    const existing=inflight.get(businessId);
+    // An unpinned source-sync refresh can continue on a replacement connection.
+    // Live reads may share a refresh only within their original configuration.
+    const key = expected
+      ? JSON.stringify([businessId, expected.configuration_version, expected.api_origin, expected.client_id])
+      : businessId;
+    const existing=inflight.get(key);
     if(existing)return existing;
     const refresh=(async()=>{
       for(let attempt=0;attempt<22;attempt++){
-        const current=await row();
+        const current=await row(expected);
         const reuse=validCached(current);
         if(reuse)return reuse;
         if(current.retry_after&&Date.parse(current.retry_after)>Date.now())
@@ -100,7 +112,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
         if(!claimed){await wait(400);continue;}
         try{
           // A token may have been refreshed while this worker claimed its lease.
-          const latest=await row(),already=validCached(latest);
+          const latest=await row(expected),already=validCached(latest);
           if(already)return already;
           const origin=trustedToastOrigin(latest.api_origin);
           let res:Response;
@@ -140,8 +152,8 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
       }
       throw new ToastApiError("unavailable");
     })();
-    inflight.set(businessId,refresh);
-    try{return await refresh;}finally{inflight.delete(businessId);}
+    inflight.set(key,refresh);
+    try{return await refresh;}finally{inflight.delete(key);}
   }
   async function budget(clientId:string,response?:Response){
     const hash=createHash("sha256").update(clientId).digest("hex");
@@ -173,7 +185,14 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
     return JSON.stringify([verification,configuration.configuration_version]);
   }
   async function request<T>(path:string,restaurantGuid:string,schema:z.ZodType<T>,
-     opts:{allowUnverified?:boolean;deadlineAt?:number;stockSearchGuids?:string[];onResponse?:(meta:{status:number;nextPageToken:string|null})=>void}={}):Promise<T> {
+    opts: {
+      allowUnverified?: boolean;
+      deadlineAt?: number;
+      pinCredential?: boolean;
+      stockSearchGuids?: string[];
+      onResponse?: (meta: { status: number; nextPageToken: string | null }) => void;
+    } = {}
+  ): Promise<T> {
     const guid=GUID.safeParse(restaurantGuid);
     const search=opts.stockSearchGuids;
     if(search&&(path!=="/stock/v1/inventory/search"||search.length===0||search.length>100||search.some(id=>!GUID.safeParse(id).success)))
@@ -185,7 +204,8 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
     const credentials=await row(),origin=trustedToastOrigin(credentials.api_origin);
     if(credentials.retry_after&&Date.parse(credentials.retry_after)>Date.now())
       throw new ToastApiError("rate_limited",429,credentials.retry_after);
-    let bearer=await token();
+    const pinned=opts.pinCredential?credentials:undefined;
+    let bearer=await token(pinned);
     for(let attempt=0,authRetry=false;attempt<5;attempt++) {
       if(opts.deadlineAt&&Date.now()>=opts.deadlineAt)throw new ToastApiError("timeout");
       const bucket=path.startsWith("/orders/v2/ordersBulk")?"bulk":
@@ -202,18 +222,18 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
       if(res.status===429||res.headers.has("x-toast-ratelimit-remaining")&&Number(res.headers.get("x-toast-ratelimit-remaining"))<3)await budget(credentials.client_id,res);
       if(res.status===401&&!authRetry){
         authRetry=true;
-        const latest=await row();
+        const latest=await row(pinned);
         if(latest.bearer_token_enc&&decryptToken(latest.bearer_token_enc)!==bearer) {
           // Another instance replaced the token. Never invalidate that replacement,
           // including when the replacement is itself near expiry.
-          bearer=await token();
+          bearer=await token(pinned);
         } else {
           // Invalidate ONLY the token actually rejected by Toast.
           const {error}=await db.rpc("toast_invalidate_token_if_match",{
             p_business_id:businessId,p_expected_ciphertext:latest.bearer_token_enc,
           });
           if(error)throw new ToastApiError("unavailable");
-          bearer=await token();
+          bearer=await token(pinned);
         }
         continue;
       }

@@ -99,7 +99,7 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
         const before=await client.assertSourceAccess(input.restaurantId,...permissions);
         let meta:{status:number;nextPageToken:string|null}|undefined;
         const payload=await client.request(path,input.restaurantId,z.unknown(),{
-          deadlineAt:Date.now()+45_000,onResponse:value=>{meta=value;}
+          deadlineAt:Date.now()+45_000,pinCredential:true,onResponse:value=>{meta=value;}
         });
         if(before!==await client.assertSourceAccess(input.restaurantId,...permissions))
           throw new ToolFailure("The Toast connection authorization changed.");
