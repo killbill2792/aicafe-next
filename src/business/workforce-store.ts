@@ -1,4 +1,4 @@
-import { postgresPool, workforceTransactionUrl, workforceSessionUrl, scopedReaderUrl } from "./postgres-connection";
+import { postgresPool, workforceTransactionUrl, workforceSessionUrl } from "./postgres-connection";
 import { createClient } from "@supabase/supabase-js";
 import { Pool, type PoolClient } from "pg";
 
@@ -92,7 +92,7 @@ export class WorkforceStore {
   private readonly pool: Pool;
   private readonly lockPool: Pool;
 
-  constructor(private readonly connectionString: string) {
+  constructor(connectionString: string) {
     const transactionUrl = workforceTransactionUrl(connectionString);
     this.pool = postgresPool(transactionUrl, "transaction");
     const sessionUrl = workforceSessionUrl(connectionString);
@@ -232,16 +232,6 @@ export class WorkforceStore {
        for share of e`,
       [id, digest],
     )).rows[0];
-  }
-
-  async readerConnection(principal: { businessId: string; ownerId: string; employeeId?: string; grantDigest?: string }) {
-    if (!principal.employeeId || !principal.grantDigest) throw new Error("Employee reader grant unavailable");
-    const { rows: [credential] } = await this.pool.query<{
-      reader_login: string; reader_password: string; business_id: string; owner_id: string;
-    }>("select * from aicafe_workforce.reader_credential($1,$2)", [principal.employeeId, principal.grantDigest]);
-    if (!credential || credential.business_id !== principal.businessId || credential.owner_id !== principal.ownerId)
-      throw new Error("Business reader is not scoped to this workspace and authorizing owner.");
-    return scopedReaderUrl(this.connectionString, credential.reader_login, credential.reader_password);
   }
 
   async ownerAuthorizationVersion(connection: WorkforceConnection, owner: Owner) {

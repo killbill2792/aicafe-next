@@ -33,7 +33,7 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await expect(page.locator(".form-error")).toContainText("didn't match");
   await page.fill("#password", ownerPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator(".rail .biz b")).toHaveText("Seiyun Cafe");
+  await expect(page.locator(".rail .biz b")).toHaveText("Harbor Quay Café");
   await expect(page.locator(".rail .emp-item")).toHaveCount(5);
   await expect(page.locator(".lede")).toContainText("3 decisions need you");
   await expect(page.locator(".deck .choice-who")).toContainText("1 of 3");
@@ -153,7 +153,7 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     await page.locator(".conv-item", { hasText: conversation }).click();
     const composer = page.getByRole("textbox", { name: new RegExp("Message " + employee) });
     await composer.fill(ask);
-    await composer.press("Enter");
+    await page.getByRole("button", { name: /^Send(?: direction)?$/ }).click();
     const allow = page.getByRole("button", { name: "Allow", exact: true });
     await expect(allow).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(request)).toBeVisible();
@@ -303,7 +303,7 @@ test("slash commands run owner operations from the composer", async ({ page }, t
       await expect(page.locator(".working-pill")).toHaveText("Paused");
     } finally {
       releaseRefresh();
-      await page.unroute("**/api/workforce", holdRefresh);
+      await page.unrouteAll({ behavior: "wait" });
     }
     await expect(page.getByRole("textbox", { name: /Message Leo/ })).toBeDisabled();
     await expect(page.locator(".title-pill .mark")).toHaveAttribute("data-state", "paused");
@@ -613,8 +613,9 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
         const elapsed=performance.now()-m.started;
         if(m.bubble===null&&[...document.querySelectorAll(".msg-user")].some(el=>visible(el)&&el.textContent.includes(prompt))) m.bubble=elapsed;
         if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
-        if(m.indicator===null&&[...document.querySelectorAll('.typing')].some(visible)) m.indicator=elapsed;
-        if(m.nativeWorking===null&&visible(document.querySelector('.typing[aria-label="Working"]'))) m.nativeWorking=elapsed;
+        const status=document.querySelector('.working-pill[role="status"]');
+        if(m.indicator===null&&visible(status)) m.indicator=elapsed;
+        if(m.nativeWorking===null&&visible(status)&&status.textContent.trim()==="Working…") m.nativeWorking=elapsed;
         if(m.reply===null&&[...document.querySelectorAll(".msg-ai")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
         if(elapsed<30000&&m.reply===null&&window.__ownerLatency===m) requestAnimationFrame(sample);
       }
