@@ -5810,16 +5810,6 @@
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6",
           "after": "9cc2ec62afcc58ecddbe79cb8ce1974b741a3d9217834cd12bb02288eb4d4f7f"
-        },
-        {
-          "id": "artifact:node_modules",
-          "before": null,
-          "after": "cdbbf226a3d395dcbf73afb45ebf1222651dea0f1c676517f1318ab601ce1c60"
-        },
-        {
-          "id": "runtime-artifact:node_modules",
-          "before": null,
-          "after": "cdbbf226a3d395dcbf73afb45ebf1222651dea0f1c676517f1318ab601ce1c60"
         }
       ]
     }
