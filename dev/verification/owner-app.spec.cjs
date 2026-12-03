@@ -33,7 +33,7 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await expect(page.locator(".form-error")).toContainText("didn't match");
   await page.fill("#password", ownerPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator(".rail .biz b")).toHaveText("Seiyun Cafe");
+  await expect(page.locator(".rail .biz b")).toHaveText("Harbor Quay Café");
   await expect(page.locator(".rail .emp-item")).toHaveCount(5);
   await expect(page.locator(".lede")).toContainText("3 decisions need you");
   await expect(page.locator(".deck .choice-who")).toContainText("1 of 3");
@@ -578,6 +578,35 @@ test("native hosted computer grants access, signs in privately, streams executio
   await page.reload();
   await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
+
+  // Continue the same thread through a streamed widget and two native questions.
+  const threadUrl = page.url();
+  const send = async (message) => {
+    await page.getByRole("textbox", { name: /Message Luna/ }).fill(message);
+    await page.locator(".composer").getByRole("button", { name: "Send", exact: true }).click();
+  };
+  await send("Fixture native widget report");
+  await expect(page.getByText("Fixture chart and widget ready.")).toBeVisible();
+  await expect(page.locator(".composer").getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  const frame = page.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe");
+  await frame.getByRole("button", { name: "Add locally" }).click();
+  await expect(frame.getByText("Total: 5", { exact: true })).toBeVisible();
+  await send("Make sure our next oat milk delivery is covered");
+  const day = page.getByRole("button", { name: "Tuesday", exact: true });
+  await expect(day).toBeEnabled();
+  await page.reload();
+  await expect(day).toBeEnabled();
+  await page.locator(".composer").getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(day).toBeDisabled();
+  await send("Make sure our next oat milk delivery is covered");
+  await expect(day.last()).toBeEnabled();
+  await day.last().click();
+  await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible();
+  await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");
+  expect(page.url()).toBe(threadUrl);
+  await capture(page, "native-lifecycle-reopened", testInfo);
 });
 
 // One real owner journey, exercised in Chromium desktop/mobile and WebKit.

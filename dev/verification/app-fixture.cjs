@@ -84,7 +84,7 @@ async function startPostgres() {
     create role aicafe_fixture_read login in role aicafe_business_reader;
     insert into aicafe_workforce.reader_businesses (login, business_id, owner_id)
     values ('aicafe_fixture_read', '${businessId}', '${ownerId}');
-    update public.businesses set name = 'Seiyun Cafe', timezone = 'America/Los_Angeles', currency = 'USD' where id = '${businessId}';
+    update public.businesses set name = 'Harbor Quay Café', timezone = 'America/Los_Angeles', currency = 'USD' where id = '${businessId}';
   `);
   const url = (user) => `postgres://${user}@127.0.0.1:${port}/aicafe_app_fixture`;
   return {
@@ -211,6 +211,11 @@ function emulator() {
         s.required = s.items.filter(item => item.type === "function_call" && item.name === "prompt_user" && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
         s.status = "requires_action"; s.turns.at(-1).status = "waiting";
         emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
+        // The recorded provider could report idle while the root turn was waiting.
+        if (input === "Make sure our next oat milk delivery is covered") {
+          s.status = "idle";
+          emit(s.id, { type: "agent.session.idle" });
+        }
         return;
       }
       s.turns.at(-1).status = "completed";
@@ -575,26 +580,36 @@ async function verifyEmployeeMcp(app) {
   const assert = require("node:assert/strict");
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
-  const session = [...app.agents.api.sessions.values()][0];
-  const tool = session?.tools.find((tool) => tool.server_label === "aicafe");
-  const bearer = app.agents.api.credentials.get(tool?.credential_id)?.auth.token;
-  assert.ok(bearer, "The provider emulator received an employee credential");
-  const client = new Client({ name: "owner-app-fixture", version: "1.0.0" });
-  const url = new URL("/api/employee-mcp", app.url);
-  try {
-    await client.connect(new StreamableHTTPClientTransport(url, {
-      requestInit: { headers: { Authorization: `Bearer ${bearer}` } },
-    }));
-    const { tools } = await client.listTools();
-    assert.ok(tools.some((tool) => tool.name === "query_business"));
-    const result = await client.callTool({ name: "query_business", arguments: { sql: `
-      select r.source_key, r.payload #>> '{pack,count}'
-      from external_record_changes d join external_records r on r.id = d.record_id
-    ` } });
-    assert.equal(result.isError ?? false, false);
-    assert.deepEqual(JSON.parse(result.content[0].text).rows, [["B", "11"]]);
-  } finally {
-    await client.close();
+  const deniedViews = ["aicafe_records.external_records", "aicafe_records.external_record_changes"];
+  for (const relation of deniedViews) {
+    const { rows: [row] } = await app.pg.db.query("select to_regclass($1) is not null as present", [relation]);
+    assert.equal(row.present, true, "The negative probe must target an existing synthetic view");
+  }
+  const credentials = [...app.agents.api.credentials.values()];
+  assert.equal(credentials.length, 5, "The emulator received five employee credentials");
+  for (const { auth: { token } } of credentials) {
+    assert.ok(token);
+    const client = new Client({ name: "owner-app-fixture", version: "1.0.0" });
+    try {
+      await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp", app.url), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      }));
+      const { tools } = await client.listTools();
+      assert.ok(tools.some(tool => tool.name === "employee_profile"));
+      assert.ok(!tools.some(tool => tool.name === "query_business"));
+      for (const name of ["employee_profile", "employee_lessons"]) {
+        const result = await client.callTool({ name, arguments: {} });
+        assert.equal(result.isError ?? false, false, `Authorized ${name} must be available`);
+      }
+      for (const relation of deniedViews) {
+        const result = await client.callTool({ name: "query_business", arguments: {
+          sql: `select 1 from ${relation} limit 1`,
+        } });
+        assert.equal(result.isError, true, `Employee MCP allowed ${relation}`);
+      }
+    } finally {
+      await client.close();
+    }
   }
 }
 

@@ -31,7 +31,7 @@ const proactive = {
   Maya: ({ text, prompt }) => [
     text("assistant", "Coastline Dairy's delivery was **short by 12 cartons of oat milk**. Sara counted the walk-in and Coastline topped it up at 9:31 AM. They've promised a **$46.80 credit** on the next invoice."),
     text("assistant", "I'd like the credit in writing before Thursday. Here's what I'll send:"),
-    prompt(draft({ title: "Email to Coastline Dairy", to: "Coastline Dairy · accounts", subject: "Credit for the short oat milk delivery on 28 November", body: "Hi Jess,\n\nThanks for the quick top-up this morning. Could you confirm in writing that the $46.80 credit for the 12 cartons will appear on Thursday's invoice?\n\nThanks,\nMaya\nSeiyun Cafe" })),
+    prompt(draft({ title: "Email to Coastline Dairy", to: "Coastline Dairy · accounts", subject: "Credit for the short oat milk delivery on 28 November", body: "Hi Jess,\n\nThanks for the quick top-up this morning. Could you confirm in writing that the $46.80 credit for the 12 cartons will appear on Thursday's invoice?\n\nThanks,\nMaya\nHarbor Quay Café" })),
   ],
   Olivia: ({ text, prompt }) => [
     text("assistant", "Daniel can't make today's 11 AM–5 PM shift. Today usually runs **$1,900–2,100** with a lunch peak at 12:30, so we need a second person on bar. **Priya** is available and under her weekly hours."),
@@ -88,7 +88,7 @@ function respond({ agent, session, input, answer, text, present, generated, prom
       approve({ name: "remember_lesson", message: "Save a lesson: Saturdays need two people opening.", arguments: { topic: "Saturday staffing", lesson: "Saturdays need two people opening." } }),
     ];
   }
-  if (input.includes("Ask which day I want deliveries checked")) {
+  if (input.includes("Ask which day I want deliveries checked") || input === "Make sure our next oat milk delivery is covered") {
     return [prompt(choice("Which day should I verify deliveries?", "I can check the supplier records on either day.", ["Tuesday", "Wednesday"]))];
   }
   if (session.metadata.kind === "work" && input.startsWith("Start your standing work")) return (proactive[name] ?? (() => [text("assistant", "I've started on my standing work and will share findings here.")]))({ text, present, prompt });

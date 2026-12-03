@@ -1,6 +1,79 @@
 import OpenAI from "openai";
+import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
 import { expect, it } from "vitest";
 import { ManagedAgents } from "./managed-agents";
+
+it("checks synthetic vendor tool use, streamed continuation and context usage through configurable inference", async () => {
+  const key = process.env.NVIDIA_API_KEY?.trim();
+  const model = process.env.NVIDIA_MODEL?.trim() || "nvidia/nemotron-3-super-120b-a12b";
+  const baseURL = "https://integrate.api.nvidia.com/v1";
+  const vendorCall = { id: "fixture_stock", type: "function" as const, function: { name: "read_vendor_stock", arguments: "{}" } };
+  const evidence = JSON.stringify({ source: "synthetic vendor", oatMilkLiters: 3 });
+  const vendorTool: ChatCompletionTool = {
+    type: "function", function: {
+      name: "read_vendor_stock",
+      description: "Read the latest verified oat milk count from the authorized inventory vendor.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  };
+  const provider = new OpenAI({
+    apiKey: key || "fixture-key", baseURL, maxRetries: 0, timeout: 45_000,
+    ...(!key ? {
+      fetch: async (request, init) => {
+        expect(String(request)).toBe(baseURL + "/chat/completions");
+        const body = JSON.parse(String(init?.body));
+        expect(body.model).toBe(model);
+        const common = { id: "synthetic-completion", created: 1, model };
+        if (!body.stream) {
+          expect(body.tools).toEqual([vendorTool]);
+          return Response.json({ ...common, object: "chat.completion", choices: [{
+            index: 0, finish_reason: "tool_calls", message: { role: "assistant", content: null, tool_calls: [vendorCall] },
+          }] });
+        }
+        expect(body.messages.at(-1)).toEqual({ role: "tool", tool_call_id: vendorCall.id, content: evidence });
+        const chunks = [
+          { choices: [{ index: 0, delta: { role: "assistant", content: "Reorder " }, finish_reason: null }] },
+          { choices: [{ index: 0, delta: { content: "9 liters." }, finish_reason: "stop" }] },
+        ];
+        return new Response(chunks.map(chunk => `data: ${JSON.stringify({ ...common, object: "chat.completion.chunk", ...chunk })}\n\n`).join("") + "data: [DONE]\n\n",
+          { headers: { "Content-Type": "text/event-stream" } });
+      },
+    } : {}),
+  });
+  const task: ChatCompletionMessageParam = {
+    role: "user", content: "Harbor Quay Café aims to have 12 liters of oat milk. Use the verified inventory tool, then state how many liters to reorder. Keep it brief.",
+  };
+  const started = await provider.chat.completions.create({
+    model, messages: [task], tools: [vendorTool], tool_choice: "required", max_tokens: 1024,
+  });
+  const assistant = started.choices[0].message;
+  const calls = assistant.tool_calls ?? [];
+  expect(calls).toHaveLength(1);
+  const [call] = calls;
+  expect(call).toMatchObject({ type: "function", function: { name: "read_vendor_stock" } });
+  const conversation: ChatCompletionMessageParam[] = [
+    task,
+    { role: "assistant", content: assistant.content, tool_calls: calls },
+    { role: "tool", tool_call_id: call.id, content: evidence },
+  ];
+  const retainedHistory: ChatCompletionMessageParam[] = [{
+    role: "user", content: "Historical fictional service notes. They predate the current oat milk count.\n" +
+      Array.from({ length: 60 }, (_, index) => `Service note ${index + 1}: breakfast takeaway orders included espresso, tea and pastry.`).join("\n"),
+  }, { role: "assistant", content: "These notes describe earlier service." }];
+  const scenarios = { fresh: conversation, retained: [...retainedHistory, ...conversation] };
+  for (const [scenario, messages] of Object.entries(scenarios)) {
+    const stream = provider.chat.completions.stream({
+      model, messages, tools: [vendorTool], max_tokens: 1024, stream_options: { include_usage: true },
+    });
+    let deltas = 0;
+    stream.on("content", () => { deltas++; });
+    const completion = await stream.finalChatCompletion();
+    expect(deltas).toBeGreaterThan(0);
+    expect(completion.choices[0].message.content).toMatch(/\b(?:9|nine)\s*(?:l(?:it(?:er|re)s?)?\b)/i);
+    console.info("Synthetic inference", { provider: key ? "nvidia" : "recorded", model, scenario,
+      initialUsage: started.usage ?? null, continuationUsage: completion.usage ?? null });
+  }
+}, 150_000);
 
 it("uses native session authorization, automations and input idempotency", async () => {
   const calls: Array<{ path: string; method: string; headers: Headers; body: Record<string, unknown> }> = [];

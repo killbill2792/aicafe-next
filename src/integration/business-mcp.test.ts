@@ -22,7 +22,7 @@ describe("business MCP over the official HTTP transport", () => {
       if (revokeAfterProfile) revoked = true;
       return { name: "Luna" };
     };
-    const tools: EmployeeTools = {
+    const tools = {
       releaseResponse: async (response) => {
         if (revoked) throw new ToolFailure("Grant revoked.");
         return response;
@@ -35,7 +35,7 @@ describe("business MCP over the official HTTP transport", () => {
       learn: async (_id, lesson) => lesson, revise: async (_id, revision) => ({ revision }),
       coworkers: async () => [], askCoworker: async () => ({ status: "idle" }),
       coworkerResult: async () => ({ status: "completed" }),
-    };
+    } satisfies EmployeeTools & { query: typeof query };
     const client = new Client({ name: "workforce-test", version: "1.0.0" });
     const transport = new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
       fetch: async (url, options) => {
@@ -178,7 +178,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     releaseResponse:async(response:Response)=>response,
     query:archiveQuery,profile:empty,lessons:empty,learn:empty,revise:empty,
     coworkers:empty,askCoworker:empty,coworkerResult:empty,
-  } satisfies EmployeeTools;
+  } satisfies EmployeeTools & { query: typeof archiveQuery };
   async function callToast(toast:EmployeeTools["toast"],name:"toast_operations"|"toast_read",args?:ToastLiveInput){
     const request=new Request("https://fixture.test/mcp",{
       method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
