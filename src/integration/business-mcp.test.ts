@@ -1,9 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { serveBusinessMcp, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
-
-import { configuredToastLiveRead } from "./pos/toast/live-read.server";
+import { connectLiveToast, serveBusinessMcp, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 
 vi.mock("server-only", () => ({}));
@@ -170,8 +168,8 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     throw new Error("Unexpected fixture request "+url.pathname);
   }));
 
-  const alderTools=configuredToastLiveRead(alder);
-  const birchTools=configuredToastLiveRead(birch);
+  const alderTools=await connectLiveToast(alder);
+  const birchTools=await connectLiveToast(birch);
   const archiveQuery=vi.fn(async()=>({}));
   const empty=async()=>({});
   const employee={
