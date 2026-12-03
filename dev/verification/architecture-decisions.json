@@ -4546,48 +4546,6 @@
       ]
     },
     {
-      "id": "native-reader-discovery-scope-december-1",
-      "title": "Describe actual authorized PostgreSQL scope in native saved agent instructions",
-      "owner": "application",
-      "capabilities": [
-        "managed-tools-and-delegation",
-        "business-auth-data-storage-sync"
-      ],
-      "necessity": "Original native trace returned 297 pg_tables rows including retired and unauthorized names, while information_schema returned 64 accessible names. Scope is a factual connector contract, not SQL routing.",
-      "ownership": "OpenAI saved-agent configuration owns the single short factual instruction; PostgreSQL owns native SQL, discovery and permissions. Existing worker template persists it for future employees; five paused saved agents updated directly, no session mutation.",
-      "replacementImpact": "No new mechanism or SQL limits. Old sessions cannot update instructions natively; preserve histories. No token-savings or model behavior claim. The same file now composes the optional live Toast read capability, reviewed separately; no live direct-agent run yet.",
-      "authorization": "Owner explicitly authorized end-to-end correction and migrations; do not reactivate employees or change Next aliases.",
-      "nativeAlternatives": [
-        {
-          "name": "PostgreSQL information_schema",
-          "reference": "https://www.postgresql.org/docs/17/infoschema-tables.html",
-          "result": "Native permission-aware discovery, no custom catalog."
-        },
-        {
-          "name": "OpenAI saved agent configuration",
-          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
-          "result": "Direct update native saved instructions; existing sessions cannot update instructions."
-        }
-      ],
-      "evidence": [
-        {
-          "path": "src/application/workforce.ts",
-          "observation": "One factual scope sentence, no additional code path."
-        },
-        {
-          "path": "docs/native-openai-trace-audit.md",
-          "observation": "Direct readback verifies five saved configurations and unchanged tools/model/metadata, stale retrieve recovered without replay."
-        }
-      ],
-      "changes": [
-        {
-          "id": "artifact:src/application/workforce.ts",
-          "before": "f4131aba2b141b3c34848de577f6e9110bdaa8a9534c10ab89f26b0ac777b3b9",
-          "after": "13a43fa179e1615167e90d748ab29c4dc0b6902057bb1b5724b4c4e8b26a973d"
-        }
-      ]
-    },
-    {
       "id": "verified-physical-legacy-retirement-december-1",
       "title": "Retire reproducible physical sales snapshots and unused screen views",
       "owner": "business",
@@ -4762,11 +4720,13 @@
       "owner": "integration",
       "capabilities": [
         "managed-tools-and-delegation",
-        "business-auth-data-storage-sync"
+        "business-auth-data-storage-sync",
+        "business-mcp",
+        "managed-execution"
       ],
-      "necessity": "The production employee MCP currently exposes SQL only; the owner explicitly requests a direct Toast-only blind comparison to determine whether recurring POS storage can be reduced. No official Toast-hosted MCP verified. Existing authenticated Toast client already works in the production integration.",
+      "necessity": "The production employee MCP currently exposes SQL only; the owner explicitly requests a direct Toast-only blind comparison to determine whether recurring POS storage can be reduced. No official Toast-hosted MCP verified. Existing authenticated Toast client already works in the production integration. Earlier owner-requested manual live acceptance harnesses use the existing scoped Toast connector and native sessions; they are not application routing or execution.",
       "ownership": "Existing MCP SDK publishes the two thin discovery/read transport tools, using existing provider operation metadata and Toast client. Employee grant/release fence and provider location/credential version fence remain authoritative. No task-specific calculations, new database tables, job, credential copy or model runtime. OpenAI native allowed_tools can omit SQL for the test.",
-      "replacementImpact": "Branch-only transport and fixtures, no deployment, no live Luna call or credential transfer. Current preview lacks production credentials and available deployment connector cannot explicitly stage production without domain assignment. Actual parity, cost, latency and rate-limit behavior unknown; source sync unchanged. Explicit location-scoped GET operation/query-parameter transport boundary excludes arbitrary URL, account-wide calls, write/report request endpoints; guest analytics POST requires separate authorization and evaluation. Existing legacy migration fixture failure blocks release.",
+      "replacementImpact": "Branch-only transport and fixtures, no deployment, no live Luna call or credential transfer. Current preview lacks production credentials and available deployment connector cannot explicitly stage production without domain assignment. Actual parity, cost, latency and rate-limit behavior unknown; source sync unchanged. Explicit location-scoped GET operation/query-parameter transport boundary excludes arbitrary URL, account-wide calls, write/report request endpoints; guest analytics POST requires separate authorization and evaluation. Existing legacy migration fixture failure blocks release. Development-only harnesses use existing production environment variables and explicit manual invocation; no new runtime scheduler. Fix SDK create request to inherit native saved multi-agent configuration; suppress raw answer text in that harness. No live harness run in this continuation.",
       "authorization": "Owner explicitly requests using existing authorization for direct test, no production alias changes or new paid infrastructure. Preserve paused employee state and source retention.",
       "nativeAlternatives": [
         {
@@ -4796,6 +4756,18 @@
         {
           "path": "src/integration/pos/toast/live-read.test.ts",
           "observation": "Provider path/pagination and location-override tests added; execution not verified yet."
+        },
+        {
+          "path": "dev/verification/toast-autonomy.manual.test.ts",
+          "observation": "Existing manual provider experiment, not a normal CI test or application runtime. Production execution requires explicit authorization; not executed in this continuation."
+        },
+        {
+          "path": "dev/verification/toast-live-acceptance.test.ts",
+          "observation": "Existing manual provider experiment, not a normal CI test or application runtime. Production execution requires explicit authorization; not executed in this continuation."
+        },
+        {
+          "path": "dev/verification/toast-live-file-acceptance.test.ts",
+          "observation": "Existing manual provider experiment, not a normal CI test or application runtime. Production execution requires explicit authorization; not executed in this continuation."
         }
       ],
       "changes": [
@@ -4812,7 +4784,7 @@
         {
           "id": "artifact:src/integration/pos/toast/live-read.server.ts",
           "before": null,
-          "after": "70ea631e406e703c07f67df1ee876eb355dee14fd1ccf5b5e1c595a10dd13c4a"
+          "after": "63b35641dbb6624a01f2718f7dfa4b12eecac7da97c68ef1b8c89f69a3f8780f"
         },
         {
           "id": "artifact:src/integration/pos/toast/live-read.test.ts",
@@ -4873,6 +4845,91 @@
           "id": "transport:src/integration/pos/toast/live-read.server.ts",
           "before": null,
           "after": "e08dbb8e5600550ec9f348100edfb87e63021e26135b0f379952ce16edbd335e"
+        },
+        {
+          "id": "artifact:dev/verification/toast-autonomy.manual.test.ts",
+          "before": null,
+          "after": "a9b997d367c731cdc05f713eeac85b511e38a0864a26592a58da3596df98c335"
+        },
+        {
+          "id": "artifact:dev/verification/toast-live-acceptance.test.ts",
+          "before": null,
+          "after": "dc1b2397162209e4f24d301c1ce726a02514290d271f25d3e25c1415f50acfa5"
+        },
+        {
+          "id": "artifact:dev/verification/toast-live-file-acceptance.test.ts",
+          "before": null,
+          "after": "b6c03bbeb75f41b49d3de4626a4c27f6f67e88729bd0a7f42c4cc554066ce81e"
+        },
+        {
+          "id": "cross-block-use:unowned->src/integration/pos/toast/live-read.server.ts",
+          "before": null,
+          "after": "639e22c60fb9526acf65a3ce1cd2cc376993cab7b2cdf91ecb65aede89b65541"
+        },
+        {
+          "id": "external-interface:unowned:node:crypto",
+          "before": null,
+          "after": "59976acfab3a3e7012574c4e8aa41a32f4df47c68a570b32b88581179834809a"
+        },
+        {
+          "id": "external-interface:unowned:node:timers/promises",
+          "before": null,
+          "after": "23b025c6bd851623bb900e7a805bcda03965ba7279ac6bd6fb42cc8cf0167f46"
+        },
+        {
+          "id": "external-interface:unowned:node:zlib",
+          "before": null,
+          "after": "efc7772d2d742a30a559291e5a6457882323cf5901040401fb2a1a658ab2f128"
+        },
+        {
+          "id": "external-interface:unowned:openai",
+          "before": null,
+          "after": "b7fd8d7638b77847105f3f20ac446fa86b46c8d35bb4ffbd75fd8bbce6e3717d"
+        },
+        {
+          "id": "external-interface:unowned:vitest",
+          "before": null,
+          "after": "1cda65813f3c65f19802540fb7b5b432329de7cd09fe2d2f504adcff17dea1cc"
+        },
+        {
+          "id": "native-capability-candidate:dev/verification/toast-autonomy.manual.test.ts",
+          "before": null,
+          "after": "0c45734450d703a49e17dbd7be0b5f21a1d210ac665502550272a7d2b9b5f81a"
+        },
+        {
+          "id": "native-capability-candidate:dev/verification/toast-live-acceptance.test.ts",
+          "before": null,
+          "after": "f88e7433eb12c9a64fb587833222e2a109cabe653baa9cb307c118e23a978bb6"
+        },
+        {
+          "id": "native-capability-candidate:dev/verification/toast-live-file-acceptance.test.ts",
+          "before": null,
+          "after": "955266744f74fb6fb4208926a933c0ccbe8a2ba774437a10b5609ab94bf009dc"
+        },
+        {
+          "id": "runtime-env:unowned:OPENAI_API_KEY",
+          "before": null,
+          "after": "c27ea2ea8f1f0fd0ea05b7b521742b74c7619877ed058b2a86b3a206d79d9f6e"
+        },
+        {
+          "id": "runtime-env:unowned:SUPABASE_SERVICE_ROLE",
+          "before": null,
+          "after": "e90ec5531f95961f3029d3375475f524c4db429f45fd75a008803ab23650c457"
+        },
+        {
+          "id": "runtime-env:unowned:TOAST_ALLOWED_API_HOSTS",
+          "before": null,
+          "after": "823cd2754cdce5076b8f7d395c87a9eaaed309945a34f50081ee6a5179ee54bb"
+        },
+        {
+          "id": "runtime-env:unowned:TOKEN_ENCRYPTION_KEY",
+          "before": null,
+          "after": "6297a0d231f57a87c364550c405efc7f15ef9a3ef4c049f4e393ac0e70634dfc"
+        },
+        {
+          "id": "runtime-env:unowned:VERCEL_ENV",
+          "before": null,
+          "after": "a65955ceb552917f192ca6152f85f5b83875d900757c6fe8680fd7fdff77656e"
         }
       ]
     },
@@ -4880,7 +4937,7 @@
       "id": "native-pause-presentation-and-pagination-dec2",
       "title": "Native state acknowledgement and bounded provider pagination",
       "owner": "presentation",
-      "necessity": "Owner reports slow employee pause/resume. Confirmed POST was blocked in presentation on unrelated workspace reads; historical session and automation lists use the native default of 20. Preserve native cancellation, authorization, per-routine intent and existing refresh ordering.",
+      "necessity": "Owner reports slow employee pause/resume. Confirmed POST was blocked in presentation on unrelated workspace reads; historical session and automation lists use the native default of 20. Preserve native cancellation, authorization, per-routine intent and existing refresh ordering. Native SDK items now request page size 100, and native tool_search with defer_loading for prompt_user on new sessions prevents eager loading a large definition. Existing sessions not modified.",
       "nativeAlternatives": [
         {
           "name": "OpenAI native automations pause/resume and sessions cancellation",
@@ -4900,9 +4957,11 @@
       ],
       "ownership": "OpenAI owns schedule and session status. Application owns business authorization and current employee state. Presentation acknowledges only confirmed POSTs and retains existing coalesced refresh, shared identity and native transcript.",
       "capabilities": [
-        "managed-tools-and-delegation"
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "conversation-presentation"
       ],
-      "replacementImpact": "Only existing SDK list parameters and presentation confirmation/identity mapping; no new endpoint, schema, dependency, model, tool, lifecycle or service.",
+      "replacementImpact": "Only existing SDK list parameters and presentation confirmation/identity mapping; no new endpoint, schema, dependency, model, tool, lifecycle or service. Native pagination consumes all pages; deferred tool discovery is provider-owned. Actual latency and token impact not yet measured.",
       "authorization": "Owner requested implementation in existing PR #26 with no Codex review; subsequent clarification requires native upstream capabilities first. Do not deploy or reactivate employees.",
       "evidence": [
         {
@@ -4932,13 +4991,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Owner journey asserts exactly one Stop and persistent paused status; not verified on live browser."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Native deferred tool config and page limit; provider remains execution authority."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "08f087a9f9e5d9be1faf504beec35876a37335a781a7cdd16cf68b9db491205d",
-          "after": "841c395091169e13ac40e19714156659976a8aab7e160e79c5fe63ca9a163e33"
+          "after": "e10aac8c0377feccca2d7876efd27dc726cda0e94cfdb84397183959c010d6c7"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
@@ -4948,7 +5011,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "8225983a7f803b14cdb970d79b4f6ff05b6ba2952829b77d6c1f3d184cfb3294",
-          "after": "e1bb501aa30d3fc3d1c6923b0d2902b6f10063889f1591cd929a4cd47f1711c2"
+          "after": "c2bd07b03e60dd91bf0910361192a6c15f39233c9036c4577a56a37c43c75b90"
         },
         {
           "id": "artifact:src/presentation/ui.tsx",
@@ -4958,27 +5021,27 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "509496b5ca53babb18857a13d786ee1230091d08542f3e341fc04e165f6c3fab",
-          "after": "a79f274dcabde2f96f252effaeaecbe7f76515c490e7cf9eeb35b32d98d590ec"
+          "after": "99895e1208fc714dd999a0d3fb5878b254e170cbb3a386bce8c414df06770c21"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "893569d173cd04debf601162d2bd8ee3bbb9e303b577763054cc53567735a182",
-          "after": "87eb660b5fe0093375688d502ea3eae33021cdc763c0ff74267e485094e7cabc"
+          "after": "dbd11b1bf572fc4dc9de4eae09f5f9ffd90707cd26e819f98549e76685915a8e"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "356fac7284fd656293270987a61dd0608d1d4cb96cbbe90d32fd89811dd5f8e4",
-          "after": "3bfb2315ca8f9b06f3e32c373e068b00d416510c0a82235a1557f542ee433ac5"
+          "after": "1b2713cf522668babb88adcbc30a14230bb1f79bfb087ac655b0add84667d02e"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "d3896f03f80936f46a5c6663729e4001561676d4081b760d2a553aa06eb26f73",
-          "after": "3a09daf38d305d82d75421bbf1e53176591190f60e2462fa71be40652a1c506f"
+          "after": "fe9bb806865529a42869faf2b2159ae3b7ff2d2a084f9d4d88ed918ea1026c26"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "25a65e04b9bff8313d2dc6a18f80a9865a9f1d00c912602e13a9ff80cda7f8e6",
-          "after": "e31ccf04c9213f31188207435b9998e725078c1b402af9e2b7ef045fff9c3324"
+          "after": "d1b384b516880ba95d2281ca1f3bc14b61e3f92d0485f59607f25517ad300302"
         }
       ]
     },
@@ -5030,32 +5093,12 @@
       ]
     },
     {
-      "id": "native-stable-conversation-runtime-dec2",
-      "title": "One native conversation renderer and status surface",
-      "owner": "presentation",
-      "disposition": "non-material",
-      "rationale": "Remove the redundant initial workspace history projection; keep one native SSE/saved item fold and native Assistant UI runtime. Stable component and turn identity preserve rendering across updates. No new transport, execution, or persistence.",
-      "evidence": [
-        {
-          "path": "src/presentation/conversation-runtime.tsx",
-          "observation": "Open thread no longer seeds the runtime with a separate workspace cache; the authorized native stream supplies history."
-        }
-      ],
-      "changes": [
-        {
-          "id": "artifact:src/presentation/conversation-runtime.tsx",
-          "before": "7f40a5dee122a54f937779de444aa9d77029e93d49db0b087ae16005cfaa3058",
-          "after": "a4831cd4ade1b17348add3283508b463d995a4f81cd4db68aa7a7709be8d90a3"
-        }
-      ]
-    },
-    {
       "id": "native-active-thread-and-stale-order-reader-dec2",
-      "title": "Use one native Assistant UI snapshot and current source reader",
+      "title": "One mounted native thread, one selected stream, one workspace evidence projection",
       "owner": "presentation",
-      "necessity": "The official Claude Managed Agents reference gates tails by mainThreadId. AI Cafe kept mounted background streams and republished per-thread views through an independent registry. Replace the duplicate publisher using the exact installed Assistant UI extras field. Preserve native stable identities and root turn outcome.",
+      "necessity": "The official Claude Managed Agents reference gates tails by mainThreadId. AI Cafe kept mounted background streams and republished per-thread views through an independent registry. Replace the duplicate publisher using the exact installed Assistant UI extras field. Preserve native stable identities and root turn outcome. Remove the redundant initial workspace history projection; keep one native SSE/saved item fold and native Assistant UI runtime. Stable component and turn identity preserve rendering across updates. No new transport, execution, or persistence. First send formerly swapped Home and Thread roots. The workspace formerly reloaded the active conversation after meaningful stream events.",
       "ownership": "Assistant UI owns selection and the presentation snapshot, OpenAI owns execution/items, the application protects business authorization. Supabase PostgreSQL native grants own database visibility.",
-      "replacementImpact": "Existing runtime remains, no new package, transport, storage, or execution workflow. Background tails are aborted; return reads authorized native history. Remove catalog-derived working avatar from active header. The source-archive grant is retained.",
+      "replacementImpact": "Existing runtime remains, no new package, transport, storage, or execution workflow. Background tails are aborted; return reads authorized native history. Remove catalog-derived working avatar from active header. The source-archive grant is retained. Persistent ThreadPrimitive.Root, Viewport and ViewportFooter keep one composer; CSS changes layout only. Workspace consumes selected native evidence and stores only decision, file, first-answer and status projection; background overview reads remain for unopened sessions. No second transcript authority.",
       "authorization": "Owner explicitly asked to follow the Claude reference and remove stale read surfaces. Historical shared data is retained.",
       "capabilities": [
         "conversation-presentation",
@@ -5094,13 +5137,33 @@
         {
           "path": "src/presentation/hosted-computer.tsx",
           "observation": "Previously received native screenshot stays visible during normal stream renewal; authorization failure or detach clears view."
+        },
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "Open thread no longer seeds the runtime with a separate workspace cache; the authorized native stream supplies history."
+        },
+        {
+          "path": "src/presentation/home.tsx",
+          "observation": "Persistent root across home and thread; owner browser journey checks actual DOM identity."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Projection omits unrelated items/screenshots; attached stream prevents duplicate saved reads."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "Regression covers live projection and refusal of competing read."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Thread footer and flex layout only; no palette redesign."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "163bb6ae8795873640ae122748bfff1f1ca60e67aa9aef59e5006c9004c6d954",
-          "after": "07f640d47b9188b14e67c5b5216529424eb10105b604c19e122b3a4407e2615e"
+          "after": "49345fef9597bb4c62811a08935048f13df4e385355ba40659b406704c1e3815"
         },
         {
           "id": "artifact:src/presentation/hosted-computer.tsx",
@@ -5110,12 +5173,52 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "b45833f714216a9ffa3456985e8e22b983903ac083fa499346c9d0d0cec7b4dc",
-          "after": "7bf2f95a7a4d3072607a93ba8ef0b6ea982524ed516e9b607e0f03dbc4a8ed7f"
+          "after": "df799bdbf72caeebc0b6143202af97ab32d571e3bdd880701c3f7f455451817d"
         },
         {
           "id": "transport:src/presentation/conversation-runtime.tsx",
           "before": "8cda9e9e9b76438317a914b74021031ee3bde02048cfe46998ff5660ceab16aa",
           "after": null
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "7f40a5dee122a54f937779de444aa9d77029e93d49db0b087ae16005cfaa3058",
+          "after": "9cc1d2584fca0a32a45f7cdb7fb488c36e81226c73e3462fb0384ef4a2e4d7fc"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "1a23f1c71cc5097d27dda55d16df56fbf0bac2296d2c4ed7e0b0bdfd4d07cef0",
+          "after": "d1b949d24d42323480fcbf7ef6ae88b07609858ec7d2fe1c68f5ea92d728e662"
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "ddee2c82fe2b0cb4f9acb9e477e71b59f89241009b312a55bba786c3f1eda1cb",
+          "after": "907ec65177127af0b71bfb83daaa8827fb7a7ee9c6ac258eddc0ec71a3dd3b2e"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "9de315c5ba35ba4b05fe3468b61e2937f0dcd512abaf4189f14ac816cef9a6b5",
+          "after": "380e7b349dcd7e16848cb25a6c2492695565a65a93ff2b693df7fe1252cc9cfa"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/conversation-runtime.tsx",
+          "before": "31324b053b7138c3a335a2fce292bc0f893c30044d9e44ef8785ce361be979ee",
+          "after": null
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace-data.tsx",
+          "before": "a9ace7edb5c14fb3182ca73a7e837740866d70d631da6deb8fc665b24643ec5d",
+          "after": "1d1a00d3f78ff28ed2a64342f633e168b9e765705e7dd34b3f6527808f607e22"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "6aa02be8089b22d9e77a1c0415d082b723b2822548b0692c18b8889a36d45ae6",
+          "after": "02a6b12dd545facbdf8ba98119c439d0c1f7911852fa9f2b278406843867e126"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "196d4d030cc0734cfc3b68fa5f2e90b941f2a44da0c733f0633c935da7126d2e",
+          "after": "8743d681a3fc1893f3766805e2fd2357513350ecd789db1ecf60d0fa3da26962"
         }
       ]
     },
@@ -5221,31 +5324,55 @@
         {
           "id": "artifact:docs/assistant-ui-claude-reference-audit-dec2.md",
           "before": null,
-          "after": "92bb4543d1105c095d62cece635b47d093f20067a72dbf270c95d9138bd8a392"
+          "after": "e52c6cdb28249560e97a2ab1d10b4c064e5806c3eac0832dd5e65c2ada562ead"
         },
         {
           "id": "architecture-proposal:docs/assistant-ui-claude-reference-audit-dec2.md",
           "before": null,
-          "after": "92bb4543d1105c095d62cece635b47d093f20067a72dbf270c95d9138bd8a392"
+          "after": "e52c6cdb28249560e97a2ab1d10b4c064e5806c3eac0832dd5e65c2ada562ead"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "2252a5f11cd58b963780c09048f30f2dd3f2391fe7febafe73fe92731c35f6ce",
+          "after": "8ea7673c5a6da8a8394a7b08b9ef746dd47bd90dedcd18c0aa8ea3aba69972c1"
         }
       ]
     },
     {
       "id": "native-initial-files-dec2",
-      "title": "Mount original files in the native OpenAI session",
+      "title": "Scoped native session creation, discovery, and employee lifecycle",
       "owner": "application",
-      "necessity": "Claude reference mounts attachments before first send. OpenAI session create supports files before initial input; use native inline bytes without extraction or an additional file store.",
-      "ownership": "OpenAI environment owns bytes. Application checks scoped session creation and multipart limits; native idempotency receipt includes file digest.",
-      "replacementImpact": "Existing route accepts multipart as well as JSON. No new service, parser, database or endpoint.",
+      "necessity": "Claude reference mounts attachments before first send. OpenAI session create supports files before initial input; use native inline bytes without extraction or an additional file store. Original native trace returned 297 pg_tables rows including retired and unauthorized names, while information_schema returned 64 accessible names. Scope is a factual connector contract, not SQL routing. Employee-wide pause previously re-read every listed session. Native session list status now avoids unnecessary reads, retaining verification after cancellation, active automation pause and uncertain receipts.",
+      "ownership": "OpenAI environment owns bytes. Application checks scoped session creation and multipart limits; native idempotency receipt includes file digest. Employee authorization remains an application boundary; OpenAI owns execution, individual session cancel and automation pause.",
+      "replacementImpact": "Existing route accepts multipart as well as JSON. No new service, parser, database or endpoint. Existing authorized native pause and resume retained; no new scheduling, state store or orchestrator.",
       "authorization": "Owner explicitly requested native document attachments.",
       "capabilities": [
-        "managed-sessions-and-history"
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "business-auth-data-storage-sync",
+        "identity-and-session-mapping",
+        "managed-scheduling-and-recovery"
       ],
       "nativeAlternatives": [
         {
           "name": "OpenAI files and artifacts",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/environments/files",
           "result": "Native environment.files at creation and native write for later upload."
+        },
+        {
+          "name": "PostgreSQL information_schema",
+          "reference": "https://www.postgresql.org/docs/17/infoschema-tables.html",
+          "result": "Native permission-aware discovery, no custom catalog."
+        },
+        {
+          "name": "OpenAI saved agent configuration",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "Direct update native saved instructions; existing sessions cannot update instructions."
+        },
+        {
+          "name": "OpenAI session list and automation lifecycle",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Use listed native session status, native cancel and native automation pause; no employee-wide API. Verify outcomes where required."
         }
       ],
       "evidence": [
@@ -5260,28 +5387,51 @@
         {
           "path": "src/ai/managed-agents.test.ts",
           "observation": "SDK fixture asserts native environment.files payload; not yet executed."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "One factual scope sentence, no additional code path."
+        },
+        {
+          "path": "docs/native-openai-trace-audit.md",
+          "observation": "Direct readback verifies five saved configurations and unchanged tools/model/metadata, stale retrieve recovered without replay."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "13a43fa179e1615167e90d748ab29c4dc0b6902057bb1b5724b4c4e8b26a973d",
-          "after": "c12988494ed7819d17e843530174ab7e3feaa99ad17d2c407981c8e73ad6239f"
+          "before": "f4131aba2b141b3c34848de577f6e9110bdaa8a9534c10ab89f26b0ac777b3b9",
+          "after": "fad81fd75b23d3009762d1abf1d0d34b84f9801e6ed2bbc4b918473c2f402ae6"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "31ac644fd56e05221142826b0ed61ac01f81021bb679fad6d3e9bdfa8458fbe1",
           "after": "d1ff20ded76171e420e43818268be5b762782e49b170abe29ec2f071d5c5e5bb"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "069bc71c7272d4920827f301f1ebce4848d682ac53b03e946132a7e9d9476297",
+          "after": "7c01f09eb5c8ae3c36d727289df02b18a1da610e5156f2b633b0dcbe73ebb96d"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "0c6858b95f59a998014fc61a50a4b346ab941ad1c0ac399ce63b662344851b7c",
+          "after": "4e546b466193190ded7a36e08fdb375cf32cde60a27d2dd44b0dc1e25859ba6b"
+        },
+        {
+          "id": "wire-format:src/application/workforce-http.ts",
+          "before": null,
+          "after": "a4d9b47e67b814c284f4f80a791e80b14f417bc6c6a7c408f3bd2351d77a2ffb"
         }
       ]
     },
     {
       "id": "native-composer-file-mount-dec2",
-      "title": "Use original hosted documents through the existing Assistant UI attachment adapter",
+      "title": "Native original-file mounting and retire obsolete document extraction",
       "owner": "presentation",
       "necessity": "Claude guide mounts files before sending the path. OpenAI provides environment.files at creation and native environment file writes later. Local PDF/Office extraction was redundant.",
       "ownership": "Assistant UI owns attachments, OpenAI owns original file bytes, existing authenticated routes enforce access.",
-      "replacementImpact": "Replace browser text extraction with native environment references and original multipart bytes. Preserve historical attachment text, existing controls and file previews for historical messages. 4 MB transport bound; native upload between turns.",
+      "replacementImpact": "Replace browser text extraction with native environment references and original multipart bytes. Preserve historical attachment text, existing controls and file previews for historical messages. 4 MB transport bound; native upload between turns. Remove browser PDF/Office extraction worker, helper and tests; remove direct mammoth/pdfjs-dist/jszip dependencies and their unreferenced lock entries. ExcelJS export and its transitive JSZip remain. npm ci and Next compilation succeeded at 6e8d509; browser acceptance remains unverified.",
       "authorization": "Owner specifically asked to remove custom PDF/Office processing in favor of native capability.",
       "capabilities": [
         "conversation-presentation",
@@ -5311,6 +5461,18 @@
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
           "observation": "Regression asserts byte preservation and path-only native input. Not run."
+        },
+        {
+          "path": "package.json",
+          "observation": "Three obsolete direct dependencies removed; Excel export dependency retained."
+        },
+        {
+          "path": "package-lock.json",
+          "observation": "Prune only unreachable package entries; locked install succeeded on prior commit."
+        },
+        {
+          "path": "src/presentation/documents.tsx",
+          "observation": "Retains existing Excel table export."
         }
       ],
       "changes": [
@@ -5318,6 +5480,116 @@
           "id": "artifact:src/presentation/document-attachment.ts",
           "before": "cb32283ef1c0ec4971ca315747b3ff432e129a958c81de8810523e2def8b57bc",
           "after": "2060b8273e579657b51c276e784bc79cbfd2b0a3eca3123c8fb04f835a1f2866"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "0db1d571877103d8f8da95bc901855d469a6a3ddf04fe0340f64c7e2896e7d40",
+          "after": "0c5b089f3b6a4745d6914ebe5b6ba530ad1fb44364f7c7cbe91b86838fb1e5a9"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "fc13b2f72c1c53f2b253deafe6f90c14f366ebf3d04fc966019f7324d8660f64",
+          "after": "4340a32834bb141520ee789d1407395762743a764f1d6e938cb7cc895892573e"
+        },
+        {
+          "id": "artifact:src/presentation/office-document-client.ts",
+          "before": "c03984b8f6e5c6d85008198c124944756ba3aafc56ebe975f2edfc1f6841656f",
+          "after": null
+        },
+        {
+          "id": "artifact:src/presentation/office-document.test.ts",
+          "before": "1c0965114ac53cfd4e87a02a75dc107fd150c11493dcd6c88e5d6bc69533e107",
+          "after": null
+        },
+        {
+          "id": "artifact:src/presentation/office-document.ts",
+          "before": "222d548a13731607c5db5f6d9b8fa99dadb1e9ed60dcc1f314f9981aa938fade",
+          "after": null
+        },
+        {
+          "id": "artifact:src/presentation/office-document.worker.ts",
+          "before": "d7a3633dfd40a0d8a0336c95668afa2a814086b29b9f5080f9a0c91d94bb9ca6",
+          "after": null
+        },
+        {
+          "id": "external-interface:presentation:exceljs",
+          "before": "1c7570edb4793e76fc4f24370f8bfe24b096c6cf018a962a6b35c15856f52248",
+          "after": "ab9753bbd0c51313d5245f4cc10716b815fff22f4c7562e0228c020dd121da8f"
+        },
+        {
+          "id": "external-interface:presentation:jszip",
+          "before": "e41529e9d6c804e54781919af1c3d23244b460e69046036f9c1c378364caea5a",
+          "after": null
+        },
+        {
+          "id": "external-interface:presentation:mammoth",
+          "before": "785c574dc9958f56c53afc193f1037642f5f8dd46af92af5218f4cd4aa5f657a",
+          "after": null
+        },
+        {
+          "id": "external-interface:presentation:pdfjs-dist",
+          "before": "8889fd78606041ba877b4c51e51c8469251c241608af6fe51d30ad7b6f0029fd",
+          "after": null
+        },
+        {
+          "id": "external-interface:presentation:vitest",
+          "before": "5b0b19e3fbfceab9dfe74746d7881b75706afaceb14a11ee3f8ccb4b1d52df8f",
+          "after": "6d4a2fd0375d0e72a51f99f6a456d778b845c5159b254201709798326f1862c4"
+        },
+        {
+          "id": "runtime-dependency:package.json:jszip",
+          "before": "8fcba5ed92d802df6c22a5abb5b0172ad74f95a8f7b952ce53517e783e15f285",
+          "after": null
+        },
+        {
+          "id": "runtime-dependency:package.json:mammoth",
+          "before": "82e0b10b455cade29b558df19a572d95eae090d9c70ef8aa53d9cdcd6b8ad750",
+          "after": null
+        },
+        {
+          "id": "runtime-dependency:package.json:pdfjs-dist",
+          "before": "6ec2e8e900bb806a12fa13b44e0c321cd77814571804f9f44c9915e1c2a5ee5c",
+          "after": null
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "48012545ff0f55bbd52ade40c5f721807813bf8a2e07901548301da469ec50b7",
+          "after": "7482eb4bebbeed41fa0bad93cdc3af76942e987cb167086a1882243d51752d84"
+        },
+        {
+          "id": "transport:src/presentation/document-attachment.ts",
+          "before": "542382dcae825ab6f2cc1b022c42e6f75cbc06057a9a5720a05ec6bccfab29ce",
+          "after": null
+        },
+        {
+          "id": "transport:src/presentation/office-document-client.ts",
+          "before": "ac3a8bf38bdd78ee469e610c9d23177f67661985a8dab0b7e86731c38caf2f72",
+          "after": null
+        },
+        {
+          "id": "wire-format:src/presentation/document-attachment.ts",
+          "before": "b7f152c9bb12b322a1d0decf39255c550eded689b8fad0f5dbb2d92700f6067d",
+          "after": null
+        }
+      ]
+    },
+    {
+      "id": "disposable-post-retirement-fixture-dec2",
+      "title": "Use equivalent post-retirement synthetic fixture for owner browser tests",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Disposable test schema was never a complete copy of production legacy tables, functions and raw receipts. Apply actual current scoped migrations and explicitly remove synthetic retired views/tables instead of executing five already-applied production-only retirement migrations against absent legacy objects. Production SQL and guards unchanged. This fixture is not proof of production retirement safety. Previous Next build compiled after fixture change; browser remains unverified.",
+      "evidence": [
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Explicit post-retirement fixture baseline; native create fixture records mounted initial files."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "b0a99ae5c7b41a352f737971fd6636fda959a44e69fdaf8262078c296218e056",
+          "after": "02fc478686bed1d9e0b404a4ad50e1b7fc28d8859b6dbd1b8f3b452d34c94246"
         }
       ]
     }
