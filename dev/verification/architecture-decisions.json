@@ -5945,6 +5945,66 @@
           "after": "34524e7d675a048c5d8d44cc8930a2f0b38bebc90f6cada4d0c3eaa05b6cb2ce"
         }
       ]
+    },
+    {
+      "id": "team2-guard-live-toast-rate-limit-write",
+      "title": "Record live Toast cooldown only for the connection that received it",
+      "owner": "integration",
+      "necessity": "Synthetic late 429 replies from both the original authentication host and the resource host moved the replacement connection into cooldown. A bearer pin alone does not guard this metadata write.",
+      "ownership": "Toast owns rate-limit signals and the existing client-budget scope. PostgreSQL owns the atomic conditional update of the existing credential row through Supabase. Existing source synchronization keeps its current call path.",
+      "replacementImpact": "Keep the vendor retry deadline, existing business connection and native client-budget RPC. The live credential pin supplies an exact version, API origin and client predicate to both cooldown writes. A stale or disconnected connection updates no row. Ordinary current-connection 429 replies retain their cooldown and return rate limiting.",
+      "authorization": "Owner-approved Team 2 credential lifecycle hardening under the employee access boundary. Keep the independent source sync operating.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Toast vendor rate limiting",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiRateLimiting.html",
+          "result": "Keep the provider's native 429 signal and the existing per-client budget."
+        },
+        {
+          "name": "Supabase conditional PostgreSQL update",
+          "reference": "https://supabase.com/docs/reference/javascript/update",
+          "result": "Use the existing native PATCH filters and returned row to detect a stale write. A separate check before writing would leave the same race."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/pos/toast/client.test.ts",
+          "observation": "Synthetic login and resource 429 responses reproduced stale cooldown writes on the parent. A fresh read succeeds on the replacement after both fixes. A same-connection 429 still persists the provider cooldown and suppresses a request during that cooldown."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Recorded transport verifies live employee reads, recovery, and denial of the retired arbitrary SQL tool."
+        },
+        {
+          "path": "src/integration/pos/toast/sourceSync.test.ts",
+          "observation": "The scheduled source sync and its existing tests stay on the original ingestion path."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/pos/toast/client.test.ts",
+          "before": "6bd1811086de036ba9b2f284e49fab879621c9911e2b15a203d30372da1478ad",
+          "after": "2e803c301431ed6981a07e484d9fba027b418c098c99b946f09a0eadfe131469"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.ts",
+          "before": "23268075043359d1dcdd84bb8a90d060bdbf0f669a06ebcb9e580df9b4ba7656",
+          "after": "c9a27b346b89b1f2635ba7d5e8ef2a6dd9330d6b6e7efae64ec7edcd0b71aef6"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/client.ts",
+          "before": "34b8327a8bd600f1b3a80ce5fcd6629cfb85540ea7cbdf6ee2977e1a56d52b27",
+          "after": "d7840f03a45e2c16689ca5407bb76ff9cdd5690036a8e16a032a9a9c9dd0752f"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.test.ts",
+          "before": "69882b50ba890bda8792f2403b5ae9873473ddb20fb2244003b001c35fdf0d28",
+          "after": "515fe00f3beaab99a3ef3e5518ae7aa0a83a20610998c82dde785df57d8e543f"
+        }
+      ]
     }
   ]
 }
