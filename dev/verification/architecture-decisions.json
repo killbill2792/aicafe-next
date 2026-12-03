@@ -5798,7 +5798,7 @@
       "evidence": [
         {
           "path": ".github/workflows/development-verification.yml",
-          "observation": "Parsed the workflow and ran both shell branches locally. Missing key exits after the explanatory message. A dummy key selected the exact npm test through a stub without exposing it in command arguments."
+          "observation": "Parsed the workflow and ran both shell branches locally. Missing key exits after the explanatory message. A dummy key selected the exact npm test through a stub without exposing it in command arguments. Explicit Vitest flags preserve provider usage in the job log."
         },
         {
           "path": "src/ai/managed-agents.test.ts",
@@ -5809,7 +5809,7 @@
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6",
-          "after": "eb618a3cbdcca26f32e02e185b65298b658def38886f531e00c8bcfd24b378e8"
+          "after": "9cc2ec62afcc58ecddbe79cb8ce1974b741a3d9217834cd12bb02288eb4d4f7f"
         },
         {
           "id": "artifact:node_modules",

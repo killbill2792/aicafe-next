@@ -65,7 +65,7 @@ jobs:
             echo "No NVIDIA credential configured. Raw verification runs the recorded inference test."
             exit 0
           fi
-          npm test -- src/ai/managed-agents.test.ts -t "configurable inference"
+          npm test -- src/ai/managed-agents.test.ts -t "configurable inference" --reporter=verbose --silent=false
       - name: Obtain the production Supabase Queues version for PostgreSQL tests
         run: |
           curl --fail --silent --show-error --location --retry 3 \
