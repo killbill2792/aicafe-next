@@ -6548,6 +6548,52 @@
           "after": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221"
         }
       ]
+    },
+    {
+      "id": "development-self-hosted-linux-runner",
+      "title": "Route Linux checks to aicafe-box; separate hosted checks without waiving the mandatory gate",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Route Linux jobs to the existing self-hosted worker. The initial integrated-toolkit run failed before formal verification because Java was absent; provision Java 17 using the pinned official setup action. Preserve original job steps and separate the existing hosted matrix legs from pull_request jobs. Raj t893u supersedes t886u's optional merge policy: macOS and Windows toolkit failures must still block private toolkit-changing PRs via an exact-head required toolkit-mac-windows status from independently audited public CI. This branch is transitional, not merge-ready until that gate is implemented, configured and verified. No hosted manual dispatch, new runtime dependencies, deployment configuration or spending. Public destination write access is currently denied; do not bypass the required public-safety review or publish private source.",
+      "evidence": [
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Deterministic, owner-app and each remaining Linux toolkit matrix entry require self-hosted and aicafe-box labels. Node remains at 22.16.0. Both Linux and hosted toolkit step bodies are byte-identical to f6f0dab."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Run 47275781887 job 144852482853 failed during fresh portable initialization immediately after fetching the pinned TLA+ jar: spawnSync java ENOENT. The Linux integrated job now sets up Temurin 17 before initialization; the original formal checks still run."
+        },
+        {
+          "path": ".github/workflows/hosted-toolkit-verification.yml",
+          "observation": "Manual-only workflow retains the original macos-15 and windows-2025 tool-compatibility legs and original macos-15 integrated-toolkit leg. It has no pull_request trigger, no Linux runner, no job-level skip condition and no new Windows integrated leg."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "One exact development-only path declaration for the new workflow; raw artifact coverage retained."
+        },
+        {
+          "path": ".github/workflows/hosted-toolkit-verification.yml",
+          "observation": "Retained manual fallback steps only; t893u requires independently verified public checks on exact reviewed portable bytes and required private status before merge. No claim of implemented cross-repo dispatch or successful public CI."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6",
+          "after": "f0b805b8909c3a735f6448a32f832b2cbc48cabf4513e524f17a5c7bcaa123c7"
+        },
+        {
+          "id": "artifact:.github/workflows/hosted-toolkit-verification.yml",
+          "before": null,
+          "after": "c2aae2ede232c3e8891a34db65c92f173bceffb49284e7fc6603cc5d78f71485"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "61eb3fa489f1ef4cbf0270935017dad6ecb8b19214e03df5f604b16180a71238",
+          "after": "6fc4666388d56dd7d074142a6e7e69319463ac3cbf2661cce3e1ad789a9b7fce"
+        }
+      ]
     }
   ]
 }

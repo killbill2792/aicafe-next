@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deterministic:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, aicafe-box]
     timeout-minutes: 15
     services:
       postgres:
@@ -90,7 +90,7 @@ jobs:
         run: node dev/verification/kit.cjs architecture-replay
   owner-app:
     # Owner journeys against the real application, disposable PostgreSQL and the Agents API emulator.
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, aicafe-box]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -127,8 +127,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
+        include:
+          - os: linux
+            runner: [self-hosted, aicafe-box]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -182,8 +184,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+        include:
+          - os: linux
+            runner: [self-hosted, aicafe-box]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -194,6 +198,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.16.0'
+      - name: Java for Linux formal verification
+        if: runner.os == 'Linux'
+        uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Fresh portable terminal initialization (no agent host)
         run: node dev/verification/kit.cjs start
       - name: Optional Codex adapter contract and warm initialization
