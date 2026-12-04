@@ -217,6 +217,11 @@ function emulator() {
         s.required = s.items.filter(item => item.type === "function_call" && item.name === "prompt_user" && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
         s.status = "requires_action"; s.turns.at(-1).status = "waiting";
         emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
+        // The recorded provider could report idle while the root turn was waiting.
+        if (input === "Make sure our next oat milk delivery is covered") {
+          s.status = "idle";
+          emit(s.id, { type: "agent.session.idle" });
+        }
         return;
       }
       s.turns.at(-1).status = "completed";

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
-import type { ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
+import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import {
   applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
   submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput,
@@ -29,8 +29,16 @@ it("connects native tool activity received on the stream to Assistant UI parts",
   }]);
 });
 
-it("recovers proactive text and structured content by native ID without resubmitting input", async () => {
-  const events = [
+it("projects one proactive lifecycle with text, a widget, a question, browser activity, artifacts and recovery", async () => {
+  const prompt: ConversationItem = {
+    id: "stock-question", type: "function_call", call_id: "stock-call", turn_id: "t1",
+    name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "3 L", _action: { type: "count", amount: 3 } },
+  };
+  const browser: ConversationItem = {
+    id: "supplier-browser", type: "computer_use_call", turn_id: "t1",
+    status: "completed", title: "Supplier stock", screenshot: "data:image/jpeg;base64,AA==",
+  };
+  const events: ConversationEvent[] = [
     { type: "agent.session.turn.in_progress", turn_id: "t1" },
     { type: "agent.session.turn.output_text.delta", item_id: "m1", turn_id: "t1", content_index: 0, text: "Stock " },
     { type: "agent.session.turn.item.done", item: presentation },
@@ -49,16 +57,36 @@ it("recovers proactive text and structured content by native ID without resubmit
     ],
   }]);
 
-  history = applyConversationEvent(history, {
-    type: "aicafe.session.snapshot", history: { ...initial, items: [completed, presentation] },
-  });
+  const deliver = (event: ConversationEvent) => { history = applyConversationEvent(history, event); };
+  deliver({ type: "agent.session.turn.item.done", item: prompt });
+  deliver({ type: "agent.session.requires_action", approvals: [], unsupportedActions: 0, promptActions: [{ callId: "stock-call", turnId: "t1" }] });
+  deliver({ type: "agent.session.idle" });
+  expect(toAssistantMessages(history)[0]).toMatchObject({ id: "turn:t1", status: { type: "requires-action" } });
+  expect(toAssistantMessages(history)[0].content).toContainEqual(expect.objectContaining({ toolName: "prompt_user", toolCallId: "stock-call" }));
+
+  deliver({ type: "agent.session.turn.in_progress", turn_id: "t1" });
+  deliver({ type: "agent.session.turn.item.done", item: browser });
+  const artifacts = [{ id: "stock-csv", turnId: "t1", name: "stock.csv", size: 12 }];
+  const answered = { ...prompt, output: { type: "count", amount: 3 } };
+  const items = [completed, presentation, answered, browser];
+  deliver({ type: "aicafe.session.snapshot", history: { ...initial, items, artifacts, latestTurn: { id: "t1", status: "completed" } } });
   history = applyConversationEvent(history, {
     type: "agent.session.turn.output_text.delta", item_id: "m1", turn_id: "t1", content_index: 0, text: "verified again",
   });
-  expect(history.items).toEqual([completed, presentation]);
+  expect(history.items).toEqual(items);
+  expect(history.artifacts).toEqual(artifacts);
   expect(history.status).toBe("idle");
-  expect(toAssistantMessages(history)[0].id).toBe("turn:t1");
-  expect(toAssistantMessages({ ...history, items: [presentation, completed] })[0].id).toBe("turn:t1");
+  const [reply] = toAssistantMessages(history);
+  expect(reply).toMatchObject({ id: "turn:t1", metadata: { custom: { proactive: true } } });
+  expect(reply.content).toEqual(expect.arrayContaining([
+    expect.objectContaining({ toolName: "computer_use_call", args: expect.objectContaining({ title: "Supplier stock" }) }),
+    expect.objectContaining({ toolName: "prompt_user", result: { type: "count", amount: 3 } }),
+  ]));
+
+  deliver({ type: "agent.session.turn.in_progress", turn_id: "t2" });
+  deliver({ type: "agent.session.turn.cancelled", turn: { id: "t2", status: "cancelled" } });
+  deliver({ type: "agent.session.idle" });
+  expect(toAssistantMessages(history)).toMatchObject([reply, { id: "turn:t2", status: { type: "incomplete", reason: "cancelled" } }]);
 });
 
 it("reuses the native input key when retrying an ambiguous send after reload", async () => {
@@ -253,7 +281,9 @@ it("projects native blocking owner actions onto Assistant UI without treating an
   const waiting = applyConversationEvent(history, { type: "agent.session.requires_action", approvals: [], unsupportedActions: 0, promptActions: [{ callId: "call", turnId: "root" }] });
   expect(toAssistantMessages(waiting)[0]).toMatchObject({ id: "turn:root", status: { type: "requires-action", reason: "tool-calls" }, content: [{ toolCallId: "call", args: prompt.arguments }] });
   expect(toAssistantMessages(waiting)[0].content).not.toMatchObject([{ artifact: "prompt_ready" }]);
-  const ended = applyConversationEvent(waiting, { type: "agent.session.turn.cancelled", turn: { id: "root", status: "cancelled" } });
+  const idle = applyConversationEvent(waiting, { type: "agent.session.idle" });
+  expect(toAssistantMessages(idle)).toEqual(toAssistantMessages(waiting));
+  const ended = applyConversationEvent(idle, { type: "agent.session.turn.cancelled", turn: { id: "root", status: "cancelled" } });
   expect(ended.promptActions).toEqual([]);
   expect(toAssistantMessages(ended)[0].content).toMatchObject([{ artifact: "prompt_closed" }]);
 });
@@ -266,6 +296,9 @@ it("keeps earlier answers complete and uses the same native turn identity before
   history = applyConversationEvent(history, { type: "agent.session.turn.item.done", item: {
     ...completed, id: "m2", turn_id: "t2", content: [{ type: "output_text", text: "New answer." }],
   } });
+  expect(toAssistantMessages(history).at(-1)).toMatchObject({ id: "turn:t2", status: { type: "running" } });
+  history = applyConversationEvent(history, { type: "agent.session.idle" });
+  expect(nativeTurnRunning(history)).toBe(true);
   expect(toAssistantMessages(history).at(-1)).toMatchObject({ id: "turn:t2", status: { type: "running" } });
   history = applyConversationEvent(history, { type: "agent.session.turn.completed", turn: { id: "t2", status: "completed" } });
   expect(nativeTurnRunning(history)).toBe(false);
