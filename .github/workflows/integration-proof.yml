@@ -1,0 +1,93 @@
+name: Integration Proof
+on:
+  push:
+    branches: [team3/postmerge-integration-proof]
+permissions:
+  contents: read
+concurrency:
+  group: integration-proof-edae39e234d2d123a43e8bce6130af470a390033
+  cancel-in-progress: false
+jobs:
+  synthetic-integration:
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
+    timeout-minutes: 40
+    env:
+      TARGET_SHA: edae39e234d2d123a43e8bce6130af470a390033
+      NEXT_TELEMETRY_DISABLED: '1'
+      CI: 'true'
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: aicafe_workforce_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: [5432/tcp]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aicafe_workforce_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Require full immutable SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ env.TARGET_SHA }}
+      - name: Verify exact main merge snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          git merge-base --is-ancestor "$TARGET_SHA" refs/remotes/origin/main
+          read -r commit first second extra <<< "$(git rev-list --parents -n 1 HEAD)"
+          test "$commit" = "$TARGET_SHA"
+          test -n "$first"
+          test -n "$second"
+          test -z "$extra"
+          echo "AICAFE_ARCH_BASE=$first" >> "$GITHUB_ENV"
+          printf 'Synthetic integration target: %s (first parent %s)\n' "$TARGET_SHA" "$first"
+          printf '## Integration target\n- Tested merge SHA: `%s`\n- Baseline: `%s`\n- Workflow ref: `%s`\n' "$TARGET_SHA" "$first" "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Locked core setup
+        run: node dev/verification/kit.cjs setup --core
+      - name: Pinned queues SQL for disposable PostgreSQL
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://raw.githubusercontent.com/pgmq/pgmq/7fd411d8ffd53b5313039f59167124c861d46430/pgmq-extension/sql/pgmq.sql \
+            --output "$RUNNER_TEMP/aicafe-pgmq.sql"
+          printf '65b9302faa660539584769a572b57f2df76ccf1b3a2153c37cefc57b8db633e9  %s\n' "$RUNNER_TEMP/aicafe-pgmq.sql" | sha256sum --check
+      - name: Raw verification against disposable PostgreSQL
+        env:
+          AICAFE_TEST_PGMQ_SQL: ${{ runner.temp }}/aicafe-pgmq.sql
+          AICAFE_TEST_POSTGRES_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/aicafe_workforce_test
+        run: node dev/verification/kit.cjs check
+      - name: Official Playwright Chromium and WebKit
+        run: node dev/verification/kit.cjs playwright install chromium webkit
+      - name: Owner journeys using local recorded provider and disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1):$PATH"
+          node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs
+          OWNER_APP_WEBKIT=1 node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --project mobile-webkit --grep "mobile composer remains"
+      - name: Retain sanitized owner fixture evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr28-synthetic-owner-evidence
+          path: |
+            .next/owner-app-screenshots
+            .next/owner-app-results
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Record successful synthetic proof
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          printf 'Synthetic integration PASS for %s. No hosted Supabase migration, Vercel deploy, secret changes or live inference performed. Deployment health is separate evidence.\n' "$TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"

@@ -6548,6 +6548,35 @@
           "after": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221"
         }
       ]
+    },
+    {
+      "id": "team3-postmerge-integration-proof",
+      "title": "Verify historical main merge snapshots with synthetic Integration Proof",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Coordinator Rule 26 retry for PR #28 historical merge edae39e234d2d123a43e8bce6130af470a390033 (not #33). Previous run 47281780003 failed at npm run build, killed process; no evidence of underlying termination cause. Rebase existing one-commit follow-up on current main, retaining all main architecture decisions. Reuse the successful #33 Integration Proof workflow template (run 47372389471) with fixed #28 target, public/private routing and retained synthetic owner evidence. No product source/test edits to historical snapshot, no mandatory migration or environment change, no production or secret change. No claim of resolved process termination before fresh CI. Run head differs from target SHA; verify checkout and ancestry independently. Independent review required before adoption on main.",
+      "evidence": [
+        {
+          "path": ".github/workflows/integration-proof.yml",
+          "observation": "Fixed #28 historical SHA and first-parent baseline, branch-limited push, read-only permission, pinned actions/queues SQL, synthetic PostgreSQL and recorded owner browser journeys. Same proof template as successful #33 run; target-specific proof still required."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Append exact development-only scope to current main."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/integration-proof.yml",
+          "before": null,
+          "after": "64f6e53dc1b4081891a2f853b8b46a6c1b9deb60ed1f06d94a33266bfef7f863"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "61eb3fa489f1ef4cbf0270935017dad6ecb8b19214e03df5f604b16180a71238",
+          "after": "2360c43652bb9745424b2cc32c8e50869fbaa44fc940e526ef9d19d365ace082"
+        }
+      ]
     }
   ]
 }
