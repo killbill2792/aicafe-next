@@ -227,21 +227,6 @@
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
     },
     {
-      "path": "dev/verification/toast-autonomy.manual.test.ts",
-      "role": "test",
-      "reason": "Tracked historical manual Toast verification awaiting separate retirement. Excluded from standard Vitest and application entry points."
-    },
-    {
-      "path": "dev/verification/toast-live-acceptance.test.ts",
-      "role": "test",
-      "reason": "Tracked historical manual Toast verification awaiting separate retirement. Excluded from standard Vitest and application entry points."
-    },
-    {
-      "path": "dev/verification/toast-live-file-acceptance.test.ts",
-      "role": "test",
-      "reason": "Tracked historical manual Toast verification awaiting separate retirement. Excluded from standard Vitest and application entry points."
-    },
-    {
       "path": "dev/verification/tools.lock.json",
       "role": "development",
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."

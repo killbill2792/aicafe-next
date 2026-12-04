@@ -6548,6 +6548,72 @@
           "after": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221"
         }
       ]
+    },
+    {
+      "id": "shared-retire-holdout-toast-verification",
+      "title": "Retire three manual Toast verification scripts that depended on holdout data",
+      "owner": "integration",
+      "necessity": "Retire the three historical manual verification scripts that use production holdout identifiers. Main now explicitly classifies them as non-runtime pending retirement; remove their exact-path classifications when deleting them. No gate exception or runtime change.",
+      "nativeAlternatives": [
+        {
+          "name": "Existing synthetic Vitest and Playwright checks",
+          "reference": "https://vitest.dev/guide/filtering.html",
+          "result": "The existing cron route test covers authentication and configuration defaults. The synthetic owner browser fixture exercises managed sessions and scoped business MCP separately. No new runner or provider call is required."
+        },
+        {
+          "name": "Git tracked file deletion and history",
+          "reference": "https://git-scm.com/docs/git-rm",
+          "result": "The three script paths have no live references outside historical architecture evidence. Deletion removes their executable source from current checkouts and preserves the blobs in existing commits."
+        }
+      ],
+      "ownership": "Integration retains authority for the live Toast connector and source synchronization. The application cron remains the same consumer. Only retired development references to providers, capabilities and credentials are removed.",
+      "capabilities": [
+        "business-mcp",
+        "business-auth-data-storage-sync",
+        "managed-execution"
+      ],
+      "replacementImpact": "The PR changes no product source, package, deploy configuration, database migration, sync schedule or access grant. The three deleted paths remain available historically in Git.",
+      "authorization": "Owner explicitly authorized retiring these three scripts in a separate shared PR on December 3, 2026 and required that Toast-to-Supabase sync continue.",
+      "evidence": [
+        {
+          "path": "app/api/cron/pos-sources/route.test.ts",
+          "observation": "The existing synthetic test verifies protected scheduling and fails closed for missing configuration."
+        },
+        {
+          "path": "src/integration/pos/source-sync.ts",
+          "observation": "Git diff against the PR base shows no change to the source tick, its integration implementation, the cron route, Vercel schedule, or Supabase code."
+        },
+        {
+          "path": "dev/verification/check.cjs",
+          "observation": "Use the existing full source-boundary checker with the deleted files absent. The checker itself retains its prior behavior."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Remove only the three exact-path non-runtime declarations for the retired scripts. Preserve all other reviewed declarations."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/toast-autonomy.manual.test.ts",
+          "before": "a9b997d367c731cdc05f713eeac85b511e38a0864a26592a58da3596df98c335",
+          "after": null
+        },
+        {
+          "id": "artifact:dev/verification/toast-live-acceptance.test.ts",
+          "before": "dc1b2397162209e4f24d301c1ce726a02514290d271f25d3e25c1415f50acfa5",
+          "after": null
+        },
+        {
+          "id": "artifact:dev/verification/toast-live-file-acceptance.test.ts",
+          "before": "b6c03bbeb75f41b49d3de4626a4c27f6f67e88729bd0a7f42c4cc554066ce81e",
+          "after": null
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "61eb3fa489f1ef4cbf0270935017dad6ecb8b19214e03df5f604b16180a71238",
+          "after": "922c774fbefe6a3d0318118d0ce0e673aa33fb43b8156febdbe2f06534364fc9"
+        }
+      ]
     }
   ]
 }
