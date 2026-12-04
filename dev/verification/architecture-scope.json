@@ -315,6 +315,11 @@
       "path": "tests/business-intelligence/evidence.test.mjs",
       "role": "test",
       "reason": "Evaluator-only synthetic arithmetic assertions discovered by the existing Vitest test command; never imported by application or employee runtime. Replaces standalone Python oracle."
+    },
+    {
+      "path": "lib/luna/workforce/native-skills.test.ts",
+      "role": "test",
+      "reason": "Team 6 Vitest recorded HTTP contract for the pinned OpenAI SDK Skill version references; not imported by product runtime."
     }
   ]
 }
