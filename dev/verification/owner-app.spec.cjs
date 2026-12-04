@@ -411,10 +411,52 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await page.locator(".composer").getByRole("button", { name: "Stop", exact: true }).click();
   await expect(answer).toBeDisabled();
   await expect(page.getByText("This question has closed.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ask again in chat" })).toHaveCount(0);
   await page.reload();
   await expect(answer).toBeDisabled();
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(0);
+});
+
+test("recovers a native question whose generated form cannot submit", async ({ page }, testInfo) => {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const composer = page.getByRole("textbox", { name: /Message Luna/ });
+  await expect(composer).toBeVisible({ timeout: 30_000 });
+  const send = page.locator(".composer").getByRole("button", { name: "Send", exact: true });
+  const answers = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith("/tool-results")) answers.push(request.postDataJSON());
+  });
+  await composer.fill("Check whether we have enough oat milk for tomorrow");
+  await send.click();
+  await expect(page.getByText("I need today's stock count and the target.")).toBeVisible();
+  await page.getByLabel("Stock liters").fill("3");
+  await page.getByLabel("Target liters").fill("12");
+  await page.locator('form[data-aui="form"] button[type="submit"]').click();
+  await page.reload();
+  await expect(page.getByText("I need today's stock count and the target.")).toBeVisible();
+  expect(answers).toHaveLength(0);
+  await expect(page.getByRole("button", { name: "Ask again in chat" })).toBeVisible({ timeout: 5_000 });
+  await noHorizontalScroll(page);
+  await capture(page, "question-recovery", testInfo);
+  await page.getByRole("button", { name: "Ask again in chat" }).click();
+  const question = page.getByText("How many liters of oat milk are on hand, and what is the target?");
+  await expect(question).toBeVisible();
+  expect(answers).toEqual([expect.objectContaining({
+    output: "I couldn't use the form. Please ask me again in plain text before taking any action.",
+  })]);
+  await expect(page.getByRole("button", { name: "Ask again in chat" })).toHaveCount(0);
+  await composer.fill("We have 3 liters and need 12 liters");
+  await send.click();
+  const reply = page.getByText("Reorder 9 liters of oat milk.");
+  await expect(reply).toBeVisible();
+  await page.reload();
+  await expect(question).toBeVisible();
+  await expect(reply).toBeVisible();
+  expect(answers).toHaveLength(1);
 });
 
 

@@ -6364,6 +6364,64 @@
       ]
     },
     {
+      "id": "team1-native-question-recovery",
+      "title": "Let owners request a plain-text version of an open native question",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "A generated form with no dispatchable action left the native question open. The conversation adds an explicit human choice that uses Assistant UI addResult and the existing authorized native function-result path. No model prompt or schema, authorization rule, approval contract, persistence, dependency, or runtime changes.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The synthetic browser reproduces the actionless form and confirms that it submits no tool result. After reload, the owner's explicit recovery action submits the plain-text request once, the employee asks in chat, and the owner's new reply and the resulting recommendation persist. The same fixture checks revoked employee POS access."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "The tool part exposes recovery eligibility only for its own native pending call, including after a session idle signal. Cancellation closes it."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Uses Assistant UI's existing human tool result callback and leaves the upstream renderer in place. The recovery payload requests another question before effects."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "bc0f8dd352b4e2bd30527d8d208fffed4d53880bb5c0a7499306af2def94fc6e",
+          "after": "b8bf903deab9587269ec83b9beca6774502c555f38622ed90df9842ebb5eff02"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "779e741fe3e8b0f49a3a08f22c5721b201482543722dcf504983680bc8c4e489",
+          "after": "db0d4fd3e55aa471c4aa28d834825542866784030e2b689f758de7383c029955"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "d1b949d24d42323480fcbf7ef6ae88b07609858ec7d2fe1c68f5ea92d728e662",
+          "after": "d8253e96215fc184cba60f4f1fa740c41115820275c8b53b2ad8c74c90a9c5d1"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "b89ab4452c288f08448efa5ccdeca1c21711abc1349f55731fce17e773ae0814",
+          "after": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "be854e791acc8aa25b2faefaffc3c76a6b0bce755aeb948d484567cb92578a9d",
+          "after": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "f92a9722cc4a3bdd459b243e92c4c8c83c3f738a3018c8195e165de2163d0506",
+          "after": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "8743d681a3fc1893f3766805e2fd2357513350ecd789db1ecf60d0fa3da26962",
+          "after": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09"
+        }
+      ]
+    },
+    {
       "id": "team2-pin-live-toast-credential-on-rotation",
       "title": "Bind employee Toast reads and token refresh to one connection version",
       "owner": "integration",
