@@ -5862,6 +5862,63 @@
       ]
     },
     {
+      "id": "team2-disable-issued-pos-readers",
+      "title": "Revoke legacy employee database reader privileges",
+      "owner": "business",
+      "necessity": "Retiring the employee SQL tool and issuer call prevents new application connections. Previously issued scoped PostgreSQL logins still carry their native ACLs until the database revokes them.",
+      "ownership": "PostgreSQL owns role and object access. The existing workspace role retains authorization and memory access. The Toast cron and source writer continue to use their existing service credential and namespace.",
+      "replacementImpact": "Revoke the private credential issuer, withdraw schema, table and routine privileges from the retired role, and disable the generated logins bound to that issuer. Keep source data and grants for separate authorized historical-evidence roles.",
+      "authorization": "Owner employee data-access rule and December 3 instruction to keep Toast sync running while blocking employees from POS tables. The role migration remains a separate shared PR.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL object privilege revocation",
+          "reference": "https://www.postgresql.org/docs/17/sql-revoke.html",
+          "result": "Withdraw the former reader role's own schema, table and routine grants while preserving separately granted access."
+        },
+        {
+          "name": "PostgreSQL NOLOGIN",
+          "reference": "https://www.postgresql.org/docs/17/sql-alterrole.html",
+          "result": "Disable only generated logins linked to the existing workforce issuer. No new role, policy engine or service."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "supabase/tests/employee_pos_reader_revocation.sql",
+          "observation": "The disposable PostgreSQL proof checks effective grants and login status before and after applying the exact migration. It tests loss of POS replica, copied owner data, routine and issuer access, and continued memory and independently authorized historic access."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "The disposable owner app applies the database migration and verifies the real HTTP employee endpoint with a fake model provider."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261203085755_revoke_employee_pos_reader.sql",
+          "before": null,
+          "after": "849644aaca2e6404e904b4f33b378ab6eea6c4adaabe963f777de641f53621b4"
+        },
+        {
+          "id": "artifact:supabase/tests/employee_pos_reader_revocation.sql",
+          "before": null,
+          "after": "20a9a3e51e059670c5ea680f9d68df6e74471a7d47ffcda19e33e4c22c54c903"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261203085755_revoke_employee_pos_reader.sql",
+          "before": null,
+          "after": "849644aaca2e6404e904b4f33b378ab6eea6c4adaabe963f777de641f53621b4"
+        },
+        {
+          "id": "service-or-data-config:supabase/tests/employee_pos_reader_revocation.sql",
+          "before": null,
+          "after": "20a9a3e51e059670c5ea680f9d68df6e74471a7d47ffcda19e33e4c22c54c903"
+        }
+      ]
+    },
+    {
       "id": "team2-pin-live-toast-credential-on-rotation",
       "title": "Bind employee Toast reads and token refresh to one connection version",
       "owner": "integration",
