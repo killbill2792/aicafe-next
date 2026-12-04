@@ -6551,37 +6551,37 @@
     },
     {
       "id": "development-self-hosted-linux-runner",
-      "title": "Route Linux checks to aicafe-box; separate hosted checks without waiving the mandatory gate",
+      "title": "Select hosted or box CI by repository visibility",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Route Linux jobs to the existing self-hosted worker. The initial integrated-toolkit run failed before formal verification because Java was absent; provision Java 17 using the pinned official setup action. Preserve original job steps and separate the existing hosted matrix legs from pull_request jobs. Raj t893u supersedes t886u's optional merge policy: macOS and Windows toolkit failures must still block private toolkit-changing PRs via an exact-head required toolkit-mac-windows status from independently audited public CI. This branch is transitional, not merge-ready until that gate is implemented, configured and verified. No hosted manual dispatch, new runtime dependencies, deployment configuration or spending. Public destination write access is currently denied; do not bypass the required public-safety review or publish private source.",
+      "rationale": "Raj t921u supersedes the earlier public-repo split requirement for public aicafe-next: use GitHub-hosted ubuntu-latest for public Linux jobs and include existing macOS/Windows toolkit legs automatically in the public PR matrix, while private events retain Linux on self-hosted linux/x64/aicafe-box and hosted checks only by manual workflow_dispatch. Preserve exact tool_changes scope, original toolkit assertions, disposable database, node version, pinned Java and concurrency. The existing manual hosted workflow is retained; no private hosted dispatch or spending. The latest connector metadata reports private, so public execution remains unverified until visibility changes. Previous run 47282814722 had an npm ci failure and an owner-app Next build failure with omitted exit/signal diagnostics, and the failing build bypassed fixture teardown. Preserve native command status/signal in errors and release already-started local synthetic services on build failure; do not claim root cause of process termination or a passing rerun. No runtime, deployment, secret or production change. Independent exact-head review and applicable CI required; t893u private cross-repo status bridge remains unimplemented if private mandatory hosted verification is required.",
       "evidence": [
         {
           "path": ".github/workflows/development-verification.yml",
-          "observation": "Deterministic, owner-app and each remaining Linux toolkit matrix entry require self-hosted and aicafe-box labels. Node remains at 22.16.0. Both Linux and hosted toolkit step bodies are byte-identical to f6f0dab."
-        },
-        {
-          "path": ".github/workflows/development-verification.yml",
-          "observation": "Run 47275781887 job 144852482853 failed during fresh portable initialization immediately after fetching the pinned TLA+ jar: spawnSync java ENOENT. The Linux integrated job now sets up Temurin 17 before initialization; the original formal checks still run."
+          "observation": "Public event selects only GitHub-hosted ubuntu-latest, macos-15 and windows-2025; private event selects self-hosted linux/x64/aicafe-box for all four Linux jobs, with no hosted matrix entries. Same original two compatibility hosted legs and macOS integrated leg; no new Windows integrated job. Existing deterministic scope gate and pinned Java step unchanged."
         },
         {
           "path": ".github/workflows/hosted-toolkit-verification.yml",
-          "observation": "Manual-only workflow retains the original macos-15 and windows-2025 tool-compatibility legs and original macos-15 integrated-toolkit leg. It has no pull_request trigger, no Linux runner, no job-level skip condition and no new Windows integrated leg."
+          "observation": "Existing workflow_dispatch-only hosted fallback unchanged. Never manually dispatch on private without spending authorization."
+        },
+        {
+          "path": "dev/verification/native.cjs",
+          "observation": "Latest deterministic job 144872272818 logged npm ci failure but suppressed process status/signal; report both without changing command or failure semantics."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Latest owner-app job 144872272443 failed at Next build before returning fixture handle. Log exit/signal and stop all already-started local services before rethrowing original error; no swallowed build failure."
         },
         {
           "path": "dev/verification/architecture-scope.json",
-          "observation": "One exact development-only path declaration for the new workflow; raw artifact coverage retained."
-        },
-        {
-          "path": ".github/workflows/hosted-toolkit-verification.yml",
-          "observation": "Retained manual fallback steps only; t893u requires independently verified public checks on exact reviewed portable bytes and required private status before merge. No claim of implemented cross-repo dispatch or successful public CI."
+          "observation": "Existing exact development workflow declaration preserved."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6",
-          "after": "f0b805b8909c3a735f6448a32f832b2cbc48cabf4513e524f17a5c7bcaa123c7"
+          "after": "dedfd870499c2ac52c14495e1a86cec509eec8e8043e49ad3c0d64ac2dfdd532"
         },
         {
           "id": "artifact:.github/workflows/hosted-toolkit-verification.yml",
@@ -6589,9 +6589,19 @@
           "after": "c2aae2ede232c3e8891a34db65c92f173bceffb49284e7fc6603cc5d78f71485"
         },
         {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "009c2e544342d288147387af8f19c6f47b60fdb4b546b98b51a12611757f5525",
+          "after": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076"
+        },
+        {
           "id": "artifact:dev/verification/architecture-scope.json",
           "before": "61eb3fa489f1ef4cbf0270935017dad6ecb8b19214e03df5f604b16180a71238",
           "after": "6fc4666388d56dd7d074142a6e7e69319463ac3cbf2661cce3e1ad789a9b7fce"
+        },
+        {
+          "id": "artifact:dev/verification/native.cjs",
+          "before": "5d9e17e6f20130c30502407a9976f209502f01dc8b42c856e92e02764afb7550",
+          "after": "5873f98a1a87d3e4fcba436d3710eacf5a5c640f9abf8e4d11bcb92e54c1123a"
         }
       ]
     }

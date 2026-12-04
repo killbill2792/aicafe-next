@@ -536,7 +536,21 @@ async function startApp({ port, build = true } = {}) {
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
   };
   const next = path.join(root, "node_modules/next/dist/bin/next");
-  if (build) execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: "inherit" });
+  if (build) {
+    try {
+      execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: "inherit" });
+    } catch (error) {
+      console.error("Owner-app build failed: exit=" + String(error.status) + ", signal=" + String(error.signal));
+      // A failed build never returns a fixture handle to the test teardown.
+      // Release each already-started local service even if another cleanup fails.
+      for (const service of [agents, supabase, pg]) {
+        try { await service.stop(); } catch (cleanupError) {
+          console.error("Fixture cleanup failed: " + cleanupError.message);
+        }
+      }
+      throw error;
+    }
+  }
   const server = spawn(process.execPath, [next, "start", "-p", String(appPort), "-H", "127.0.0.1"], { cwd: root, env, stdio: process.env.FIXTURE_VERBOSE ? "inherit" : "ignore" });
   const url = `http://127.0.0.1:${appPort}`;
   for (let i = 0; i < 120; i++) {

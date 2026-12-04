@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deterministic:
-    runs-on: [self-hosted, aicafe-box]
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 15
     services:
       postgres:
@@ -90,7 +90,7 @@ jobs:
         run: node dev/verification/kit.cjs architecture-replay
   owner-app:
     # Owner journeys against the real application, disposable PostgreSQL and the Agents API emulator.
-    runs-on: [self-hosted, aicafe-box]
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -127,9 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: linux
-            runner: [self-hosted, aicafe-box]
+        include: ${{ fromJSON(github.event.repository.private == false && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"},{"os":"macos-15","runner":"macos-15"},{"os":"windows-2025","runner":"windows-2025"}]' || '[{"os":"linux","runner":["self-hosted","linux","x64","aicafe-box"]}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -184,9 +182,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: linux
-            runner: [self-hosted, aicafe-box]
+        include: ${{ fromJSON(github.event.repository.private == false && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"},{"os":"macos-15","runner":"macos-15"}]' || '[{"os":"linux","runner":["self-hosted","linux","x64","aicafe-box"]}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
