@@ -6106,6 +6106,264 @@
       ]
     },
     {
+      "id": "team6-operating-manual-research-dec3",
+      "title": "Team 6 candidate native skill bundles and professional onboarding evidence",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Five text-only candidate native Skill sources and two human-reviewable Markdown documents. No registration, loader, runtime imports, execution, permissions, workflows, dependencies, service or public contract changes. These are proposed professional guidance, not a deployed capability. Hosted native lifecycle proof and shared security enforcement remain gates before any runtime connection.",
+      "evidence": [
+        {
+          "path": "docs/handoffs/team6.md",
+          "observation": "Canonical manual index or engineering handoff; full native and integrated tests pending."
+        },
+        {
+          "path": "docs/workforce/operating-manuals.md",
+          "observation": "Canonical manual index or engineering handoff; full native and integrated tests pending."
+        },
+        {
+          "path": "skills/workforce/cafe-general-management/SKILL.md",
+          "observation": "Native Agent Skills format candidate professional guidance, not loaded or registered; no executable code."
+        },
+        {
+          "path": "skills/workforce/cafe-revenue-growth/SKILL.md",
+          "observation": "Native Agent Skills format candidate professional guidance, not loaded or registered; no executable code."
+        },
+        {
+          "path": "skills/workforce/cafe-people-management/SKILL.md",
+          "observation": "Native Agent Skills format candidate professional guidance, not loaded or registered; no executable code."
+        },
+        {
+          "path": "skills/workforce/cafe-operations/SKILL.md",
+          "observation": "Native Agent Skills format candidate professional guidance, not loaded or registered; no executable code."
+        },
+        {
+          "path": "skills/workforce/cafe-finance/SKILL.md",
+          "observation": "Native Agent Skills format candidate professional guidance, not loaded or registered; no executable code."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/handoffs/team6.md",
+          "before": null,
+          "after": "9f1c8d278fef0da2ca408a82966ff73a3b36f8ca01a4c881cc5ef19622ce17f6"
+        },
+        {
+          "id": "architecture-proposal:docs/workforce/operating-manuals.md",
+          "before": null,
+          "after": "6c60f4f111e4481448e46b5fa3e7bf671212639eb5aa43b5b79445e90b6bff09"
+        },
+        {
+          "id": "artifact:docs/handoffs/team6.md",
+          "before": null,
+          "after": "9f1c8d278fef0da2ca408a82966ff73a3b36f8ca01a4c881cc5ef19622ce17f6"
+        },
+        {
+          "id": "artifact:docs/workforce/operating-manuals.md",
+          "before": null,
+          "after": "6c60f4f111e4481448e46b5fa3e7bf671212639eb5aa43b5b79445e90b6bff09"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": null,
+          "after": "0abf5a8e15d8b5da6b6192f2d921d4022e0d343e4bf8df3eaf6303d345243410"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": null,
+          "after": "cb25e499dcc3e75ec2e9f01ee44e409d580ec67ca31e22e0c169ce4b9c931fa3"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": null,
+          "after": "f29d6997fd2907b862aaa187e08032021698fa2cfe11b82b87504bdf435b04e1"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": null,
+          "after": "89a73bebedadbdc1841d6888030fe05328c437a0515690378eac0250c1c25370"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": null,
+          "after": "4df9f4bd282ac2ea5b27617e8c3199b257ee556edaac035a30e7cc6688061a59"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": null,
+          "after": "a6e1641750539289493368368818d41a8bbeb5f9f5950a00df5efa74f0bdcbba"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": null,
+          "after": "6620ee02fa24c74304665689c62d853b39753c0fb53717c5cf39920096a00b27"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": null,
+          "after": "e82dd8c234dc433f806b44a40aad69ffda7c37c1b42566f7de9bfc6581e433f5"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": null,
+          "after": "2c74667e7a41f1a7c08d408f6f41aab07147395f17aaf26221f0d5d2e6217c53"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": null,
+          "after": "4cebb9c9721be2c7c01a73a2b546c39a135b2c8080edd727b845f03d192b8c00"
+        }
+      ]
+    },
+    {
+      "id": "team6-stack-employee-reader-revocation-dec3",
+      "title": "Extend the merged native employee reader revocation proof in recorded acceptance",
+      "owner": "business",
+      "necessity": "The merged Team 2 migration already revokes legacy employee PostgreSQL credentials and grants. Verify actual employee SELECT denial and independent synthetic writer INSERT without affecting ingestion.",
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL REVOKE and ALTER ROLE",
+          "reference": "https://www.postgresql.org/docs/17/sql-revoke.html",
+          "result": "Reuse PR #30 exact migration; its original disposable PostgreSQL grant test passed, and PR #34 reports an independent sync-writer check. Combined CI runs actual native privileges and role-scoped operations. No application SQL admission engine."
+        }
+      ],
+      "ownership": "Existing PostgreSQL grants enforce the employee boundary; existing employee MCP is scoped live vendor access, and independent Toast sync uses the separate service-role connector. No duplicate permission authority.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp"
+      ],
+      "replacementImpact": "No production sync, schedule or vendor credential changes; no production deployment. Existing owner fixture invokes the shared rollback-only SQL proof before fixture role creation and exercises existing five employee MCP denials.",
+      "authorization": "Owner December 3 instruction to continue recorded CI, preserve Toast sync and block employee POS-table access; shared PRs #29 #30 #31 #34.",
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261203085755_revoke_employee_pos_reader.sql",
+          "observation": "Exact Team 2 migration already merged on main; unchanged."
+        },
+        {
+          "path": "supabase/tests/employee_pos_reader_revocation.sql",
+          "observation": "Reuse Team 2 rollback-only synthetic proof; add actual denied employee SELECT and independent writer INSERT. Combined CI pending."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Existing disposable owner-app fixture invokes the same shared SQL proof and then applies all eligible migrations. Existing all-five MCP negative probes retained."
+        },
+        {
+          "path": "vercel.json",
+          "observation": "Identical cron configuration to main; source sync untouched."
+        },
+        {
+          "path": "app/api/cron/pos-sources/route.ts",
+          "observation": "Unchanged authenticated sync route; no new production effects."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "The existing recorded fixture now exercises the actual server configuration for all independent starter sessions and rejects missing/incorrect native template reference. Existing all-five MCP access denial and PostgreSQL sync-writer proof retained. Exact-head CI pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/tests/employee_pos_reader_revocation.sql",
+          "before": "20a9a3e51e059670c5ea680f9d68df6e74471a7d47ffcda19e33e4c22c54c903",
+          "after": "025ffc959a32c298dd17177fc5310588136908d8a1454970872c0d8e556f8aa4"
+        },
+        {
+          "id": "service-or-data-config:supabase/tests/employee_pos_reader_revocation.sql",
+          "before": "20a9a3e51e059670c5ea680f9d68df6e74471a7d47ffcda19e33e4c22c54c903",
+          "after": "025ffc959a32c298dd17177fc5310588136908d8a1454970872c0d8e556f8aa4"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "53c4e633c070afb17d56f347c0f3164ae9b15be067bf9d9cd818b487b88fa641",
+          "after": "009c2e544342d288147387af8f19c6f47b60fdb4b546b98b51a12611757f5525"
+        }
+      ]
+    },
+    {
+      "id": "team6-native-skill-recorded-contract-dec3",
+      "title": "Exercise native version references with recorded provider transport",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "One Team 6-owned Vitest case exercises the installed official SDK's native retrieval and session creation wire contract using test-only recorded responses; exact-path scope metadata identifies its actual test role. No runtime code, capability owner, dependency, workflow, service or cross-block interface change.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Recorded pinned SDK retrieval, concrete version references, native template creation and actual existing ManagedAgents adapter parity. No provider inference."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": null,
+          "after": "b635d4ba843d0210da0ae99a1368d1cca6819ef0608dfb373ba358b49279e695"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "63fb08bfc356356d0861d80f7b939caa79f02b6b67da1bc94ac0a2723eb93bad",
+          "after": "61eb3fa489f1ef4cbf0270935017dad6ecb8b19214e03df5f604b16180a71238"
+        }
+      ]
+    },
+    {
+      "id": "team6-native-hosted-template-dec3",
+      "title": "Attach provider-owned professional Skills template through existing session configuration",
+      "owner": "ai",
+      "necessity": "Professional Skills require actual session availability; saved agent identity and prompt alone do not provision a hosted Skill. One optional native template reference is sufficient without a loader, registry, role router or second runtime.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI hosted environment template",
+          "reference": "https://developers.openai.com/api/reference/typescript/resources/beta/subresources/agents/subresources/environments/subresources/templates/methods/create",
+          "result": "Pinned 7.65.0 SDK exposes template skills and session environment_template_id. Recorded direct version-reference test passed on prior head. Actual adapter and template transport parity covered by next test."
+        }
+      ],
+      "ownership": "Existing OpenAI native environment/session API owns discovery, loading and execution. Trusted deployment chooses one public text-only Skill template; owner-editable employee objectives and existing memory remain separate.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
+      ],
+      "replacementImpact": "Optional native field on existing hosted session creation only, preserving configured model, MCP credential scope, desktop, network, attachments, and current default when absent. No automatic production registration, no new permissions, no sync change.",
+      "authorization": "Owner-directed Team 6 professional Skills onboarding using existing native capabilities and recorded-provider CI; no live key requirement or production activation.",
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Existing createSession passes a trusted native environment_template_id only when configured."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Existing configuredWorkforce passes a server-side deployment setting; no owner/employee request can set it."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Recorded SDK and actual adapter parity test; no production activation."
+        },
+        {
+          "path": "docs/workforce/operating-manuals.md",
+          "observation": "Operator setup uses native versioned Skills and text-only template, no extra connector or credential."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "dbd11b1bf572fc4dc9de4eae09f5f9ffd90707cd26e819f98549e76685915a8e",
+          "after": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "da004708618fd4a4faae6db06f18cdff231dbedbd231b210b98faa1c55da1257",
+          "after": "7205ad16aaccc3906e3c83d0ece67f77fa27cd2cfc61f918cf7028f3f139d2ba"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "fe9bb806865529a42869faf2b2159ae3b7ff2d2a084f9d4d88ed918ea1026c26",
+          "after": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa"
+        },
+        {
+          "id": "runtime-env:application:AICAFE_WORKFORCE_SKILL_TEMPLATE_ID",
+          "before": null,
+          "after": "b9da521b65c64b942b85af0a7ca656b9df8297dd78d6b961066f361732375513"
+        }
+      ]
+    },
+    {
       "id": "team2-pin-live-toast-credential-on-rotation",
       "title": "Bind employee Toast reads and token refresh to one connection version",
       "owner": "integration",
