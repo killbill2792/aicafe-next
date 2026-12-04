@@ -171,7 +171,7 @@ function assistantParts(
     const result = output === undefined && prompt && call_id ? answered[call_id] : output;
     const missingResult = result === undefined && !prompt && status !== "in_progress";
     const promptState = prompt && result === undefined && status !== "in_progress"
-      ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : undefined) : "prompt_closed"
+      ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : "prompt_pending") : "prompt_closed"
       : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "render_spec");
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;

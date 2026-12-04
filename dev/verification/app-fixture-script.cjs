@@ -80,7 +80,23 @@ function respond({ agent, session, input, answer, text, present, generated, prom
       ? "Saved. I'll plan Saturday openings with two people from now on."
       : "Understood, I won't save that.")];
   }
+  if (answer?.output === "I couldn't use the form. Please ask me again in plain text before taking any action.") {
+    return [text("assistant", "How many liters of oat milk are on hand, and what is the target?")];
+  }
   if (answer) return [text("assistant", answered(answer.output))];
+  if (input === "Check whether we have enough oat milk for tomorrow") {
+    return [
+      text("assistant", "I need today's stock count and the target."),
+      prompt({ _type: "Form", children: [
+        { _type: "Input", name: "stock_liters", label: "Stock liters", inputType: "number" },
+        { _type: "Input", name: "target_liters", label: "Target liters", inputType: "number" },
+        { _type: "Button", buttonStyle: "primary", submit: true, text: "Submit amounts" },
+      ] }),
+    ];
+  }
+  if (input === "We have 3 liters and need 12 liters") {
+    return [text("assistant", "Reorder 9 liters of oat milk.")];
+  }
   // Saving a lesson needs the owner's approval first: the session holds a native approval request.
   if (/\bremember\b/i.test(input)) {
     return [

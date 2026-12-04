@@ -734,6 +734,7 @@ html{scrollbar-color:var(--line-strong) transparent}
 .composer-wrap .col{position:relative}
 .scroll-down{position:absolute;top:-48px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 4px 14px -6px rgba(0,0,0,.25);z-index:2}
 .closed-prompt { min-width: 0; margin: 0; padding: 0; border: 0; }
+.prompt-recovery { min-height: 44px; margin-block-start: 8px; }
 fieldset.plain{border:0;margin:0;padding:0;min-width:0}
 fieldset.plain:disabled{opacity:.6}
 /* Radix positions its popper wrapper, so the menu itself stays in flow. */
