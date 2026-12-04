@@ -6364,13 +6364,13 @@
       ]
     },
     {
-      "id": "team2-pin-live-toast-credential-on-rotation",
-      "title": "Bind employee Toast reads and token refresh to one connection version",
+      "id": "team2-stacked-toast-rotation-cooldown-main-evidence",
+      "title": "Bind live Toast bearer and cooldown writes to the originating connection (stacked main comparison)",
       "owner": "integration",
-      "necessity": "Two synthetic reproductions accepted a replacement bearer for a request whose Toast origin was already fixed. One rotation occurred during initial token acquisition. The second occurred during a vendor rejection. Toast documents separate API accounts for sandbox and production.",
-      "ownership": "Toast owns machine-token issuance, restaurant scope and environment identity. The existing Supabase credential row and native refresh lease own persistence. Only live employee reads opt into a connection pin. No new service, credential or data path is introduced.",
-      "replacementImpact": "Keep the existing Toast request, origin allowlist, post-read connection authorization check, rate accounting and credential lease. On live reads, bind bearer acquisition and recovery to the captured configuration version, origin and client. An independent read can use the replacement configuration. The existing scheduled source sync uses its original unpinned call path.",
-      "authorization": "The owner pre-cleared Team 2 to continue its business integration and credential lifecycle work while preserving the independent Toast sync and employee data boundary.",
+      "necessity": "Two synthetic reproductions accepted a replacement bearer for a request whose Toast origin was already fixed. One rotation occurred during initial token acquisition. The second occurred during a vendor rejection. Toast documents separate API accounts for sandbox and production. Synthetic late 429 replies from both the original authentication host and the resource host moved the replacement connection into cooldown. A bearer pin alone does not guard this metadata write.",
+      "ownership": "Toast owns machine-token issuance, restaurant scope and environment identity. The existing Supabase credential row and native refresh lease own persistence. Only live employee reads opt into a connection pin. No new service, credential or data path is introduced. Toast owns rate-limit signals and the existing client-budget scope. PostgreSQL owns the atomic conditional update of the existing credential row through Supabase. Existing source synchronization keeps its current call path.",
+      "replacementImpact": "Keep the existing Toast request, origin allowlist, post-read connection authorization check, rate accounting and credential lease. On live reads, bind bearer acquisition and recovery to the captured configuration version, origin and client. An independent read can use the replacement configuration. The existing scheduled source sync uses its original unpinned call path. Keep the vendor retry deadline, existing business connection and native client-budget RPC. The live credential pin supplies an exact version, API origin and client predicate to both cooldown writes. A stale or disconnected connection updates no row. Ordinary current-connection 429 replies retain their cooldown and return rate limiting.",
+      "authorization": "The owner pre-cleared Team 2 to continue its business integration and credential lifecycle work while preserving the independent Toast sync and employee data boundary. Owner-approved Team 2 credential lifecycle hardening under the employee access boundary. Keep the independent source sync operating. Cumulative evidence while #37 is unmerged; reconcile against the new main baseline once #37 lands.",
       "capabilities": [
         "business-mcp"
       ],
@@ -6384,6 +6384,16 @@
           "name": "Toast OAuth client-credentials authentication and recovery",
           "reference": "https://doc.toasttab.com/doc/devguide/authentication.html",
           "result": "Use the current token cache and the existing lease. Scope live refresh sharing to the pinned connection to preserve recovery when the vendor rejects a bearer on the same connection."
+        },
+        {
+          "name": "Toast vendor rate limiting",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiRateLimiting.html",
+          "result": "Keep the provider's native 429 signal and the existing per-client budget."
+        },
+        {
+          "name": "Supabase conditional PostgreSQL update",
+          "reference": "https://supabase.com/docs/reference/javascript/update",
+          "result": "Use the existing native PATCH filters and returned row to detect a stale write. A separate check before writing would leave the same race."
         }
       ],
       "evidence": [
@@ -6398,80 +6408,7 @@
         {
           "path": "src/integration/pos/toast/sourceSync.test.ts",
           "observation": "The existing source synchronization unit proof remains in the targeted verification command. No cron, source writer or migration changes."
-        }
-      ],
-      "changes": [
-        {
-          "id": "artifact:src/integration/business-mcp.test.ts",
-          "before": "69ffac4e307c4aa8c507c22644aa8305b342812c51804d7adde20786a1e9b490",
-          "after": "4f9a742f15fd07a48586a6e7549e7dd1539551e8e419ee5e51bd5a08c461c2fb"
         },
-        {
-          "id": "artifact:src/integration/pos/toast/client.test.ts",
-          "before": "59a1084bb6d53828533f1f895d1bb0707a99622fd43b9ecbf5b078b1f0a8c1b4",
-          "after": "6bd1811086de036ba9b2f284e49fab879621c9911e2b15a203d30372da1478ad"
-        },
-        {
-          "id": "artifact:src/integration/pos/toast/client.ts",
-          "before": "fd5cd0c10080405d23968d3e4d784dc6d503ba1d3f2e26cae2ed5a4378abe106",
-          "after": "23268075043359d1dcdd84bb8a90d060bdbf0f669a06ebcb9e580df9b4ba7656"
-        },
-        {
-          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
-          "before": "b1ee467e7c688f65c6f80b69637276fe61e8b29d1a224851e37212e337494d29",
-          "after": "086b99b5680348dedfbabaf9e9893d02c7818ee92f1e4ba071208d027da0f981"
-        },
-        {
-          "id": "native-capability-candidate:src/integration/pos/toast/client.ts",
-          "before": "196565a8072c7a06a4726ded98015ce7ce4b5ec9e27355e609fac098e93db3fb",
-          "after": "34b8327a8bd600f1b3a80ce5fcd6629cfb85540ea7cbdf6ee2977e1a56d52b27"
-        },
-        {
-          "id": "runtime-env:integration:TOAST_ALLOWED_API_HOSTS",
-          "before": "808db6a8f7cf4d5c4b0a743da34680f076cf519c1ad7cf9125ccf83998f308ba",
-          "after": "b746ec7973d95c80d8c6832e5863329bce359b2338104448b893ec55e61219d4"
-        },
-        {
-          "id": "runtime-env:integration:TOKEN_ENCRYPTION_KEY",
-          "before": "c0ce083445a245fcc85a335f7c71cc8a3582f6627fe22b010f76c8bdfc3ae640",
-          "after": "18ff2342dc37e41bcaf50d04fb2af6f25bfba80356dd4a8376692248214f375d"
-        },
-        {
-          "id": "transport:src/integration/pos/toast/client.test.ts",
-          "before": "f4e169ef2e128f132e6524457e3380c9db4bff21d0e381853ea55270f444f309",
-          "after": "69882b50ba890bda8792f2403b5ae9873473ddb20fb2244003b001c35fdf0d28"
-        },
-        {
-          "id": "transport:src/integration/pos/toast/live-read.server.ts",
-          "before": "e08dbb8e5600550ec9f348100edfb87e63021e26135b0f379952ce16edbd335e",
-          "after": "34524e7d675a048c5d8d44cc8930a2f0b38bebc90f6cada4d0c3eaa05b6cb2ce"
-        }
-      ]
-    },
-    {
-      "id": "team2-guard-live-toast-rate-limit-write",
-      "title": "Record live Toast cooldown only for the connection that received it",
-      "owner": "integration",
-      "necessity": "Synthetic late 429 replies from both the original authentication host and the resource host moved the replacement connection into cooldown. A bearer pin alone does not guard this metadata write.",
-      "ownership": "Toast owns rate-limit signals and the existing client-budget scope. PostgreSQL owns the atomic conditional update of the existing credential row through Supabase. Existing source synchronization keeps its current call path.",
-      "replacementImpact": "Keep the vendor retry deadline, existing business connection and native client-budget RPC. The live credential pin supplies an exact version, API origin and client predicate to both cooldown writes. A stale or disconnected connection updates no row. Ordinary current-connection 429 replies retain their cooldown and return rate limiting.",
-      "authorization": "Owner-approved Team 2 credential lifecycle hardening under the employee access boundary. Keep the independent source sync operating.",
-      "capabilities": [
-        "business-mcp"
-      ],
-      "nativeAlternatives": [
-        {
-          "name": "Toast vendor rate limiting",
-          "reference": "https://doc.toasttab.com/doc/devguide/apiRateLimiting.html",
-          "result": "Keep the provider's native 429 signal and the existing per-client budget."
-        },
-        {
-          "name": "Supabase conditional PostgreSQL update",
-          "reference": "https://supabase.com/docs/reference/javascript/update",
-          "result": "Use the existing native PATCH filters and returned row to detect a stale write. A separate check before writing would leave the same race."
-        }
-      ],
-      "evidence": [
         {
           "path": "src/integration/pos/toast/client.test.ts",
           "observation": "Synthetic login and resource 429 responses reproduced stale cooldown writes on the parent. A fresh read succeeds on the replacement after both fixes. A same-connection 429 still persists the provider cooldown and suppresses a request during that cooldown."
@@ -6487,24 +6424,49 @@
       ],
       "changes": [
         {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "69ffac4e307c4aa8c507c22644aa8305b342812c51804d7adde20786a1e9b490",
+          "after": "4f9a742f15fd07a48586a6e7549e7dd1539551e8e419ee5e51bd5a08c461c2fb"
+        },
+        {
           "id": "artifact:src/integration/pos/toast/client.test.ts",
-          "before": "6bd1811086de036ba9b2f284e49fab879621c9911e2b15a203d30372da1478ad",
+          "before": "59a1084bb6d53828533f1f895d1bb0707a99622fd43b9ecbf5b078b1f0a8c1b4",
           "after": "2e803c301431ed6981a07e484d9fba027b418c098c99b946f09a0eadfe131469"
         },
         {
           "id": "artifact:src/integration/pos/toast/client.ts",
-          "before": "23268075043359d1dcdd84bb8a90d060bdbf0f669a06ebcb9e580df9b4ba7656",
+          "before": "fd5cd0c10080405d23968d3e4d784dc6d503ba1d3f2e26cae2ed5a4378abe106",
           "after": "c9a27b346b89b1f2635ba7d5e8ef2a6dd9330d6b6e7efae64ec7edcd0b71aef6"
         },
         {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "b1ee467e7c688f65c6f80b69637276fe61e8b29d1a224851e37212e337494d29",
+          "after": "086b99b5680348dedfbabaf9e9893d02c7818ee92f1e4ba071208d027da0f981"
+        },
+        {
           "id": "native-capability-candidate:src/integration/pos/toast/client.ts",
-          "before": "34b8327a8bd600f1b3a80ce5fcd6629cfb85540ea7cbdf6ee2977e1a56d52b27",
+          "before": "196565a8072c7a06a4726ded98015ce7ce4b5ec9e27355e609fac098e93db3fb",
           "after": "d7840f03a45e2c16689ca5407bb76ff9cdd5690036a8e16a032a9a9c9dd0752f"
         },
         {
+          "id": "runtime-env:integration:TOAST_ALLOWED_API_HOSTS",
+          "before": "808db6a8f7cf4d5c4b0a743da34680f076cf519c1ad7cf9125ccf83998f308ba",
+          "after": "b746ec7973d95c80d8c6832e5863329bce359b2338104448b893ec55e61219d4"
+        },
+        {
+          "id": "runtime-env:integration:TOKEN_ENCRYPTION_KEY",
+          "before": "c0ce083445a245fcc85a335f7c71cc8a3582f6627fe22b010f76c8bdfc3ae640",
+          "after": "18ff2342dc37e41bcaf50d04fb2af6f25bfba80356dd4a8376692248214f375d"
+        },
+        {
           "id": "transport:src/integration/pos/toast/client.test.ts",
-          "before": "69882b50ba890bda8792f2403b5ae9873473ddb20fb2244003b001c35fdf0d28",
+          "before": "f4e169ef2e128f132e6524457e3380c9db4bff21d0e381853ea55270f444f309",
           "after": "515fe00f3beaab99a3ef3e5518ae7aa0a83a20610998c82dde785df57d8e543f"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/live-read.server.ts",
+          "before": "e08dbb8e5600550ec9f348100edfb87e63021e26135b0f379952ce16edbd335e",
+          "after": "34524e7d675a048c5d8d44cc8930a2f0b38bebc90f6cada4d0c3eaa05b6cb2ce"
         }
       ]
     }
