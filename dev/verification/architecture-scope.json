@@ -320,6 +320,11 @@
       "path": "lib/luna/workforce/native-skills.test.ts",
       "role": "test",
       "reason": "Team 6 Vitest recorded HTTP contract for the pinned OpenAI SDK Skill version references; not imported by product runtime."
+    },
+    {
+      "path": ".github/workflows/integration-proof.yml",
+      "role": "development",
+      "reason": "Coordinator Rule 26 exact historical merge integration proof; disposable synthetic fixtures only, never deployed."
     }
   ]
 }

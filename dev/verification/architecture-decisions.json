@@ -6548,6 +6548,39 @@
           "after": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221"
         }
       ]
+    },
+    {
+      "id": "team6-postmerge-integration-proof",
+      "title": "Run synthetic Integration Proof for PR #33 historical merge",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Coordinator explicitly authorized follow-up from current main for PR #33. Reuse existing pinned verification against immutable historical merge 6d782b777f0afd4b6eb94fe1ba3a68c57ea333b1, with main ancestry and first-parent baseline, disposable PostgreSQL, recorded provider and sequential raw verification and owner browser journeys. Exact merge has no new migration or mandatory environment setting; rollback-only SQL test runs through the existing owner fixture. No production or secret changes, no paid hosted dispatch. Historical target differs from workflow run head; report both and never claim a native check run attached to historical SHA. Prior #28 proof failed at killed build; no proof that resource issue is resolved. Visibility routing preserves public runner isolation. Independent review required before adopting workflow on main.",
+      "evidence": [
+        {
+          "path": ".github/workflows/integration-proof.yml",
+          "observation": "Branch-limited push; fixed historical SHA; read-only permissions; exact checkout and main ancestry; first-parent baseline; pinned queues hash; actual test and recorded owner journeys; stdout and summary record tested SHA; synthetic artifacts only."
+        },
+        {
+          "path": "supabase/tests/employee_pos_reader_revocation.sql",
+          "observation": "Rollback-only SQL proof exercises actual employee SELECT denial and independent writer INSERT; no migration or hosted database changes."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Declare new workflow development-only without changing other entries."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/integration-proof.yml",
+          "before": null,
+          "after": "71d18daf2dd3326d7dcedb0f1f9fd1408f0c565cb3699ef2e9caf1905d745886"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "61eb3fa489f1ef4cbf0270935017dad6ecb8b19214e03df5f604b16180a71238",
+          "after": "2360c43652bb9745424b2cc32c8e50869fbaa44fc940e526ef9d19d365ace082"
+        }
+      ]
     }
   ]
 }
