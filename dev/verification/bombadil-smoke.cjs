@@ -5,23 +5,29 @@ const assert=require('node:assert/strict');
 const cp=require('node:child_process');
 // The Linux CI probe owns an isolated process group. A timeout must stop
 // Chromium descendants as well as the parent before deleting the profile.
-function probeProcess(command,args,env,timeout=3000){
+function probeProcess(command,args,env,timeout=20000,readyMarker=null){
   return new Promise((resolve,reject)=>{
     const child=cp.spawn(command,args,{env,detached:true,stdio:['ignore','pipe','pipe']});
-    let diagnostic='';
-    const collect=chunk=>{diagnostic=(diagnostic+chunk.toString()).slice(-65536);};
-    child.stdout.on('data',collect);child.stderr.on('data',collect);
+    let diagnostic='',ready=false;
+    const collect=chunk=>{
+      diagnostic=(diagnostic+chunk.toString()).slice(-65536);
+      if(readyMarker&&!ready&&diagnostic.includes(readyMarker)){
+        ready=true;
+        try{killGroup();}catch(error){reject(error);}
+      }
+    };
     const killGroup=()=>{
       if(!child.pid)return;
       try{process.kill(-child.pid,'SIGKILL');}catch(error){if(error.code!=='ESRCH')throw error;}
     };
+    child.stdout.on('data',collect);child.stderr.on('data',collect);
     const timer=setTimeout(()=>{
       try{killGroup();}catch(error){reject(error);}
     },timeout);
     child.once('error',error=>{clearTimeout(timer);reject(error);});
     child.once('close',()=>{
       clearTimeout(timer);
-      try{killGroup();resolve(diagnostic);}catch(error){reject(error);}
+      try{killGroup();resolve({diagnostic,ready});}catch(error){reject(error);}
     });
   });
 }
@@ -37,10 +43,12 @@ async function main(){
   if(process.platform==='linux'&&process.env.GITHUB_ACTIONS==='true'){
     const profile=fs.mkdtempSync(path.join(output,'chrome-probe-'));
     try{
-      const diagnostic=await probeProcess(chrome,['--headless','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],env);
-      if(!diagnostic.includes('DevTools listening')){
+      // Shared CI hosts may need longer than three seconds to start Chromium.
+      // Stop immediately on real readiness; a deadline without readiness is not success.
+      const {diagnostic,ready}=await probeProcess(chrome,['--headless','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],env,20000,'DevTools listening on ws://');
+      if(!ready){
         console.log('Pinned Chromium sandbox probe: '+diagnostic.slice(-2000));
-        if(!/sandbox|namespace|operation not permitted|permission denied/i.test(diagnostic))throw Error('Pinned Chromium failed before DevTools; not an authorized sandbox exception');
+        if(!/sandbox|namespace|operation not permitted|permission denied/i.test(diagnostic))throw Error('Pinned Chromium did not reach DevTools within the 20s startup window or exited early; not an authorized sandbox exception');
         launchArgs.push('--no-sandbox');console.log('CI-only Chromium sandbox exception for synthetic loopback fixture; no secrets or production traffic');
       }
     }finally{await fs.promises.rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:100});}
