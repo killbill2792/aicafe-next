@@ -6033,6 +6033,77 @@
           "after": "be854e791acc8aa25b2faefaffc3c76a6b0bce755aeb948d484567cb92578a9d"
         }
       ]
+    },
+    {
+      "id": "team3-recorded-operational-reference-dec3",
+      "title": "Preserve source-backed operational expertise and offline evaluation",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Coordinator-directed CI repair for Team 3's exact replay on main acf15fd614e12c3a0ef20a4ebf2927c13e3027a6. The four unchanged frozen Team 3 files contain research and evaluator-only synthetic tests discovered by existing Vitest. The exact test-scope entry preserves raw artifact coverage. No product runtime, provider, workflow, tool, datastore, authorization, or public contract change. All historical main decisions are preserved; only this author evidence covers the eight exact candidates. Independent review remains required.",
+      "evidence": [
+        {
+          "path": "docs/business-intelligence/professional-reference.md",
+          "observation": "Research, synthetic source observations and withheld outcome criteria; not installed or imported into employees."
+        },
+        {
+          "path": "docs/handoffs/team3.md",
+          "observation": "Research, synthetic source observations and withheld outcome criteria; not installed or imported into employees."
+        },
+        {
+          "path": "docs/business-intelligence/acceptance-cases.md",
+          "observation": "Research, synthetic source observations and withheld outcome criteria; not installed or imported into employees."
+        },
+        {
+          "path": "tests/business-intelligence/evidence.test.mjs",
+          "observation": "Unchanged frozen test blob 1aa0782d980e1a7a3148b72fa1bad0dd821de728. Prior head 914dc5e passed all seven jobs, including 9/9 business evidence tests, 207 application tests and 37 development checks; rebased head 16fea985 owner-app passed but deterministic stopped at architecture evidence before application tests. Recorded transport is not autonomous model or actual memory persistence proof. New CI must verify actual replay."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "The same single non-runtime test declaration added to current main scope; all existing main scope entries preserved. No exemption from raw artifact coverage or verification changes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/business-intelligence/professional-reference.md",
+          "before": null,
+          "after": "e7f6f9944fdd9ea39959e5403ef756ec27658c6e487fde3b4e60b917d720bb64"
+        },
+        {
+          "id": "architecture-proposal:docs/business-intelligence/professional-reference.md",
+          "before": null,
+          "after": "e7f6f9944fdd9ea39959e5403ef756ec27658c6e487fde3b4e60b917d720bb64"
+        },
+        {
+          "id": "artifact:docs/handoffs/team3.md",
+          "before": null,
+          "after": "d03dc010d4c883b55f66232ca3ee9410ecfbd41883e1cdd3456ebb93e32c29ad"
+        },
+        {
+          "id": "architecture-proposal:docs/handoffs/team3.md",
+          "before": null,
+          "after": "d03dc010d4c883b55f66232ca3ee9410ecfbd41883e1cdd3456ebb93e32c29ad"
+        },
+        {
+          "id": "artifact:docs/business-intelligence/acceptance-cases.md",
+          "before": null,
+          "after": "2e392c04b1d263d21e0d724e5723be80b2306adf5511353b1bdcc3267844476d"
+        },
+        {
+          "id": "architecture-proposal:docs/business-intelligence/acceptance-cases.md",
+          "before": null,
+          "after": "2e392c04b1d263d21e0d724e5723be80b2306adf5511353b1bdcc3267844476d"
+        },
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": null,
+          "after": "ada54f050c37a8ea1c288aa3b7fad3cab0c6ffb6e94ba42d319872f9b0e35b4c"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "ac7cef50046a129f239afa8b7c9a3a23da958914cc626297e84f815f2e68091f",
+          "after": "63fb08bfc356356d0861d80f7b939caa79f02b6b67da1bc94ac0a2723eb93bad"
+        }
+      ]
     }
   ]
 }
