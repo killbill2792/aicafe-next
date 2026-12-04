@@ -280,7 +280,7 @@ it("projects native blocking owner actions onto Assistant UI without treating an
   expect(toAssistantMessages(history)[0].content).toMatchObject([{ artifact: "prompt_closed" }]);
   const waiting = applyConversationEvent(history, { type: "agent.session.requires_action", approvals: [], unsupportedActions: 0, promptActions: [{ callId: "call", turnId: "root" }] });
   expect(toAssistantMessages(waiting)[0]).toMatchObject({ id: "turn:root", status: { type: "requires-action", reason: "tool-calls" }, content: [{ toolCallId: "call", args: prompt.arguments }] });
-  expect(toAssistantMessages(waiting)[0].content).not.toMatchObject([{ artifact: "prompt_ready" }]);
+  expect(toAssistantMessages(waiting)[0].content).toMatchObject([{ artifact: "prompt_pending" }]);
   const idle = applyConversationEvent(waiting, { type: "agent.session.idle" });
   expect(toAssistantMessages(idle)).toEqual(toAssistantMessages(waiting));
   const ended = applyConversationEvent(idle, { type: "agent.session.turn.cancelled", turn: { id: "root", status: "cancelled" } });
