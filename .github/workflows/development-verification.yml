@@ -89,6 +89,8 @@ jobs:
         if: steps.scope.outputs.tool_changes == 'true'
         run: node dev/verification/kit.cjs architecture-replay
   owner-app:
+    # Avoid competing builds and browser workloads on the shared box.
+    needs: deterministic
     # Owner journeys against the real application, disposable PostgreSQL and the Agents API emulator.
     runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 25
@@ -122,7 +124,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   tool-compatibility:
-    needs: deterministic
+    needs: [deterministic, owner-app]
     if: needs.deterministic.outputs.tool_changes == 'true'
     strategy:
       fail-fast: false
@@ -177,7 +179,8 @@ jobs:
         run: |
           if node dev/verification/kit.cjs rtk test node --test; then exit 1; fi
   integrated-toolkit:
-    needs: deterministic
+    # Full setup and formal proof must not overlap the compatibility/browser suite.
+    needs: [deterministic, owner-app, tool-compatibility]
     if: needs.deterministic.outputs.tool_changes == 'true'
     strategy:
       fail-fast: false

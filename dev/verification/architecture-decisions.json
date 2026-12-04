@@ -6554,7 +6554,7 @@
       "title": "Select hosted or box CI by repository visibility",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Raj t921u supersedes the earlier public-repo split requirement for public aicafe-next: use GitHub-hosted ubuntu-latest for public Linux jobs and include existing macOS/Windows toolkit legs automatically in the public PR matrix, while private events retain Linux on self-hosted linux/x64/aicafe-box and hosted checks only by manual workflow_dispatch. Preserve exact tool_changes scope, original toolkit assertions, disposable database, node version, pinned Java and concurrency. The existing manual hosted workflow is retained; no private hosted dispatch or spending. The latest connector metadata reports private, so public execution remains unverified until visibility changes. Previous run 47282814722 had an npm ci failure and an owner-app Next build failure with omitted exit/signal diagnostics, and the failing build bypassed fixture teardown. Preserve native command status/signal in errors and release already-started local synthetic services on build failure; do not claim root cause of process termination or a passing rerun. No runtime, deployment, secret or production change. Independent exact-head review and applicable CI required; t893u private cross-repo status bridge remains unimplemented if private mandatory hosted verification is required. Fresh run 47293272895 confirmed deterministic, owner-app and Linux compatibility pass; integrated-toolkit failed because tar delegated to absent zstd executable. Linux Node 22.16.0 has native streaming Zstandard decompression (official Node 22.16.0 zlib API). Stream the already SHA-256-verified Lean archive to existing tar without installing any host packages, keep legacy tar fallback on older hosts/macOS, preserve extraction failure and full proof checks. Regression uses a real small compressed tar with PATH restricted to tar, and rejects corrupt input.",
+      "rationale": "Raj t921u supersedes the earlier public-repo split requirement for public aicafe-next: use GitHub-hosted ubuntu-latest for public Linux jobs and include existing macOS/Windows toolkit legs automatically in the public PR matrix, while private events retain Linux on self-hosted linux/x64/aicafe-box and hosted checks only by manual workflow_dispatch. Preserve exact tool_changes scope, original toolkit assertions, disposable database, node version, pinned Java and concurrency. The existing manual hosted workflow is retained; no private hosted dispatch or spending. The latest connector metadata reports private, so public execution remains unverified until visibility changes. Previous run 47282814722 had an npm ci failure and an owner-app Next build failure with omitted exit/signal diagnostics, and the failing build bypassed fixture teardown. Preserve native command status/signal in errors and release already-started local synthetic services on build failure; do not claim root cause of process termination or a passing rerun. No runtime, deployment, secret or production change. Independent exact-head review and applicable CI required; t893u private cross-repo status bridge remains unimplemented if private mandatory hosted verification is required. Fresh run 47293272895 confirmed deterministic, owner-app and Linux compatibility pass; integrated-toolkit failed because tar delegated to absent zstd executable. Linux Node 22.16.0 has native streaming Zstandard decompression (official Node 22.16.0 zlib API). Stream the already SHA-256-verified Lean archive to existing tar without installing any host packages, keep legacy tar fallback on older hosts/macOS, preserve extraction failure and full proof checks. Regression uses a real small compressed tar with PATH restricted to tar, and rejects corrupt input. Run 47297891573 passed deterministic and compatibility, but integrated setup was SIGKILL/137 after GBrain version and before clone/setup completion while owner-app was running on the shared box; owner-app desktop retained only partial streamed Tuesday reply. No kernel OOM evidence is available. Reduce overlapping resource-intensive work via sequential job dependencies (public matrix legs remain parallel within each stage) and reuse the existing tested checksum-validating streaming downloader for GBrain, avoiding whole-file allocation on cold and warm paths. Preserve full owner-app assertions, timeouts, tool scope, runner selection, artifact verification and formal checks. This is a resource-contention mitigation to verify in CI, not proof of the underlying termination cause.",
       "evidence": [
         {
           "path": ".github/workflows/development-verification.yml",
@@ -6583,13 +6583,21 @@
         {
           "path": "dev/verification/download.test.cjs",
           "observation": "Regression creates an actual Zstandard-compressed tar, restricts PATH to tar only, verifies extracted content, and requires malformed compressed input to reject. Linux-only test exercises the new native path."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Run 47297891573 integrated setup exit 137 overlapped owner-app on the same physical box. Deterministic, owner-app, compatibility, integrated now execute in stages; no check removed or timeout increased. Public hosted matrix legs still run in parallel within compatibility/integrated stages; this deliberately trades some public wall time for straightforward failure isolation."
+        },
+        {
+          "path": "dev/verification/extended.cjs",
+          "observation": "Use formalTools.download already exercised by download.test.cjs for valid cache reuse, transient retry and corrupt-byte rejection. It streams and hashes incrementally, atomically renames verified bytes, retains same pinned asset URL/hash, sets executable mode. No new dependency."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6",
-          "after": "dedfd870499c2ac52c14495e1a86cec509eec8e8043e49ad3c0d64ac2dfdd532"
+          "after": "f205e8d4443204b2e65915f206170d1afecbff7d6d9a380b6cba5b8bf14e1736"
         },
         {
           "id": "artifact:.github/workflows/hosted-toolkit-verification.yml",
@@ -6610,6 +6618,11 @@
           "id": "artifact:dev/verification/download.test.cjs",
           "before": "0b0925722370d58bc10d5e914e6a8b35ddf56a9705fbef4cd484c2c22638ca9d",
           "after": "071bc57b036056e9cb573ebec7425fe091265cf25c840c63389f99eb574f5ea9"
+        },
+        {
+          "id": "artifact:dev/verification/extended.cjs",
+          "before": "0c6424b96d9cf4b79e87885e4a2892b35901630b47509e7303b2b8d4d542e1d2",
+          "after": "f711ef597d47178dc522b9e924accb4d9871dc21ed7384b742d1228bb22e0e0d"
         },
         {
           "id": "artifact:dev/verification/formal.cjs",

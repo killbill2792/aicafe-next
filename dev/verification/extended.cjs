@@ -78,12 +78,10 @@ function create(cache,modules){
     const bunBin=await formalTools.setupBun(cache);
     const bunVersion=call(bunBin,['--version'],blank,false).trim();
     if(bunVersion!==lock.bun)throw Error('Install Bun '+lock.bun+' from official distribution; found '+bunVersion);
-    if(!fs.existsSync(brain)||crypto.createHash('sha256').update(fs.readFileSync(brain)).digest('hex')!==asset.sha256){
-      const response=await fetch(lock.gbrain.base+asset.name,{signal:AbortSignal.timeout(180000)});
-      if(!response.ok)throw Error('GBrain download HTTP '+response.status);
-      const bytes=Buffer.from(await response.arrayBuffer());assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),asset.sha256);
-      fs.writeFileSync(brain,bytes,{mode:0o700});
-    }
+    // The pinned binary can be large. Reuse the verified streaming downloader
+    // rather than retaining both an ArrayBuffer and a full-file hash buffer.
+    await formalTools.download(lock.gbrain.base+asset.name,brain,asset.sha256);
+    fs.chmodSync(brain,0o700);
     console.log('GBrain verified binary '+asset.sha256);gbrain(['--version']);
     pinnedCheckout('gstack',gstack);pinnedCheckout('pstack',plugins);
     // No upstream global plugin installer, hooks, model delegation, or auto-ship.
