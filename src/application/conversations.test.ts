@@ -139,6 +139,20 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   ]);
 });
 
+it.each([
+  ["in_progress", [], "in_progress", "root"],
+  ["waiting", [{ type: "function_call", name: "prompt_user", call_id: "question", turn_id: "root" }], "requires_action", "root"],
+  ["completed", [], "idle", undefined],
+] as const)("recovers a %s root turn when the native session reports idle", async (turnStatus, requiredActions, status, activeTurnId) => {
+  const workforce = { agents: {
+    session: async () => ({ status: "idle", environment: { type: "none" }, required_actions: requiredActions }),
+    async *items() {},
+    async *turns() { yield { id: "root", status: turnStatus, subagent_id: null }; },
+  } } as unknown as Parameters<typeof conversationHistory>[0];
+  const history = await conversationHistory(workforce, "native");
+  expect(history).toMatchObject({ status, activeTurnId, latestTurn: { id: "root", status: turnStatus } });
+});
+
 it("maps generative UI calls by native call ID, answering a prompt only with its native result", async () => {
   const tree = { _type: "Card", title: "Saturday", children: [{ _type: "Fact", label: "Staff", value: "4" }] };
   const question = { _type: "Card", title: "Close early?", asForm: true, children: [{ _type: "Button", label: "Yes", _action: { type: "answer" } }] };

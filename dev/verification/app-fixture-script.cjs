@@ -88,7 +88,7 @@ function respond({ agent, session, input, answer, text, present, generated, prom
       approve({ name: "remember_lesson", message: "Save a lesson: Saturdays need two people opening.", arguments: { topic: "Saturday staffing", lesson: "Saturdays need two people opening." } }),
     ];
   }
-  if (input.includes("Ask which day I want deliveries checked")) {
+  if (input.includes("Ask which day I want deliveries checked") || input === "Make sure our next oat milk delivery is covered") {
     return [prompt(choice("Which day should I verify deliveries?", "I can check the supplier records on either day.", ["Tuesday", "Wednesday"]))];
   }
   if (session.metadata.kind === "work" && input.startsWith("Start your standing work")) return (proactive[name] ?? (() => [text("assistant", "I've started on my standing work and will share findings here.")]))({ text, present, prompt });

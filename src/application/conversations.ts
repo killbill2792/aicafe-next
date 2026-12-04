@@ -242,11 +242,16 @@ export async function conversationHistory(
       if (messages.length) item.messages = messages;
     }
   }
-  const active = session.status === "in_progress" || session.status === "requires_action";
-  const activeTurnId = active && latestTurn && ["queued", "in_progress", "waiting"].includes(latestTurn.status)
+  // Session and turn reads can settle at different times. An idle session
+  // snapshot can still contain an active root turn.
+  const unavailable = session.status === "failed" || session.status === "budget_reached";
+  const activeTurnId = !unavailable && latestTurn && ["queued", "in_progress", "waiting"].includes(latestTurn.status)
     ? latestTurn.id : undefined;
+  const status = session.status === "idle" && activeTurnId
+    ? session.required_actions?.length ? "requires_action" : "in_progress"
+    : session.status;
   const executionError = sessionError(session.error);
-  return { status: session.status, activeTurnId, latestTurn,
+  return { status, activeTurnId, latestTurn,
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
 }
 

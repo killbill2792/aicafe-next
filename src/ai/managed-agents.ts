@@ -53,6 +53,8 @@ export class ManagedAgents {
     /** Native function tools the owner's client answers, such as Assistant UI's `prompt_user`. */
     private readonly functionTools: Extract<PersistedAgentToolParam, { type: "function" }>[] = [],
     private readonly stagingMcp?: { url: string; protectionSecret: string },
+    /** Provider-owned, deployment-configured template with versioned professional Skills. */
+    private readonly workforceSkillTemplateId?: string,
   ) {
     this.api = client.beta.agents;
   }
@@ -165,6 +167,7 @@ export class ManagedAgents {
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },
+        ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
         ...(input.files?.length ? { files: input.files } : {}) },
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
