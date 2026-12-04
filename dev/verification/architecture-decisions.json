@@ -6554,7 +6554,7 @@
       "title": "Select hosted or box CI by repository visibility",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Raj t921u supersedes the earlier public-repo split requirement for public aicafe-next: use GitHub-hosted ubuntu-latest for public Linux jobs and include existing macOS/Windows toolkit legs automatically in the public PR matrix, while private events retain Linux on self-hosted linux/x64/aicafe-box and hosted checks only by manual workflow_dispatch. Preserve exact tool_changes scope, original toolkit assertions, disposable database, node version, pinned Java and concurrency. The existing manual hosted workflow is retained; no private hosted dispatch or spending. The latest connector metadata reports private, so public execution remains unverified until visibility changes. Previous run 47282814722 had an npm ci failure and an owner-app Next build failure with omitted exit/signal diagnostics, and the failing build bypassed fixture teardown. Preserve native command status/signal in errors and release already-started local synthetic services on build failure; do not claim root cause of process termination or a passing rerun. No runtime, deployment, secret or production change. Independent exact-head review and applicable CI required; t893u private cross-repo status bridge remains unimplemented if private mandatory hosted verification is required.",
+      "rationale": "Raj t921u supersedes the earlier public-repo split requirement for public aicafe-next: use GitHub-hosted ubuntu-latest for public Linux jobs and include existing macOS/Windows toolkit legs automatically in the public PR matrix, while private events retain Linux on self-hosted linux/x64/aicafe-box and hosted checks only by manual workflow_dispatch. Preserve exact tool_changes scope, original toolkit assertions, disposable database, node version, pinned Java and concurrency. The existing manual hosted workflow is retained; no private hosted dispatch or spending. The latest connector metadata reports private, so public execution remains unverified until visibility changes. Previous run 47282814722 had an npm ci failure and an owner-app Next build failure with omitted exit/signal diagnostics, and the failing build bypassed fixture teardown. Preserve native command status/signal in errors and release already-started local synthetic services on build failure; do not claim root cause of process termination or a passing rerun. No runtime, deployment, secret or production change. Independent exact-head review and applicable CI required; t893u private cross-repo status bridge remains unimplemented if private mandatory hosted verification is required. Fresh run 47293272895 confirmed deterministic, owner-app and Linux compatibility pass; integrated-toolkit failed because tar delegated to absent zstd executable. Linux Node 22.16.0 has native streaming Zstandard decompression (official Node 22.16.0 zlib API). Stream the already SHA-256-verified Lean archive to existing tar without installing any host packages, keep legacy tar fallback on older hosts/macOS, preserve extraction failure and full proof checks. Regression uses a real small compressed tar with PATH restricted to tar, and rejects corrupt input.",
       "evidence": [
         {
           "path": ".github/workflows/development-verification.yml",
@@ -6575,6 +6575,14 @@
         {
           "path": "dev/verification/architecture-scope.json",
           "observation": "Existing exact development workflow declaration preserved."
+        },
+        {
+          "path": "dev/verification/formal.cjs",
+          "observation": "Exact job 144907083877 failed tar -xf with zstd Cannot exec: No such file or directory. Pinned archive hash, version, cache validation and formal smoke unchanged. Native streaming decompression uses existing pinned Node API https://nodejs.org/download/release/v22.16.0/docs/api/zlib.html; tar remains the extractor, no new package or system change."
+        },
+        {
+          "path": "dev/verification/download.test.cjs",
+          "observation": "Regression creates an actual Zstandard-compressed tar, restricts PATH to tar only, verifies extracted content, and requires malformed compressed input to reject. Linux-only test exercises the new native path."
         }
       ],
       "changes": [
@@ -6597,6 +6605,16 @@
           "id": "artifact:dev/verification/architecture-scope.json",
           "before": "61eb3fa489f1ef4cbf0270935017dad6ecb8b19214e03df5f604b16180a71238",
           "after": "6fc4666388d56dd7d074142a6e7e69319463ac3cbf2661cce3e1ad789a9b7fce"
+        },
+        {
+          "id": "artifact:dev/verification/download.test.cjs",
+          "before": "0b0925722370d58bc10d5e914e6a8b35ddf56a9705fbef4cd484c2c22638ca9d",
+          "after": "071bc57b036056e9cb573ebec7425fe091265cf25c840c63389f99eb574f5ea9"
+        },
+        {
+          "id": "artifact:dev/verification/formal.cjs",
+          "before": "89dec96b7a49802a94cb8150e54c4e80193b1254563988c7965e9f0023c89bd2",
+          "after": "175dbc34fb82627006fbb184e93ad08c945b849ff7f64363de2eb457d9340f08"
         },
         {
           "id": "artifact:dev/verification/native.cjs",
