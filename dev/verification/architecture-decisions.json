@@ -5919,6 +5919,193 @@
       ]
     },
     {
+      "id": "team1-native-lifecycle-without-employee-sql",
+      "title": "Remove employee SQL wiring and verify the native conversation lifecycle",
+      "owner": "application",
+      "necessity": "The previously registered employee SQL tool could access retained replica-backed views through a valid scoped employee credential. The owner restricts Supabase data to profile, memory, employee identity and instructions. The existing idle transition also hid active native turns. The CTO authorized provider-configurable synthetic inference verification.",
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL role revocation",
+          "reference": "https://www.postgresql.org/docs/current/sql-revoke.html",
+          "result": "The separate authorized migration revokes legacy schema, view and routine grants and disables generated employee logins. Its exact SQL checks passed on disposable PostgreSQL. Removing the application credential issuer, MCP callback and route cleanup completes the employee-path removal."
+        },
+        {
+          "name": "Native MCP tool registry and live vendor reads",
+          "reference": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools",
+          "result": "The official MCP registry denies the removed SQL name. Existing vendor tools keep live data access and authorization, and the official scoped client confirms profile and memory remain accessible."
+        },
+        {
+          "name": "OpenAI native turn events and saved items",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Provider evidence shows an idle session while the native turn remained open. The connector follows the root turn and native required actions through the existing stream and recovery path."
+        },
+        {
+          "name": "Vercel AI Gateway Chat Completions with native OIDC",
+          "reference": "https://vercel.com/docs/ai-gateway/authentication-and-byok/oidc",
+          "result": "The installed SDK passed synthetic tool calls and streaming through the recorded provider. The current zero-priced Gateway model returned HTTP 403 requiring a card. The historical Vercel preview used the existing OpenAI API credential directly. An explicit Gateway run can exercise the same synthetic contract using Vercel project OIDC."
+        }
+      ],
+      "ownership": "Application composes native employee authorization and passes the scoped tool set to the official MCP transport. Business continues to own profile and memory storage, integration owns live vendor access, OpenAI owns session and turn state, and Assistant UI owns presentation. Vercel Gateway is an inference test mode and introduces no product runtime authority.",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "business-auth-data-storage-sync",
+        "business-mcp",
+        "managed-sessions-and-history",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "The removed credential method and callback have no employee caller. The HTTP route keeps its existing URL and native transport. A deployment needs the owning PostgreSQL migration to retire dormant reader grants. Changing the acceptance model does not affect production runtime, dependencies, data or authorization.",
+      "authorization": "CTO directive on December 3, 2026 authorizes retiring employee SQL, routing POS through live capabilities, and configurable synthetic verification. The owner selected Vercel model access for live verification. Independent role and vendor work is tracked in PRs #29 and #30.",
+      "evidence": [
+        {
+          "path": "docs/handoffs/team1.md",
+          "observation": "Records the original production trace, synthetic-only contract proof, the real role-denial reproduction and live inference limit."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Five actual scoped employee calls deny existing replica-backed views and retain profile and memory."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL exercises suspended native history, revoked vendor result delivery and tenant separation without routing employee reads to replicas."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Pinned SDK verifies synthetic tool use and two context conditions through the recorded transport by default. Optional live Gateway uses Vercel OIDC."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Single synthetic browser thread covers approvals, widgets, artifacts, pending-question reload, interruption and persisted answer recovery."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Exercises the public integration entry point for the live vendor connector with a synthetic transport."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/handoffs/team1.md",
+          "before": null,
+          "after": "c8c7e00e0ba86a039ecce09b02e2ff5178de7e42a8edc11635f3d5a7277fb570"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "af11f0f9bda02008510159cdc73ddb82a8bee4fa5c8ee085e9a47b9deb14f0b0",
+          "after": "bc0f8dd352b4e2bd30527d8d208fffed4d53880bb5c0a7499306af2def94fc6e"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "110785be7cc850c5fb1224f410c32900086214e32a26fdaec89c23eaaca01618",
+          "after": "53c4e633c070afb17d56f347c0f3164ae9b15be067bf9d9cd818b487b88fa641"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "e17b015c900caf30b8eaf84d4c6665985f7da775ec5e69a78eef2370468f15b3",
+          "after": "779e741fe3e8b0f49a3a08f22c5721b201482543722dcf504983680bc8c4e489"
+        },
+        {
+          "id": "artifact:docs/handoffs/team1.md",
+          "before": null,
+          "after": "c8c7e00e0ba86a039ecce09b02e2ff5178de7e42a8edc11635f3d5a7277fb570"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "1b2713cf522668babb88adcbc30a14230bb1f79bfb087ac655b0add84667d02e",
+          "after": "37a6207724930edbceff0ebec509e0bdab4e1d61aaa07b6fb7824c4909b397d6"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "addcfe661388fd3dff9b32764aae000f81f392d1dbe06d9e248dc05e44edc0f6",
+          "after": "49391861137c5e82a223d9faf1fb5aad3c59f14bfd2c740b5bac956ddc29eb6b"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "98a90f303fff3657d1d4f502ef07dc08b42705072118b736069285c3a45cccde",
+          "after": "054b300e0efff2b2b67f1f8202002bb3df88ad8df6b3472782ec4c214ce1c4cf"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "0a20731bd727eb8f57f2bb2a1401a4168369308363b8c7ec938a476b9aa25ad0",
+          "after": "b89ab4452c288f08448efa5ccdeca1c21711abc1349f55731fce17e773ae0814"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "eaedcc75661678972d014b3dcbffe5a8a9a3f3473450c7f4dc421b1153e2ef4f",
+          "after": "be854e791acc8aa25b2faefaffc3c76a6b0bce755aeb948d484567cb92578a9d"
+        }
+      ]
+    },
+    {
+      "id": "team3-recorded-operational-reference-dec3",
+      "title": "Preserve source-backed operational expertise and offline evaluation",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Coordinator-directed CI repair for Team 3's exact replay on main acf15fd614e12c3a0ef20a4ebf2927c13e3027a6. The four unchanged frozen Team 3 files contain research and evaluator-only synthetic tests discovered by existing Vitest. The exact test-scope entry preserves raw artifact coverage. No product runtime, provider, workflow, tool, datastore, authorization, or public contract change. All historical main decisions are preserved; only this author evidence covers the eight exact candidates. Independent review remains required.",
+      "evidence": [
+        {
+          "path": "docs/business-intelligence/professional-reference.md",
+          "observation": "Research, synthetic source observations and withheld outcome criteria; not installed or imported into employees."
+        },
+        {
+          "path": "docs/handoffs/team3.md",
+          "observation": "Research, synthetic source observations and withheld outcome criteria; not installed or imported into employees."
+        },
+        {
+          "path": "docs/business-intelligence/acceptance-cases.md",
+          "observation": "Research, synthetic source observations and withheld outcome criteria; not installed or imported into employees."
+        },
+        {
+          "path": "tests/business-intelligence/evidence.test.mjs",
+          "observation": "Unchanged frozen test blob 1aa0782d980e1a7a3148b72fa1bad0dd821de728. Prior head 914dc5e passed all seven jobs, including 9/9 business evidence tests, 207 application tests and 37 development checks; rebased head 16fea985 owner-app passed but deterministic stopped at architecture evidence before application tests. Recorded transport is not autonomous model or actual memory persistence proof. New CI must verify actual replay."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "The same single non-runtime test declaration added to current main scope; all existing main scope entries preserved. No exemption from raw artifact coverage or verification changes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/business-intelligence/professional-reference.md",
+          "before": null,
+          "after": "e7f6f9944fdd9ea39959e5403ef756ec27658c6e487fde3b4e60b917d720bb64"
+        },
+        {
+          "id": "architecture-proposal:docs/business-intelligence/professional-reference.md",
+          "before": null,
+          "after": "e7f6f9944fdd9ea39959e5403ef756ec27658c6e487fde3b4e60b917d720bb64"
+        },
+        {
+          "id": "artifact:docs/handoffs/team3.md",
+          "before": null,
+          "after": "d03dc010d4c883b55f66232ca3ee9410ecfbd41883e1cdd3456ebb93e32c29ad"
+        },
+        {
+          "id": "architecture-proposal:docs/handoffs/team3.md",
+          "before": null,
+          "after": "d03dc010d4c883b55f66232ca3ee9410ecfbd41883e1cdd3456ebb93e32c29ad"
+        },
+        {
+          "id": "artifact:docs/business-intelligence/acceptance-cases.md",
+          "before": null,
+          "after": "2e392c04b1d263d21e0d724e5723be80b2306adf5511353b1bdcc3267844476d"
+        },
+        {
+          "id": "architecture-proposal:docs/business-intelligence/acceptance-cases.md",
+          "before": null,
+          "after": "2e392c04b1d263d21e0d724e5723be80b2306adf5511353b1bdcc3267844476d"
+        },
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": null,
+          "after": "ada54f050c37a8ea1c288aa3b7fad3cab0c6ffb6e94ba42d319872f9b0e35b4c"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "ac7cef50046a129f239afa8b7c9a3a23da958914cc626297e84f815f2e68091f",
+          "after": "63fb08bfc356356d0861d80f7b939caa79f02b6b67da1bc94ac0a2723eb93bad"
+        }
+      ]
+    },
+    {
       "id": "team2-pin-live-toast-credential-on-rotation",
       "title": "Bind employee Toast reads and token refresh to one connection version",
       "owner": "integration",
