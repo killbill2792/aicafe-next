@@ -6447,6 +6447,49 @@
           "after": "34524e7d675a048c5d8d44cc8930a2f0b38bebc90f6cada4d0c3eaa05b6cb2ce"
         }
       ]
+    },
+    {
+      "id": "team2-document-existing-employee-mcp-access-boundary",
+      "title": "Align product and development documentation with the existing employee MCP access boundary",
+      "owner": "integration",
+      "disposition": "non-material",
+      "rationale": "Owner Rule 20 requests documentation-only correction of obsolete direct employee SQL guidance to the already approved and implemented #29/#30 employee MCP and independent ingestion boundary. No runtime, permission, native capability ownership, service, protocol or public contract changes are introduced. Café intelligence is an approved access surface, not a claim of additional delivered runtime functionality.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Synthetic MCP tests deny arbitrary employee SQL, verify granted live Toast reads and rotation/disconnect, and assert no archive query."
+        },
+        {
+          "path": "supabase/migrations/20261203085755_revoke_employee_pos_reader.sql",
+          "observation": "Existing merged migration revokes legacy employee reader privileges; source synchronization remains independent."
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "Corrects obsolete SQL wording and documents the existing boundary; no executable behavior changes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "2c7414cf48c7450eb11a56746b4aa2d78e536c569f362e9a34b6b7cc257b1d6b",
+          "after": "ac281f4e315faff7404216d1e6506f8f41cdb068f481243b880f092311d5279e"
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "92fbe928bffbfe5d5d667316b2035f95b1307f38b3620bb444ccccd65e30db80",
+          "after": "7741944ba0da485fb629bd10634f2602f4cfe91aaca1bd322327f3068cc4eda4"
+        },
+        {
+          "id": "artifact:DEVELOPMENT.md",
+          "before": "77bfaf6e14cf790fd383ebad22b63b5aa81f883ae4992451b5dcebfe077d12d5",
+          "after": "0239940ea6d619cd6aca8467f01ab0160e53cb5592c9ce3efebbe8fdfb5e0ce5"
+        },
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "2c7414cf48c7450eb11a56746b4aa2d78e536c569f362e9a34b6b7cc257b1d6b",
+          "after": "ac281f4e315faff7404216d1e6506f8f41cdb068f481243b880f092311d5279e"
+        }
+      ]
     }
   ]
 }
