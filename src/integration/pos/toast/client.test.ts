@@ -5,25 +5,32 @@ import {encryptToken} from "../security/tokenCrypto";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 const key=Buffer.alloc(32,7).toString("base64");
-beforeEach(()=>{process.env.TOKEN_ENCRYPTION_KEY=key;process.env.TOAST_ALLOWED_API_HOSTS="ws-api.toasttab.com";});
-afterEach(()=>{vi.unstubAllGlobals();});
+const sandbox="https://ws-sandbox-api.toasttab.com";
+beforeEach(()=>{
+  vi.stubEnv("TOKEN_ENCRYPTION_KEY",key);
+  vi.stubEnv("TOAST_ALLOWED_API_HOSTS","ws-api.toasttab.com,"+new URL(sandbox).hostname);
+});
+afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
 it("rejects redirects to outside Toast, embedded credentials, non-HTTPS and unapproved Toast hosts",()=>{
   for(const input of ["https://evil.com","http://ws-api.toasttab.com","https://a@ws-api.toasttab.com",
     "https://ws-api.toasttab.com/secret","https://unapproved.toasttab.com"])
     expect(()=>trustedToastOrigin(input)).toThrow(ToastApiError);
   expect(trustedToastOrigin("https://ws-api.toasttab.com")).toBe("https://ws-api.toasttab.com");
 });
-function fakeDB(){
+function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefined){
   const row={api_origin:"https://ws-api.toasttab.com",client_id:"test-id",
     client_secret_enc:encryptToken("test-secret"),
     configuration_version:1,scopes_available:{labor:true},
     bearer_token_enc:null as string|null,bearer_expires_at:null as string|null};
-  let logins=0;let responses=0;
+  let logins=0;let responses=0;let credentialReads=0;
   const thenable=(data:unknown)=>({maybeSingle:async()=>({data,error:null}),
     then:(ok:(v:unknown)=>unknown)=>Promise.resolve({data,error:null}).then(ok)});
   const db={
     from:(table:string)=>({
-      select:()=>({eq:()=>({neq:()=>thenable(row),eq:()=>thenable({verified_at:"2026-10-12T00:00:00Z"})})}),
+      select:()=>({eq:()=>({neq:()=>{
+        Object.assign(row,onCredentialRead?.(++credentialReads));
+        return thenable({...row});
+      },eq:()=>thenable({verified_at:"2026-10-12T00:00:00Z"})})}),
       update:(value:Record<string,unknown>)=>({eq:async()=>{if(table==="toast_api_credentials")Object.assign(row,value);return {error:null};}}),
     }),
     rpc:async(name:string,args:Record<string,unknown>)=>{
@@ -43,6 +50,43 @@ function fakeDB(){
   return {db,credentials:row,counts:()=>({logins,responses})};
 }
 describe("Toast token cache and read-only client",()=>{
+  const restaurant="00000000-0000-4000-8000-000000000012";
+  const path="/labor/v1/employees";
+  const schema=z.array(z.unknown());
+  function replacementCredentials(){
+    return {
+      api_origin:sandbox,client_id:"replacement-client",configuration_version:2,
+      bearer_token_enc:encryptToken("synthetic-sandbox-bearer"),
+      bearer_expires_at:new Date(Date.now()+3600_000).toISOString(),
+    };
+  }
+  it("stops a live read when the Toast connection rotates before bearer acquisition",async()=>{
+    const {db}=fakeDB(read=>read===2?replacementCredentials():undefined);
+    const client=createToastClient(db,"00000000-0000-4000-8000-000000000011");
+    await expect(client.request(path,restaurant,schema,{pinCredential:true}))
+      .rejects.toMatchObject({category:"authorization_changed"});
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(client.request(path,restaurant,schema,{pinCredential:true})).resolves.toEqual([{guid:"x"}]);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(sandbox+path,expect.objectContaining({
+      headers:expect.objectContaining({Authorization:"Bearer synthetic-sandbox-bearer"}),
+    }));
+  });
+  it("stops a live read when the connection rotates during a vendor rejection",async()=>{
+    const {db,credentials}=fakeDB(read=>read===1?{
+      bearer_token_enc:encryptToken("synthetic-original-bearer"),
+      bearer_expires_at:new Date(Date.now()+3600_000).toISOString(),
+    }:undefined);
+    vi.mocked(fetch).mockImplementationOnce(async()=>{
+      Object.assign(credentials,replacementCredentials());
+      return new Response(null,{status:401});
+    });
+    const client=createToastClient(db,"00000000-0000-4000-8000-000000000021");
+    await expect(client.request(path,restaurant,schema,{pinCredential:true}))
+      .rejects.toMatchObject({category:"authorization_changed"});
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("https://ws-api.toasttab.com"+path,expect.objectContaining({
+      headers:expect.objectContaining({Authorization:"Bearer synthetic-original-bearer"}),
+    }));
+  });
   it("detects rotated credentials and a revoked resource scope without provider traffic",async()=>{
     const {db,credentials,counts}=fakeDB();
     const client=createToastClient(db,"00000000-0000-4000-8000-000000000001");

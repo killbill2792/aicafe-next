@@ -6420,6 +6420,134 @@
           "after": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09"
         }
       ]
+    },
+    {
+      "id": "team2-pin-live-toast-credential-on-rotation",
+      "title": "Bind employee Toast reads and token refresh to one connection version",
+      "owner": "integration",
+      "necessity": "Two synthetic reproductions accepted a replacement bearer for a request whose Toast origin was already fixed. One rotation occurred during initial token acquisition. The second occurred during a vendor rejection. Toast documents separate API accounts for sandbox and production.",
+      "ownership": "Toast owns machine-token issuance, restaurant scope and environment identity. The existing Supabase credential row and native refresh lease own persistence. Only live employee reads opt into a connection pin. No new service, credential or data path is introduced.",
+      "replacementImpact": "Keep the existing Toast request, origin allowlist, post-read connection authorization check, rate accounting and credential lease. On live reads, bind bearer acquisition and recovery to the captured configuration version, origin and client. An independent read can use the replacement configuration. The existing scheduled source sync uses its original unpinned call path.",
+      "authorization": "The owner pre-cleared Team 2 to continue its business integration and credential lifecycle work while preserving the independent Toast sync and employee data boundary.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Toast environment-specific API accounts",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiEnvironments.html",
+          "result": "Keep the validated vendor origin associated with the account that supplied the bearer. Checking only the final response cannot prevent a mismatched outbound request."
+        },
+        {
+          "name": "Toast OAuth client-credentials authentication and recovery",
+          "reference": "https://doc.toasttab.com/doc/devguide/authentication.html",
+          "result": "Use the current token cache and the existing lease. Scope live refresh sharing to the pinned connection to preserve recovery when the vendor rejects a bearer on the same connection."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/pos/toast/client.test.ts",
+          "observation": "Synthetic sandbox and production transport probes reproduce rotation before acquisition and after 401. The guarded read stops before an origin and bearer can be mixed. A fresh read succeeds with the replacement pair."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "The real MCP handler checks live rotation, recovery, disconnection and denial of retired employee SQL without production credentials."
+        },
+        {
+          "path": "src/integration/pos/toast/sourceSync.test.ts",
+          "observation": "The existing source synchronization unit proof remains in the targeted verification command. No cron, source writer or migration changes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "69ffac4e307c4aa8c507c22644aa8305b342812c51804d7adde20786a1e9b490",
+          "after": "4f9a742f15fd07a48586a6e7549e7dd1539551e8e419ee5e51bd5a08c461c2fb"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.test.ts",
+          "before": "59a1084bb6d53828533f1f895d1bb0707a99622fd43b9ecbf5b078b1f0a8c1b4",
+          "after": "6bd1811086de036ba9b2f284e49fab879621c9911e2b15a203d30372da1478ad"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.ts",
+          "before": "fd5cd0c10080405d23968d3e4d784dc6d503ba1d3f2e26cae2ed5a4378abe106",
+          "after": "23268075043359d1dcdd84bb8a90d060bdbf0f669a06ebcb9e580df9b4ba7656"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "b1ee467e7c688f65c6f80b69637276fe61e8b29d1a224851e37212e337494d29",
+          "after": "086b99b5680348dedfbabaf9e9893d02c7818ee92f1e4ba071208d027da0f981"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/client.ts",
+          "before": "196565a8072c7a06a4726ded98015ce7ce4b5ec9e27355e609fac098e93db3fb",
+          "after": "34b8327a8bd600f1b3a80ce5fcd6629cfb85540ea7cbdf6ee2977e1a56d52b27"
+        },
+        {
+          "id": "runtime-env:integration:TOAST_ALLOWED_API_HOSTS",
+          "before": "808db6a8f7cf4d5c4b0a743da34680f076cf519c1ad7cf9125ccf83998f308ba",
+          "after": "b746ec7973d95c80d8c6832e5863329bce359b2338104448b893ec55e61219d4"
+        },
+        {
+          "id": "runtime-env:integration:TOKEN_ENCRYPTION_KEY",
+          "before": "c0ce083445a245fcc85a335f7c71cc8a3582f6627fe22b010f76c8bdfc3ae640",
+          "after": "18ff2342dc37e41bcaf50d04fb2af6f25bfba80356dd4a8376692248214f375d"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.test.ts",
+          "before": "f4e169ef2e128f132e6524457e3380c9db4bff21d0e381853ea55270f444f309",
+          "after": "69882b50ba890bda8792f2403b5ae9873473ddb20fb2244003b001c35fdf0d28"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/live-read.server.ts",
+          "before": "e08dbb8e5600550ec9f348100edfb87e63021e26135b0f379952ce16edbd335e",
+          "after": "34524e7d675a048c5d8d44cc8930a2f0b38bebc90f6cada4d0c3eaa05b6cb2ce"
+        }
+      ]
+    },
+    {
+      "id": "team2-document-existing-employee-mcp-access-boundary",
+      "title": "Align product and development documentation with the existing employee MCP access boundary",
+      "owner": "integration",
+      "disposition": "non-material",
+      "rationale": "Owner Rule 20 requests documentation-only correction of obsolete direct employee SQL guidance to the already approved and implemented #29/#30 employee MCP and independent ingestion boundary. No runtime, permission, native capability ownership, service, protocol or public contract changes are introduced. Café intelligence is an approved access surface, not a claim of additional delivered runtime functionality. Scoped employee SQL is explicitly pending; this change neither enables it nor grants any raw access.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Synthetic MCP tests deny arbitrary employee SQL, verify granted live Toast reads and rotation/disconnect, and assert no archive query."
+        },
+        {
+          "path": "supabase/migrations/20261203085755_revoke_employee_pos_reader.sql",
+          "observation": "Existing merged migration revokes legacy employee reader privileges; source synchronization remains independent."
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "Corrects obsolete SQL wording and documents the existing boundary; no executable behavior changes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "2c7414cf48c7450eb11a56746b4aa2d78e536c569f362e9a34b6b7cc257b1d6b",
+          "after": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221"
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "92fbe928bffbfe5d5d667316b2035f95b1307f38b3620bb444ccccd65e30db80",
+          "after": "f77fef312bb1218300cc0e95e1d93df4b31ae4dc64c232092e1b66a3589bec83"
+        },
+        {
+          "id": "artifact:DEVELOPMENT.md",
+          "before": "77bfaf6e14cf790fd383ebad22b63b5aa81f883ae4992451b5dcebfe077d12d5",
+          "after": "88c7c5d2007b276b27f9a668f683d87d8e0f797c61cdf20ad807f097ca2bdc18"
+        },
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "2c7414cf48c7450eb11a56746b4aa2d78e536c569f362e9a34b6b7cc257b1d6b",
+          "after": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221"
+        }
+      ]
     }
   ]
 }

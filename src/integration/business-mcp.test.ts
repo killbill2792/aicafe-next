@@ -100,7 +100,7 @@ afterEach(()=>{
   vi.unstubAllGlobals();
 });
 
-it("discovers and reads a café's live Toast resources through grant, token recovery and disconnect",async()=>{
+it("discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect",async()=>{
   const restaurantId="00000000-0000-4000-8000-000000000001";
   const entityId="00000000-0000-4000-8000-000000000002";
   const alder="00000000-0000-4000-8000-000000000003";
@@ -121,6 +121,8 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     {business_id:birch,restaurant_guid:birchLocation,verified_at:"2026-12-01T00:00:00Z"},
   ];
   const providerRequests:string[]=[];
+  let activeBearer="refreshed-bearer";
+  let rotateOnRead=false;
   let disconnectOnRead=false;
   vi.stubGlobal("fetch",vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
     const request=new Request(input,init);
@@ -131,11 +133,18 @@ it("discovers and reads a café's live Toast resources through grant, token reco
         expect(await request.json()).toEqual({
           clientId:"alder-client",clientSecret:"alder-secret",userAccessType:"TOAST_MACHINE_CLIENT",
         });
-        return Response.json({token:{accessToken:"refreshed-bearer",expiresIn:3600}});
+        return Response.json({token:{accessToken:activeBearer,expiresIn:3600}});
       }
       expect(request.headers.get("toast-restaurant-external-id")).toBe(restaurantId);
       expect(request.method).toBe("GET");
-      if(request.headers.get("authorization")!=="Bearer refreshed-bearer")return Response.json({}, {status:401});
+      if(request.headers.get("authorization")!=="Bearer "+activeBearer)return Response.json({}, {status:401});
+      if(rotateOnRead){
+        rotateOnRead=false;
+        activeBearer="replacement-fixture-bearer";
+        credentials.configuration_version++;
+        credentials.bearer_token_enc=encryptToken(activeBearer);
+        return Response.json({}, {status:401});
+      }
       if(disconnectOnRead)credentials.state="disconnected";
       return Response.json({
         guid:entityId,entityType:"Order",businessDate:20261201,checks:[{paymentStatus:"OPEN"}],
@@ -207,10 +216,14 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(live.source).toBe("Live Toast API");
   expect(live.payload).toEqual({guid:entityId,entityType:"Order",businessDate:20261201,checks:[{paymentStatus:"OPEN"}]});
   expect(providerRequests).toEqual([path,"/authentication/v1/authentication/login",path]);
+  rotateOnRead=true;
+  expect(await callToast(alderTools,"toast_read",order)).toEqual({error:expect.stringContaining("authorization_changed")});
+  expect(providerRequests.slice(3)).toEqual([path]);
+  expect(await callToast(alderTools,"toast_read",order)).toMatchObject({source:"Live Toast API"});
   disconnectOnRead=true;
   expect(await callToast(alderTools,"toast_read",order)).toEqual({error:expect.stringContaining("not_configured")});
   expect(await callToast(alderTools,"toast_operations")).toMatchObject({locations:[],operations:[]});
   expect(await callToast(alderTools,"toast_read",order)).toEqual({error:expect.stringContaining("not_configured")});
-  expect(providerRequests).toHaveLength(4);
+  expect(providerRequests).toHaveLength(6);
   expect(archiveQuery).not.toHaveBeenCalled();
 });
