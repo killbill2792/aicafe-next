@@ -1102,7 +1102,7 @@ export function configuredWorkforce() {
   const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp),
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, process.env.AICAFE_WORKFORCE_SKILL_TEMPLATE_ID?.trim() || undefined),
       store,
       grantSecret,
       env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY

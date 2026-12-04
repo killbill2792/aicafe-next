@@ -14,6 +14,7 @@ const businessId = "11111111-1111-4111-8111-111111111111";
 const ownerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ownerEmail = "owner@example.test";
 const ownerPassword = "fixture-password";
+const workforceSkillTemplate = "fixture-professional-skills-template";
 
 function pgBin(name) {
   for (const dir of ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/local/bin", "/usr/bin"]) {
@@ -43,6 +44,10 @@ async function startPostgres() {
   await admin.end();
   const db = new Client({ host: "127.0.0.1", port, user: "postgres", database: "aicafe_app_fixture" });
   await db.connect();
+  // Run the shared transaction-scoped revocation proof before fixture roles exist.
+  execFileSync(pgBin("psql"), ["-X", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
+    "-p", String(port), "-U", "postgres", "-d", "aicafe_app_fixture",
+    "-f", path.join(root, "supabase/tests/employee_pos_reader_revocation.sql")], { stdio: "inherit" });
   await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
   // The owner browser fixture uses stock PostgreSQL. The separate workforce regression
   // loads upstream PGMQ and exercises the entire revocation migration chain.
@@ -309,6 +314,10 @@ function emulator() {
         return send(400, { error: { message: "MCP credentials must come from the scoped session Vault" } });
       }
       if (!s.hosted) return send(400, { error: { message: "Expected default OpenAI hosted environment" } });
+      if (body.environment.environment_template_id !== workforceSkillTemplate) {
+        return send(400, { error: { message: "Expected deployment-configured native professional Skills template" } });
+      }
+      s.skillTemplateId = body.environment.environment_template_id;
       if (s.hosted) {
         if (!body.environment.desktop?.enabled || body.environment.network?.access !== "enabled" ||
             !s.tools.some(tool => tool.type === "computer_use" && tool.include_screenshots) || s.model !== "gpt-6-luna") {
@@ -521,6 +530,7 @@ async function startApp({ port, build = true } = {}) {
     OPENAI_API_KEY: "fixture-key",
     OPENAI_BASE_URL: agents.url,
     OPENAI_AGENT_MODEL: "gpt-6-luna",
+    AICAFE_WORKFORCE_SKILL_TEMPLATE_ID: workforceSkillTemplate,
     AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
     AICAFE_WORKFORCE_DATABASE_URL: pg.app,
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
@@ -557,6 +567,12 @@ async function seed(app) {
   if (repeated.length !== employees.length || repeated.some((employee) => ids[employee.name] !== employee.id)) throw new Error("Starter workforce was duplicated on retry");
   if (app.agents.api.agents.size !== employees.length) throw new Error("Starter workforce native identity count changed on retry");
   if (app.agents.api.vaults.size !== employees.length || app.agents.api.credentials.size !== employees.length) throw new Error("Starter workforce native credentials were missing or duplicated");
+  const standing = [...app.agents.api.sessions.values()].filter(s => s.metadata.kind === "work");
+  if (standing.length !== employees.length || employees.some(employee =>
+    !standing.some(s => s.metadata.employee_id === employee.id && s.skillTemplateId === workforceSkillTemplate))) {
+    throw new Error("Every starter employee must inherit the native Skills template in independent standing work");
+  }
+  console.log("Recorded workforce: all five independent standing sessions inherited the native Skills template");
   // Starter reservations share a transaction timestamp; UUID ordering is not
   // the order assumed by the shared decision journeys. Give fixture employees
   // explicit creation times, without changing the product's decision ordering.

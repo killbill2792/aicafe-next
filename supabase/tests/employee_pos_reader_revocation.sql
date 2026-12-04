@@ -5,8 +5,11 @@ create role aicafe_workforce_app nologin;
 create role aicafe_business_reader nologin;
 create role aicafe_r_111111111111111111111111111111111111111111111111 login in role aicafe_business_reader;
 create role synthetic_history_owner nologin;
+create role synthetic_sync_writer nologin;
 create schema aicafe_records;
 create schema aicafe_workforce;
+create table public.synthetic_toast_ingestion (id integer primary key);
+grant insert on public.synthetic_toast_ingestion to synthetic_sync_writer;
 grant usage on schema aicafe_records to aicafe_business_reader, synthetic_history_owner;
 grant usage on schema aicafe_workforce to aicafe_workforce_app;
 
@@ -67,4 +70,25 @@ begin
 end
 $after$;
 
+-- Actual database operations, not just catalog privilege checks.
+set local role aicafe_r_111111111111111111111111111111111111111111111111;
+do $deny$
+begin
+  perform 1 from aicafe_records.synthetic_pos_replica;
+  raise exception 'Employee unexpectedly read a replica';
+exception when insufficient_privilege then
+  null;
+end
+$deny$;
+reset role;
+set local role synthetic_sync_writer;
+insert into public.synthetic_toast_ingestion values (1);
+reset role;
+do $sync$
+begin
+  if not exists (select 1 from public.synthetic_toast_ingestion where id=1) then
+    raise exception 'Independent sync writer could not persist a record';
+  end if;
+end
+$sync$;
 rollback;
