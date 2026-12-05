@@ -6787,6 +6787,108 @@
           "after": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d"
         }
       ]
+    },
+    {
+      "id": "team4-recorded-learning-test-scope",
+      "title": "Declare exact disposable learning test paths and record evidence",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "The rebased run 47456305462 inventoried ten test-only paths as unknown runtime. Declare their exact roles per ARCHITECTURE-REVIEW.md; retain raw artifact coverage and all checks. The suite uses existing Vitest, Node, MCP SDK and PostgreSQL fixture, not new product authority. No application, schema, workflow, policy or dependency changes. Recorded evaluator and constructed oracle do not establish autonomous or shared learning. Independent review still required.",
+      "evidence": [
+        {
+          "path": "tests/cognitive-learning/acceptance.test.ts",
+          "observation": "Only test discovery entry; launches Node tests and the disposable application under the existing loopback PostgreSQL marker."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Actual MCP SDK and separate app-role PostgreSQL connection over synthetic loopback fixture; Agents API emulated. CI 47456305462 failed before application checks; no pass claimed."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Ten exact test paths added, no pattern or audit exclusion; artifact fingerprints remain required."
+        },
+        {
+          "path": "docs/handoffs/team4.md",
+          "observation": "Records persistence limits, existing references and unimplemented shared/autonomous behavior."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cognitive-learning/shared-knowledge-handoff.md",
+          "before": null,
+          "after": "bad21095a07d7a61c4f590c2c3f3a9b025a1148f38172913b6564f6db4f4679e"
+        },
+        {
+          "id": "architecture-proposal:docs/handoffs/team4.md",
+          "before": null,
+          "after": "c3768b595c2fda1880be92f5a6c2d307ab303a3b526ff05f5f0a26a6e991416d"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
+          "after": "0560f9d70a3ff881325d2f4b3d21eb978871074e540282ba003d9cc49e83d7cf"
+        },
+        {
+          "id": "artifact:docs/cognitive-learning/shared-knowledge-handoff.md",
+          "before": null,
+          "after": "bad21095a07d7a61c4f590c2c3f3a9b025a1148f38172913b6564f6db4f4679e"
+        },
+        {
+          "id": "artifact:docs/handoffs/team4.md",
+          "before": null,
+          "after": "c3768b595c2fda1880be92f5a6c2d307ab303a3b526ff05f5f0a26a6e991416d"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/acceptance.test.ts",
+          "before": null,
+          "after": "c3c43a40e86c416971e76f01d7e8ca71e65bad1a3db08ac426fe807825739a00"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": null,
+          "after": "0edfa7ab5091332560597061229e71c172b9ef4fb61f70a42bef0b08ce34ad7f"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-evidence.check.cjs",
+          "before": null,
+          "after": "23f4cbe6ac7745a825d81f1a3c7708489ebc1acac39e8a4c60aad9b88a3cd9e8"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-lifecycle.cjs",
+          "before": null,
+          "after": "18623b886a63c6f9b9420dec94ec118d90b0f13a4a2b779a8cee74053daf9993"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-policy.check.cjs",
+          "before": null,
+          "after": "23801b38c359a47defdac62cd42b45e3a0f4f2d5e49c7958cb80513bdd0a4577"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-policy.cjs",
+          "before": null,
+          "after": "91d361da0ce2954b74be33e073dd5f7669092f04cd425bd5e3f44c834742f995"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-vendor.check.cjs",
+          "before": null,
+          "after": "81268f59869019d564361d5d1d447dbb4d715bab78aff5f3a418c4d4cce96818"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-vendor.cjs",
+          "before": null,
+          "after": "5c2df951e2cd555fc2705c7550708a9fdf749b39e545a332b43a506f53daf1b9"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/shared-knowledge-evidence.check.cjs",
+          "before": null,
+          "after": "c6a5864c96cc384b17c8676b7206f09904feb994a24d8d4b3e6760ecef9289e3"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/shared-knowledge-evidence.cjs",
+          "before": null,
+          "after": "388609c76641d789b06c14771224f8c1388b3df69e14c2c17f4884ca993e3429"
+        }
+      ]
     }
   ]
 }
