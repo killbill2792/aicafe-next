@@ -752,6 +752,84 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   await capture(page,"conversation-latency",testInfo);
 });
 
+test("mobile composer remains focused and streamed text stays visible across a reconnect", async ({ page }, testInfo) => {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  const turn = "recorded-reconnect";
+  const shown = "I checked the stock ledger.";
+  const final = "I checked the stock ledger. The delivery is tomorrow.";
+  const message = (text, fields) => ({
+    type: "message", id: "recorded-answer", turn_id: turn, role: "assistant", status: "in_progress",
+    phase: "final_answer", content: [{ type: "output_text", text }], ...fields,
+  });
+  const snapshot = (text) => ({
+    type: "aicafe.session.snapshot", history: { status: "in_progress", activeTurnId: turn, items: [message(text)], artifacts: [] },
+  });
+  const savedText = {
+    type: "aicafe.session.saved_text", item_id: "recorded-answer", turn_id: turn, content_index: 0,
+    text: "I checked the stock",
+  };
+  let connections = 0;
+  let releaseSnapshot, releaseFinal;
+  const resumeSnapshot = new Promise(resolve => { releaseSnapshot = resolve; });
+  const resumeFinal = new Promise(resolve => { releaseFinal = resolve; });
+  await page.route("**/api/managed-conversations/*/events", async route => {
+    let events;
+    switch (++connections) {
+      case 1:
+        events = [snapshot(shown)];
+        break;
+      case 2:
+        await resumeSnapshot;
+        events = [snapshot("I checked"), savedText, {
+          type: "agent.session.turn.item.done", item: message("Supplier confirmation is pending.", {
+            id: "recorded-progress", status: "completed", phase: "commentary",
+          }),
+        }];
+        break;
+      default:
+        await resumeFinal;
+        events = [
+          { ...savedText, type: "agent.session.turn.output_text.done", text: final },
+          { type: "agent.session.turn.item.done", item: message(final, { status: "completed" }) },
+          { type: "agent.session.turn.completed", turn: { id: turn, status: "completed" } },
+        ];
+    }
+    await route.fulfill({ contentType: "text/event-stream", body: events.map(event => `data: ${JSON.stringify(event)}\n\n`).join("") });
+  });
+
+  try {
+    await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+    const reply = page.locator(".msg-ai .bubble").first();
+    const composer = page.getByRole("textbox", { name: "Message Luna" });
+    await expect(reply).toHaveText(shown);
+    const firstBubble = await reply.elementHandle();
+    await composer.fill("Please also check the invoice");
+    await expect(composer).toBeFocused();
+
+    releaseSnapshot();
+    await expect(page.getByText("Supplier confirmation is pending.")).toBeVisible();
+    await expect(reply).toHaveText(shown, { timeout: 5_000 });
+    expect(await reply.evaluate((node, first) => node === first, firstBubble)).toBe(true);
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue("Please also check the invoice");
+    await noHorizontalScroll(page);
+
+    releaseFinal();
+    await expect(reply).toHaveText(final);
+    await expect(page.getByText(final, { exact: true })).toHaveCount(1);
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue("Please also check the invoice");
+    await capture(page, "stream-reconnect", testInfo);
+  } finally {
+    releaseSnapshot();
+    releaseFinal();
+  }
+});
+
 test("native chart renders and exports without using the hosted computer",async({page},testInfo)=>{
   test.skip(!desktop(testInfo));
   await signIn(page);

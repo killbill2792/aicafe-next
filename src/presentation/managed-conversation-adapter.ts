@@ -27,14 +27,37 @@ function upsert(items: ConversationItem[], item: ConversationItem) {
 export function applyConversationEvent(history: ConversationHistory, event: ConversationEvent): ConversationHistory {
   switch (event.type) {
     case "aicafe.session.snapshot": {
-      if (!event.history.environment) return event.history;
+      const saved = event.history;
+      const continuingTurn = saved.activeTurnId !== undefined && saved.activeTurnId === history.activeTurnId;
+      if (!saved.environment && !continuingTurn) return saved;
+      const previousItems = new Map(history.items.map(item => [item.id, item]));
       // OpenAI may omit screenshot bytes from history. Preserve only images already
       // received by this authorized, mounted session; never persist them in storage.
-      return { ...event.history, environment: { ...event.history.environment, status: event.history.environment.status ?? history.environment?.status, resetCount: event.history.environment.resetCount ?? history.environment?.resetCount },
-        items: event.history.items.map(item => {
-          if (item.type !== "computer_use_call" || item.screenshot) return item;
-          const previous = history.items.find(old => old.id === item.id && old.type === "computer_use_call");
-          return previous?.type === "computer_use_call" && typeof previous.screenshot === "string" ? { ...item, screenshot: previous.screenshot } : item;
+      const environment = saved.environment && {
+        ...saved.environment,
+        status: saved.environment.status ?? history.environment?.status,
+        resetCount: saved.environment.resetCount ?? history.environment?.resetCount,
+      };
+      return { ...saved,
+        ...(environment ? { environment } : {}),
+        items: saved.items.map(item => {
+          const previous = previousItems.get(item.id);
+          if (saved.environment && item.type === "computer_use_call" && !item.screenshot &&
+            previous?.type === "computer_use_call" && typeof previous.screenshot === "string") {
+            return { ...item, screenshot: previous.screenshot };
+          }
+          if (continuingTurn && item.type === "message" && item.role === "assistant" &&
+            item.turn_id === saved.activeTurnId && item.status === "in_progress" &&
+            previous?.type === "message" && previous.role === "assistant" &&
+            previous.turn_id === item.turn_id && previous.status === "in_progress") {
+            return { ...item, content: item.content.map((part, index) => {
+              const shown = previous.content[index];
+              // The connector reconciles a nonempty saved prefix using native full-text updates.
+              return part?.type === "output_text" && part.text && shown?.type === "output_text" &&
+                shown.text.startsWith(part.text) ? shown : part;
+            }) };
+          }
+          return item;
         }) };
     }
     case "agent.session.environment.reset":
@@ -70,6 +93,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       } as const;
       const content = [...item.content];
       const previous = content[event.content_index];
+      if (event.type === "aicafe.session.saved_text" && previous?.type === "output_text" && previous.text.startsWith(event.text)) return history;
       const text = event.type === "agent.session.turn.output_text.delta" && previous?.type === "output_text"
         ? previous.text + event.text
         : event.text;

@@ -6787,6 +6787,40 @@
           "after": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d"
         }
       ]
+    },
+    {
+      "id": "team1-preserve-streamed-prefix-across-reconnect",
+      "title": "Keep shown text visible while native saved progress catches up",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "An open conversation can receive a shorter saved prefix for an item it already rendered during the same active turn. Preserve the already received text in the mounted view while native evidence catches up. The existing reducer still owns projection, consumes the same native events, and accepts completed or materially corrected evidence. No new store, API, provider call, runtime dependency or inference authority.",
+      "evidence": [
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "The baseline replaced the displayed sentence with a shorter saved prefix. Regression verifies scoped snapshots, incremental saved evidence, authoritative completion, corrected text, another turn and independent multi-part content-index reconciliation."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The mobile browser replay checks the same message element, retained draft and composer focus through a shortened snapshot and saved-text event, then checks final authoritative completion."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "db0d4fd3e55aa471c4aa28d834825542866784030e2b689f758de7383c029955",
+          "after": "bb3eb42321858d491cbc569e7185e93a7e3f2c59ece55ce132ae6e9fe75c3f34"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
+          "after": "7324efe5667702b4d6104b35ab20509a03d55409da31217aca20716f70bd5ce9"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
+          "after": "7296bd23b576267e6832d2a8e0f6d4b8af268fa3b4088d9004d381618c1d5085"
+        }
+      ]
     }
   ]
 }
