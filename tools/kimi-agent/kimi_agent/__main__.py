@@ -106,11 +106,27 @@ async def run(shadow, config=None):
                 # Exiting async_playwright disconnects our CDP client only.
 
 
+async def run_on_grokbot(shadow, config=None):
+    from .keepawake import keep_awake
+    # Held for the entire listener lifetime, including shadow, model outages
+    # and owner pause. No timer, GUI activity, or second watchdog.
+    async with keep_awake():
+        print("Grokbot Kimi: native host idle/sleep lock verified.", flush=True)
+        await run(shadow=shadow, config=config)
+
+
+async def host_check():
+    from .keepawake import keep_awake
+    async with keep_awake():
+        print("Grokbot Kimi: native host idle/sleep lock verified; released after check.", flush=True)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Internal Kimi supervisor (shadow by default)")
+    parser = argparse.ArgumentParser(description="Internal Grokbot Kimi supervisor (shadow by default)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true", help="enable writes after host lock migration")
     mode.add_argument("--inventory", action="store_true", help="read only non-protected chat target metadata")
+    mode.add_argument("--host-check", action="store_true", help="verify native host inhibitor without Chrome, models or Telegram")
     parser.add_argument("--config", help="operator team JSON file, alternative to KIMI_TEAMS_JSON")
     mode.add_argument("--legacy-nudger", nargs=argparse.REMAINDER,
                       help="run installed watcher.py under the same exclusive writer lock")
@@ -129,6 +145,9 @@ def main():
         if args.inventory:
             asyncio.run(inventory())
             return 0
+        if args.host_check:
+            asyncio.run(host_check())
+            return 0
         if args.live and (os.environ.get("KIMI_NUDGER_LOCK_MIGRATED") != "1" or old_watcher_running()):
             raise RuntimeError("legacy lock migration not confirmed")
         state = Journal(Path(os.environ.get("KIMI_STATE_DIR", "~/.local/state/kimi-agent")).expanduser())
@@ -136,13 +155,13 @@ def main():
         # nudger may coexist only as a cooperating writer during shadow.
         with WriterLock(state.root / "supervisor.lock"):
             with WriterLock(lock_path()) if args.live else contextlib.nullcontext():
-                asyncio.run(run(shadow=not args.live, config=args.config))
+                asyncio.run(run_on_grokbot(shadow=not args.live, config=args.config))
         return 0
     except KeyboardInterrupt:
         return 0
     except Exception:
         # Never print exception objects, tracebacks, request URLs or environment.
-        print("Kimi stopped: configuration, lock, or service error. Check the documented prerequisites.", file=sys.stderr)
+        print("Kimi stopped: configuration, writer lock, host power inhibitor, or service error. Check the documented prerequisites.", file=sys.stderr)
         return 1
 
 

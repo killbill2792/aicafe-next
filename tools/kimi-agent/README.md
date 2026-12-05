@@ -48,7 +48,40 @@ release prerequisite for this internal package (owner exception only).
   long polling; use a distinct bot token so the existing reporter does not
   consume the same update stream.
 
-## Run (Linux, existing box Chrome on 127.0.0.1:9230)
+## Run (inside the existing Grokbot host system, Linux)
+
+The owner requires Kimi to keep the Grokbot computer awake, even if the
+original Grokbot agent is not running. Kimi now holds a native
+[logind Inhibit FD](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html)
+for both idle and sleep, verifies it in ListInhibitors under its own PID,
+and retains it for the entire agent process lifetime, including shadow,
+owner pause, idle conversation periods and model outages. It uses
+[dbus-next's native UNIX FD support](https://python-dbus-next.readthedocs.io/en/latest/low-level-interface/index.html).
+No synthetic input, screen focus, AI heartbeat, polling loop or global power
+configuration changes. When the process exits, the OS releases the FD.
+The existing Grokbot watchdog must restart Kimi if it crashes. If both
+supervisors and Kimi are stopped, no process-level lock can keep the host
+awake; provider-level idle rules or a separate desktop lock are not controlled
+by logind. This is not a screen-lock or provider-idle bypass.
+
+Use the existing Grokbot supervisor's native service registration/launcher
+mechanism, not a second watchdog. Register the same command below as its
+Kimi child (working directory /workspace/aicafe-next/tools/kimi-agent,
+existing private environment configuration, restart on unexpected exit).
+Do not replace Grokbot's current keep-awake mechanism or restart the existing
+Chrome, reporter or watchdog during installation. Both old and new supervisors
+can use OS-native locks independently; no duplicate custom idle loops.
+The existing Grokbot host service files are not in this repository; actual
+registration and restart policy must be applied in the existing runtime on
+the box, not assumed from this source tree.
+
+Before starting, run the native host check as the same user as Grokbot:
+it acquires, verifies and releases the real inhibitor, without touching
+Chrome or using a model or Telegram credential. A failed check blocks startup
+rather than silently allowing idle. Do not grant broad root or polkit access;
+use the existing service account's narrowly authorized logind access.
+
+Existing box Chrome: 127.0.0.1:9230.
 
 From a checked-out branch, using a Python >=3.11 environment compatible with
 the existing nudger's dependencies (install its existing requirements first
@@ -58,6 +91,7 @@ if needed):
 cd /workspace/aicafe-next/tools/kimi-agent
 python3 -m venv --system-site-packages .venv
 .venv/bin/python -m pip install .
+.venv/bin/kimi-agent --host-check
 # Metadata-only inventory; never reads the protected owner thread.
 .venv/bin/kimi-agent --inventory
 cp teams.example.json teams.local.json
@@ -192,9 +226,21 @@ initial hosted runner job was rejected before any step executed.
 Tests cover DOM reply completion, banners and sign-in signals, blocked
 brainstorm route including SPA navigation, password surface, human drafts,
 send observation, debounce, ETags, fallback models, Telegram owner checks,
-durable intent, lock contention, tool scope and log redaction.
+durable intent, lock contention, tool scope and log redaction. Native
+inhibitor tests exercise the D-Bus request/verification contract, actual FD
+lifetime, cancellation, exception cleanup and fail-closed startup without
+changing the CI runner's power settings.
 
-Host-only acceptance (not possible with repository connector alone): verify
+Host-only acceptance (not possible with repository connector alone): first
+run --host-check from the actual Grokbot service identity, register Kimi
+with the existing Grokbot supervisor, start shadow, and confirm
+systemd-inhibit --list includes Grokbot Kimi with both idle and sleep in
+block mode. Leave the test chat idle and stop only the old Grokbot agent
+(not the host supervisor); confirm the Kimi inhibitor remains. Stop Kimi
+normally and confirm its own lock disappears without affecting other
+inhibitors. Restart via the existing watchdog and confirm the lock returns.
+No real suspend attempt, fake input, or desktop security change is required.
+Then verify
 the watcher import and live team/context mapping; confirm legacy wrapper
 and watchdog respect the same lock; use shadow to compare events, including
 T5 missing, banner and login; verify actual NVIDIA models and Telegram owner
