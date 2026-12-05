@@ -6787,6 +6787,53 @@
           "after": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d"
         }
       ]
+    },
+    {
+      "id": "team1-preserve-streamed-prefix-across-reconnect",
+      "title": "Keep shown text visible while native saved progress catches up",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Preserve nonempty lagging saved prefixes only in the mounted active-turn projection. Native full-text completion, item completion, terminal snapshots, and identity remain authoritative. Server saved_text is already limited to advancing saved prefixes; no new state, API, provider read or dependency. Synthetic provider disconnect tests exercise the existing route; arbitrary shorter in-progress snapshots remain ambiguous without native ordering evidence.",
+      "evidence": [
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "The baseline replaced the displayed sentence with a shorter saved prefix. Regression verifies scoped snapshots, incremental saved evidence, authoritative completion, corrected text, another turn and independent multi-part content-index reconciliation."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The mobile browser replay checks the same message element, retained draft and composer focus through a shortened snapshot and saved-text event, then checks final authoritative completion."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Synthetic native SSE fixture disconnects the upstream subscription after live text outruns saved history, emits an ambiguous overlapping delta on renewal, then delivers a shorter authoritative completion."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Additional browser journey uses the real application event route and provider emulator, asserts retained DOM text and draft through reconnect, shorter completion, and fresh-document saved history. Execution pending exact-head CI."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
+          "after": "cc398bc3d19627d882814f3e03e71b3cfaed0e7b9a7cc2b6ecb69e6022a248a8"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "db0d4fd3e55aa471c4aa28d834825542866784030e2b689f758de7383c029955",
+          "after": "d4fffaf295e5cf9343b2d18978ced2796ace7998fd94417144f6725a8f44e9d9"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
+          "after": "dd14ac461d007f70745b155d75a5f5d7dda1fbd46dc243819b44ad91fe1cc98c"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
+          "after": "a6ef6e5698139b9388495150f1d8ee44cec765ef953d14227b2bae25607cedba"
+        }
+      ]
     }
   ]
 }

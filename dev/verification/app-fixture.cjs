@@ -243,6 +243,46 @@ function emulator() {
       return finish();
     }
     emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
+    // Synthetic provider sequence: live text outruns saved history, the
+    // subscription closes, and the next stream receives an overlapping delta.
+    // Native completion deliberately corrects the displayed text to a prefix.
+    if (input.startsWith("UI native reconnect proof ")) {
+      const shown = "I checked the stock ledger.";
+      const corrected = "I checked the stock";
+      const item = { ...text(turn, "assistant", "I checked", "final_answer"), status: "in_progress" };
+      const delta = value => ({ type: "agent.session.turn.output_text.delta", turn_id: turn, item_id: item.id, content_index: 0, delta: value });
+      const save = (value, status = "in_progress") => {
+        const updated = { ...item, status, content: [{ type: "output_text", text: value }] };
+        const index = s.items.findIndex(existing => existing.id === item.id);
+        if (index < 0) s.items.push(updated);
+        else s.items[index] = updated;
+        return updated;
+      };
+      setTimeout(() => {
+        save("I checked");
+        emit(s.id, { type: "agent.session.turn.item.added", item: { ...item, content: [] } });
+        emit(s.id, delta(shown));
+      }, 250);
+      setTimeout(() => {
+        s.reconnectProof = () => {
+          setTimeout(() => {
+            save(corrected);
+            emit(s.id, delta(" the stock"));
+            const marker = text(turn, "assistant", "Supplier confirmation is pending.", "commentary");
+            s.items.push(marker);
+            emit(s.id, { type: "agent.session.turn.item.done", item: marker });
+          }, 1000);
+          setTimeout(() => {
+            const settled = save(corrected, "completed");
+            emit(s.id, { type: "agent.session.turn.output_text.done", turn_id: turn, item_id: item.id, content_index: 0, text: corrected });
+            emit(s.id, { type: "agent.session.turn.item.done", item: settled });
+            finish();
+          }, 5000);
+        };
+        for (const res of [...(subscribers.get(s.id) ?? [])]) res.end();
+      }, 2200);
+      return;
+    }
     let delay = 250;
     for (const item of items) {
       const at = delay;
@@ -387,6 +427,11 @@ function emulator() {
         if (!subscribers.has(s.id)) subscribers.set(s.id, new Set());
         subscribers.get(s.id).add(res);
         req.on("close", () => subscribers.get(s.id)?.delete(res));
+        const resume = s.reconnectProof;
+        if (resume) {
+          delete s.reconnectProof;
+          resume();
+        }
         return;
       }
       if (rest === "events" && req.method === "POST") {
