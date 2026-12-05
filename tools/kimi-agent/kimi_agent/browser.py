@@ -83,6 +83,12 @@ class Browser:
             for team in self.teams.values():
                 if tid == team.thread:
                     self.events.emit(team.name, "target_changed")
+        elif info.get("type") == "page" and tid != BLOCKED:
+            # Metadata-only wake when an already-configured profile acquires
+            # another page. Never inspect its DOM or infer a different context.
+            for team in self.teams.values():
+                if team.name not in self.pages and info.get("browserContextId") == team.context:
+                    self.events.emit(team.name, "profile_changed")
         elif "targetId" in event:
             # Page.close handles registered targets. A destroyed target can also
             # invalidate a pending open before Playwright has exposed its Page.

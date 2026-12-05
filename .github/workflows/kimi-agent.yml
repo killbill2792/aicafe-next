@@ -7,11 +7,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: kimi-agent-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   isolated-tests:
     # Owner's existing Linux box runners; do not execute fork PR code on them.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64]
+    runs-on: [self-hosted, linux, x64, aicafe-box]
     timeout-minutes: 10
     defaults:
       run:

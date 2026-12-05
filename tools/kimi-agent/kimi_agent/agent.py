@@ -140,7 +140,8 @@ class Agent:
             return
         facts = [self.github.facts[p] for p in sorted(self.mapped_prs(name)) if p in self.github.facts]
         signature = digest(json.dumps([state, snapshot.get("fingerprint"), facts], sort_keys=True))
-        if self.signatures.get(name) == signature and "owner_resume" not in reasons:
+        if (self.signatures.get(name) == signature and "owner_resume" not in reasons
+                and not (state == "missing" and "profile_changed" in reasons)):
             return
         self.signatures[name] = signature
         if state == "reply_finished" and self.journal.seen(name, snapshot["fingerprint"]):

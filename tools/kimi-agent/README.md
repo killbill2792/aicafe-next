@@ -183,7 +183,7 @@ cd /workspace/aicafe-next/tools/kimi-agent
 ```
 
 The dedicated CI workflow uses the owner's existing Linux x64 self-hosted
-runner pool, an isolated venv, a disposable Chromium instance and offline
+runner pool (the verified shared aicafe-box label), an isolated venv, a disposable Chromium instance and offline
 routed DOM fixtures. It never connects to the live 9230 endpoint, reads a real
 profile or uses real tokens. It is limited to same-repository PRs; it does
 not install OS packages. The existing application CI is unchanged. The
