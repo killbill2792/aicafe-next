@@ -18,6 +18,15 @@ async function main() {
   for (const key of Object.keys(process.env)) {
     if (!allowed.has(key)) delete process.env[key];
   }
+  // Match the owner-app workflow's version-independent PostgreSQL binary discovery.
+  // Ubuntu images may ship a newer major than the shared fixture's 16/17 paths.
+  const pgRoot = '/usr/lib/postgresql';
+  if (fs.existsSync(pgRoot)) {
+    const bin = fs.readdirSync(pgRoot).filter(name => /^\d+$/.test(name))
+      .sort((a, b) => Number(b) - Number(a)).map(name => path.join(pgRoot, name, 'bin'))
+      .find(dir => ['initdb', 'pg_ctl', 'psql'].every(name => fs.existsSync(path.join(dir, name))));
+    if (bin) process.env.PATH = bin + path.delimiter + (process.env.PATH || '');
+  }
   const { startApp, verifyEmployeeMcp, ownerEmail, ownerPassword, businessId } =
     require('../../dev/verification/app-fixture.cjs');
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
@@ -26,6 +35,18 @@ async function main() {
   const persistent = new PgClient({ connectionString: app.pg.app });
   try {
     await persistent.connect();
+    // #43 owns this exact additive DDL. Install its candidate only in the
+    // disposable app database until the approved production migration exists.
+    const relation = await app.pg.db.query("select to_regclass('aicafe_workforce.cafe_knowledge') as name");
+    if (!relation.rows[0].name) await app.pg.db.query(fs.readFileSync(
+      path.join(root, 'src/business/test/cafe-knowledge-schema.sql'), 'utf8'));
+    const sharedStore = await persistent.query(
+      "select c.relrowsecurity as rls, has_table_privilege(current_user,c.oid,'SELECT') as read, " +
+      "has_table_privilege(current_user,c.oid,'INSERT') as write, " +
+      "has_table_privilege(current_user,c.oid,'UPDATE') as update, " +
+      "has_table_privilege(current_user,c.oid,'DELETE') as delete " +
+      "from pg_class c where c.oid='aicafe_workforce.cafe_knowledge'::regclass");
+    assert.deepEqual(sharedStore.rows, [{ rls: true, read: true, write: true, update: false, delete: false }]);
     // WorkforceStore uses node-postgres Pool against this same application-role URL.
     // Confirm that the backing relation is a real RLS-protected PostgreSQL table,
     // with only the intended app-role privileges, before exercising employee MCP.
@@ -87,6 +108,7 @@ async function main() {
       assert.equal(session.metadata.employee_id, employee.id);
       assert.equal(session.metadata.business_id, businessId);
       assert.equal(session.agentId, app.agents.api.sessions.get(employee.conversationId).agentId);
+      assert.equal(session.skillTemplateId, 'fixture-professional-skills-template');
       const mcp = session.tools.find(t => t.server_label === 'aicafe');
       const credential = app.agents.api.credentials.get(mcp?.credential_id);
       assert.equal(credential?.metadata.employee_id, employee.id);
@@ -154,9 +176,167 @@ async function main() {
     assert.equal(vendor.inferenceCalls, 0);
     assert.equal(allSessions.size, 13);
     assert.equal(actualCalls, 32, 'Lifecycle plus vendor-learning MCP calls');
-    console.log(JSON.stringify({ ...result, vendor, totalDistinctSessions: allSessions.size,
+    // Exercise the actual #43 contract rather than using the constructed oracle
+    // as proof. Recorded tool choices; the provider is not making these decisions.
+    const shared = await sharedJourney({ fresh, owner, worker, peer, persistent, businessId,
+      sessionCount: () => app.agents.api.sessions.size });
+    console.log(JSON.stringify({ ...result, vendor, shared, totalDistinctSessions: allSessions.size,
       actualCalls, ownerConflictChecks, persistentStore: storeProof, provider: 'Agents API emulator', replicaDenialIdentities: 5 }));
   } finally { await persistent.end().catch(() => {}); await app.stop(); }
+}
+
+async function sharedJourney({ fresh, owner, worker, peer, persistent, businessId, sessionCount }) {
+  const ids = Object.fromEntries(['method','overlap','whole','contrary','campaign','preference','unrelated']
+    .map(name => [name, randomUUID()]));
+  const t0 = '2026-09-01T00:00:00Z', t1 = '2026-10-01T00:00:00Z';
+  const historical = '2026-09-15T00:00:00Z';
+  const method = { subject: 'synthetic:ingredient-reconciliation', topic: 'Inventory reconciliation',
+    lesson: 'Compare opening count plus receipts and net movements less closing count against complete variant and modifier sales and applicable recipe quantities. Purchases alone do not establish waste.',
+    source: 'synthetic:completed-count-reconciliation:001', effectiveFrom: t0 };
+  const overlap = { ...method, lesson: 'Reconcile ingredient quantities using opening and closing counts and receipts.',
+    source: 'synthetic:completed-count-reconciliation:002' };
+  const improved = { ...method, lesson: method.lesson + ' Investigate unexplained residuals and missing unit conversions before attributing waste.',
+    source: method.source + '; ' + overlap.source, effectiveFrom: t1 };
+  const whole = { subject: 'synthetic:recipe:latte:whole-milk', topic: 'Recipe amount',
+    lesson: 'Whole-milk latte uses 8 fl oz whole milk.', source: 'synthetic:owner-recipe:001', effectiveFrom: t0 };
+  const corrected = { ...whole, lesson: 'Whole-milk latte uses 7.5 fl oz whole milk.',
+    source: 'synthetic:owner-recipe-correction:002', effectiveFrom: t1 };
+  const campaign = { subject: 'synthetic:campaign-evaluation', topic: 'Campaign evaluation',
+    lesson: 'Compare campaign results with a matched baseline and channel attribution; one observation does not establish incremental revenue.',
+    source: 'synthetic:completed-campaign-review:001', effectiveFrom: t0 };
+  const preference = { subject: 'synthetic:owner-discount-preference', topic: 'Owner preference',
+    lesson: 'Owner prefers no routine discounting.', source: 'synthetic:owner-feedback:003', effectiveFrom: t0 };
+  const unrelated = { subject: 'synthetic:equipment-maintenance', topic: 'Equipment maintenance',
+    lesson: 'Schedule maintenance using the verified equipment service record.',
+    source: 'synthetic:service-review:001', effectiveFrom: t0 };
+  const metrics = [];
+  let sessions = 0;
+  async function phase(employee, name, work) {
+    return fresh(employee, 'shared ' + name, async (client) => {
+      sessions++;
+      const before = sessionCount();
+      async function call(name, args = {}, error = false) {
+        const start = performance.now();
+        const result = await client.callTool({ name, arguments: args });
+        const ms = performance.now() - start;
+        const payload = result.content.find(part => part.type === 'text');
+        assert.ok(payload && typeof payload.text === 'string', name + ' text result');
+        metrics.push({ tool: name, bytes: Buffer.byteLength(payload.text), ms });
+        assert.equal(Boolean(result.isError), error, name + ': ' + payload.text);
+        if (error) return payload.text;
+        return JSON.parse(payload.text);
+      }
+      await work(call);
+      assert.equal(sessionCount(), before, 'Direct shared memory must not delegate or start a coworker session');
+    });
+  }
+  await phase(worker, 'acquisition', async call => {
+    assert.deepEqual(await call('cafe_knowledge', { subject: method.subject }), []);
+    const first = await call('remember_cafe_knowledge', { id: ids.method, ...method });
+    assert.equal(first.contributor_id, worker.id);
+    assert.equal(first.revision, 1);
+    assert.deepEqual(await call('remember_cafe_knowledge', { id: ids.method, ...method }), first);
+    await call('remember_cafe_knowledge', { id: ids.overlap, ...overlap });
+    await call('remember_cafe_knowledge', { id: ids.campaign, ...campaign });
+    await call('remember_cafe_knowledge', { id: ids.unrelated, ...unrelated });
+  });
+  const endpoint = '/api/workforce/cafe-knowledge';
+  await owner(endpoint, 'POST', { id: ids.whole, ...whole });
+  await owner(endpoint, 'POST', { id: ids.preference, ...preference });
+  await phase(peer, 'cross-role recall', async call => {
+    const rows = await call('cafe_knowledge', { subject: method.subject, search: 'inventory reconciliation' });
+    assert.equal(rows.length, 2);
+    assert.ok(rows.every(row => row.contributor_id === worker.id && row.competing_evidence));
+    assert.ok(rows.some(row => row.lesson === method.lesson));
+    // A peer can contribute but cannot edit the originating employee's evidence.
+    await call('revise_cafe_knowledge', { id: ids.method, revision: 1, replacement: improved }, true);
+    await call('remember_cafe_knowledge', { id: ids.contrary, ...whole,
+      lesson: 'Observed estimate: 9 fl oz whole milk; needs owner confirmation.',
+      source: 'synthetic:uncertain-observation:001' });
+  });
+  const correction = await owner(endpoint + '/' + ids.whole, 'PATCH', { revision: 1, replacement: corrected });
+  assert.equal(correction.revision, 2);
+  await owner(endpoint + '/' + ids.whole, 'PATCH', { revision: 1, replacement: whole }, 409);
+  await phase(worker, 'consolidation', async call => {
+    const before = await call('cafe_knowledge', { subject: method.subject });
+    assert.equal(before.length, 2);
+    const revision = await call('revise_cafe_knowledge', { id: ids.method, revision: 1, replacement: improved });
+    assert.equal(revision.revision, 2);
+    await call('revise_cafe_knowledge', { id: ids.method, revision: 1, replacement: method }, true);
+    const retired = await call('revise_cafe_knowledge', { id: ids.overlap, revision: 1 });
+    assert.equal(retired.retired, true);
+    await call('remember_cafe_knowledge', { id: ids.overlap, ...overlap }, true);
+    await call('revise_cafe_knowledge', { id: ids.whole, revision: 2, replacement: whole }, true);
+  });
+  let retrieval;
+  await phase(peer, 'later application and correction', async call => {
+    const recalled = await call('cafe_knowledge', { subject: method.subject, search: 'inventory reconciliation' });
+    assert.equal(recalled.length, 1);
+    assert.equal(recalled[0].lesson, improved.lesson);
+    assert.equal(recalled[0].source, improved.source);
+    assert.equal(recalled[0].revision, 2);
+    assert.equal(recalled[0].competing_evidence, false);
+    const selectiveBytes = metrics.at(-1).bytes;
+    const old = await call('cafe_knowledge', { subject: method.subject, asOf: historical });
+    assert.equal(old.length, 2);
+    assert.ok(old.some(row => row.id === ids.method && row.revision === 1));
+    const current = await call('cafe_knowledge', { subject: whole.subject, search: 'whole milk' });
+    assert.equal(current.length, 2);
+    assert.equal(current[0].id, ids.whole);
+    assert.equal(current[0].author, 'owner');
+    assert.equal(current[0].lesson, corrected.lesson);
+    assert.ok(current.every(row => row.competing_evidence && row.owner_evidence));
+    const past = await call('cafe_knowledge', { subject: whole.subject, asOf: historical });
+    assert.ok(past.some(row => row.id === ids.whole && row.lesson === whole.lesson));
+    assert.deepEqual(await call('cafe_knowledge', { subject: 'synthetic:recipe:latte:oat-milk' }), []);
+    const marketing = await call('cafe_knowledge', { search: 'campaign evaluation' });
+    assert.deepEqual(marketing.map(row => row.id), [ids.campaign]);
+    assert.equal(marketing[0].lesson, campaign.lesson);
+    const ownerPreference = await call('cafe_knowledge', { subject: preference.subject });
+    assert.equal(ownerPreference[0].lesson, preference.lesson);
+    // Measure a deliberately unfiltered control, not a production retrieval policy.
+    const all = await call('cafe_knowledge');
+    const unfilteredBytes = metrics.at(-1).bytes;
+    assert.ok(all.some(row => row.id === ids.unrelated));
+    assert.ok(!recalled.some(row => row.id === ids.unrelated));
+    assert.ok(selectiveBytes < unfilteredBytes);
+    retrieval = { selectiveBytes, unfilteredBytes, selectiveRows: recalled.length, unfilteredRows: all.length };
+  });
+  const beforeRemoval = await owner(endpoint + '?subject=' + encodeURIComponent(method.subject));
+  assert.equal(beforeRemoval.knowledge[0].contributor_id, worker.id);
+  await owner('/api/workforce/' + worker.id, 'DELETE');
+  const replacement = await owner('/api/workforce', 'POST', { id: randomUUID(), name: 'Synthetic replacement',
+    role: worker.role, objectives: 'Continue authorized cafe work.', autonomous: true });
+  assert.notEqual(replacement.id, worker.id);
+  await phase(replacement, 'replacement recall', async call => {
+    const rows = await call('cafe_knowledge', { subject: method.subject });
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].contributor_id, worker.id);
+    assert.equal(rows[0].lesson, improved.lesson);
+    const privateRows = await call('employee_lessons');
+    assert.deepEqual(privateRows, []);
+  });
+  assert.deepEqual((await persistent.query('select id from aicafe_workforce.cafe_knowledge')).rows, [],
+    'App-role connection without a current tenant scope sees no shared knowledge');
+  await persistent.query('begin');
+  try {
+    await persistent.query("select set_config('aicafe.knowledge_business',$1,true)", [businessId]);
+    const { rows } = await persistent.query(
+      'select id,revision,contributor_id,author,lesson,source,retired from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[]) order by id,revision',
+      [businessId, Object.values(ids)]);
+    assert.equal(rows.length, 10);
+    const revisions = id => rows.filter(row => row.id === id);
+    assert.deepEqual(revisions(ids.method).map(row => [row.revision,row.lesson,row.contributor_id]),
+      [[1,method.lesson,worker.id],[2,improved.lesson,worker.id]]);
+    assert.deepEqual(revisions(ids.overlap).map(row => [row.revision,row.retired]), [[1,false],[2,true]]);
+    assert.deepEqual(revisions(ids.whole).map(row => [row.revision,row.author,row.lesson]),
+      [[1,'owner',whole.lesson],[2,'owner',corrected.lesson]]);
+    assert.equal(revisions(ids.campaign)[0].source, campaign.source);
+  } finally { await persistent.query('rollback'); }
+  return { distinctSessions: sessions, actualMcpCalls: metrics.length, retrieval,
+    responseBytes: metrics.reduce((sum,row) => sum + row.bytes,0),
+    elapsedMs: Math.round(metrics.reduce((sum,row) => sum + row.ms,0)),
+    provider: 'recorded decisions, no live inference' };
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

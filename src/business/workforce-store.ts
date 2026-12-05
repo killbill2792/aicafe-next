@@ -36,6 +36,22 @@ export type Lesson = {
   updated_at: string;
 };
 export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
+export type CafeKnowledgeInput = Learning & {
+  subject: string;
+  conceptIds?: string[];
+  effectiveFrom: string;
+  effectiveUntil?: string;
+};
+export type CafeKnowledgeQuery = { subject?: string; search?: string; asOf?: string };
+type KnowledgeActor = { id: string; kind: "employee" | "owner" };
+export type CafeKnowledge = {
+  id: string; revision: number; contributor_id: string; contributor_kind: KnowledgeActor["kind"];
+  author_id: string; author: KnowledgeActor["kind"]; subject: string;
+  topic: string; lesson: string; source: string; concept_ids: string[];
+  effective_from: string; effective_until: string | null; retired: boolean; recorded_at: string;
+};
+const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired,recorded_at";
+
 export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
@@ -415,13 +431,21 @@ export class WorkforceStore {
     )).rowCount === 1;
   }
 
-  async lessons(employee: Employee, connection: Pool | PoolClient = this.pool) {
+  /** Native lexical discovery within the existing private employee boundary.
+   * Omitted search preserves the original complete recall contract. */
+  async lessons(employee: Employee, connection: Pool | PoolClient = this.pool, search?: string) {
     return (await connection.query<Lesson>(
       `select id, topic, lesson, source, revision, author, updated_at
        from aicafe_workforce.lessons
        where business_id = $1 and employee_id = $2 and revoked_at is null
-       order by updated_at, id`,
-      [employee.business_id, employee.id],
+         and ($3::text is null or
+           to_tsvector('simple', topic || ' ' || lesson || ' ' || source)
+           @@ websearch_to_tsquery('simple', $3))
+       order by case when $3::text is not null then
+         ts_rank(to_tsvector('simple', topic || ' ' || lesson || ' ' || source),
+                 websearch_to_tsquery('simple', $3)) end desc nulls last,
+         updated_at, id`,
+      [employee.business_id, employee.id, search ?? null],
     )).rows;
   }
 
@@ -459,4 +483,77 @@ export class WorkforceStore {
       );
     return result.rows[0];
   }
+
+  // Only call inside an existing current-grant or current-owner transaction.
+  private async knowledgeScope(businessId: string, connection: WorkforceConnection) {
+    await connection.query("select set_config('aicafe.knowledge_business',$1,true)", [businessId]);
+  }
+
+  async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection) {
+    await this.knowledgeScope(businessId, connection);
+    return (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
+      `with applicable as (
+        select distinct on (id) * from aicafe_workforce.cafe_knowledge
+        where business_id=$1 and effective_from <= coalesce($2::timestamptz,transaction_timestamp())
+        order by id,revision desc
+      ), active as (
+        select * from applicable where not retired and
+          (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
+      ), relevant as (
+        select distinct subject,topic from active where
+          ($3::text is null or subject=$3) and
+          ($4::text is null or to_tsvector('simple',subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' '))
+            @@ websearch_to_tsquery('simple',$4))
+      )
+      select ${knowledgeFields},
+        count(*) over (partition by subject,topic) > 1 as competing_evidence,
+        bool_or(author='owner') over (partition by subject,topic) as owner_evidence
+      from active join relevant using(subject,topic)
+      order by subject,topic,(author='owner') desc,id`,
+      [businessId, query.asOf ?? null, query.subject ?? null, query.search ?? null],
+    )).rows;
+  }
+
+  async rememberCafeKnowledge(businessId: string, actor: KnowledgeActor, id: string, value: CafeKnowledgeInput, connection: WorkforceConnection) {
+    await this.knowledgeScope(businessId, connection);
+    const args = [businessId,id,actor.id,actor.kind,value.subject,value.topic,value.lesson,value.source,
+      value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null];
+    const inserted = await connection.query<CafeKnowledge>(
+      `insert into aicafe_workforce.cafe_knowledge
+       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until)
+       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`, args);
+    if (inserted.rows[0]) return inserted.rows[0];
+    // Exact retry only; a changed or retired identity must never be resurrected.
+    return (await connection.query<CafeKnowledge>(
+      `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
+       where business_id=$1 and id=$2 and revision=1 and contributor_id=$3 and contributor_kind=$4
+         and subject=$5 and topic=$6 and lesson=$7 and source=$8 and concept_ids=$9::text[]
+         and effective_from=$10::timestamptz and effective_until is not distinct from $11::timestamptz
+         and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
+           where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
+  }
+
+  async reviseCafeKnowledge(businessId: string, actor: KnowledgeActor, id: string, revision: number,
+    value: CafeKnowledgeInput | undefined, connection: WorkforceConnection) {
+    await this.knowledgeScope(businessId, connection);
+    // Immutable evidence revisions; the unique revision key resolves concurrent CAS writes.
+    return (await connection.query<CafeKnowledge>(
+      `insert into aicafe_workforce.cafe_knowledge
+       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired)
+       select business_id,id,revision+1,contributor_id,contributor_kind,$3,$4,
+         coalesce($6,subject),coalesce($7,topic),coalesce($8,lesson),coalesce($9,source),
+         coalesce($10::text[],concept_ids),coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,$13
+       from aicafe_workforce.cafe_knowledge k
+       where business_id=$1 and id=$2 and revision=$5 and not retired
+         and ($4='owner' or (author='employee' and contributor_kind='employee' and contributor_id=$3))
+         and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
+           where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)
+       on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`,
+      [businessId,id,actor.id,actor.kind,revision,value?.subject ?? null,value?.topic ?? null,
+        value?.lesson ?? null,value?.source ?? null,value ? value.conceptIds ?? [] : null,
+        value?.effectiveFrom ?? null,value?.effectiveUntil ?? null,!value],
+    )).rows[0];
+  }
+
 }
