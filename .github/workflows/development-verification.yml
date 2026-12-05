@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deterministic:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 15
     services:
       postgres:
@@ -89,8 +89,10 @@ jobs:
         if: steps.scope.outputs.tool_changes == 'true'
         run: node dev/verification/kit.cjs architecture-replay
   owner-app:
+    # Avoid competing builds and browser workloads on the shared box.
+    needs: deterministic
     # Owner journeys against the real application, disposable PostgreSQL and the Agents API emulator.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -122,13 +124,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   tool-compatibility:
-    needs: deterministic
+    needs: [deterministic, owner-app]
     if: needs.deterministic.outputs.tool_changes == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
+        include: ${{ fromJSON(github.event.repository.private == false && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"},{"os":"macos-15","runner":"macos-15"},{"os":"windows-2025","runner":"windows-2025"}]' || '[{"os":"linux","runner":["self-hosted","linux","x64","aicafe-box"]}]') }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -177,13 +179,14 @@ jobs:
         run: |
           if node dev/verification/kit.cjs rtk test node --test; then exit 1; fi
   integrated-toolkit:
-    needs: deterministic
+    # Full setup and formal proof must not overlap the compatibility/browser suite.
+    needs: [deterministic, owner-app, tool-compatibility]
     if: needs.deterministic.outputs.tool_changes == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+        include: ${{ fromJSON(github.event.repository.private == false && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"},{"os":"macos-15","runner":"macos-15"}]' || '[{"os":"linux","runner":["self-hosted","linux","x64","aicafe-box"]}]') }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -194,6 +197,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.16.0'
+      - name: Java for Linux formal verification
+        if: runner.os == 'Linux'
+        uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Fresh portable terminal initialization (no agent host)
         run: node dev/verification/kit.cjs start
       - name: Optional Codex adapter contract and warm initialization

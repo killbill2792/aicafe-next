@@ -38,6 +38,24 @@ function run(cmd,args,options={}){
   return {status:r.status,output:(r.stdout||'')+(r.stderr||'')};
 }
 function must(cmd,args,opts={}){const r=run(cmd,args,opts);if(r.status!==0)throw Error(cmd+' '+args[0]+' failed ('+r.status+')\n'+r.output);return r.output;}
+// Use the pinned Node runtime's native streaming Zstandard decoder on Linux.
+// Older hosts retain the existing tar/zstd prerequisite; no host package install.
+async function extractLeanArchive(archive,dest){
+  const {createZstdDecompress}=require('node:zlib');
+  if(process.platform!=='linux'||typeof createZstdDecompress!=='function'){
+    must('tar',['-xf',archive,'-C',dest]);return;
+  }
+  const tar=cp.spawn('tar',['--ignore-zeros','-xf','-','-C',dest],{stdio:['pipe','ignore','inherit']});
+  const closed=new Promise((resolve,reject)=>{
+    tar.once('error',reject);
+    tar.once('close',(code,signal)=>code===0?resolve():reject(Error('Lean tar extraction failed (exit='+code+', signal='+signal+')')));
+  });
+  try{
+    await Promise.all([pipeline(fs.createReadStream(archive),createZstdDecompress(),tar.stdin),closed]);
+  }catch(error){
+    tar.kill();await closed.catch(()=>{});throw error;
+  }
+}
 async function bunReady(cache){const bin=path.join(cache,'bin','bun'),stamp=bin+'.sha256';return fs.existsSync(bin)&&fs.existsSync(stamp)&&fs.readFileSync(stamp,'utf8')===await hash(bin)&&must(bin,['--version']).trim()===lock.bun;}
 async function setupBun(cache){
   const bin=path.join(cache,'bin','bun');const a=lock.bunAssets.assets[platform];
@@ -75,7 +93,7 @@ function create(cache,modules,clean,plugins){
     if(!leanOk){
       const archive=path.join(downloads,l.name);await download(lock.lean.base+l.name,archive,l.sha256);
       fs.rmSync(lean,{recursive:true,force:true});
-      must('tar',['-xf',archive,'-C',formal]);
+      await extractLeanArchive(archive,formal);
       assert.ok(fs.existsSync(path.join(lean,'bin','lean')),'Lean archive directory missing');fs.writeFileSync(stamp,l.sha256);
       fs.rmSync(archive,{force:true});
     }
@@ -111,4 +129,4 @@ function create(cache,modules,clean,plugins){
   }
   return {ready,setup,chart,smoke,fuzz,bombadil,formalEnv};
 }
-module.exports={create,setupBun,bunReady,download,hash};
+module.exports={create,setupBun,bunReady,download,hash,extractLeanArchive};

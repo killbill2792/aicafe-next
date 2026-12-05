@@ -19,7 +19,7 @@ function npm(args){
   delete env.NODE_PATH;
   const result=cp.spawnSync(process.platform==='win32'?'npm.cmd':'npm',args,{cwd:root,stdio:'inherit',shell:process.platform==='win32',env});
   if(result.error)throw result.error;
-  if(result.status!==0)throw new Error('Native command failed: npm '+args.join(' '));
+  if(result.status!==0)throw new Error('Native command failed: npm '+args.join(' ')+' (exit='+String(result.status)+', signal='+String(result.signal)+')');
 }
 npm(['ci','--ignore-scripts','--no-audit','--no-fund']);
 for(const script of ['typecheck','lint','test','build','verify:local']){
