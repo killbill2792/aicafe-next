@@ -200,9 +200,25 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   await signIn(page);
   await page.getByRole("button", { name: /Choose who to ask/ }).click();
   await page.getByRole("menuitemradio", { name: /Maya/ }).click();
-  await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
+  // Wait for Radix menu closure and target the chosen composer, not a
+  // page-global keyboard event while the trigger may recover focus.
+  await expect(page.getByRole("menu", { name: "Choose who to ask" })).toBeHidden();
+  const composer = page.getByRole("textbox", { name: /Message Maya/ });
+  const prompt = "Which supplier deliveries are due this week?";
+  await composer.fill(prompt);
+  await expect(composer).toHaveValue(prompt);
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+  await composer.focus();
+  await expect(composer).toBeFocused();
   await page.evaluate(() => { window.__firstComposer = document.querySelector(".composer"); window.__firstThread = document.querySelector(".thread-root"); });
-  await page.keyboard.press("Enter");
+  const [creation] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === "POST" &&
+      /\/api\/workforce\/[^/]+\/conversations$/.test(new URL(response.url()).pathname), { timeout: 20_000 }),
+    composer.press("Enter"),
+  ]);
+  expect(JSON.stringify(creation.request().postDataJSON())).toContain(prompt);
+  expect(creation.ok(), "chosen employee conversation creation HTTP status " + creation.status()).toBe(true);
+  expect((await creation.json()).id).toBeTruthy();
   await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
   await expect(page.locator(".msg-user").first()).toContainText("supplier deliveries");
   await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });
@@ -314,6 +330,61 @@ test("slash commands run owner operations from the composer", async ({ page }, t
     if (await resume.isVisible().catch(() => false)) await resume.click();
   }
   await expect(page.locator(".toast")).toContainText("Leo resumed");
+});
+
+test("shows pause progress before acknowledgement and confirms it in one line", async ({ page }, testInfo) => {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".rail .emp-item", { hasText: "Luna" }).click();
+  const pause = page.getByRole("button", { name: "Pause Luna", exact: true });
+  const resume = page.getByRole("button", { name: "Resume Luna", exact: true });
+  const message = page.locator(".profile-hero").getByRole("button", { name: "Message", exact: true });
+  const toast = page.locator(".toast");
+  let releasePause;
+  const pauseGate = new Promise(resolve => { releasePause = resolve; });
+  const path = "**/api/workforce/*/state";
+  await page.route(path, async route => {
+    if (route.request().method() === "POST" && route.request().postDataJSON().state === "paused") await pauseGate;
+    await route.continue();
+  });
+  try {
+    await expect(message).toBeEnabled();
+    await pause.click();
+    await expect(page.locator(".profile-hero [role=status]")).toHaveText("Pausing…");
+    const pending = page.getByRole("button", { name: "Pausing…", exact: true });
+    await expect(pending).toBeDisabled();
+    await expect(pending).toHaveAttribute("aria-busy", "true");
+    await expect(resume).toHaveCount(0);
+    await expect(toast).toHaveCount(0);
+
+    releasePause();
+    await expect(toast).toContainText("Luna is paused");
+    await expect(resume).toBeEnabled();
+    await expect(resume).toHaveAttribute("aria-busy", "false");
+    await expect(pending).toHaveCount(0);
+    await expect(message).toBeDisabled();
+    const lines = await toast.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element.firstElementChild);
+      return range.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+    await capture(page, "pause-confirmation", testInfo);
+
+    await resume.click();
+    await expect(pause).toBeEnabled();
+    await expect(message).toBeEnabled();
+  } finally {
+    releasePause();
+    await page.unrouteAll({ behavior: "wait" });
+    if (await resume.isVisible()) {
+      await resume.click();
+      await expect(pause).toBeEnabled();
+    }
+  }
 });
 
 test("adds an employee, changes their look and forgets a lesson", async ({ page }, testInfo) => {

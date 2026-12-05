@@ -1,0 +1,43 @@
+concept_id	label	parent_labels	source_template	parent_ids
+FOODON:00001244	coffee beverage	coffee based beverage product	foodon_product_import.ofn	FOODON:00001139
+FOODON:00001139	coffee based beverage product	nonfermented plant derived beverage product|steeped beverage product	foodon_product_import.ofn	FOODON:00001255|FOODON:00002275
+FOODON:03301477	coffee bean	coffee based beverage product	foodon_product_import.ofn	FOODON:00001139
+FOODON:03303115	coffee bean (unroasted)	coffee bean	foodon_product_import.ofn	FOODON:03301477
+FOODON:03317450	coffee bean (roasted)	coffee bean	foodon_product_import.ofn	FOODON:03301477
+FOODON:03302659	coffee bean (roasted, medium ground)	coffee bean (roasted)	foodon_product_import.ofn	FOODON:03317450
+FOODON:03303102	espresso coffee bean (roasted, medium ground)	coffee bean (roasted)	foodon_product_import.ofn	FOODON:03317450
+FOODON:03301036	coffee (liquid drink)	coffee beverage	foodon_product_import.ofn	FOODON:00001244
+FOODON:00003944	dairy-based coffee drink	coffee beverage	foodon_product_import.ofn	FOODON:00001244
+FOODON:00005575	espresso	coffee beverage	robot_food_process.ofn	FOODON:00001244
+FOODON:03303096	cappuccino	coffee beverage	foodon_product_import.ofn	FOODON:00001244
+FOODON:03302116	cow milk (liquid)	cow milk based food product|	foodon_product_import.ofn	FOODON:00001771|FOODON:03430130
+FOODON:03306581	cow whole milk (pasteurized)	cow milk (liquid)	foodon_product_import.ofn	FOODON:03302116
+FOODON:00004515	oat milk	oat food product|plant derived beverage	foodon_product_import.ofn	FOODON:00001189|FOODON:00001253
+FOODON:00003157	almond milk	almond food product	foodon_product_import.ofn	FOODON:00001587
+FOODON:03305289	soybean milk	soybean beverage	foodon_product_import.ofn	FOODON:03302389
+FOODON:03310546	tea (steeped)	tea beverage (liquid)	foodon_product_import.ofn	FOODON:00001245
+FOODON:00005515	green tea (steeped)	tea (steeped)	robot_food_process.ofn	FOODON:03310546
+FOODON:00005243	black tea (steeped)	tea (steeped)	robot_food_process.ofn	FOODON:03310546
+FOODON:03303225	syrup	plant sweetener	foodon_product_import.ofn	FOODON:00002157
+FOODON:03301848	maple syrup	sugar maple sweetener food product	foodon_product_import.ofn	FOODON:00002292
+FOODON:03304498	coffee-flavored syrup	flavoring syrup	foodon_product_import.ofn	FOODON:00002374
+FOODON:03309852	croissant	wheat bread food product	foodon_product_import.ofn	FOODON:00002351
+FOODON:03309530	muffin	quick bread	foodon_product_import.ofn	FOODON:00002665
+FOODON:00004533	food grinding	food physical forming	robot_process.ofn	FOODON:00002409
+FOODON:03460391	seed roasting	food baking	robot_process.ofn	FOODON:03450005
+FOODON:03450005	food baking	cooking by dry heat	robot_process.ofn	FOODON:03450004
+FOODON:00001255	nonfermented plant derived beverage product	plant derived beverage	foodon_product_import.ofn	FOODON:00001253
+FOODON:00002275	steeped beverage product	plant derived beverage	foodon_product_import.ofn	FOODON:00001253
+FOODON:00001771	cow milk based food product	cattle dairy food product|milk or milk based food product	foodon_product_import.ofn	FOODON:00001118|FOODON:00001257
+FOODON:00001189	oat food product	cereal grain food product	foodon_product_import.ofn	FOODON:00001093
+FOODON:00001253	plant derived beverage	plant food product|beverage food product	foodon_product_import.ofn	FOODON:00001015|FOODON:03301977
+FOODON:00001587	almond food product	nut food product	foodon_product_import.ofn	FOODON:00001172
+FOODON:03302389	soybean beverage	plant derived beverage	foodon_product_import.ofn	FOODON:00001253
+FOODON:00001245	tea beverage (liquid)	tea based beverage product	foodon_product_import.ofn	FOODON:00001138
+FOODON:00002157	plant sweetener	sweetener	foodon_product_import.ofn	FOODON:00002300
+FOODON:00002292	sugar maple sweetener food product	sugar product	foodon_product_import.ofn	FOODON:03316271
+FOODON:00002374	flavoring syrup	plant product based flavoring	foodon_product_import.ofn	FOODON:00002377
+FOODON:00002351	wheat bread food product	bread food product|multi-component wheat food product	foodon_product_import.ofn	FOODON:00001183|FOODON:00003395
+FOODON:00002665	quick bread	bread food product	foodon_product_import.ofn	FOODON:00001183
+FOODON:00002409	food physical forming	physical/chemical modification process	robot_process.ofn	FOODON:03460130
+FOODON:03450004	cooking by dry heat	food cooking	robot_process.ofn	FOODON:03450002

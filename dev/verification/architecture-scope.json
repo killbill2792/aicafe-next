@@ -312,6 +312,16 @@
       "reason": "Manually dispatched macOS and Windows toolkit verification; not a product runtime or deployment workflow."
     },
     {
+      "path": "lib/luna/workforce/foodon-reference.test.ts",
+      "role": "test",
+      "reason": "Vitest proof of installed ExcelJS parsing native Skill's pinned FoodOn source projection; no product loader or runtime import."
+    },
+    {
+      "path": "src/business/test/cafe-knowledge-schema.sql",
+      "role": "test",
+      "reason": "Executable additive DDL candidate only loaded by disposable database test; proper migration registration required before deployment. Runtime contract reviewed separately."
+    },
+    {
       "path": "dev/verification/team5-toast-fixture.cjs",
       "role": "test",
       "reason": "Synthetic Toast HTTP responses and standalone evaluator assertions; never imported by runtime."
