@@ -325,6 +325,121 @@
       "path": ".github/workflows/hosted-toolkit-verification.yml",
       "role": "development",
       "reason": "Manually dispatched macOS and Windows toolkit verification; not a product runtime or deployment workflow."
+    },
+    {
+      "path": ".github/workflows/kimi-agent.yml",
+      "role": "development",
+      "reason": "Dedicated internal supervisor CI; no product deployment or running service activation."
+    },
+    {
+      "path": "tools/kimi-agent/.gitignore",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/__init__.py",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/__main__.py",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/agent.py",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/browser.py",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/composer.js",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/core.py",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/keepawake.py",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/main.py",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/observer.js",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/kimi_agent/services.py",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/pyproject.toml",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/README.md",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/teams.example.json",
+      "role": "development",
+      "reason": "Owner-approved standalone internal engineering supervisor package, documentation or configuration; not part of AI Cafe product runtime or deployment."
+    },
+    {
+      "path": "tools/kimi-agent/tests/fixtures/chat.html",
+      "role": "test",
+      "reason": "Isolated internal supervisor synthetic test/fixture; not imported by AI Cafe product runtime."
+    },
+    {
+      "path": "tools/kimi-agent/tests/test_browser.py",
+      "role": "test",
+      "reason": "Isolated internal supervisor synthetic test/fixture; not imported by AI Cafe product runtime."
+    },
+    {
+      "path": "tools/kimi-agent/tests/test_core.py",
+      "role": "test",
+      "reason": "Isolated internal supervisor synthetic test/fixture; not imported by AI Cafe product runtime."
+    },
+    {
+      "path": "tools/kimi-agent/tests/test_dom.py",
+      "role": "test",
+      "reason": "Isolated internal supervisor synthetic test/fixture; not imported by AI Cafe product runtime."
+    },
+    {
+      "path": "tools/kimi-agent/tests/test_keepawake_wire.py",
+      "role": "test",
+      "reason": "Isolated internal supervisor synthetic test/fixture; not imported by AI Cafe product runtime."
+    },
+    {
+      "path": "tools/kimi-agent/tests/test_keepawake.py",
+      "role": "test",
+      "reason": "Isolated internal supervisor synthetic test/fixture; not imported by AI Cafe product runtime."
+    },
+    {
+      "path": "tools/kimi-agent/tests/test_recovery.py",
+      "role": "test",
+      "reason": "Isolated internal supervisor synthetic test/fixture; not imported by AI Cafe product runtime."
+    },
+    {
+      "path": "tools/kimi-agent/tests/test_services.py",
+      "role": "test",
+      "reason": "Isolated internal supervisor synthetic test/fixture; not imported by AI Cafe product runtime."
     }
   ]
 }

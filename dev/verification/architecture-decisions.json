@@ -6661,6 +6661,153 @@
           "after": "5873f98a1a87d3e4fcba436d3710eacf5a5c640f9abf8e4d11bcb92e54c1123a"
         }
       ]
+    },
+    {
+      "id": "development-kimi-internal-supervisor",
+      "title": "Classify isolated internal engineering supervisor artifacts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Owner-approved PR #44 is explicitly an internal engineering tool, not a product workforce, learning or orchestration capability. The original 23-file snapshot is isolated under tools/kimi-agent and its dedicated CI; no AI Cafe runtime import, product dependency, database, deploy or shared workflow changes. Its standalone operational behavior is not claimed non-material to host security: README documents native Playwright CDP and watcher helper reuse, GitHub conditional GET, native NVIDIA tool calling, Telegram, logind/dbus-next and why narrow custom event and action guards are needed. Actual host and provider acceptance remains unverified, shadow defaults on, no live activation or paid fallback. Scope claims describe product separation only and every exact blob remains covered; preserve main's existing records. Existing owner-approved exception to Team 5 review is not product merge authorization. Rebase incorporates merged #42 runner fix without duplicating it. Previous deterministic and owner-app never executed tests and raw logs were unavailable; dedicated exact old-head retry passed. Fresh exact-head CI required.",
+      "evidence": [
+        {
+          "path": "tools/kimi-agent/README.md",
+          "observation": "Documents native API choices, rejected duplicative browser alternatives, existing watcher integration, host-check and shadow/lock constraints; actual host installation not verified."
+        },
+        {
+          "path": ".github/workflows/kimi-agent.yml",
+          "observation": "Dedicated isolated test workflow uses existing self-hosted Linux runner and same-repository PR guard, no live profile or service activation."
+        },
+        {
+          "path": "tools/kimi-agent/pyproject.toml",
+          "observation": "Separate Python package, not a product package dependency."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Exact per-file development/test roles for 23 isolated artifacts; no path-pattern exemption, all exact artifact fingerprints retained."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/kimi-agent.yml",
+          "before": null,
+          "after": "b4a0efd9295c1ef9c9d5df6b1583caade2573b8beecfb4c148391d03e4a66bd5"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "6fc4666388d56dd7d074142a6e7e69319463ac3cbf2661cce3e1ad789a9b7fce",
+          "after": "1b61484524db06d7fecabf7a69f97d5cdcdbd8f65601301fd0ff74995de591c0"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/.gitignore",
+          "before": null,
+          "after": "fe95ba33efc1fb334b3c16c3c78e80c1e429c3e8bfe6e24a7332f422482ed5c3"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/__init__.py",
+          "before": null,
+          "after": "a19f68d13d285fbb4ab47ecf8e940623c39c7f56e1b6a6713e1eaaba457016d4"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/__main__.py",
+          "before": null,
+          "after": "29ac5114fa0e6d1c0b1e1034b09da18590fa30b70777ab23f13469fb9717767b"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/agent.py",
+          "before": null,
+          "after": "ac25085ed1973e128f45f9bb3cafe9882716f0a93ae0807d21040472a45edef4"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/browser.py",
+          "before": null,
+          "after": "e9e0c2a039874005deb027ad26121e427acfa1a2732b83aad50fb8e2e4e4bbbb"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/composer.js",
+          "before": null,
+          "after": "8d9cca08a71c8e8647751b931a3c83049484ac6ff47d9aa6b4daca42ed1b9971"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/core.py",
+          "before": null,
+          "after": "ede340ca704ccd4e2faa8e11154644b2e052f60ea73f138a30f70d3377c2092e"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/keepawake.py",
+          "before": null,
+          "after": "cafe322162cdb53401bb8c1c81b54f7f76c101ead7cd6c4faac47cc03aa551c4"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/main.py",
+          "before": null,
+          "after": "51a422ee461bc97e70335f3306bea14578f2ffb5e7fe7fd1a5bc055b678de706"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/observer.js",
+          "before": null,
+          "after": "46b7b8125b73d04e8ead70f8e49544df87bfaac4f8d0f2709c21cebaa0089b37"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/kimi_agent/services.py",
+          "before": null,
+          "after": "54cc8bd48590c668f45c7dc670837998514023453e8dda0f498215a5f4b73dd3"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/pyproject.toml",
+          "before": null,
+          "after": "f82c9dba043bb942ed174c71f173ae0af766bb8341dc7e1c4770996931d09d8e"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/README.md",
+          "before": null,
+          "after": "dbceb9c50923ba08439fdca983fd7926fe9d9505a74f30d505485d2af3705251"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/teams.example.json",
+          "before": null,
+          "after": "ede192e35e4b1b98116591e0aca755dea5f92bbfdf1b882d826f9330f8f7e375"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/tests/fixtures/chat.html",
+          "before": null,
+          "after": "113b419ca55376e3f008550069c72ecbe095133817c64e4c04e095a2526aa31b"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/tests/test_browser.py",
+          "before": null,
+          "after": "537ea30ea592ca9b96d0f8741192e8713f5cbd730c2bc45a6aac2720c605ca07"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/tests/test_core.py",
+          "before": null,
+          "after": "761b09295490936d22f573160ce07cf0e6ab26fce536e534b28500b72f4511d1"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/tests/test_dom.py",
+          "before": null,
+          "after": "db69c1fbb698b122cd5f6d3a3113cc5139d559046f1d3e398da46de708ec45cd"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/tests/test_keepawake_wire.py",
+          "before": null,
+          "after": "803a1fc4943ba48d12fd011e59b59bf08c6203389ef6b7afd72d384bdf8be0cd"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/tests/test_keepawake.py",
+          "before": null,
+          "after": "00869c96e1e31bc04c6df84f737714a6b5b54e9abd301f4466dec9ed20e322a4"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/tests/test_recovery.py",
+          "before": null,
+          "after": "d55f4c89a7384202686c38113c4d8dabff8791f65d55b99ebadb9fdeb9a3cea2"
+        },
+        {
+          "id": "artifact:tools/kimi-agent/tests/test_services.py",
+          "before": null,
+          "after": "2b4683538f1d87cdd41758bffc06c5641e0f4c068071c662045506d23ad447ea"
+        }
+      ]
     }
   ]
 }
