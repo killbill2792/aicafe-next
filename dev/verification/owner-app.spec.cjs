@@ -830,6 +830,48 @@ test("mobile composer remains focused and streamed text stays visible across a r
   }
 });
 
+test("streamed text stays visible through the real native reconnect route and accepts a shorter completion", async ({ page }, testInfo) => {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
+  const composer = page.getByRole("textbox", { name: "Message Luna" });
+  const input = "UI native reconnect proof " + testInfo.project.name;
+  const shown = "I checked the stock ledger.";
+  const corrected = "I checked the stock";
+  const streamPath = /\/api\/managed-conversations\/[^/]+\/events$/;
+  let connections = 0;
+  page.on("request", request => {
+    if (request.method() === "GET" && streamPath.test(new URL(request.url()).pathname)) connections++;
+  });
+  await composer.fill(input);
+  await composer.press("Enter");
+  const reply = page.getByText(shown, { exact: true });
+  await expect(reply).toBeVisible({ timeout: 15000 });
+  const first = await reply.elementHandle();
+  await composer.fill("Please also check the invoice");
+  await expect(composer).toBeFocused();
+  await expect(page.getByText("Supplier confirmation is pending.", { exact: true })).toBeVisible({ timeout: 15000 });
+  expect(connections).toBeGreaterThanOrEqual(1);
+  await expect(reply).toBeVisible();
+  expect(await reply.evaluate((node, original) => node === original, first)).toBe(true);
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("Please also check the invoice");
+  await expect(page.getByText(corrected, { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(reply).toHaveCount(0);
+  await expect(composer).toHaveValue("Please also check the invoice");
+  await noHorizontalScroll(page);
+  await capture(page, "native-stream-reconnect", testInfo);
+  // A fresh document has no mounted projection and reads native saved history.
+  await page.reload();
+  await expect(page.getByText(corrected, { exact: true }).last()).toBeVisible({ timeout: 30000 });
+  await expect(page.getByText(input, { exact: true })).toHaveCount(1);
+  await expect(reply).toHaveCount(0);
+});
+
 test("native chart renders and exports without using the hosted computer",async({page},testInfo)=>{
   test.skip(!desktop(testInfo));
   await signIn(page);

@@ -291,6 +291,24 @@ it("preserves a displayed prefix when saved progress lags in the same active tur
   expect(applyConversationEvent(open, snapshot(item("I checked"), "other-turn")).items).toEqual([item("I checked")]);
 });
 
+it("accepts a shorter native completion and never treats saved progress as a terminal correction", () => {
+  const shown: ConversationItem = { ...completed, status: "in_progress", content: [{ type: "output_text", text: "Stock verified and counted." }] };
+  const open: ConversationHistory = { ...initial, status: "in_progress", activeTurnId: "t1", items: [shown] };
+  const progress: ConversationEvent = { type: "aicafe.session.saved_text", item_id: "m1", turn_id: "t1", content_index: 0, text: "Stock verified" };
+  expect(applyConversationEvent(open, progress)).toBe(open);
+  expect(applyConversationEvent(open, { ...progress, turn_id: "other" })).toBe(open);
+  expect(applyConversationEvent(initial, progress)).toBe(initial);
+  const done = applyConversationEvent(open, { ...progress, type: "agent.session.turn.output_text.done" });
+  expect(done.items[0]).toMatchObject({ content: [{ text: "Stock verified" }] });
+  const cancelled = applyConversationEvent(open, { type: "agent.session.turn.cancelled", turn: { id: "t1", status: "cancelled" } });
+  expect(applyConversationEvent(cancelled, { ...progress, text: "Stock verified and counted twice." })).toBe(cancelled);
+  const saved: ConversationHistory = { ...initial, latestTurn: { id: "t1", status: "cancelled" },
+    items: [{ ...shown, status: "incomplete", content: [{ type: "output_text", text: "Stock verified" }] }] };
+  const snapshot: ConversationEvent = { type: "aicafe.session.snapshot", history: saved };
+  expect(applyConversationEvent(cancelled, snapshot)).toEqual(saved);
+  expect(applyConversationEvent(initial, snapshot)).toEqual(saved);
+});
+
 it("reconciles reconnect text independently by content index", () => {
   const message = (first: string, second: string): ConversationItem => ({
     ...completed, status: "in_progress", content: [

@@ -93,7 +93,15 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       } as const;
       const content = [...item.content];
       const previous = content[event.content_index];
-      if (event.type === "aicafe.session.saved_text" && previous?.type === "output_text" && previous.text.startsWith(event.text)) return history;
+      if (event.type === "aicafe.session.saved_text") {
+        // The server emits saved_text only for a strictly advancing saved prefix.
+        // It is not a native completion or a replacement for a terminal item.
+        if (!existing || existing.role !== "assistant" || existing.turn_id !== event.turn_id ||
+          existing.status !== "in_progress" ||
+          (history.latestTurn?.id === event.turn_id && ["completed", "failed", "cancelled"].includes(history.latestTurn.status))) return history;
+        if (history.activeTurnId === event.turn_id && event.text && previous?.type === "output_text" &&
+          previous.text.startsWith(event.text)) return history;
+      }
       const text = event.type === "agent.session.turn.output_text.delta" && previous?.type === "output_text"
         ? previous.text + event.text
         : event.text;
