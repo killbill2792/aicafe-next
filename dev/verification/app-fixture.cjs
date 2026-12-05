@@ -160,6 +160,7 @@ const now = () => Math.floor(Date.now() / 1000);
 function emulator() {
   const agents = new Map(), sessions = new Map(), automations = new Map(), vaults = new Map(), credentials = new Map();
   const subscribers = new Map();
+  const reconnectProofs = new Map();
   const emit = (sessionId, event) => {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
@@ -243,6 +244,53 @@ function emulator() {
       return finish();
     }
     emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
+    // Synthetic provider sequence: live text outruns saved history, the
+    // subscription closes, and the next stream receives an overlapping delta.
+    // Native completion deliberately corrects the displayed text to a prefix.
+    if (input.startsWith("UI native reconnect proof ")) {
+      const label = input.slice("UI native reconnect proof ".length);
+      const prefix = "Reconnect " + label + ": I checked";
+      const corrected = prefix + " the stock";
+      const shown = corrected + " ledger.";
+      const proof = reconnectProofs.get(label);
+      proof.initialSubscriptions = subscribers.get(s.id)?.size ?? 0;
+      s.activeReconnectProof = proof;
+      const item = { ...text(turn, "assistant", prefix, "final_answer"), status: "in_progress" };
+      const delta = value => ({ type: "agent.session.turn.output_text.delta", turn_id: turn, item_id: item.id, content_index: 0, delta: value });
+      const save = (value, status = "in_progress") => {
+        const updated = { ...item, status, content: [{ type: "output_text", text: value }] };
+        const index = s.items.findIndex(existing => existing.id === item.id);
+        if (index < 0) s.items.push(updated);
+        else s.items[index] = updated;
+        return updated;
+      };
+      setTimeout(() => {
+        save(prefix);
+        emit(s.id, { type: "agent.session.turn.item.added", item: { ...item, content: [] } });
+        emit(s.id, delta(shown));
+      }, 250);
+      setTimeout(() => {
+        proof.disconnected = true;
+        s.reconnectProof = () => {
+          setTimeout(() => {
+            save(corrected);
+            emit(s.id, delta(" the stock"));
+            const marker = text(turn, "assistant", "Supplier confirmation is pending (" + label + ").", "commentary");
+            s.items.push(marker);
+            emit(s.id, { type: "agent.session.turn.item.done", item: marker });
+          }, 1000);
+          setTimeout(() => {
+            const settled = save(corrected, "completed");
+            emit(s.id, { type: "agent.session.turn.output_text.done", turn_id: turn, item_id: item.id, content_index: 0, text: corrected });
+            emit(s.id, { type: "agent.session.turn.item.done", item: settled });
+            proof.completed = true;
+            finish();
+          }, 5000);
+        };
+        for (const res of [...(subscribers.get(s.id) ?? [])]) res.end();
+      }, 2200);
+      return;
+    }
     let delay = 250;
     for (const item of items) {
       const at = delay;
@@ -279,6 +327,10 @@ function emulator() {
     const body = req.method === "GET" || req.method === "DELETE" ? {} : await new Promise((resolve) => { let s = ""; req.on("data", (c) => s += c); req.on("end", () => resolve(s ? JSON.parse(s) : {})); });
     const send = (status, value) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
     const list = (data) => send(200, { object: "list", data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
+    if (p === "/fixture/reconnect-proof" && req.method === "GET") {
+      const proof = reconnectProofs.get(url.searchParams.get("label"));
+      return proof ? send(200, proof) : send(404, { error: "Unknown fixture replay" });
+    }
     let m;
     const matchesMetadata = (value) => [...url.searchParams].filter(([k]) => k.startsWith("metadata["))
       .every(([k, v]) => value.metadata?.[k.slice(9, -1)] === v);
@@ -373,7 +425,14 @@ function emulator() {
       if (!rest && req.method === "GET") return send(200, sessionView(s));
       if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; if (body.agent?.model) s.model = body.agent.model; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
       if (!rest && req.method === "DELETE") { sessions.delete(s.id); return send(200, { id: s.id, deleted: true, object: "agent.session.deleted" }); }
-      if (rest === "items") return list(s.items);
+      if (rest === "items") {
+        const proof = s.activeReconnectProof;
+        if (proof?.disconnected && !proof.completed && proof.renewedSubscriptions && subscribers.get(s.id)?.size) {
+          if (url.searchParams.get("order") === "desc") proof.progressReads++;
+          else proof.snapshotReads++;
+        }
+        return list(s.items);
+      }
       if (rest === "turns") return list([...s.turns].reverse());
       if (rest === "artifacts") return list(s.artifacts ?? []);
       if ((m = rest.match(/^artifacts\/([^/]+)\/content$/))) {
@@ -387,6 +446,13 @@ function emulator() {
         if (!subscribers.has(s.id)) subscribers.set(s.id, new Set());
         subscribers.get(s.id).add(res);
         req.on("close", () => subscribers.get(s.id)?.delete(res));
+        const proof = s.activeReconnectProof;
+        if (proof?.disconnected && !proof.completed) proof.renewedSubscriptions++;
+        const resume = s.reconnectProof;
+        if (resume) {
+          delete s.reconnectProof;
+          resume();
+        }
         return;
       }
       if (rest === "events" && req.method === "POST") {
@@ -467,11 +533,18 @@ function emulator() {
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             continue;
           }
+          const messages = (event.input ?? []).map(message => userInput("pending", message.content));
+          const input = inputText(messages);
+          if (input.startsWith("UI native reconnect proof ")) {
+            const label = input.slice("UI native reconnect proof ".length);
+            const proof = reconnectProofs.get(label) ?? { inputs: 0, initialSubscriptions: 0, disconnected: false, renewedSubscriptions: 0, snapshotReads: 0, progressReads: 0, completed: false };
+            proof.inputs++;
+            reconnectProofs.set(label, proof);
+          }
           const key = req.headers["idempotency-key"];
           if (key && s.keys?.has(key)) continue;
           (s.keys ??= new Set()).add(key);
-          const messages = (event.input ?? []).map(message => userInput("pending", message.content));
-          completeTurn(s, inputText(messages), { stream: true });
+          completeTurn(s, input, { stream: true });
           for (const user of messages) {
             user.turn_id = s.turns.at(-1)?.id ?? user.turn_id;
             s.items.push(user);

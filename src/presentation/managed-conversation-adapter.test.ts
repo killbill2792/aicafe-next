@@ -257,6 +257,83 @@ it("recovers hosted activity without inventing screenshots or duplicating comman
   expect(history.environment).toMatchObject({ resetCount: 1, status: "pending" });
 });
 
+it("preserves a displayed prefix when saved progress lags in the same active turn", () => {
+  const item = (text: string, status: "in_progress" | "completed" = "in_progress"): ConversationItem => ({
+    ...completed, status, content: [{ type: "output_text", text }],
+  });
+  const snapshot = (message: ConversationItem, activeTurnId = "t1"): ConversationEvent => ({
+    type: "aicafe.session.snapshot",
+    history: { ...initial, status: "in_progress", activeTurnId, items: [message] },
+  });
+  const shown = item("I checked the stock ledger.");
+  const open = { ...initial, status: "in_progress" as const, activeTurnId: "t1", items: [shown] };
+  expect(applyConversationEvent(open, snapshot(item("I checked"))).items).toEqual([item("I checked")]);
+  let history = applyConversationEvent(open, snapshot(item("I checked")), true);
+  expect(history.items).toEqual([shown]);
+  const saved: ConversationEvent = {
+    type: "aicafe.session.saved_text", item_id: "m1", turn_id: "t1", content_index: 0,
+    text: "I checked the stock",
+  };
+  history = applyConversationEvent(history, saved);
+  expect(history.items).toEqual([shown]);
+
+  const advanced = item("I checked the stock ledger. A delivery is due.");
+  history = applyConversationEvent(history, { ...saved, text: "I checked the stock ledger. A delivery is due." });
+  expect(history.items).toEqual([advanced]);
+  // Native completion is authoritative even if it is a shorter prefix.
+  const done = applyConversationEvent(history, {
+    ...saved, type: "agent.session.turn.output_text.done", text: "I checked the stock ledger.",
+  });
+  expect(done.items).toEqual([shown]);
+  const final = item("A delivery is due tomorrow.", "completed");
+  expect(applyConversationEvent(history, snapshot(final), true).items).toEqual([final]);
+  const corrected = item("I still need the stock ledger.");
+  expect(applyConversationEvent(open, snapshot(corrected), true).items).toEqual([corrected]);
+  expect(applyConversationEvent(open, snapshot(item("I checked"), "other-turn"), true).items).toEqual([item("I checked")]);
+});
+
+it("accepts a shorter native completion and never treats saved progress as a terminal correction", () => {
+  const shown: ConversationItem = { ...completed, status: "in_progress", content: [{ type: "output_text", text: "Stock verified and counted." }] };
+  const open: ConversationHistory = { ...initial, status: "in_progress", activeTurnId: "t1", items: [shown] };
+  const progress: ConversationEvent = { type: "aicafe.session.saved_text", item_id: "m1", turn_id: "t1", content_index: 0, text: "Stock verified" };
+  expect(applyConversationEvent(open, progress)).toBe(open);
+  expect(applyConversationEvent(open, { ...progress, turn_id: "other" })).toBe(open);
+  expect(applyConversationEvent(initial, progress)).toBe(initial);
+  const done = applyConversationEvent(open, { ...progress, type: "agent.session.turn.output_text.done" });
+  expect(done.items[0]).toMatchObject({ content: [{ text: "Stock verified" }] });
+  const cancelled = applyConversationEvent(open, { type: "agent.session.turn.cancelled", turn: { id: "t1", status: "cancelled" } });
+  expect(applyConversationEvent(cancelled, { ...progress, text: "Stock verified and counted twice." })).toBe(cancelled);
+  const saved: ConversationHistory = { ...initial, latestTurn: { id: "t1", status: "cancelled" },
+    items: [{ ...shown, status: "incomplete", content: [{ type: "output_text", text: "Stock verified" }] }] };
+  const snapshot: ConversationEvent = { type: "aicafe.session.snapshot", history: saved };
+  expect(applyConversationEvent(cancelled, snapshot)).toEqual(saved);
+  expect(applyConversationEvent(initial, snapshot)).toEqual(saved);
+});
+
+it("reconciles reconnect text independently by content index", () => {
+  const message = (first: string, second: string): ConversationItem => ({
+    ...completed, status: "in_progress", content: [
+      { type: "output_text", text: first },
+      { type: "output_text", text: second },
+    ],
+  });
+  const shown = message("Stock ledger checked.", "Delivery on Monday.");
+  const open: ConversationHistory = { ...initial, status: "in_progress", activeTurnId: "t1", items: [shown] };
+  const saved: ConversationEvent = {
+    type: "aicafe.session.snapshot",
+    history: { ...open, items: [message("Stock ledger", "Delivery on Tuesday.")] },
+  };
+  const expected = message("Stock ledger checked.", "Delivery on Tuesday.");
+  const recovered = applyConversationEvent(open, saved, true);
+  expect(recovered.items).toEqual([expected]);
+  expect(applyConversationEvent(recovered, saved, true).items).toEqual([expected]);
+  expect(applyConversationEvent(recovered, saved).items).toEqual(saved.history.items);
+  expect(applyConversationEvent(recovered, {
+    type: "aicafe.session.saved_text", item_id: "m1", turn_id: "t1", content_index: 1,
+    text: "Delivery on Tuesday. Confirmed.",
+  }).items).toEqual([message("Stock ledger checked.", "Delivery on Tuesday. Confirmed.")]);
+});
+
 it("does not turn a transport error into a failed model reply", () => {
   const running: ConversationHistory = {...initial,status:"in_progress",activeTurnId:"root",items:[completed]};
   const transportError = applyConversationEvent(running,{type:"error",error:{code:"internal_error",message:"An internal error occurred."}});

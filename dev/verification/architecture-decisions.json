@@ -6816,6 +6816,58 @@
           "after": "7bfcbb098c492b816a82229332002bfb66302460ec900bd7a27cc972a25429c6"
         }
       ]
+    },
+    {
+      "id": "team1-preserve-streamed-prefix-across-reconnect",
+      "title": "Keep shown text visible while native saved progress catches up",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Provider history remains authoritative. The mounted reducer retains a compatible prefix only on the first renewed snapshot; ordinary refreshes and native completion replace it. Existing saved_text is strictly advancing relative to the server snapshot, not evidence of global freshness. No new runtime store, provider read or dependency. A shorter authoritative in-progress reconnect snapshot remains indistinguishable without native ordering evidence; this is a transient display hold, not a monotonic history claim.",
+      "evidence": [
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Reconnect provenance limits temporary hold; ordinary shorter refresh and terminal replacement accepted."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Tests distinguish recovery snapshot from ordinary shorter saved refresh and preserve terminal and cancellation behavior."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Provider emulator records real subscription renewal, saved reads while subscribed and input calls before deduplication."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Unique browser replay prevents prior-project locator collisions; actual provider counters, stable DOM, focus/draft, shorter completion, independent authenticated context. Existing #40 and original reconnect test retained. New exact-head execution pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
+          "after": "466060d26250544570e9148ee8d83ca0acbcca9a0e847d0a1d78dc899c9be533"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.setup.cjs",
+          "before": "696538a520e33778d28bc6e6bae44e625ed41186bf81a60ec396745b494a2b3e",
+          "after": "768424929425817a3efe8e96adb6c0495feef2f535a10e718308e371cecbd31b"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
+          "after": "6e0604232546692e100c581423a5e77c52cdede96cb168fa607e1911ac28e55f"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
+          "after": "e4fb2488838bee2acf6f20bb38b814a13cdb864122a820894d6321aad71458cd"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
+          "after": "f306fa81ef0a7569ba9f628675cbb5b84a35924329bf6f114583b88977086442"
+        }
+      ]
     }
   ]
 }
