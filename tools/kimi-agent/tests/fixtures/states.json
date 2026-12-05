@@ -1,0 +1,8 @@
+[
+  {"name":"reply running","dom":"<main><button data-testid='stop-button'>Stop</button><div id='prompt-textarea' contenteditable='true'></div></main>","state":{"busy":true,"ready":true},"previous":"ready","expected":"busy"},
+  {"name":"reply complete","dom":"<main><div data-message-author-role='assistant'>Done</div><div id='prompt-textarea' contenteditable='true'></div></main>","state":{"ready":true},"previous":"busy","expected":"reply_finished"},
+  {"name":"error","dom":"<main><div role='alert'>Something went wrong</div></main>","state":{"error":true},"previous":"busy","expected":"error"},
+  {"name":"login","dom":"<main><a href='/auth/login'>Log in</a></main>","state":{"login":true},"previous":null,"expected":"login"},
+  {"name":"wrong account","dom":"<main><h1>You don't have access</h1></main>","state":{"wrong_account":true},"previous":null,"expected":"wrong_account"},
+  {"name":"not found","dom":"<main><h1>Conversation not found</h1></main>","state":{"missing":true},"previous":null,"expected":"thread_not_found"}
+]

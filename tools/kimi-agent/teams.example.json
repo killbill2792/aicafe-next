@@ -1,0 +1,8 @@
+{
+  "team1": {"url":"https://chatgpt.com/c/11111111-1111-1111-1111-111111111111","browser_context_id":"PROFILE_A","pr":null},
+  "team2": {"url":"https://chatgpt.com/c/22222222-2222-2222-2222-222222222222","browser_context_id":"PROFILE_B","pr":null},
+  "team3": {"url":"https://chatgpt.com/c/33333333-3333-3333-3333-333333333333","browser_context_id":"PROFILE_C","pr":null},
+  "team4": {"url":"https://chatgpt.com/c/44444444-4444-4444-4444-444444444444","browser_context_id":"PROFILE_D","pr":null},
+  "team5": {"url":"https://chatgpt.com/c/55555555-5555-5555-5555-555555555555","browser_context_id":"PROFILE_E","pr":null},
+  "team6": {"url":"https://chatgpt.com/c/66666666-6666-6666-6666-666666666666","browser_context_id":"PROFILE_A","pr":null}
+}
