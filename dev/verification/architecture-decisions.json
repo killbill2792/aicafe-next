@@ -6844,6 +6844,30 @@
           "after": "e814e9ff4c285456875968a6319284185275d047d904c31d66a6a8ed0422179c"
         }
       ]
+    },
+    {
+      "id": "team5-real-workforce-vendor-grant-fence",
+      "title": "Exercise actual Toast evidence through existing disposable workforce grant and MCP response boundary",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Extend the existing scoped PostgreSQL test, using its existing database and actual application-role WorkforceStore, official MCP transport and employee route. No new DB setup, runner, production code or runtime contract. Vendor and Supabase REST transport are synthetic; native provider provisioning and shared knowledge are not claimed. Preserve original callback-level grant tests. Current-head CI required.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Two independently scoped employee rows and memberships use the actual application role. Both receive distinct stock observations through the real Toast connector/employee MCP route. Bidirectional wrong-location denial precedes vendor transport. Revoke and restore a real membership during a successful vendor fetch; a new revoked call and the materialized in-flight response must return empty 401; fresh reads succeed for both tenants. No model calls or owner-route provisioning claim. CI pending."
+        },
+        {
+          "path": "dev/verification/team5-toast-fixture.cjs",
+          "observation": "Reuses existing synthetic vendor HTTP, separate restaurant and bearer identities, not a replacement connector."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
+          "after": "ff5d0e3578e5a9e1138d46b57893e63195d4359f76ddb7a00f982be5f64a07b8"
+        }
+      ]
     }
   ]
 }

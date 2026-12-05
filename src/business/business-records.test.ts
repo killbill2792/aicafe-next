@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
@@ -10,7 +10,11 @@ import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BusinessRecords } from "./business-records";
-import { serveBusinessMcp } from "../integration/business-mcp";
+import { connectLiveToast, serveBusinessMcp } from "../integration/business-mcp";
+import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { POST as employeeMcpPost } from "../../app/api/employee-mcp/route";
+import toastFixture from "../../dev/verification/team5-toast-fixture.cjs";
 import { Membership, WorkforceStore } from "./workforce-store";
 
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
@@ -91,6 +95,8 @@ describe("shared Supabase owner identity", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 });
+
+vi.mock("server-only", () => ({}));
 
 describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   let admin: Client;
@@ -1378,6 +1384,148 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await fresh.toast!.read(input)).toMatchObject({ source: "synthetic vendor", cups: 84 });
     expect(await (await fresh.releaseResponse(new Response("New authorized result"))).text()).toBe("New authorized result");
   });
+
+  // Team 5: join the common vendor fixture to the existing real PostgreSQL
+  // application-role harness. No new database setup, runner or product adapter.
+  it("fences actual Toast MCP evidence after in-flight grant revoke and restoration across two cafés", async () => {
+    const fixtures = [toastFixture.createToastFixture(), toastFixture.createToastFixture({ secondCafe: true })];
+    const principals = [businessId, otherBusiness].map(businessId => ({ businessId, userId: randomUUID() }));
+    const ids = principals.map(() => randomUUID());
+    const tokens = ids.map(id => id + "." + createHmac("sha256", "team5-disposable-secret").update(id).digest("base64url"));
+    const control = "https://supabase.fixture.test";
+    const clients: McpClient[] = [];
+    const unexpected: string[] = [];
+    let rotateOnRead = false, lockProbe = 0, revokedStatus = 0, deliveredVendorResponses = 0;
+    let revokedBody = "";
+    const endpoint = "https://mcp.fixture.test/api/employee-mcp";
+    const input = (restaurantId: string) => ({ restaurantId, operation: "stock/v1/inventory" });
+    const rawRead = (token: string, restaurantId: string) => employeeMcpPost(new Request(endpoint, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: randomUUID(), method: "tools/call", params: { name: "toast_read", arguments: input(restaurantId) } }),
+    }));
+    const native = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
+    const workforce = new Workforce(new ManagedAgents(native, "fixture-model", endpoint), store, "team5-disposable-secret", connectLiveToast);
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce, membership: {} as Membership });
+    try {
+      for (const [index, principal] of principals.entries()) {
+        await admin.query("insert into public.memberships values ($1,$2,'owner',true)", [principal.businessId, principal.userId]);
+        await store.lock(ids[index], async connection => {
+          let employee = await store.reserve(connection, principal, ids[index], {
+            name: "Synthetic vendor investigator " + index, role: "Operations", objectives: "Investigate supply coverage.", autonomous: true,
+          }, createHash("sha256").update(tokens[index]).digest("hex"));
+          employee = await store.providerReference(connection, employee, "agent_id", "team5-vendor-" + ids[index]);
+          await store.setState(connection, employee, "active");
+        });
+      }
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", control);
+      vi.stubEnv("SUPABASE_SERVICE_ROLE", "team5-fixture-service-role");
+      vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 29).toString("base64"));
+      vi.stubEnv("TOAST_ALLOWED_API_HOSTS", new URL(fixtures[0].origin).hostname);
+      const { encryptToken } = await import("../integration/pos/security/tokenCrypto");
+      const connections = principals.map((principal, index) => ({
+        location: { business_id: principal.businessId, restaurant_guid: fixtures[index].restaurantId,
+          verified_at: "2026-11-01T00:00:00Z", toast_time_zone: "America/Los_Angeles", closeout_hour: 4 },
+        credential: { api_origin: fixtures[index].origin, client_id: "synthetic-" + randomUUID(),
+          client_secret_enc: encryptToken("synthetic-secret"), bearer_token_enc: encryptToken(fixtures[index].bearer),
+          bearer_expires_at: new Date(Date.now() + 3600000).toISOString(), retry_after: null,
+          state: "connected", configuration_version: 1, scopes_available: { orders: true, stock: true, labor: true } },
+      }));
+      vi.stubGlobal("fetch", async (resource: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(resource, init), url = new URL(request.url);
+        if (url.origin === fixtures[0].origin) {
+          const index = fixtures.findIndex(f => f.restaurantId === request.headers.get("toast-restaurant-external-id"));
+          if (index < 0) return Response.json({ message: "Forbidden" }, { status: 403 });
+          const response = await fixtures[index].fetch(request);
+          if (response.ok) deliveredVendorResponses++;
+          if (index === 0 && rotateOnRead && response.ok) {
+            rotateOnRead = false;
+            // The connector has received protected evidence, but MCP has not
+            // released it. A DB lock must not span this vendor call.
+            const principal = principals[0];
+            lockProbe = (await admin.query("select user_id from public.memberships where business_id=$1 and user_id=$2 for update nowait",
+              [principal.businessId, principal.userId])).rowCount ?? 0;
+            await admin.query("update public.memberships set can_see_profit=false where business_id=$1 and user_id=$2", [principal.businessId, principal.userId]);
+            try {
+              const revoked = await rawRead(tokens[0], fixtures[0].restaurantId);
+              revokedStatus = revoked.status;
+              revokedBody = await revoked.text();
+            } finally {
+              await admin.query("update public.memberships set can_see_profit=true where business_id=$1 and user_id=$2", [principal.businessId, principal.userId]);
+            }
+          }
+          return response;
+        }
+        if (url.origin === control && request.headers.get("authorization") === "Bearer team5-fixture-service-role") {
+          if (request.method === "POST" && url.pathname === "/rest/v1/rpc/toast_claim_client_budget") return Response.json(null);
+          const row = connections.find(row => url.searchParams.get("business_id") === "eq." + row.location.business_id);
+          if (request.method === "GET" && url.pathname === "/rest/v1/toast_location_mappings") {
+            const restaurant = url.searchParams.get("restaurant_guid");
+            return Response.json(row && (!restaurant || restaurant === "eq." + row.location.restaurant_guid) ? [row.location] : []);
+          }
+          if (request.method === "GET" && url.pathname === "/rest/v1/toast_api_credentials") return Response.json(row ? [row.credential] : []);
+        }
+        unexpected.push(request.method + " " + url.origin + url.pathname);
+        return Response.json({ message: "Unexpected synthetic request" }, { status: 403 });
+      });
+      for (const token of tokens) {
+        const client = new McpClient({ name: "team5-disposable-grant", version: "1.0.0" });
+        clients.push(client);
+        await client.connect(new StreamableHTTPClientTransport(new URL(endpoint), {
+          requestInit: { headers: { Authorization: "Bearer " + token } },
+          fetch: async (url, init) => {
+            const request = new Request(url, init);
+            return request.method === "POST" ? employeeMcpPost(request) : new Response(null, { status: 405 });
+          },
+        }));
+      }
+      const read = async (index: number) => {
+        const result = await clients[index].callTool({ name: "toast_read", arguments: input(fixtures[index].restaurantId) });
+        expect(result.isError ?? false, JSON.stringify(result.content)).toBe(false);
+        const content = result.content as Array<{ text: string }>;
+        const evidence = JSON.parse(content[0].text);
+        expect(evidence).toMatchObject({ source: "Live Toast API", restaurantId: fixtures[index].restaurantId, status: 200,
+          payload: [{ guid: expect.any(String), status: "OUT_OF_STOCK" }] });
+        return evidence.payload[0].guid;
+      };
+      const firstStock = await read(0);
+      const secondStock = await read(1);
+      expect(firstStock).not.toBe(secondStock);
+      const beforeDenials = fixtures.map(f => f.requests.length);
+      for (const index of [0, 1]) {
+        const { tools } = await clients[index].listTools();
+        expect(tools.map(t => t.name)).toContain("toast_read");
+        expect(tools.map(t => t.name)).not.toContain("query_business");
+        const denied = await clients[index].callTool({ name: "toast_read", arguments: input(fixtures[1 - index].restaurantId) });
+        expect(denied.isError).toBe(true);
+        expect(JSON.stringify(denied.content)).toContain("unauthorized_location");
+      }
+      expect(fixtures.map(f => f.requests.length)).toEqual(beforeDenials);
+      rotateOnRead = true;
+      const stale = await rawRead(tokens[0], fixtures[0].restaurantId);
+      expect(rotateOnRead).toBe(false);
+      expect(lockProbe).toBe(1);
+      expect(revokedStatus).toBe(401);
+      expect(revokedBody).toBe("");
+      expect(stale.status).toBe(401);
+      expect(await stale.text()).toBe("");
+      expect(stale.headers.get("cache-control")).toBe("no-store");
+      // A successful vendor response was withheld, not an unrelated error.
+      expect(deliveredVendorResponses).toBe(3);
+      expect(fixtures.map(f => f.requests.length)).toEqual([beforeDenials[0] + 1, beforeDenials[1]]);
+      expect(await read(1)).toBe(secondStock);
+      expect(await read(0)).toBe(firstStock);
+      expect(deliveredVendorResponses).toBe(5);
+      expect(unexpected).toEqual([]);
+    } finally {
+      for (const client of clients) await client.close();
+      runtime.mockRestore();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await admin.query("delete from aicafe_workforce.employees where id=any($1::uuid[])", [ids]);
+      await admin.query("delete from public.memberships where user_id=any($1::uuid[])", [principals.map(p => p.userId)]);
+    }
+  }, 20000);
 
   it("carries an unfamiliar business objective into native work and a named handoff", async () => {
     const requester = "55555555-2222-4555-8555-555555555551";
