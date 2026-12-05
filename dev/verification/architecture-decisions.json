@@ -6793,11 +6793,11 @@
       "title": "Common synthetic vendor acceptance through existing MCP",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Exact-scoped test fixtures and recorded provider/MCP integration only. Native ManagedAgents approval transport and existing Toast client are reused; simulated supplier grants, delivery and scoped memory callbacks are test doubles. No production authorization, connector, dependency or runtime contract added. Current-main baseline 85d2d60e04cfdc6d88a64bcb396db6d97a2972a2. All assertions require fresh GitHub Actions verification.",
+      "rationale": "Exact-scoped test fixtures and recorded provider/MCP integration only. Native ManagedAgents approval transport and existing Toast client are reused; simulated supplier grants, delivery and scoped memory callbacks are test doubles. No production authorization, connector, dependency or runtime contract added. Current-main baseline 85d2d60e04cfdc6d88a64bcb396db6d97a2972a2. All assertions require fresh GitHub Actions verification. Second synthetic vendor identity, explicit modifier observations and labor time-entry source evidence extend the existing recorded MCP journey only; no actual shared DB/grant or semantic learning proof.",
       "evidence": [
         {
           "path": "dev/verification/team5-toast-fixture.cjs",
-          "observation": "Synthetic Toast HTTP, pagination, stock and staged follow-up."
+          "observation": "Synthetic Toast HTTP, pagination, stock and staged follow-up. A second independent restaurant supplies distinct product/modifier IDs and worked-hour observations; no assumed recipe quantities."
         },
         {
           "path": "dev/verification/team5-supplier-fixture.cjs",
@@ -6805,7 +6805,7 @@
         },
         {
           "path": "tests/team5/toast-mcp.test.mjs",
-          "observation": "Existing native approval SDK event, denied/mismatched/replayed requests, single supplier effect, distinct sessions, scoped memory and fresh MCP stock; replica denial retained. Recorded provider only, CI pending. Adds explicit native pageSize 100 continuation with short/empty terminal pages, unique IDs, independent totals, request spacing and synthetic 429 cooldown/recovery. CI required; no autonomous continuation claim."
+          "observation": "Existing native approval SDK event, denied/mismatched/replayed requests, single supplier effect, distinct sessions, scoped memory and fresh MCP stock; replica denial retained. Recorded provider only, CI pending. Adds explicit native pageSize 100 continuation with short/empty terminal pages, unique IDs, independent totals, request spacing and synthetic 429 cooldown/recovery. CI required; no autonomous continuation claim. Both tenants have positive native Toast reads and bidirectional cross-location denial before vendor requests; evaluator checks modifier identity and sales/worked-hour deterioration without inventing payroll or causality. CI pending."
         },
         {
           "path": "docs/handoffs/team5.md",
@@ -6831,7 +6831,7 @@
         {
           "id": "artifact:dev/verification/team5-toast-fixture.cjs",
           "before": null,
-          "after": "fb62fe2b497332e1c8140842c40a1ee8eb203192275f5d6155ff8622cd87c7cd"
+          "after": "36b25647e3a18d94aac19a30e86494febbb683047935cc0e36f2dfe3ddf164a0"
         },
         {
           "id": "artifact:docs/handoffs/team5.md",
@@ -6841,7 +6841,7 @@
         {
           "id": "artifact:tests/team5/toast-mcp.test.mjs",
           "before": null,
-          "after": "452bf653582d8eff9e45ef6abfe49704b28dcf4d34595a112e4d7e7234ac77f9"
+          "after": "bc5876b53939031967e8b7f1cecca7f4ad1e22107052a87f4276ba872e7807a3"
         }
       ]
     }

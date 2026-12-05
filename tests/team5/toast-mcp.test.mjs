@@ -15,6 +15,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 it('reads synthetic vendor evidence through existing MCP, never replica SQL', async () => {
   const fixture = fixtureModule.createToastFixture();
+  const second = fixtureModule.createToastFixture({ secondCafe: true });
   const tenant = randomUUID(), foreign = randomUUID();
   const control = 'https://supabase.fixture.test';
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', control);
@@ -27,6 +28,9 @@ it('reads synthetic vendor evidence through existing MCP, never replica SQL', as
     state: 'connected', configuration_version: 1, scopes_available: { orders: true, stock: true } };
   const location = { business_id: tenant, restaurant_guid: fixture.restaurantId,
     verified_at: '2026-11-01T00:00:00Z', toast_time_zone: 'America/Los_Angeles', closeout_hour: 4 };
+  const secondCredential = { ...credential, client_id: 'synthetic-' + randomUUID(),
+    bearer_token_enc: encryptToken(second.bearer), scopes_available: { orders: true, stock: true, labor: true } };
+  const secondLocation = { ...location, business_id: foreign, restaurant_guid: second.restaurantId };
   const unexpected = [];
   let disconnected = false;
   let rateLimitNextBulk = false;
@@ -34,6 +38,7 @@ it('reads synthetic vendor evidence through existing MCP, never replica SQL', as
   vi.stubGlobal('fetch', async (input, init) => {
     const request = new Request(input, init), url = new URL(request.url);
     if (url.origin === fixture.origin) {
+      if (request.headers.get('toast-restaurant-external-id') === second.restaurantId) return second.fetch(request);
       if (url.pathname === '/orders/v2/ordersBulk') {
         bulkArrivals.push(performance.now());
         if (rateLimitNextBulk) {
@@ -50,10 +55,12 @@ it('reads synthetic vendor evidence through existing MCP, never replica SQL', as
       const own = url.searchParams.get('business_id') === 'eq.' + tenant;
       if (request.method === 'GET' && url.pathname === '/rest/v1/toast_location_mappings') {
         const restaurant = url.searchParams.get('restaurant_guid');
-        return Response.json(own && (!restaurant || restaurant === 'eq.' + fixture.restaurantId) ? [location] : []);
+        const row = own ? location : url.searchParams.get('business_id') === 'eq.' + foreign ? secondLocation : null;
+        return Response.json(row && (!restaurant || restaurant === 'eq.' + row.restaurant_guid) ? [row] : []);
       }
       if (request.method === 'GET' && url.pathname === '/rest/v1/toast_api_credentials') {
-        return Response.json(own && !disconnected ? [credential] : []);
+        return Response.json(own ? (!disconnected ? [credential] : [])
+          : url.searchParams.get('business_id') === 'eq.' + foreign ? [secondCredential] : []);
       }
       if (request.method === 'PATCH' && url.pathname === '/rest/v1/toast_api_credentials') {
         expect(own).toBe(true);
@@ -296,6 +303,48 @@ it('reads synthetic vendor evidence through existing MCP, never replica SQL', as
     disconnected = true;
     expect((await invoke(employee, 'toast_read', { restaurantId: fixture.restaurantId, operation: 'orders/v2/ordersBulk', query: { businessDate: '20261123' } })).isError).toBe(true);
     expect(fixture.requests).toHaveLength(beforeDisconnect);
+    // Both synthetic cafés now have a positive native vendor path. The first
+    // credential is restored solely for the independent cross-location probe.
+    disconnected = false;
+    const ownDiscovery = JSON.parse((await invoke(outsider, 'toast_operations')).content[0].text);
+    expect(ownDiscovery.locations).toMatchObject([{ restaurant_guid: second.restaurantId }]);
+    const secondRead = async (operation, query) => {
+      const result = await invoke(outsider, 'toast_read', { restaurantId: second.restaurantId, operation, query });
+      expect(result.isError ?? false, result.content?.[0]?.text).toBe(false);
+      const body = JSON.parse(result.content[0].text);
+      expect(body).toMatchObject({ source: 'Live Toast API', operation, restaurantId: second.restaurantId, status: 200 });
+      return body.payload;
+    };
+    const firstBefore = fixture.requests.length, secondBefore = second.requests.length;
+    expect((await invoke(employee, 'toast_read', { restaurantId: second.restaurantId, operation: 'orders/v2/ordersBulk', query: { businessDate: '20261109' } })).isError).toBe(true);
+    expect((await invoke(outsider, 'toast_read', { restaurantId: fixture.restaurantId, operation: 'orders/v2/ordersBulk', query: { businessDate: '20261109' } })).isError).toBe(true);
+    expect([fixture.requests.length, second.requests.length]).toEqual([firstBefore, secondBefore]);
+    const prior = await secondRead('orders/v2/ordersBulk', { businessDate: '20261109', page: '1', pageSize: '100' });
+    const later = await secondRead('orders/v2/ordersBulk', { businessDate: '20261121', page: '1', pageSize: '100' });
+    const selections = prior.flatMap(order => order.checks.flatMap(check => check.selections));
+    const wholeItems = selections.filter(item => item.displayName === 'Whole milk latte');
+    const oatItems = selections.filter(item => item.displayName === 'Oat latte');
+    expect([wholeItems.length, oatItems.length]).toEqual([40, 20]);
+    const substitutions = wholeItems.flatMap(item => item.modifiers ?? []);
+    expect(substitutions).toHaveLength(10);
+    expect(new Set(substitutions.map(modifier => modifier.guid)).size).toBe(10);
+    expect(new Set(substitutions.map(modifier => modifier.item.guid)).size).toBe(1);
+    expect(substitutions.every(modifier => modifier.displayName === 'Substitute oat milk' && modifier.quantity === 1)).toBe(true);
+    expect(wholeItems[0].item.guid).not.toBe(oatItems[0].item.guid);
+    expect(substitutions[0].item.guid).not.toBe(oatItems[0].item.guid);
+    expect(JSON.stringify(selections)).not.toMatch(/recipe|fl oz|milliliters/i);
+    expect(prior.every(order => !rows.some(firstOrder => firstOrder.guid === order.guid))).toBe(true);
+    const priorLabor = await secondRead('labor/v1/timeEntries', { businessDate: '20261109' });
+    const laterLabor = await secondRead('labor/v1/timeEntries', { businessDate: '20261121' });
+    // Evaluator-only arithmetic: check amounts and worked hours, not loaded
+    // payroll, contribution or a causal explanation. Never sent to employees.
+    const cents = orders => orders.reduce((sum, order) => sum + Math.round(order.checks[0].amount * 100), 0);
+    const hours = entries => entries.reduce((sum, entry) => sum + entry.regularHours + entry.overtimeHours, 0);
+    expect([prior.length, later.length, cents(prior), cents(later), hours(priorLabor), hours(laterLabor)])
+      .toEqual([100, 100, 53000, 54750, 8, 10]);
+    expect(cents(later) / hours(laterLabor)).toBeLessThan(cents(prior) / hours(priorLabor));
+    expect(fixture.requests).toHaveLength(firstBefore);
+    expect(second.requests).toHaveLength(secondBefore + 4);
     expect(unexpected).toEqual([]);
   } finally { await employee.close(); await outsider.close(); }
 }, 120000);

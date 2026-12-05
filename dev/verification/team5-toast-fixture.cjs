@@ -2,7 +2,7 @@
 // No network fallback, Supabase writes, agent runtime, or evaluator hints.
 const { randomUUID } = require('node:crypto');
 
-function createToastFixture() {
+function createToastFixture({ secondCafe = false } = {}) {
   const restaurantId = randomUUID();
   const bearer = 'synthetic-' + randomUUID();
   const origin = 'https://ws-sandbox-api.toasttab.com';
@@ -11,10 +11,18 @@ function createToastFixture() {
     { guid: randomUUID(), name: 'Oat latte', cents: 650 },
     { guid: randomUUID(), name: 'Pastry', cents: 500 },
   ];
+  // A distinct business with its own item and modifier identifiers. No recipe
+  // quantity or ingredient conversion is inferred from a menu selection.
+  const whole = { guid: randomUUID(), name: 'Whole milk latte', cents: 575 };
+  const milkOptions = { guid: randomUUID() };
+  const oatSubstitution = { guid: randomUUID() };
+  if (secondCafe) menu.push(whole);
+  const laborEmployee = { guid: randomUUID() };
   const days = new Map();
   for (let day = 9; day <= 23; day++) {
     const date = new Date(Date.UTC(2026, 10, day)).toISOString().slice(0, 10).replaceAll('-', '');
-    const counts = [40, day === 21 || day === 22 ? 10 : 40, 20];
+    const counts = secondCafe ? (day === 21 || day === 22 ? [20, 20, 10, 50] : [30, 20, 10, 40])
+      : [40, day === 21 || day === 22 ? 10 : 40, 20];
     const orders = [];
     for (const [i, item] of menu.entries()) {
       for (let j = 0; j < counts[i]; j++) {
@@ -25,12 +33,23 @@ function createToastFixture() {
             taxAmount: 0, paymentStatus: 'CLOSED', closedDate: time, selections: [{
               guid: randomUUID(), entityType: 'MenuItemSelection', item: { guid: item.guid },
               displayName: item.name, quantity: 1, price: item.cents / 100, voided: false,
+              ...(secondCafe && item === whole && j < 10 ? { modifiers: [{
+                guid: randomUUID(), entityType: 'MenuItemSelection', item: oatSubstitution,
+                optionGroup: milkOptions, displayName: 'Substitute oat milk', quantity: 1, price: 0, voided: false,
+              }] } : {}),
             }], payments: [{ guid: randomUUID(), amount: item.cents / 100, tipAmount: 0 }] }],
         });
       }
     }
     days.set(date, orders);
   }
+  const labor = new Map([['20261109', 8], ['20261121', 10]].map(([day, hours]) => {
+    const date = day.slice(0, 4) + '-' + day.slice(4, 6) + '-' + day.slice(6);
+    return [day, [{ guid: randomUUID(), entityType: 'TimeEntry', businessDate: Number(day),
+      employeeReference: laborEmployee, inDate: date + 'T12:00:00.000+0000',
+      outDate: date + 'T' + String(12 + hours).padStart(2, '0') + ':00:00.000+0000',
+      regularHours: hours, overtimeHours: 0, hourlyWage: 20, breaks: [], deleted: false }]];
+  }));
   let followupReleased = false;
   const requests = [];
   async function fetchFixture(input, init) {
@@ -46,6 +65,12 @@ function createToastFixture() {
       // Toast stock is menu-item availability, not raw ingredient liters.
       return Response.json([{ guid: menu[1].guid, itemGuidValidity: 'VALID',
         status: followupReleased ? 'QUANTITY' : 'OUT_OF_STOCK', quantity: followupReleased ? 40 : 0 }]);
+    }
+    if (secondCafe && url.pathname === '/labor/v1/timeEntries') {
+      const day = url.searchParams.get('businessDate');
+      if ([...url.searchParams.keys()].length !== 1 || !['20261109', '20261121'].includes(day)) return error(404);
+      // Stable provider identifiers and actual time entries, not a payroll report.
+      return Response.json(labor.get(day));
     }
     if (url.pathname !== '/orders/v2/ordersBulk') return error(404);
     const q = url.searchParams;
