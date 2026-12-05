@@ -6787,6 +6787,63 @@
           "after": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d"
         }
       ]
+    },
+    {
+      "id": "team5-common-synthetic-vendor-acceptance",
+      "title": "Common synthetic vendor acceptance through existing MCP",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Exact-scoped test fixtures and recorded provider/MCP integration only. Native ManagedAgents approval transport and existing Toast client are reused; simulated supplier grants, delivery and scoped memory callbacks are test doubles. No production authorization, connector, dependency or runtime contract added. Current-main baseline 85d2d60e04cfdc6d88a64bcb396db6d97a2972a2. All assertions require fresh GitHub Actions verification.",
+      "evidence": [
+        {
+          "path": "dev/verification/team5-toast-fixture.cjs",
+          "observation": "Synthetic Toast HTTP, pagination, stock and staged follow-up."
+        },
+        {
+          "path": "dev/verification/team5-supplier-fixture.cjs",
+          "observation": "Synthetic supplier negative controls and independent receipt readback."
+        },
+        {
+          "path": "tests/team5/toast-mcp.test.mjs",
+          "observation": "Existing native approval SDK event, denied/mismatched/replayed requests, single supplier effect, distinct sessions, scoped memory and fresh MCP stock; replica denial retained. Recorded provider only, CI pending. Adds explicit native pageSize 100 continuation with short/empty terminal pages, unique IDs, independent totals, request spacing and synthetic 429 cooldown/recovery. CI required; no autonomous continuation claim."
+        },
+        {
+          "path": "docs/handoffs/team5.md",
+          "observation": "Current-main reconciliation and test-double limitations."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/handoffs/team5.md",
+          "before": null,
+          "after": "84c79a6bf3b2f7ee2bfa4d30616dc36bbff3d4d9d33343306ac322fa8744dc21"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
+          "after": "fbb23611f2c96794968d9787ca7bb954354b0e047fe0732dec919d0e41b632b2"
+        },
+        {
+          "id": "artifact:dev/verification/team5-supplier-fixture.cjs",
+          "before": null,
+          "after": "9a850b063fa3f15f2a33b04487ab91ac70d7141c7dcd6395d06cd89d1d615f88"
+        },
+        {
+          "id": "artifact:dev/verification/team5-toast-fixture.cjs",
+          "before": null,
+          "after": "fb62fe2b497332e1c8140842c40a1ee8eb203192275f5d6155ff8622cd87c7cd"
+        },
+        {
+          "id": "artifact:docs/handoffs/team5.md",
+          "before": null,
+          "after": "84c79a6bf3b2f7ee2bfa4d30616dc36bbff3d4d9d33343306ac322fa8744dc21"
+        },
+        {
+          "id": "artifact:tests/team5/toast-mcp.test.mjs",
+          "before": null,
+          "after": "452bf653582d8eff9e45ef6abfe49704b28dcf4d34595a112e4d7e7234ac77f9"
+        }
+      ]
     }
   ]
 }
