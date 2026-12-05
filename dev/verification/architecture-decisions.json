@@ -6768,23 +6768,23 @@
       "changes": [
         {
           "id": "artifact:dev/verification/toast-autonomy.manual.test.ts",
-          "before": "157f60a8d447da6088f8d9a00b766b99d10d7d82",
+          "before": "0c1d468df2a08d034a0f9fffe8ee651a3c0ac9f3fa88a801e040582449fcbb98",
           "after": null
         },
         {
           "id": "artifact:dev/verification/toast-live-acceptance.test.ts",
-          "before": "bb345f9fde168480a8c8d031010f647b6d5e1ae8",
+          "before": "721a580f454528d5af41f198a589bc2522cc8784693106e2afa59c0e083dd8da",
           "after": null
         },
         {
           "id": "artifact:dev/verification/toast-live-file-acceptance.test.ts",
-          "before": "15461917cdd8836e806f6a12f1d2a71c35559480",
+          "before": "2c2d1e273b0e8e14d2785940be59644eded094d9cd41025f34417c5d3a423892",
           "after": null
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
-          "before": "f18107ce1bb5390e83cb8c17c4a1bb91a266f729",
-          "after": "4d39070a3c8be250431da4fe128ec37922e239e2"
+          "before": "5a0b63cabc7af83ce6a28e10f976954d0c2e16fe47ec83eb4bcf1ce6cdf9123c",
+          "after": "d5919045a2abc133be5db673fb258d94ce89b1de594f8df1e83d2ac0810d8dbf"
         }
       ]
     }
