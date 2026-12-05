@@ -1490,10 +1490,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
   // Team 5: join the common vendor fixture to the existing real PostgreSQL
   // application-role harness. No new database setup, runner or product adapter.
-  it("fences actual Toast MCP evidence after in-flight grant revoke and restoration across two cafés", async () => {
+  it("joins current Toast evidence, shared café correction, role replacement and in-flight grant fencing", async () => {
     const fixtures = [toastFixture.createToastFixture(), toastFixture.createToastFixture({ secondCafe: true })];
     const principals = [businessId, otherBusiness].map(businessId => ({ businessId, userId: randomUUID() }));
-    const ids = principals.map(() => randomUUID());
+    const ids = Array.from({ length: 4 }, () => randomUUID());
+    const knowledgeIds = Array.from({ length: 3 }, () => randomUUID());
+    const ownerTokens = principals.map(() => "synthetic-owner-" + randomUUID());
     const tokens = ids.map(id => id + "." + createHmac("sha256", "team5-disposable-secret").update(id).digest("base64url"));
     const control = "https://supabase.fixture.test";
     const clients: McpClient[] = [];
@@ -1507,19 +1509,27 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
       body: JSON.stringify({ jsonrpc: "2.0", id: randomUUID(), method: "tools/call", params: { name: "toast_read", arguments: input(restaurantId) } }),
     }));
-    const native = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0 });
+    let nativeRequests = 0;
+    const native = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async () => { nativeRequests++; throw Error("Direct café discovery must not execute a colleague"); } });
     const workforce = new Workforce(new ManagedAgents(native, "fixture-model", endpoint), store, "team5-disposable-secret", connectLiveToast);
-    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce, membership: {} as Membership });
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({
+      workforce, membership: new Membership(control, "team5-fixture-publishable"),
+    });
+    const addEmployee = async (index: number, principalIndex: number) => {
+      await store.lock(ids[index], async connection => {
+        let employee = await store.reserve(connection, principals[principalIndex], ids[index], {
+          name: "Synthetic vendor investigator " + index, role: ["Operations", "Purchasing", "Finance", "Staffing"][index],
+          objectives: "Investigate using current authorized evidence.", autonomous: true,
+        }, createHash("sha256").update(tokens[index]).digest("hex"));
+        employee = await store.providerReference(connection, employee, "agent_id", "team5-vendor-" + ids[index]);
+        await store.setState(connection, employee, "active");
+      });
+    };
     try {
       for (const [index, principal] of principals.entries()) {
         await admin.query("insert into public.memberships values ($1,$2,'owner',true)", [principal.businessId, principal.userId]);
-        await store.lock(ids[index], async connection => {
-          let employee = await store.reserve(connection, principal, ids[index], {
-            name: "Synthetic vendor investigator " + index, role: "Operations", objectives: "Investigate supply coverage.", autonomous: true,
-          }, createHash("sha256").update(tokens[index]).digest("hex"));
-          employee = await store.providerReference(connection, employee, "agent_id", "team5-vendor-" + ids[index]);
-          await store.setState(connection, employee, "active");
-        });
+        await addEmployee(index, index);
       }
       vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", control);
       vi.stubEnv("SUPABASE_SERVICE_ROLE", "team5-fixture-service-role");
@@ -1559,6 +1569,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           }
           return response;
         }
+        // Owner Auth/REST transport is synthetic; memberships come from the
+        // same disposable PostgreSQL database, not a second authority.
+        const ownerIndex = ownerTokens.findIndex(token => request.headers.get("authorization") === "Bearer " + token);
+        if (url.origin === control && ownerIndex >= 0 && request.method === "GET") {
+          const principal = principals[ownerIndex];
+          if (url.pathname === "/auth/v1/user")
+            return Response.json({ id: principal.userId, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} });
+          if (url.pathname === "/rest/v1/memberships") {
+            expect(url.searchParams.get("user_id")).toBe("eq." + principal.userId);
+            expect(url.searchParams.get("role")).toBe("eq.owner");
+            expect(url.searchParams.get("can_see_profit")).toBe("eq.true");
+            const selected = url.searchParams.get("business_id");
+            const { rows } = await admin.query("select business_id,role,can_see_profit from public.memberships where user_id=$1 and role='owner' and can_see_profit", [principal.userId]);
+            return Response.json(rows.filter(row => !selected || selected === "eq." + row.business_id));
+          }
+        }
         if (url.origin === control && request.headers.get("authorization") === "Bearer team5-fixture-service-role") {
           if (request.method === "POST" && url.pathname === "/rest/v1/rpc/toast_claim_client_budget") return Response.json(null);
           const row = connections.find(row => url.searchParams.get("business_id") === "eq." + row.location.business_id);
@@ -1571,9 +1597,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         unexpected.push(request.method + " " + url.origin + url.pathname);
         return Response.json({ message: "Unexpected synthetic request" }, { status: 403 });
       });
-      for (const token of tokens) {
+      const connectEmployee = async (index: number) => {
+        const token = tokens[index];
         const client = new McpClient({ name: "team5-disposable-grant", version: "1.0.0" });
-        clients.push(client);
+        clients[index] = client;
         await client.connect(new StreamableHTTPClientTransport(new URL(endpoint), {
           requestInit: { headers: { Authorization: "Bearer " + token } },
           fetch: async (url, init) => {
@@ -1581,7 +1608,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             return request.method === "POST" ? employeeMcpPost(request) : new Response(null, { status: 405 });
           },
         }));
-      }
+        return client;
+      };
+      await connectEmployee(0);
+      await connectEmployee(1);
       const read = async (index: number) => {
         const result = await clients[index].callTool({ name: "toast_read", arguments: input(fixtures[index].restaurantId) });
         expect(result.isError ?? false, JSON.stringify(result.content)).toBe(false);
@@ -1619,16 +1649,142 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await read(1)).toBe(secondStock);
       expect(await read(0)).toBe(firstStock);
       expect(deliveredVendorResponses).toBe(5);
+      // Continue this same journey through the exact #43 contract. All
+      // calls and arithmetic are recorded evaluator actions, not model choice.
+      const tool = async (index: number, name: string, args: Record<string, unknown> = {}) => {
+        const result = await clients[index].callTool({ name, arguments: args });
+        expect(result.isError ?? false, JSON.stringify(result.content)).toBe(false);
+        return JSON.parse((result.content as Array<{ text: string }>)[0].text);
+      };
+      const vendor = async (index: number, operation: string, query: Record<string, string>) => {
+        const body = await tool(index, "toast_read", { restaurantId: fixtures[1].restaurantId, operation, query });
+        expect(body).toMatchObject({ source: "Live Toast API", restaurantId: fixtures[1].restaurantId, operation, status: 200 });
+        return body.payload;
+      };
+      const salesDay = async (index: number, date: string) => {
+        const rows: any[] = [], sizes: number[] = [];
+        for (let page = 1; ; page++) {
+          const batch = await vendor(index, "orders/v2/ordersBulk", { businessDate: date, page: String(page), pageSize: "100" });
+          sizes.push(batch.length);
+          rows.push(...batch);
+          if (batch.length < 100) break;
+          expect(page).toBeLessThan(2);
+        }
+        expect(sizes).toEqual([100, 0]);
+        expect(new Set(rows.map(row => row.guid)).size).toBe(100);
+        expect(rows.every(row => row.businessDate === Number(date))).toBe(true);
+        return { rows, items: rows.flatMap(row => row.checks.flatMap((check: any) => check.selections)) };
+      };
+      const firstDay = await salesDay(1, "20261109");
+      const whole = firstDay.items.filter(item => item.displayName === "Whole milk latte");
+      const oat = firstDay.items.filter(item => item.displayName === "Oat latte");
+      const substituted = whole.filter(item => item.modifiers?.some((m: any) => m.displayName === "Substitute oat milk"));
+      expect([whole.length, oat.length, substituted.length]).toEqual([40, 20, 10]);
+      const wholeGuid = whole[0].item.guid, oatGuid = oat[0].item.guid, modifierGuid = substituted[0].modifiers[0].item.guid;
+      expect(new Set([wholeGuid, oatGuid, modifierGuid]).size).toBe(3);
+      expect(oatGuid).toBe(secondStock);
+      expect(whole.every(item => item.item.guid === wholeGuid)).toBe(true);
+      expect(substituted.every(item => item.modifiers[0].item.guid === modifierGuid)).toBe(true);
+      // Stable café-specific subject references derive from actual returned
+      // restaurant/item/modifier identities. Labels cannot supply recipes.
+      const subject = "toast:" + fixtures[1].restaurantId + "/item:" + wholeGuid;
+      const oatSubject = "toast:" + fixtures[1].restaurantId + "/item:" + oatGuid;
+      const modifierSubject = subject + "/modifier:" + modifierGuid;
+      const laborSubject = "toast:" + fixtures[1].restaurantId + "/worked-hour-efficiency";
+      const recipeQuery = { subject, search: "recipe whole milk", asOf: "2026-11-21T23:59:59Z" };
+      const wholeConcepts = ["FOODON:03306581", "FOODON:00005575"], oatConcepts = ["FOODON:00004515"];
+      const projection = readFileSync(new URL("../../skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv", import.meta.url), "utf8");
+      for (const id of [...wholeConcepts, ...oatConcepts])
+        expect(projection.split("\n").some(line => line.startsWith(id + "\t"))).toBe(true);
+      expect(await tool(1, "cafe_knowledge", recipeQuery)).toEqual([]);
+      expect(await tool(1, "cafe_knowledge", { subject: oatSubject })).toEqual([]);
+      const recipe = { subject, topic: "Recipe whole milk", lesson: "8 fl oz whole milk",
+        source: "Synthetic owner answer, November 9", conceptIds: wholeConcepts, effectiveFrom: "2026-11-01T00:00:00Z" };
+      expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[0], ...recipe })).toMatchObject({
+        id: knowledgeIds[0], revision: 1, contributor_id: ids[1], subject, concept_ids: wholeConcepts,
+      });
+      const modifier = { subject: modifierSubject, topic: "Recipe oat substitution", lesson: "Oat milk amount unknown; ask owner",
+        source: "Observed Toast modifier " + modifierGuid, conceptIds: oatConcepts, effectiveFrom: recipe.effectiveFrom };
+      expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[1], ...modifier })).toMatchObject({ id: knowledgeIds[1] });
+      await addEmployee(2, 1);
+      await connectEmployee(2);
+      expect(await tool(2, "cafe_knowledge", recipeQuery)).toMatchObject([{ id: knowledgeIds[0], revision: 1, lesson: recipe.lesson }]);
+      expect(await tool(0, "cafe_knowledge", recipeQuery)).toEqual([]);
+      const corrected = { ...recipe, lesson: "7.5 fl oz whole milk", source: "Synthetic owner correction, November 20",
+        effectiveFrom: "2026-11-20T00:00:00Z" };
+      const ownerRequest = (index: number, path: string[], body: object) =>
+        workforceRequest(new Request("https://mcp.fixture.test/api/workforce/" + path.join("/"), {
+          method: "PATCH", headers: { Authorization: "Bearer " + ownerTokens[index],
+            "x-aicafe-business-id": principals[index].businessId, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }), path);
+      const correctionPath = ["cafe-knowledge", knowledgeIds[0]];
+      const correctionBody = { revision: 1, replacement: corrected };
+      expect((await ownerRequest(0, correctionPath, correctionBody)).status).toBe(409);
+      const correction = await ownerRequest(1, correctionPath, correctionBody);
+      expect(correction.status).toBe(200);
+      expect(await correction.json()).toMatchObject({ id: knowledgeIds[0], revision: 2, author: "owner", contributor_id: ids[1] });
+      expect((await ownerRequest(1, correctionPath, correctionBody)).status).toBe(409);
+      const current = await tool(2, "cafe_knowledge", recipeQuery);
+      const historical = await tool(2, "cafe_knowledge", { ...recipeQuery, asOf: "2026-11-09T23:59:59Z" });
+      expect(current).toMatchObject([{ id: knowledgeIds[0], revision: 2, lesson: corrected.lesson, author: "owner" }]);
+      expect(historical).toMatchObject([{ id: knowledgeIds[0], revision: 1, lesson: recipe.lesson }]);
+      expect(await tool(2, "cafe_knowledge", { subject: oatSubject, search: "whole milk" })).toEqual([]);
+      expect(await tool(2, "cafe_knowledge", { subject: modifierSubject, search: "oat substitution" })).toMatchObject([
+        { id: knowledgeIds[1], lesson: modifier.lesson, concept_ids: oatConcepts },
+      ]);
+      // Evaluator-only arithmetic from actual scoped recall and full pages;
+      // no ingredient inventory, physical waste or inferred oat amount.
+      const laterDay = await salesDay(2, "20261121");
+      const laterWhole = laterDay.items.filter(item => item.item.guid === wholeGuid);
+      const laterSubstituted = laterWhole.filter(item => item.modifiers?.some((m: any) => m.item.guid === modifierGuid));
+      expect([laterWhole.length, laterSubstituted.length]).toEqual([50, 10]);
+      expect((whole.length - substituted.length) * Number.parseFloat(historical[0].lesson)).toBe(240);
+      expect((laterWhole.length - laterSubstituted.length) * Number.parseFloat(current[0].lesson)).toBe(300);
+      expect(await tool(2, "cafe_knowledge", { subject: oatSubject })).toEqual([]);
+      const firstHours = await vendor(2, "labor/v1/timeEntries", { businessDate: "20261109" });
+      const laterHours = await vendor(2, "labor/v1/timeEntries", { businessDate: "20261121" });
+      const hours = (rows: any[]) => rows.reduce((sum, row) => sum + row.regularHours + row.overtimeHours, 0);
+      const cents = (rows: any[]) => rows.reduce((sum, row) => sum + Math.round(row.checks[0].amount * 100), 0);
+      expect([cents(firstDay.rows), cents(laterDay.rows), hours(firstHours), hours(laterHours)]).toEqual([53000, 54750, 8, 10]);
+      expect(cents(laterDay.rows) / hours(laterHours)).toBeLessThan(cents(firstDay.rows) / hours(firstHours));
+      const lesson = { subject: laborSubject, topic: "Labor efficiency",
+        lesson: "Compare complete sales with actual worked hours; obtain loaded labor cost before payroll or causal conclusions.",
+        source: "Synthetic reviewed worked-hour investigation, November 9 and 21", effectiveFrom: "2026-11-21T00:00:00Z" };
+      expect(await tool(2, "remember_cafe_knowledge", { id: knowledgeIds[2], ...lesson })).toMatchObject({ id: knowledgeIds[2] });
+      expect(await tool(2, "cafe_knowledge", recipeQuery)).toMatchObject([{ id: knowledgeIds[0], revision: 2 }]);
+      expect(await tool(0, "cafe_knowledge", { subject: laborSubject })).toEqual([]);
+      // A different role replaces the original contributor and directly
+      // discovers the current fact and selective experience in a fresh client.
+      await admin.query("update aicafe_workforce.employees set state='removed' where id=$1", [ids[1]]);
+      expect((await rawRead(tokens[1], fixtures[1].restaurantId)).status).toBe(401);
+      await addEmployee(3, 1);
+      await connectEmployee(3);
+      expect(await tool(3, "cafe_knowledge", recipeQuery)).toMatchObject([{ id: knowledgeIds[0], revision: 2, contributor_id: ids[1] }]);
+      expect(await tool(3, "cafe_knowledge", { subject: laborSubject, search: "labor efficiency" })).toMatchObject([
+        { id: knowledgeIds[2], lesson: lesson.lesson },
+      ]);
+      expect(await tool(3, "employee_lessons", {})).toEqual([]);
+      expect(await tool(3, "cafe_knowledge", { subject: laborSubject, search: "whole milk" })).toEqual([]);
+      const persisted = await admin.query("select id,revision,author,contributor_id,business_id from aicafe_workforce.cafe_knowledge where id=any($1::uuid[]) order by revision", [knowledgeIds]);
+      expect(persisted.rows).toHaveLength(4);
+      expect(persisted.rows.every(row => row.business_id === principals[1].businessId)).toBe(true);
+      expect(persisted.rows.filter(row => row.id === knowledgeIds[0])).toMatchObject([
+        { revision: 1, author: "employee", contributor_id: ids[1] },
+        { revision: 2, author: "owner", contributor_id: ids[1] },
+      ]);
+      expect(nativeRequests).toBe(0);
       expect(unexpected).toEqual([]);
     } finally {
-      for (const client of clients) await client.close();
+      for (const client of clients) if (client) await client.close();
       runtime.mockRestore();
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where id=any($1::uuid[])", [knowledgeIds]);
       await admin.query("delete from aicafe_workforce.employees where id=any($1::uuid[])", [ids]);
       await admin.query("delete from public.memberships where user_id=any($1::uuid[])", [principals.map(p => p.userId)]);
     }
-  }, 20000);
+  }, 45000);
 
   it("carries an unfamiliar business objective into native work and a named handoff", async () => {
     const requester = "55555555-2222-4555-8555-555555555551";

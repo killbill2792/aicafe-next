@@ -7055,7 +7055,7 @@
       "title": "Exercise actual Toast evidence through existing disposable workforce grant and MCP response boundary",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Extend the existing scoped PostgreSQL test, using its existing database and actual application-role WorkforceStore, official MCP transport and employee route. No new DB setup, runner, production code or runtime contract. Vendor and Supabase REST transport are synthetic; native provider provisioning and shared knowledge are not claimed. Preserve original callback-level grant tests. Current-head CI required. Reconcile merged #40 and pinned #43 as an explicit test dependency, not release; preserve both database regressions and load exact #43 fixture schema once. The owner browser failure has an ambiguous page-global key target; observe chosen composer focus and actual POST acknowledgement, retaining all original UI assertions. Exact-head CI required.",
+      "rationale": "Extend the existing scoped PostgreSQL test, using its existing database and actual application-role WorkforceStore, official MCP transport and employee route. No new DB setup, runner, production code or runtime contract. Vendor and Supabase REST transport are synthetic; native provider provisioning and shared knowledge are not claimed. Preserve original callback-level grant tests. Current-head CI required. Reconcile merged #40 and pinned #43 as an explicit test dependency, not release; preserve both database regressions and load exact #43 fixture schema once. The owner browser failure has an ambiguous page-global key target; observe chosen composer focus and actual POST acknowledgement, retaining all original UI assertions. Exact-head CI required. Consume exact #43 shared contract within the existing vendor/grant test; actual owner membership from disposable DB, owner correction through existing HTTP, historical/active recipe, distinct actual source GUIDs and checked pinned concepts, unknown oat, non-inventory experience and replacement. No new product logic, runtime, or model-driven competence claim.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
@@ -7068,13 +7068,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Preserve #40 mobile/desktop test; chosen-employee test now checks menu closure, enabled send, explicit composer focus and native create acknowledgement before all original rendering assertions. No retries, skipped checks, or product change. Root cause not yet established."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Complete two-day Toast pages and actual worked-hour entries through existing employee route; owner correction 8 to 7.5 fl oz via workforce HTTP; modifier-separated theoretical usage only; selective café-owned recall after contributor replacement, RLS independent persisted-row assertions; no native colleague execution. Exact-head CI pending."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
-          "after": "bab5c2e0bdabe07c82617c69acdbf74216c6ae5d18aff39fa4ff771b6a722135"
+          "after": "a925e8c5a2fe8a03c5e0b15e8c3a27601d9c234402f0778bf4217cb196c9bd3e"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
