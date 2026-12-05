@@ -82,6 +82,17 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
     }
     return data as Credential;
   }
+  async function saveRetryAfter(retryAt: string, expected?: Credential) {
+    const update = db.from("toast_api_credentials")
+      .update({ retry_after: retryAt }).eq("business_id", businessId);
+    const result = expected
+      ? await update.eq("configuration_version", expected.configuration_version)
+        .eq("api_origin", expected.api_origin).eq("client_id", expected.client_id)
+        .neq("state", "disconnected").select("business_id").maybeSingle()
+      : await update;
+    if (result.error) throw new ToastApiError("unavailable");
+    if (expected && !result.data) throw new ToastApiError("authorization_changed", 409);
+  }
   function validCached(current:Credential):string|null {
     return current.bearer_token_enc&&current.bearer_expires_at&&
       Date.parse(current.bearer_expires_at)>Date.now()+MIN_VALIDITY_MS
@@ -128,9 +139,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
           if(!res.ok){
             if(res.status===429){
               const retryAt=toastRetryAt(res);
-              const {error:saveError}=await db.from("toast_api_credentials")
-                .update({retry_after:retryAt}).eq("business_id",businessId);
-              if(saveError)throw new ToastApiError("unavailable");
+              await saveRetryAfter(retryAt, expected);
               throw new ToastApiError("rate_limited",429,retryAt);
             }
             throw failure(res.status,"authentication");
@@ -239,9 +248,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
       }
       if(res.status===429) {
         const retryAt=toastRetryAt(res);
-        const {error:saveError}=await db.from("toast_api_credentials")
-          .update({retry_after:retryAt}).eq("business_id",businessId);
-        if(saveError)throw new ToastApiError("unavailable");
+        await saveRetryAfter(retryAt, pinned);
         const ms=Date.parse(retryAt)-Date.now();
         if(ms<=60000&&(!opts.deadlineAt||Date.now()+ms<opts.deadlineAt)){
           await wait(Math.max(0,ms));continue;

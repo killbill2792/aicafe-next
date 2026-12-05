@@ -21,6 +21,7 @@ function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefine
   const row={api_origin:"https://ws-api.toasttab.com",client_id:"test-id",
     client_secret_enc:encryptToken("test-secret"),
     configuration_version:1,scopes_available:{labor:true},
+    state:"connected",retry_after:null as string|null,
     bearer_token_enc:null as string|null,bearer_expires_at:null as string|null};
   let logins=0;let responses=0;let credentialReads=0;
   const thenable=(data:unknown)=>({maybeSingle:async()=>({data,error:null}),
@@ -31,7 +32,23 @@ function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefine
         Object.assign(row,onCredentialRead?.(++credentialReads));
         return thenable({...row});
       },eq:()=>thenable({verified_at:"2026-10-12T00:00:00Z"})})}),
-      update:(value:Record<string,unknown>)=>({eq:async()=>{if(table==="toast_api_credentials")Object.assign(row,value);return {error:null};}}),
+      update:(value:Record<string,unknown>)=>{
+        let matches=table==="toast_api_credentials";
+        const query={
+          eq(column:string,expected:unknown){
+            if(column!=="business_id")matches&&=row[column as keyof typeof row]===expected;
+            return query;
+          },
+          neq(column:string,expected:unknown){
+            matches&&=row[column as keyof typeof row]!==expected;
+            return query;
+          },
+          select:()=>query,
+          maybeSingle:async()=>({data:matches?Object.assign(row,value):null,error:null}),
+          then:(resolve:(result:{error:null})=>unknown)=>query.maybeSingle().then(resolve),
+        };
+        return query;
+      },
     }),
     rpc:async(name:string,args:Record<string,unknown>)=>{
       if(name==="toast_claim_auth_lease")return {data:"00000000-0000-4000-8000-000000000004",error:null};
@@ -86,6 +103,37 @@ describe("Toast token cache and read-only client",()=>{
     expect(fetch).toHaveBeenCalledExactlyOnceWith("https://ws-api.toasttab.com"+path,expect.objectContaining({
       headers:expect.objectContaining({Authorization:"Bearer synthetic-original-bearer"}),
     }));
+  });
+  it.each(["login","read"] as const)("keeps a stale %s rate limit off a replacement connection",async(operation)=>{
+    const {db,credentials}=fakeDB(read=>read===1&&operation==="read"?{
+      bearer_token_enc:encryptToken("synthetic-original-bearer"),
+      bearer_expires_at:new Date(Date.now()+3600_000).toISOString(),
+    }:undefined);
+    vi.mocked(fetch).mockImplementationOnce(async()=>{
+      Object.assign(credentials,replacementCredentials());
+      return new Response(null,{status:429,headers:{"Retry-After":"120"}});
+    });
+    const client=createToastClient(db,"00000000-0000-4000-8000-000000000031");
+    const error=await client.request(path,restaurant,schema,{pinCredential:true}).catch(cause=>cause);
+    expect(credentials.retry_after).toBeNull();
+    expect(error).toMatchObject({category:"authorization_changed"});
+    await expect(client.request(path,restaurant,schema,{pinCredential:true})).resolves.toEqual([{guid:"x"}]);
+    expect(fetch).toHaveBeenLastCalledWith(sandbox+path,expect.objectContaining({
+      headers:expect.objectContaining({Authorization:"Bearer synthetic-sandbox-bearer"}),
+    }));
+  });
+  it("keeps the vendor cooldown on the live connection that was rate limited",async()=>{
+    const {db,credentials}=fakeDB();
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null,{status:429,headers:{"Retry-After":"120"}}));
+    const client=createToastClient(db,"00000000-0000-4000-8000-000000000041");
+    await expect(client.request(path,restaurant,schema,{pinCredential:true})).rejects.toMatchObject({
+      category:"rate_limited",retryAt:expect.any(String),
+    });
+    expect(Date.parse(credentials.retry_after!)).toBeGreaterThan(Date.now());
+    await expect(client.request(path,restaurant,schema,{pinCredential:true})).rejects.toMatchObject({
+      category:"rate_limited",retryAt:credentials.retry_after,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
   it("detects rotated credentials and a revoked resource scope without provider traffic",async()=>{
     const {db,credentials,counts}=fakeDB();
