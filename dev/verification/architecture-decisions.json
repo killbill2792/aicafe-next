@@ -6789,6 +6789,35 @@
       ]
     },
     {
+      "id": "team1-short-pause-confirmation",
+      "title": "Keep confirmed profile pause feedback on one line",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "The employee profile confirmation repeated operation details already beside the control and wrapped to three text lines in the mobile fixture. Use the same short confirmed status as the existing conversation command through Radix Toast. No change to native pause, API state, provider configuration, or source authorization.",
+      "evidence": [
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "The profile sends the identical pause request and presents a concise success label using the existing acknowledged callback."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The owner app holds the pause request to verify pending state and withholds confirmation until acknowledgement; it checks one rendered line on desktop and mobile, busy state, and that Message is disabled after pause and restored after resume."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "db0d4fd3e55aa471c4aa28d834825542866784030e2b689f758de7383c029955",
+          "after": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "573f0430511d22c45c58b4f16fc708d3e37bc3ef5adcade0000af80f5329313f",
+          "after": "7bfcbb098c492b816a82229332002bfb66302460ec900bd7a27cc972a25429c6"
+        }
+      ]
+    },
+    {
       "id": "team4-cafe-knowledge-vertical-slice-dec5",
       "title": "Business-owned café knowledge and source-backed native discovery",
       "owner": "integration",
@@ -6870,7 +6899,7 @@
         {
           "id": "artifact:dev/verification/architecture-scope.json",
           "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
-          "after": "975f31df762877caeb7ae4c228922d9c0bd5acfd4c05276af9590dcfe7ca590f"
+          "after": "775d7261959c4c46d33147a8c013a09d4a9f70053d7ac6699466c7e311abf40c"
         },
         {
           "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
@@ -6979,7 +7008,7 @@
       "title": "Native cafe experiential Skill and real cross-session learning acceptance",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Owner #7436816425 directs #35 to consume the existing #43 shared knowledge contract, not implement another memory runtime. Native Skill guidance and test-only real MCP/owner HTTP/PostgreSQL acceptance add no provider, schema, product API, authority, runtime dependency or workflow. Preserve exact scope and all checks; recorded tool choices and provider HTTP are not autonomous model evidence. Fix the observed initdb path failure through version-independent discovery in the existing test launcher.",
+      "rationale": "Owner #7436816425 directs #35 to consume the existing #43 shared knowledge contract, not implement another memory runtime. Native Skill guidance and test-only real MCP/owner HTTP/PostgreSQL acceptance add no provider, schema, product API, authority, runtime dependency or workflow. Preserve exact scope and all checks; recorded tool choices and provider HTTP are not autonomous model evidence. Fix the observed initdb path failure through version-independent discovery in the existing test launcher. Combined draft against current main: the shared scope JSON fingerprint is covered once in the provisional #43 ledger entry, with the union of exact test paths; no change to #43 branch.",
       "evidence": [
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
@@ -7012,11 +7041,6 @@
           "id": "architecture-proposal:docs/handoffs/team4.md",
           "before": null,
           "after": "71271f301b4e0b7e1e06ad221c6fb048cced045304fb99ee356ef982cccb44c3"
-        },
-        {
-          "id": "artifact:dev/verification/architecture-scope.json",
-          "before": "975f31df762877caeb7ae4c228922d9c0bd5acfd4c05276af9590dcfe7ca590f",
-          "after": "775d7261959c4c46d33147a8c013a09d4a9f70053d7ac6699466c7e311abf40c"
         },
         {
           "id": "artifact:docs/cognitive-learning/shared-knowledge-handoff.md",
