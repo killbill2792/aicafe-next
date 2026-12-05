@@ -1,3 +1,4 @@
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +26,55 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await gh.get("pulls/1"), {"state": "open"})
             self.assertEqual(await gh.get("pulls/1"), {"state": "open"})
         self.assertTrue(all(r.method == "GET" for r in requests))
+
+    async def test_github_poll_only_changed_facts_wake(self):
+        conclusion = "success"
+        def handler(req):
+            path = req.url.path
+            sha = "a" * 40
+            if path.endswith("/pulls"):
+                payload = []
+            elif path.endswith("/pulls/7"):
+                payload = {"head": {"sha": sha}, "state": "open", "merged": False, "draft": True}
+            elif path.endswith("/check-runs"):
+                payload = {"total_count": 1, "check_runs": [{"name":"unit", "status":"completed", "conclusion":conclusion}]}
+            elif path.endswith("/reviews"):
+                payload = []
+            elif path.endswith("/status"):
+                payload = {"state":"success","statuses":[]}
+            else:
+                self.fail("unexpected endpoint")
+            etag = '"' + (conclusion if path.endswith("/check-runs") else "unchanged") + '"'
+            if req.headers.get("If-None-Match") == etag:
+                return httpx.Response(304)
+            return httpx.Response(200, headers={"ETag":etag}, json=payload)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            events = Burst(.01)
+            teams = {"T1": SimpleNamespace(prs=(7,))}
+            gh = GitHub("fake", teams, events, client)
+            await gh.poll_once()
+            await gh.poll_once()
+            await asyncio.sleep(.03)
+            self.assertTrue(events.queue.empty())
+            conclusion = "failure"
+            await gh.poll_once()
+            self.assertEqual(await asyncio.wait_for(events.queue.get(), .5), ("T1", ["github_changed"]))
+            self.assertEqual(gh.facts[7]["checks"][0]["conclusion"], "failure")
+
+    async def test_native_tool_request(self):
+        def handler(req):
+            import json
+            payload = json.loads(req.content)
+            names = {t["function"]["name"] for t in payload["tools"]}
+            self.assertIn("type_directive", names)
+            self.assertNotIn("merge_pr", names)
+            return httpx.Response(200, json={"choices":[{"message":{"tool_calls":[
+                {"id":"call_1","type":"function","function":{"name":"read_latest_reply","arguments":'{"team":"T1"}'}}
+            ]}}]})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            model, result = await Brain("fake", client).complete([])
+        self.assertEqual(model, MODELS[0])
+        self.assertEqual(result["tool_calls"][0]["function"]["name"], "read_latest_reply")
 
     async def test_fallback_order(self):
         models = []

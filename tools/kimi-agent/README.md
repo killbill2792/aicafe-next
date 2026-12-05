@@ -182,11 +182,12 @@ cd /workspace/aicafe-next/tools/kimi-agent
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The dedicated CI workflow uses the hosted Ubuntu runner matching the checked
-repository workflow (despite the owner's note about separate self-hosted runners), an isolated venv, a disposable Chromium instance and
-offline routed DOM fixtures. It never connects to the live 9230 endpoint or
-uses real tokens. This avoids letting a PR test drive signed-in Chrome on a
-self-hosted runner. The existing application CI is unchanged.
+The dedicated CI workflow uses the owner's existing Linux x64 self-hosted
+runner pool, an isolated venv, a disposable Chromium instance and offline
+routed DOM fixtures. It never connects to the live 9230 endpoint, reads a real
+profile or uses real tokens. It is limited to same-repository PRs; it does
+not install OS packages. The existing application CI is unchanged. The
+initial hosted runner job was rejected before any step executed.
 
 Tests cover DOM reply completion, banners and sign-in signals, blocked
 brainstorm route including SPA navigation, password surface, human drafts,

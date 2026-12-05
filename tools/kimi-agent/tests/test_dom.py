@@ -1,4 +1,5 @@
 import asyncio
+import os
 import unittest
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -12,7 +13,8 @@ FIXTURE = (Path(__file__).parent / "fixtures" / "chat.html").read_text()
 class DOMTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.pw = await async_playwright().start()
-        self.browser = await self.pw.chromium.launch()
+        self.browser = await self.pw.chromium.launch(
+            executable_path=os.environ.get("KIMI_TEST_CHROMIUM_EXECUTABLE"))
         self.page = await self.browser.new_page()
         await self.page.route("https://chatgpt.com/**", lambda route: route.fulfill(body=FIXTURE, content_type="text/html"))
         await self.page.goto("https://chatgpt.com/c/" + THREAD)

@@ -16,16 +16,17 @@
       delete window.__kimiObserver;
       return;
     }
-    const stop = [...document.querySelectorAll('button')].some(e =>
+    const stop = !!document.querySelector('[data-turn-state="in_progress"]') || [...document.querySelectorAll('button')].some(e =>
       visible(e) && (/^stop(?: generating| streaming)?$/i.test(e.getAttribute('aria-label') || e.textContent.trim())
         || e.dataset.testid === 'stop-button'));
     const turns = [...document.querySelectorAll('[data-message-author-role]')];
     const last = turns.at(-1);
-    const alerts = [...document.querySelectorAll('[role=alert],[role=dialog],[role=alertdialog],[data-codex-approval-surface=true]')]
+    const alerts = [...document.querySelectorAll('[role=alert],[role=dialog],[role=alertdialog],[data-testid=error-message],[data-codex-approval-surface=true],main h1,main h2')]
       .filter(visible).map(e => e.innerText.slice(0, 300)).join(' ');
     const body = document.body?.innerText || '';
     const flags = [
-      /log in to chatgpt|sign in to chatgpt/i.test(body),
+      /log in to chatgpt|sign in to chatgpt/i.test(body) ||
+        [...document.querySelectorAll('a[href*="/auth/login"],button[data-testid=login-button]')].some(visible),
       /different account|don.t have access|belongs to another account/i.test(body),
       /thread not found|conversation not found|failed to resume/i.test(body),
       /unusual activity|rate limit|usage limit|try again later/i.test(body)
@@ -39,7 +40,7 @@
   }
   const observer = new MutationObserver(snapshot);
   observer.observe(document.documentElement, {subtree:true, childList:true,
-    attributes:true, characterData:true, attributeFilter:['aria-label','data-testid','data-message-author-role','data-message-id','role','class','hidden','style']});
+    attributes:true, characterData:true, attributeFilter:['aria-label','data-testid','data-message-author-role','data-message-id','data-turn-state','data-state','role','class','hidden','style']});
   window.__kimiObserver = {thread, binding, observer};
   snapshot();
 })

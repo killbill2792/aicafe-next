@@ -1,4 +1,3 @@
-
 name: Kimi internal supervisor tests
 on:
   pull_request:
@@ -10,20 +9,35 @@ permissions:
   contents: read
 jobs:
   isolated-tests:
-    runs-on: ubuntu-24.04
+    # Owner's existing Linux box runners; do not execute fork PR code on them.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 10
     defaults:
       run:
         working-directory: tools/kimi-agent
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/kimi-playwright
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Install isolated package
+        shell: bash
         run: |
           python3 -m venv "$RUNNER_TEMP/kimi-venv"
           "$RUNNER_TEMP/kimi-venv/bin/python" -m pip install .
-          "$RUNNER_TEMP/kimi-venv/bin/python" -m playwright install --with-deps chromium
+          # Fresh Playwright context, never the running Chrome CDP or user profile.
+          if command -v google-chrome >/dev/null; then
+            printf 'KIMI_TEST_CHROMIUM_EXECUTABLE=%s\n' "$(command -v google-chrome)" >> "$GITHUB_ENV"
+          elif command -v chromium >/dev/null; then
+            printf 'KIMI_TEST_CHROMIUM_EXECUTABLE=%s\n' "$(command -v chromium)" >> "$GITHUB_ENV"
+          elif command -v chromium-browser >/dev/null; then
+            printf 'KIMI_TEST_CHROMIUM_EXECUTABLE=%s\n' "$(command -v chromium-browser)" >> "$GITHUB_ENV"
+          else
+            "$RUNNER_TEMP/kimi-venv/bin/python" -m playwright install chromium
+          fi
       - name: Unit and offline Chromium DOM tests
+        shell: bash
         run: |
           "$RUNNER_TEMP/kimi-venv/bin/python" -m unittest discover -s tests -v

@@ -92,7 +92,7 @@ class Browser:
                     self.events.emit(name, "target_destroyed")
 
     def register(self, page):
-        if page in self.registered:
+        if page in self.registered or thread_id(page.url) not in {t.thread for t in self.teams.values()}:
             return
         self.registered.add(page)
         page.on("close", lambda *_: self.closed(page))
@@ -236,7 +236,7 @@ class Browser:
             self.paused = True
             return "legacy_driver_detected"
         page = self.pages.get(name)
-        if page is None or not authorize(team, page.url, await self.watcher.page_cdp_context_id(page)):
+        if page is None or not authorize(team, page.url, await self.watcher.page_cdp_context_id(page)) or self.paused:
             return "state_changed"
         # Persist intent before touching the composer. Unknown outcomes are
         # never retried automatically (even after restart).
@@ -281,18 +281,21 @@ class Browser:
             return "not_missing"
         if name in self.pending_open:
             return "open_pending"
+        pages = [p for c in self.browser.contexts for p in c.pages
+                 if not p.is_closed() and thread_id(p.url) != BLOCKED]
+        groups = await self.watcher.group_pages_by_cdp_context(pages)
+        # Never create a window or switch accounts. Existing CDP context is
+        # mandatory; absent profile is a human handoff, including in shadow.
+        if team.context not in groups:
+            return "profile_not_open"
         if self.shadow:
             self.journal.add(name, "would_open", shadow=True)
             return "shadow"
+        if self.paused:
+            return "paused"
         if old_watcher_running():
             self.paused = True
             return "legacy_driver_detected"
-        pages = [p for c in self.browser.contexts for p in c.pages if not p.is_closed()]
-        groups = await self.watcher.group_pages_by_cdp_context(pages)
-        # Never create a window or switch accounts. Existing CDP context is
-        # mandatory; absent profile is a human handoff.
-        if team.context not in groups:
-            return "profile_not_open"
         self.pending_open[name] = None
         try:
             target = await self.cdp.send("Target.createTarget", {
