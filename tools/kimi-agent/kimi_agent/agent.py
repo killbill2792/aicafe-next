@@ -129,23 +129,34 @@ class Agent:
             self.telegram.recovered("supervisor")
         if not self.github.healthy and state != "missing":
             return
-        if self.browser.paused or state == "generating":
-            return
-        if state == "idle":
-            return
-        # Startup is a baseline, not proof that a previous reply needs another
-        # directive. A missing chat is still actionable at startup.
-        if state == "reply_finished" and (prior is None or
-                (prior == "reply_finished" and set(reasons) <= {"github_ready"})):
+        if self.browser.paused:
             return
         facts = [self.github.facts[p] for p in sorted(self.mapped_prs(name)) if p in self.github.facts]
         signature = digest(json.dumps([state, snapshot.get("fingerprint"), facts], sort_keys=True))
-        if (self.signatures.get(name) == signature and "owner_resume" not in reasons
-                and not (state == "missing" and "profile_changed" in reasons)):
+        previous = self.journal.checkpoint(name, team.thread, self.browser.shadow)
+
+        def checkpoint():
+            self.journal.commit_checkpoint(name, team.thread, self.browser.shadow, signature)
+
+        if state in ("idle", "generating"):
+            checkpoint()
+            return
+        if state == "reply_finished" and self.journal.seen(name, snapshot["fingerprint"]):
+            checkpoint()
+            return
+        # First observation of an existing reply establishes a baseline only.
+        # Subsequent process restarts compare against durable evidence, not
+        # against an empty in-memory state, so offline changes are actionable.
+        if state == "reply_finished" and previous is None and "owner_resume" not in reasons:
+            checkpoint()
+            return
+        explicit_retry = ("owner_resume" in reasons or "github_recovered" in reasons
+                          or (state == "missing" and "profile_changed" in reasons))
+        if previous == signature and not explicit_retry:
+            return
+        if self.signatures.get(name) == signature and not explicit_retry:
             return
         self.signatures[name] = signature
-        if state == "reply_finished" and self.journal.seen(name, snapshot["fingerprint"]):
-            return
         payload = {"team": name, "profile": team.profile, "event": reasons,
                    "chat": snapshot, "github": facts, "memory": self.journal.memory(name),
                    "shadow": self.browser.shadow}
@@ -163,6 +174,7 @@ class Agent:
             calls = reply.get("tool_calls") or []
             if not calls:
                 self.journal.add(name, "no_action", shadow=self.browser.shadow, model=model)
+                checkpoint()
                 return
             if not isinstance(calls, list) or len(calls) != 1:
                 self.journal.add(name, "invalid_tool_batch", shadow=self.browser.shadow, model=model)
@@ -181,6 +193,7 @@ class Agent:
                 return
             result, stop = await self.invoke(name, snapshot, action, args)
             if stop:
+                checkpoint()
                 return
             # Preserve only the tool protocol, not model reasoning or any
             # potentially sensitive assistant text.
@@ -200,7 +213,7 @@ class Agent:
                 # An unexpected exception is not permission to continue
                 # browser actions. Pause and notify without printing details.
                 self.browser.paused = True
-                self.journal.add("supervisor", "control", paused=True, shadow=self.browser.shadow)
+                self.journal.add("supervisor", "control", paused=True)
                 self.journal.add(name, "unexpected_error", shadow=self.browser.shadow)
                 await self.notify(name, "unexpected_error",
                     f"{name}: an unexpected supervisor error occurred. I paused browser actions; inspect the private status journal before resuming.")

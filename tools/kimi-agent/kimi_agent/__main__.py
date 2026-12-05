@@ -108,6 +108,15 @@ async def run(shadow, config=None):
 
 async def run_on_grokbot(shadow, config=None):
     from .keepawake import keep_awake
+    power_mode = os.environ.get("KIMI_HOST_POWER_MODE", "logind")
+    if power_mode == "provider-managed":
+        # Explicit operator choice for a managed VM whose lifecycle is outside
+        # logind. Never pretend an inhibitor is held or the VM stays awake.
+        print("Grokbot Kimi: provider-managed power; VM availability not guaranteed.", flush=True)
+        await run(shadow=shadow, config=config)
+        return
+    if power_mode != "logind":
+        raise RuntimeError("invalid host power mode")
     # Held for the entire listener lifetime, including shadow, model outages
     # and owner pause. No timer, GUI activity, or second watchdog.
     async with keep_awake():

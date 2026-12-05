@@ -214,6 +214,13 @@ class Journal:
         self.path = self.root / "memory.jsonl"
         self.shadow = self.root / "kimi-agent-shadow.jsonl"
         self.records = self._load(self.path)
+        # Separate shadow and live checkpoints: shadow must never consume a
+        # live decision or turn historical replies into live sends.
+        self.checkpoints = {}
+        for shadow, records in ((False, self.records), (True, self._load(self.shadow))):
+            for record in records:
+                if record.get("kind") == "event_checkpoint":
+                    self.checkpoints[(shadow, record["team"], record.get("thread"))] = record["signature"]
 
     def _load(self, path):
         if not path.exists():
@@ -236,6 +243,16 @@ class Journal:
             os.fsync(f.fileno())
         if not shadow:
             self.records.append(record)
+        if kind == "event_checkpoint":
+            self.checkpoints[(shadow, team, fields.get("thread"))] = fields["signature"]
+
+    def checkpoint(self, team, thread, shadow):
+        return self.checkpoints.get((shadow, team, thread))
+
+    def commit_checkpoint(self, team, thread, shadow, signature):
+        if self.checkpoint(team, thread, shadow) != signature:
+            self.add(team, "event_checkpoint", shadow=shadow,
+                     thread=thread, signature=signature)
 
     def seen(self, team, fingerprint):
         return any(r.get("team") == team and r.get("fingerprint") == fingerprint

@@ -182,10 +182,10 @@ class Telegram:
                     continue
                 if command == "/pause":
                     browser.paused = True
-                    self.journal.add("supervisor", "control", paused=True, shadow=self.shadow)
+                    self.journal.add("supervisor", "control", paused=True)
                 elif command == "/resume":
                     browser.paused = False
-                    self.journal.add("supervisor", "control", paused=False, shadow=self.shadow)
+                    self.journal.add("supervisor", "control", paused=False)
                     for name in browser.teams:
                         browser.events.emit(name, "owner_resume")
                 # A direct authenticated owner command may receive a short

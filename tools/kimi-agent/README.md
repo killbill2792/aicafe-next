@@ -77,8 +77,13 @@ the box, not assumed from this source tree.
 
 Before starting, run the native host check as the same user as Grokbot:
 it acquires, verifies and releases the real inhibitor, without touching
-Chrome or using a model or Telegram credential. A failed check blocks startup
-rather than silently allowing idle. Do not grant broad root or polkit access;
+Chrome or using a model or Telegram credential. A failed check blocks startup by default
+rather than silently allowing idle. On a provider-managed VM, where logind
+is unavailable or does not control hibernation, the operator may explicitly
+set KIMI_HOST_POWER_MODE=provider-managed after recording the host-check
+result. This starts Kimi without claiming an OS inhibitor or continuous
+availability; no simulated activity or paid wake routine is installed.
+Do not grant broad root or polkit access;
 use the existing service account's narrowly authorized logind access.
 
 Existing box Chrome: 127.0.0.1:9230.
@@ -140,6 +145,7 @@ variable without doing the migration. No automatic shadow-to-live switch.
 | KIMI_STATE_DIR | ~/.local/state/kimi-agent (0700; files 0600) |
 | KIMI_LOGS_JSON | {} (optional alias -> absolute path to approved sanitized log, not arbitrary shell/files) |
 | KIMI_NUDGER_LOCK_MIGRATED | must be 1 for --live after actual host migration |
+| KIMI_HOST_POWER_MODE | logind by default; provider-managed only by explicit operator choice after host check |
 
 Example shape only (synthetic IDs; replace with verified host values, never
 guess from partial IDs):
@@ -206,6 +212,15 @@ groups, forwarded command text, and arbitrary commands are ignored.
   No raw chat transcript is persisted. Unknown sends need human inspection.
 The journal is shared across restarts; the observer binding is unique per
 process and replaces the previous observer after shadow-to-live restart.
+Durable per-team, per-thread, per-mode event checkpoints compare the
+latest observed reply and mapped PR facts after restart. First startup
+baselines an existing reply without model use; changes during downtime
+are evaluated once after GitHub becomes healthy, unless a durable send
+intent already forbids replay. Only the latest observable state is recovered,
+not every transient event during hibernation. Shadow decisions cannot
+consume live events. Owner pause persists across modes and restarts.
+Keep configuration and the private state directory in persistent host
+storage; do not recreate them when reinstalling dependencies.
   No logs or secrets are committed.
 
 ## Tests and acceptance
