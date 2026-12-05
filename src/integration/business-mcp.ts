@@ -27,9 +27,10 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
 
 export type EmployeeTools = {
   toast?: ToastLiveTools;
+  knowledge?: CafeKnowledgeTools;
   releaseResponse: (response: Response) => Promise<Response>;
   profile: () => Promise<unknown>;
-  lessons: () => Promise<unknown>;
+  lessons: (search?: string) => Promise<unknown>;
   learn: (id: string, learning: Learning) => Promise<unknown>;
   revise: (id: string, revision: number, learning?: Learning) => Promise<unknown>;
   coworkers: () => Promise<unknown>;
@@ -42,6 +43,25 @@ const learning = {
   lesson: z.string().min(1),
   source: z.string().min(1).describe("Evidence or correction that supports this lesson"),
 };
+/** Application-owned knowledge envelope; provider evidence remains with its source. */
+export const cafeKnowledgeInput = z.object({
+  ...learning,
+  subject: z.string().min(1).describe("Stable café-specific subject or relationship reference"),
+  conceptIds: z.array(z.string().min(1)).optional().describe("Source-backed universal concept IDs, if supported"),
+  effectiveFrom: z.iso.datetime({ offset: true }),
+  effectiveUntil: z.iso.datetime({ offset: true }).optional(),
+});
+export const cafeKnowledgeQuery = z.object({
+  subject: z.string().min(1).optional(),
+  search: z.string().min(1).optional(),
+  asOf: z.iso.datetime({ offset: true }).optional(),
+});
+export type CafeKnowledgeTools = {
+  discover: (query: z.infer<typeof cafeKnowledgeQuery>) => Promise<unknown>;
+  remember: (id: string, value: z.infer<typeof cafeKnowledgeInput>) => Promise<unknown>;
+  revise: (id: string, revision: number, value?: z.infer<typeof cafeKnowledgeInput>) => Promise<unknown>;
+};
+
 
 function reply(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
@@ -107,9 +127,10 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     }, input => result(() => toast.read(input)));
   }
   server.registerTool("employee_lessons", {
-    description: "Read your retained lessons and owner corrections from previous work.",
+    description: "Read your private retained lessons and owner corrections from previous work. Optionally search relevant terms or quoted phrases using PostgreSQL web search syntax; omit search to recall all active lessons.",
+    inputSchema: { search: z.string().min(1).optional() },
     annotations: { readOnlyHint: true },
-  }, () => result(tools.lessons));
+  }, ({ search }) => result(() => tools.lessons(search)));
   server.registerTool("remember_lesson", {
     description: "Store an employee lesson. The id identifies an idempotent write.",
     inputSchema: { id: z.uuid(), ...learning },
@@ -119,6 +140,25 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     description: "Correct or retire a lesson you recorded. Omit replacement to retire it.",
     inputSchema: { id: z.uuid(), revision: z.number().int().positive(), replacement: z.object(learning).optional() },
   }, ({ id, revision, replacement }) => result(() => tools.revise(id, revision, replacement)));
+
+  if (tools.knowledge) {
+    const knowledge = tools.knowledge;
+    server.registerTool("cafe_knowledge", {
+      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. Optional subject, lexical search and effective time; no colleague execution. Not current vendor records or action authority.",
+      inputSchema: cafeKnowledgeQuery.shape,
+      annotations: { readOnlyHint: true },
+    }, query => result(() => knowledge.discover(query)));
+    server.registerTool("remember_cafe_knowledge", {
+      description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
+      inputSchema: { id: z.uuid(), ...cafeKnowledgeInput.shape },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    }, ({ id, ...value }) => result(() => knowledge.remember(id, value)));
+    server.registerTool("revise_cafe_knowledge", {
+      description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. Omit replacement to retire.",
+      inputSchema: { id: z.uuid(), revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional() },
+    }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
+  }
+
   server.registerTool("list_coworkers", {
     description: "Find the names, responsibilities and identities of available colleagues in this business.",
     annotations: { readOnlyHint: true },
