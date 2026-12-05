@@ -16,8 +16,6 @@ jobs:
     defaults:
       run:
         working-directory: tools/kimi-agent
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/kimi-playwright
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -25,6 +23,8 @@ jobs:
       - name: Install isolated package
         shell: bash
         run: |
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/kimi-playwright"
+          printf 'PLAYWRIGHT_BROWSERS_PATH=%s\n' "$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
           python3 -m venv "$RUNNER_TEMP/kimi-venv"
           "$RUNNER_TEMP/kimi-venv/bin/python" -m pip install .
           # Fresh Playwright context, never the running Chrome CDP or user profile.
