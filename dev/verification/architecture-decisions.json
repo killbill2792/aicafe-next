@@ -6548,6 +6548,119 @@
           "after": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221"
         }
       ]
+    },
+    {
+      "id": "development-self-hosted-linux-runner",
+      "title": "Select hosted or box CI by repository visibility",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Raj t921u supersedes the earlier public-repo split requirement for public aicafe-next: use GitHub-hosted ubuntu-latest for public Linux jobs and include existing macOS/Windows toolkit legs automatically in the public PR matrix, while private events retain Linux on self-hosted linux/x64/aicafe-box and hosted checks only by manual workflow_dispatch. Preserve exact tool_changes scope, original toolkit assertions, disposable database, node version, pinned Java and concurrency. The existing manual hosted workflow is retained; no private hosted dispatch or spending. The latest connector metadata reports private, so public execution remains unverified until visibility changes. Previous run 47282814722 had an npm ci failure and an owner-app Next build failure with omitted exit/signal diagnostics, and the failing build bypassed fixture teardown. Preserve native command status/signal in errors and release already-started local synthetic services on build failure; do not claim root cause of process termination or a passing rerun. No runtime, deployment, secret or production change. Independent exact-head review and applicable CI required; t893u private cross-repo status bridge remains unimplemented if private mandatory hosted verification is required. Fresh run 47293272895 confirmed deterministic, owner-app and Linux compatibility pass; integrated-toolkit failed because tar delegated to absent zstd executable. Linux Node 22.16.0 has native streaming Zstandard decompression (official Node 22.16.0 zlib API). Stream the already SHA-256-verified Lean archive to existing tar without installing any host packages, keep legacy tar fallback on older hosts/macOS, preserve extraction failure and full proof checks. Regression uses a real small compressed tar with PATH restricted to tar, and rejects corrupt input. Run 47297891573 passed deterministic and compatibility, but integrated setup was SIGKILL/137 after GBrain version and before clone/setup completion while owner-app was running on the shared box; owner-app desktop retained only partial streamed Tuesday reply. No kernel OOM evidence is available. Reduce overlapping resource-intensive work via sequential job dependencies (public matrix legs remain parallel within each stage) and reuse the existing tested checksum-validating streaming downloader for GBrain, avoiding whole-file allocation on cold and warm paths. Preserve full owner-app assertions, timeouts, tool scope, runner selection, artifact verification and formal checks. This is a resource-contention mitigation to verify in CI, not proof of the underlying termination cause. Run 47298714818 attempt 3 confirmed actual root cause in Bombadil sandbox probe: synchronous timeout stopped only parent, profile removal ENOTEMPTY, listening server was started before probe and outside try/finally, job hung until cancellation and artifact upload 403. Use isolated Linux process group, bounded timeout killing descendants, await pipe closure, bounded cleanup retries, and start fixture listener only after successful probe cleanup. Preserve exact sandbox exception, real defect/corrected invariants and action receipt. Regression simulates descendant holding output pipes after parent exits; no new dependencies or test weakening. Run 47374871270 job 145190365886 now terminates cleanly at the probe instead of hanging: DBus diagnostics only, no DevTools marker before fixed 3s cutoff. Exact cause of slow startup unverified; replace fixed sleep-like deadline with explicit DevTools readiness (20s bounded startup, stop process group immediately when marker arrives, preserve failure if absent and original sandbox exception). No change to actual Bombadil 8s property test, formal assertions or runner routing. Regression covers delayed readiness beyond old cutoff and unrelated diagnostics not satisfying readiness.",
+      "evidence": [
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Public event selects only GitHub-hosted ubuntu-latest, macos-15 and windows-2025; private event selects self-hosted linux/x64/aicafe-box for all four Linux jobs, with no hosted matrix entries. Same original two compatibility hosted legs and macOS integrated leg; no new Windows integrated job. Existing deterministic scope gate and pinned Java step unchanged."
+        },
+        {
+          "path": ".github/workflows/hosted-toolkit-verification.yml",
+          "observation": "Existing workflow_dispatch-only hosted fallback unchanged. Never manually dispatch on private without spending authorization."
+        },
+        {
+          "path": "dev/verification/native.cjs",
+          "observation": "Latest deterministic job 144872272818 logged npm ci failure but suppressed process status/signal; report both without changing command or failure semantics."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Latest owner-app job 144872272443 failed at Next build before returning fixture handle. Log exit/signal and stop all already-started local services before rethrowing original error; no swallowed build failure."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Existing exact development workflow declaration preserved."
+        },
+        {
+          "path": "dev/verification/formal.cjs",
+          "observation": "Exact job 144907083877 failed tar -xf with zstd Cannot exec: No such file or directory. Pinned archive hash, version, cache validation and formal smoke unchanged. Native streaming decompression uses existing pinned Node API https://nodejs.org/download/release/v22.16.0/docs/api/zlib.html; tar remains the extractor, no new package or system change."
+        },
+        {
+          "path": "dev/verification/download.test.cjs",
+          "observation": "Regression creates an actual Zstandard-compressed tar, restricts PATH to tar only, verifies extracted content, and requires malformed compressed input to reject. Linux-only test exercises the new native path."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Run 47297891573 integrated setup exit 137 overlapped owner-app on the same physical box. Deterministic, owner-app, compatibility, integrated now execute in stages; no check removed or timeout increased. Public hosted matrix legs still run in parallel within compatibility/integrated stages; this deliberately trades some public wall time for straightforward failure isolation."
+        },
+        {
+          "path": "dev/verification/extended.cjs",
+          "observation": "Use formalTools.download already exercised by download.test.cjs for valid cache reuse, transient retry and corrupt-byte rejection. It streams and hashes incrementally, atomically renames verified bytes, retains same pinned asset URL/hash, sets executable mode. No new dependency."
+        },
+        {
+          "path": "dev/verification/bombadil-smoke.cjs",
+          "observation": "Job 145106054486 log shows ENOTEMPTY at bombadil-smoke.cjs:27 on chrome-probe Default, then cancellation 32 minutes later and artifact upload 403. Probe now owns Linux process group, stops group at deadline, waits for close and cleans up; listener starts after successful probe."
+        },
+        {
+          "path": "dev/verification/browser.test.cjs",
+          "observation": "Linux regression spawns a descendant with inherited output pipes and asserts bounded probe completion with diagnostic output; existing loopback test preserved."
+        },
+        {
+          "path": "dev/verification/bombadil-smoke.cjs",
+          "observation": "Run 47374871270 job 145190365886 failed before DevTools after 3s with DBus errors, no cleanup hang. Probe now records readiness separately from diagnostic buffer, stops on actual marker, bounded 20s startup; no assertion bypass."
+        },
+        {
+          "path": "dev/verification/browser.test.cjs",
+          "observation": "Regression covers delayed readiness at 3.2s, unrelated diagnostics, and descendant pipe cleanup."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "9d36eab65786e5aa7cb65abfd4bd96194ab5b1ff03dd93ce680b78047a3509a6",
+          "after": "f205e8d4443204b2e65915f206170d1afecbff7d6d9a380b6cba5b8bf14e1736"
+        },
+        {
+          "id": "artifact:.github/workflows/hosted-toolkit-verification.yml",
+          "before": null,
+          "after": "c2aae2ede232c3e8891a34db65c92f173bceffb49284e7fc6603cc5d78f71485"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "009c2e544342d288147387af8f19c6f47b60fdb4b546b98b51a12611757f5525",
+          "after": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "61eb3fa489f1ef4cbf0270935017dad6ecb8b19214e03df5f604b16180a71238",
+          "after": "6fc4666388d56dd7d074142a6e7e69319463ac3cbf2661cce3e1ad789a9b7fce"
+        },
+        {
+          "id": "artifact:dev/verification/bombadil-smoke.cjs",
+          "before": "34a10ad18aea37b6d32f820ea4c008a5fc95868dd1722795c0828a64ded26d1b",
+          "after": "f52219d1d3da98e5f53cd99bb689ee506a00a0617b3ffe6dcb2c73bfa7f6fee5"
+        },
+        {
+          "id": "artifact:dev/verification/browser.test.cjs",
+          "before": "9e067d63a5530543bfdfe086102c2b84db2c31d1740e94a69570ca21f294c015",
+          "after": "fb2c7f564674905689e34caaf7543510caada95cfa00dd7683d3909bdd31cd80"
+        },
+        {
+          "id": "artifact:dev/verification/download.test.cjs",
+          "before": "0b0925722370d58bc10d5e914e6a8b35ddf56a9705fbef4cd484c2c22638ca9d",
+          "after": "071bc57b036056e9cb573ebec7425fe091265cf25c840c63389f99eb574f5ea9"
+        },
+        {
+          "id": "artifact:dev/verification/extended.cjs",
+          "before": "0c6424b96d9cf4b79e87885e4a2892b35901630b47509e7303b2b8d4d542e1d2",
+          "after": "f711ef597d47178dc522b9e924accb4d9871dc21ed7384b742d1228bb22e0e0d"
+        },
+        {
+          "id": "artifact:dev/verification/formal.cjs",
+          "before": "89dec96b7a49802a94cb8150e54c4e80193b1254563988c7965e9f0023c89bd2",
+          "after": "175dbc34fb82627006fbb184e93ad08c945b849ff7f64363de2eb457d9340f08"
+        },
+        {
+          "id": "artifact:dev/verification/native.cjs",
+          "before": "5d9e17e6f20130c30502407a9976f209502f01dc8b42c856e92e02764afb7550",
+          "after": "5873f98a1a87d3e4fcba436d3710eacf5a5c640f9abf8e4d11bcb92e54c1123a"
+        }
+      ]
     }
   ]
 }
