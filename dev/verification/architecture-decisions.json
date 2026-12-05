@@ -6820,8 +6820,8 @@
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
-          "before": "6fc4666388d56dd7d074142a6e7e69319463ac3cbf2661cce3e1ad789a9b7fce",
-          "after": "1b61484524db06d7fecabf7a69f97d5cdcdbd8f65601301fd0ff74995de591c0"
+          "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
+          "after": "bd1bf100026579ca7c22e06d76055eac8d2c745e78540227f6f61a59abe81519"
         },
         {
           "id": "artifact:tools/kimi-agent/.gitignore",
