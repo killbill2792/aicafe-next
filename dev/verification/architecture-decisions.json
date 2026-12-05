@@ -6805,7 +6805,7 @@
         },
         {
           "path": "tests/team5/toast-mcp.test.mjs",
-          "observation": "Existing native approval SDK event, denied/mismatched/replayed requests, single supplier effect, distinct sessions, scoped memory and fresh MCP stock; replica denial retained. Recorded provider only, CI pending. Adds explicit native pageSize 100 continuation with short/empty terminal pages, unique IDs, independent totals, request spacing and synthetic 429 cooldown/recovery. CI required; no autonomous continuation claim. Both tenants have positive native Toast reads and bidirectional cross-location denial before vendor requests; evaluator checks modifier identity and sales/worked-hour deterioration without inventing payroll or causality. CI pending."
+          "observation": "Existing native approval SDK event, denied/mismatched/replayed requests, single supplier effect, distinct sessions, scoped memory and fresh MCP stock; replica denial retained. Recorded provider only, CI pending. Adds explicit native pageSize 100 continuation with short/empty terminal pages, unique IDs, independent totals, request spacing and synthetic 429 cooldown/recovery. CI required; no autonomous continuation claim. Both tenants have positive native Toast reads and bidirectional cross-location denial before vendor requests; evaluator checks modifier identity and sales/worked-hour deterioration without inventing payroll or causality. CI pending. Second-café totals and modifier counts require terminal short pages for both dates; unavailable labor day returns an error rather than zero."
         },
         {
           "path": "docs/handoffs/team5.md",
@@ -6841,7 +6841,7 @@
         {
           "id": "artifact:tests/team5/toast-mcp.test.mjs",
           "before": null,
-          "after": "bc5876b53939031967e8b7f1cecca7f4ad1e22107052a87f4276ba872e7807a3"
+          "after": "e814e9ff4c285456875968a6319284185275d047d904c31d66a6a8ed0422179c"
         }
       ]
     }

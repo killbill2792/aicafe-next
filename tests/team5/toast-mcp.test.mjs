@@ -319,8 +319,17 @@ it('reads synthetic vendor evidence through existing MCP, never replica SQL', as
     expect((await invoke(employee, 'toast_read', { restaurantId: second.restaurantId, operation: 'orders/v2/ordersBulk', query: { businessDate: '20261109' } })).isError).toBe(true);
     expect((await invoke(outsider, 'toast_read', { restaurantId: fixture.restaurantId, operation: 'orders/v2/ordersBulk', query: { businessDate: '20261109' } })).isError).toBe(true);
     expect([fixture.requests.length, second.requests.length]).toEqual([firstBefore, secondBefore]);
-    const prior = await secondRead('orders/v2/ordersBulk', { businessDate: '20261109', page: '1', pageSize: '100' });
-    const later = await secondRead('orders/v2/ordersBulk', { businessDate: '20261121', page: '1', pageSize: '100' });
+    const completeDay = async businessDate => {
+      const first = await secondRead('orders/v2/ordersBulk', { businessDate, page: '1', pageSize: '60' });
+      const terminal = await secondRead('orders/v2/ordersBulk', { businessDate, page: '2', pageSize: '60' });
+      expect([first.length, terminal.length]).toEqual([60, 40]);
+      const complete = [...first, ...terminal];
+      expect(new Set(complete.map(order => order.guid)).size).toBe(complete.length);
+      expect(complete.every(order => order.businessDate === Number(businessDate))).toBe(true);
+      return complete;
+    };
+    const prior = await completeDay('20261109');
+    const later = await completeDay('20261121');
     const selections = prior.flatMap(order => order.checks.flatMap(check => check.selections));
     const wholeItems = selections.filter(item => item.displayName === 'Whole milk latte');
     const oatItems = selections.filter(item => item.displayName === 'Oat latte');
@@ -344,7 +353,11 @@ it('reads synthetic vendor evidence through existing MCP, never replica SQL', as
       .toEqual([100, 100, 53000, 54750, 8, 10]);
     expect(cents(later) / hours(laterLabor)).toBeLessThan(cents(prior) / hours(priorLabor));
     expect(fixture.requests).toHaveLength(firstBefore);
-    expect(second.requests).toHaveLength(secondBefore + 4);
+    // Missing worked-hours evidence must not appear as a zero-hour observation.
+    const missingLabor = await invoke(outsider, 'toast_read', { restaurantId: second.restaurantId,
+      operation: 'labor/v1/timeEntries', query: { businessDate: '20261110' } });
+    expect(missingLabor.isError).toBe(true);
+    expect(second.requests).toHaveLength(secondBefore + 7);
     expect(unexpected).toEqual([]);
   } finally { await employee.close(); await outsider.close(); }
 }, 120000);
