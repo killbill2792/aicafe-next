@@ -6787,6 +6787,87 @@
           "after": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d"
         }
       ]
+    },
+    {
+      "id": "team5-common-synthetic-vendor-acceptance",
+      "title": "Common synthetic vendor acceptance through existing MCP",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Exact-scoped test fixtures and recorded provider/MCP integration only. Native ManagedAgents approval transport and existing Toast client are reused; simulated supplier grants, delivery and scoped memory callbacks are test doubles. No production authorization, connector, dependency or runtime contract added. Current-main baseline 85d2d60e04cfdc6d88a64bcb396db6d97a2972a2. All assertions require fresh GitHub Actions verification. Second synthetic vendor identity, explicit modifier observations and labor time-entry source evidence extend the existing recorded MCP journey only; no actual shared DB/grant or semantic learning proof.",
+      "evidence": [
+        {
+          "path": "dev/verification/team5-toast-fixture.cjs",
+          "observation": "Synthetic Toast HTTP, pagination, stock and staged follow-up. A second independent restaurant supplies distinct product/modifier IDs and worked-hour observations; no assumed recipe quantities."
+        },
+        {
+          "path": "dev/verification/team5-supplier-fixture.cjs",
+          "observation": "Synthetic supplier negative controls and independent receipt readback."
+        },
+        {
+          "path": "tests/team5/toast-mcp.test.mjs",
+          "observation": "Existing native approval SDK event, denied/mismatched/replayed requests, single supplier effect, distinct sessions, scoped memory and fresh MCP stock; replica denial retained. Recorded provider only, CI pending. Adds explicit native pageSize 100 continuation with short/empty terminal pages, unique IDs, independent totals, request spacing and synthetic 429 cooldown/recovery. CI required; no autonomous continuation claim. Both tenants have positive native Toast reads and bidirectional cross-location denial before vendor requests; evaluator checks modifier identity and sales/worked-hour deterioration without inventing payroll or causality. CI pending. Second-café totals and modifier counts require terminal short pages for both dates; unavailable labor day returns an error rather than zero."
+        },
+        {
+          "path": "docs/handoffs/team5.md",
+          "observation": "Current-main reconciliation and test-double limitations."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/handoffs/team5.md",
+          "before": null,
+          "after": "84c79a6bf3b2f7ee2bfa4d30616dc36bbff3d4d9d33343306ac322fa8744dc21"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
+          "after": "fbb23611f2c96794968d9787ca7bb954354b0e047fe0732dec919d0e41b632b2"
+        },
+        {
+          "id": "artifact:dev/verification/team5-supplier-fixture.cjs",
+          "before": null,
+          "after": "9a850b063fa3f15f2a33b04487ab91ac70d7141c7dcd6395d06cd89d1d615f88"
+        },
+        {
+          "id": "artifact:dev/verification/team5-toast-fixture.cjs",
+          "before": null,
+          "after": "36b25647e3a18d94aac19a30e86494febbb683047935cc0e36f2dfe3ddf164a0"
+        },
+        {
+          "id": "artifact:docs/handoffs/team5.md",
+          "before": null,
+          "after": "84c79a6bf3b2f7ee2bfa4d30616dc36bbff3d4d9d33343306ac322fa8744dc21"
+        },
+        {
+          "id": "artifact:tests/team5/toast-mcp.test.mjs",
+          "before": null,
+          "after": "e814e9ff4c285456875968a6319284185275d047d904c31d66a6a8ed0422179c"
+        }
+      ]
+    },
+    {
+      "id": "team5-real-workforce-vendor-grant-fence",
+      "title": "Exercise actual Toast evidence through existing disposable workforce grant and MCP response boundary",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Extend the existing scoped PostgreSQL test, using its existing database and actual application-role WorkforceStore, official MCP transport and employee route. No new DB setup, runner, production code or runtime contract. Vendor and Supabase REST transport are synthetic; native provider provisioning and shared knowledge are not claimed. Preserve original callback-level grant tests. Current-head CI required.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Two independently scoped employee rows and memberships use the actual application role. Both receive distinct stock observations through the real Toast connector/employee MCP route. Bidirectional wrong-location denial precedes vendor transport. Revoke and restore a real membership during a successful vendor fetch; a new revoked call and the materialized in-flight response must return empty 401; fresh reads succeed for both tenants. No model calls or owner-route provisioning claim. CI pending."
+        },
+        {
+          "path": "dev/verification/team5-toast-fixture.cjs",
+          "observation": "Reuses existing synthetic vendor HTTP, separate restaurant and bearer identities, not a replacement connector."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
+          "after": "ff5d0e3578e5a9e1138d46b57893e63195d4359f76ddb7a00f982be5f64a07b8"
+        }
+      ]
     }
   ]
 }
