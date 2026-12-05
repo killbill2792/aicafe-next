@@ -316,6 +316,61 @@ test("slash commands run owner operations from the composer", async ({ page }, t
   await expect(page.locator(".toast")).toContainText("Leo resumed");
 });
 
+test("shows pause progress before acknowledgement and confirms it in one line", async ({ page }, testInfo) => {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".rail .emp-item", { hasText: "Luna" }).click();
+  const pause = page.getByRole("button", { name: "Pause Luna", exact: true });
+  const resume = page.getByRole("button", { name: "Resume Luna", exact: true });
+  const message = page.locator(".profile-hero").getByRole("button", { name: "Message", exact: true });
+  const toast = page.locator(".toast");
+  let releasePause;
+  const pauseGate = new Promise(resolve => { releasePause = resolve; });
+  const path = "**/api/workforce/*/state";
+  await page.route(path, async route => {
+    if (route.request().method() === "POST" && route.request().postDataJSON().state === "paused") await pauseGate;
+    await route.continue();
+  });
+  try {
+    await expect(message).toBeEnabled();
+    await pause.click();
+    await expect(page.locator(".profile-hero [role=status]")).toHaveText("Pausing…");
+    const pending = page.getByRole("button", { name: "Pausing…", exact: true });
+    await expect(pending).toBeDisabled();
+    await expect(pending).toHaveAttribute("aria-busy", "true");
+    await expect(resume).toHaveCount(0);
+    await expect(toast).toHaveCount(0);
+
+    releasePause();
+    await expect(toast).toContainText("Luna is paused");
+    await expect(resume).toBeEnabled();
+    await expect(resume).toHaveAttribute("aria-busy", "false");
+    await expect(pending).toHaveCount(0);
+    await expect(message).toBeDisabled();
+    const lines = await toast.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element.firstElementChild);
+      return range.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+    await capture(page, "pause-confirmation", testInfo);
+
+    await resume.click();
+    await expect(pause).toBeEnabled();
+    await expect(message).toBeEnabled();
+  } finally {
+    releasePause();
+    await page.unrouteAll({ behavior: "wait" });
+    if (await resume.isVisible()) {
+      await resume.click();
+      await expect(pause).toBeEnabled();
+    }
+  }
+});
+
 test("adds an employee, changes their look and forgets a lesson", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
