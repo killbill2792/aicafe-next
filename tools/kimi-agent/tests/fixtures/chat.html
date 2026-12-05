@@ -1,0 +1,7 @@
+<!doctype html><html><body>
+<main><article data-message-author-role="assistant" data-message-id="a1">Working on a test.</article></main>
+<button data-testid="stop-button" aria-label="Stop generating">Stop</button>
+<div id="alerts"></div>
+<textarea id="prompt-textarea" aria-label="Ask ChatGPT"></textarea>
+<button data-testid="send-button" onclick="const e=document.createElement('article');e.dataset.messageAuthorRole='user';e.textContent=document.querySelector('textarea').value;document.querySelector('main').append(e);document.querySelector('textarea').value='';">Send</button>
+</body></html>

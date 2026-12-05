@@ -3,17 +3,17 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "aicafe-internal-kimi-agent"
+name = "kimi-agent"
 version = "0.1.0"
-description = "Isolated internal engineering chat supervisor"
+description = "Internal engineering chat supervisor, not AI Cafe product code"
 requires-python = ">=3.11"
-dependencies = ["playwright>=1.51,<2", "httpx>=0.27,<1"]
+dependencies = ["playwright>=1.49,<2", "httpx>=0.27,<1"]
 
 [project.scripts]
-kimi-agent = "kimi_agent.main:main"
-
-[tool.setuptools.packages.find]
-include = ["kimi_agent*"]
+kimi-agent = "kimi_agent.__main__:main"
 
 [tool.setuptools.package-data]
-kimi_agent = ["observer.js"]
+kimi_agent = ["observer.js", "composer.js"]
+
+[tool.setuptools]
+packages = ["kimi_agent"]

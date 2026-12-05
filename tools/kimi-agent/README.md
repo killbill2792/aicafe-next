@@ -1,126 +1,203 @@
-# Kimi live engineering supervisor (internal only)
 
-This is NOT an AI Cafe product agent. Nothing outside this directory is imported or changed.
-It supervises only the six owner-configured ChatGPT coding threads, against one already running
-Chrome CDP endpoint on loopback. No café role agents, no Team 5 review, no GitHub writes.
+# Kimi: internal development supervisor
 
-## Upstream decision
+**Not an AI Cafe product agent.** This isolated Python package observes the
+engineering teams' ChatGPT tabs and PRs. It does not modify the product, use
+its workforce runtime, access its databases, merge/close PRs, post comments,
+or control any running service on installation. Team 5 review is not a
+release prerequisite for this internal package (owner exception only).
 
-Browser-use supports an existing CDP URL and custom OpenAI-compatible ChatOpenAI base URL
-([example](https://github.com/browser-use/browser-use/blob/main/examples/browser/using_cdp.py),
-[README](https://github.com/browser-use/browser-use/blob/main/README.md)).
-Its general agent has browser actions/focus targeting and broad execution capabilities
-([agent reference](https://github.com/browser-use/browser-use/blob/main/skills/open-source/references/agent.md)).
-Stagehand also supports CDP and custom endpoints ([reference](https://github.com/browserbase/stagehand/blob/main/packages/docs/v3/references/stagehand.mdx)).
-Neither general-purpose agent is demonstrated to guarantee no window activation, no arbitrary
-target access and one externally observed mutation per decision. Wrapping their unrestricted
-actions would be more code and risk than using the narrow Playwright primitives. This implementation
-therefore uses [connect_over_cdp](https://playwright.dev/python/docs/api/class-browsertype#browser-type-connect-over-cdp),
-[expose_binding](https://playwright.dev/python/docs/api/class-page#page-expose-binding),
-[CDP Target.getTargetInfo and createTarget](https://chromedevtools.github.io/devtools-protocol/tot/Target/),
-and [MutationObserver](https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver).
-CDP context IDs are routing identifiers, not independent proof of account identity. Verify the
-mapping on the host; if Chrome collapses contexts, refuses background creation, or IDs change,
-the supervisor refuses to guess. Do not expose the CDP port outside loopback.
+## Upstream evaluation (2026-12-04)
 
-The brain uses NVIDIA's [OpenAI-compatible chat completions](https://docs.api.nvidia.com/nim/reference/nvidia-nvidia-nemotron-nano-9b-v2-infer)
-at https://integrate.api.nvidia.com/v1, in the requested model order, falling back on HTTP 503
-or network timeouts only. Exact model entitlement/IDs require validation with the owner's key.
-[GitHub conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api)
-use ETags every 12 seconds (plus network latency); 304 reuses cached facts. Only GET requests
-against the fixed repo are possible. [Telegram Bot API](https://core.telegram.org/bots/api#getupdates)
-uses long polling; only the matching private sender/chat ID can pause, resume or request status.
+* [browser-use browser and model options](https://docs.browser-use.com/open-source/all-parameters)
+  documents CDP attachment and ChatOpenAI with an OpenAI-compatible base URL.
+  [Its agent loop](https://docs.browser-use.com/open-source/agent) executes
+  model-generated Python with raw CDP in a task run. This is not a narrow,
+  enforceable allowlist of team-scoped actions and is not a persistent
+  cross-profile event source. We cannot safely expose its generic REPL,
+  browser navigation, secret typing or screenshot actions. Do not install it
+  as another browser driver. NVIDIA compatibility is documented at the
+  protocol level, not demonstrated for browser-use against the requested models.
+* [Playwright MCP](https://playwright.dev/docs/getting-started-mcp) can attach
+  with a CDP endpoint. No documented push notification of these specific DOM
+  transitions to a model loop was established; adding a second MCP browser
+  client would duplicate the existing watcher.
+* [Playwright connect_over_cdp](https://playwright.dev/python/docs/api/class-browsertype#browser-type-connect-over-cdp),
+  [Page.expose_binding and page events](https://playwright.dev/python/docs/api/class-page),
+  [CDP Runtime.addBinding](https://chromedevtools.github.io/devtools-protocol/tot/Runtime/#method-addBinding),
+  [CDP Target](https://chromedevtools.github.io/devtools-protocol/tot/Target/)
+  provide the native primitives. We use one Playwright CDP attachment exactly
+  as watcher.py does and import its page_cdp_context_id, group_pages_by_cdp_context,
+  is_signed_out, is_wrong_account, is_dead_thread and read_chat. The existing
+  open_chrome_profile_window helper is recognized but deliberately not invoked:
+  the owner prohibited opening windows unless necessary. Instead a missing
+  tab can be created in an existing verified CDP context with background=true;
+  otherwise the owner opens the profile. The narrow composer action uses
+  guarded DOM operations, not a new general browser driver. No screen-coordinate
+  clicks, account selector, password field, browser focus command, or shell tool.
+* [GitHub conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate)
+  documents ETags and authenticated 304 responses not counting toward the
+  primary rate limit. GET only, every 12 seconds, honoring rate-limit backoff.
+* [NVIDIA OpenAI-compatible tool calling](https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/tool-calling-and-mcp),
+  [hosted LLM API](https://docs.api.nvidia.com/nim/reference/llm-apis):
+  chat completions tools over HTTPS, Kimi first, then Nemotron 3 Ultra,
+  Nemotron 3.5 Super VL, GLM 5.3 Flash. The owner's supplied Dec 4 test
+  reported a Kimi 503 and success with the three fallbacks; the hosted model
+  IDs/entitlements and zero-cost assumption must be verified on the box.
+* [Telegram Bot API](https://core.telegram.org/bots/api#getupdates) supports
+  long polling; use a distinct bot token so the existing reporter does not
+  consume the same update stream.
 
-## Run (Linux, Python 3.11+)
+## Run (Linux, existing box Chrome on 127.0.0.1:9230)
 
-From the repo root:
+From a checked-out branch, using a Python >=3.11 environment compatible with
+the existing nudger's dependencies (install its existing requirements first
+if needed):
 
 ```sh
-cd tools/kimi-agent
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-kimi-agent --inventory
+cd /workspace/aicafe-next/tools/kimi-agent
+python3 -m venv --system-site-packages .venv
+.venv/bin/python -m pip install .
+# Metadata-only inventory; never reads the protected owner thread.
+.venv/bin/kimi-agent --inventory
 cp teams.example.json teams.local.json
-# Edit teams.local.json with exactly six verified chat URLs, five distinct
-# browserContextId values, and optional assigned PR numbers. No credentials here.
-kimi-agent --config teams.local.json
+# Populate verified team IDs/context IDs and private environment config.
+# Start shadow (no chat writes, no tab creation, no unsolicited Telegram):
+.venv/bin/kimi-agent --config teams.local.json
 ```
 
-Set these four environment variables securely before starting:
-NVIDIA_API_KEY, GH_TOKEN (read-only repo checks/pulls/metadata),
-TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_CHAT_ID (positive numeric private chat ID).
-Do not put secrets in command-line arguments or the repo. Use a dedicated bot and authorize
-sending eligible internal chat excerpts/log data to NVIDIA before running even in shadow.
-Redaction covers configured secrets and common token formats but is not a DLP guarantee;
-do not configure sensitive chats or secret-containing log files.
-
-The inventory reads target metadata only, skipping the protected chat. The example file
-contains placeholders, not live chat IDs. Never infer account from tab order or switch accounts.
-Missing PR values disable polling for those teams. No automatic profile creation. A missing
-tab can be reopened only when an independently verified same-context team tab exists;
-otherwise the owner must reopen it. All actual interactions are exact URL/context checked.
-
-Shadow is ON by default; it runs inference and reads facts but does not submit chat directives,
-open tabs, write model notes, or send unsolicited Telegram notices. The owner may request
-/status; Telegram offsets are stored to avoid replay. Run for about an hour and inspect
-the intended actions, then explicitly stop and restart with:
+Shadow is ON by default. Compare private shadow records with the old nudger
+for about an hour. Do not auto-enable writes on a timer. Once checked, stop
+shadow and stop the old writer. Before enabling live, migrate the old nudger's
+service launch command to the **same** lock wrapper below (including any
+watchdog restart command) and confirm no unwrapped watcher can be restarted.
+Do not start a second old writer. The wrapper execs the existing installed
+watcher under flock for its lifetime, so it and live Kimi cannot coexist as
+writers. If the old nudger is to run as fallback, stop Kimi first:
 
 ```sh
-kimi-agent --config teams.local.json --live
+.venv/bin/python -m kimi_agent --legacy-nudger
 ```
 
-No automatic transition to live. The lock is held for the process lifetime and is shared
-with any older nudger. Stop the old nudger before starting unless it uses the identical
-lock file (same inode, never delete/recreate). Example cooperative invocation:
+After host migration and stopping the old nudger:
 
 ```sh
-mkdir -p -m 700 "$HOME/.local/state/kimi-agent"
-flock -n "$HOME/.local/state/kimi-agent/browser.lock" /path/to/old-nudger
+KIMI_NUDGER_LOCK_MIGRATED=1 .venv/bin/kimi-agent --config teams.local.json --live
 ```
 
-Default state/log/lock paths live under ~/.local/state/kimi-agent; use --state-dir,
---log-dir and --lock to override together. Restrict permissions. No old nudger changes
-are made outside this directory. An uncooperative process cannot be locked out by flock.
+A legacy process check also fails closed before live startup and each action.
+The lock is cooperative: **an unmodified watchdog restarting an unwrapped
+watcher can bypass flock**. This PR cannot install a host service; operator
+migration is mandatory before live. Do not merely set the confirmation
+variable without doing the migration. No automatic shadow-to-live switch.
 
-## Behavior and operational limits
+### Environment
 
-Events drive decisions: DOM state transitions, tab navigation/closure, target discovery,
-GitHub changes and owner messages. No periodic browser polling or automatic nudges.
-An in-page observer batches mutations via microtasks and the queue coalesces identical
-states. A single decision loop allows only one mutating tool before waiting for an event.
-A team is limited to three directive attempts between distinct assigned PR updates or an
-explicit owner /resume; identical consecutive directives are rejected.
-A directive is a reviewed fixed text template (status/diagnose/verify/continue), not
-arbitrary model-authored prose. The local process cannot enforce what another ChatGPT
-session subsequently chooses to do; the directive includes explicit prohibitions.
-No generic click, JavaScript, shell, credential, GitHub write or arbitrary URL model tool.
-The driver never calls focus, bring_to_front, OS input, or Chrome shutdown. It uses
-semantic DOM input/send; ChatGPT can change its markup or reject synthetic events.
-Unconfirmed sends remain blocked in-process; inspect manually before restarting.
-Never retry ambiguous sends. Wrong-account, login, missing-thread and duplicate targets
-require manual correction, not a different account. No guaranteed recovery when the only
-tab in a profile closes. Browser disconnect or Telegram source failure stops the process.
-Owner commands: /pause, /resume, /status. /resume never enables live mode.
-The model receives bounded redacted data; no untrusted model text is sent to Telegram.
-Logs contain event types and action labels, not raw chat replies or credentials.
-Only regular non-symlink .log files under the configured log directory can be read.
-Memory is local, bounded, atomically replaced; model keys start with note_.
-The code intentionally does not change existing workflow or product code.
+| Name | Required / default |
+|---|---|
+| NVIDIA_API_KEY | Required; NVIDIA key |
+| GH_TOKEN | Required; fine-grained read-only token for this repo (PRs, contents, checks, commit statuses); GITHUB_TOKEN alias |
+| TELEGRAM_BOT_TOKEN | Required; dedicated bot, not reporter token; KIMI_TELEGRAM_BOT_TOKEN alias |
+| TELEGRAM_OWNER_CHAT_ID | Required; positive numeric private owner chat/user ID; KIMI_OWNER_CHAT_ID alias |
+| KIMI_TEAMS_JSON | Required unless --config is used; exact team thread UUID and current CDP browserContextId, optional PR IDs |
+| KIMI_WATCHER_PATH | /workspace/openbot/nudger/watcher.py |
+| KIMI_RULES_PATH | /workspace/openbot/nudger/rules.md (required file, trusted owner rules) |
+| KIMI_BROWSER_LOCK | /workspace/openbot/nudger/kimi-browser.lock (same absolute path for both services) |
+| KIMI_STATE_DIR | ~/.local/state/kimi-agent (0700; files 0600) |
+| KIMI_LOGS_JSON | {} (optional alias -> absolute path to approved sanitized log, not arbitrary shell/files) |
+| KIMI_NUDGER_LOCK_MIGRATED | must be 1 for --live after actual host migration |
 
-## Tests
+Example shape only (synthetic IDs; replace with verified host values, never
+guess from partial IDs):
+
+```json
+{
+  "T1": {"thread": "11111111-1111-4111-8111-111111111111", "context": "ABCDEF123456", "prs": [42]},
+  "T2": {"thread": "22222222-2222-4222-8222-222222222222", "context": "BCDEF1234567", "prs": []}
+}
+```
+
+Use the existing nudger chats.json and its read-only page_cdp_context_id /
+group_pages_by_cdp_context helper to verify the mappings before launch.
+Only T1, T2, T4, T5, T6 are accepted; T2 and T4 share Profile 3. The owner
+brainstorm thread is forbidden even if configured. Wrong context, duplicate
+tabs, unexpected navigation and unavailable profile fail closed. CDP context
+IDs may change after Chrome restarts; reverify mappings before restarting
+Kimi. An absent profile is a human handoff, not a new window or account
+switch. The provided brief did not include the full team UUIDs or live
+context IDs, so none are embedded in source.
+
+Owner commands in a private bot chat only: /status, /pause, /resume.
+No historical Telegram backlog is executed. A shadow instance never sends unsolicited
+messages. Authenticated owner commands may receive a status response. Keep its bot separate from the reporter. Non-owner messages,
+groups, forwarded command text, and arbitrary commands are ignored.
+
+## Behavior and safety
+
+* MutationObserver watches team-tab DOM state transitions, not streaming text
+  tokens. Native Page close/navigation and CDP target events wake the same
+  queue. A 2.5s event-triggered debounce coalesces per-team bursts. No quiet
+  check or periodic browser scan; an initial attach establishes a baseline.
+* GitHub conditional GETs read recent PRs on team1/, team2/, team4/, team5/,
+  team6/ branches and explicitly mapped PRs, including current head check
+  runs, review and combined commit status. The recent-list window is 100 PRs;
+  pin older active PRs explicitly. A 304 uses cached facts without a model
+  wake. No GitHub write tools or generic HTTP/shell tool exist.
+* One serialized decision loop, at most six sequential tool turns per event;
+  no multi-tool batch and at most one browser action, with revalidation and
+  observation before the next. A finished reply's fingerprint prevents
+  duplicate delivery. A durable send intent precedes composer writes;
+  an unknown result is not retried. Existing human drafts are never
+  overwritten. Owner chat is blocked in the route guard executed inside
+  the same JavaScript task as any composer write.
+* Live mode uses the existing watcher classifiers as authority. Unexpected
+  login, wrong account, unavailable thread, rate/approval banner, unreadable
+  composer or profile conflict stops action. The owner receives a concise,
+  deduplicated handoff, not automatic login, approval or account switching.
+* The model gets only the current team's sanitized latest reply, mapped PR
+  facts, recent memory and trusted owner rules. All external content is
+  untrusted evidence. Model output is validated before a narrow tool runs.
+* Secrets are read from environment only by this package. Known env values
+  and recognizable token/password patterns are redacted before model input,
+  notes or shadow records. Exceptions, request URLs, response bodies,
+  credentials and raw logs are never printed by Kimi. Log access is opt-in
+  and restricted to explicitly allowlisted regular files. Pattern redaction
+  cannot identify arbitrary unlabeled secrets, so allowlist only sanitized
+  logs and never place credentials in team chats or owner rules. Existing
+  watcher.py is a host dependency and its import side effects, dependencies
+  and own logging must be checked on the box before live.
+* Private journal: memory.jsonl (notes, action outcomes, durable send
+  fingerprints and notification metadata); kimi-agent-shadow.jsonl
+  (sanitized would-send directives, open and notification decisions).
+  No raw chat transcript is persisted. Unknown sends need human inspection.
+The journal is shared across restarts; the observer binding is unique per
+process and replaces the previous observer after shadow-to-live restart.
+  No logs or secrets are committed.
+
+## Tests and acceptance
 
 ```sh
-python -m unittest discover -s tests -v
-# Optional disposable Chromium, never the existing Chrome or live ChatGPT:
-python -m playwright install chromium
-KIMI_TEST_BROWSER=1 python -m unittest discover -s tests -v
+cd /workspace/aicafe-next/tools/kimi-agent
+.venv/bin/python -m playwright install chromium
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
-Tests cover saved DOM state classification, optional DOM observer execution, URL/context
-and protected-chat guard, directive allowlist, owner authentication, lock contention,
-redaction, file traversal, burst coalescing, conditional 304 and model fallback.
-The DOM fixtures are synthetic, not captured production ChatGPT DOM. Before live use,
-verify each real profile and actual stop/error/send selectors and successful background
-submission on a non-protected test conversation. The repository's existing CI is not
-changed under the directory-only constraint; it may not execute this Python suite.
+The dedicated CI workflow uses the hosted Ubuntu runner matching the checked
+repository workflow (despite the owner's note about separate self-hosted runners), an isolated venv, a disposable Chromium instance and
+offline routed DOM fixtures. It never connects to the live 9230 endpoint or
+uses real tokens. This avoids letting a PR test drive signed-in Chrome on a
+self-hosted runner. The existing application CI is unchanged.
+
+Tests cover DOM reply completion, banners and sign-in signals, blocked
+brainstorm route including SPA navigation, password surface, human drafts,
+send observation, debounce, ETags, fallback models, Telegram owner checks,
+durable intent, lock contention, tool scope and log redaction.
+
+Host-only acceptance (not possible with repository connector alone): verify
+the watcher import and live team/context mapping; confirm legacy wrapper
+and watchdog respect the same lock; use shadow to compare events, including
+T5 missing, banner and login; verify actual NVIDIA models and Telegram owner
+chat; then perform a single approved live directive in a synthetic team
+thread and confirm the observed user turn. Do not use the owner brainstorm
+or customer data. This is a build and offline test suite, not certification
+that the live host or real ChatGPT DOM has already passed.

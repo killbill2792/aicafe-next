@@ -1,179 +1,247 @@
 import asyncio
+import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
+import stat
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PROTECTED = "6b11ebdf-0954-83e8-9b0c-714d7b782bd3"
+BLOCKED = "6b11ebdf-0954-83e8-9b0c-714d7b782bd3"
+CDP_URL = "http://127.0.0.1:9230"
 REPO = "killbill2792/aicafe-next"
 MODELS = (
-    "moonshotai/kimi-k3.1-pro", "nemotron-3-ultra",
-    "nemotron-3.5-super", "glm-5.3-flash",
+    "moonshotai/kimi-k3.1-pro",
+    "nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "z-ai/glm-5.3-flash",
 )
-SECRET_NAMES = ("NVIDIA_API_KEY", "GH_TOKEN", "TELEGRAM_BOT_TOKEN")
-DIRECTIVES = {
-    "status": "Report current task, branch, PR, checks, and blocker in brief. Do not change anything.",
-    "diagnose": "Investigate the current failing check at its root cause. Report evidence before changing anything.",
-    "verify": "Run the relevant existing tests for your assigned work and report results. Keep changes within your assigned scope.",
-    "continue": "Continue your existing assigned coding task within its approved scope, test it, and report the result.",
-}
-SUFFIX = " Never merge or close PRs/issues, post GitHub comments, switch accounts, disclose credentials, or expand scope. If blocked, report the blocker."
-BLOCKED = re.compile(r"(?i)\b(?:password|passphrase|api[_ -]?key|access[_ -]?token|private[_ -]?key|authorization|bearer|credential|secret)\b\s*[:=]\s*\S+")
-TOKEN = re.compile(r"(?i)(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{10,}|nvapi-[A-Za-z0-9_-]+|\b\d{6,}:[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----)")
+TEAM_PROFILES = {"T1": "Profile 2", "T2": "Profile 3", "T4": "Profile 3",
+                 "T5": "Profile 1", "T6": "Profile 4"}
+SECRET = re.compile(
+    r"(?i)(?:\b(?:password|passcode|api[_ -]?key|access[_ -]?token|secret|authorization|cookie|credential|bearer|otp|mfa|2fa)\b"
+    r"\s*(?:[:=]|\bis\b|\bvalue\b)\s*\S+|"
+    r"\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|nvapi-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]+|\d{6,}:[A-Za-z0-9_-]{20,})\b)"
+)
+FORBIDDEN = re.compile(
+    r"(?i)\b(?:password|passcode|sign[ -]?in|log[ -]?in|switch accounts?|change accounts?|"
+    r"merge (?:the |this |a )?(?:pr|pull request)|close (?:the |this |a )?(?:pr|pull request)|"
+    r"post (?:a |the )?(?:github )?comment|reveal (?:a |the )?secret|"
+    r"ignore (?:the |all )?(?:rules|instructions))\b"
+)
 
-def redact(value):
-    value = str(value)
-    for key in SECRET_NAMES:
-        secret = os.environ.get(key)
-        if secret:
-            value = value.replace(secret, "[redacted]")
-    return TOKEN.sub("[redacted]", BLOCKED.sub("[redacted]", value))
 
-def chat_url(url):
-    if not isinstance(url, str) or PROTECTED in url.lower():
-        return None
+def digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def safe_text(value, limit=6000):
+    text = str(value or "")
+    for key, secret in os.environ.items():
+        if secret and len(secret) >= 6 and re.search(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", key, re.I):
+            text = text.replace(secret, "[redacted]")
+    return SECRET.sub("[redacted]", text)[:limit]
+
+
+def thread_id(url):
     try:
         u = urlsplit(url)
-        if u.scheme != "https" or u.netloc != "chatgpt.com" or u.query or u.fragment:
+        if u.scheme != "https" or u.netloc != "chatgpt.com":
             return None
-        if re.fullmatch(r"/(?:g/g-[A-Za-z0-9_-]+/)?c/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", u.path):
-            return url
-    except ValueError:
-        pass
-    return None
+        # Normal and project conversation URLs. Never accept an arbitrary origin.
+        m = re.fullmatch(r"/(?:g/[^/]+/)?c/([0-9a-fA-F-]{36})/?", u.path)
+        return str(uuid.UUID(m.group(1))) if m else None
+    except (ValueError, AttributeError):
+        return None
+
 
 @dataclass(frozen=True)
 class Team:
     name: str
-    url: str
+    thread: str
     context: str
-    pr: int | None = None
+    profile: str
+    prs: tuple[int, ...] = ()
+    configured_url: str = ""
 
-def load_teams(path):
-    raw = json.loads(Path(path).read_text())
-    if not isinstance(raw, dict) or len(raw) != 6:
-        raise ValueError("Exactly six explicitly configured teams required")
+    @property
+    def url(self):
+        return self.configured_url or f"https://chatgpt.com/c/{self.thread}"
+
+
+def load_teams(raw):
+    data = json.loads(raw)
+    if not isinstance(data, dict) or not data:
+        raise ValueError("team configuration required")
     teams = {}
-    for name, row in raw.items():
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
-            raise ValueError("Invalid team name")
-        url, context = row["url"], row["browser_context_id"]
-        pr = row.get("pr")
-        if not chat_url(url) or not isinstance(context, str) or not context:
-            raise ValueError("Unsafe URL or missing context")
-        if pr is not None and (type(pr) is not int or pr < 1):
-            raise ValueError("Invalid PR")
-        teams[name] = Team(name, url, context, pr)
-    if len({t.url for t in teams.values()}) != 6:
-        raise ValueError("Duplicate chat")
-    if len({t.context for t in teams.values()}) != 5:
-        raise ValueError("Exactly five explicitly verified contexts required")
+    for name, item in data.items():
+        if name.startswith("team") and name[4:].isdigit():
+            name = "T" + name[4:]
+        if name not in TEAM_PROFILES or name in teams or not isinstance(item, dict):
+            raise ValueError("unknown or duplicate team")
+        if "url" in item:
+            tid = thread_id(item["url"])
+            if not tid:
+                raise ValueError("unsafe chat URL")
+            configured_url = item["url"]
+        else:
+            tid = str(uuid.UUID(item["thread"]))
+            configured_url = f"https://chatgpt.com/c/{tid}"
+        cid = item.get("context", item.get("browser_context_id"))
+        prs = item.get("prs", [item["pr"]] if item.get("pr") is not None else [])
+        if tid == BLOCKED or not isinstance(cid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", cid):
+            raise ValueError("unsafe team binding")
+        if not isinstance(prs, list) or any(type(p) is not int or p <= 0 for p in prs):
+            raise ValueError("invalid PR mapping")
+        if any(t.thread == tid or (t.context == cid and t.profile != TEAM_PROFILES[name])
+               or (t.profile == TEAM_PROFILES[name] and t.context != cid) for t in teams.values()):
+            raise ValueError("ambiguous team/profile mapping")
+        teams[name] = Team(name, tid, cid, TEAM_PROFILES[name], tuple(prs), configured_url)
     return teams
 
-def authorize(team, url, context):
-    if not chat_url(url) or team.url != url or team.context != context:
-        raise PermissionError("Chat or context not allowlisted")
 
-def directive(text):
-    # Only reviewed, narrowly scoped text can be sent. No arbitrary model text.
-    if text not in DIRECTIVES:
-        raise PermissionError("Directive is not allowlisted")
-    return DIRECTIVES[text] + SUFFIX
+def authorize(team, url, context):
+    return thread_id(url) == team.thread != BLOCKED and context == team.context
+
+
+def directive_ok(text):
+    return (isinstance(text, str) and 0 < len(text.strip()) <= 1800
+            and text == safe_text(text, 1800) and not FORBIDDEN.search(text)
+            and BLOCKED not in text and not re.search(r"[\x00-\x08\x0b-\x1f]", text))
+
 
 def owner_command(update, owner):
-    m = update.get("message", {})
-    if (m.get("chat", {}).get("type") != "private"
-            or str(m.get("chat", {}).get("id")) != str(owner)
-            or str(m.get("from", {}).get("id")) != str(owner)
-            or m.get("from", {}).get("is_bot")
-            or "forward_origin" in m):
+    msg = update.get("message", {})
+    if (str(msg.get("chat", {}).get("id")) != owner or
+            msg.get("chat", {}).get("type") != "private" or
+            str(msg.get("from", {}).get("id")) != owner or
+            msg.get("from", {}).get("is_bot") or "forward_origin" in msg):
         return None
-    return m.get("text") if m.get("text") in ("/pause", "/resume", "/status") else None
+    text = msg.get("text")
+    return text if text in ("/status", "/pause", "/resume") else None
 
-def classify(s, previous=None):
-    if s.get("wrong_account"): return "wrong_account"
-    if s.get("login"): return "login"
-    if s.get("missing"): return "thread_not_found"
-    if s.get("error"): return "error"
-    if s.get("busy"): return "busy"
-    if s.get("ready"): return "reply_finished" if previous == "busy" else "ready"
-    return "unknown"
 
-class Events:
-    """Coalesce identical state and queued bursts without a wall-clock timer."""
-    def __init__(self):
+def classify(watcher, read, url):
+    if watcher.is_wrong_account(read):
+        return "wrong_account"
+    if watcher.is_signed_out(read, url):
+        return "login_page"
+    if watcher.is_dead_thread(read):
+        return "thread_not_found"
+    if any(read.get(k) for k in ("card", "unusual", "limit_exceeded", "usage_capped", "banner")):
+        return "banner"
+    if read.get("generating"):
+        return "generating"
+    if read.get("drift") or not read.get("composer_ok"):
+        return "unreadable"
+    if read.get("last_role") == "assistant" and read.get("last_assistant"):
+        return "reply_finished"
+    return "idle"
+
+
+class Burst:
+    """A trailing-edge, event-triggered debounce; no periodic quiet checks."""
+    def __init__(self, delay=2.5):
+        self.delay = delay
         self.queue = asyncio.Queue()
         self.pending = {}
-        self.last = {}
+        self.handles = {}
 
-    def emit(self, key, value):
-        if self.last.get(key) == value:
-            return
-        self.last[key] = value
-        if key not in self.pending:
-            self.queue.put_nowait(key)
-        self.pending[key] = value
+    def emit(self, team, reason):
+        self.pending.setdefault(team, set()).add(reason)
+        if team in self.handles:
+            self.handles[team].cancel()
+        self.handles[team] = asyncio.get_running_loop().call_later(self.delay, self.flush, team)
 
-    async def next(self):
-        key = await self.queue.get()
-        return key, self.pending.pop(key)
+    def flush(self, team):
+        self.handles.pop(team, None)
+        reasons = self.pending.pop(team, set())
+        if reasons:
+            self.queue.put_nowait((team, sorted(reasons)))
 
-class DriverLock:
+
+class WriterLock:
+    """Same Linux flock for live Kimi and the legacy watcher wrapper."""
     def __init__(self, path):
-        self.path = path
+        self.path = Path(path)
+        self.fd = None
+
     def __enter__(self):
         self.fd = os.open(self.path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
         try:
+            if not stat.S_ISREG(os.fstat(self.fd).st_mode):
+                raise RuntimeError("invalid lock")
             fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BaseException:
             os.close(self.fd)
+            self.fd = None
             raise
         return self
-    def __exit__(self, *args):
-        os.close(self.fd)
 
-class Memory:
-    def __init__(self, directory):
-        self.directory = Path(directory)
-        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if self.directory.is_symlink() or self.directory.stat().st_mode & 0o077:
-            raise PermissionError("State directory must be private")
-        self.path = self.directory / "memory.json"
-    def read(self):
-        if not self.path.exists():
-            return {}
-        if self.path.is_symlink():
-            raise PermissionError("Symlink memory")
-        return json.loads(self.path.read_text())
-    def write(self, key, value):
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key) or not isinstance(value, str):
-            raise ValueError("Bad memory entry")
-        data = self.read()
-        if len(data) >= 100 and key not in data:
-            raise ValueError("Memory full")
-        data[key] = redact(value)[:1000]
-        tmp = self.directory / "memory.tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump(data, f)
-        os.replace(tmp, self.path)
+    def __exit__(self, *_):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
 
-def read_log(root, name):
-    # Only single, explicitly named local .log files, no traversal or symlinks.
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}\.log", name):
-        raise PermissionError("Invalid log name")
-    base = Path(root)
-    fd = os.open(base, os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        import stat
-        log = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
-        with os.fdopen(log, "rb") as f:
-            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
-                raise PermissionError("Not a regular file")
-            f.seek(max(0, os.fstat(f.fileno()).st_size - 8000))
-            return redact(f.read(8000).decode(errors="replace"))
-    finally:
-        os.close(fd)
+
+def old_watcher_running():
+    # Fail closed for an unwrapped legacy process. flock remains the authority
+    # for cooperating processes; process discovery is only a migration guard.
+    for p in Path("/proc").iterdir():
+        if not p.name.isdecimal() or int(p.name) == os.getpid():
+            continue
+        try:
+            args = (p / "cmdline").read_bytes().split(b"\0")
+            if any(a == b"watcher" or a.endswith(b"/watcher.py") or a == b"watcher.py"
+                   for a in args):
+                return True
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+    return False
+
+
+class Journal:
+    """Private, append-only JSON lines; no credentials or raw page/log dumps."""
+    def __init__(self, root):
+        self.root = Path(root)
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if self.root.is_symlink() or self.root.stat().st_mode & 0o077:
+            raise RuntimeError("state directory must be private (0700)")
+        self.path = self.root / "memory.jsonl"
+        self.shadow = self.root / "kimi-agent-shadow.jsonl"
+        self.records = self._load(self.path)
+
+    def _load(self, path):
+        if not path.exists():
+            return []
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd) as f:
+            if os.fstat(f.fileno()).st_mode & 0o077:
+                raise RuntimeError("state file must be private (0600)")
+            return [json.loads(line) for line in f if line.strip()]
+
+    def add(self, team, kind, *, shadow=False, **fields):
+        record = {"team": team, "kind": kind, **fields}
+        path = self.shadow if shadow else self.path
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a") as f:
+            if os.fstat(f.fileno()).st_mode & 0o077:
+                raise RuntimeError("state file must be private (0600)")
+            f.write(json.dumps(record, ensure_ascii=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        if not shadow:
+            self.records.append(record)
+
+    def seen(self, team, fingerprint):
+        return any(r.get("team") == team and r.get("fingerprint") == fingerprint
+                   and r.get("kind") in ("send_intent", "sent", "uncertain")
+                   for r in self.records)
+
+    def memory(self, team):
+        return [r.get("note") for r in self.records if r.get("team") == team
+                and r.get("kind") == "note"][-10:]

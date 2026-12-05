@@ -1,43 +1,45 @@
-function install(expected) {
-  if (location.href !== expected || window.__kimiObserver || window.top !== window) return;
-  if (!document.documentElement) {
-    document.addEventListener('DOMContentLoaded', () => install(expected), {once:true});
-    return;
+(({thread, binding}) => {
+  const allowed = () => {
+    const m=location.pathname.match(/^\/(?:g\/[^/]+\/)?c\/([0-9a-f-]{36})\/?$/i);
+    return location.origin==='https://chatgpt.com' && m &&
+      m[1].toLowerCase()===thread && thread!=='6b11ebdf-0954-83e8-9b0c-714d7b782bd3';
+  };
+  if (!allowed()) return;
+  if (window.__kimiObserver?.thread===thread && window.__kimiObserver?.binding===binding) return;
+  window.__kimiObserver?.observer.disconnect();
+  let previous = "";
+  const visible = e => !!e && e.getClientRects().length > 0 &&
+    getComputedStyle(e).visibility !== "hidden";
+  function snapshot() {
+    if (!allowed()) {
+      observer.disconnect();
+      delete window.__kimiObserver;
+      return;
+    }
+    const stop = [...document.querySelectorAll('button')].some(e =>
+      visible(e) && (/^stop(?: generating| streaming)?$/i.test(e.getAttribute('aria-label') || e.textContent.trim())
+        || e.dataset.testid === 'stop-button'));
+    const turns = [...document.querySelectorAll('[data-message-author-role]')];
+    const last = turns.at(-1);
+    const alerts = [...document.querySelectorAll('[role=alert],[role=dialog],[role=alertdialog],[data-codex-approval-surface=true]')]
+      .filter(visible).map(e => e.innerText.slice(0, 300)).join(' ');
+    const body = document.body?.innerText || '';
+    const flags = [
+      /log in to chatgpt|sign in to chatgpt/i.test(body),
+      /different account|don.t have access|belongs to another account/i.test(body),
+      /thread not found|conversation not found|failed to resume/i.test(body),
+      /unusual activity|rate limit|usage limit|try again later/i.test(body)
+    ];
+    const signal = JSON.stringify([stop, last?.getAttribute('data-message-author-role') || '',
+      last?.getAttribute('data-message-id') || turns.length, alerts, flags]);
+    if (signal !== previous) {
+      previous = signal;
+      Promise.resolve(window[binding]()).catch(() => {});
+    }
   }
-  const visible = el => !!el && el.getClientRects().length > 0 &&
-    getComputedStyle(el).visibility !== "hidden";
-  const any = selector => [...document.querySelectorAll(selector)].some(visible);
-  const snapshot = () => {
-    if (location.href !== expected) return null;
-    const banners = [...document.querySelectorAll(
-      '[role="alert"],[data-testid="error-message"],main h1,main h2'
-    )].filter(visible).map(el => el.innerText || '').join('\n');
-    const composer = document.querySelector('#prompt-textarea');
-    return {
-      wrong_account: /you (?:don['’]t|do not) have access/i.test(banners),
-      missing: /conversation not found|thread not found|unable to load conversation/i.test(banners),
-      login: any('a[href*="/auth/login"],button[data-testid="login-button"]') && !visible(composer),
-      error: /something went wrong|network error|error generating|try again|failed to load/i.test(banners),
-      busy: any('button[data-testid="stop-button"],button[aria-label="Stop generating"],button[aria-label="Stop streaming"]'),
-      ready: visible(composer),
-    };
-  };
-  let last = '', scheduled = false;
-  const report = () => {
-    scheduled = false;
-    const state = snapshot();
-    if (!state) return;
-    const encoded = JSON.stringify(state);
-    if (encoded === last) return;
-    last = encoded;
-    Promise.resolve(window.__kimiReport(state)).catch(() => {});
-  };
-  const observer = new MutationObserver(() => {
-    if (!scheduled) { scheduled = true; queueMicrotask(report); }
-  });
-  observer.observe(document.documentElement, {
-    subtree: true, childList: true, attributes: true, characterData: true
-  });
-  window.__kimiObserver = observer;
-  report();
-}
+  const observer = new MutationObserver(snapshot);
+  observer.observe(document.documentElement, {subtree:true, childList:true,
+    attributes:true, characterData:true, attributeFilter:['aria-label','data-testid','data-message-author-role','data-message-id','role','class','hidden','style']});
+  window.__kimiObserver = {thread, binding, observer};
+  snapshot();
+})
