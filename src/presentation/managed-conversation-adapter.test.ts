@@ -269,13 +269,22 @@ it("preserves a displayed prefix when saved progress lags in the same active tur
   const open = { ...initial, status: "in_progress" as const, activeTurnId: "t1", items: [shown] };
   expect(applyConversationEvent(open, snapshot(item("I checked"))).items).toEqual([item("I checked")]);
   let history = applyConversationEvent(open, snapshot(item("I checked")), true);
-  expect(history.items).toEqual([shown]);
+  expect(history.items).toEqual([{ ...item("I checked"), content: [{ type: "output_text", text: "I checked", reconnectPreview: "I checked the stock ledger." }] }]);
+  expect(toAssistantMessages(history)).toMatchObject([{ content: [{ type: "text", text: "I checked the stock ledger." }] }]);
   const saved: ConversationEvent = {
     type: "aicafe.session.saved_text", item_id: "m1", turn_id: "t1", content_index: 0,
     text: "I checked the stock",
   };
   history = applyConversationEvent(history, saved);
-  expect(history.items).toEqual([shown]);
+  expect(history.items).toEqual([{ ...item("I checked the stock"), content: [{ type: "output_text", text: "I checked the stock", reconnectPreview: "I checked the stock ledger." }] }]);
+  expect(toAssistantMessages(history)).toMatchObject([{ content: [{ type: "text", text: "I checked the stock ledger." }] }]);
+  // Missing text/item completion cannot leave a preview masquerading as settled output.
+  for (const status of ["completed", "cancelled", "failed"] as const) {
+    const terminal = applyConversationEvent(history, { type: `agent.session.turn.${status}`, turn: { id: "t1", status } });
+    expect(terminal.items).toEqual([item("I checked the stock")]);
+    expect(toAssistantMessages(terminal)).toMatchObject([{ content: [{ type: "text", text: "I checked the stock" }] }]);
+  }
+  expect(applyConversationEvent(history, snapshot(item("I checked the stock"))).items).toEqual([item("I checked the stock")]);
 
   const advanced = item("I checked the stock ledger. A delivery is due.");
   history = applyConversationEvent(history, { ...saved, text: "I checked the stock ledger. A delivery is due." });
@@ -296,7 +305,8 @@ it("accepts a shorter native completion and never treats saved progress as a ter
   const shown: ConversationItem = { ...completed, status: "in_progress", content: [{ type: "output_text", text: "Stock verified and counted." }] };
   const open: ConversationHistory = { ...initial, status: "in_progress", activeTurnId: "t1", items: [shown] };
   const progress: ConversationEvent = { type: "aicafe.session.saved_text", item_id: "m1", turn_id: "t1", content_index: 0, text: "Stock verified" };
-  expect(applyConversationEvent(open, progress)).toBe(open);
+  // Outside a recovery preview, even a shorter saved value replaces the text.
+  expect(applyConversationEvent(open, progress).items).toEqual([{ ...shown, content: [{ type: "output_text", text: "Stock verified" }] }]);
   expect(applyConversationEvent(open, { ...progress, turn_id: "other" })).toBe(open);
   expect(applyConversationEvent(initial, progress)).toBe(initial);
   const done = applyConversationEvent(open, { ...progress, type: "agent.session.turn.output_text.done" });
@@ -323,15 +333,23 @@ it("reconciles reconnect text independently by content index", () => {
     type: "aicafe.session.snapshot",
     history: { ...open, items: [message("Stock ledger", "Delivery on Tuesday.")] },
   };
-  const expected = message("Stock ledger checked.", "Delivery on Tuesday.");
+  const expected = { ...message("Stock ledger", "Delivery on Tuesday."), content: [
+    { type: "output_text", text: "Stock ledger", reconnectPreview: "Stock ledger checked." },
+    { type: "output_text", text: "Delivery on Tuesday." },
+  ] };
   const recovered = applyConversationEvent(open, saved, true);
   expect(recovered.items).toEqual([expected]);
+  expect(toAssistantMessages(recovered)).toMatchObject([{ content: [
+    { type: "text", text: "Stock ledger checked." }, { type: "text", text: "Delivery on Tuesday." },
+  ] }]);
   expect(applyConversationEvent(recovered, saved, true).items).toEqual([expected]);
   expect(applyConversationEvent(recovered, saved).items).toEqual(saved.history.items);
   expect(applyConversationEvent(recovered, {
     type: "aicafe.session.saved_text", item_id: "m1", turn_id: "t1", content_index: 1,
     text: "Delivery on Tuesday. Confirmed.",
-  }).items).toEqual([message("Stock ledger checked.", "Delivery on Tuesday. Confirmed.")]);
+  }).items).toEqual([{ ...message("Stock ledger", "Delivery on Tuesday. Confirmed."), content: [
+    expected.content[0], { type: "output_text", text: "Delivery on Tuesday. Confirmed." },
+  ] }]);
 });
 
 it("does not turn a transport error into a failed model reply", () => {

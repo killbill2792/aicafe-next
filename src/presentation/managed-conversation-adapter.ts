@@ -24,7 +24,29 @@ function upsert(items: ConversationItem[], item: ConversationItem) {
   return index === -1 ? [...items, item] : items.map((entry, i) => i === index ? item : entry);
 }
 
-export function applyConversationEvent(history: ConversationHistory, event: ConversationEvent, recoverySnapshot = false): ConversationHistory {
+// Local presentation metadata only; neither field is part of the provider/wire contract.
+type ReconnectEvent = ConversationEvent & { recoverySnapshot?: true };
+type TextPreview = { type: "output_text"; text: string; reconnectPreview?: string };
+function previewText(part: { type: string; text?: string } | undefined): string | undefined {
+  return part?.type === "output_text" ? (part as TextPreview).reconnectPreview ?? part.text : undefined;
+}
+function heldText(part: { type: string } | undefined): string | undefined {
+  return part?.type === "output_text" ? (part as TextPreview).reconnectPreview : undefined;
+}
+function withPreview(text: string, preview: string | undefined): TextPreview {
+  // Compatibility determines whether the preview can remain visually stable,
+  // not which text is authoritative. The saved text is always stored verbatim.
+  return { type: "output_text", text, ...(text && preview && preview.length > text.length && preview.startsWith(text) ? { reconnectPreview: preview } : {}) };
+}
+function withoutPreviews(items: ConversationItem[]): ConversationItem[] {
+  return items.map(item => item.type === "message" && item.role === "assistant" &&
+    item.content.some(part => heldText(part) !== undefined)
+      ? { ...item, content: item.content.map(part => heldText(part) !== undefined && part.type === "output_text"
+          ? { type: "output_text" as const, text: part.text } : part) }
+      : item);
+}
+
+export function applyConversationEvent(history: ConversationHistory, event: ReconnectEvent, recoverySnapshot = event.recoverySnapshot === true): ConversationHistory {
   switch (event.type) {
     case "aicafe.session.snapshot": {
       const saved = event.history;
@@ -51,10 +73,9 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
             previous?.type === "message" && previous.role === "assistant" &&
             previous.turn_id === item.turn_id && previous.status === "in_progress") {
             return { ...item, content: item.content.map((part, index) => {
-              const shown = previous.content[index];
-              // A reconnect snapshot can lag the live stream. Hold display temporarily, not as a freshness proof.
-              return part?.type === "output_text" && part.text && shown?.type === "output_text" &&
-                shown.text.startsWith(part.text) ? shown : part;
+              // Keep the saved value as the source of truth. Only the mounted
+              // active-turn rendering may display the previous compatible preview.
+              return part?.type === "output_text" ? withPreview(part.text, previewText(previous.content[index])) : part;
             }) };
           }
           return item;
@@ -99,13 +120,12 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
         if (!existing || existing.role !== "assistant" || existing.turn_id !== event.turn_id ||
           existing.status !== "in_progress" ||
           (history.latestTurn?.id === event.turn_id && ["completed", "failed", "cancelled"].includes(history.latestTurn.status))) return history;
-        if (history.activeTurnId === event.turn_id && event.text && previous?.type === "output_text" &&
-          previous.text.startsWith(event.text)) return history;
       }
       const text = event.type === "agent.session.turn.output_text.delta" && previous?.type === "output_text"
         ? previous.text + event.text
         : event.text;
-      content[event.content_index] = { type: "output_text", text };
+      content[event.content_index] = withPreview(text,
+        event.type === "aicafe.session.saved_text" && history.activeTurnId === event.turn_id ? heldText(previous) : undefined);
       return { ...history, items: upsert(history.items, { ...item, content }) };
     }
     case "agent.session.turn.in_progress":
@@ -115,14 +135,14 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
       if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
-      return { ...history, activeTurnId: undefined, latestTurn: event.turn, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), activeTurnId: undefined, latestTurn: event.turn, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.idle":
       // The session event triggers a saved-state refresh. The known root
       // turn and its required actions remain visible until native evidence changes.
       if (nativeTurnRunning(history)) return history;
-      return { ...history, status: "idle", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), status: "idle", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.failed":
-      return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "error":
       // A stream error does not establish the turn outcome; recover saved state.
       return history;
@@ -131,7 +151,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     case "agent.session.requires_action":
       return { ...history, status: "requires_action", approvals: event.approvals, promptActions: event.promptActions, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
-      return { ...history, status: "budget_reached", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), status: "budget_reached", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     default:
       return history;
   }
@@ -219,7 +239,7 @@ function assistantParts(
   }
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
-      : { type: "text", text: part.text });
+      : { type: "text", text: item.status === "in_progress" && item.turn_id === activeTurnId ? previewText(part) ?? part.text : part.text });
 }
 
 export function matchingNativeInput(history: ConversationHistory, known: ReadonlySet<string>, content: ConversationInput["content"]) {
@@ -559,7 +579,11 @@ export function useManagedConversation(
             return;
           }
           let firstSnapshot = true;
-          for await (const event of readConversationEvents(response)) {
+          for await (const received of readConversationEvents(response)) {
+            // Provenance comes from this actual connection, not from text equality.
+            const event: ReconnectEvent = received.type === "aicafe.session.snapshot" && firstSnapshot
+              ? { ...received, recoverySnapshot: true } : received;
+            if (received.type === "aicafe.session.snapshot") firstSnapshot = false;
             if (signal.aborted) return;
             if (event.type === "error") {
               providerError = true;
@@ -589,11 +613,9 @@ export function useManagedConversation(
             } else if (repeatedErrors === 0) {
               clearTimeout(outage); outage = undefined;
             }
-            const initialSnapshot = event.type === "aicafe.session.snapshot" && firstSnapshot;
-            if (initialSnapshot) firstSnapshot = false;
             update((state) => ({
               ...state,
-              history: applyConversationEvent(state.history, event, initialSnapshot && state.seenSnapshot),
+              history: applyConversationEvent(state.history, event),
               ...(event.type === "aicafe.session.snapshot" ? { connected: true, seenSnapshot: true, ...(repeatedErrors === 0 ? { reconnecting: false, connectionIssue: undefined } : {}), failure: state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : { reconnecting: false, connectionIssue: undefined }),
             }));
             // A failed session ends the stream; the failed reply carries the error as its native status.

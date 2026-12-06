@@ -6822,15 +6822,15 @@
       "title": "Keep shown text visible while native saved progress catches up",
       "owner": "presentation",
       "disposition": "non-material",
-      "rationale": "Provider history remains authoritative. The mounted reducer retains a compatible prefix only on the first renewed snapshot; ordinary refreshes and native completion replace it. Existing saved_text is strictly advancing relative to the server snapshot, not evidence of global freshness. No new runtime store, provider read or dependency. A shorter authoritative in-progress reconnect snapshot remains indistinguishable without native ordering evidence; this is a transient display hold, not a monotonic history claim.",
+      "rationale": "Provider saved text is always stored verbatim in the existing mounted projection. First snapshot provenance comes from the actual renewed stream; a compatible previously displayed preview may be retained only as transient rendering metadata, never as saved text or a freshness token. Saved progress updates the saved value; ordinary snapshots, authoritative item/text completion, failure, cancellation and terminal outcomes discard previews. No extra runtime store, wire contract, provider read, resend or dependency. OpenAI 7.65.0 events specify append deltas and full-text completion; event IDs are unique, not a documented saved-history ordering token. Assistant UI Core 0.3.38 consumes host-owned message arrays; Claude pinned example similarly separates preview from authoritative message. No monotonic saved-history assumption.",
       "evidence": [
         {
           "path": "src/presentation/managed-conversation-adapter.ts",
-          "observation": "Reconnect provenance limits temporary hold; ordinary shorter refresh and terminal replacement accepted."
+          "observation": "Private reconnect provenance and preview metadata keep native saved text intact even when shorter; rendering is compatible preview only while active. Existing update call and stream/runtime authority are unchanged. Terminal events clear preview even if the text/item completion event was missed."
         },
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
-          "observation": "Tests distinguish recovery snapshot from ordinary shorter saved refresh and preserve terminal and cancellation behavior."
+          "observation": "Unit checks assert saved text and displayed preview separately, ordinary refresh, progress, non-prefix replacement, content indices, terminal completion, failure/cancellation with missing text/item completion, authoritative shorter full text, and fresh-context saved state."
         },
         {
           "path": "dev/verification/app-fixture.cjs",
@@ -6860,12 +6860,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "e4fb2488838bee2acf6f20bb38b814a13cdb864122a820894d6321aad71458cd"
+          "after": "867b33ae9ccb3a07e4325df738680455eb6f0fcade80f80ba032c7205b0f18ba"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "f306fa81ef0a7569ba9f628675cbb5b84a35924329bf6f114583b88977086442"
+          "after": "e2998b87b27993b722f1dcb97d931a89a377351ed7c683f573c7cd977dc8b941"
         }
       ]
     }
