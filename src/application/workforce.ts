@@ -933,7 +933,7 @@ export class Workforce {
     for await (const item of this.agents.items(session.id,signal,"desc")) {
       if (item.id!==snapshot.toolCallId) continue;
       found=item.type==="mcp_call" && item.server_label==="aicafe" && item.status==="completed" && !item.error &&
-        ((item.name==="show_widget" && snapshot.interaction.payload.type==="widgetState") ||
+        (((item.name==="show_widget" || item.name==="edit_widget") && snapshot.interaction.payload.type==="widgetState") ||
          (item.name==="render_spec" && snapshot.interaction.payload.type==="setState"));
       break;
     }
@@ -1012,7 +1012,7 @@ export class Workforce {
     const toast = this.liveToast;
     return {
       ...(presentation ? { presentationHistory: async () => {
-        const request = { ...presentation, businessId: admitted.business_id };
+        const request = { ...presentation!, businessId: admitted.business_id };
         const receipt = await withCurrent((employee, connection) => this.store.workRequest(connection, request));
         if (!receipt?.dispatched || receipt.recipient_id !== admitted.id) throw new ToolFailure("This conversation is unavailable.");
         const metadata = { ...scope(admitted), kind: request.kind, requester: request.requesterId, request: request.id };

@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectLiveToast, serveBusinessMcp, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { createPresentationTools } from "../application/generative-ui";
-import type { AgentSessionItem } from "../ai/managed-agents";
+import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
+import { Workforce } from "../application/workforce";
+import type { WorkforceStore } from "../business/workforce-store";
+import { createHmac } from "node:crypto";
 
 vi.mock("server-only", () => ({}));
 
@@ -130,7 +133,7 @@ describe("business MCP over the official HTTP transport", () => {
           return output;
         };
         expect(await call("show_widget",widget)).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":1')}]});
-        expect(await call("edit_widget",{title:widget.title,edits:[{old_text:"Native widget",new_text:"Updated widget"}]})).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":2')}]});
+        expect(await call("edit_widget",{title:widget.title,edits:[{old_string:"Native widget",new_string:"Updated widget"}]})).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":2')}]});
         expect(await call("render_spec",spec)).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":1')}]});
         expect(await call("render_spec",{title:spec.title,patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"12 L"})})).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":2')}]});
       } finally {await scoped.close();}
@@ -280,4 +283,45 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(await callToast(alderTools,"toast_read",order)).toEqual({error:expect.stringContaining("not_configured")});
   expect(providerRequests).toHaveLength(6);
   expect(archiveQuery).not.toHaveBeenCalled();
+});
+
+it("binds presentation replay to the existing authenticated employee and exact native receipt",async()=>{
+  const employeeId="11111111-1111-4111-8111-111111111111";
+  const businessId="22222222-2222-4222-8222-222222222222";
+  const requesterId="33333333-3333-4333-8333-333333333333";
+  const id="44444444-4444-4444-8444-444444444444";
+  const employee={id:employeeId,business_id:businessId,agent_id:"agent-1",state:"active",authorization_version:"1"};
+  const request={kind:"conversation",requesterId,id};
+  const metadata={business_id:businessId,employee_id:employeeId,kind:request.kind,requester:requesterId,request:id};
+  let current:typeof employee|undefined=employee;
+  let receipt={dispatched:true,recipient_id:employeeId,native_id:"session-1" as string|null};
+  let providerSession={id:"session-1",agent:{id:"agent-1"},metadata};
+  const items=vi.fn(async function*(){});
+  const sessions=vi.fn(async function*(){yield providerSession;});
+  const store={grant:async()=>current,withGrant:async(_id:unknown,_digest:unknown,run:(e:typeof employee|undefined,c:unknown)=>unknown)=>run(current,{}),workRequest:vi.fn(async()=>receipt)};
+  const agents={session:vi.fn(async()=>providerSession),sessions,items};
+  const secret="fixture-presentation-grant";
+  const workforce=new Workforce(agents as unknown as ManagedAgents,store as unknown as WorkforceStore,secret);
+  const payload=Buffer.from(JSON.stringify(request)).toString("base64url");
+  const signature=createHmac("sha256",secret).update(JSON.stringify(["presentation",businessId,employeeId,payload])).digest("base64url");
+  const binding=payload+"."+signature;
+  const bearer=employeeId+".fixture";
+  const scoped=await workforce.tools(bearer,binding);
+  expect(scoped?.presentationHistory).toBeDefined();
+  await scoped!.presentationHistory!();
+  expect(items).toHaveBeenCalledWith("session-1");
+  expect((await workforce.tools(bearer))?.presentationHistory).toBeUndefined();
+  expect(await workforce.tools(bearer,binding+"invalid")).toBeNull();
+  // Receipt recipient, native session metadata and live grant are independent fences.
+  receipt={...receipt,recipient_id:requesterId};
+  await expect(scoped!.presentationHistory!()).rejects.toThrow("unavailable");
+  receipt={...receipt,recipient_id:employeeId};
+  providerSession={...providerSession,metadata:{...metadata,request:"wrong"}};
+  await expect(scoped!.presentationHistory!()).rejects.toThrow("confirmed");
+  providerSession={...providerSession,metadata};
+  receipt={...receipt,native_id:null};
+  await scoped!.presentationHistory!();
+  expect(sessions).toHaveBeenCalledWith("agent-1",metadata);
+  current={...employee,authorization_version:"2"};
+  await expect(scoped!.presentationHistory!()).rejects.toThrow("revoked");
 });

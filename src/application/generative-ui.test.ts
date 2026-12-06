@@ -34,9 +34,12 @@ it("replays native completed widget and spec calls across requests, including re
   };
   await record("show_widget",{title:"same",widget_code:"<p>Old quantity</p>"});
   await record("render_spec",{title:"same",spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Stock",value:"10"}}}}});
+  // Native render_spec retains the partially invalid version for repair.
+  expect(await record("render_spec",{title:"same",patches:JSON.stringify({op:"replace",path:"/elements/fact/type",value:"UnknownFixtureComponent"})})).toMatchObject({ok:false});
+  await record("render_spec",{title:"same",patches:JSON.stringify({op:"replace",path:"/elements/fact/type",value:"Fact"})});
   async function* history(){yield* items;}
   const restored=await restorePresentationTools(history());
-  const edit={title:"same",edits:[{old_text:"Old quantity",new_text:"New quantity"}]};
+  const edit={title:"same",edits:[{old_string:"Old quantity",new_string:"New quantity"}]};
   expect(await restored.edit_widget.execute(edit)).toEqual(await first.edit_widget.execute(edit));
   const patch={title:"same",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"15"})};
   expect(await restored.render_spec.execute(patch)).toEqual(await first.render_spec.execute(patch));

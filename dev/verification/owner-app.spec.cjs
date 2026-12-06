@@ -888,8 +888,11 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(page.getByText("Fixture native presentation revised.",{exact:true})).toBeVisible({timeout:30000});
   const revised=page.locator(".msg-ai",{hasText:"Fixture native presentation revised."});
   await expect(revised.getByText("Updated native bound result",{exact:true})).toBeVisible();
-  await expect(revised.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe").getByText("Updated total: 0",{exact:true})).toBeVisible();
+  const editedFrame=revised.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe");
+  await expect(editedFrame.getByText("Updated total: 0",{exact:true})).toBeVisible();
+  await editedFrame.getByRole("button",{name:"Add locally"}).click();
+  await expect(editedFrame.getByText("Updated total: 5",{exact:true})).toBeVisible();
   await page.reload();
   await expect(revised.getByText("Updated native bound result",{exact:true})).toBeVisible({timeout:30000});
-  await expect(revised.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe").getByText("Updated total: 0",{exact:true})).toBeVisible();
+  await expect(editedFrame.getByText("Updated total: 5",{exact:true})).toBeVisible();
 });

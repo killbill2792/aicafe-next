@@ -183,7 +183,7 @@ function SavedWidgetSurface({props,Renderer}:{props:PresentProps;Renderer:React.
   </ExpandablePresentation>;
 }
 const expandedWidgets = Object.fromEntries(Object.entries(widgets.toolkit).map(([name, entry]) => {
-  if (!["show_widget", "render_spec"].includes(name) || !entry || typeof entry !== "object" || !("render" in entry) || typeof entry.render !== "function") return [name, entry];
+  if (!["show_widget", "edit_widget", "render_spec"].includes(name) || !entry || typeof entry !== "object" || !("render" in entry) || typeof entry.render !== "function") return [name, entry];
   const Renderer = entry.render as React.ComponentType<PresentProps>;
   return [name, { ...entry, render: (props: PresentProps) => <SavedWidgetSurface props={props} Renderer={Renderer} /> }];
 })) as typeof widgets.toolkit;
