@@ -7525,7 +7525,7 @@
         {
           "id": "architecture-proposal:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "065d949779943637404879906ee13dac2e807d89cfc742e92036ee4c233b2211"
+          "after": "c170ba9073cdecff748f2f33f56058b9aa4be1ea2a43759dede564748ef27aff"
         },
         {
           "id": "architecture-proposal:docs/workforce/operating-manuals.md",
@@ -7540,7 +7540,7 @@
         {
           "id": "artifact:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "065d949779943637404879906ee13dac2e807d89cfc742e92036ee4c233b2211"
+          "after": "c170ba9073cdecff748f2f33f56058b9aa4be1ea2a43759dede564748ef27aff"
         },
         {
           "id": "artifact:docs/workforce/operating-manuals.md",
@@ -7596,7 +7596,7 @@
     },
     {
       "id": "team4-native-integrated-lifecycle-dec6",
-      "title": "Native interaction, explicit learning scope and native-only configured runtime",
+      "title": "Native interaction and automatic shared memory with individual history",
       "owner": "ai",
       "disposition": "material",
       "capabilities": [
@@ -7607,9 +7607,9 @@
         "business-mcp",
         "business-auth-data-storage-sync"
       ],
-      "necessity": "Owner requests native conversation and question/answer/continuation, shared and private learning and unrestricted tool choices. Actual provider rejects two memory tools per session; owner may select shared café memory, private default. Previous browser fixture forced legacy memory and artificial learning approval; Windows checkout failed exact Skill hash.",
-      "ownership": "OpenAI owns pending actions, input events, memory and history. App owns explicit scope selection, grant checks and opaque references. No new service or storage authority.",
-      "replacementImpact": "Configured runtime native only; legacy constructor tests and historical records preserved pending safe retirement. Existing browser fixture exercises SDK native store binding and note seed rather than SQL memory writes. Pin LF canonical Skill bytes. Keep historical async prompt fallback.",
+      "necessity": "Owner rejects manual learning selection. OpenAI memory/history guide supports independent shared memory and history bindings; actual two-memory-tool configuration rejected. Default workforce sessions attach shared cafe memory and individual history, allowing autonomous learning without owner mode selection. Existing shared store lock makes parallel roster initialization contend; serialize initial resource provisioning only.",
+      "ownership": "OpenAI owns pending actions, input events, memory and history; app owns actual scope/grant checks and opaque references. Existing private native note stores are preserved but simultaneous separate private notes remain unproven.",
+      "replacementImpact": "Remove manual selector, request parameter and digest dimension; no app memory router or new storage. Keep configured runtime native only and historical authorization tests. Native memory instructions specify confidentiality and verified business knowledge, not prescribed call order. No production change; independent parity required.",
       "authorization": "Owner Dec 6 instruction; no production deploy, destructive change, paid inference or premature merge. Independent review and live acceptance required.",
       "nativeAlternatives": [
         {
@@ -7637,10 +7637,6 @@
           "observation": "Owner scope bound to native receipt digest; configured runtime native only."
         },
         {
-          "path": "src/presentation/thread.tsx",
-          "observation": "Existing composer scope selector; private default, rendered verification pending."
-        },
-        {
           "path": "dev/verification/app-fixture.cjs",
           "observation": "Existing browser fixture uses recorded SDK native stores, asserts no SQL lessons or old tools; no live model claimed."
         },
@@ -7655,6 +7651,18 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Recorded native scope reuse and conflicting retry checks; real PostgreSQL, not live model."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "New owner, peer and standing sessions automatically use one cafe memory and separate employee history; serial starter provisioning avoids collision on the existing nonblocking shared resource lock. Exact CI still required."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Native guidance delegates retention and correction decisions to Luna. No per-note ACL claim; private history is not private editable notes."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Recorded provider integration asserts same cafe memory and distinct employee history; no scope-selection UI or API."
         }
       ],
       "changes": [
@@ -7671,7 +7679,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
-          "after": "0e0310c4ce52ed1018ded13f6fc465d85ec1749562cc3262e56e8581e12c489a"
+          "after": "465fc4759c1ce4f1871d6710fe7f9653fe20459c9067ba79e51201b8ea66eb7e"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -7681,12 +7689,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
-          "after": "0cad4a0c6b96dbf7c62f10634fa0ae4c185701ea11ae8e89e10de7571021170d"
-        },
-        {
-          "id": "artifact:src/application/conversation-contract.ts",
-          "before": "e581772364acf492bf0978d083850e83d16d5fbd328eb63283288010a43ab480",
-          "after": "0a07b2f0045fda238b0971e7d1138bc266fae45540f6da9f8c772a80ce3b086b"
+          "after": "c00cebde72cd85ac6210f4a519eb9979e6ffb28450067ab9e301a21462d82dec"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -7701,52 +7704,22 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "4fb279bef542055e0e4788b0fea8e3cd4c27f88f995423911d5034d0da3bf452",
-          "after": "5e18d02d2f2d690ddef9c9099a1c9dd9a71c13e4bfb2d2bb25a9ef0401477c74"
+          "after": "44682d142333d1b32c80583c36ee139e29accc1befde34a45df26d665273167d"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "ba6559bf97833312941a9581d47b59dd054f5a7b8cd0412e3b276ba3cc990c96"
+          "after": "7b8b7106a4f459e108aaa7ef0c74ef2f548906b5fe8be14e9168f1ccfd3beb92"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
-          "after": "744499701bbf1dea49d8e04d7bc19a6f4a6182d5e9d51553fb853c15e8d84e52"
-        },
-        {
-          "id": "artifact:src/presentation/conversation-runtime.tsx",
-          "before": "9cc1d2584fca0a32a45f7cdb7fb488c36e81226c73e3462fb0384ef4a2e4d7fc",
-          "after": "ddcbc76042dcdefa03600eeb75f0489ec395aaebfd8da9c8a04b7d34ad9dfce6"
-        },
-        {
-          "id": "artifact:src/presentation/managed-thread-list-adapter.test.ts",
-          "before": "24fe316bceea3334916b78fe0fa1b2cee876b33971be74f5986d06571ac46ac6",
-          "after": "3fa28522b6c10a9b3b9e48afff929260ded3717fee3bb957f0f53458aef3c20e"
-        },
-        {
-          "id": "artifact:src/presentation/managed-thread-list-adapter.ts",
-          "before": "8b0246d0500c72ac176dc52625a8e705a39fa7589faad1f53c03ca95ca6deb0f",
-          "after": "b978e3bcc634b704d97b2915279171cf32942e6dd309df6af0d59774b0facac6"
-        },
-        {
-          "id": "artifact:src/presentation/thread.tsx",
-          "before": "c2bd07b03e60dd91bf0910361192a6c15f39233c9036c4577a56a37c43c75b90",
-          "after": "9637551d96e5f0f90d97f55c6ba79aeb98ac2441ef237246146fd02d468dafda"
-        },
-        {
-          "id": "artifact:src/presentation/workspace-data.tsx",
-          "before": "e10aac8c0377feccca2d7876efd27dc726cda0e94cfdb84397183959c010d6c7",
-          "after": "ec943dfe43237ec0f3be78f71b3db506cbee38838c55c0c9feb04a37b17767b1"
+          "after": "432110e48e390fa71f130ccb89eed03ef62df5216acd9ec8687ac9106a9bb07a"
         },
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
           "before": "7c01f09eb5c8ae3c36d727289df02b18a1da610e5156f2b633b0dcbe73ebb96d",
           "after": "e34e0a3e1f7eeefbacb7a876ebb083e3a419b033af51d66511faf656a34e8871"
-        },
-        {
-          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
-          "before": "1eb70db9992c1fb7636912b823bd6931ae5e7cfeaf35f5d22ed7b8172901701c",
-          "after": "9fcfe811e71cc037a9ebec31f8ac399553609b04a660bf1651fa5e65668a530e"
         },
         {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
@@ -7761,12 +7734,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
-          "after": "d9d4fb4e9c2b79bbcf998dbdad4cccea086acf43c6e5c34c78bb2050f9f8f7da"
-        },
-        {
-          "id": "public-interface:src/application/conversation-contract.ts",
-          "before": "406f93e985311cb6eacdac7bd738b5b89d21ef22f392019f7f3ab0540520562a",
-          "after": "1786a3da8cd76db52ef7e3074f032d856460ae9a8221d622b02f9f7aa3133476"
+          "after": "130e9f39cec7563425ec2ef21ee1e129d833e94f5f07e5cd29af0dcd1824ca41"
         },
         {
           "id": "unclassified-artifact:.gitattributes",
