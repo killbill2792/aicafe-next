@@ -24,7 +24,7 @@ describe("Team 4 recorded learning", () => {
   });
 
   it.skipIf(!postgresUrl)(
-    "passes the learning lifecycle through real employee MCP and PostgreSQL persistence",
+    "passes native learning lifecycle through real owner HTTP, SDK transport, and business authorization",
     () => {
       execFileSync(process.execPath, [
         "tests/cognitive-learning/disposable-learning.cjs",

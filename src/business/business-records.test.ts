@@ -174,7 +174,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
-  it("uses native learning references for private conversations and shared standing work without legacy MCP writes", async () => {
+  it("uses shared native learning and individual histories across ordinary conversations and standing work without legacy MCP writes", async () => {
     const principal = { businessId, userId: "ca350000-0000-4000-8000-000000000001" };
     const foreign = { businessId: otherBusiness, userId: "ca350000-0000-4000-8000-000000000002" };
     const ids = ["ca351000-0000-4000-8000-000000000001", "ca351000-0000-4000-8000-000000000002", "ca351000-0000-4000-8000-000000000003"];
