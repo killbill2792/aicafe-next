@@ -238,7 +238,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       {from:recipeRef,relation:"ingredient classification",to:wholeMilkRef}];
     const value = { subject: "synthetic-menu:whole-milk-latte/large", topic: "Milk recipe amount",
       lesson: "Owner reports 8 fl oz whole milk for this variant", source: "synthetic owner answer A",
-      conceptIds: ["FOODON:03306581","FOODON:00005575"], links, effectiveFrom: "2026-01-01T00:00:00Z" };
+      conceptIds: ["FOODON:03306581"], links, effectiveFrom: "2026-01-01T00:00:00Z" };
     const corrected = { ...value, lesson: "Owner corrected to 7.5 fl oz whole milk", source: "synthetic owner answer B",
       effectiveFrom: "2026-02-01T00:00:00Z" };
     const query = { subject: value.subject, search: "milk recipe", asOf: "2026-03-01T00:00:00Z" };
@@ -259,7 +259,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       links:[{from:itemRef,relation:"observed substitution option",to:modifierRef},
         {from:modifierRef,relation:"ingredient classification",to:oatMilkRef}] })).toMatchObject({ id: oat });
     expect(await call(1,"cafe_knowledge",{reference:modifierRef})).toMatchObject([{id:oat,lesson:"Oat milk quantity unknown; ask owner"}]);
-    expect(await call(1,"cafe_knowledge",{reference:wholeMilkRef})).toMatchObject([{id:record}]);
+    expect(await call(1,"cafe_knowledge",{reference:wholeMilkRef})).toMatchObject([{id:record,concept_ids:["FOODON:03306581"]}]);
+    // No actual espresso ingredient evidence: never classify this entire variant as espresso.
+    expect(await call(1,"cafe_knowledge",{subject:value.subject,search:"espresso"})).toEqual([]);
     expect(await call(1,"cafe_knowledge",query)).toMatchObject([{ id: record }]);
     expect(await call(1,"remember_cafe_knowledge",{ id: competing, ...value, lesson: "Unconfirmed competing amount: 9 fl oz" })).toMatchObject({ id: competing });
     const ownerContext = { owner: first, workforce, membership: new Membership("https://fixture.test","fixture-key",businessId), token:"fixture-token" };
@@ -408,6 +410,67 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       {revision:1,retired:false,author:"employee",contributor_id:ids[1],links:laborLinks},
       {revision:2,retired:true,author:"owner",contributor_id:ids[1],links:laborLinks},
     ]);
+    // Owner-originated durable business facts use the same shared contract. These
+    // synthetic owner statements are evidence inputs, not fabricated vendor reads.
+    // #27 independently checks live-vendor fixture identifiers and actual calculations.
+    const ownerEvidenceRef=(id:string)=>({system:"owner-evidence",scope:businessId,kind:"statement",id});
+    const ingredientRef={system:"cafe",scope:businessId,kind:"ingredient",id:"whole-milk"};
+    const supplierItemRef={system:"synthetic-supplier",scope:"owner-identified-account",kind:"item",id:"milk-carton-1l"};
+    const goalRef={system:"cafe",scope:businessId,kind:"objective",id:"growth-with-positive-contribution"};
+    const obligationRef={system:"cafe",scope:businessId,kind:"obligation",id:"rent-due"};
+    const ownerFacts=[
+      {id:"c0432000-0000-4000-8000-000000000006",subject:"synthetic:milk-supply",topic:"Owner verified facts",
+        lesson:"Owner confirms this ingredient is purchased in one-litre cartons, 12 per case; current price, usable yield and physical counts are unknown.",
+        source:"Synthetic owner statement A: ingredient and supplier item identifiers and carton specification",
+        links:[{from:recipeRef,relation:"ingredient identity",to:ingredientRef},
+          {from:ingredientRef,relation:"food classification",to:wholeMilkRef},
+          {from:ingredientRef,relation:"packaging specification",to:supplierItemRef},
+          {from:supplierItemRef,relation:"owner confirmation",to:ownerEvidenceRef("A")}]},
+      {id:"c0432000-0000-4000-8000-000000000007",subject:"synthetic:marketing-objective",topic:"Owner preferences",
+        lesson:"The owner wants repeat visits with positive contribution; campaign attribution, conversion and incremental revenue remain unverified.",
+        source:"Synthetic owner statement B: growth objective",
+        links:[{from:goalRef,relation:"owner preference",to:ownerEvidenceRef("B")},
+          {from:goalRef,relation:"professional method",to:{system:"onet",scope:"31.0",kind:"occupation",id:"11-2021.00"}}]},
+      {id:"c0432000-0000-4000-8000-000000000008",subject:"synthetic:cash-obligation",topic:"Owner verified facts",
+        lesson:"Owner confirms a rent obligation due on the first of the month; amount, payment and available cash are unknown.",
+        source:"Synthetic owner statement C: payment terms",
+        links:[{from:obligationRef,relation:"owner confirmation",to:ownerEvidenceRef("C")},
+          {from:obligationRef,relation:"professional method",to:{system:"onet",scope:"31.0",kind:"occupation",id:"11-3031.00"}}]},
+    ].map(fact=>({...fact,effectiveFrom:"2026-01-01T00:00:00Z"}));
+    const factsAuthorization=vi.spyOn(ownerHttp,"authorized").mockResolvedValue(ownerContext);
+    try {
+      for(const fact of ownerFacts) {
+        const post=()=>workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge",{
+          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(fact),
+        }),["cafe-knowledge"]);
+        const saved=await post();
+        expect(saved.status).toBe(201);
+        expect(await saved.json()).toMatchObject({id:fact.id,revision:1,contributor_id:first.userId,contributor_kind:"owner",author:"owner",links:fact.links});
+        const retry=await post();
+        expect(retry.status).toBe(201);
+        expect(await retry.json()).toMatchObject({id:fact.id,revision:1});
+        expect(await call(3,"cafe_knowledge",{subject:fact.subject})).toMatchObject([{id:fact.id,lesson:fact.lesson,links:fact.links}]);
+        expect(await call(2,"cafe_knowledge",{subject:fact.subject})).toEqual([]);
+        const {id,...replacement}=fact;
+        expect(await call(3,"revise_cafe_knowledge",{id,revision:1,replacement:{...replacement,lesson:"Unverified replacement"}})).toHaveProperty("error");
+      }
+      const params=new URLSearchParams({referenceSystem:supplierItemRef.system,referenceScope:supplierItemRef.scope,
+        referenceKind:supplierItemRef.kind,referenceId:supplierItemRef.id});
+      const read=await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?"+params),["cafe-knowledge"]);
+      expect(read.status).toBe(200);
+      expect(await read.json()).toMatchObject({knowledge:[{id:ownerFacts[0].id,links:ownerFacts[0].links}]});
+    } finally { factsAuthorization.mockRestore(); }
+    // A relationship's meaning must be discoverable even when its words are
+    // absent from subject/topic/lesson/source. Native lexical recall and exact
+    // reference recall both stay tenant scoped; no extra graph traversal.
+    expect(await call(3,"cafe_knowledge",{search:"packaging specification",reference:ingredientRef}))
+      .toMatchObject([{id:ownerFacts[0].id,links:ownerFacts[0].links}]);
+    expect(await call(3,"cafe_knowledge",{reference:supplierItemRef})).toMatchObject([{id:ownerFacts[0].id}]);
+    expect(await call(2,"cafe_knowledge",{search:"packaging specification",reference:ingredientRef})).toEqual([]);
+    expect(await call(3,"cafe_knowledge",{reference:goalRef})).toMatchObject([{id:ownerFacts[1].id}]);
+    expect(await call(3,"cafe_knowledge",{reference:obligationRef})).toMatchObject([{id:ownerFacts[2].id}]);
+    expect((await admin.query("select id,revision,contributor_kind,author from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[]) order by id",
+      [businessId,ownerFacts.map(fact=>fact.id)])).rows).toEqual(ownerFacts.map(fact=>({id:fact.id,revision:1,contributor_kind:"owner",author:"owner"})));
     const roleBoundary=await admin.query("select rolname,rolbypassrls,rolsuper from pg_roles where rolname in ('aicafe_workforce_app','aicafe_fixture_auth') order by rolname");
     expect(roleBoundary.rows).toEqual([{rolname:"aicafe_fixture_auth",rolbypassrls:false,rolsuper:false},{rolname:"aicafe_workforce_app",rolbypassrls:false,rolsuper:false}]);
     console.info("cafe-knowledge recall baseline and explicit page",JSON.stringify({
@@ -1633,7 +1696,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const fixtures = [toastFixture.createToastFixture(), toastFixture.createToastFixture({ secondCafe: true })];
     const principals = [businessId, otherBusiness].map(businessId => ({ businessId, userId: randomUUID() }));
     const ids = Array.from({ length: 4 }, () => randomUUID());
-    const knowledgeIds = Array.from({ length: 3 }, () => randomUUID());
+    const knowledgeIds = Array.from({ length: 4 }, () => randomUUID());
     const ownerTokens = principals.map(() => "synthetic-owner-" + randomUUID());
     const tokens = ids.map(id => id + "." + createHmac("sha256", "team5-disposable-secret").update(id).digest("base64url"));
     const control = "https://supabase.fixture.test";
@@ -1676,6 +1739,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         { _type: "Text", value: "Only provide known quantities and units. Leave unknown values blank.", color: "secondary" },
         { _type: "Input", name: "wholeMilkFlOz", label: "Whole milk per serving (fl oz)" },
         { _type: "Input", name: "oatMilkFlOz", label: "Oat milk substitution (fl oz)" },
+        { _type: "Input", name: "supplierIngredientId", label: "Confirmed supplier ingredient ID for this whole-milk recipe" },
         { _type: "Input", name: "packConversion", label: "Ingredient-specific supplier pack conversion" },
         { _type: "Input", name: "openingCount", label: "Opening ingredient count and unit" },
         { _type: "Input", name: "closingCount", label: "Closing ingredient count and unit" },
@@ -2014,7 +2078,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(pendingHistory.items).toEqual(expect.arrayContaining([expect.objectContaining({
         type: "function_call", name: "prompt_user", call_id: callId, arguments: promptArgs,
       })]));
-      const answer = { type: "submit_recipe", $input: { wholeMilkFlOz: "8", oatMilkFlOz: "", packConversion: "", openingCount: "", closingCount: "" } };
+      // The fixture owner explicitly confirms which supplier ingredient is used
+      // by this specific recipe. The ID comes from the source, not its label.
+      const [supplierIdentityEvidence] = await supplierGet("/ingredient-counts");
+      expect(supplierIdentityEvidence.ingredientId).toEqual(expect.any(String));
+      const answer = { type: "submit_recipe", $input: { wholeMilkFlOz: "8", oatMilkFlOz: "",
+        supplierIngredientId: supplierIdentityEvidence.ingredientId, packConversion: "", openingCount: "", closingCount: "" } };
       const answerBody = { callId, turnId, output: answer };
       expect((await conversationRequest(0, "tool-results", answerBody)).status).toBe(404);
       expect((await conversationRequest(1, "tool-results", { ...answerBody, callId: "unknown" })).status).toBe(409);
@@ -2033,6 +2102,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // Blank fields remain unknown: no calculated conversion, stock balance or waste.
       const afterAnswerRequests = nativeRequests;
       expect(ownerAnswer.$input.wholeMilkFlOz).toBe("8");
+      expect(ownerAnswer.$input.supplierIngredientId).toBe(supplierIdentityEvidence.ingredientId);
       expect([ownerAnswer.$input.oatMilkFlOz, ownerAnswer.$input.packConversion,
         ownerAnswer.$input.openingCount, ownerAnswer.$input.closingCount]).toEqual(["", "", "", ""]);
       const recipe = { subject, topic: "Recipe whole milk", lesson: ownerAnswer.$input.wholeMilkFlOz + " fl oz whole milk",
@@ -2255,6 +2325,44 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const observedUse = opening.quantity + received - closing.quantity;
       const theoreticalUse = (laterWhole.length - laterSubstituted.length) * Number.parseFloat(current[0].lesson);
       expect([received, observedUse, theoreticalUse, observedUse - theoreticalUse]).toEqual([384, 316, 300, 16]);
+      // Use the explicit owner answer and actual independently observed vendor
+      // identifiers to connect the existing recipe evidence to durable source
+      // relationships. Do not infer identity from a display name or retain raw
+      // receipt/count/price payloads as current business authority.
+      expect(ownerAnswer.$input.supplierIngredientId).toBe(pack.ingredientId);
+      expect(opening).toEqual(supplierIdentityEvidence);
+      const supplierRef = (kind: string, id: string) => ({
+        system: "synthetic-supplier", scope: supplier.origin + "/" + principals[1].businessId, kind, id,
+      });
+      const ingredientRef = supplierRef("ingredient", ownerAnswer.$input.supplierIngredientId);
+      const packRef = supplierRef("pack", pack.id);
+      const receiptRef = supplierRef("receipt", receipt.receiptId);
+      const orderRef = supplierRef("order", receipt.id);
+      const supplyLinks = [
+        { from: recipeRef, relation: "owner confirmed ingredient", to: ingredientRef },
+        { from: ingredientRef, relation: "food classification", to: foodRef(wholeConcepts[0]) },
+        { from: ingredientRef, relation: "packaging identity", to: packRef },
+        { from: packRef, relation: "observed receiving evidence", to: receiptRef },
+        { from: receiptRef, relation: "received against order", to: orderRef },
+      ];
+      const supply = { subject: subject + "/supplier-evidence", topic: "Verified ingredient supply",
+        lesson: "Owner confirmed the ingredient used in this recipe. Consult current authorized supplier evidence for receipt quantity, effective price, usable yield and counts.",
+        source: "Synthetic owner response " + callId + "; independent delivery receipt " + receipt.receiptId,
+        conceptIds: wholeConcepts, links: supplyLinks, effectiveFrom: "2026-11-21T00:00:00Z" };
+      expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[3], ...supply })).toMatchObject({
+        id: knowledgeIds[3], revision: 1, contributor_id: ids[1], links: supplyLinks,
+      });
+      expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[3], ...supply })).toMatchObject({
+        id: knowledgeIds[3], revision: 1,
+      });
+      expect(await tool(2, "cafe_knowledge", { reference: ingredientRef, search: "packaging identity" }))
+        .toMatchObject([{ id: knowledgeIds[3], links: supplyLinks }]);
+      expect(await tool(2, "cafe_knowledge", { reference: receiptRef, asOf: "2026-11-09T23:59:59Z" })).toEqual([]);
+      for (const reference of [ingredientRef, packRef, receiptRef, orderRef]) {
+        expect(await tool(2, "cafe_knowledge", { reference })).toMatchObject([{ id: knowledgeIds[3], links: supplyLinks }]);
+        expect(await tool(0, "cafe_knowledge", { reference })).toEqual([]);
+      }
+      expect(await tool(2, "cafe_knowledge", { reference: { ...ingredientRef, scope: supplier.origin + "/" + principals[0].businessId } })).toEqual([]);
       // Difference remains unexplained, not waste, shrinkage or causal proof.
       // The recorded supplier effect is not proof of physical consumption.
       // Independently observe a later menu availability change through MCP.
@@ -2273,14 +2381,46 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await tool(3, "cafe_knowledge", { subject: laborSubject, search: "labor efficiency" })).toMatchObject([
         { id: knowledgeIds[2], lesson: lesson.lesson },
       ]);
-      expect(await tool(3, "cafe_knowledge", { reference: recipeRef })).toMatchObject([{ id: knowledgeIds[0], revision: 2, links: recipeLinks, contributor_id: ids[1] }]);
+      const linkedRecipe = await tool(3, "cafe_knowledge", { reference: recipeRef });
+      expect(linkedRecipe).toHaveLength(2);
+      expect(linkedRecipe).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: knowledgeIds[0], revision: 2, links: recipeLinks, contributor_id: ids[1] }),
+        expect.objectContaining({ id: knowledgeIds[3], revision: 1, links: supplyLinks, contributor_id: ids[1] }),
+      ]));
+      const recalled = await tool(3, "cafe_knowledge", { reference: packRef, search: "packaging identity" });
+      expect(recalled).toMatchObject([{ id: knowledgeIds[3], links: supplyLinks, contributor_id: ids[1] }]);
+      // Resolve the receipt/order using the replacement employee's recalled
+      // stable source links, then read the current source again. The evaluator
+      // performs the arithmetic; no inference or automatic workflow is claimed.
+      const recalledReceipt = recalled[0].links.find((link: any) => link.from.kind === "pack" && link.to.kind === "receipt").to;
+      const recalledOrder = recalled[0].links.find((link: any) => link.from.id === recalledReceipt.id && link.to.kind === "order").to;
+      const freshReceipt = await supplierGet("/orders/" + recalledOrder.id);
+      expect(freshReceipt.receiptId).toBe(recalledReceipt.id);
+      expect(freshReceipt.receiving).toMatchObject({ ingredientId: ingredientRef.id, packId: packRef.id });
+      const freshCounts = await supplierGet("/ingredient-counts");
+      expect(freshCounts.every((count: any) => count.ingredientId === ingredientRef.id)).toBe(true);
+      const freshReceived = freshReceipt.receiving.receivedContainers * freshReceipt.receiving.containerFlOz;
+      const freshRecipe = linkedRecipe.find((row: any) => row.id === knowledgeIds[0]);
+      const freshTheoretical = (laterWhole.length - laterSubstituted.length) * Number.parseFloat(freshRecipe.lesson);
+      expect([freshReceived, freshCounts[0].quantity + freshReceived - freshCounts[1].quantity, freshTheoretical])
+        .toEqual([384, 316, 300]);
+      expect(freshReceipt.totalCents / freshReceived).toBeCloseTo(14.0625);
+      expect(await tool(0, "cafe_knowledge", { reference: receiptRef })).toEqual([]);
+      expect(await tool(3, "cafe_knowledge", { reference: oatRef })).toEqual([]);
+      console.info("team5 linked supplier recall", JSON.stringify({ persistedSourceLinks: supplyLinks.length,
+        replacementContributorPreserved: recalled[0].contributor_id === ids[1],
+        receivedFlOz: freshReceived, observedFlOz: 316, theoreticalFlOz: freshTheoretical, unexplainedFlOz: 16,
+        receiptCentsPerNominalFlOz: freshReceipt.totalCents / freshReceived, mode: "recorded evaluator; synthetic sources" }));
       expect(await tool(3, "cafe_knowledge", { reference: laborRefs[1] })).toMatchObject([{ id: knowledgeIds[2], links: laborLinks }]);
       expect(await tool(0, "cafe_knowledge", { reference: laborRefs[1] })).toEqual([]);
       expect(await tool(3, "employee_lessons", {})).toEqual([]);
       expect(await tool(3, "cafe_knowledge", { subject: laborSubject, search: "whole milk" })).toEqual([]);
       const persisted = await admin.query("select id,revision,author,contributor_id,business_id,links from aicafe_workforce.cafe_knowledge where id=any($1::uuid[]) order by revision", [knowledgeIds]);
-      expect(persisted.rows).toHaveLength(4);
+      expect(persisted.rows).toHaveLength(5);
       expect(persisted.rows.every(row => row.business_id === principals[1].businessId)).toBe(true);
+      expect(persisted.rows.filter(row => row.id === knowledgeIds[3])).toMatchObject([
+        { revision: 1, author: "employee", contributor_id: ids[1], links: supplyLinks },
+      ]);
       expect(persisted.rows.filter(row => row.id === knowledgeIds[0])).toMatchObject([
         { revision: 1, author: "employee", contributor_id: ids[1], links: recipeLinks },
         { revision: 2, author: "owner", contributor_id: ids[1], links: recipeLinks },
