@@ -196,3 +196,44 @@ it("registers the complete café knowledge reference bundle as an immutable nati
     vault_ids:["fixture-vault"],metadata:input.metadata,
   });
 });
+
+// Native memory/history transport compatibility only: provider execution and
+ // tenant/employee revocation are separate live acceptance gates.
+it("preserves explicitly configured native memory and history stores across fresh sessions", async () => {
+  const calls: Array<{ path: string; method: string; body: unknown }> = [];
+  const client = new OpenAI({
+    apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      const url = new URL(String(request));
+      expect(url.origin).toBe("https://fixture.test");
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ path: url.pathname, method, body });
+      if (method === "POST" && url.pathname === "/v1/agents/memory_stores") return Response.json({ id: "memstore_fixture" });
+      if (method === "POST" && url.pathname === "/v1/agents/history_stores") return Response.json({ id: "histstore_fixture" });
+      if (method === "POST" && url.pathname === "/v1/agents/sessions") return Response.json({ id: "fixture-session-" + calls.length });
+      throw new Error("Unexpected recorded provider request " + method + " " + url.pathname);
+    },
+  });
+  const memory = await client.beta.agents.memoryStores.create({ name: "Synthetic private employee memory" });
+  const history = await client.beta.agents.historyStores.create({ name: "Synthetic private employee history" });
+  const tools = [
+    { type: "memory" as const, store_id: memory.id },
+    { type: "history" as const, store_id: history.id },
+    { type: "web_search" as const },
+  ];
+  const agents = new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp");
+  const input = { agentId: "fixture-agent", tools, metadata: { business_id: "fixture-cafe", employee_id: "fixture-employee" } };
+  const first = await agents.createSession(input);
+  const second = await agents.createSession(input);
+  expect(first.id).not.toBe(second.id);
+  expect(calls.map(({ path, method }) => [method, path])).toEqual([
+    ["POST", "/v1/agents/memory_stores"], ["POST", "/v1/agents/history_stores"],
+    ["POST", "/v1/agents/sessions"], ["POST", "/v1/agents/sessions"],
+  ]);
+  for (const call of calls.slice(2)) {
+    expect(call.body).toMatchObject({ agent: { model: "gpt-6-luna", tools: [
+      ...tools, { type: "computer_use", include_screenshots: true },
+    ] }, metadata: input.metadata });
+  }
+});

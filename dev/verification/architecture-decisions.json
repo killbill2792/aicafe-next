@@ -7300,6 +7300,10 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "CI 47681419862 passed architecture gate but TypeScript TS1005 at line 23 found missing comma in objective array; repaired syntax and updated exact artifact fingerprint; fresh CI required."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Extend existing recorded SDK transport test with native memory/history store create and explicit same-store attachment across two fresh sessions using typed v7.71.0 API. Does not establish actual storage, scope, model behavior or revocation."
         }
       ],
       "changes": [
@@ -7316,12 +7320,81 @@
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649",
-          "after": "43ae659e3105ec9718f556dc2c62095a81f224d4f74ea38685941d36bb3f23a2"
+          "after": "6a891ff81cff9f09efd9ab184668975ba7b335ee8bc8412ccdd1a5f6619a3dff"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
           "after": "1d66ff8c559b4d13543d92155f58c6ecfe13fb94cfbcfa822b5d0032568dd820"
+        }
+      ]
+    },
+    {
+      "id": "team4-native-sdk-memory-history-pin-dec6",
+      "title": "Upgrade existing official OpenAI SDK to typed native memory and history release",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "managed-tools-and-delegation"
+      ],
+      "necessity": "Owner requests native replacement of application-owned learning capabilities. Installed v7.65.0 lacks typed memory/history; v7.70.0 introduces them and delayed turn usage helper, v7.71.0 is verified latest. Use maintained SDK before adding or replacing memory behavior; independent live native baseline already showed history transfer and note creation but not corrected-outcome persistence.",
+      "ownership": "AI infrastructure uses its existing official SDK dependency. Application identity/grants and existing #43 and private lesson store remain unchanged pending parity and cutover. No additional memory engine, provider, database schema, scheduler, task routing or production activation.",
+      "replacementImpact": "Exact same dependency updated, unchanged Node engine/peer dependency contract. v7.70 breaking organization external-storage provider type is not used by ManagedAgents; full CI including existing SDK transport, owner-app and platform tests required. Existing feature behavior stays unchanged. Test native store binding through same session adapter. A native note store has no author ACL or store delete exposed; a native history store has list-only enrollment and project scope. Do not cut over or duplicate existing data until proven.",
+      "authorization": "Owner direct Dec 6 native-first request, #35 sole learning implementation owner, #27 independent outcome acceptance. No new paid calls, secrets, production deployments, migrations or data deletion. No merge before parity and independent review.",
+      "nativeAlternatives": [
+        {
+          "name": "Official OpenAI Node v7.70.0 and v7.71.0",
+          "reference": "https://github.com/openai/openai-node/releases/tag/v7.70.0",
+          "result": "Official release adds memory/history and waitForTurnUsage. v7.71.0 tag agent types blob 45479b5b377dcded0b85dfd2e57c335ca06aa618 has both persisted and per-session store_id configuration; package metadata blob 577381876f2a14f17e34b994e141811f9e45df51 unchanged peer contract, Apache-2.0. Latest release confirmed by GitHub API."
+        },
+        {
+          "name": "Native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Direct note search/read/write and CAS correction, native history search with session/item references. Notes API lacks authoritative contributor/effective-time/owner protection; project-scoped stores and built-in reads require current-grant isolation and retention verification. No custom wrapper or shared unscoped transcript."
+        },
+        {
+          "name": "Native delayed usage helper",
+          "reference": "https://github.com/openai/openai-node/blob/v7.71.0/src/lib/beta/agents/turn-usage.ts",
+          "result": "Exact source blob 0cb3f05cc4f9f16c9342d4543bb718f8b672607e supports bounded retrieval of first available finished-turn usage; #27 should use this in existing acceptance before deletion, no custom poller."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "package.json",
+          "observation": "Pin official OpenAI dependency exactly 7.71.0; no other manifest change."
+        },
+        {
+          "path": "package-lock.json",
+          "observation": "Lock update only root OpenAI pin and package version/resolved/integrity. Exact tagged official package metadata agrees with three independent published npm lock entries (mirotalksfu a7507a2, SlackONOS b535165, bot-bouncer de8c235); npm registry inaccessible from chat. CI locked npm installation must validate tarball integrity before trusting candidate."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Existing recorded provider HTTP transport test uses actual typed SDK native memory/history creation and attachment, not a model emulator as competence evidence."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:package.json",
+          "before": "4340a32834bb141520ee789d1407395762743a764f1d6e938cb7cc895892573e",
+          "after": "b573268c8ef940a97ef7a43c51fd3739c5a860aeaa1695b0a006cc9c7d32107b"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "0c5b089f3b6a4745d6914ebe5b6ba530ad1fb44364f7c7cbe91b86838fb1e5a9",
+          "after": "68ad831865052dc3e1532e8c2c2f136610ab81f95349d98c0d077674daa133b6"
+        },
+        {
+          "id": "runtime-dependency:package.json:openai",
+          "before": "bc9ab672ca8509b3fd5961655b2a2358c8ed697b7e8eb49b40ba50e2949b0876",
+          "after": "c2053d6f04de95eec68926942492d28cbc26d3dc0ea9bf3487e91f264ab7f76f"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "7482eb4bebbeed41fa0bad93cdc3af76942e987cb167086a1882243d51752d84",
+          "after": "4dd9c16d8e4a54f034a4de3c184486fbc6f68df9f6570fc6bae009be5ac605c4"
         }
       ]
     }
