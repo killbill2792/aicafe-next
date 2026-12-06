@@ -24,3 +24,8 @@ Owner direction: remove needless restrictions and duplicate AI infrastructure; g
 - [Native MCP](https://developers.openai.com/api/docs/guides/agents-api/tools/mcp)
 - [Native automations and delivery lifecycle](https://developers.openai.com/api/docs/guides/agents-api/sessions/automations)
 - [OpenAI node pinned 7.71.0](https://github.com/openai/openai-node/tree/v7.71.0)
+
+## Additional native configuration verification (same audit)
+
+- [Published native Skill/template evidence](https://vercel.com/stylits-projects/aicafe-next/6Hf325bJyanpKRh8YnJiUrYVyYsS): all six canonical Skill ZIPs matched exact repository bytes using native version-content download. Reused five version-1 Skills and experiential-learning version 2, all defaults unchanged; created candidate template `envtmpl_6b15c3e4942081918f3f9a56f4aa46da` pinned to six versions, network enabled and desktop enabled. No production environment update or production assignment.
+- [Actual no-input hosted Luna configuration](https://vercel.com/stylits-projects/aicafe-next/CeJEmmNYjBpfiC7aQFdeGGxv8aaw): creation and retrieval accept native tool_search plus deferred function; readback exposes function defer_loading=true but omits tool_search (matches SDK AgentTool response union). Hosted environment returned desktop=true, network enabled, six Skills; no inference or usage. Earlier conversation-only probe returned HTTP 400 because native no-environment sessions require initial input, not because tool discovery is unavailable. Reinclude tool_search on complete tool-list replacement including memory restore/detach, validate returned function state, and avoid repeated writes due to intentionally omitted response field. Actual Skill selection/content use during inference still unverified.

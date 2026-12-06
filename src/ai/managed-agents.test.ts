@@ -418,7 +418,12 @@ it("reconciles stale saved instructions and idle session function discovery with
     const body = JSON.parse(String(init?.body));
     writes.push({ path, body });
     if (path.endsWith("/events")) return new Response(null, { status: 202 });
-    if (path.includes("/sessions/")) { Object.assign(session.agent, body.agent); return Response.json(session); }
+    if (path.includes("/sessions/")) {
+      Object.assign(session.agent, body.agent);
+      // Native session readback omits tool_search even when accepted.
+      session.agent.tools = session.agent.tools.filter(tool => tool.type !== "tool_search");
+      return Response.json(session);
+    }
     Object.assign(original, body); return Response.json(original);
   } });
   const agents = new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp", [currentFunction]);

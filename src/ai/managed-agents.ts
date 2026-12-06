@@ -179,11 +179,14 @@ export class ManagedAgents {
   // Native/provider tools, MCP origins, credentials and approvals are preserved.
   private withFunctionTools(tools: AgentToolParam[]): AgentToolParam[] {
     const configured = new Set(this.functionTools.map(tool => tool.name));
-    const merged = [...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools];
-    if (this.functionTools.some(tool => tool.defer_loading) && !merged.some(tool => tool.type === "tool_search")) {
-      merged.push({ type: "tool_search" });
-    }
-    return merged;
+    return this.withNativeDiscovery([...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools]);
+  }
+
+  // Native configuration accepts tool_search but session readback omits it.
+  // Restore that declaration whenever replacing the complete native tool list.
+  private withNativeDiscovery(tools: AgentToolParam[]): AgentToolParam[] {
+    return tools.some(tool => tool.type === "function" && tool.defer_loading)
+      && !tools.some(tool => tool.type === "tool_search") ? [...tools, { type: "tool_search" }] : tools;
   }
 
   // The provider stores notes/history; application receipts retain IDs only.
@@ -218,11 +221,11 @@ export class ManagedAgents {
     // OpenAI already supplies memory discovery and retention guidance by
     // default. Override it only for the café-shared confidentiality boundary.
     const sharedInstructions = "This is café-owned shared experience. Consult and retain useful verified experience and corrections, with source references where relevant. Keep private conversations, individual personal lessons, credentials and confidential staff details out of shared notes. Authoritative business records and owner decisions remain at their authorized source.";
-    return [
+    return this.withNativeDiscovery([
       ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
       { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },
       { type: "history", store_id: stores.history },
-    ];
+    ]);
   }
 
   async nativeNotes(storeId: string) {
@@ -242,7 +245,7 @@ export class ManagedAgents {
   async detachLearning(session: AgentSession) {
     if (!session.agent.tools?.some(tool => tool.type === "memory" || tool.type === "history")) return true;
     const updated = await this.api.sessions.update(session.id, {
-      agent: { tools: session.agent.tools.filter(tool => tool.type !== "memory" && tool.type !== "history") },
+      agent: { tools: this.withNativeDiscovery(session.agent.tools.filter(tool => tool.type !== "memory" && tool.type !== "history")) },
     }, { maxRetries: 0 });
     return !updated.agent.tools.some(tool => tool.type === "memory" || tool.type === "history");
   }
@@ -260,8 +263,8 @@ export class ManagedAgents {
   }
 
   createSession(input: ConversationInput) {
-    const tools: AgentToolParam[] = input.tools.some(tool => tool.type === "computer_use")
-      ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }];
+    const tools = this.withNativeDiscovery(input.tools.some(tool => tool.type === "computer_use")
+      ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
@@ -295,7 +298,7 @@ export class ManagedAgents {
     const needsFunctions = idle && Array.isArray(currentTools) && this.functionTools.some(configured => {
       const current = currentTools.find(tool => tool.type === "function" && tool.name === configured.name);
       return current?.type !== "function" || current.description !== configured.description
-        || current.async !== configured.async || !!current.defer_loading !== !!configured.defer_loading
+        || !!current.async !== !!configured.async || !!current.defer_loading !== !!configured.defer_loading
         || !isDeepStrictEqual(current.parameters, configured.parameters);
     });
     // tool_search is a native configuration discriminator, not a returned
@@ -308,9 +311,9 @@ export class ManagedAgents {
       agent: { ...(modelChanged ? { model: this.model } : {}), ...(tools ? { tools } : {}) },
     }, { maxRetries: 0 });
     if (updated.agent.model !== this.model || (tools && !this.functionTools.every(configured => updated.agent.tools.some(tool =>
-      tool.type === "function" && tool.name === configured.name && !!tool.defer_loading === !!configured.defer_loading
-      && tool.async === configured.async && isDeepStrictEqual(tool.parameters, configured.parameters))))
-      )
+      tool.type === "function" && tool.name === configured.name && tool.description === configured.description
+      && !!tool.defer_loading === !!configured.defer_loading && !!tool.async === !!configured.async
+      && isDeepStrictEqual(tool.parameters, configured.parameters)))))
       throw new Error("OpenAI has not confirmed the current session configuration.");
   }
 
