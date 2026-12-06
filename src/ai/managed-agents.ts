@@ -224,7 +224,7 @@ export class ManagedAgents {
     // Live provider configuration rejected two memory tools in one session.
     // OpenAI already supplies memory discovery and retention guidance by
     // default. Override it only for the café-shared confidentiality boundary.
-    const sharedInstructions = "This is café-owned shared experience. Consult and retain useful verified experience and corrections, with source references where relevant. Keep private conversations, individual personal lessons, credentials and confidential staff details out of shared notes. Authoritative business records and owner decisions remain at their authorized source.";
+    const sharedInstructions = "This is café-owned shared experience accessible to authorized colleagues. Independently decide which reusable business discoveries, verified outcomes and corrections to consult, retain or update. Preserve relevant evidence and distinguish verified results from assumptions. Keep private conversations, individual personal lessons, credentials and confidential staff details out of shared notes; individual experience remains available through your own history. Authoritative business records and owner decisions remain at their authorized source.";
     return this.withNativeDiscovery([
       ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
       { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },

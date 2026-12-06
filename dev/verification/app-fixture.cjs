@@ -641,10 +641,10 @@ async function seed(app) {
   // Seed provider-owned fixture notes through the actual SDK, not Supabase.
   const OpenAI = require("openai").default;
   const sdk = new OpenAI({apiKey:"fixture-key",baseURL:app.agents.url,maxRetries:0});
-  const privateMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "private" && store.metadata.employee_id === ids.Leo);
-  if (!privateMemory) throw Error("Leo's native memory was not attached");
+  const cafeMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "cafe" && store.metadata.business_id === businessId);
+  if (!cafeMemory) throw Error("The native café memory was not attached");
   for (const [path,content] of [["sales.md","Count card tips separately from sales"],["banking.md","Bank deposits land two working days after Square payouts"]])
-    await sdk.beta.agents.memoryStores.notes.create(privateMemory.id,{path,content});
+    await sdk.beta.agents.memoryStores.notes.create(cafeMemory.id,{path,content});
   const {rows:[legacy]}=await app.pg.db.query("select count(*)::int as total from aicafe_workforce.lessons");
   if (legacy.total !== 0) throw Error("Native owner journey must not write Supabase lessons");
   // Some work is still running when the owner opens the app.

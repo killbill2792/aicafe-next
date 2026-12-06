@@ -183,9 +183,15 @@ export class Workforce {
       }));
     if (!pending) throw conflict();
     // Use the existing native provisioning flow; it owns provider creation and recovery.
-    const outcomes = await Promise.allSettled(pending.map((employee) => this.provision(owner, employee.id, employee)));
-    const failed = outcomes.find((outcome) => outcome.status === "rejected");
-    if (failed?.status === "rejected") throw failed.reason;
+    // All starter employees reference the same native café memory. The existing
+    // nonblocking resource lock rejects simultaneous creation for that café.
+    // Provision the initial roster in order; later work still runs independently.
+    let failed: unknown;
+    for (const employee of pending) {
+      try { await this.provision(owner, employee.id, employee); }
+      catch (error) { failed ??= error; }
+    }
+    if (failed !== undefined) throw failed;
   }
 
   async provision(owner: Owner, id: string, profile: EmployeeProfile) {
@@ -739,7 +745,7 @@ export class Workforce {
   private async requestedSession(
     request: WorkRequest,
     employee: Employee,
-    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[]; predecessor?: string; learningScope?: LearningScope },
+    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[]; predecessor?: string },
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>,
   ) {
     const agentId = employee.agent_id;
@@ -765,7 +771,9 @@ export class Workforce {
       });
     }
     let tools = await this.agents.sessionTools(agentId, this.responsibility(employee));
-    const learningScope: LearningScope = request.kind === "conversation" ? assignment.learningScope ?? "private" : "cafe";
+    // OpenAI supports a shared memory store and independent history together.
+    // Ordinary workforce sessions use that native combination; the owner does not choose a learning mode.
+    const learningScope: LearningScope = "cafe";
     if (this.nativeLearning) tools = this.agents.learningTools(tools, await this.learningResources(employee, learningScope, verifyRequester));
     const businessVault = await this.businessVault(employee, verifyRequester);
     const owner = delegatedOwner(employee);
@@ -807,12 +815,12 @@ export class Workforce {
     return session;
   }
 
-  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string, files?: HostedInputFile[], learningScope: LearningScope = "private") {
+  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string, files?: HostedInputFile[]) {
     if (input === undefined && !hosted) throw new AccessError(400, "Send the first message to start a conversation.");
     const employee = await this.employee(owner, employeeId);
     return this.requestedSession({
       businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
-    }, employee, { input, title, files, learningScope, digest: this.digest(JSON.stringify([...(files?.length ? [input, title, hosted, files] : [input, title, hosted]), ...(learningScope === "cafe" ? ["cafe"] : [])])) },
+    }, employee, { input, title, files, digest: this.digest(JSON.stringify(files?.length ? [input, title, hosted, files] : [input, title, hosted])) },
     (connection) => this.verifyOwner(connection, owner));
   }
 

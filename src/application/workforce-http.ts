@@ -197,7 +197,7 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (operation === "conversations" && !child && request.method === "POST") {
       const schema = z.object({
-        requestId: uuid, title: text.max(512), input: z.union([text, conversationInputParts]).optional(), hosted: z.boolean().default(false), learningScope: z.enum(["private", "cafe"]).optional(),
+        requestId: uuid, title: text.max(512), input: z.union([text, conversationInputParts]).optional(), hosted: z.boolean().default(false),
       });
       let fields: z.infer<typeof schema>;
       let files: HostedInputFile[] | undefined;
@@ -225,7 +225,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       } else {
         fields = await input(request, schema);
       }
-      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId, files, fields.learningScope);
+      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId, files);
       return json({ id: session.id, status: session.status }, 201);
     }
     if (operation === "appearance" && !child && request.method === "PATCH") {

@@ -268,12 +268,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await start(1, 3);
     expect(memory(3)).toBe(memory(4));
     expect(history(3)).toBe(history(4));
-    expect(memory(3)).not.toBe(memory(0));
-    expect(memory(3)).not.toBe(memory(5));
-    expect(history(3)).not.toBe(history(0));
-    expect(sessions[3].metadata.aicafe_learning_scope).toBe("private");
+    expect(memory(3)).toBe(memory(0));
+    expect(memory(3)).toBe(memory(5));
+    expect(history(3)).toBe(history(0));
+    expect(history(3)).not.toBe(history(5));
+    expect(sessions[3].metadata.aicafe_learning_scope).toBe("cafe");
     expect(sessions[0].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(resources.size).toBe(9);
+    expect(resources.size).toBe(5);
     const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
     const tools = await workforce.tools(token);
     expect(tools).not.toBeNull();
@@ -316,20 +317,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions[6].environment).toMatchObject({ type: "openai_hosted", skills });
     expect(memory(6)).toBe(priorMemory);
     expect(history(6)).toBe(priorHistory);
-    expect(resources.size).toBe(9);
+    expect(resources.size).toBe(5);
     expect(sessions[0].id).toBe(predecessor);
     expect(routineStatus).toBe("paused");
     expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
     expect(sessions).toHaveLength(7);
-    // Owner-authorized café learning shares notes, not a private history.
+    // An ordinary owner conversation can contribute directly to café learning.
     const beforeShared = sessions.length;
-    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false,
-      "ca352000-0000-4000-8000-000000000098", undefined, "cafe");
+    const sharedRequest = "ca352000-0000-4000-8000-000000000098";
+    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("cafe");
     expect(memory(beforeShared)).toBe(memory(1));
     expect(history(beforeShared)).toBe(history(6));
-    await expect(workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false,
-      "ca352000-0000-4000-8000-000000000098", undefined, "private")).rejects.toMatchObject({status:409});
+    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions).toHaveLength(beforeShared + 1);
   });
 

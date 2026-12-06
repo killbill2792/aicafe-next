@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AssistantRuntimeProvider, MessageNotSentError, AuiConfig, Suggestions, Tools, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
 import { generativeToolkit } from "./rich";
-import type { ConversationInput, ConversationLearningScope } from "../application/conversation-contract";
+import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
 import { createManagedThreadListAdapter, type ManagedThreadListAdapter } from "./managed-thread-list-adapter";
@@ -13,8 +13,6 @@ import { useNav, type Nav } from "./ui";
 type ConversationRuntime = {
   employee: EmployeeSummary | undefined;
   chooseEmployee: (id: string | undefined) => void;
-  learningScope: ConversationLearningScope;
-  chooseLearningScope: (scope: ConversationLearningScope) => void;
 };
 const ConversationContext = createContext<ConversationRuntime | null>(null);
 export function useConversationRuntime() {
@@ -30,10 +28,9 @@ export function useManagedConversationView(id: string) {
   return selected === id && view?.id === id ? view : undefined;
 }
 
-function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, learningScope }: {
+function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
   account: Account; data: WorkspaceData; nav: Nav; homeEmployee: EmployeeSummary | undefined;
   remote: ManagedThreadListAdapter;
-  learningScope: ConversationLearningScope;
 }) {
   const aui = useAui();
   const localId = useAuiState((s) => s.threadListItem.id);
@@ -59,7 +56,7 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, lea
       setStarting(true);
       // ExternalStoreRuntime can initiate native initialization before dispatching
       // onNew. Supply the input to that same draft, and await the same result.
-      remote.provideFirstInput(localId, { employeeId: employee.id, content, files, learningScope });
+      remote.provideFirstInput(localId, { employeeId: employee.id, content, files });
       await aui.threadListItem.initialize();
     } catch (error) {
       nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Check your conversations before retrying.");
@@ -102,7 +99,6 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   const data = useWorkspace();
   const nav = useNav();
   const [selectedEmployee, chooseEmployee] = useState<string | undefined>();
-  const [learningScope, chooseLearningScope] = useState<ConversationLearningScope>("private");
   const active = data.employees.filter((e) => e.state === "active");
   const homeEmployee = active.find((e) => e.id === selectedEmployee) ?? active.find((e) => e.name === "Luna") ?? active[0];
   const view = nav.view;
@@ -114,7 +110,7 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
     adapter: remote.adapter,
     threadId: view.name === "thread" ? view.id : undefined,
     onThreadIdChange: (id) => nav.go(id ? { name: "thread", id } : { name: "home" }),
-    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, learningScope }),
+    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }),
   });
 
   const config = AuiConfig({
@@ -127,22 +123,20 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   });
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
-      <ConversationSelection homeEmployee={homeEmployee} chooseEmployee={chooseEmployee} learningScope={learningScope} chooseLearningScope={chooseLearningScope}>{children}</ConversationSelection>
+      <ConversationSelection homeEmployee={homeEmployee} chooseEmployee={chooseEmployee}>{children}</ConversationSelection>
     </AssistantRuntimeProvider>
   );
 }
 
 /** Select the employee from the native thread metadata, not a second thread fetch. */
-function ConversationSelection({ children, homeEmployee, chooseEmployee, learningScope, chooseLearningScope }: {
+function ConversationSelection({ children, homeEmployee, chooseEmployee }: {
   children: ReactNode; homeEmployee?: EmployeeSummary;
   chooseEmployee: (id: string | undefined) => void;
-  learningScope: ConversationLearningScope;
-  chooseLearningScope: (scope: ConversationLearningScope) => void;
 }) {
   const data = useWorkspace();
   const remoteId = useAuiState((s) => s.threadListItem.remoteId);
   const employeeId = useAuiState((s) => s.threadListItem.custom?.employeeId);
   const employee = remoteId ? data.employees.find((e) => e.id === employeeId) : homeEmployee;
-  const value = useMemo(() => ({ employee, chooseEmployee, learningScope, chooseLearningScope }), [employee, chooseEmployee, learningScope, chooseLearningScope]);
+  const value = useMemo(() => ({ employee, chooseEmployee }), [employee, chooseEmployee]);
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
 }

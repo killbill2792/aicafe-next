@@ -70,8 +70,6 @@ export type WorkspaceFile = { path: string; size: number };
 export type WorkspaceFilePage = { files: WorkspaceFile[]; next?: string };
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
-/** Owner-selected visibility of native learned notes, not conversation visibility. */
-export type ConversationLearningScope = "private" | "cafe";
 
 export type ConversationHistory = {
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";

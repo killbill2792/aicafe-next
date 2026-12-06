@@ -1,10 +1,10 @@
 import type { RemoteThreadListAdapter } from "@assistant-ui/react";
 import { createAssistantStream } from "assistant-stream";
-import type { ConversationInput, ConversationLearningScope, ConversationThread, ConversationThreadChange, ConversationThreadPage } from "../application/conversation-contract";
+import type { ConversationInput, ConversationThread, ConversationThreadChange, ConversationThreadPage } from "../application/conversation-contract";
 import { workspaceEndpoints } from "../application/workspace-contract";
 
 type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
-type FirstInput = { employeeId: string; content: ConversationInput["content"]; files?: File[]; learningScope?: ConversationLearningScope };
+type FirstInput = { employeeId: string; content: ConversationInput["content"]; files?: File[] };
 type Draft = {
   input: Promise<FirstInput>;
   provide: (input: FirstInput) => void;
@@ -32,7 +32,7 @@ const metadata = (thread: ConversationThread) => ({
  */
 export function createManagedThreadListAdapter(
   request: Request,
-  start: (employeeId: string, content: ConversationInput["content"], files?: File[], learningScope?: ConversationLearningScope) => Promise<string>,
+  start: (employeeId: string, content: ConversationInput["content"], files?: File[]) => Promise<string>,
   changed: () => Promise<unknown>,
   report: (message: string) => void,
 ) {
@@ -78,8 +78,8 @@ export function createManagedThreadListAdapter(
     initialize(id) {
       const slot = draft(id);
       slot.creation ??= slot.input
-        .then(async ({ employeeId, content, files, learningScope }) => {
-          const id = await (learningScope ? start(employeeId, content, files, learningScope) : files?.length ? start(employeeId, content, files) : start(employeeId, content));
+        .then(async ({ employeeId, content, files }) => {
+          const id = await (files?.length ? start(employeeId, content, files) : start(employeeId, content));
           return { remoteId: id, externalId: id };
         })
         .finally(() => { if (drafts.get(id) === slot) drafts.delete(id); });
