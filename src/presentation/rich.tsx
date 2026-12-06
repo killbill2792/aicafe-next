@@ -121,7 +121,7 @@ const { catalog, components } = toSpecCatalog(ownerComponentLibrary);
 const widgets = createWidgetToolkit({
   execution: "backend", display: "standalone", widgetId: false, renderReport: false,
   widget: { opaqueOrigin: true, csp: { cdnOrigins: [], connectOrigins: [], frameOrigins: [], allowEval: false }, maxHeight: 720 },
-  spec: createSpecToolkit(catalog, { components }),
+  spec: createSpecToolkit(catalog, { components, toolResults: true }),
   extraTools: { render_chart: chartTool },
 });
 const presentEntry = generative.present({ display: "standalone" });

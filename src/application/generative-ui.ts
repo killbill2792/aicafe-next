@@ -37,15 +37,17 @@ export const promptUserTool = { name: "prompt_user", description: promptUser.des
 // authorized MCP request; never share widget titles across owners.
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { createWidgetTools } from "generative-frame/tools";
-import { createSpecTools, specGuidanceModule } from "generative-frame/spec/tools";
+import { createSpecTools, specGuidanceModule, SPEC_TOOL_RESULTS_RULE } from "generative-frame/spec/tools";
 import { chartTool, diagrammaticGuidance } from "./diagrammatic";
 export { checkedChart, chartTool } from "./diagrammatic";
 export function createPresentationTools() {
   const { catalog } = toSpecCatalog(employeeComponentSchemas);
+  // Use the upstream binding rule rather than copying authorized tool results into specs.
+  const specOptions = { customRules: [SPEC_TOOL_RESULTS_RULE] };
   return createWidgetTools({
     guidance: { cdnOrigins: [], connectOrigins: [], fontOrigins: [], fontStyleOrigins: [], allowEval: false },
-    modules: [specGuidanceModule(catalog), diagrammaticGuidance],
-    extraTools: { ...createSpecTools(catalog), render_chart: chartTool },
+    modules: [specGuidanceModule(catalog, specOptions), diagrammaticGuidance],
+    extraTools: { ...createSpecTools(catalog, specOptions), render_chart: chartTool },
   });
 }
 
