@@ -7252,6 +7252,74 @@
           "after": "6607c8a75576a15d947243c7f781a7ac44f49034e182ae72a3465db65db28b83"
         }
       ]
+    },
+    {
+      "id": "team4-current-native-learning-responsibility-dec6",
+      "title": "Carry standing learning responsibility into native employee sessions",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "identity-and-session-mapping"
+      ],
+      "necessity": "Prior outcome-only native test had six Skills but zero retained shared records or follow-ups. Source inspection found existing employeeInstructions omitted continuing improvement and the createSession request inherited saved-agent instructions, which can be stale. Product objective and native session configuration are the minimal candidate; not a proof of causal root cause or autonomous competence.",
+      "ownership": "Application owns the existing employee professional objective; AI block passes it via the pinned native Agent SessionCreateParams.Agent.instructions field, alongside the existing model, tools, credential and environment template. #43 retains sole knowledge ownership.",
+      "replacementImpact": "No new runtime, store, workflow, tool-order policy, dependency, or provider call. App-created fresh standing, peer and conversation sessions receive the same current objective as newly provisioned employees; preexisting native sessions are not mutated because pinned SessionUpdateParams.Agent lacks an instructions field. Existing sessions need separate native lifecycle verification, not silent recreation.",
+      "authorization": "Owner handoff #7453697926 and #7453540987 authorize ordinary learning configuration changes on #35. No production activation, new paid inference, secret changes, migrations, or merge before independent #27 acceptance.",
+      "nativeAlternatives": [
+        {
+          "name": "Pinned OpenAI Node SDK native session override",
+          "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/sessions/sessions.ts",
+          "result": "Exact fetched blob 4743805d07059917efbe7ddc1f55a9a9d5d8c634 defines optional instructions override at create, not session update. Use it rather than a message rewrite, forced tool call or background learner."
+        },
+        {
+          "name": "Native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Official docs describe note and history stores, store_id and revisions. Pinned agent tool type source blob 9749a905d1af8f337eb968fb58acb336a97527a7 lacks memory/history discriminators. Actual Luna entitlement and scope parity unverified; do not add untyped tool or duplicate #43."
+        },
+        {
+          "name": "Native automations and Skills",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Existing app already enables automations for autonomous employees and uses optional native environment Skill template; no scheduler or Skill loader added. Live reference use and follow-through require independent acceptance."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Existing canonical product objective amended; configured ManagedAgents receives the same objective through its constructor."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Native session create passes the optional objective without replacing tools, vault, browser, files or environment template."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Extend existing recorded SDK transport test for objective preservation with and without template. Does not prove live model learning."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
+          "after": "8c0eb09e1ee0452ab92cbdc259828d189d531f587954de7f51a13fd6d4a77122"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
+          "after": "36526ef9e69ea28182547073b12cc6ba6ba30319003301d3ff99891afc5130db"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649",
+          "after": "43ae659e3105ec9718f556dc2c62095a81f224d4f74ea38685941d36bb3f23a2"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
+          "after": "1d66ff8c559b4d13543d92155f58c6ecfe13fb94cfbcfa822b5d0032568dd820"
+        }
+      ]
     }
   ]
 }

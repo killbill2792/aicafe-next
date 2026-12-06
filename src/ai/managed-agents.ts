@@ -55,6 +55,8 @@ export class ManagedAgents {
     private readonly stagingMcp?: { url: string; protectionSecret: string },
     /** Provider-owned, deployment-configured template with versioned professional Skills. */
     private readonly workforceSkillTemplateId?: string,
+    /** Current application-owned professional responsibility, passed through native session configuration. */
+    private readonly employeeInstructions?: string,
   ) {
     this.api = client.beta.agents;
   }
@@ -163,7 +165,7 @@ export class ManagedAgents {
       ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }];
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, ...(this.employeeInstructions === undefined ? {} : { instructions: this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },
