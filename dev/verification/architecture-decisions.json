@@ -7151,16 +7151,26 @@
           "name": "Native generative tool discovery and actions",
           "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
           "result": "Official MCP client compares actual discovered tool descriptions and native read_me, render_spec, show_widget and chart executor outputs. Native bindState, calc, sendMessage and imageOrigins used without another state store."
+        },
+        {
+          "name": "Native Managed Sessions service-origin MCP headers and saved items",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Use the existing per-session encrypted HTTP headers alongside vault credentials. Bind the already-issued dispatch receipt to the employee using existing grant secret, authenticate first, resolve exact native receipt/metadata, use native items pagination; no new credentials store, database, route or execution loop."
+        },
+        {
+          "name": "Generative Frame native registry and answer guidance",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
+          "result": "Replay only completed presentation calls via native executors into a fresh native registry per authorized tool request. Native buildWidgetInstructions with modules:[] loads catalog on demand; no custom answer selection rules."
         }
       ],
-      "ownership": "Assistant UI retains presentation authority, existing application connector maps authorized provider results, OpenAI retains execution, history and session authority. No parallel runtime, service, dependency or new model/tool execution. Scope is presentation; #39 retains reconnect and saved-item recovery.",
+      "ownership": "Assistant UI owns presentation and native registry/execution semantics, OpenAI owns conversation and saved items, existing business MCP/grant and dispatch receipt own authorization. No additional storage or service. Existing widget interaction endpoint preserves state per native call including edits. #39 recovery remains distinct.",
       "capabilities": [
         "conversation-presentation",
         "managed-tools-and-delegation",
         "managed-sessions-and-history",
         "business-mcp"
       ],
-      "replacementImpact": "Replace custom nested task markup and generic Working footer; retain true sending, approval, pause and provider states. Native toolkit guidance changes only to document its actual existing result binding, and providerExecuted prevents frontend execution of provider-owned calls while preserving human prompts. Existing browser acceptance now exercises mixed parts, widget state and native draft submission. No package or workflow changes. Exact-head verification and independent review required. Native session instructions append one product objective only; model-facing upstream format selection is not duplicated. Actual provider selection and authorized history edit/preview, Interactables and MCP Apps transport remain unproven; owner must decide before adding any non-native connector.",
+      "replacementImpact": "Replace custom nested task markup and generic Working footer; retain true sending, approval, pause and provider states. Native toolkit guidance changes only to document its actual existing result binding, and providerExecuted prevents frontend execution of provider-owned calls while preserving human prompts. Existing browser acceptance now exercises mixed parts, widget state and native draft submission. No package or workflow changes. Exact-head verification and independent review required. Native session instructions append one product objective only; model-facing upstream format selection is not duplicated. Actual provider selection and authorized history edit/preview, Interactables and MCP Apps transport remain unproven; owner must decide before adding any non-native connector. New scoped sessions receive native format guidance and native edit_widget; unscoped existing sessions retain original capabilities. State replays only native provider evidence, with exact version/ok reconciliation. The connector header is necessary solely because provider does not document an automatically trusted native session ID in each service-origin request. Keep no new state store or hard-coded model tool choice. Existing owner journey sends an actual follow-up and verifies native edit/spec replay and state after reload. Real remote MCP header propagation and new exact head still need proof; no production deployment.",
       "authorization": "Owner's explicit December 6 instruction in #45 conversation to own implementation lifecycle, exhaust native capabilities, keep connector minimal and test generative behavior. No production deployment or paid inference authorized.",
       "evidence": [
         {
@@ -7234,6 +7244,22 @@
         {
           "path": "src/application/generative-ui.ts",
           "observation": "Owner-authorized live native API-only experiment https://vercel.com/stylits-projects/aicafe-next/6UXrTHhcC3kqxrMgfvssV3TZHTij uses exact pinned OpenAI 7.65.0, Assistant UI Generative UI 0.0.13 and Generative Frame 0.0.12. One inline disposable Luna session, native function declarations from getToolDeclarations, unmodified buildWidgetInstructions, native tool result events. Two completed turns: model chose read_me/show_widget, registry title bean_supplier_calculator v1; rebuilt native registry from saved successful function calls, exact equality; follow-up chose edit_widget, 5 native replacements, same title v2. Session deleted=true; provider cap 50 cents, consumed=0 at readback, turn usage unavailable; not a verified settled cost. This proves API/library interoperability and replay in a single authorized synthetic scope, not product wiring, preview, spec selection or autonomous offline execution. No new service, database or production changes. Existing request-local MCP integration still excludes edit until session-scoped authority and actual render mapping verified."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Use signed existing receipt identity in native MCP header, existing employee grant, exact session metadata, no additional database row or new route. Auth rechecked after provider read and before release; fail closed for missing/ambiguous scopes."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Official HTTP MCP client calls show/edit/spec across separate requests and verifies native versions. Exact scope/receipt and revocation tests; actual provider HTTP transport still needs live verification."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Native guidance byte equality, widget and spec replay including invalid spec repair, separate empty registry isolation."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exact previous head d94d35a run 47701031836 passed all seven jobs. New browser follow-up verifies native edits and spec patches and edited widget interaction after reload; must pass on new head."
         }
       ],
       "changes": [
@@ -7243,9 +7269,14 @@
           "after": "736837f4f5fed497d192ae295120d83bdf0c5456f2365b6ee2528bf65743edba"
         },
         {
+          "id": "artifact:app/api/employee-mcp/route.ts",
+          "before": "1b2bfb290dbe1d4b232e9ced3cf4ca008f4f15b75bf3dacbae60b6232fadd78e",
+          "after": "3f105cbe951c7b665923ec0484255faadfd4cbd8d1bb28646136735822c5c578"
+        },
+        {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": "b8bf903deab9587269ec83b9beca6774502c555f38622ed90df9842ebb5eff02",
-          "after": "2b15aba5e7e4f25ea5a2636603bfd6fcc50b8f60289bfb44b7d237bba46330ed"
+          "after": "50838f26c47359c0357ee2ad0efae896bf6f1799af3c72ddfd2f1391d2cda7ef"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
@@ -7255,7 +7286,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "2969fea8299145993e3ced664eacc5d84fc642e08ccfc45c08b1c98e46aa63fe"
+          "after": "f5e1a7afef822b8567601440482cdf9338ece8ef4bc9b0bd7d5471d399b3ae4e"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7275,22 +7306,27 @@
         {
           "id": "artifact:src/application/generative-ui.test.ts",
           "before": "b776615232504c86a663774c5e6cad2f8a6e6131c6cabbb48929df19e52883da",
-          "after": "d251823319a20423cf0f09071c285f0a10a027cb590ab2e6ed9c90027fa4eb2c"
+          "after": "80863aa9d148c2325162de52e4c698d2fa708773743a2bcda9f363d8d8e3e98a"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed",
-          "after": "4168d9d2e5de9fbdc7f44765601a46e34639142189374eb579f285e4e32b9e4b"
+          "after": "1223aa64aac9244c372db5ff687b243cc89177ee80382dab2e08b15d3d926637"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "22ff925cc55e74c049aa41214448ee94d43e370e7c40e2b57a0453d1b47401d8"
+          "after": "5ac53bd5d6bb1bc9bd5885413393e650eba4778fbfe623612ff2cea39dd91c7d"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "5af253a82eddc670168e833f27a974733bf119ae5c1643bc08564a57ba8dc88f",
-          "after": "7f2a2e8f3bc8b3bd8cc5ef10f9898d601e3adc22c491da6ea2c7ae052d64abbc"
+          "after": "d01719ca1e159b050f351a9edf4e6e560ea5c3fff561db689c324b65cdf5eb1d"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733",
+          "after": "16c6ef3b8c27dd1a6b6b14c6f87f5175457ebde3664066f2448e3f4bb703cef4"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/command-palette.tsx",
@@ -7365,12 +7401,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "d7c509af26b188471f5fb560aae19d2c25df80bd4b090eaa21006723bff0f558"
+          "after": "a8b091d38521461fbeb47727cddffa8f5407e4a8ecf1ada97bcf974e43bb9a48"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b",
-          "after": "91b72184fc5f5bbb0d5adafb2534db7b213c772cf3542799c8bc73328304047d"
+          "after": "7a080ba3178a012aac51de4e4425d103ed629815e15846fc58f06eae7e8cc0a1"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -7381,6 +7417,36 @@
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "49345fef9597bb4c62811a08935048f13df4e385355ba40659b406704c1e3815",
           "after": "69f6ca2b38d521975e7f8825bbcb41406f33e79c5786d8161535b9f6fe549fbd"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "7c01f09eb5c8ae3c36d727289df02b18a1da610e5156f2b633b0dcbe73ebb96d",
+          "after": "87d582b8af36ce76a38c1cac06893027f8582338e9c3d0ac439bacbc8092db1e"
+        },
+        {
+          "id": "cross-block-use:integration->src/ai/managed-agents.ts",
+          "before": null,
+          "after": "84645d8db99d78f4dcafffd678a69d7e4c6f87301df0346098aee15d31966f7c"
+        },
+        {
+          "id": "cross-block-use:integration->src/application/generative-ui.ts",
+          "before": "b1de902ddcdf6c3a01d334ba557096ad5b855205c95fb3fb3d261a6b9cee7ad2",
+          "after": "3d7361cf26a0258bd244b1de41853b0d2c27b7833b7b1f7633c4bf679463c741"
+        },
+        {
+          "id": "endpoint:app/api/employee-mcp/route.ts",
+          "before": "67786e6193b3dab24d8239a6816afddb00a53ec3da2cbf809f829737dbdf3787",
+          "after": "4ec5a121ae0ac3b1f86354bbd9c17ea0c244df3b3265f9ac1c7839de59a5464b"
+        },
+        {
+          "id": "external-interface:application:@modelcontextprotocol/sdk/types.js",
+          "before": "7efa7a1d8c5d1549046a54b1bbfc948baca097e0094a5cd27f275169fdca4998",
+          "after": "6770e14b63fb4d4b5ff9f4ed91210cb4bbb6e326b23544722ffdd6c1583d3fd8"
+        },
+        {
+          "id": "external-interface:application:generative-frame/tools",
+          "before": "992c9e4bb164ad52f77da0380b57944e3f994df120e3e4d9f3fa48717b6b1dd2",
+          "after": "05e448f25e431cfb5326835013d9fd274439d931e55f0a34191da946cb712bd7"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/react",
@@ -7400,7 +7466,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "4e546b466193190ded7a36e08fdb375cf32cde60a27d2dd44b0dc1e25859ba6b",
-          "after": "e1fbb1f2d8b5aad15f00795a6b0b4b15ea276b72684d76215f6bc496f8118abd"
+          "after": "a0949bde34aabb6e39439aaa7bd1b9ff859951872f34a0614df580eb0b6e0473"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
@@ -7410,12 +7476,32 @@
         {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6",
-          "after": "8ebb35c9fff4a6e7b9feb5e3e0336ae6893e802f1040ebf9c14a3fd3ea203514"
+          "after": "5056becdff77a8aaeea6e8e375c7bbccf91ca59f06ef1e133569e90ba10a03b1"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934",
+          "after": "3c3c1597a4e297837dc5f86cb9df39b4884a0255607683c6bfb35fb0d4b8c81e"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "df799bdbf72caeebc0b6143202af97ab32d571e3bdd880701c3f7f455451817d",
           "after": "0d1b355906becd58e0220c07716694b5987872efb63eee176338b9f3c4e52969"
+        },
+        {
+          "id": "transport:src/application/generative-ui.test.ts",
+          "before": "27baa993b24b222ed787025df39181a61ca95837220add38a39e327d4240b330",
+          "after": "33f22fc3bde79ba220ccd06be79a218e245b783eb0a995aedfa54bd6d2110a90"
+        },
+        {
+          "id": "transport:src/application/generative-ui.ts",
+          "before": null,
+          "after": "f3ed780e28624379805e2ef51ad32789b93033d5248c783ed2bb4caec96efd30"
+        },
+        {
+          "id": "transport:src/integration/business-mcp.ts",
+          "before": "2e5ada5f4b2def36a9cbc41263465f17840720af5100c1522cb277ce3d1c88ed",
+          "after": "a8bc4f62de3e9b9282852192279778e1ff2b9f05f74636ec369b346bff2b3a8d"
         },
         {
           "id": "transport:src/presentation/assistant-ui/utils/href.ts",
