@@ -6953,7 +6953,7 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "d1ff20ded76171e420e43818268be5b762782e49b170abe29ec2f071d5c5e5bb",
-          "after": "b9e6655369cc98340dbd9909f9b01ff644ee1d094e9830788f782629163d6d06"
+          "after": "4fb279bef542055e0e4788b0fea8e3cd4c27f88f995423911d5034d0da3bf452"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -6963,17 +6963,17 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
-          "after": "81eac5accfc056f6e7557df950ab3cba75a156cee29f9e52dfcbba508ad0e61e"
+          "after": "10d257217d94843433343f19826a5381df18a361deb51e72ac2c32aaad7fdd60"
         },
         {
           "id": "artifact:src/business/test/cafe-knowledge-schema.sql",
           "before": null,
-          "after": "4f19fc235596de85695df3f9084fe2ffb04d333e8929a6565173b25293a67578"
+          "after": "4beccd62448c8e1adcf8247e1ca9957c9269b7f8462a36365ec54566ced3ec17"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "5bc67ec4eec9aad02d1974228e48e08bb0d29ad432fad75317e12e4c96f12326",
-          "after": "a8607f65543e73a54d76aa980ca17f74d0960470f5c0eb41ad740872dfe47743"
+          "after": "b795b85d04847b22078dcb46b56efa2b2ff8c7b2c379b4389748bfbd47a5dbc2"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -6983,7 +6983,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "fbabfc3397e839c6fd36e92dfa023fc4d12fcd5f57a5fc41d35b44d711e1dc9d",
-          "after": "873b1f527487cb0ee2d2b6c508e0c2fdc4c85d57f02f94a69b8e8f8e8ed761e5"
+          "after": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733"
         },
         {
           "id": "cross-block-use:application->src/integration/business-mcp.ts",
@@ -6993,12 +6993,12 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "ca3860de5b5cc642eac4ab00c25e734279f87b89b9a64f14a058453e392e2fbe",
-          "after": "aac342331e317454cb73c9e8b83931d9b81183dcbcfc4773806808afccf417bb"
+          "after": "f38eb0d829d756ace1d749c6913db05dbe7e4d56fe406ca4e915db6c13ba1b99"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "b7bcebfd1537743bdf79bca190feb3d3795c3ed088c0bbd1c06c4983a1b09f88",
-          "after": "65b56c2a0789b40ceb153d94ca5f5cce39b1227f76cf3c7732f2c8ece06b20b1"
+          "after": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934"
         },
         {
           "id": "transport:src/application/workforce-http.ts",
@@ -7008,7 +7008,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "aca90fa8ec3f83eacd9e8f074c19138989ef713d55ef883a5fe37d2a9ff94587",
-          "after": "141c2f429890f942c07d3e5f422e185821e49af94535e6f7983ed21de8cb3898"
+          "after": "2874f741b15b28eab7111a1ca2cef61284ba205f48a5406c2c88d53fc3a4d345"
         },
         {
           "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
