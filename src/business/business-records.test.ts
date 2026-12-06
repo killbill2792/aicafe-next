@@ -183,7 +183,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Emulated provider resources; only IDs/metadata are stored by the real application database.
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
     let deliveryReads = 0;
-    const sessions: Array<{ id: string; metadata: Record<string, string>; agent: { tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
+    let routineStatus = "active";
+    const skills = ["general", "finance", "operations", "people", "growth", "experience"].map(name => ({
+      type: "skill_reference", skill_id: "fixture-skill-" + name, version: "1", name, description: name,
+    }));
+    const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
+      agent: { id: string; model: string; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -203,7 +208,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (path === "/v1/agents" && method === "POST") return Response.json({ id: "native-agent-" + body.metadata.employee_id });
         if (path === "/v1/agents/sessions" && method === "POST") {
           const session = { id: "native-learning-session-" + (sessions.length + 1), status: "idle", metadata: body.metadata,
-            agent: { ...body.agent, id: body.agent_id } };
+            agent: { ...body.agent, id: body.agent_id }, environment: { ...body.environment, id: "fixture-environment", skills } };
           expect(body.environment.environment_template_id).toBe("fixture-six-skills");
           expect(body.environment.container_size).toBe("small");
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
@@ -214,10 +219,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           sessions.push(session);
           return Response.json(session);
         }
-        if (method === "GET" && path === "/v1/agents/automations/native-routine") return Response.json({
-          id: "native-routine", type: "once", name: "Synthetic scheduled review", status: "active",
+        if (method === "GET" && path === "/v1/agents/environments/templates/fixture-six-skills") return Response.json({ id: "fixture-six-skills", skills });
+        const routine = () => ({
+          id: "native-routine", type: "once", name: "Synthetic scheduled review", status: routineStatus,
           target: { type: "existing_session", session_id: sessions[0].id, instructions: "Review the outcome" },
         });
+        if (method === "GET" && path === "/v1/agents/automations/native-routine") return Response.json(routine());
+        if (method === "GET" && path === "/v1/agents/automations") return Response.json({
+          data: new URL(String(request)).searchParams.get("session_id") === sessions[0]?.id ? [routine()] : [], has_more: false,
+        });
+        if (method === "POST" && path === "/v1/agents/automations/native-routine/pause") {
+          routineStatus = "paused";
+          return Response.json(routine());
+        }
         if (method === "GET" && path === "/v1/agents/automations/native-routine/invocations") {
           deliveryReads++;
           const query = new URL(String(request)).searchParams;
@@ -226,7 +240,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return Response.json({ data: [{ id: "native-delivery", automation_id: "native-routine", status: "completed",
             created_at: 1796518800, scheduled_at: 1796518800, source: { type: "automation" } }], has_more: false });
         }
-        if (method === "GET" && path.startsWith("/v1/agents/sessions/")) return Response.json(sessions.find(s => s.id === path.split("/").at(-1)));
+        if (method === "GET" && path === "/v1/agents/sessions") return Response.json({
+          data: sessions.filter(s => s.agent.id === new URL(String(request)).searchParams.get("agent_id")), has_more: false,
+        });
+        if (path.startsWith("/v1/agents/sessions/")) {
+          const session = sessions.find(s => s.id === path.split("/").at(-1));
+          if (!session) throw Error("Unknown fixture session");
+          if (method === "POST") Object.assign(session.agent, body.agent);
+          return Response.json(session);
+        }
         if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool, {type:"automations"}] });
         throw Error("Unexpected native learning fixture route " + path);
       } });
@@ -277,6 +299,28 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await get(ids[1])).status).toBe(404);
       expect(deliveryReads).toBe(1);
     } finally { auth.mockRestore(); }
+    // Native environments cannot be changed after creation. Exercise the real owner
+    // pause/activation path with a legacy standing session and one existing routine.
+    const predecessor = sessions[0].id;
+    const priorMemory = memory(0), priorHistory = history(0);
+    sessions[0].environment = { type: "none" };
+    sessions[0].agent.model = "legacy-model";
+    await workforce.changeState(principal, ids[0], "paused");
+    expect(routineStatus).toBe("paused");
+    expect(sessions[0].agent.tools.some(tool => tool.type === "memory" || tool.type === "history")).toBe(false);
+    const activated = await workforce.changeState(principal, ids[0], "active");
+    expect(sessions).toHaveLength(7);
+    expect(activated.work_session_id).toBe(sessions[6].id);
+    expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor });
+    expect(sessions[6].agent.model).toBe("fixture-model");
+    expect(sessions[6].environment).toMatchObject({ type: "openai_hosted", skills });
+    expect(memory(6)).toBe(priorMemory);
+    expect(history(6)).toBe(priorHistory);
+    expect(resources.size).toBe(9);
+    expect(sessions[0].id).toBe(predecessor);
+    expect(routineStatus).toBe("paused");
+    expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
+    expect(sessions).toHaveLength(7);
   });
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {
