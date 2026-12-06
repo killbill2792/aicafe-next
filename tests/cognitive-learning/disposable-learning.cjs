@@ -110,6 +110,37 @@ async function main() {
       links:[{from:variant,relation:"uses_ingredient",to:ingredient}]};
     await owner("/api/workforce/cafe-knowledge","POST",businessFact);
     const credential=s=>app.agents.api.credentials.get(s.agent.tools.find(t=>t.type==="mcp"&&t.server_label==="aicafe").credential_id);
+    // The very same normal shared-memory session can independently choose to
+    // save an individual note through the existing authenticated MCP boundary.
+    async function privateNote(session,request,denied=false) {
+      const client=new Client({name:"team4-private-native-note",version:"1.0.0"});
+      try {
+        await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),
+          {requestInit:{headers:{Authorization:"Bearer "+credential(session).auth.token}}}));
+        const result=await client.callTool({name:"private_notes",arguments:{request}});
+        assert.equal(Boolean(result.isError),denied,result.content[0].text);
+        return denied?null:JSON.parse(result.content[0].text);
+      }finally{await client.close();}
+    }
+    assert.deepEqual((await privateNote(a,{operation:"list"})).data,[]);
+    const privateContent="Synthetic personal working technique, not café experience.";
+    const privateSaved=await privateNote(a,{operation:"create",path:"working-method.md",content:privateContent});
+    const privateStore=[...app.agents.api.memoryStores.values()].find(store=>store.metadata.scope==="private"&&store.metadata.employee_id===worker.id);
+    assert.ok(privateStore);
+    assert.notEqual(privateStore.id,mem);
+    assert.equal((await api.memoryStores.notes.retrieve(privateSaved.id,{store_id:privateStore.id})).content,privateContent);
+    assert.equal((await privateNote(c,{operation:"read",note_id:privateSaved.id})).content,privateContent);
+    const listed=await privateNote(c,{operation:"list",limit:1});
+    assert.equal(listed.data[0].id,privateSaved.id);
+    assert.equal("content" in listed.data[0],false,"List must not replay note contents");
+    assert.deepEqual((await privateNote(b,{operation:"list"})).data,[]);
+    await privateNote(b,{operation:"read",note_id:privateSaved.id},true);
+    await privateNote(b,{operation:"update",note_id:privateSaved.id,expected_revision:privateSaved.revision,content:"Unauthorized"},true);
+    const privateRevised=await privateNote(c,{operation:"update",note_id:privateSaved.id,expected_revision:privateSaved.revision,content:"Revised individual technique"});
+    assert.equal(privateRevised.revision,privateSaved.revision+1);
+    await privateNote(c,{operation:"update",note_id:privateSaved.id,expected_revision:privateSaved.revision,content:"Stale"},true);
+    assert.ok((await visible(worker)).some(n=>n.id===privateSaved.id&&n.scope==="private"));
+    assert.ok(!(await visible(peer)).some(n=>n.id===privateSaved.id));
     const token=credential(b).auth.token;
     const client=new Client({name:"team4-native-learning",version:"1.0.0"});
     try{
@@ -132,6 +163,8 @@ async function main() {
     assert.equal(notesId(e),mem);
     assert.notEqual(historyId(e),personal);
     assert.equal((await visible(replacement)).find(n=>n.id===note.id).lesson,correction);
+    await privateNote(e,{operation:"read",note_id:privateSaved.id},true);
+    assert.ok(!(await visible(replacement)).some(n=>n.id===privateSaved.id));
     const deleted=await owner("/api/workforce/"+replacement.id+"/lessons/"+encodeURIComponent(note.id),"PATCH",{scope:"cafe",revision:revised.revision});
     assert.equal(deleted.deleted,true);
     assert.ok(!(await visible(peer)).some(n=>n.id===note.id));
@@ -140,9 +173,9 @@ async function main() {
     assert.deepEqual(counts,{lessons:0,facts:1},"Only the actual owner business fact is stored in Supabase, no AI lessons");
     assert.deepEqual((await persistent.query("select id from aicafe_workforce.cafe_knowledge")).rows,[],"Unscoped RLS denies owner fact");
     const receipts=await app.pg.db.query("select kind,native_id from aicafe_workforce.work_requests where kind in ('memory','history') and business_id=$1",[businessId]);
-    assert.equal(receipts.rows.filter(r=>r.kind==="memory").length,1);
+    assert.equal(receipts.rows.filter(r=>r.kind==="memory").length,2,"One café store and one lazily created individual store, both native");
     assert.ok(receipts.rows.every(r=>r.native_id));
-    console.log(JSON.stringify({distinctNativeSessions:sessions.size,sharedMemoryStores:1,employeeHistories:receipts.rows.filter(r=>r.kind==="history").length,ownerCorrection:true,staleRevisionDenied:true,replacementRecall:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:1,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
+    console.log(JSON.stringify({distinctNativeSessions:sessions.size,sharedMemoryStores:1,privateNativeStores:1,privateNoteScopeAndCAS:true,employeeHistories:receipts.rows.filter(r=>r.kind==="history").length,ownerCorrection:true,staleRevisionDenied:true,replacementRecall:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:1,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
   }finally{await persistent.end().catch(()=>{});await app.stop();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
