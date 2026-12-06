@@ -95,6 +95,7 @@ async function main() {
     const peer = employees.find(e => e.name === 'Alex');
     assert.ok(worker && peer);
     let actualCalls = 0;
+    const grants = new Map();
     const allSessions = new Set();
     async function fresh(employee, phase, work) {
       const { id } = await owner('/api/workforce/' + employee.id + '/conversations', 'POST', {
@@ -113,6 +114,7 @@ async function main() {
       const credential = app.agents.api.credentials.get(mcp?.credential_id);
       assert.equal(credential?.metadata.employee_id, employee.id);
       assert.ok(credential?.auth.token);
+      grants.set(employee.id, credential.auth.token);
       const client = new Client({ name: 'team4-disposable-learning', version: '1.0.0' });
       try {
         await client.connect(new StreamableHTTPClientTransport(new URL('/api/employee-mcp', app.url), {
@@ -179,14 +181,26 @@ async function main() {
     // Exercise the actual #43 contract rather than using the constructed oracle
     // as proof. Recorded tool choices; the provider is not making these decisions.
     const shared = await sharedJourney({ fresh, owner, worker, peer, persistent, businessId,
-      sessionCount: () => app.agents.api.sessions.size });
+      sessionCount: () => app.agents.api.sessions.size,
+      denyRemoved: async employee => {
+        const token = grants.get(employee.id);
+        assert.ok(token, 'Retain previously issued synthetic grant for negative control');
+        const response = await fetch(app.url + '/api/employee-mcp', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+            params: { name: 'cafe_knowledge', arguments: { search: 'inventory reconciliation' } } })
+        });
+        assert.equal(response.status, 401, 'Removed employee cannot recall shared knowledge with old grant');
+        assert.equal(await response.text(), '', 'Revoked response must not expose knowledge');
+      } });
     console.log(JSON.stringify({ ...result, vendor, shared, totalDistinctSessions: allSessions.size,
       actualCalls, ownerConflictChecks, persistentStore: storeProof, provider: 'Agents API emulator', replicaDenialIdentities: 5 }));
   } finally { await persistent.end().catch(() => {}); await app.stop(); }
 }
 
-async function sharedJourney({ fresh, owner, worker, peer, persistent, businessId, sessionCount }) {
-  const ids = Object.fromEntries(['method','overlap','whole','contrary','campaign','preference','unrelated']
+async function sharedJourney({ fresh, owner, worker, peer, persistent, businessId, sessionCount, denyRemoved }) {
+  const ids = Object.fromEntries(['method','overlap','whole','contrary','campaign','preference','unrelated','oat']
     .map(name => [name, randomUUID()]));
   const t0 = '2026-09-01T00:00:00Z', t1 = '2026-10-01T00:00:00Z';
   const historical = '2026-09-15T00:00:00Z';
@@ -198,9 +212,15 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
   const improved = { ...method, lesson: method.lesson + ' Investigate unexplained residuals and missing unit conversions before attributing waste.',
     source: method.source + '; ' + overlap.source, effectiveFrom: t1 };
   const whole = { subject: 'synthetic:recipe:latte:whole-milk', topic: 'Recipe amount',
+    conceptIds: ['FOODON:03306581', 'FOODON:00005575'],
     lesson: 'Whole-milk latte uses 8 fl oz whole milk.', source: 'synthetic:owner-recipe:001', effectiveFrom: t0 };
   const corrected = { ...whole, lesson: 'Whole-milk latte uses 7.5 fl oz whole milk.',
     source: 'synthetic:owner-recipe-correction:002', effectiveFrom: t1 };
+  // The release's ingredient IDs are distinct; they are not recipe evidence.
+  const oat = { subject: 'synthetic:recipe:latte:oat-milk', topic: 'Recipe amount',
+    conceptIds: ['FOODON:00004515', 'FOODON:00005575'],
+    lesson: 'Oat substitution identified; applicable recipe quantity and unit conversion are unknown. Ask the owner.',
+    source: 'synthetic:modifier-evidence:001', effectiveFrom: t0 };
   const campaign = { subject: 'synthetic:campaign-evaluation', topic: 'Campaign evaluation',
     lesson: 'Compare campaign results with a matched baseline and channel attribution; one observation does not establish incremental revenue.',
     source: 'synthetic:completed-campaign-review:001', effectiveFrom: t0 };
@@ -239,6 +259,9 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
     await call('remember_cafe_knowledge', { id: ids.overlap, ...overlap });
     await call('remember_cafe_knowledge', { id: ids.campaign, ...campaign });
     await call('remember_cafe_knowledge', { id: ids.unrelated, ...unrelated });
+    await call('remember_cafe_knowledge', { id: ids.oat, ...oat });
+    await call('remember_lesson', { id: ids.oat, topic: 'Private rehearsal marker',
+      lesson: 'Private employee working technique; never shared.', source: 'synthetic:personal-reflection' });
   });
   const endpoint = '/api/workforce/cafe-knowledge';
   await owner(endpoint, 'POST', { id: ids.whole, ...whole });
@@ -288,7 +311,15 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
     assert.ok(current.every(row => row.competing_evidence && row.owner_evidence));
     const past = await call('cafe_knowledge', { subject: whole.subject, asOf: historical });
     assert.ok(past.some(row => row.id === ids.whole && row.lesson === whole.lesson));
-    assert.deepEqual(await call('cafe_knowledge', { subject: 'synthetic:recipe:latte:oat-milk' }), []);
+    assert.deepEqual(current[0].concept_ids, whole.conceptIds);
+    const oatRows = await call('cafe_knowledge', { subject: oat.subject });
+    assert.equal(oatRows.length, 1);
+    assert.equal(oatRows[0].id, ids.oat);
+    assert.deepEqual(oatRows[0].concept_ids, oat.conceptIds);
+    assert.equal(oatRows[0].lesson, oat.lesson);
+    assert.ok(!oatRows[0].lesson.includes('7.5'));
+    assert.deepEqual(await call('employee_lessons', { search: 'Private rehearsal marker' }), []);
+    assert.deepEqual(await call('cafe_knowledge', { search: 'Private rehearsal marker' }), []);
     const marketing = await call('cafe_knowledge', { search: 'campaign evaluation' });
     assert.deepEqual(marketing.map(row => row.id), [ids.campaign]);
     assert.equal(marketing[0].lesson, campaign.lesson);
@@ -302,9 +333,51 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
     assert.ok(selectiveBytes < unfilteredBytes);
     retrieval = { selectiveBytes, unfilteredBytes, selectiveRows: recalled.length, unfilteredRows: all.length };
   });
+  let accumulated;
+  await phase(worker, 'accumulated selective recall', async call => {
+    const privateRows = await call('employee_lessons', { search: 'Private rehearsal marker' });
+    assert.deepEqual(privateRows.map(row => row.id), [ids.oat]);
+    // Populate through the actual authorized MCP, rather than direct inserts.
+    // Keep irrelevant subjects and competing same-topic observations separate.
+    const extras = Array.from({ length: 32 }, (_, i) => ({
+      id: randomUUID(), subject: 'synthetic:maintenance:asset-' + i,
+      topic: 'Equipment service', lesson: 'Recorded service completion for asset ' + i,
+      source: 'synthetic:service-receipt:' + i, effectiveFrom: t0
+    }));
+    for (const entry of extras) await call('remember_cafe_knowledge', entry);
+    const rivalIds = [];
+    for (let i = 0; i < 4; i++) {
+      const id = randomUUID();
+      rivalIds.push(id);
+      await call('remember_cafe_knowledge', { ...whole, id,
+        lesson: 'Unconfirmed milk measurement observation ' + i,
+        source: 'synthetic:measurement:' + i });
+    }
+    const selected = await call('cafe_knowledge', { subject: method.subject, search: 'inventory reconciliation' });
+    assert.deepEqual(selected.map(row => row.id), [ids.method]);
+    const selectiveBytes = metrics.at(-1).bytes;
+    const conflicting = await call('cafe_knowledge', { subject: whole.subject, search: 'whole milk' });
+    assert.equal(conflicting.length, 6);
+    assert.equal(conflicting[0].id, ids.whole);
+    assert.equal(conflicting[0].lesson, corrected.lesson);
+    assert.ok(conflicting.every(row => row.competing_evidence && row.owner_evidence));
+    assert.ok(rivalIds.every(id => conflicting.some(row => row.id === id)));
+    const conflictBytes = metrics.at(-1).bytes;
+    const lexicallyDifferent = await call('cafe_knowledge', { subject: whole.subject, search: 'measurement observation' });
+    assert.deepEqual(lexicallyDifferent.map(row => row.id), conflicting.map(row => row.id),
+      'A lexical match on a competing row must retain the scoped owner correction');
+    const all = await call('cafe_knowledge');
+    const allBytes = metrics.at(-1).bytes;
+    assert.ok(extras.every(entry => all.some(row => row.id === entry.id)));
+    assert.ok(!all.some(row => row.lesson.includes('Private employee working technique')));
+    assert.ok(allBytes > conflictBytes && conflictBytes > selectiveBytes);
+    accumulated = { unrelatedRecords: extras.length, competingRows: conflicting.length,
+      selectiveRows: selected.length, selectiveBytes, conflictBytes, unfilteredRows: all.length, unfilteredBytes: allBytes };
+  });
   const beforeRemoval = await owner(endpoint + '?subject=' + encodeURIComponent(method.subject));
   assert.equal(beforeRemoval.knowledge[0].contributor_id, worker.id);
   await owner('/api/workforce/' + worker.id, 'DELETE');
+  await denyRemoved(worker);
   const replacement = await owner('/api/workforce', 'POST', { id: randomUUID(), name: 'Synthetic replacement',
     role: worker.role, objectives: 'Continue authorized cafe work.', autonomous: true });
   assert.notEqual(replacement.id, worker.id);
@@ -324,7 +397,7 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
     const { rows } = await persistent.query(
       'select id,revision,contributor_id,author,lesson,source,retired from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[]) order by id,revision',
       [businessId, Object.values(ids)]);
-    assert.equal(rows.length, 10);
+    assert.equal(rows.length, 11);
     const revisions = id => rows.filter(row => row.id === id);
     assert.deepEqual(revisions(ids.method).map(row => [row.revision,row.lesson,row.contributor_id]),
       [[1,method.lesson,worker.id],[2,improved.lesson,worker.id]]);
@@ -333,7 +406,7 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
       [[1,'owner',whole.lesson],[2,'owner',corrected.lesson]]);
     assert.equal(revisions(ids.campaign)[0].source, campaign.source);
   } finally { await persistent.query('rollback'); }
-  return { distinctSessions: sessions, actualMcpCalls: metrics.length, retrieval,
+  return { distinctSessions: sessions, actualMcpCalls: metrics.length, retrieval, accumulated, revokedGrantDenials: 1,
     responseBytes: metrics.reduce((sum,row) => sum + row.bytes,0),
     elapsedMs: Math.round(metrics.reduce((sum,row) => sum + row.ms,0)),
     provider: 'recorded decisions, no live inference' };

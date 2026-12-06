@@ -7008,7 +7008,7 @@
       "title": "Native cafe experiential Skill and real cross-session learning acceptance",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Owner #7436816425 directs #35 to consume the existing #43 shared knowledge contract, not implement another memory runtime. Native Skill guidance and test-only real MCP/owner HTTP/PostgreSQL acceptance add no provider, schema, product API, authority, runtime dependency or workflow. Preserve exact scope and all checks; recorded tool choices and provider HTTP are not autonomous model evidence. Fix the observed initdb path failure through version-independent discovery in the existing test launcher. Combined draft against current main: the shared scope JSON fingerprint is covered once in the provisional #43 ledger entry, with the union of exact test paths; no change to #43 branch.",
+      "rationale": "Owner #7436816425 directs #35 to consume the existing #43 shared knowledge contract, not implement another memory runtime. Native Skill guidance and test-only real MCP/owner HTTP/PostgreSQL acceptance add no provider, schema, product API, authority, runtime dependency or workflow. Preserve exact scope and all checks; recorded tool choices and provider HTTP are not autonomous model evidence. Fix the observed initdb path failure through version-independent discovery in the existing test launcher. Combined draft against current main: the shared scope JSON fingerprint is covered once in the provisional #43 ledger entry, with the union of exact test paths; no change to #43 branch. Scope unchanged: additional test coverage for watchdog AW-43-01 and source/evidence boundaries in native Skill; no new runtime or provider authority.",
       "evidence": [
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
@@ -7029,6 +7029,10 @@
         {
           "path": "docs/handoffs/team4.md",
           "observation": "Separates new acceptance from actual hosted model competence and records exact CI failure."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Extends observed 0c54329 CI 219/219 baseline with released concept IDs, explicit oat unknown, private lexical recall/non-disclosure, accumulated irrelevant and competing records through actual MCP, serialized byte measurements and revoked grant HTTP denial. New exact-head execution required."
         }
       ],
       "changes": [
@@ -7055,7 +7059,7 @@
         {
           "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
           "before": null,
-          "after": "9e09f9cca34e7f19034143a160c76996bac184c04da0517ce9c80abc798f947e"
+          "after": "6b297e1fcdd93b81d114e1b472f6471d4d65db4058c421870b9ee7e397b2e7af"
         },
         {
           "id": "artifact:tests/cognitive-learning/acceptance.test.ts",
@@ -7065,7 +7069,7 @@
         {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
           "before": null,
-          "after": "c66d08c6f4a9eaaf4db31a7bfd52f1eedb8114d48a77e4a215c5eec2ec9f6057"
+          "after": "5a3d6eaecf5580b7a03e36c2d86c2bb983990627b667ddbe37730018ccd2b591"
         },
         {
           "id": "artifact:tests/cognitive-learning/recorded-evidence.check.cjs",
@@ -7110,7 +7114,7 @@
         {
           "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
           "before": null,
-          "after": "d03c551867c087a56578fa7883fc37c0b22a2af6855fc7aa30df4828286aedfa"
+          "after": "33c2979bc48925f10ad906b3dc642f2d8bcc0a30997b179aeac1f27b10b55d47"
         }
       ]
     }
