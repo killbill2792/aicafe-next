@@ -572,9 +572,17 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = toolResult.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
       const { callId, turnId, output } = decoded.data;
-      const history = await conversationHistory(workforce, session.id, request.signal);
-      if (!history.items.some((item) => pendingPrompt(item, history.activeTurnId, history.promptActions) && item.call_id === callId && item.turn_id === turnId)) {
-        throw new AccessError(409, "This question is no longer waiting for an answer.");
+      // Current native blocking functions expose pending IDs in required_actions.
+      // Do not replay items, artifacts and delegated history merely to answer.
+      const pending = requiredActions(session).promptActions;
+      if (pending !== undefined) {
+        if (!pending.some(action => action.callId === callId && action.turnId === turnId))
+          throw new AccessError(409, "This question is no longer waiting for an answer.");
+      } else {
+        // Historical asynchronous prompt contracts have no blocking action list.
+        const history = await conversationHistory(workforce, session.id, request.signal);
+        if (!history.items.some(item => pendingPrompt(item, history.activeTurnId, history.promptActions) && item.call_id === callId && item.turn_id === turnId))
+          throw new AccessError(409, "This question is no longer waiting for an answer.");
       }
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       return new Response(null, { status: 202, headers: noCache });

@@ -403,8 +403,11 @@ export class ManagedAgents {
     return this.client.webhooks.unwrap(payload, headers, secret);
   }
 
-  async steer(sessionId: string, input: AgentInput, key: string) {
+  async steer(sessionId: string, input: AgentInput, key: string, revalidate?: () => Promise<void>) {
     await this.ensureSessionModel(sessionId);
+    // Model/tool reconciliation is a remote lookup. Recheck the admission
+    // before dispatching the actual native input, even during an active turn.
+    await revalidate?.();
     await this.api.sessions.events.create(sessionId, {
       "Idempotency-Key": key,
       events: [{ type: "agent.session.input.message", input: [message(input)] }],

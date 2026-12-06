@@ -823,7 +823,7 @@ export class Workforce {
         this.verifyNativeSession(owner, employee, session);
         await this.restoreNativeLearning(employee, session, revalidate);
       }
-      return this.agents.steer(sessionId, input, key);
+      return this.agents.steer(sessionId, input, key, revalidate);
     });
   }
 
