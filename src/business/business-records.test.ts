@@ -1738,7 +1738,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(starts[2]).toMatchObject({
       agent_id: `agent_${colleague}`, input: expect.stringContaining(assignment),
       agent: { tools: expect.arrayContaining([expect.objectContaining({ server_label: "aicafe",
-        credential_id: expect.any(String), transport: { type: "http", server_url: "https://fixture.test/mcp" } })]) },
+        credential_id: expect.any(String), transport: { type: "http", server_url: "https://fixture.test/mcp", headers: { "x-aicafe-presentation-scope": expect.any(String) } } })]) },
     });
     expect(starts[2].vault_ids).toEqual(starts[1].vault_ids);
     expect(starts[2].vault_ids).not.toEqual(starts[0].vault_ids);
