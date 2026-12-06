@@ -28,6 +28,7 @@ import { cn } from "../lib/utils";
 import { canPreload, hostOf } from "../utils/href";
 
 type MarkdownTextProps = Partial<TextMessagePartProps> & {
+  smooth?: MarkdownTextPrimitiveProps["smooth"];
   components?: Parameters<typeof memoizeMarkdownComponents>[0];
   componentsByLanguage?: MarkdownTextPrimitiveProps["componentsByLanguage"];
   /**
@@ -67,6 +68,7 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
   components,
   componentsByLanguage,
   imageOrigins,
+  smooth,
 }) => {
   const stableComponents = useShallowStable(components);
   const stableComponentsByLanguage = useShallowStable(componentsByLanguage);
@@ -82,10 +84,11 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
     <ImageOriginsContext.Provider value={imageOrigins}>
       <MarkdownTextPrimitive
         remarkPlugins={[remarkGfm]}
-        className="aui-md"
+        className="aui-md prose"
         components={markdownComponents}
         componentsByLanguage={stableComponentsByLanguage}
         defer
+        smooth={smooth}
       />
     </ImageOriginsContext.Provider>
   );
@@ -224,7 +227,7 @@ const defaultComponents = memoizeMarkdownComponents({
     />
   ),
   table: ({ className, ...props }) => (
-    <div className="aui-md-table-wrapper my-3 overflow-x-auto">
+    <div className="aui-md-table-wrapper table-scroll my-3 overflow-x-auto" role="region" aria-label="Table" tabIndex={0}>
       <table
         className={cn(
           "aui-md-table w-full border-separate border-spacing-0",
@@ -285,7 +288,7 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  img: function Image({ className, src, alt, ...props }) {
+  img: function Image({ className, src, alt, node: _node, ...props }) {
     const origins = useContext(ImageOriginsContext);
     const [approved, setApproved] = useState<string>();
     const url = typeof src === "string" ? src : undefined;

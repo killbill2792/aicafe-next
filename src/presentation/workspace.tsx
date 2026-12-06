@@ -2,6 +2,7 @@
 
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant-ui/elements/canvas-split";
 import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
@@ -270,6 +271,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           <div className="rail-foot"><button className="me" onClick={() => { setSettings(true); setDrawer(false); }}><span className="av-me">{initials(account.email?.split("@")[0])}</span><span style={{ minWidth: 0 }}><b>{account.email ?? "Owner"}</b><small>Settings and account</small></span></button></div>
         </aside>
 
+        <CanvasSplit className="owner-canvas"><CanvasSplitThread className="owner-canvas-thread">
         <main className={"main" + (view.name === "home" && !draft ? " home-view" : "")}>
           {view.name === "home" && !draft && account.preferences.ambient !== false && <Ambient />}
           <header className={"topbar" + (view.name !== "home" && !isThread ? " lined" : "") + (isThread ? " float" : "") + (panel ? " narrow" : "")}>
@@ -297,9 +299,10 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {view.name === "employee" && <Profile id={view.id} />}
           {view.name === "connections" && <Connections />}
         </main>
+        </CanvasSplitThread>
 
         {panel && (!(panel.kind === "computer" || panel.kind === "generated") || (isThread && conversation?.id === panel.conversationId)) && (
-          <aside className={"panel" + (panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "generated" ? "Generated content" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
+          <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "generated" ? "Generated content" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
             <div className="panel-h">
               <button className="icon-btn only-mobile" aria-label="Back" onClick={() => setPanel(null)}><Icon n="arrowleft" /></button>
               <div className="t"><b>{panel.kind === "document" || panel.kind === "generated" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
@@ -312,8 +315,9 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail />}
             {panel.kind === "computer" && threadEmployee && <HostedComputerWorkspace key={panel.conversationId} conversationId={panel.conversationId} employee={threadEmployee} />}
-          </aside>
+          </aside></CanvasSplitDocument>
         )}
+        </CanvasSplit>
 
         {settings && <Settings close={() => setSettings(false)} />}
         {search && <Search close={() => setSearch(false)} />}

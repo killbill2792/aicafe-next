@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { TaskTray } from "./assistant-ui/elements/agent-status.aui";
 import { DropdownMenu } from "radix-ui";
 import { Monitor } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -213,7 +214,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
           <SelectionToolbarPrimitive.Quote className="chip-btn"><Icon n="quote" sm />Quote</SelectionToolbarPrimitive.Quote>
         </SelectionToolbarPrimitive.Root>
         </> : null}
-        threadStatus={managed && employee && history ? <ConversationStatus employee={employee} history={history} submitting={managed.submitting} /> : null}
+        threadStatus={managed && employee && history ? <><TaskTray/><ConversationStatus employee={employee} history={history} submitting={managed.submitting} /></> : null}
         threadNote={employee ? <div className="composer-note">{employee.name} keeps working after you leave. Updates arrive here.</div> : null}
       />
     </>

@@ -5,77 +5,21 @@ import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode
 import { Chart } from "diagrammatic/spec";
 import { download, safeName } from "./file-export";
 import { createPortal } from "react-dom";
-import { ImageIcon, Maximize2, Monitor } from "lucide-react";
-import { canPreload, hostOf } from "./assistant-ui/utils/href";
-import { cn } from "./assistant-ui/lib/utils";
+import { Maximize2, Monitor } from "lucide-react";
+import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { createWidgetToolkit } from "generative-frame/assistant-ui";
 import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
-import { MarkdownTextPrimitive, type MarkdownTextPrimitiveProps } from "@assistant-ui/react-markdown";
 import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
-import remarkGfm from "remark-gfm";
 import { checkedChart, chartTool, documentComponent } from "../application/generative-ui";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
 
-const markdownComponents: MarkdownTextPrimitiveProps["components"] = {
-  img: function Image({ className, src, alt, node: _node, ...props }) {
-    const origins = undefined;
-    const [approved, setApproved] = useState<string>();
-    const url = typeof src === "string" ? src : undefined;
-    if ((url === undefined || approved !== url) && !canPreload(url, origins)) {
-      const host = hostOf(url);
-      if (!host)
-        return alt ? <span className="aui-md-img-alt">{alt}</span> : null;
-      return (
-        <button
-          type="button"
-          onClick={(event) => {
-            event.preventDefault();
-            setApproved(url);
-          }}
-          className="aui-md-img-placeholder border-border/60 text-muted-foreground hover:bg-muted/50 inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 align-middle text-xs"
-        >
-          <ImageIcon aria-hidden className="size-3.5 shrink-0" />
-          <span className="truncate">{alt || "Image"}</span>
-          <span className="shrink-0 opacity-70">· Load from {host}</span>
-        </button>
-      );
-    }
-    return (
-      // A picture wrapper marks a deliberate native img for the Next.js lint, because
-      // next/image needs per-host config for runtime URLs and only exists in Next.js.
-      <picture className="contents">
-        <img
-          src={url}
-          alt={alt ?? ""}
-          referrerPolicy="no-referrer"
-          className={cn("aui-md-img max-w-full rounded-lg", className)}
-          {...props}
-        />
-      </picture>
-    );
-  },
-  table: ({ node: _node, ...props }) => (
-    <div className="table-scroll" role="region" aria-label="Table" tabIndex={0}><table {...props} /></div>
-  ),
-  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-};
-
-/** Markdown inside a message part (streams smoothly). */
-export function MessageMarkdown() {
-  return <MarkdownTextPrimitive className="prose" remarkPlugins={[remarkGfm]} components={markdownComponents} />;
-}
-
-/** Markdown for any text outside a message part, such as documents. */
-export function Markdown({ text }: { text: string }) {
-  return (
-    <TextMessagePartProvider text={text}>
-      <MarkdownTextPrimitive className="prose" remarkPlugins={[remarkGfm]} components={markdownComponents} smooth={false} />
-    </TextMessagePartProvider>
-  );
+/** Use the same maintained Markdown renderer inside and outside conversations. */
+export function Markdown({text}:{text:string}) {
+  return <TextMessagePartProvider text={text}><MarkdownText smooth={false}/></TextMessagePartProvider>;
 }
 
 function DocumentLink({ title, byline, markdown }: { title?: string; byline?: string; markdown?: string }) {

@@ -9,7 +9,7 @@ import {
 import { File, getFileHref } from "./file";
 import { ThreadFollowupSuggestions } from "./follow-up-suggestions.aui";
 import { Image } from "./image";
-import { MessageMarkdown as MarkdownText } from "../../rich";
+import { MarkdownText } from "./markdown-text";
 import {
   Reasoning,
   ReasoningContent,

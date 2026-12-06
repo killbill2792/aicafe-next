@@ -47,3 +47,11 @@ it("maintained markdown blocks remote image requests until owner chooses to load
   expect(html).toContain("example.invalid");
   expect(html).not.toContain('src="https://example.invalid/stock.png"');
 });
+
+import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./elements/canvas-split";
+it("maintained canvas split accepts the actual conversation and document surfaces without a second thread",()=>{
+  const html=renderToStaticMarkup(<CanvasSplit><CanvasSplitThread><Control/></CanvasSplitThread><CanvasSplitDocument>Document surface</CanvasSplitDocument></CanvasSplit>);
+  expect(html).toContain('data-slot="canvas-split-thread"');
+  expect(html).toContain('data-slot="canvas-split-document"');
+  expect(html.match(/aui-thread-root/g)?.length).toBe(1);
+});
