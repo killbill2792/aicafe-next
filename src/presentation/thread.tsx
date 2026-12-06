@@ -5,7 +5,7 @@ import { DropdownMenu } from "radix-ui";
 import { ThumbsUp, ThumbsDown, Monitor } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
-  ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePartPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
+  ActionBarPrimitive, AttachmentPrimitive, ComposerPrimitive, ErrorPrimitive, MessagePrimitive, SelectionToolbarPrimitive,
   ThreadPrimitive, defaultDirectiveFormatter, groupPartByType, unstable_useComposerInputHistory,
   unstable_useSlashCommandAdapter, useAui, useAuiState, type TriggerAdapter, type Unstable_SlashCommand,
 } from "@assistant-ui/react";
@@ -23,6 +23,8 @@ import { toolLabel } from "./tool-labels";
 import { ComposerTriggerPopover } from "./assistant-ui/elements/composer-trigger-popover.aui";
 import { DirectiveText } from "./assistant-ui/elements/directive-text.aui";
 import { ToolGroupContent, ToolGroupRoot, ToolGroupTrigger } from "./assistant-ui/elements/tool-group.aui";
+import { TaskCard, TaskGroup } from "./assistant-ui/elements/task-card.aui";
+import { useAttachmentSrc } from "./assistant-ui/hooks/use-attachment-src";
 import { useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
 import { Home } from "./home";
@@ -34,9 +36,19 @@ const stepGroupsBase = groupPartByType({
   "tool-call": ["group-chainOfThought", "group-tool"],
   "standalone-tool-call": [],
 });
-const stepGroups: typeof stepGroupsBase = (part, context) =>
-  part.type === "tool-call" && part.approval && part.approval.approved === undefined
-    ? [] : stepGroupsBase(part, context);
+// The registry Thread groups nested provider transcripts as tasks; keep actual
+// owner approvals and registered standalone tool UIs outside collapsed groups.
+type StepGroupKey = "group-chainOfThought" | "group-reasoning" | "group-tool" | "group-task";
+const stepGroups = (
+  part: Parameters<typeof stepGroupsBase>[0],
+  context?: Parameters<typeof stepGroupsBase>[1],
+): readonly StepGroupKey[] => {
+  if (part.type === "tool-call" && part.approval && part.approval.approved === undefined) return [];
+  const path = stepGroupsBase(part, context);
+  return part.type === "tool-call" && part.messages !== undefined && path.length > 0
+    && !context?.toolUIs?.[part.toolName]?.length
+    ? ["group-chainOfThought", "group-task"] : path;
+};
 
 /** An attachment in a message or the composer: images show themselves, files show their name. */
 function AttachmentTile({ removable }: { removable?: boolean }) {
@@ -46,13 +58,8 @@ function AttachmentTile({ removable }: { removable?: boolean }) {
   const documentText = extracted?.type === "text" ? extracted.text.replace(/^<attachment name="[^"]*">\n/, "").replace(/\n<\/attachment>$/, "") : undefined;
   const mounted = documentText?.startsWith("Original file in the hosted workspace: ");
   const preview = mounted ? undefined : documentText;
-  const file = attachment.type === "image" ? attachment.file : undefined;
-  const [previewUrl, setPreviewUrl] = useState<string>();
-  useEffect(() => {
-    if (!file) { setPreviewUrl(undefined); return; }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
+  const image = useAttachmentSrc();
+  return () => URL.revokeObjectURL(url);
   }, [file]);
   const image = attachment.type === "image"
     ? attachment.content?.find((part) => part.type === "image")?.image ?? previewUrl
@@ -105,6 +112,7 @@ function AssistantMessage() {
                 </ReasoningRoot>
               );
             }
+            case "group-task": return <TaskGroup group={part} />;
             case "group-tool": {
               return (
                 <ToolGroupRoot>
@@ -119,15 +127,10 @@ function AssistantMessage() {
             case "reasoning": return <Reasoning {...part} />;
             case "image": return <img src={part.image} alt="" style={{ maxWidth: "100%", borderRadius: 16 }} />;
             case "tool-call": {
-              return part.toolUI ?? <>
-              <ToolFallback {...part} toolName={toolLabel(part.toolName)}
-                result={part.artifact === "native_result_unavailable" ? undefined : part.result} />
-              <MessagePartPrimitive.Messages>
-                {({ message }) => message.role === "user" ? <UserMessage /> : (
-                  <MessagePrimitive.Root className="msg-ai"><MessagePrimitive.Parts components={{ Text: MessageMarkdown }} /></MessagePrimitive.Root>
-                )}
-              </MessagePartPrimitive.Messages>
-            </>;
+              return part.toolUI ?? (part.messages !== undefined
+                ? <TaskCard part={part} />
+                : <ToolFallback {...part} toolName={toolLabel(part.toolName)}
+                    result={part.artifact === "native_result_unavailable" ? undefined : part.result} />);
             }
             default: return null;
           }

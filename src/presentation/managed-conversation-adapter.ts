@@ -179,6 +179,9 @@ function assistantParts(
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "render_spec");
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
+      // Provider calls never execute again as browser tools. Owner prompts
+      // remain human tool results, not automatically executed tools.
+      ...(!prompt ? { providerExecuted: true } : {}),
       ...(widget && widgetSnapshots === null ? {artifact:"widget_state_loading"} : {}),
       ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
       ...(result !== undefined || (!prompt && status !== "in_progress") ? { result: result ?? null } : {}),

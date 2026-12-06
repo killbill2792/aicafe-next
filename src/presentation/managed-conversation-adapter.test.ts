@@ -21,7 +21,7 @@ it("connects native tool activity received on the stream to Assistant UI parts",
     status: "completed" as const, recipient_agent_ids: ["delegate"] };
   const history = applyConversationEvent(initial, { type: "agent.session.turn.item.done", item });
   expect(toAssistantMessages(history)).toMatchObject([{ content: [{
-    type: "tool-call", toolCallId: "wait", toolName: "wait_for_subagents_call",
+    type: "tool-call", toolCallId: "wait", toolName: "wait_for_subagents_call", providerExecuted: true,
     args: { recipient_agent_ids: ["delegate"] },
   }] }]);
   expect(toAssistantMessages({ ...history, items: [{ ...item, messages: [completed] }] })).toMatchObject([{
@@ -63,6 +63,7 @@ it("projects one proactive lifecycle with text, a widget, a question, browser ac
   deliver({ type: "agent.session.idle" });
   expect(toAssistantMessages(history)[0]).toMatchObject({ id: "turn:t1", status: { type: "requires-action" } });
   expect(toAssistantMessages(history)[0].content).toContainEqual(expect.objectContaining({ toolName: "prompt_user", toolCallId: "stock-call" }));
+  expect((toAssistantMessages(history)[0].content as readonly Record<string,unknown>[]).find(part => part.toolCallId === "stock-call")).not.toHaveProperty("providerExecuted");
 
   deliver({ type: "agent.session.turn.in_progress", turn_id: "t1" });
   deliver({ type: "agent.session.turn.item.done", item: browser });
