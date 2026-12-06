@@ -118,7 +118,7 @@ export function Home({ preselect, showingHome, threadReady, threadBody, threadSt
               <div data-aui="root">{renderGenerativeUI(
               top.kind === "prompt" ? top.call.arguments : approvalCard(topEmployee.name, pendingTitle(top)),
               ownerComponentLibrary,
-              { status: "done", dispatch: top.kind === "prompt" ? (answerable ? answer : undefined) : () => nav.go({ name: "thread", id: top.conversationId }) },
+              { status: "done", imageOrigins: [], dispatch: top.kind === "prompt" ? (answerable ? answer : undefined) : () => nav.go({ name: "thread", id: top.conversationId }) },
               )}</div>
             </fieldset>
             {top.kind === "prompt" && !answerable && <p role="status">Refresh this decision before answering.</p>}

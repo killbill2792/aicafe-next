@@ -206,7 +206,14 @@ function emulator() {
   function reply(s, input, answer, turn = id("turn")) {
     const agent = agents.get(s.agentId);
     const script = require("./app-fixture-script.cjs");
-    return { turn, items: script.respond({ agent, session: s, input, answer, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), generated: (...a) => generated(turn,...a), reasoning: (...a) => reasoning(turn,...a), prompt: (...a) => prompt(turn, ...a), approve: (...a) => approvalRequest(turn, ...a) }) };
+    // Native provider-shaped delegation history. Keep the root turn last so
+    // existing cancellation and owner-action fixtures retain their semantics.
+    const task = (value) => {
+      const child = id("subagent"), childTurn = id("turn");
+      s.turns.push({ id: childTurn, status: "completed", subagent_id: child });
+      return [{ type: "send_subagent_input_call", id: id("call"), turn_id: turn, status: "completed", sender_agent_id: s.agentId, recipient_agent_id: child, content: [{ type: "input_text", text: "Inspect the reserve quantity" }] }, text(childTurn, "assistant", value, "final_answer")];
+    };
+    return { turn, items: script.respond({ agent, session: s, input, answer, task, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), generated: (...a) => generated(turn,...a), reasoning: (...a) => reasoning(turn,...a), prompt: (...a) => prompt(turn, ...a), approve: (...a) => approvalRequest(turn, ...a) }) };
   }
 
   function completeTurn(s, input, { stream, answer }) {

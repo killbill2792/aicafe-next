@@ -106,7 +106,7 @@ export const ownerComponentLibrary = {
  */
 export const ownerAnswers: ActionRegistry = { dispatch: (action) => action, has: () => true };
 
-const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, actions: ownerAnswers });
+const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, actions: ownerAnswers, imageOrigins: [] });
 
 const promptUser = generative.promptUser();
 const RenderPrompt = promptUser.render;
@@ -156,7 +156,7 @@ function ExpandablePresentation({ toolCallId, title, children }: { toolCallId: s
     {host ? createPortal(children, host) : null}
   </div>;
 }
-const { catalog, components } = toSpecCatalog(ownerComponentLibrary);
+const { catalog, components } = toSpecCatalog(ownerComponentLibrary, { imageOrigins: [] });
 const widgets = createWidgetToolkit({
   execution: "backend", display: "standalone", widgetId: false, renderReport: false,
   widget: { opaqueOrigin: true, csp: { cdnOrigins: [], connectOrigins: [], frameOrigins: [], allowEval: false }, maxHeight: 720 },

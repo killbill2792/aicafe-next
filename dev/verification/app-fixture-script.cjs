@@ -65,15 +65,17 @@ function answered(output) {
   return `Thanks. I'll go ahead with **${output?.choice ?? "that"}** and update you here once it's done.`;
 }
 
-function respond({ agent, session, input, answer, text, present, generated, reasoning, prompt, approve }) {
+function respond({ agent, session, input, answer, text, present, generated, reasoning, task, prompt, approve }) {
   const name = agent?.name;
   if(input.includes("UI latency first ")) return [text("assistant","FirstLatencyReply: The fixture received your first message.")];
   if(input.includes("UI latency follow-up ")) return [text("assistant","FollowupLatencyReply: The fixture received your next message.")];
   if(input.includes("Fixture native widget report")) return [
     reasoning("Fixture public reasoning summary"),
+    ...task("Fixture delegated stock analysis"),
     text("assistant","Fixture progress commentary","commentary"),
     generated("employee_profile",{}, {name:"Fixture source stock"}),
     generated("render_spec",{title:"fixture_bound_result",spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Native bound result",value:{$state:"/tools/employee_profile/0/name"}}}}}}),
+    generated("render_spec",{title:"fixture_interactive_spec",spec:{root:"card",state:{reserve:false},elements:{card:{type:"Card",props:{title:"Order quantity"},children:["reserve","quantity","send"]},reserve:{type:"Checkbox",props:{label:"Include reserve",defaultChecked:{$bindState:"/reserve"}}},quantity:{type:"Fact",props:{label:"Calculated order",value:{$calc:"${/reserve} ? 15 : 10"}}},send:{type:"Button",props:{label:"Use order quantity"},on:{press:{action:"sendMessage",params:{text:{$calc:"${/reserve} ? 'Fixture spec quantity 15' : 'Fixture spec quantity 10'"}}}}}}}}),
     generated("render_chart",{spec:{type:"column",title:"Fixture chart",items:[{label:"Coffee",value:42},{label:"Tea",value:12}]}}),
     generated("show_widget",{title:"fixture_local_state",widget_code:'<style>body{font:16px system-ui}</style><p id="total">Total: 0</p><button id="add">Add locally</button><button id="ask">Ask with selection</button><script>let total=genframe.state?.total??0;const display=()=>{document.getElementById("total").textContent="Total: "+total};display();document.getElementById("add").onclick=()=>{total+=5;display();genframe.setState({total})};document.getElementById("ask").onclick=()=>sendPrompt("Fixture widget selection "+total)</script>'}),
     text("assistant","Fixture chart and widget ready.\n\n![Fixture external image](https://example.invalid/native-image.png)")
