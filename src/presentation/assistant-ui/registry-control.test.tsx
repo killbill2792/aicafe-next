@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { AssistantRuntimeProvider, useLocalRuntime, type ChatModelAdapter } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, useLocalRuntime, useExternalStoreRuntime, TextMessagePartProvider, type ThreadMessageLike, type ChatModelAdapter } from "@assistant-ui/react";
 import { expect, it } from "vitest";
 import { Thread } from "./elements/thread.aui";
 import { ThreadList } from "./elements/thread-list.aui";
@@ -18,4 +18,32 @@ it("renders the maintained Thread and ThreadList together on the installed nativ
   expect(html).toContain('data-slot="aui_thread-list-root"');
   expect(html).toContain("How can I help you today?");
   expect(html).toContain("New Thread");
+});
+
+import { AgentStatus, TaskTray } from "./elements/agent-status.aui";
+import { MarkdownText } from "./elements/markdown-text";
+
+function TaskControl({running}:{running:boolean}) {
+  const messages: ThreadMessageLike[] = [{
+    id:"parent",role:"assistant",content:[{
+      type:"tool-call",toolCallId:"task-1",toolName:"ask_coworker",args:{description:"Check stock"},
+      messages:[{id:"child",role:"assistant",content:[{type:"text",text:"Stock found"}],status:{type:"complete",reason:"stop"},createdAt:new Date(0),metadata:{unstable_state:null,unstable_annotations:[],unstable_data:[],steps:[],custom:{}}}],
+      ...(!running?{result:"Done"}:{})
+    }],status:running?{type:"running"}:{type:"complete",reason:"stop"}
+  }];
+  const runtime=useExternalStoreRuntime({messages,convertMessage:(message:ThreadMessageLike)=>message,isRunning:running,onNew:async()=>{}});
+  return <AssistantRuntimeProvider runtime={runtime}><AgentStatus/><TaskTray/></AssistantRuntimeProvider>;
+}
+it("native task selectors and tray use nested runtime messages without a second task store",()=>{
+  const running=renderToStaticMarkup(<TaskControl running/>);
+  expect(running).toContain("Check stock");
+  expect(running).toContain('data-slot="agent-status"');
+  const finished=renderToStaticMarkup(<TaskControl running={false}/>);
+  expect(finished).toContain("1 task done");
+});
+it("maintained markdown blocks remote image requests until owner chooses to load",()=>{
+  const html=renderToStaticMarkup(<TextMessagePartProvider text={"# Stock\n\n![Private image](https://example.invalid/stock.png)"}><MarkdownText imageOrigins={[]}/></TextMessagePartProvider>);
+  expect(html).toContain("Load from");
+  expect(html).toContain("example.invalid");
+  expect(html).not.toContain('src="https://example.invalid/stock.png"');
 });
