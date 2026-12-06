@@ -314,7 +314,32 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await store.cafeKnowledge(businessId,measuredQuery,traced)).toHaveLength(18);
     });
     expect(plan).toBeDefined();
-    console.info("cafe-knowledge recall baseline",JSON.stringify({
+    const pagedStarted=performance.now();
+    const firstPage=await call(3,"cafe_knowledge",{...measuredQuery,pageSize:5});
+    const pagedMs=performance.now()-pagedStarted;
+    expect(firstPage.knowledge).toHaveLength(5);
+    expect(firstPage.nextOffset).toBe(5);
+    expect(firstPage.knowledge[0]).toMatchObject({id:record,author:"owner",competing_evidence:true,owner_evidence:true});
+    const pages=[...firstPage.knowledge];
+    let nextOffset=firstPage.nextOffset;
+    let pageCalls=1;
+    while(nextOffset!==null) {
+      const page=await call(3,"cafe_knowledge",{...measuredQuery,pageSize:5,offset:nextOffset});
+      pages.push(...page.knowledge);
+      nextOffset=page.nextOffset;
+      pageCalls++;
+      expect(pageCalls).toBeLessThanOrEqual(4);
+    }
+    expect(pages).toEqual(selected);
+    expect(await call(2,"cafe_knowledge",{...measuredQuery,pageSize:5})).toEqual({knowledge:[],nextOffset:null});
+    expect(Buffer.byteLength(JSON.stringify(firstPage))).toBeLessThan(Buffer.byteLength(JSON.stringify(selected)));
+    const variantId="c0432000-0000-4000-8000-000000000004";
+    await call(3,"remember_cafe_knowledge",{id:variantId,subject:"synthetic-recall:receiving",
+      topic:"Stock reconciliation",lesson:"Received deliveries verified",source:"synthetic receiving evidence",
+      effectiveFrom:"2026-01-01T00:00:00Z"});
+    expect(await call(3,"cafe_knowledge",{search:"delivery",asOf:query.asOf})).toMatchObject([{id:variantId}]);
+    console.info("cafe-knowledge recall baseline and explicit page",JSON.stringify({
+      pageCalls,pagedMs,firstPageBytes:Buffer.byteLength(JSON.stringify(firstPage)),firstPageRows:firstPage.knowledge.length,
       calls:2,selectedRows:selected.length,allRows:all.length,
       selectedBytes:Buffer.byteLength(JSON.stringify(selected)),allBytes:Buffer.byteLength(JSON.stringify(all)),
       selectedMs,allMs,plan,

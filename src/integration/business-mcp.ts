@@ -55,6 +55,8 @@ export const cafeKnowledgeQuery = z.object({
   subject: z.string().min(1).optional(),
   search: z.string().min(1).optional(),
   asOf: z.iso.datetime({ offset: true }).optional(),
+  pageSize: z.number().int().positive().optional().describe("Explicit page size; returns knowledge and nextOffset. Omit for the complete array."),
+  offset: z.number().int().nonnegative().optional().describe("Continue with the previous nextOffset and identical filters."),
 });
 export type CafeKnowledgeTools = {
   discover: (query: z.infer<typeof cafeKnowledgeQuery>) => Promise<unknown>;
@@ -144,7 +146,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
-      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. Optional subject, lexical search and effective time; no colleague execution. Not current vendor records or action authority.",
+      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. Optional subject, ranked lexical search and effective time. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
       inputSchema: cafeKnowledgeQuery.shape,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));

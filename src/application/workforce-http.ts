@@ -126,10 +126,14 @@ export async function workforceRequest(request: Request, path: string[]) {
           subject: params.get("subject") ?? undefined,
           search: params.get("search") ?? undefined,
           asOf: params.get("asOf") ?? undefined,
+          pageSize: params.has("pageSize") ? Number(params.get("pageSize")) : undefined,
+          offset: params.has("offset") ? Number(params.get("offset")) : undefined,
         });
         if (!parsed.success) throw new AccessError(400, "The request fields are invalid.");
-        return await workforce.withOwnerRead(owner, async connection =>
-          json({ knowledge: await workforce.store.cafeKnowledge(owner.businessId, parsed.data, connection) }));
+        return await workforce.withOwnerRead(owner, async connection => {
+          const discovered = await workforce.store.cafeKnowledge(owner.businessId, parsed.data, connection);
+          return json(Array.isArray(discovered) ? { knowledge: discovered } : discovered);
+        });
       }
       if (!operation && request.method === "POST") {
         const { id: knowledgeId, ...value } = await input(request, cafeKnowledgeInput.extend({ id: uuid }));

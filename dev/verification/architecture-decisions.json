@@ -6892,6 +6892,14 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Accumulated 144 synthetic active rows plus the original current/historical records, real MCP output count/UTF-8 bytes/latency and exact PostgreSQL EXPLAIN ANALYZE under the current grant. Baseline intentionally measures complete competing evidence before altering retrieval semantics."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Native PostgreSQL simple and English text search/rank; conflict/owner windows before explicit LIMIT/OFFSET, no forced cap or additional request. Existing unpaged array preserved; optional pages include nextOffset. Exact CI architecture inventory and measurement pending."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Official MCP schema discovers explicit pageSize/offset with same authorization per call. Owner GET mirrors page envelope. Existing private lesson search unchanged."
         }
       ],
       "changes": [

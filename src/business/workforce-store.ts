@@ -42,7 +42,7 @@ export type CafeKnowledgeInput = Learning & {
   effectiveFrom: string;
   effectiveUntil?: string;
 };
-export type CafeKnowledgeQuery = { subject?: string; search?: string; asOf?: string };
+export type CafeKnowledgeQuery = { subject?: string; search?: string; asOf?: string; pageSize?: number; offset?: number };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
   id: string; revision: number; contributor_id: string; contributor_kind: KnowledgeActor["kind"];
@@ -491,27 +491,41 @@ export class WorkforceStore {
 
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
-    return (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
+    const rows = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
       `with applicable as (
         select distinct on (id) * from aicafe_workforce.cafe_knowledge
         where business_id=$1 and effective_from <= coalesce($2::timestamptz,transaction_timestamp())
         order by id,revision desc
       ), active as (
-        select * from applicable where not retired and
+        select *,subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') as document
+        from applicable where not retired and
           (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
+      ), matches as (
+        select subject,topic,case when $4::text is null then 0::real else
+          greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',$4)),
+                   ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',$4))) end as relevance
+        from active where ($3::text is null or subject=$3) and
+          ($4::text is null or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
+                            or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4))
       ), relevant as (
-        select distinct subject,topic from active where
-          ($3::text is null or subject=$3) and
-          ($4::text is null or to_tsvector('simple',subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' '))
-            @@ websearch_to_tsquery('simple',$4))
+        select subject,topic,max(relevance) as relevance from matches group by subject,topic
       )
       select ${knowledgeFields},
         count(*) over (partition by subject,topic) > 1 as competing_evidence,
         bool_or(author='owner') over (partition by subject,topic) as owner_evidence
       from active join relevant using(subject,topic)
-      order by subject,topic,(author='owner') desc,id`,
-      [businessId, query.asOf ?? null, query.subject ?? null, query.search ?? null],
+      order by relevance desc,subject,topic,(author='owner') desc,id
+      limit $5::bigint offset $6::bigint`,
+      [businessId, query.asOf ?? null, query.subject ?? null, query.search ?? null,
+        query.pageSize === undefined ? null : query.pageSize + 1, query.offset ?? 0],
     )).rows;
+    // Explicit opt-in pages preserve the legacy array for existing consumers. Window
+    // evidence flags are evaluated before LIMIT; no hidden row cap or extra query.
+    if (query.pageSize === undefined) return rows;
+    return {
+      knowledge: rows.slice(0,query.pageSize),
+      nextOffset: rows.length > query.pageSize ? (query.offset ?? 0) + query.pageSize : null,
+    };
   }
 
   async rememberCafeKnowledge(businessId: string, actor: KnowledgeActor, id: string, value: CafeKnowledgeInput, connection: WorkforceConnection) {
