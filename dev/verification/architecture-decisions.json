@@ -7306,6 +7306,22 @@
         {
           "path": "src/presentation/assistant-ui/registry-control.test.tsx",
           "observation": "Prior application adoption run 47710116293 all seven jobs passed. New independent controls for nested native task projection and maintained remote image gate precede app wiring; first run 47714857121 stopped at architecture inventory."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Run 47714958212 deterministic 224/224 and owner-app passed; stock TaskTray and Markdown privacy controls passed. New CanvasSplit control and expanded browser test must prove preserved widget state through expansion."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Remove bespoke Markdown component map and image consent implementation; reuse maintained MarkdownText for messages and external document rendering. Keep provider authorization, export, and stable host portal required for preserving mounted interactive state."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Use maintained CanvasSplit, CanvasSplitThread and CanvasSplitDocument for owner workspace; existing responsive layout and brand CSS, one mounted thread, owner route and secure pane controls retained."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Native TaskTray reads thread.tasks directly, using upstream AgentStatus visualization. No custom aggregation or scheduler."
         }
       ],
       "changes": [
@@ -7332,7 +7348,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "9c3f9ff920f9dfc464cef0ad144c24682105a48abe7cc7df035a44ece84bb8a1"
+          "after": "c519cf3fb0bff5a3c2ba952f3d37c78b171dee4a5f092994585532388e307fba"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7400,6 +7416,11 @@
           "after": "515a9aea0267f95caaa40b0658843b81729cd834b136647b2b87dd7a96530b38"
         },
         {
+          "id": "artifact:src/presentation/assistant-ui/elements/canvas-split.tsx",
+          "before": null,
+          "after": "df2304f285293777ca59be45d640edd2f1c8311dc9b7fc967b909adae564b581"
+        },
+        {
           "id": "artifact:src/presentation/assistant-ui/elements/command-palette.tsx",
           "before": null,
           "after": "07045c2f16b1b4cf3946b5f9b53b43409deb0c600d7fda9e1a98fabd4798a345"
@@ -7422,7 +7443,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/markdown-text.tsx",
           "before": null,
-          "after": "76e4e45eff0a66f9af3460e3adc80062fb61b0b466344e0c1d8c52e9c16e96e1"
+          "after": "9600304df4d592950afccf867020627559f81d13281391a58556feee06cd72aa"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/media-player.tsx",
@@ -7452,7 +7473,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
           "before": null,
-          "after": "a6207b2612475402003ae7bd269b9ac765b437e5e278c54613884cdb5f26c201"
+          "after": "27a3407f85225ff611658db5faae8ff5eb72d420a0729a2a6d162759a067e4f6"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
@@ -7477,7 +7498,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/registry-control.test.tsx",
           "before": null,
-          "after": "e7e08b861a35f17cc8d7ef20c5769aed506629c813b5c066ccbbf1fa82c02584"
+          "after": "71f769e3afb1dd22b97204f2d86c2903ed017504932c3386a032a76fcd3b758b"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/ui/avatar.tsx",
@@ -7527,7 +7548,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "d8253e96215fc184cba60f4f1fa740c41115820275c8b53b2ad8c74c90a9c5d1",
-          "after": "4a32a2f5abdda85076fbfaa98f60fa4f29fa3b0cbeab614c0746c259d3f0d458"
+          "after": "687f90e9119f88a1fd7742318ee7127348cd41a126110ee3c14124bc214228c7"
         },
         {
           "id": "artifact:src/presentation/home.tsx",
@@ -7547,17 +7568,17 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b",
-          "after": "7a080ba3178a012aac51de4e4425d103ed629815e15846fc58f06eae7e8cc0a1"
+          "after": "d44a60022352db991b0bdfd9c9c03764ce84434c17535f2b1b9a82cf9fc52d8f"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "c2bd07b03e60dd91bf0910361192a6c15f39233c9036c4577a56a37c43c75b90",
-          "after": "55c53edbae8618ab981d59a49d012439be92c4707b2942812cc384d48044d957"
+          "after": "6ad9f5aee458763627a53386f4e54629688450cffe5b9f1b039acaac92035c41"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "49345fef9597bb4c62811a08935048f13df4e385355ba40659b406704c1e3815",
-          "after": "dce800ce905a1c229f74ed8ebe8953896d884f743ef3352e477d32489af1ceef"
+          "after": "4d887162590075b627066256fe3348163db716aed11134765db3be2edd39aff1"
         },
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
@@ -7592,7 +7613,7 @@
         {
           "id": "external-interface:presentation:@assistant-ui/react-markdown",
           "before": "cea5ed5d704404f009b3d66b5195b7926664f7714516f7d3c041d2bde3f2fed1",
-          "after": "c7c448646ecb888260c01c2122f22a455d9384d1df8b4a1e74f7f0f5c98113f4"
+          "after": "db981733d0ddc1aa2742cabb15a0a9930226776c0cf8cede8d684ba0e1bf040a"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/react-markdown/styles/dot.css",
@@ -7607,7 +7628,7 @@
         {
           "id": "external-interface:presentation:lucide-react",
           "before": "9cb25c8ecdd5a928a15fa1e0febf386c565780451622adaf9de6697931362913",
-          "after": "54c36ea2c433e3bcc272f8b11cab1629067bdd2be55b8c96361a3a62aa3b203d"
+          "after": "d85cbd752527111d8ba8f09db7e971c727428f8e380dbe4bf0395a84086b4350"
         },
         {
           "id": "external-interface:presentation:radix-ui",
@@ -7617,7 +7638,7 @@
         {
           "id": "external-interface:presentation:react",
           "before": "9111c04a8eac39a83e4caa50b40b6c60b31779d8b39db11945403b4a5dde9914",
-          "after": "bbe90d9fe6c69e8d2c4d372094a2674d04e926a5d8875cf0ea41af54f7fad541"
+          "after": "a05123f2f371fb6bbe7361cd9f078ee1469c628f7019e69232b2e66cff41271f"
         },
         {
           "id": "external-interface:presentation:react-dom",
@@ -7632,7 +7653,7 @@
         {
           "id": "external-interface:presentation:remark-gfm",
           "before": "82b69401552a938dd494e374b5b74bc094c2d764081283f0d3a8035a5a24a962",
-          "after": "c08e6aca03fb8d97e8ecce7451e19b53b5db6e7bca9b87bc8fd236be41221ee8"
+          "after": "2c6790f63da2c3573ce1d186bc6b340e7ea2956c5505a404c79b5181f3f8a624"
         },
         {
           "id": "external-interface:presentation:vitest",
@@ -7667,7 +7688,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "df799bdbf72caeebc0b6143202af97ab32d571e3bdd880701c3f7f455451817d",
-          "after": "7a5929e9d5fa56033d6df0b5a5922bf0b187d7791592c901af409e447ad087b8"
+          "after": "380f6d48ff43a8d21bafa9492a5cb73c70578863fb0615e82ff1d50934e8021e"
         },
         {
           "id": "transport:src/application/generative-ui.test.ts",
@@ -7707,7 +7728,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
-          "after": "09141cb34f93a777644591cc3b81f975e5df737cc22a106a96fd6567f42823cb"
+          "after": "e138ca4585f37b89f52470708d8fa4858412ac6c5fdf087e916f13e5b37af8d7"
         },
         {
           "id": "wire-format:src/presentation/assistant-ui/elements/file.tsx",
