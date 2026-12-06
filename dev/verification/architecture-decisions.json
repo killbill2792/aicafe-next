@@ -7189,12 +7189,12 @@
         {
           "id": "artifact:tests/cognitive-learning/acceptance.test.ts",
           "before": null,
-          "after": "662e3e7c6602efb4f8851ce03f63d5ee785981a1c93bd9eae274110d3f415a89"
+          "after": "6e3d4c12a55df2f0ec026ee377841835f752acae63e322881c48108325dd6dae"
         },
         {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
           "before": null,
-          "after": "3da5ca0c80880cab89c19e884048ce3718eab073ad339abebb988bac5a8c0bd1"
+          "after": "69f5a107a102dac7e2d483df25e54a6a3274c57bea4aceba4e8b2517a3c68a6f"
         },
         {
           "id": "artifact:tests/cognitive-learning/recorded-evidence.check.cjs",
@@ -7525,7 +7525,7 @@
         {
           "id": "architecture-proposal:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "c170ba9073cdecff748f2f33f56058b9aa4be1ea2a43759dede564748ef27aff"
+          "after": "d3f29570bb45824f022ae1acba2413f32af6877e37a123033124a75683f5e331"
         },
         {
           "id": "architecture-proposal:docs/workforce/operating-manuals.md",
@@ -7540,7 +7540,7 @@
         {
           "id": "artifact:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "c170ba9073cdecff748f2f33f56058b9aa4be1ea2a43759dede564748ef27aff"
+          "after": "d3f29570bb45824f022ae1acba2413f32af6877e37a123033124a75683f5e331"
         },
         {
           "id": "artifact:docs/workforce/operating-manuals.md",
@@ -7663,6 +7663,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Recorded provider integration asserts same cafe memory and distinct employee history; no scope-selection UI or API."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Previous configured-app test called retired employee_lessons and failed; new recorded native SDK and real HTTP fixture checks scoped store attachment, note correction CAS, later session and replacement reuse, owner business fact relationship lookup, revoked MCP grant and no legacy SQL AI writes. Existing historical PG and policy/vendor oracle tests remain. Does not prove live agent behavior; no claim of equivalent old synthetic token metrics."
         }
       ],
       "changes": [
@@ -7714,7 +7718,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
-          "after": "432110e48e390fa71f130ccb89eed03ef62df5216acd9ec8687ac9106a9bb07a"
+          "after": "51f84c264f9772b91f1db82b045bcd008d882e523687546dcba5087eac214413"
         },
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
