@@ -7296,13 +7296,17 @@
         {
           "path": "lib/luna/workforce/native-skills.test.ts",
           "observation": "Extend existing recorded SDK transport test for objective preservation with and without template. Does not prove live model learning."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "CI 47681419862 passed architecture gate but TypeScript TS1005 at line 23 found missing comma in objective array; repaired syntax and updated exact artifact fingerprint; fresh CI required."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "8c0eb09e1ee0452ab92cbdc259828d189d531f587954de7f51a13fd6d4a77122"
+          "after": "0f0d5fb4ded364b5c608e0681c7792e93ac4b22e492c94f1a83d222ac9fa28c2"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
