@@ -7418,27 +7418,27 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
-          "after": "1a615223beb571b8f332742fdf832407b9090f7d58f4867231bdb2bc6a4c57a9"
+          "after": "954e88ddc3b1abd7bb62cceb874bd20cdbe955bfe22181ee6e73ed46f5e20f4b"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "4fb279bef542055e0e4788b0fea8e3cd4c27f88f995423911d5034d0da3bf452",
-          "after": "c3df0a84131d3cb79b288117ba18aef1aea39976f84fb03e0d6147d47a02cf2a"
+          "after": "44682d142333d1b32c80583c36ee139e29accc1befde34a45df26d665273167d"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "1cba28bd8f9b87bfa027a1a157ad01d0804fd5a485960a2755f2c53d133499b1"
+          "after": "8f934ffeae51361bf1a69eafeef553f9719810eebac5e8973302f6bb3e157c68"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "30c7795578a1f6ba8f73fc0691e07fdc2972524ad6134964c7623fed96fdad93",
-          "after": "b9127627c397944e58aedf0b26aa29ba46f0a423e3ea3de9ec3ce5d1ba687bc8"
+          "after": "744570ddca351c93fdfe4beadc933e16ec0662b2559c5d2a72cde0b2dcd872ed"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
-          "after": "2f821b6efa2b0098ffa0bc6d160152325bbd3169190cdf4fdee7ae2786de1725"
+          "after": "129ea8cb206ba4a515971dc5fde5d0200ed7d104971265ca0cb13a49933258f6"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -7456,6 +7456,11 @@
           "after": "07f4dec808bc06768e696f3ab20044de5265d4b4ec4ef871ddc56c3c9afe336e"
         },
         {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "e86f58c158c0f00441fc793f371daf9497b61ef7ab604c66da4b2b2ee366d879",
+          "after": "fcbfaee41ed1a850281ed90d89041f5a184eea286ec36fd78dcb93a52190d0fb"
+        },
+        {
           "id": "artifact:supabase/migrations/20261206200000_workforce_native_learning_receipts.sql",
           "before": null,
           "after": "654a9f2d12e960518310cd3c52fe2843ef86468fa61537dc9043298ee094d774"
@@ -7464,6 +7469,11 @@
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
           "before": "7c01f09eb5c8ae3c36d727289df02b18a1da610e5156f2b633b0dcbe73ebb96d",
           "after": "3c7a5ce290bf27f9699d4fa35f68f7d122e6af0c896806e73d8d587e93ef3b9d"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "380e7b349dcd7e16848cb25a6c2492695565a65a93ff2b693df7fe1252cc9cfa",
+          "after": "9929646284e7d9b9a8f25cc51845d2195200db903262e60d072ecd1b1226760c"
         },
         {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
@@ -7478,12 +7488,12 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
-          "after": "543b36085c74c591bad73309d099e88a88fd9fe0b28a3cf2e423526502568e8c"
+          "after": "4a72a012b355a79fe2c9d2c1abc0d7d75f028721862fbb9229e4e42ac29adf27"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "645dc9a96d8d22f2dddef577ae2f5bd5702e872e828161bad652f84b1b31f208",
-          "after": "c36671154af61e5fda22bb978c192c7744707cd542603697078d0ad006d4f4f6"
+          "after": "411d0f58d46b291d03ca53db7bbfdfa095c9d47da29068a8812dc1d2d1d88fde"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
@@ -7504,6 +7514,11 @@
           "id": "service-or-data-config:supabase/migrations/20261206200000_workforce_native_learning_receipts.sql",
           "before": null,
           "after": "654a9f2d12e960518310cd3c52fe2843ef86468fa61537dc9043298ee094d774"
+        },
+        {
+          "id": "transport:src/presentation/work.tsx",
+          "before": null,
+          "after": "ceedb4c3dd61e21f7090ffd1b09663a01bf5f59cb8931ec286fe5a5bce5299f3"
         },
         {
           "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
