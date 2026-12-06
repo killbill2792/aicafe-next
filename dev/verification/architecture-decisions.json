@@ -7085,13 +7085,17 @@
         {
           "path": "lib/luna/workforce/native-skills.test.ts",
           "observation": "Recorded HTTP fixture sends every canonical operations file, preserves previous version, creates five pinned native references and verifies unchanged MCP/Vault/browser/model/file configuration. Actual hosted use not established."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Run 47594115211 Windows job 145908669454 failed on native recursive readdir separators. Normalize only archive paths using native path.sep; stat/read use native joined disk paths. Exact names and multipart contents remain asserted. Fresh exact-head CI required."
         }
       ],
       "changes": [
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "b635d4ba843d0210da0ae99a1368d1cca6819ef0608dfb373ba358b49279e695",
-          "after": "f3a99cdb51fc449bfc8f0372c01a35b69d95bae42b6a916f1ddb45939ab83a6d"
+          "after": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649"
         }
       ]
     }
