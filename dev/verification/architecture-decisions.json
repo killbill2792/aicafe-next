@@ -7131,6 +7131,10 @@
         {
           "path": "dev/verification/team5-supplier-fixture.cjs",
           "observation": "Synthetic supplier receiving quantity/pack and physical opening/closing observations are separate from ordered nominal liters and Toast availability; no production connector or scheduler."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Preserve all prior Team5 and Team4 explicit non-runtime test classifications in one combined acceptance branch; exact owner-app artifact is identical and assigned once."
         }
       ],
       "changes": [
@@ -7142,7 +7146,7 @@
         {
           "id": "artifact:dev/verification/architecture-scope.json",
           "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
-          "after": "0e924cca80742abe2b43477f6d9d53770e2f92930d59467d14dbd196e8e7f889"
+          "after": "61aa72f72a98041935f5a4f49bd7561f1ea72744a96ec057065643b6ecf2d2fb"
         },
         {
           "id": "artifact:dev/verification/team5-supplier-fixture.cjs",
@@ -7228,6 +7232,133 @@
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
           "after": "3024a58d4104c746e61018d262174860e473fc7e1ad95edb626e04f8f2663ce6"
+        }
+      ]
+    },
+    {
+      "id": "team4-recorded-learning-test-scope",
+      "title": "Native cafe experiential Skill and real cross-session learning acceptance",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Owner #7436816425 directs #35 to consume the existing #43 shared knowledge contract, not implement another memory runtime. Native Skill guidance and test-only real MCP/owner HTTP/PostgreSQL acceptance add no provider, schema, product API, authority, runtime dependency or workflow. Preserve exact scope and all checks; recorded tool choices and provider HTTP are not autonomous model evidence. Fix the observed initdb path failure through version-independent discovery in the existing test launcher. Combined draft against current main: the shared scope JSON fingerprint is covered once in the provisional #43 ledger entry, with the union of exact test paths; no change to #43 branch. Scope unchanged: additional test coverage for watchdog AW-43-01 and source/evidence boundaries in native Skill; no new runtime or provider authority. Reconcile against exact #43 green migration and source-link/paging contract 0ba216d; apply only Team 5's proven owner test correction. No product UI edit or test bypass.",
+      "evidence": [
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Actual #43 MCP and owner HTTP, independent app-role PostgreSQL revision history, fresh sessions, cross-role transfer, replacement, selective/unfiltered measured response sizes. Recorded choices; no live inference."
+        },
+        {
+          "path": "tests/cognitive-learning/acceptance.test.ts",
+          "observation": "Existing Vitest discovery and pinned official OpenAI SDK multipart Skill upload and template reference with recorded HTTP."
+        },
+        {
+          "path": "skills/workforce/cafe-experiential-learning/SKILL.md",
+          "observation": "Native Skill source only; existing provider environment template remains the single delivery path, not activated in production."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Retain #43 base declarations and ten exact #35 test paths; no audit exclusion."
+        },
+        {
+          "path": "docs/handoffs/team4.md",
+          "observation": "Separates new acceptance from actual hosted model competence and records exact CI failure."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Extends observed 0c54329 CI 219/219 baseline with released concept IDs, explicit oat unknown, private lexical recall/non-disclosure, accumulated irrelevant and competing records through actual MCP, serialized byte measurements and revoked grant HTTP denial. New exact-head execution required."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exact #27 proven hunk 631d3de only; menu hidden, composer focus and successful create POST, all original DOM/reply checks retained. #35 47589532535 failed at same Maya title timeout; no product UI changes."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Consume #43 0ba216d (7/7 CI 47596450743), require registered migration rather than test DDL, verify structured source links, historical/current reference lookup, isolated source scope, complete paged competing results and replacement. Synthetic source refs only; #27 independently validates actual vendor GUIDs."
+        },
+        {
+          "path": "tests/cognitive-learning/acceptance.test.ts",
+          "observation": "Owner-directed provisional integration from exact #35 4fefc74d340a633e59712837acfacff95cb17522 into #27 without duplicating shared foundation or owner-app patch. Recorded learning and vendor journeys must execute in the same exact-head CI; this is not yet live model acceptance."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cognitive-learning/shared-knowledge-handoff.md",
+          "before": null,
+          "after": "bad21095a07d7a61c4f590c2c3f3a9b025a1148f38172913b6564f6db4f4679e"
+        },
+        {
+          "id": "architecture-proposal:docs/handoffs/team4.md",
+          "before": null,
+          "after": "71271f301b4e0b7e1e06ad221c6fb048cced045304fb99ee356ef982cccb44c3"
+        },
+        {
+          "id": "artifact:docs/cognitive-learning/shared-knowledge-handoff.md",
+          "before": null,
+          "after": "bad21095a07d7a61c4f590c2c3f3a9b025a1148f38172913b6564f6db4f4679e"
+        },
+        {
+          "id": "artifact:docs/handoffs/team4.md",
+          "before": null,
+          "after": "71271f301b4e0b7e1e06ad221c6fb048cced045304fb99ee356ef982cccb44c3"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": null,
+          "after": "3708d1dc7cf27dcda4e2edb9dd1c4f3f099c9450495e45d37d74267b939553f0"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/acceptance.test.ts",
+          "before": null,
+          "after": "662e3e7c6602efb4f8851ce03f63d5ee785981a1c93bd9eae274110d3f415a89"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": null,
+          "after": "3da5ca0c80880cab89c19e884048ce3718eab073ad339abebb988bac5a8c0bd1"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-evidence.check.cjs",
+          "before": null,
+          "after": "23f4cbe6ac7745a825d81f1a3c7708489ebc1acac39e8a4c60aad9b88a3cd9e8"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-lifecycle.cjs",
+          "before": null,
+          "after": "18623b886a63c6f9b9420dec94ec118d90b0f13a4a2b779a8cee74053daf9993"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-policy.check.cjs",
+          "before": null,
+          "after": "23801b38c359a47defdac62cd42b45e3a0f4f2d5e49c7958cb80513bdd0a4577"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-policy.cjs",
+          "before": null,
+          "after": "91d361da0ce2954b74be33e073dd5f7669092f04cd425bd5e3f44c834742f995"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-vendor.check.cjs",
+          "before": null,
+          "after": "81268f59869019d564361d5d1d447dbb4d715bab78aff5f3a418c4d4cce96818"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-vendor.cjs",
+          "before": null,
+          "after": "5c2df951e2cd555fc2705c7550708a9fdf749b39e545a332b43a506f53daf1b9"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/shared-knowledge-evidence.check.cjs",
+          "before": null,
+          "after": "c6a5864c96cc384b17c8676b7206f09904feb994a24d8d4b3e6760ecef9289e3"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/shared-knowledge-evidence.cjs",
+          "before": null,
+          "after": "388609c76641d789b06c14771224f8c1388b3df69e14c2c17f4884ca993e3429"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": null,
+          "after": "ea9567dbc3bb61842ec1b712aa1a7eb9b71b35b3cfa615e659ba2df3f3703a6c"
         }
       ]
     }
