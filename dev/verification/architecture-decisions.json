@@ -6837,7 +6837,7 @@
         {
           "name": "PostgreSQL native full text search",
           "reference": "https://www.postgresql.org/docs/current/textsearch-controls.html",
-          "result": "Use websearch_to_tsquery, to_tsvector and rank for on-demand lexical private recall; use relevant subject/topic candidate selection for shared recall, keeping competing evidence visible. No vector engine or mandatory calls. New CI proof pending."
+          "result": "Observed disposable PostgreSQL baseline at 8cf95d1, 147 active rows/84,193 bytes unfiltered, 18 competing rows/10,303 bytes on one relevant subject; top plan node 0.668ms. Candidate uses native simple + English ranking and explicit opt-in pagination; no forced cap, vector database or new index. Exact-head page measurement pending."
         },
         {
           "name": "PostgreSQL row security and transactions",
@@ -6941,7 +6941,7 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "d1ff20ded76171e420e43818268be5b762782e49b170abe29ec2f071d5c5e5bb",
-          "after": "5b7ceeb9494df3c57105445c20c94c45cf93b0c513a219f9d04fff639d9d92d4"
+          "after": "b9e6655369cc98340dbd9909f9b01ff644ee1d094e9830788f782629163d6d06"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -6951,7 +6951,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
-          "after": "5713e28e2122eafc9f6c58a853755a8a2863caeb6ba32900f153f0b98fdb4963"
+          "after": "81eac5accfc056f6e7557df950ab3cba75a156cee29f9e52dfcbba508ad0e61e"
         },
         {
           "id": "artifact:src/business/test/cafe-knowledge-schema.sql",
@@ -6961,7 +6961,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "5bc67ec4eec9aad02d1974228e48e08bb0d29ad432fad75317e12e4c96f12326",
-          "after": "1479f9cc203ed67150aa86c31d1e69c76bfd41bff1f570ccd34f6bec4449202d"
+          "after": "a8607f65543e73a54d76aa980ca17f74d0960470f5c0eb41ad740872dfe47743"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -6971,7 +6971,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "fbabfc3397e839c6fd36e92dfa023fc4d12fcd5f57a5fc41d35b44d711e1dc9d",
-          "after": "6087374cefff411a53a6b832d455953554333c976d41a7e957dfc9b4045ce001"
+          "after": "873b1f527487cb0ee2d2b6c508e0c2fdc4c85d57f02f94a69b8e8f8e8ed761e5"
         },
         {
           "id": "cross-block-use:application->src/integration/business-mcp.ts",
@@ -6981,12 +6981,12 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "ca3860de5b5cc642eac4ab00c25e734279f87b89b9a64f14a058453e392e2fbe",
-          "after": "d7e7950c3d37e8a77ceda24ba61b79fc50e24caec28c91db168150d0b83995c3"
+          "after": "aac342331e317454cb73c9e8b83931d9b81183dcbcfc4773806808afccf417bb"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "b7bcebfd1537743bdf79bca190feb3d3795c3ed088c0bbd1c06c4983a1b09f88",
-          "after": "661fbee31b25e4d73072409f501d1d6eefd17600be6e5532076adb80582043c4"
+          "after": "65b56c2a0789b40ceb153d94ca5f5cce39b1227f76cf3c7732f2c8ece06b20b1"
         },
         {
           "id": "transport:src/application/workforce-http.ts",
@@ -6996,7 +6996,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "aca90fa8ec3f83eacd9e8f074c19138989ef713d55ef883a5fe37d2a9ff94587",
-          "after": "9b7a81dfa11f2fb1451ec8c8b6bcb94fde664648ae680f76fe55499022298b51"
+          "after": "141c2f429890f942c07d3e5f422e185821e49af94535e6f7983ed21de8cb3898"
         },
         {
           "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
@@ -7059,8 +7059,8 @@
       "changes": [
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
-          "before": "PENDING_EXACT_INVENTORY",
-          "after": "PENDING_EXACT_INVENTORY"
+          "before": "b635d4ba843d0210da0ae99a1368d1cca6819ef0608dfb373ba358b49279e695",
+          "after": "f3a99cdb51fc449bfc8f0372c01a35b69d95bae42b6a916f1ddb45939ab83a6d"
         }
       ]
     }
