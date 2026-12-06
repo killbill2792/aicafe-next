@@ -6858,6 +6858,11 @@
           "name": "OpenAI application-owned cross-session memory",
           "reference": "https://developers.openai.com/cookbook/examples/agents_api/apps/data_analyst/readme",
           "result": "Keep sole native Managed Agents execution and existing application-owned persistence, no second agent or memory service. Shared ownership and correction require domain glue; no live inference proof."
+        },
+        {
+          "name": "PostgreSQL SQL/JSON path",
+          "reference": "https://www.postgresql.org/docs/17/functions-json.html",
+          "result": "Native jsonb_path_query_array projects relation labels for existing full-text recall; exact reference matching remains native JSONB containment. No custom mapper or graph traversal. New regression verifies relation-only search under current grant."
         }
       ],
       "evidence": [
@@ -6923,7 +6928,11 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Reconciled exact #43 6acd154 shared storage and regression source on owner request; preserve #35 independent learning tests and scope. Actual full combined CI required."
+          "observation": "Correct unsupported espresso classification in #43's fixture; real owner HTTP POST/GET with owner-originated synthetic pack/supplier evidence, growth objective and cash obligation, immutable owner attribution, exact retry, cross-role discovery, tenant denial and contributor protection. Distinguish unknown facts and separate #27 actual vendor evidence. Fresh CI required."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Existing native PostgreSQL lexical query did not inspect stored relationship labels; use native jsonb_path_query_array to include them in existing simple/English document. Preserve exact reference filters, conflict ranking and all rows, no new index or runtime. Exact native transport fingerprint observed in CI 47599734199 / 145924950489 inventory (gate stopped on only stale transport fingerprint before application tests); new-head regression and measurements pending."
         }
       ],
       "changes": [
@@ -6935,7 +6944,7 @@
         {
           "id": "artifact:dev/verification/architecture-scope.json",
           "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
-          "after": "6607c8a75576a15d947243c7f781a7ac44f49034e182ae72a3465db65db28b83"
+          "after": "4290712ef11c0623b8fb2f0145229f976ef4244d09f4450362ac88a5b76ce2e1"
         },
         {
           "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
@@ -7145,6 +7154,10 @@
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
           "observation": "Consume #43 0ba216d (7/7 CI 47596450743), require registered migration rather than test DDL, verify structured source links, historical/current reference lookup, isolated source scope, complete paged competing results and replacement. Synthetic source refs only; #27 independently validates actual vendor GUIDs."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Exact main 083e190 contains the final #43 ledger; reconcile immutable baseline entry and record #35-only scope delta. CI 47681123979 detected the historical mutation and uncovered scope artifact, not a product test failure."
         }
       ],
       "changes": [
@@ -7232,6 +7245,11 @@
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
           "after": "3024a58d4104c746e61018d262174860e473fc7e1ad95edb626e04f8f2663ce6"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "4290712ef11c0623b8fb2f0145229f976ef4244d09f4450362ac88a5b76ce2e1",
+          "after": "6607c8a75576a15d947243c7f781a7ac44f49034e182ae72a3465db65db28b83"
         }
       ]
     }
