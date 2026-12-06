@@ -2,7 +2,6 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { presentTool, createPresentationTools, restorePresentationTools } from "../application/generative-ui";
-import type { AgentSessionItem } from "../ai/managed-agents";
 
 type Learning = { topic: string; lesson: string; source: string };
 
@@ -28,7 +27,7 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
 
 export type EmployeeTools = {
   /** Only present for a verified native session binding. */
-  presentationHistory?: () => Promise<AsyncIterable<AgentSessionItem>>;
+  presentationHistory?: () => Promise<Parameters<typeof restorePresentationTools>[0]>;
   toast?: ToastLiveTools;
   knowledge?: CafeKnowledgeTools;
   releaseResponse: (response: Response) => Promise<Response>;
