@@ -142,7 +142,7 @@ svg.i.sm{width:16px;height:16px}
 .only-mobile{display:none}
 .topbar.narrow .working-pill .t{display:none}
 .scroll{flex:1;overflow-y:auto;min-height:0;scroll-behavior:smooth}
-.col{max-width:var(--read);margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.col{width:100%;max-width:var(--read);margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
 
 .working-pill{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px 0 10px;border-radius:999px;background:var(--raised);font-size:13px;color:var(--fg-2);max-width:340px;min-width:0}
 .working-pill span.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

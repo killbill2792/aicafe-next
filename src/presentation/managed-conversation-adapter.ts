@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
@@ -12,6 +12,9 @@ import {
   pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
+
+// ExternalStoreRuntime invalidates its native conversion cache when this callback changes.
+const convertThreadMessage = (message: ThreadMessageLike) => message;
 
 type BrowserFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -717,13 +720,15 @@ export function useManagedConversation(
 
   // The native external store renders the host message array. Keep the local
   // row outside provider history, with the upstream optimistic metadata.
-  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null).map(message => {
+  const messages = useMemo(() => [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null).map(message => {
       if (message.role !== "user" || !message.id) return message;
       const alias = message.id === echoedId ? pending?.id : ids[message.id];
       return alias ? { ...message, id: alias } : message;
     }) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
-    convertMessage: (message) => message,
+    [id, history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots, echoedId, pending, ids, nativeUserArrived]);
+  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
+    messages,
+    convertMessage: convertThreadMessage,
     isLoading: !!id && active && !visible.seenSnapshot && !failure && !visible.reconnecting,
     isRunning: !!id && nativeTurnRunning(history),
     extras,

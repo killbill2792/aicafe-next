@@ -113,7 +113,7 @@ function AssistantMessage() {
                 </ToolGroupRoot>
               );
             }
-            case "indicator": return null;
+            case "indicator": return <span data-slot="aui_assistant-message-indicator" className="animate-pulse motion-reduce:animate-none font-sans" aria-label="Assistant is working">{"●"}</span>;
             case "data": return part.dataRendererUI;
             case "text": return <div className="bubble"><MessageMarkdown /></div>;
             case "reasoning": return <Reasoning {...part} />;
@@ -286,7 +286,7 @@ function ConversationStatus({ employee, history, submitting }: { employee: Emplo
   const label = pending === "paused" ? "Pausing…" : pending === "active" ? "Resuming…"
     : employee.state === "paused" ? "Paused"
     : history.status === "requires_action" && running ? "Waiting for your input"
-    : running ? "Working…" : preparing || submitting ? "Sending…" : null;
+    : !running && (preparing || submitting) ? "Sending…" : null;
   // One stable status surface on desktop and mobile; Stop lives only in the composer.
   return label ? <div className="status-line working-pill" role="status">{label}</div> : null;
 }

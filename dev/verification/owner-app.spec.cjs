@@ -123,7 +123,8 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await input.fill("Can you check pastry waste for the last two weeks?");
   await input.press("Enter");
   await expect(page.locator(".msg-user").last()).toContainText("pastry waste");
-  await expect(page.locator(".working-pill")).toBeVisible();
+  await expect(page.locator(".working-pill", { hasText: "Working…" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(page.locator(".bubble").last()).toContainText("I'll post what I find here", { timeout: 20_000 });
@@ -740,8 +741,9 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
         if(m.bubble===null&&[...document.querySelectorAll(".msg-user")].some(el=>visible(el)&&el.textContent.includes(prompt))) m.bubble=elapsed;
         if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
         const status=document.querySelector('.working-pill[role="status"]');
-        if(m.indicator===null&&visible(status)) m.indicator=elapsed;
-        if(m.nativeWorking===null&&visible(status)&&status.textContent.trim()==="Working…") m.nativeWorking=elapsed;
+        const native=document.querySelector('[data-slot="aui_assistant-message-indicator"]');
+        if(m.indicator===null&&(visible(status)||visible(native))) m.indicator=elapsed;
+        if(m.nativeWorking===null&&visible(native)) m.nativeWorking=elapsed;
         if(m.reply===null&&[...document.querySelectorAll(".msg-ai")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
         if(elapsed<30000&&m.reply===null&&window.__ownerLatency===m) requestAnimationFrame(sample);
       }
@@ -759,6 +761,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
       await expect(page.locator(".thread-root")).toBeVisible();
       await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
+      await expect(page.getByText("Working…",{exact:true})).toHaveCount(0);
       await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.indicator)).not.toBeNull();
       // Hold a full, known network delay after the POST arrived.
       await new Promise(resolve=>setTimeout(resolve,Math.max(0,delayMs-(Date.now()-arrival))));
