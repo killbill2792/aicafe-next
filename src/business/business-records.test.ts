@@ -1658,6 +1658,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     const sessionId = "sess_" + randomUUID(), turnId = "turn_" + randomUUID(), callId = "call_" + randomUUID();
     const creationId = randomUUID();
+    const workSessionId = "sess_" + randomUUID(), followupTurn = "turn_" + randomUUID();
+    const routineId = "auto_" + randomUUID(), routineRequestId = randomUUID();
+    const workItems: any[] = [];
+    const followupRunAt = Math.floor(Date.now() / 1000) + 3600;
+    let automation: any, routineCreates = 0, scheduledExecutions = 0;
     let nativeRequests = 0, creates = 0, orderWrites = 0;
     const nativeEvents: any[] = [], items: any[] = [];
     let metadata: Record<string, string> = {};
@@ -1690,6 +1695,29 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return Response.json({ model: "fixture-model", tools: [{ ...businessTool,
             transport: { type: "http", server_url: endpoint } }, supplierTool] });
         }
+        // Recorded already-provisioned standing-work session and native
+        // automation transport. No timer or scheduler in the application.
+        const workPath = "/v1/agents/sessions/" + workSessionId;
+        const workView = { id: workSessionId, status: "idle",
+          metadata: { business_id: principals[1].businessId, employee_id: ids[1], kind: "work" },
+          agent: { id: "team5-vendor-" + ids[1], model: "fixture-model",
+            tools: [...sessionTools, { type: "automations" }] },
+          environment: { type: "openai_hosted", id: "env_" + workSessionId }, required_actions: [] };
+        if (path === workPath && request.method === "GET") return Response.json(workView);
+        if (path === workPath + "/items") return page(workItems);
+        if (path === workPath + "/turns") return page(workItems.length ? [{ id: followupTurn, status: "completed", subagent_id: null }] : []);
+        if (path === workPath + "/artifacts") return page([]);
+        if (path === "/v1/agents/automations" && request.method === "POST") {
+          const body = await request.json();
+          expect(++routineCreates).toBe(1);
+          expect(body).toMatchObject({ type: "once", run_at: followupRunAt,
+            metadata: { aicafe_request_id: routineRequestId, aicafe_request_digest: expect.any(String) },
+            target: { type: "existing_session", session_id: workSessionId,
+              instructions: "Verify actual delivery, receiving quantity and current stock evidence." } });
+          automation = { ...body, id: routineId, object: "agent.automation", status: "active" };
+          return Response.json(automation);
+        }
+        if (path === "/v1/agents/automations/" + routineId && request.method === "GET" && automation) return Response.json(automation);
         if (path === "/v1/agents/sessions" && request.method === "POST") {
           const body = await request.json();
           expect(++creates).toBe(1);
@@ -1763,6 +1791,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           objectives: "Investigate using current authorized evidence.", autonomous: true,
         }, createHash("sha256").update(tokens[index]).digest("hex"));
         employee = await store.providerReference(connection, employee, "agent_id", "team5-vendor-" + ids[index]);
+        if (index === 1) employee = await store.providerReference(connection, employee, "work_session_id", workSessionId);
         await store.setState(connection, employee, "active");
       });
     };
@@ -2149,8 +2178,67 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(orders).toHaveLength(1);
       const orderId = orders[0].id;
       expect(await supplierGet("/orders/" + orderId)).not.toHaveProperty("receiptId");
+      // Actual owner HTTP schedule creation and native request receipt, not
+      // an in-app timer. Replaying the same request cannot create a second routine.
+      const routineBody = { requestId: routineRequestId, type: "once", name: "Verify supplier receiving",
+        run_at: followupRunAt, instructions: "Verify actual delivery, receiving quantity and current stock evidence." };
+      const createFollowup = (index: number) => workforceRequest(new Request(
+        "https://mcp.fixture.test/api/workforce/" + ids[1] + "/routines",
+        { method: "POST", headers: ownerHeaders(index), body: JSON.stringify(routineBody) }), [ids[1], "routines"]);
+      const scheduled = await createFollowup(1);
+      expect(scheduled.status, await scheduled.clone().text()).toBe(201);
+      expect(await scheduled.json()).toMatchObject({ id: routineId, type: "once", run_at: followupRunAt, status: "active" });
+      expect((await createFollowup(0)).status).toBe(404);
+      const repeated = await createFollowup(1);
+      expect(repeated.status).toBe(201);
+      expect(await repeated.json()).toMatchObject({ id: routineId });
+      expect(routineCreates).toBe(1);
+      const routineReceipt = await admin.query("select native_id,dispatched,recipient_id from aicafe_workforce.work_requests where business_id=$1 and request_id=$2",
+        [principals[1].businessId, routineRequestId]);
+      expect(routineReceipt.rows).toEqual([{ native_id: routineId, dispatched: true, recipient_id: ids[1] }]);
+      // Owner is absent from this point until reading the completed native work
+      // history. The recorded provider's due event is a test input, not proof
+      // of live scheduler timing or autonomous model reasoning.
+      const requestsBeforeDue = nativeRequests;
+      const eventsBeforeDue = nativeEvents.length;
+      expect(workItems).toEqual([]);
+      expect(await supplierGet("/orders/" + orderId)).toMatchObject({ status: "accepted" });
       supplier.vendorDeliver(orderId); // external fixture event, not an agent assertion
+      expect(automation).toMatchObject({ status: "active", run_at: followupRunAt,
+        target: { session_id: workSessionId, type: "existing_session" } });
+      const recordedDue = async (now: number) => {
+        if (automation.status !== "active" || now < automation.run_at) return false;
+        expect(++scheduledExecutions).toBe(1);
+        const delivered = await supplierGet("/orders/" + orderId);
+        const physical = await supplierGet("/ingredient-counts");
+        expect(delivered.status).toBe("delivered");
+        expect(physical).toHaveLength(2);
+        const authorizedStock = await tool(1, "toast_read", input(fixtures[1].restaurantId));
+        expect(authorizedStock.payload).toBeDefined();
+        workItems.push({ type: "message", id: "msg_" + randomUUID(), turn_id: followupTurn, role: "assistant",
+          status: "completed", phase: null, content: [{ type: "output_text",
+            text: "Delivery receipt " + delivered.receiptId + " independently verified; " +
+              delivered.receiving.receivedContainers + " containers of " + delivered.receiving.containerFlOz +
+              " fl oz received. Opening and closing physical counts are available; reconcile before attributing variance." }] });
+        automation.status = "completed";
+        return true;
+      };
+      expect(await recordedDue(followupRunAt - 1)).toBe(false);
+      expect(await recordedDue(followupRunAt)).toBe(true);
+      expect(await recordedDue(followupRunAt + 1)).toBe(false);
+      expect(nativeRequests).toBe(requestsBeforeDue);
+      expect(nativeEvents).toHaveLength(eventsBeforeDue);
       const receipt = await supplierGet("/orders/" + orderId);
+      const workRead = (index: number) => managedConversationRequest(new Request(
+        "https://mcp.fixture.test/api/conversations/" + workSessionId, { headers: ownerHeaders(index) }), [workSessionId]);
+      const returnedOwner = await workRead(1);
+      expect(returnedOwner.status, await returnedOwner.clone().text()).toBe(200);
+      expect((await returnedOwner.json()).items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: "message", turn_id: followupTurn, role: "assistant",
+          content: [{ type: "output_text", text: expect.stringContaining(receipt.receiptId) }] }),
+      ]));
+      expect((await workRead(0)).status).toBe(404);
+      expect(scheduledExecutions).toBe(1);
       expect(receipt).toMatchObject({ id: orderId, status: "delivered", receiptId: expect.any(String), quantityLiters: 12, totalCents: 5400 });
       // Follow-up must use independently received pack/count records, not a
       // conversion inferred from a nominal supplier quote or the Toast menu.
