@@ -6822,23 +6822,23 @@
       "title": "Keep shown text visible while native saved progress catches up",
       "owner": "presentation",
       "disposition": "non-material",
-      "rationale": "Provider saved text is always stored verbatim in the existing mounted projection. First snapshot provenance comes from the actual renewed stream; a compatible previously displayed preview may be retained only as transient rendering metadata, never as saved text or a freshness token. Saved progress updates the saved value; ordinary snapshots, authoritative item/text completion, failure, cancellation and terminal outcomes discard previews. No extra runtime store, wire contract, provider read, resend or dependency. OpenAI 7.65.0 events specify append deltas and full-text completion; event IDs are unique, not a documented saved-history ordering token. Assistant UI Core 0.3.38 consumes host-owned message arrays; Claude pinned example similarly separates preview from authoritative message. No monotonic saved-history assumption. The existing authorized server saved-part read now forwards any changed observed text (including shorter, divergent or empty), rather than requiring a prefix extension; native content_part.done uses the existing full-text completion projection. No additional provider request or public contract.",
+      "rationale": "Provider saved text is always stored verbatim in the existing mounted projection. First snapshot provenance comes from the actual renewed stream; a compatible previously displayed preview may be retained only as transient rendering metadata, never as saved text or a freshness token. Saved progress updates the saved value; ordinary snapshots, authoritative item/text completion, failure, cancellation and terminal outcomes discard previews. No extra runtime store, wire contract, provider read, resend or dependency. OpenAI 7.65.0 events specify append deltas and full-text completion; event IDs are unique, not a documented saved-history ordering token. Assistant UI Core 0.3.38 consumes host-owned message arrays; Claude pinned example similarly separates preview from authoritative message. No monotonic saved-history assumption. The existing authorized server saved-part read now forwards any changed observed text (including shorter, divergent or empty), rather than requiring a prefix extension; native content_part.done uses the existing full-text completion projection. No additional provider request or public contract. Once a recovery preview exists, a later incompatible saved observation releases it immediately, including a contraction that is still a prefix of the older live text. This is a conservative rendering choice, not a claim of saved-read freshness; all observed provider values remain unchanged.",
       "evidence": [
         {
           "path": "src/presentation/managed-conversation-adapter.ts",
-          "observation": "Private reconnect provenance and preview metadata keep native saved text intact even when shorter; rendering is compatible preview only while active. Existing update call and stream/runtime authority are unchanged. Terminal events clear preview even if the text/item completion event was missed."
+          "observation": "Private reconnect provenance and preview metadata keep native saved text intact even when shorter; rendering is compatible preview only while active. Existing update call and stream/runtime authority are unchanged. Terminal events clear preview even if the text/item completion event was missed. Later incompatible saved observations, including another renewal, clear the hold without waiting for terminal events."
         },
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
-          "observation": "Unit checks assert saved text and displayed preview separately, ordinary refresh, progress, non-prefix replacement, content indices, terminal completion, failure/cancellation with missing text/item completion, authoritative shorter full text, and fresh-context saved state."
+          "observation": "Unit checks assert saved text and displayed preview separately, ordinary refresh, progress, non-prefix replacement, content indices, terminal completion, failure/cancellation with missing text/item completion, authoritative shorter full text, and fresh-context saved state. New discriminators cover active-turn shorter, divergent and empty saved observations after a retained preview, including another recovery snapshot."
         },
         {
           "path": "dev/verification/app-fixture.cjs",
-          "observation": "Provider emulator records real subscription renewal, saved reads while subscribed and input calls before deduplication."
+          "observation": "Provider emulator records real subscription renewal, saved reads while subscribed and input calls before deduplication. Additional saved-only mode emits a later shorter saved observation, then idle without output_text.done or item.done; records terminal-event count and settled item reads."
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Unique browser replay prevents prior-project locator collisions; actual provider counters, stable DOM, focus/draft, shorter completion, independent authenticated context. Existing #40 and original reconnect test retained. New exact-head execution pending."
+          "observation": "Prior exact head d858e7d run 47592059656 passed desktop and mobile Chromium real provider recovery, and intercepted mobile WebKit regression; 7/7 jobs, 220/220 application tests, 41/41 verification. Extended existing journey to active-turn contraction plus missing terminal text/item events, retaining all prior assertions. Both provider modes now match the existing selected mobile WebKit suite without workflow edits. New exact-head execution pending."
         },
         {
           "path": "src/application/conversations.ts",
@@ -6853,7 +6853,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
-          "after": "466060d26250544570e9148ee8d83ca0acbcca9a0e847d0a1d78dc899c9be533"
+          "after": "17953fd4720c32c10322f333dded8a8392c55a69ec78490e3c5cf7dede997a10"
         },
         {
           "id": "artifact:dev/verification/owner-app.setup.cjs",
@@ -6863,7 +6863,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "6e0604232546692e100c581423a5e77c52cdede96cb168fa607e1911ac28e55f"
+          "after": "8f4a7b1859618f14a877b5fea0417da5e64fccdb394964d33310f3cc974a42bd"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -6878,12 +6878,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "867b33ae9ccb3a07e4325df738680455eb6f0fcade80f80ba032c7205b0f18ba"
+          "after": "0bcd60af105599d25fb24dcbef1371b2bc8cf0ed1fed68d0b58acedd42be5f35"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "a973a12053a342161210edfbacf4677492813412475b8a66e5a25f4e70c2c4d1"
+          "after": "fa934d1d388e9fb016182950be1ea5de3e22aab60ece0d92a4e6094867c77bf6"
         }
       ]
     }

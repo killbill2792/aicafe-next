@@ -278,6 +278,19 @@ it("preserves a displayed prefix when saved progress lags in the same active tur
   history = applyConversationEvent(history, saved);
   expect(history.items).toEqual([{ ...item("I checked the stock"), content: [{ type: "output_text", text: "I checked the stock", reconnectPreview: "I checked the stock ledger." }] }]);
   expect(toAssistantMessages(history)).toMatchObject([{ content: [{ type: "text", text: "I checked the stock ledger." }] }]);
+  // A later shorter saved observation is not mistaken for a lagging prefix
+  // merely because it matches the old live preview. The turn remains active.
+  const shorter = item("I checked");
+  for (const corrected of [
+    applyConversationEvent(history, { ...saved, text: "I checked" }),
+    applyConversationEvent(history, snapshot(shorter), true),
+  ]) {
+    expect(corrected.activeTurnId).toBe("t1");
+    expect(corrected.items).toEqual([shorter]);
+    expect(toAssistantMessages(corrected)).toMatchObject([{ content: [{ type: "text", text: "I checked" }] }]);
+  }
+  expect(applyConversationEvent(history, { ...saved, text: "Correction pending." }).items).toEqual([item("Correction pending.")]);
+  expect(applyConversationEvent(history, { ...saved, text: "" }).items).toEqual([item("")]);
   // Missing text/item completion cannot leave a preview masquerading as settled output.
   for (const status of ["completed", "cancelled", "failed"] as const) {
     const terminal = applyConversationEvent(history, { type: `agent.session.turn.${status}`, turn: { id: "t1", status } });

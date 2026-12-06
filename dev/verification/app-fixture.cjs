@@ -252,6 +252,8 @@ function emulator() {
       const prefix = "Reconnect " + label + ": I checked";
       const corrected = prefix + " the stock";
       const shown = corrected + " ledger.";
+      const savedOnly = label.startsWith("saved-only-");
+      const finalText = savedOnly ? prefix : corrected;
       const proof = reconnectProofs.get(label);
       proof.initialSubscriptions = subscribers.get(s.id)?.size ?? 0;
       s.activeReconnectProof = proof;
@@ -279,13 +281,27 @@ function emulator() {
             s.items.push(marker);
             emit(s.id, { type: "agent.session.turn.item.done", item: marker });
           }, 1000);
+          if (savedOnly) {
+            setTimeout(() => {
+              // A distinct observed saved correction, shorter than the earlier
+              // saved progress. The offset-less live delta is not itself the correction.
+              save(finalText);
+              proof.correctionEmitted = true;
+              emit(s.id, delta(" "));
+            }, 3500);
+          }
           setTimeout(() => {
-            const settled = save(corrected, "completed");
-            emit(s.id, { type: "agent.session.turn.output_text.done", turn_id: turn, item_id: item.id, content_index: 0, text: corrected });
-            emit(s.id, { type: "agent.session.turn.item.done", item: settled });
+            const settled = save(finalText, "completed");
+            if (!savedOnly) {
+              emit(s.id, { type: "agent.session.turn.output_text.done", turn_id: turn, item_id: item.id, content_index: 0, text: finalText });
+              emit(s.id, { type: "agent.session.turn.item.done", item: settled });
+              proof.terminalTextEvents = 2;
+            }
             proof.completed = true;
+            // In the saved-only case the normal idle refresh must recover the
+            // terminal item and outcome without any text/item completion event.
             finish();
-          }, 5000);
+          }, savedOnly ? 9000 : 5000);
         };
         for (const res of [...(subscribers.get(s.id) ?? [])]) res.end();
       }, 2200);
@@ -427,8 +443,9 @@ function emulator() {
       if (!rest && req.method === "DELETE") { sessions.delete(s.id); return send(200, { id: s.id, deleted: true, object: "agent.session.deleted" }); }
       if (rest === "items") {
         const proof = s.activeReconnectProof;
-        if (proof?.disconnected && !proof.completed && proof.renewedSubscriptions && subscribers.get(s.id)?.size) {
-          if (url.searchParams.get("order") === "desc") proof.progressReads++;
+        if (proof?.disconnected && proof.renewedSubscriptions && subscribers.get(s.id)?.size) {
+          if (proof.completed) proof.settledReads++;
+          else if (url.searchParams.get("order") === "desc") proof.progressReads++;
           else proof.snapshotReads++;
         }
         return list(s.items);
@@ -537,7 +554,7 @@ function emulator() {
           const input = inputText(messages);
           if (input.startsWith("UI native reconnect proof ")) {
             const label = input.slice("UI native reconnect proof ".length);
-            const proof = reconnectProofs.get(label) ?? { inputs: 0, initialSubscriptions: 0, disconnected: false, renewedSubscriptions: 0, snapshotReads: 0, progressReads: 0, completed: false };
+            const proof = reconnectProofs.get(label) ?? { inputs: 0, initialSubscriptions: 0, disconnected: false, renewedSubscriptions: 0, snapshotReads: 0, progressReads: 0, correctionEmitted: false, terminalTextEvents: 0, completed: false, settledReads: 0 };
             proof.inputs++;
             reconnectProofs.set(label, proof);
           }

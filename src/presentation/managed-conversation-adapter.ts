@@ -75,7 +75,11 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
             return { ...item, content: item.content.map((part, index) => {
               // Keep the saved value as the source of truth. Only the mounted
               // active-turn rendering may display the previous compatible preview.
-              return part?.type === "output_text" ? withPreview(part.text, previewText(previous.content[index])) : part;
+              const prior = previous.content[index];
+              const preview = heldText(prior);
+              return part?.type === "output_text" ? withPreview(part.text,
+                preview && prior?.type === "output_text" && !part.text.startsWith(prior.text)
+                  ? undefined : previewText(prior)) : part;
             }) };
           }
           return item;
@@ -124,8 +128,11 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
       const text = event.type === "agent.session.turn.output_text.delta" && previous?.type === "output_text"
         ? previous.text + event.text
         : event.text;
+      // Once recovery has observed saved text, a later incompatible saved
+      // observation invalidates the preview, even if it fits the older live text.
       content[event.content_index] = withPreview(text,
-        event.type === "aicafe.session.saved_text" && history.activeTurnId === event.turn_id ? heldText(previous) : undefined);
+        event.type === "aicafe.session.saved_text" && history.activeTurnId === event.turn_id &&
+          previous?.type === "output_text" && text.startsWith(previous.text) ? heldText(previous) : undefined);
       return { ...history, items: upsert(history.items, { ...item, content }) };
     }
     case "agent.session.turn.in_progress":

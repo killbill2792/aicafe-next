@@ -885,7 +885,8 @@ test("mobile composer remains focused and streamed text stays visible across a r
   }
 });
 
-test("streamed text stays visible through the real native reconnect route and accepts a shorter completion", async ({ page, browser, request }, testInfo) => {
+for (const mode of ["native-completion", "saved-only"]) {
+test("mobile composer remains stable: streamed text stays visible through the real native reconnect route and accepts a shorter completion (" + mode + ")", async ({ page, browser, request }, testInfo) => {
   await page.goto(url() + "/");
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
@@ -894,10 +895,12 @@ test("streamed text stays visible through the real native reconnect route and ac
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
   const composer = page.getByRole("textbox", { name: "Message Luna" });
-  const label = testInfo.project.name + "-" + Date.now();
+  const label = mode + "-" + testInfo.project.name + "-" + Date.now();
   const input = "UI native reconnect proof " + label;
-  const corrected = "Reconnect " + label + ": I checked the stock";
+  const prefix = "Reconnect " + label + ": I checked";
+  const corrected = prefix + " the stock";
   const shown = corrected + " ledger.";
+  const finalText = mode === "saved-only" ? prefix : corrected;
   const marker = "Supplier confirmation is pending (" + label + ").";
   const readProof = async () => {
     const response = await request.get(process.env.OWNER_APP_AGENTS + "/fixture/reconnect-proof?label=" + encodeURIComponent(label));
@@ -929,18 +932,27 @@ test("streamed text stays visible through the real native reconnect route and ac
   expect(await reply.evaluate((node, original) => node === original, first)).toBe(true);
   await expect(composer).toBeFocused();
   await expect(composer).toHaveValue("Please also check the invoice");
-  await expect(page.getByText(corrected, { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(finalText, { exact: true })).toBeVisible({ timeout: 15000 });
   await expect(reply).toHaveCount(0);
+  if (mode === "saved-only") {
+    // The shorter observed value must appear while the turn is still active,
+    // not merely after terminal replacement.
+    expect(await readProof()).toMatchObject({ correctionEmitted: true, completed: false, terminalTextEvents: 0, inputs: 1 });
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0, { timeout: 15000 });
+  await expect(page.getByText(finalText, { exact: true })).toHaveCount(1);
   await expect(composer).toHaveValue("Please also check the invoice");
   await noHorizontalScroll(page);
-  await capture(page, "native-stream-reconnect", testInfo);
-  expect(await readProof()).toMatchObject({ completed: true, inputs: 1 });
+  await capture(page, "native-stream-reconnect-" + mode, testInfo);
+  await expect.poll(async () => (await readProof()).settledReads).toBeGreaterThanOrEqual(1);
+  expect(await readProof()).toMatchObject({ completed: true, inputs: 1, terminalTextEvents: mode === "saved-only" ? 0 : 2 });
   const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   try {
     const second = await other.newPage();
     await signIn(second);
     await second.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-    await expect(second.getByText(corrected, { exact: true })).toHaveCount(1, { timeout: 30000 });
+    await expect(second.getByText(finalText, { exact: true })).toHaveCount(1, { timeout: 30000 });
     await expect(second.getByText(shown, { exact: true })).toHaveCount(0);
     await expect(second.getByText(input, { exact: true })).toHaveCount(1);
   } finally {
@@ -948,6 +960,7 @@ test("streamed text stays visible through the real native reconnect route and ac
   }
   expect((await readProof()).inputs).toBe(1);
 });
+}
 
 test("native chart renders and exports without using the hosted computer",async({page},testInfo)=>{
   test.skip(!desktop(testInfo));
