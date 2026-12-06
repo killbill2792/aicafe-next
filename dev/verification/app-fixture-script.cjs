@@ -80,6 +80,11 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     generated("show_widget",{title:"fixture_local_state",widget_code:'<style>body{font:16px system-ui}</style><p id="total">Total: 0</p><button id="add">Add locally</button><button id="ask">Ask with selection</button><script>let total=genframe.state?.total??0;const display=()=>{document.getElementById("total").textContent="Total: "+total};display();document.getElementById("add").onclick=()=>{total+=5;display();genframe.setState({total})};document.getElementById("ask").onclick=()=>sendPrompt("Fixture widget selection "+total)</script>'}),
     text("assistant","Fixture chart and widget ready.\n\n![Fixture external image](https://example.invalid/native-image.png)")
   ];
+  if(input.includes("Fixture revise native presentation")) return [
+    generated("edit_widget",{title:"fixture_local_state",edits:[{old_text:"Total: ",new_text:"Updated total: "}]},{ok:true,title:"fixture_local_state",version:2,applied:1}),
+    generated("render_spec",{title:"fixture_bound_result",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/label",value:"Updated native bound result"})},{ok:true,title:"fixture_bound_result",version:2,elementCount:1,issues:[],feedback:""}),
+    text("assistant","Fixture native presentation revised.")
+  ];
   // The owner's answer to a native approval request, as the employee reads it.
   if (answer?.approval) {
     return [text("assistant", answer.approval === "approve"

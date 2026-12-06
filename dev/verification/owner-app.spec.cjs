@@ -883,4 +883,13 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(page.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe").getByText("Total: 5",{exact:true})).toBeVisible({timeout:30000});
   await expect(interactive.getByRole("checkbox",{name:"Include reserve"})).toBeChecked();
   await expect(interactive.getByText("15",{exact:true})).toBeVisible();
+  await page.locator(".composer textarea").fill("Fixture revise native presentation");
+  await page.locator(".composer textarea").press("Enter");
+  await expect(page.getByText("Fixture native presentation revised.",{exact:true})).toBeVisible({timeout:30000});
+  const revised=page.locator(".msg-ai",{hasText:"Fixture native presentation revised."});
+  await expect(revised.getByText("Updated native bound result",{exact:true})).toBeVisible();
+  await expect(revised.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe").getByText("Updated total: 0",{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(revised.getByText("Updated native bound result",{exact:true})).toBeVisible({timeout:30000});
+  await expect(revised.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe").getByText("Updated total: 0",{exact:true})).toBeVisible();
 });

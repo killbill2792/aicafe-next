@@ -1,8 +1,8 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
-import { ownerPresentationObjective, promptUserTool } from "./generative-ui";
+import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
@@ -31,6 +31,7 @@ const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIErro
   && !!error.status && [400, 401, 403, 404, 422, 429].includes(error.status);
 const delegatedOwner = (employee: Employee): Owner => ({ businessId: employee.business_id, userId: employee.authorized_by });
 const scope = (employee: Employee) => ({ business_id: employee.business_id, employee_id: employee.id });
+const presentationRequest = z.object({ kind: z.enum(["work", "conversation", "peer"]), requesterId: z.uuid(), id: z.uuid() });
 const threadSummary = (session: AgentSession, employee: Employee): ConversationThread => ({
   id: session.id, title: session.metadata.title, employee: employeeDisplay(employee),
   kind: session.metadata.kind === "work" ? "work" : "conversation",
@@ -64,6 +65,12 @@ export class Workforce {
 
   private token(id: string) {
     return id + "." + createHmac("sha256", this.grantSecret).update(id).digest("base64url");
+  }
+
+  // Bind the existing receipt to this employee. The native service-origin MCP
+  // header is encrypted by OpenAI and is not an agent-written tool argument.
+  private presentationSignature(employee: Employee, payload: string) {
+    return createHmac("sha256", this.grantSecret).update(JSON.stringify(["presentation", employee.business_id, employee.id, payload])).digest();
   }
 
   private digest(token: string) {
@@ -617,8 +624,12 @@ export class Workforce {
     try {
       // The committed receipt prevents duplicate dispatch and lets revocation
       // reconcile the native session even if the provider response is lost.
+      const payload = Buffer.from(JSON.stringify({ kind: request.kind, requesterId: request.requesterId, id: request.id })).toString("base64url");
+      const binding = payload + "." + this.presentationSignature(employee, payload).toString("base64url");
       session = await this.agents.createSession({
-        agentId, tools, businessVault, instructions: ownerPresentationObjective,
+        agentId, tools: tools.map(tool => tool.type === "mcp" && tool.server_label === "aicafe" && tool.transport.type === "http"
+          ? { ...tool, transport: { ...tool.transport, headers: { ...tool.transport.headers, [presentationScopeHeader]: binding } } } : tool),
+        businessVault, instructions: await presentationInstructions(),
         metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
         input: assignment.input,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
@@ -971,7 +982,7 @@ export class Workforce {
       throw missing();
   }
 
-  async tools(bearer: string): Promise<EmployeeTools | null> {
+  async tools(bearer: string, presentationBinding?: string | null): Promise<EmployeeTools | null> {
     const id = bearer.split(".")[0];
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
     const digest = this.digest(bearer);
@@ -979,6 +990,16 @@ export class Workforce {
     // fences a pause/resume or membership revoke/regrant within this request.
     const admitted = await this.store.grant(id, digest);
     if (!ready(admitted)) return null;
+    let presentation: z.infer<typeof presentationRequest> | undefined;
+    if (presentationBinding != null) {
+      const [payload, signature, extra] = presentationBinding.split(".");
+      if (!payload || !signature || extra !== undefined || payload.length > 1024) return null;
+      const received = Buffer.from(signature, "base64url");
+      const expected = this.presentationSignature(admitted, payload);
+      if (received.length !== expected.length || !timingSafeEqual(received, expected)) return null;
+      try { presentation = presentationRequest.parse(JSON.parse(Buffer.from(payload, "base64url").toString())); }
+      catch { return null; }
+    }
     const peerReads = new Set<string>();
     const check = (employee: Awaited<ReturnType<WorkforceStore["grant"]>> | undefined) => {
       if (!ready(employee) || employee.authorization_version !== admitted.authorization_version)
@@ -990,6 +1011,26 @@ export class Workforce {
       this.store.withGrant(id, digest, (employee, connection) => run(check(employee), connection));
     const toast = this.liveToast;
     return {
+      ...(presentation ? { presentationHistory: async () => {
+        const request = { ...presentation, businessId: admitted.business_id };
+        const receipt = await withCurrent((employee, connection) => this.store.workRequest(connection, request));
+        if (!receipt?.dispatched || receipt.recipient_id !== admitted.id) throw new ToolFailure("This conversation is unavailable.");
+        const metadata = { ...scope(admitted), kind: request.kind, requester: request.requesterId, request: request.id };
+        let session: AgentSession | undefined;
+        if (receipt.native_id) session = await this.agents.session(receipt.native_id);
+        else {
+          // The first tool can arrive before the create acknowledgement. Use the
+          // existing native metadata lookup; never pick an ambiguous session.
+          for await (const candidate of this.agents.sessions(admitted.agent_id, metadata)) {
+            if (session) throw new ToolFailure("The conversation has not been uniquely confirmed.");
+            session = candidate;
+          }
+        }
+        if (!session || session.agent.id !== admitted.agent_id || !Object.entries(metadata).every(([key, value]) => session!.metadata[key] === value))
+          throw new ToolFailure("The conversation has not been confirmed.");
+        await current();
+        return this.agents.items(session.id);
+      } } : {}),
       ...(toast ? { toast: {
         operations: async () => {
           const employee = await current();

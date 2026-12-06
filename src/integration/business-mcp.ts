@@ -1,7 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
-import { presentTool, createPresentationTools } from "../application/generative-ui";
+import { presentTool, createPresentationTools, restorePresentationTools } from "../application/generative-ui";
+import type { AgentSessionItem } from "../ai/managed-agents";
 
 type Learning = { topic: string; lesson: string; source: string };
 
@@ -26,6 +27,8 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
 }
 
 export type EmployeeTools = {
+  /** Only present for a verified native session binding. */
+  presentationHistory?: () => Promise<AsyncIterable<AgentSessionItem>>;
   toast?: ToastLiveTools;
   knowledge?: CafeKnowledgeTools;
   releaseResponse: (response: Response) => Promise<Response>;
@@ -199,15 +202,22 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   // Managed Sessions retain the native tool arguments and results. The MCP
   // server never executes widget JavaScript or requests another AI model.
   const presentations = createPresentationTools();
-  for (const tool of [presentations.read_me, presentations.show_widget, presentations.render_spec, presentations.render_chart]) {
+  for (const tool of [presentations.read_me, presentations.show_widget, presentations.render_spec, presentations.render_chart,
+    ...(tools.presentationHistory ? [presentations.edit_widget] : [])]) {
     server.registerTool(tool.name, {
       description: tool.description,
       inputSchema: z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]),
       annotations: { readOnlyHint: true },
     }, async args => {
       // The MCP SDK validates the schema specific to this upstream executor.
-      const result = await tool.execute(args as never);
-      return { content: [{ type: "text" as const, text: typeof result === "string" ? result : JSON.stringify(result) }] };
+      if (tools.presentationHistory && (tool.name === "show_widget" || tool.name === "edit_widget" || tool.name === "render_spec")) {
+        return result(async () => {
+          const restored = await restorePresentationTools(await tools.presentationHistory!());
+          return restored[tool.name as "show_widget" | "edit_widget" | "render_spec"].execute(args as never);
+        });
+      }
+      const output = await tool.execute(args as never);
+      return { content: [{ type: "text" as const, text: typeof output === "string" ? output : JSON.stringify(output) }] };
     });
   }
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });

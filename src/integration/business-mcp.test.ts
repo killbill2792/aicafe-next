@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectLiveToast, serveBusinessMcp, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { createPresentationTools } from "../application/generative-ui";
+import type { AgentSessionItem } from "../ai/managed-agents";
 
 vi.mock("server-only", () => ({}));
 
@@ -111,9 +112,28 @@ describe("business MCP over the official HTTP transport", () => {
       expect(await client.callTool({ name: "render_chart", arguments: chart })).toMatchObject({
         content: [{ type: "text", text: JSON.stringify(await native.render_chart.execute(chart)) }],
       });
-      // Do not pretend a request-local registry supports cross-request edits or browser previews.
+      // The unbound legacy request must not advertise editing. A verified scope
+      // replays its own provider items through the same official MCP transport.
       expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["edit_widget"]));
       expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["preview_widget"]));
+      const saved: AgentSessionItem[] = [];
+      const scoped = new Client({name:"scoped-native-presentation",version:"1.0.0"});
+      await scoped.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {fetch: async (url, options)=>{
+        const request=new Request(url,options);
+        return request.method==="POST"?serveBusinessMcp(request,{...tools,presentationHistory:async()=> (async function*(){yield* saved;})()}):new Response(null,{status:405});
+      }}));
+      try {
+        expect((await scoped.listTools()).tools.map(t=>t.name)).toContain("edit_widget");
+        const call=async(name:string,args:Record<string,unknown>)=>{
+          const output=await scoped.callTool({name,arguments:args});
+          saved.push({type:"mcp_call",server_label:"aicafe",name,status:"completed",arguments:JSON.stringify(args),output:JSON.stringify(output),error:null} as AgentSessionItem);
+          return output;
+        };
+        expect(await call("show_widget",widget)).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":1')}]});
+        expect(await call("edit_widget",{title:widget.title,edits:[{old_text:"Native widget",new_text:"Updated widget"}]})).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":2')}]});
+        expect(await call("render_spec",spec)).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":1')}]});
+        expect(await call("render_spec",{title:spec.title,patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"12 L"})})).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":2')}]});
+      } finally {await scoped.close();}
       profileFailure = undefined;
       revokeAfterProfile = true;
       const blocked = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
