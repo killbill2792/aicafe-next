@@ -13,6 +13,7 @@ create table aicafe_workforce.cafe_knowledge (
   lesson text not null check (length(lesson) > 0),
   source text not null check (length(source) > 0),
   concept_ids text[] not null default '{}',
+  links jsonb not null default '[]'::jsonb check (jsonb_typeof(links) = 'array'),
   effective_from timestamptz not null,
   effective_until timestamptz,
   retired boolean not null default false,

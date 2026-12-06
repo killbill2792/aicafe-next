@@ -122,7 +122,11 @@ export async function workforceRequest(request: Request, path: string[]) {
       const actor = { id: owner.userId, kind: "owner" as const };
       if (!operation && request.method === "GET") {
         const params = new URL(request.url).searchParams;
+        const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
+          ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),
+             kind:params.get("referenceKind"),id:params.get("referenceId")} : undefined;
         const parsed = cafeKnowledgeQuery.safeParse({
+          reference,
           subject: params.get("subject") ?? undefined,
           search: params.get("search") ?? undefined,
           asOf: params.get("asOf") ?? undefined,

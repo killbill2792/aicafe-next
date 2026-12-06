@@ -43,17 +43,31 @@ const learning = {
   lesson: z.string().min(1),
   source: z.string().min(1).describe("Evidence or correction that supports this lesson"),
 };
+/** A stable source identity, not a provider payload or authorization. */
+const knowledgeReference = z.object({
+  system: z.string().min(1).describe("Authoritative source system or published vocabulary"),
+  scope: z.string().min(1).describe("Source account/location, café-local scope, or vocabulary release"),
+  kind: z.string().min(1).describe("Source entity/resource type"),
+  id: z.string().min(1).describe("Stable identifier from that source"),
+});
+const knowledgeLink = z.object({
+  from: knowledgeReference,
+  relation: z.string().min(1).describe("Evidence-supported relationship; not an inferred recipe or action grant"),
+  to: knowledgeReference,
+});
 /** Application-owned knowledge envelope; provider evidence remains with its source. */
 export const cafeKnowledgeInput = z.object({
   ...learning,
   subject: z.string().min(1).describe("Stable café-specific subject or relationship reference"),
   conceptIds: z.array(z.string().min(1)).optional().describe("Source-backed universal concept IDs, if supported"),
+  links: z.array(knowledgeLink).optional().describe("Durable source-backed relationships using original scoped identifiers, not copied vendor records. Omit unknown links; use source and lesson to retain uncertainty."),
   effectiveFrom: z.iso.datetime({ offset: true }),
   effectiveUntil: z.iso.datetime({ offset: true }).optional(),
 });
 export const cafeKnowledgeQuery = z.object({
   subject: z.string().min(1).optional(),
   search: z.string().min(1).optional(),
+  reference: knowledgeReference.optional().describe("Exact source identity at either end of a recorded relationship; includes competing evidence for matched subjects."),
   asOf: z.iso.datetime({ offset: true }).optional(),
   pageSize: z.number().int().positive().optional().describe("Explicit page size; returns knowledge and nextOffset. Omit for the complete array."),
   offset: z.number().int().nonnegative().optional().describe("Continue with the previous nextOffset and identical filters."),
@@ -146,7 +160,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
-      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. Optional subject, ranked lexical search and effective time. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
+      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. Optional subject, ranked lexical search, exact linked source reference and effective time. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
       inputSchema: cafeKnowledgeQuery.shape,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));

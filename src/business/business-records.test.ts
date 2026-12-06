@@ -217,9 +217,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const { result } = await response.json();
       return result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text);
     };
+    // Scoped stable source identities from the synthetic menu and owner evidence.
+    // #27 independently binds these same envelope fields to actual Toast responses.
+    const restaurant="c0433000-0000-4000-8000-000000000001";
+    const itemRef={system:"toast",scope:restaurant,kind:"menuItem",id:"c0433000-0000-4000-8000-000000000002"};
+    const modifierRef={system:"toast",scope:restaurant,kind:"modifier",id:"c0433000-0000-4000-8000-000000000003"};
+    const recipeRef={system:"cafe-knowledge",scope:businessId,kind:"recipe-evidence",id:record};
+    const wholeMilkRef={system:"foodon",scope:"v2025-02-01",kind:"concept",id:"FOODON:03306581"};
+    const oatMilkRef={...wholeMilkRef,id:"FOODON:00004515"};
+    const links=[{from:itemRef,relation:"uses recipe evidence",to:recipeRef},
+      {from:recipeRef,relation:"ingredient classification",to:wholeMilkRef}];
     const value = { subject: "synthetic-menu:whole-milk-latte/large", topic: "Milk recipe amount",
       lesson: "Owner reports 8 fl oz whole milk for this variant", source: "synthetic owner answer A",
-      conceptIds: ["FOODON:03306581","FOODON:00005575"], effectiveFrom: "2026-01-01T00:00:00Z" };
+      conceptIds: ["FOODON:03306581","FOODON:00005575"], links, effectiveFrom: "2026-01-01T00:00:00Z" };
     const corrected = { ...value, lesson: "Owner corrected to 7.5 fl oz whole milk", source: "synthetic owner answer B",
       effectiveFrom: "2026-02-01T00:00:00Z" };
     const query = { subject: value.subject, search: "milk recipe", asOf: "2026-03-01T00:00:00Z" };
@@ -227,12 +237,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1, contributor_id: ids[0] });
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1 });
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value, source: "conflicting retry" })).toHaveProperty("error");
+    expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value, links:[] })).toHaveProperty("error");
+    expect(await call(1,"cafe_knowledge",{reference:itemRef})).toMatchObject([{id:record,links}]);
+    expect(await call(2,"cafe_knowledge",{reference:itemRef})).toEqual([]);
+    expect(await call(1,"cafe_knowledge",{reference:{...itemRef,scope:"wrong-location"}})).toEqual([]);
     expect(await call(1,"cafe_knowledge",query)).toMatchObject([{ id: record, lesson: value.lesson }]);
     expect(await call(2,"cafe_knowledge",query)).toEqual([]);
     expect(await call(1,"revise_cafe_knowledge",{ id: record, revision: 1, replacement: corrected })).toHaveProperty("error");
     expect(await call(2,"revise_cafe_knowledge",{ id: record, revision: 1, replacement: corrected })).toHaveProperty("error");
     expect(await call(0,"remember_cafe_knowledge",{ id: oat, ...value, subject: "synthetic-menu:oat-latte/large",
-      lesson: "Oat milk quantity unknown; ask owner", conceptIds: ["FOODON:00004515"], source: "synthetic modifier reference" })).toMatchObject({ id: oat });
+      lesson: "Oat milk quantity unknown; ask owner", conceptIds: ["FOODON:00004515"], source: "synthetic modifier reference",
+      links:[{from:itemRef,relation:"observed substitution option",to:modifierRef},
+        {from:modifierRef,relation:"ingredient classification",to:oatMilkRef}] })).toMatchObject({ id: oat });
+    expect(await call(1,"cafe_knowledge",{reference:modifierRef})).toMatchObject([{id:oat,lesson:"Oat milk quantity unknown; ask owner"}]);
+    expect(await call(1,"cafe_knowledge",{reference:wholeMilkRef})).toMatchObject([{id:record}]);
     expect(await call(1,"cafe_knowledge",query)).toMatchObject([{ id: record }]);
     expect(await call(1,"remember_cafe_knowledge",{ id: competing, ...value, lesson: "Unconfirmed competing amount: 9 fl oz" })).toMatchObject({ id: competing });
     const ownerContext = { owner: first, workforce, membership: new Membership("https://fixture.test","fixture-key",businessId), token:"fixture-token" };
@@ -249,9 +267,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(1,"cafe_knowledge",{...query,asOf:"2026-01-15T00:00:00Z"}))
       .toEqual(expect.arrayContaining([expect.objectContaining({id:record,lesson:value.lesson,revision:1})]));
     expect(await call(1,"cafe_knowledge",query)).toMatchObject([
-      {id:record,revision:2,lesson:corrected.lesson,author:"owner",competing_evidence:true,owner_evidence:true},
+      {id:record,revision:2,lesson:corrected.lesson,links,author:"owner",competing_evidence:true,owner_evidence:true},
       {id:competing,competing_evidence:true,owner_evidence:true},
     ]);
+    expect(await call(1,"cafe_knowledge",{reference:recipeRef,asOf:"2026-01-15T00:00:00Z"}))
+      .toEqual(expect.arrayContaining([expect.objectContaining({id:record,revision:1,links})]));
+    expect(await call(1,"cafe_knowledge",{reference:recipeRef,asOf:query.asOf}))
+      .toMatchObject([{id:record,revision:2,links},{id:competing}]);
     expect(await call(0,"revise_cafe_knowledge",{id:record,revision:2,replacement:value})).toHaveProperty("error");
     expect(await call(0,"remember_lesson",{id:record,topic:"Private",lesson:"Private working note",source:"Synthetic"})).toMatchObject({id:record});
     expect(await call(1,"employee_lessons",{})).toEqual([]);
@@ -338,6 +360,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       topic:"Stock reconciliation",lesson:"Received deliveries verified",source:"synthetic receiving evidence",
       effectiveFrom:"2026-01-01T00:00:00Z"});
     expect(await call(3,"cafe_knowledge",{search:"delivery",asOf:query.asOf})).toMatchObject([{id:variantId}]);
+    // A non-inventory method with a durable source relationship; no raw timecard
+    // payload or inferred employee hours stored in shared memory.
+    const laborId="c0432000-0000-4000-8000-000000000005";
+    const laborRef={system:"toast",scope:restaurant,kind:"timeEntry",id:"c0433000-0000-4000-8000-000000000004"};
+    const occupationRef={system:"onet",scope:"31.0",kind:"occupation",id:"11-9051.00"};
+    const laborLinks=[{from:laborRef,relation:"evidence for labor productivity",to:occupationRef}];
+    expect(await call(1,"remember_cafe_knowledge",{id:laborId,subject:"synthetic:worked-hour-productivity",
+      topic:"Demand and labor",lesson:"Use actual worked hours and aligned sales, not scheduled hours",
+      source:"Synthetic verified source and licensed professional methods",effectiveFrom:"2026-01-01T00:00:00Z",links:laborLinks}))
+      .toMatchObject({id:laborId,links:laborLinks});
+    expect(await call(3,"cafe_knowledge",{reference:laborRef})).toMatchObject([{id:laborId,links:laborLinks}]);
+    expect(await call(2,"cafe_knowledge",{reference:laborRef})).toEqual([]);
+    const roleBoundary=await admin.query("select rolname,rolbypassrls,rolsuper from pg_roles where rolname in ('aicafe_workforce_app','aicafe_fixture_auth') order by rolname");
+    expect(roleBoundary.rows).toEqual([{rolname:"aicafe_fixture_auth",rolbypassrls:false,rolsuper:false},{rolname:"aicafe_workforce_app",rolbypassrls:false,rolsuper:false}]);
     console.info("cafe-knowledge recall baseline and explicit page",JSON.stringify({
       pageCalls,pagedMs,firstPageBytes:Buffer.byteLength(JSON.stringify(firstPage)),firstPageRows:firstPage.knowledge.length,
       calls:2,selectedRows:selected.length,allRows:all.length,
