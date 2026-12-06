@@ -298,17 +298,19 @@ export class ManagedAgents {
         || current.async !== configured.async || !!current.defer_loading !== !!configured.defer_loading
         || !isDeepStrictEqual(current.parameters, configured.parameters);
     });
-    const needsSearch = idle && Array.isArray(currentTools) && this.functionTools.some(tool => tool.defer_loading)
-      && !currentTools.some(tool => tool.type === "tool_search");
-    if (!modelChanged && !needsFunctions && !needsSearch) return;
-    const tools = needsFunctions || needsSearch ? this.withFunctionTools(currentTools) : undefined;
+    // tool_search is a native configuration discriminator, not a returned
+    // AgentTool resource. Reapply it with the deferred function when that
+    // contract changes; validate the returned function rather than assuming
+    // the provider serializes its internal discovery mechanism.
+    if (!modelChanged && !needsFunctions) return;
+    const tools = needsFunctions ? this.withFunctionTools(currentTools) : undefined;
     const updated = await this.api.sessions.update(sessionId, {
       agent: { ...(modelChanged ? { model: this.model } : {}), ...(tools ? { tools } : {}) },
     }, { maxRetries: 0 });
     if (updated.agent.model !== this.model || (tools && !this.functionTools.every(configured => updated.agent.tools.some(tool =>
       tool.type === "function" && tool.name === configured.name && !!tool.defer_loading === !!configured.defer_loading
       && tool.async === configured.async && isDeepStrictEqual(tool.parameters, configured.parameters))))
-      || (needsSearch && !updated.agent.tools.some(tool => tool.type === "tool_search")))
+      )
       throw new Error("OpenAI has not confirmed the current session configuration.");
   }
 
