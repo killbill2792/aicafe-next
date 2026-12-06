@@ -6932,7 +6932,7 @@
         },
         {
           "path": "src/business/workforce-store.ts",
-          "observation": "Existing native PostgreSQL lexical query did not inspect stored relationship labels; use native jsonb_path_query_array to include them in existing simple/English document. Preserve exact reference filters, conflict ranking and all rows, no new index or runtime. Exact transport fingerprint to be reconciled from CI inventory; regression and measurements pending."
+          "observation": "Existing native PostgreSQL lexical query did not inspect stored relationship labels; use native jsonb_path_query_array to include them in existing simple/English document. Preserve exact reference filters, conflict ranking and all rows, no new index or runtime. Exact native transport fingerprint observed in CI 47599734199 / 145924950489 inventory (gate stopped on only stale transport fingerprint before application tests); new-head regression and measurements pending."
         }
       ],
       "changes": [
@@ -7024,7 +7024,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "aca90fa8ec3f83eacd9e8f074c19138989ef713d55ef883a5fe37d2a9ff94587",
-          "after": "2874f741b15b28eab7111a1ca2cef61284ba205f48a5406c2c88d53fc3a4d345"
+          "after": "9809d8dc88ff47efe2b59923b53af42764797dd20b1b761c1de2de45801b12b0"
         },
         {
           "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
