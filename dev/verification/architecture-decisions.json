@@ -7402,6 +7402,10 @@
         {
           "path": "lib/luna/workforce/native-skills.test.ts",
           "observation": "Extend existing recorded SDK transport test with native memory/history store create and explicit same-store attachment across two fresh sessions using typed v7.71.0 API. Does not establish actual storage, scope, model behavior or revocation."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend the same PostgreSQL/SDK integration with owner pause, confirmed old routine pause, native scope detachment and reattachment, hosted successor receipt/pointer, retained predecessor, and idempotent activation. Synthetic provider response only; exact-head execution pending."
         }
       ],
       "changes": [
@@ -7418,7 +7422,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
-          "after": "f2c864559ed716e8553310119247e0072258e29da68d5c4a18c0715aced9befa"
+          "after": "0896be94c1e0e7a634b7b6ab3d4923693fe5f9efe22d5e45e24e67589d96fe0f"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
