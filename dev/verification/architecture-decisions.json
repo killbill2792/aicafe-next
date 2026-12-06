@@ -7517,6 +7517,10 @@
         {
           "path": "ARCHITECTURE.md",
           "observation": "Align authoritative design with owner native memory direction; distinguish Supabase business data and actual permission boundary from tool selection. Cutover evidence still required."
+        },
+        {
+          "path": "docs/native-workforce-capability-audit-dec6.md",
+          "observation": "Actual native version-content download matched all six Skill bundles and created pinned desktop/network template envtmpl_6b15c3e4942081918f3f9a56f4aa46da; no production activation. Hosted Luna no-input configuration accepts deferred functions and tool_search, readback omits tool_search as typed. Reinclude native declaration on every complete list replacement, avoid repeated writes. See native preview logs linked in audit."
         }
       ],
       "changes": [
@@ -7528,7 +7532,7 @@
         {
           "id": "architecture-proposal:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "4bac806c3ac197101cd3a52236594e346124c8a25eef491d6d67bbe9f46b013e"
+          "after": "75cc7378f7cb15bee4d880945ef5d545cdc395413b20d61e236b996415e6bf19"
         },
         {
           "id": "architecture-proposal:docs/workforce/operating-manuals.md",
@@ -7543,7 +7547,7 @@
         {
           "id": "artifact:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "4bac806c3ac197101cd3a52236594e346124c8a25eef491d6d67bbe9f46b013e"
+          "after": "75cc7378f7cb15bee4d880945ef5d545cdc395413b20d61e236b996415e6bf19"
         },
         {
           "id": "artifact:docs/workforce/operating-manuals.md",
@@ -7568,12 +7572,12 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "37a6207724930edbceff0ebec509e0bdab4e1d61aaa07b6fb7824c4909b397d6",
-          "after": "0f79d70fc4ae54668356c88622b48ca81007b59a0ef5d05d1dd3f11f4378c069"
+          "after": "2dfa9e294fc93a2cb2c4ad1d74c62a67deff524c84dd733d61956cf995d5d379"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
-          "after": "47d253a4b345d77f609313440e13efdbf92dc7513d6fe9543da973870b8993c6"
+          "after": "120ec0ec2839d513f532f215e7c59f797e0712249e5256c110431dbeea7a0b1f"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -7598,7 +7602,7 @@
         {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
           "before": "678e9837e746c2d91e8e70b85906ab5da4937108d905ede4c9296cebea712fdb",
-          "after": "612e5f002ef6d2c824399a3f253cfa456cb4f6043001fcce1213ce83f96adf27"
+          "after": "246d0d688507817193123096b27bf44889f3bab7eed7895f0266466e7f719ebe"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
@@ -7608,7 +7612,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
-          "after": "93d41fc062a463f712c6bee79fb9c488557b0241c016a1ddc82aa7d242609f4f"
+          "after": "bf8eb969ed9008f005dcfc8b9a768c897feab1491290ebd964b7c712c291892c"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
