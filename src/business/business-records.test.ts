@@ -271,6 +271,54 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(grants.rows).toEqual([{access:true,mutation:false,reader:false}]);
     const unscoped = await store.withConnection(connection => connection.query("select id from aicafe_workforce.cafe_knowledge"));
     expect(unscoped.rows).toEqual([]);
+
+    // Accumulated synthetic evidence for AW-43-01. Seed only the disposable DB;
+    // measure the real grant-bound MCP read and exact native SQL plan, not a mock ranker.
+    await admin.query(`
+      insert into aicafe_workforce.cafe_knowledge
+        (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,effective_from)
+      select $1,md5('c043-recall-' || n::text)::uuid,1,$2,'employee',$2,'employee',
+        case when n <= 16 then $3 else 'synthetic-recall:unrelated-' || n::text end,
+        case when n <= 16 then 'Milk recipe amount' else 'Equipment observations' end,
+        case when n <= 16 then 'Competing unconfirmed amount ' || n::text
+          else 'Equipment maintenance observation ' || n::text end,
+        'synthetic accumulated evidence','2026-01-01T00:00:00Z'
+      from generate_series(1,144) as n`,[businessId,ids[1],value.subject]);
+    const measuredQuery = {...query,search:"corrected"};
+    const started = performance.now();
+    const selected = await call(3,"cafe_knowledge",measuredQuery);
+    const selectedMs = performance.now()-started;
+    const allStarted = performance.now();
+    const all = await call(3,"cafe_knowledge",{asOf:query.asOf});
+    const allMs = performance.now()-allStarted;
+    expect(selected).toHaveLength(18);
+    expect(all).toHaveLength(147);
+    expect(selected[0]).toMatchObject({id:record,author:"owner",revision:2,competing_evidence:true,owner_evidence:true});
+    expect(selected.every((row:{subject:string}) => row.subject === value.subject)).toBe(true);
+    expect(await call(2,"cafe_knowledge",measuredQuery)).toEqual([]);
+    let plan: unknown;
+    await store.withGrant(ids[3],createHash("sha256").update(tokens[3]).digest("hex"),async (employee,connection) => {
+      expect(employee?.business_id).toBe(businessId);
+      const traced = new Proxy(connection,{
+        get(target,property) {
+          if (property === "query") return async (sql:string, values?:unknown[]) => {
+            if (sql.startsWith("with applicable as")) {
+              const explained = await target.query("explain (analyze, buffers, format json) "+sql,values);
+              plan=explained.rows[0]["QUERY PLAN"];
+            }
+            return target.query(sql,values);
+          };
+          return Reflect.get(target,property);
+        },
+      });
+      expect(await store.cafeKnowledge(businessId,measuredQuery,traced)).toHaveLength(18);
+    });
+    expect(plan).toBeDefined();
+    console.info("cafe-knowledge recall baseline",JSON.stringify({
+      calls:2,selectedRows:selected.length,allRows:all.length,
+      selectedBytes:Buffer.byteLength(JSON.stringify(selected)),allBytes:Buffer.byteLength(JSON.stringify(all)),
+      selectedMs,allMs,plan,
+    }));
     expect(nativeRequests).toBe(0);
   });
 

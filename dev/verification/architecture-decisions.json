@@ -6888,6 +6888,10 @@
         {
           "path": "skills/workforce/cafe-operations/references/foodon-source.md",
           "observation": "Exact source IDs, license, extraction and limitations documented; no inferred recipe."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Accumulated 144 synthetic active rows plus the original current/historical records, real MCP output count/UTF-8 bytes/latency and exact PostgreSQL EXPLAIN ANALYZE under the current grant. Baseline intentionally measures complete competing evidence before altering retrieval semantics."
         }
       ],
       "changes": [
@@ -6939,7 +6943,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
-          "after": "c2f2ecbde4da96495021a52095f5ef0cbbff21cd88f338a386679dde38bf34a2"
+          "after": "5713e28e2122eafc9f6c58a853755a8a2863caeb6ba32900f153f0b98fdb4963"
         },
         {
           "id": "artifact:src/business/test/cafe-knowledge-schema.sql",
