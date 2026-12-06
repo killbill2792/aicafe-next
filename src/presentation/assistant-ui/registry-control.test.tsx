@@ -53,5 +53,14 @@ it("maintained canvas split accepts the actual conversation and document surface
   const html=renderToStaticMarkup(<CanvasSplit><CanvasSplitThread><Control/></CanvasSplitThread><CanvasSplitDocument>Document surface</CanvasSplitDocument></CanvasSplit>);
   expect(html).toContain('data-slot="canvas-split-thread"');
   expect(html).toContain('data-slot="canvas-split-document"');
-  expect(html.match(/aui-thread-root/g)?.length).toBe(1);
+  expect(html.match(/class="[^"]*\baui-thread-root\b[^"]*"/g)?.length).toBe(1);
+});
+
+import { ConnectionState } from "./elements/connection-state";
+it("native connection state renders only actual reconnect evidence",()=>{
+  expect(renderToStaticMarkup(<ConnectionState phase="online"/>)).toBe("");
+  const html=renderToStaticMarkup(<ConnectionState phase="reconnecting"/>);
+  expect(html).toContain('data-slot="connection-state"');
+  expect(html).toContain("Reconnecting");
+  expect(html).not.toContain("run kept going");
 });
