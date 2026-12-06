@@ -6935,7 +6935,7 @@
         {
           "id": "artifact:dev/verification/architecture-scope.json",
           "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
-          "after": "4290712ef11c0623b8fb2f0145229f976ef4244d09f4450362ac88a5b76ce2e1"
+          "after": "6607c8a75576a15d947243c7f781a7ac44f49034e182ae72a3465db65db28b83"
         },
         {
           "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
