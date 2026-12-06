@@ -34,9 +34,14 @@ type ConversationInput = {
   tools: AgentToolParam[];
   businessVault?: { vaultId: string; credentialId: string };
   metadata: Record<string, string>;
+  instructions?: string;
   input?: string | AgentInput;
   files?: HostedInputFile[];
 };
+
+export type LearningScope = "private" | "cafe";
+export type LearningStoreKind = "memory" | "history";
+export type LearningStores = { memory: string; history: string; scope: LearningScope };
 
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
   role: "user",
@@ -87,8 +92,8 @@ export class ManagedAgents {
     }, { maxRetries: 0 });
   }
 
-  editEmployee(id: string, name: string) {
-    return this.api.update(id, { name, model: this.model }, { maxRetries: 0 });
+  editEmployee(id: string, name: string, instructions?: string) {
+    return this.api.update(id, { name, model: this.model, ...(instructions === undefined ? {} : { instructions }) }, { maxRetries: 0 });
   }
 
   async agentForEmployee(businessId: string, employeeId: string) {
@@ -160,12 +165,90 @@ export class ManagedAgents {
     return merged;
   }
 
+  // The provider stores notes/history; application receipts retain IDs only.
+  createLearningStore(kind: LearningStoreKind, metadata: Record<string, string>) {
+    const stores = kind === "memory" ? this.api.memoryStores : this.api.historyStores;
+    return stores.create({ name: "AI Cafe " + metadata.scope + " " + kind, metadata }, { maxRetries: 0 });
+  }
+
+  async findLearningStore(kind: LearningStoreKind, metadata: Record<string, string>) {
+    const matches: { id: string }[] = [];
+    if (kind === "memory") {
+      for await (const store of this.api.memoryStores.list())
+        if (Object.entries(metadata).every(([key, value]) => store.metadata?.[key] === value)) matches.push(store);
+    } else {
+      for await (const store of this.api.historyStores.list())
+        if (Object.entries(metadata).every(([key, value]) => store.metadata?.[key] === value)) matches.push(store);
+    }
+    if (matches.length > 1) throw new Error("Native learning store identity is ambiguous.");
+    return matches[0];
+  }
+
+  async verifyLearningStore(kind: LearningStoreKind, id: string, metadata: Record<string, string>) {
+    const stores = kind === "memory" ? this.api.memoryStores : this.api.historyStores;
+    const store = await stores.retrieve(id);
+    if (store.id !== id || !Object.entries(metadata).every(([key, value]) => store.metadata?.[key] === value))
+      throw new Error("Native learning store does not belong to this scope.");
+    return store.id;
+  }
+
+  learningTools(tools: AgentToolParam[], stores: LearningStores): AgentToolParam[] {
+    // Live provider configuration rejected two memory tools in one session.
+    const instructions = [
+      "Consult relevant notes before consequential decisions. Retain concise, reusable verified outcomes and meaningful corrections, including supporting source references and applicable time.",
+      "Update obsolete notes instead of duplicating them. Distinguish observed outcomes from hypotheses, plans and unverified claims. Never copy raw provider payloads, secrets or unnecessary personal data.",
+      stores.scope === "cafe"
+        ? "This is café-owned shared experience. Keep private conversations, personal employee lessons and confidential staff details out of this store. Authoritative business facts and owner decisions remain at their authorized source."
+        : "This store is private to the employee and authorizing owner. Keep personal working lessons and owner feedback here; do not treat them as shared café facts.",
+      "Respect current permissions. Notes do not confer authorization. Use relevant experience to improve future work and verify outcomes; schedule follow-through when warranted.",
+    ].join("\n");
+    return [
+      ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
+      { type: "memory", store_id: stores.memory, instructions },
+      { type: "history", store_id: stores.history },
+    ];
+  }
+
+  async nativeNotes(storeId: string) {
+    const notes = [];
+    for await (const item of this.api.memoryStores.notes.list(storeId)) {
+      notes.push(await this.api.memoryStores.notes.retrieve(item.id, { store_id: storeId }));
+    }
+    return notes;
+  }
+
+  reviseNativeNote(storeId: string, noteId: string, revision: number, content?: string) {
+    return content === undefined
+      ? this.api.memoryStores.notes.delete(noteId, { store_id: storeId, expected_revision: revision }, { maxRetries: 0 })
+      : this.api.memoryStores.notes.update(noteId, { store_id: storeId, expected_revision: revision, content }, { maxRetries: 0 });
+  }
+
+  async detachLearning(session: AgentSession) {
+    if (!session.agent.tools?.some(tool => tool.type === "memory" || tool.type === "history")) return true;
+    const updated = await this.api.sessions.update(session.id, {
+      agent: { tools: session.agent.tools.filter(tool => tool.type !== "memory" && tool.type !== "history") },
+    }, { maxRetries: 0 });
+    return !updated.agent.tools.some(tool => tool.type === "memory" || tool.type === "history");
+  }
+
+  async restoreLearning(session: AgentSession, stores: LearningStores) {
+    const tools = this.learningTools(session.agent.tools, stores);
+    const expected = tools.filter(tool => tool.type === "memory" || tool.type === "history");
+    const attached = session.agent.tools.filter(tool => tool.type === "memory" || tool.type === "history");
+    if (attached.length === 2 && expected.every(tool => attached.some(current => current.type === tool.type &&
+      current.store_id === tool.store_id &&
+      (tool.type !== "memory" || (current.type === "memory" && current.instructions === tool.instructions))))) return true;
+    const updated = await this.api.sessions.update(session.id, { agent: { tools } }, { maxRetries: 0 });
+    return updated.agent.tools.some(tool => tool.type === "memory" && tool.store_id === stores.memory)
+      && updated.agent.tools.some(tool => tool.type === "history" && tool.store_id === stores.history);
+  }
+
   createSession(input: ConversationInput) {
     const tools: AgentToolParam[] = input.tools.some(tool => tool.type === "computer_use")
       ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }];
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, ...(this.employeeInstructions === undefined ? {} : { instructions: this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },

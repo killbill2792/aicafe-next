@@ -45,7 +45,8 @@ export type LessonSummary = {
   lesson: string;
   source: string;
   revision: number;
-  author: "employee" | "owner";
+  author: "employee" | "owner" | "native";
+  scope?: "private" | "cafe";
   updated_at: string;
 };
 

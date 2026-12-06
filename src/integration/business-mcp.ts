@@ -26,6 +26,7 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
 }
 
 export type EmployeeTools = {
+  nativeLearning?: boolean;
   toast?: ToastLiveTools;
   knowledge?: CafeKnowledgeTools;
   releaseResponse: (response: Response) => Promise<Response>;
@@ -142,6 +143,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
       annotations: { readOnlyHint: true },
     }, input => result(() => toast.read(input)));
   }
+  if (!tools.nativeLearning) {
   server.registerTool("employee_lessons", {
     description: "Read your private retained lessons and owner corrections from previous work. Optionally search relevant terms or quoted phrases using PostgreSQL web search syntax; omit search to recall all active lessons.",
     inputSchema: { search: z.string().min(1).optional() },
@@ -157,6 +159,8 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     inputSchema: { id: z.uuid(), revision: z.number().int().positive(), replacement: z.object(learning).optional() },
   }, ({ id, revision, replacement }) => result(() => tools.revise(id, revision, replacement)));
 
+  }
+
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
@@ -164,6 +168,8 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
       inputSchema: cafeKnowledgeQuery.shape,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
+    // Authoritative café evidence stays readable; experience writes use native memory only at cutover.
+    if (!tools.nativeLearning) {
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
       inputSchema: { id: z.uuid(), ...cafeKnowledgeInput.shape },
@@ -173,6 +179,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
       description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. Omit replacement to retire.",
       inputSchema: { id: z.uuid(), revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional() },
     }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
+    }
   }
 
   server.registerTool("list_coworkers", {

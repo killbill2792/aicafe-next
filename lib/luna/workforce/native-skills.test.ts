@@ -223,7 +223,8 @@ it("preserves explicitly configured native memory and history stores across fres
     { type: "web_search" as const },
   ];
   const agents = new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp");
-  const input = { agentId: "fixture-agent", tools, metadata: { business_id: "fixture-cafe", employee_id: "fixture-employee" } };
+  const nativeTools = agents.learningTools(tools, { memory: memory.id, history: history.id, scope: "private" });
+  const input = { agentId: "fixture-agent", tools: nativeTools, metadata: { business_id: "fixture-cafe", employee_id: "fixture-employee" } };
   const first = await agents.createSession(input);
   const second = await agents.createSession(input);
   expect(first.id).not.toBe(second.id);
@@ -233,7 +234,10 @@ it("preserves explicitly configured native memory and history stores across fres
   ]);
   for (const call of calls.slice(2)) {
     expect(call.body).toMatchObject({ agent: { model: "gpt-6-luna", tools: [
-      ...tools, { type: "computer_use", include_screenshots: true },
+      ...nativeTools, { type: "computer_use", include_screenshots: true },
     ] }, metadata: input.metadata });
   }
+  expect(nativeTools.filter(t => t.type === "memory")).toHaveLength(1);
+  expect(nativeTools.filter(t => t.type === "history")).toHaveLength(1);
+  expect(nativeTools.find(t => t.type === "memory")).toMatchObject({ store_id: memory.id, instructions: expect.stringContaining("verified outcomes") });
 });

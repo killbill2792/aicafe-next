@@ -7397,6 +7397,151 @@
           "after": "4dd9c16d8e4a54f034a4de3c184486fbc6f68df9f6570fc6bae009be5ac605c4"
         }
       ]
+    },
+    {
+      "id": "team4-native-scoped-learning-cutover-dec6",
+      "title": "Use native scoped memory, history and professional learning instructions",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "necessity": "Owner requests full native replacement. SDK 7.71.0 passed all seven prior jobs. Actual synthetic provider configuration HLY2Tk8YrzKLKBZofkFacCJWc9uk: note create/update rev1→2, stale CAS 409, foreign store note ID 404; one memory plus history accepted idle, duplicate memory tool 400, native detach accepted. One native memory per session; existing direct owner conversations private and standing/peer work café shared, separate per-employee and scope histories. No duplicate AI writes after explicit cutover.",
+      "ownership": "OpenAI owns all new learning content and history. Existing application grant/receipt path records native IDs only; existing receipt table constraint extends to memory/history. Preserve authoritative business facts and current-grant access; shared native notes are not authorization. Existing data not migrated or removed yet.",
+      "replacementImpact": "Native cutover config defaults off until isolated application and privacy/revocation/migration parity. When enabled suppress legacy private lesson and café experience write tools; retain existing café record read/owner authority. Owner learning panel reads/updates/deletes actual native notes. Existing active sessions and queued work require safe native rebind; no dual write, no data copy, no production activation. Separate histories prevent automatic sharing of private transcripts. Native memory scope limitation and owner correction protection remain verification gates.",
+      "authorization": "Owner Dec 6 direct implementation instruction. No production deploy, migration, paid inference or vendor writes. Synthetic no-input live configuration check only; exact-head CI and independent review before merge.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Use explicit native store IDs, note CAS and history, no custom memory service. Actual duplicate memory 400 requires distinct session scopes."
+        },
+        {
+          "name": "Native scheduled subagents",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations#keep-repeated-work-out-of-the-main-context",
+          "result": "Use native multi_agent already enabled; professional instruction encourages substantial recurring independent investigations and concise verified main result. No new scheduler."
+        },
+        {
+          "name": "Native PTC",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling#agents-api",
+          "result": "Native generated code enabled by default; guidance to aggregate complete relevant authorized pages, no forced sequence."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Direct SDK store operations, native notes and typed memory/history tools; no content persistence. Actual provider acceptance evidence in isolated preview https://vercel.com/stylits-projects/aicafe-next/HLY2Tk8YrzKLKBZofkFacCJWc9uk."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Scope-specific native IDs, existing receipt/authorization protocol, proper native learning instructions, owner-managed notes and provider detachment/restore. Native active/queued revocation and role/tenant isolation not certified by no-input test."
+        },
+        {
+          "path": "supabase/migrations/20261206200000_workforce_native_learning_receipts.sql",
+          "observation": "Only extends existing native dispatch receipt kinds, no new table or content column. Migration candidate not applied to production."
+        },
+        {
+          "path": "skills/workforce/cafe-experiential-learning/SKILL.md",
+          "observation": "Remove fixed legacy memory tool names; retain reusable professional guidance and source integrity. Versioned Skill must be published and verified before cutover."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Native cutover hides old AI write surfaces server-side; existing protected café records remain readable. No production cutover until owner facts separated and old data reviewed."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "36526ef9e69ea28182547073b12cc6ba6ba30319003301d3ff99891afc5130db",
+          "after": "1a615223beb571b8f332742fdf832407b9090f7d58f4867231bdb2bc6a4c57a9"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "1d66ff8c559b4d13543d92155f58c6ecfe13fb94cfbcfa822b5d0032568dd820",
+          "after": "543b36085c74c591bad73309d099e88a88fd9fe0b28a3cf2e423526502568e8c"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0f0d5fb4ded364b5c608e0681c7792e93ac4b22e492c94f1a83d222ac9fa28c2",
+          "after": "2bd260c8e66535a283d7c15e31e5db261d7c3ac9e806ec04a1acfe19d3e7b1c4"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "be191427757ea6c5b008b8cac1de642b729fe7e3e9ce3baaedeb1c36c8c7f1dc",
+          "after": "9fc86b9e0036f28760280590731147dc598dd5f7bed6c7073467777ec6e7d325"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "0ea35da27ea7e8b5caade850bb19be48177bdf3d02e3dc042c35e1201758796d",
+          "after": "e93d820d61296b0393b598469cedb6b574dc6ee1cc4973af3843a477c826b7b9"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733",
+          "after": "142aef0b9914c8bdfb567ee4bd3cdb7a27dbcdbf413e44147d81028611a9700d"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934",
+          "after": "a8c8c9a6b4316dc0dcf5cc9bf5e7c7e29cc2a67c9c21c530436d4f3fc4278e01"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "4fb279bef542055e0e4788b0fea8e3cd4c27f88f995423911d5034d0da3bf452",
+          "after": "c3df0a84131d3cb79b288117ba18aef1aea39976f84fb03e0d6147d47a02cf2a"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "30c7795578a1f6ba8f73fc0691e07fdc2972524ad6134964c7623fed96fdad93",
+          "after": "b9127627c397944e58aedf0b26aa29ba46f0a423e3ea3de9ec3ce5d1ba687bc8"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "645dc9a96d8d22f2dddef577ae2f5bd5702e872e828161bad652f84b1b31f208",
+          "after": "c36671154af61e5fda22bb978c192c7744707cd542603697078d0ad006d4f4f6"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "7bfcbb098c492b816a82229332002bfb66302460ec900bd7a27cc972a25429c6",
+          "after": "07f4dec808bc06768e696f3ab20044de5265d4b4ec4ef871ddc56c3c9afe336e"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "3708d1dc7cf27dcda4e2edb9dd1c4f3f099c9450495e45d37d74267b939553f0",
+          "after": "d3ba4345fd505e059505bf77922d1df827f9085d50fa13e9df921305abea06bf"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "ea9567dbc3bb61842ec1b712aa1a7eb9b71b35b3cfa615e659ba2df3f3703a6c",
+          "after": "3b28eb5f2a4b6bb79d7ecec47d4a1a9ce836dd4e9113ce1725abf4262d7f2e77"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "6a891ff81cff9f09efd9ab184668975ba7b335ee8bc8412ccdd1a5f6619a3dff",
+          "after": "ead78c8d58565259331be538617bb21f8dddd5299ae122c7414b7be78ebb062e"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
+          "after": "56e6e3125b3db46234e7d7aa5628ae70be15f2c1a90c43ad37fed0dc487b4433"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261206200000_workforce_native_learning_receipts.sql",
+          "before": null,
+          "after": "654a9f2d12e960518310cd3c52fe2843ef86468fa61537dc9043298ee094d774"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261206200000_workforce_native_learning_receipts.sql",
+          "before": null,
+          "after": "654a9f2d12e960518310cd3c52fe2843ef86468fa61537dc9043298ee094d774"
+        }
+      ]
     }
   ]
 }
