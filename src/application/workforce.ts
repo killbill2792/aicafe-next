@@ -2,7 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
-import { promptUserTool } from "./generative-ui";
+import { ownerPresentationObjective, promptUserTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
@@ -618,7 +618,7 @@ export class Workforce {
       // The committed receipt prevents duplicate dispatch and lets revocation
       // reconcile the native session even if the provider response is lost.
       session = await this.agents.createSession({
-        agentId, tools, businessVault,
+        agentId, tools, businessVault, instructions: ownerPresentationObjective,
         metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
         input: assignment.input,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
@@ -1006,7 +1006,7 @@ export class Workforce {
             throw new ToolFailure("This handoff is unavailable.");
         return response;
       }),
-      profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives })),
+      profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives, presentationObjective: ownerPresentationObjective })),
       lessons: (search?: string) => withCurrent((employee, connection) => this.store.lessons(employee, connection, search)),
       knowledge: {
         discover: query => withCurrent((employee, connection) =>

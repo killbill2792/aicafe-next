@@ -17,6 +17,9 @@ export const documentComponent = {
   }),
 };
 
+// Owner-defined outcome, not a replacement for upstream format rules or tool guidance.
+export const ownerPresentationObjective = "Make your work understandable and directly actionable in the owner’s conversation. Take full advantage of its available native presentation and interaction capabilities.";
+
 export const employeeComponentSchemas = {
   ...defaultGenerativeUILibrary,
   Document: { ...documentComponent, render: () => null },

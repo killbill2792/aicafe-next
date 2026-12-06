@@ -31,6 +31,8 @@ export type HostedInputFile = { type: "inline"; path: string; data: string };
 
 type ConversationInput = {
   agentId: string;
+  /** Native additional session instructions; do not replace saved agent instructions. */
+  instructions?: string;
   tools: AgentToolParam[];
   businessVault?: { vaultId: string; credentialId: string };
   metadata: Record<string, string>;
@@ -163,7 +165,7 @@ export class ManagedAgents {
       ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }];
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, ...(input.instructions ? { instructions: input.instructions } : {}), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },

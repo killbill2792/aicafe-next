@@ -102,6 +102,7 @@ it("uses native session authorization, automations and input idempotency", async
     { type: "input_image", image_url: "https://cafe.test/delivery.jpg" }] as const;
   await agents.createSession({
     agentId: "agent-id", tools, businessVault: { vaultId: "vault-1", credentialId: "cred-1" }, metadata: { employee_id: "employee" }, input: [...input],
+    instructions: "Owner presentation objective",
     files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }],
   });
   await agents.schedule("session-id", { type: "once", name: "Verify", run_at: 1_801_999_000 }, "Follow up");
@@ -122,7 +123,7 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
   expect(calls[2].body).toMatchObject({ environment: { files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }] } });
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
-  expect(calls[2].body.agent).toEqual({ model: "configured-model", tools: [
+  expect(calls[2].body.agent).toEqual({ model: "configured-model", instructions: "Owner presentation objective", tools: [
     { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
       credential_id: "cred-1", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
     { type: "web_search" }, { type: "automations" }, connector, { type: "computer_use", include_screenshots: true },

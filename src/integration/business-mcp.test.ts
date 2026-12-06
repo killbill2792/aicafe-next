@@ -3,6 +3,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectLiveToast, serveBusinessMcp, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
+import { createPresentationTools } from "../application/generative-ui";
 
 vi.mock("server-only", () => ({}));
 
@@ -86,6 +87,33 @@ describe("business MCP over the official HTTP transport", () => {
         { _type: "Chart", variant: "bar", data: [{ label: "Mon", value: 4 }, { label: "Tue", value: 6 }] },
       ] };
       expect(await client.callTool({ name: "present", arguments: tree })).toMatchObject({ content: [{ type: "text", text: "Shown to the owner." }] });
+      // Exercise the real MCP transport, not a scripted browser-only widget event.
+      // The model sees upstream tool descriptions and the exact native executor output.
+      const native = createPresentationTools();
+      for (const tool of [native.read_me, native.show_widget, native.render_spec, native.render_chart]) {
+        expect(listed.find(entry => entry.name === tool.name)?.description).toBe(tool.description);
+      }
+      const read = { modules: ["spec"] };
+      expect(await client.callTool({ name: "read_me", arguments: read })).toMatchObject({
+        content: [{ type: "text", text: await native.read_me.execute(read) }],
+      });
+      const spec = { title: "fixture_native_transport", spec: { root: "fact", elements: { fact: { type: "Fact", props: { label: "Stock", value: "9 L" } } } } };
+      const result = await native.render_spec.execute(spec);
+      expect(result.ok).toBe(true);
+      expect(await client.callTool({ name: "render_spec", arguments: spec })).toMatchObject({
+        content: [{ type: "text", text: JSON.stringify(result) }],
+      });
+      const widget = { title: "fixture_native_widget", widget_code: "<p>Native widget</p>" };
+      expect(await client.callTool({ name: "show_widget", arguments: widget })).toMatchObject({
+        content: [{ type: "text", text: JSON.stringify(await native.show_widget.execute(widget)) }],
+      });
+      const chart = { spec: { type: "column", title: "Stock", items: [{ label: "Oat milk", value: 9 }] } };
+      expect(await client.callTool({ name: "render_chart", arguments: chart })).toMatchObject({
+        content: [{ type: "text", text: JSON.stringify(await native.render_chart.execute(chart)) }],
+      });
+      // Do not pretend a request-local registry supports cross-request edits or browser previews.
+      expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["edit_widget"]));
+      expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["preview_widget"]));
       profileFailure = undefined;
       revokeAfterProfile = true;
       const blocked = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
