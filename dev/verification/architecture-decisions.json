@@ -6919,7 +6919,11 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Exact #43 registered migration and original integration test retained; combined fixture/test fingerprints independently recorded in Team5 decisions."
+          "observation": "Extend the existing #43 shared fixture, not #27's independent hunk: two actual concurrent owner HTTP CAS requests, cross-tenant/non-contributor retirement denial, owner retirement with original attribution and immutable links, historical lookup, current absence and attempted exact-ID resurrection. No new test suite or runtime change; fresh CI pending."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Preserve exact #43 0ba216d original test hunk and registered migration; combined test and scope fingerprints recorded by Team5."
         }
       ],
       "changes": [
@@ -7079,13 +7083,17 @@
         {
           "path": "lib/luna/workforce/native-skills.test.ts",
           "observation": "Recorded HTTP fixture sends every canonical operations file, preserves previous version, creates five pinned native references and verifies unchanged MCP/Vault/browser/model/file configuration. Actual hosted use not established."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Run 47594115211 Windows job 145908669454 failed on native recursive readdir separators. Normalize only archive paths using native path.sep; stat/read use native joined disk paths. Exact names and multipart contents remain asserted. Fresh exact-head CI required."
         }
       ],
       "changes": [
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "b635d4ba843d0210da0ae99a1368d1cca6819ef0608dfb373ba358b49279e695",
-          "after": "f3a99cdb51fc449bfc8f0372c01a35b69d95bae42b6a916f1ddb45939ab83a6d"
+          "after": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649"
         }
       ]
     },
@@ -7111,6 +7119,10 @@
         {
           "path": "docs/handoffs/team5.md",
           "observation": "Current-main reconciliation and test-double limitations."
+        },
+        {
+          "path": "dev/verification/team5-supplier-fixture.cjs",
+          "observation": "Synthetic supplier receiving quantity/pack and physical opening/closing observations are separate from ordered nominal liters and Toast availability; no production connector or scheduler."
         }
       ],
       "changes": [
@@ -7127,7 +7139,7 @@
         {
           "id": "artifact:dev/verification/team5-supplier-fixture.cjs",
           "before": null,
-          "after": "9a850b063fa3f15f2a33b04487ab91ac70d7141c7dcd6395d06cd89d1d615f88"
+          "after": "2ecb459f06055144cb1d1bc2c939401c010b716c0e03b9b3a20ad8a4fb417031"
         },
         {
           "id": "artifact:dev/verification/team5-toast-fixture.cjs",
@@ -7151,7 +7163,7 @@
       "title": "Exercise actual Toast evidence through existing disposable workforce grant and MCP response boundary",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Extend the existing scoped PostgreSQL test, using its existing database and actual application-role WorkforceStore, official MCP transport and employee route. No new DB setup, runner, production code or runtime contract. Vendor and Supabase REST transport are synthetic; native provider provisioning and shared knowledge are not claimed. Preserve original callback-level grant tests. Current-head CI required. Reconcile merged #40 and pinned #43 as an explicit test dependency, not release; preserve both database regressions and load exact #43 fixture schema once. The owner browser failure has an ambiguous page-global key target; observe chosen composer focus and actual POST acknowledgement, retaining all original UI assertions. Exact-head CI required. Consume exact #43 shared contract within the existing vendor/grant test; actual owner membership from disposable DB, owner correction through existing HTTP, historical/active recipe, distinct actual source GUIDs and checked pinned concepts, unknown oat, non-inventory experience and replacement. No new product logic, runtime, or model-driven competence claim. Extend the same integrated journey through actual owner conversation creation, prompt_user result, native approval dispatch and supplier effect/readback using existing recorded SDK and supplier fixture. No product code, new runtime, workflow or supplier connector. Recorded provider requests and evaluator-selected actions are not model reasoning. Refine the recorded payload to the existing Assistant UI form/action vocabulary and native declared external MCP tool. Verify actual persisted native creation receipt and same-request replay without duplicate provider creation. Integrate exact #43 8797ce4 registered migration, native source links and pagination; retain all existing #43 tests and Team5 owner clarification/approval/lifecycle. Real Toast item/modifier and timeEntry IDs through native MCP and owner scoped readback; no new product code.",
+      "rationale": "Extend the existing scoped PostgreSQL test, using its existing database and actual application-role WorkforceStore, official MCP transport and employee route. No new DB setup, runner, production code or runtime contract. Vendor and Supabase REST transport are synthetic; native provider provisioning and shared knowledge are not claimed. Preserve original callback-level grant tests. Current-head CI required. Reconcile merged #40 and pinned #43 as an explicit test dependency, not release; preserve both database regressions and load exact #43 fixture schema once. The owner browser failure has an ambiguous page-global key target; observe chosen composer focus and actual POST acknowledgement, retaining all original UI assertions. Exact-head CI required. Consume exact #43 shared contract within the existing vendor/grant test; actual owner membership from disposable DB, owner correction through existing HTTP, historical/active recipe, distinct actual source GUIDs and checked pinned concepts, unknown oat, non-inventory experience and replacement. No new product logic, runtime, or model-driven competence claim. Extend the same integrated journey through actual owner conversation creation, prompt_user result, native approval dispatch and supplier effect/readback using existing recorded SDK and supplier fixture. No product code, new runtime, workflow or supplier connector. Recorded provider requests and evaluator-selected actions are not model reasoning. Refine the recorded payload to the existing Assistant UI form/action vocabulary and native declared external MCP tool. Verify actual persisted native creation receipt and same-request replay without duplicate provider creation. Integrate exact #43 8797ce4 registered migration, native source links and pagination; retain all existing #43 tests and Team5 owner clarification/approval/lifecycle. Real Toast item/modifier and timeEntry IDs through native MCP and owner scoped readback; no new product code. Consume #43 0ba216d 7/7 green including Windows portability and actual CAS/retirement tests. Repair observed Node-only missing server-only marker with existing Toast test's Vitest mock, keeping production encryption and guard unchanged.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
@@ -7184,13 +7196,17 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Pinned FoodOn espresso class is available as reference only; do not classify whole latte as espresso or infer its actual ingredient recipe. Exact espresso-reference recall stays empty; verified owner milk and observed substitution classification remain separate."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Actual synthetic receipt pack and count reads support compatible-unit reconciliation 192+384-260=316 fl oz, theoretical use 300 and unexplained 16; ordered nominal liters are not treated as receipt quantity; no waste inference. CI required."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
-          "after": "ad2b4e8cf1a7e82af8fbc2fc0dd41842faf3e2626649ecd72e4bffbf6bb99fbd"
+          "after": "5cac72a01782b0dd2e8bfc5e27ad512387445089d7f532d7244057407aae1db0"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",

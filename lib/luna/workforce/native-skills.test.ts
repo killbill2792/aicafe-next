@@ -1,5 +1,6 @@
 import OpenAI, { toFile } from "openai";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, sep } from "node:path";
 import { expect, it } from "vitest";
 import { ManagedAgents } from "../../../src/ai/managed-agents";
 
@@ -125,8 +126,11 @@ it("uses the native hosted Skills template without replacing existing tools or a
 // The recorded response proves the transport and pin, not hosted model discovery.
 it("registers the complete café knowledge reference bundle as an immutable native Skill version", async () => {
   const root="skills/workforce/cafe-operations/";
-  const names=readdirSync(root,{recursive:true,encoding:"utf8"})
-    .filter(name=>statSync(root+name).isFile()).sort();
+  const filesOnDisk=readdirSync(root,{recursive:true,encoding:"utf8"})
+    .filter(name=>statSync(join(root,name)).isFile())
+    .map(name=>({ diskPath:join(root,name), archivePath:name.split(sep).join("/") }))
+    .sort((a,b)=>a.archivePath<b.archivePath?-1:a.archivePath>b.archivePath?1:0);
+  const names=filesOnDisk.map(file=>file.archivePath);
   expect(names).toEqual([
     "SKILL.md","references/cafe-activities-and-methods.md",
     "references/foodon-source.md","references/foodon-v2025-02-01.tsv",
@@ -157,14 +161,14 @@ it("registers the complete café knowledge reference bundle as an immutable nati
       throw new Error("Unexpected recorded provider request "+url.pathname);
     },
   });
-  const files=await Promise.all(names.map(name=>toFile(readFileSync(root+name),"cafe-operations/"+name)));
+  const files=await Promise.all(filesOnDisk.map(({diskPath,archivePath})=>toFile(readFileSync(diskPath),"cafe-operations/"+archivePath)));
   const version=await client.skills.versions.create(skillId,{files,default:false});
   const previous=await client.skills.versions.retrieve("2",{skill_id:skillId});
   expect(previous.version).toBe("2");
   expect(version.version).toBe("3");
-  for(const name of names) {
-    expect(upload).toContain('filename="cafe-operations/'+name+'"');
-    expect(upload).toContain(readFileSync(root+name,"utf8"));
+  for(const {diskPath,archivePath} of filesOnDisk) {
+    expect(upload).toContain('filename="cafe-operations/'+archivePath+'"');
+    expect(upload).toContain(readFileSync(diskPath,"utf8"));
   }
   const skills=[
     {type:"skill_reference" as const,skill_id:"skill_fixture_general",version:"1"},

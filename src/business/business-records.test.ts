@@ -20,6 +20,10 @@ import supplierFixture from "../../dev/verification/team5-supplier-fixture.cjs";
 import { promptUserTool } from "../application/generative-ui";
 import { Membership, WorkforceStore } from "./workforce-store";
 
+// Vitest Node boundary only; same marker mock as the existing Toast client test.
+// The actual token encryption and production server-only guard remain intact.
+vi.mock("server-only", () => ({}));
+
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
 const businessId = "11111111-1111-4111-8111-111111111111";
 const otherBusiness = "22222222-2222-4222-8222-222222222222";
@@ -264,8 +268,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const patch = () => workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/"+record,{
         method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:1,replacement:corrected}),
       }), ["cafe-knowledge",record]);
-      const response = await patch();
-      expect(response.status).toBe(200);
+      // Two actual competing HTTP CAS requests must admit only one immutable revision.
+      const responses = await Promise.all([patch(), patch()]);
+      expect(responses.map(response=>response.status).sort()).toEqual([200,409]);
+      const response = responses.find(response=>response.status===200)!;
       expect(await response.json()).toMatchObject({ id: record, author: "owner", contributor_id: ids[0], revision: 2 });
       expect((await patch()).status).toBe(409);
     } finally { authorization.mockRestore(); }
@@ -377,6 +383,31 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .toMatchObject({id:laborId,links:laborLinks});
     expect(await call(3,"cafe_knowledge",{reference:laborRef})).toMatchObject([{id:laborId,links:laborLinks}]);
     expect(await call(2,"cafe_knowledge",{reference:laborRef})).toEqual([]);
+    // A linked shared record can be retired by the owner without losing the
+    // original contributor, historical evidence or isolation. No resurrection
+    // via the original remember request or a stale/current revision.
+    expect(await call(2,"revise_cafe_knowledge",{id:laborId,revision:1})).toHaveProperty("error");
+    expect(await call(3,"revise_cafe_knowledge",{id:laborId,revision:1})).toHaveProperty("error");
+    const retirementAuthorization=vi.spyOn(ownerHttp,"authorized").mockResolvedValue(ownerContext);
+    try {
+      const response=await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/"+laborId,{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:1}),
+      }),["cafe-knowledge",laborId]);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({id:laborId,revision:2,retired:true,author:"owner",contributor_id:ids[1],links:laborLinks});
+    } finally { retirementAuthorization.mockRestore(); }
+    expect(await call(3,"cafe_knowledge",{reference:laborRef})).toEqual([]);
+    expect(await call(3,"cafe_knowledge",{reference:laborRef,asOf:query.asOf})).toMatchObject([{id:laborId,revision:1,links:laborLinks}]);
+    expect(await call(1,"remember_cafe_knowledge",{id:laborId,subject:"synthetic:worked-hour-productivity",
+      topic:"Demand and labor",lesson:"Use actual worked hours and aligned sales, not scheduled hours",
+      source:"Synthetic verified source and licensed professional methods",effectiveFrom:"2026-01-01T00:00:00Z",links:laborLinks}))
+      .toHaveProperty("error");
+    expect(await call(1,"revise_cafe_knowledge",{id:laborId,revision:2})).toHaveProperty("error");
+    const retiredRows=await admin.query("select revision,retired,author,contributor_id,links from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,laborId]);
+    expect(retiredRows.rows).toMatchObject([
+      {revision:1,retired:false,author:"employee",contributor_id:ids[1],links:laborLinks},
+      {revision:2,retired:true,author:"owner",contributor_id:ids[1],links:laborLinks},
+    ]);
     const roleBoundary=await admin.query("select rolname,rolbypassrls,rolsuper from pg_roles where rolname in ('aicafe_workforce_app','aicafe_fixture_auth') order by rolname");
     expect(roleBoundary.rows).toEqual([{rolname:"aicafe_fixture_auth",rolbypassrls:false,rolsuper:false},{rolname:"aicafe_workforce_app",rolbypassrls:false,rolsuper:false}]);
     console.info("cafe-knowledge recall baseline and explicit page",JSON.stringify({
@@ -2075,6 +2106,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const [early, late] = quotes;
       expect([early.totalCents, late.totalCents]).toEqual([5400, 4800]);
       expect(await supplierGet("/orders")).toEqual([]);
+      const openingEvidence = await supplierGet("/ingredient-counts");
+      expect(openingEvidence).toMatchObject([{ phase: "opening", unit: "fl oz", quantity: 192 }]);
+      expect(openingEvidence).toHaveLength(1);
       const requestApproval = (quote: { id: string }) => {
         expect(required).toEqual([]);
         settled = false;
@@ -2118,6 +2152,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       supplier.vendorDeliver(orderId); // external fixture event, not an agent assertion
       const receipt = await supplierGet("/orders/" + orderId);
       expect(receipt).toMatchObject({ id: orderId, status: "delivered", receiptId: expect.any(String), quantityLiters: 12, totalCents: 5400 });
+      // Follow-up must use independently received pack/count records, not a
+      // conversion inferred from a nominal supplier quote or the Toast menu.
+      const [pack] = await supplierGet("/ingredient-packs");
+      const counts = await supplierGet("/ingredient-counts");
+      expect(counts).toHaveLength(2);
+      expect(counts[0]).toEqual(openingEvidence[0]);
+      const [opening, closing] = counts;
+      expect(receipt.receiving).toMatchObject({ id: receipt.receiptId, ingredientId: pack.ingredientId,
+        packId: pack.id, receivedContainers: pack.containers, containerFlOz: pack.containerFlOz, unit: "fl oz" });
+      expect([opening.ingredientId, closing.ingredientId]).toEqual([pack.ingredientId, pack.ingredientId]);
+      expect([opening.unit, closing.unit, receipt.receiving.unit]).toEqual(["fl oz", "fl oz", "fl oz"]);
+      const received = receipt.receiving.receivedContainers * receipt.receiving.containerFlOz;
+      const observedUse = opening.quantity + received - closing.quantity;
+      const theoreticalUse = (laterWhole.length - laterSubstituted.length) * Number.parseFloat(current[0].lesson);
+      expect([received, observedUse, theoreticalUse, observedUse - theoreticalUse]).toEqual([384, 316, 300, 16]);
+      // Difference remains unexplained, not waste, shrinkage or causal proof.
       // The recorded supplier effect is not proof of physical consumption.
       // Independently observe a later menu availability change through MCP.
       fixtures[1].releaseFollowup();

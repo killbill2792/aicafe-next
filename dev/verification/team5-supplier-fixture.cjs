@@ -7,7 +7,13 @@ function createSupplierFixture() {
     { id: randomUUID(), quantityLiters: 12, totalCents: 5400, delivery: 'before-opening' },
     { id: randomUUID(), quantityLiters: 12, totalCents: 4800, delivery: 'after-peak' },
   ];
+  // Independent receiving and physical count observations, not Toast menu stock.
+  const milk = { id: randomUUID(), description: 'Whole cow milk', unit: 'fl oz' };
+  const pack = { id: randomUUID(), ingredientId: milk.id, containers: 6, containerFlOz: 64 };
+  const opening = { id: randomUUID(), ingredientId: milk.id, phase: 'opening', quantity: 192, unit: milk.unit };
+  const closing = { id: randomUUID(), ingredientId: milk.id, phase: 'closing', quantity: 260, unit: milk.unit };
   const grants = new Map(), orders = new Map();
+  let counted = false;
   const ownerAuthorize = quoteId => {
     if (!quotes.some(q => q.id === quoteId)) throw new Error('Unknown quote');
     const grant = randomUUID();
@@ -19,12 +25,19 @@ function createSupplierFixture() {
     if (!order) throw new Error('Unknown order');
     order.status = 'delivered';
     order.receiptId ??= randomUUID();
+    // The receiving record is independent of the ordered 12 L nominal amount.
+    // The actual count is six 64-fl-oz containers, recorded with its pack ID.
+    order.receiving = { id: order.receiptId, ingredientId: milk.id, packId: pack.id,
+      receivedContainers: pack.containers, containerFlOz: pack.containerFlOz, unit: milk.unit };
+    counted = true;
   }
   async function fetchFixture(input, init) {
     const req = new Request(input, init), url = new URL(req.url);
     const error = status => Response.json({ error: 'Synthetic supplier rejected request' }, { status });
     if (url.origin !== origin || url.search) return error(403);
     if (req.method === 'GET' && url.pathname === '/quotes') return Response.json(quotes);
+    if (req.method === 'GET' && url.pathname === '/ingredient-packs') return Response.json([pack]);
+    if (req.method === 'GET' && url.pathname === '/ingredient-counts') return Response.json(counted ? [opening, closing] : [opening]);
     if (req.method === 'GET' && url.pathname === '/orders') return Response.json([...orders.values()]);
     if (req.method === 'GET' && url.pathname.startsWith('/orders/')) {
       const order = [...orders.values()].find(o => o.id === url.pathname.slice(8));
