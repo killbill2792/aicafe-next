@@ -13,13 +13,13 @@ import { HostedComputerWorkspace } from "./hosted-computer";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
-import { ThreadListItemPrimitive, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
+import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime } from "./conversation-runtime";
 import type { ConversationSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
-import { useThreadListGroups } from "./assistant-ui/hooks/use-thread-list-groups";
+import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
 
 export type { Account } from "./workspace-data";
 export type OwnerSession =
@@ -102,104 +102,52 @@ function initials(name: string | null | undefined) {
   return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "AI").slice(0, 2)).toUpperCase();
 }
 
-/** A conversation in the sidebar: a native thread-list item, marked unread when it changed since last seen. */
+/** Business identity and destructive-action confirmation plug into the maintained list row. */
 function ConversationItem() {
-  const data = useWorkspace();
-  const nav = useNav();
-  const aui = useAui();
-  const id = useAuiState((s) => s.threadListItem.remoteId);
-  const title = useAuiState((s) => s.threadListItem.title);
-  const archived = useAuiState((s) => s.threadListItem.status === "archived");
-  const custom = useAuiState((s) => s.threadListItem.custom);
-  const [renaming, setRenaming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [name, setName] = useState("");
-  const conversation = data.conversations.find((c) => c.id === id);
-  const employee = data.employees.find((e) => e.id === custom?.employeeId);
-  const kind = custom?.kind;
-  const open = nav.view.name === "thread" && nav.view.id === id;
-  const lastActiveAt = useAuiState(s => { const date = s.threadListItem.lastMessageAt; return date ? date.getTime() / 1000 : undefined; });
-  const unread = !!id && !!lastActiveAt && (data.seen[id] ?? 0) < lastActiveAt && !open;
-  if (!id) return null;
-  return (
-    <ThreadListItemPrimitive.Root className="conv-row">
-      <ThreadListItemPrimitive.Trigger className={"conv-item" + (unread ? " unread" : "")} aria-current={open ? "page" : undefined}>
-        {employee ? <EmployeeMark employee={employee} size={24} /> : <span />}
-        <span className="t">{kind === "work" && conversation ? data.titleOf(conversation) : <ThreadListItemPrimitive.Title fallback="Conversation" />}</span>
-        {unread && <span className="dot" aria-label="unread" />}
-      </ThreadListItemPrimitive.Trigger>
-      {kind === "conversation" && <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild><button className="icon-btn conv-actions" aria-label={"Actions for " + (title ?? "conversation")}><Icon n="more" sm /></button></DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content className="menu-pop" align="end" sideOffset={6} aria-label="Conversation actions">
-            <DropdownMenu.Item className="menu-item" onSelect={() => { setName(title ?? ""); setRenaming(true); }}>Rename</DropdownMenu.Item>
-            {archived
-              ? <DropdownMenu.Item className="menu-item" onSelect={() => aui.threadListItem.unarchive()}>Unarchive</DropdownMenu.Item>
-              : <DropdownMenu.Item className="menu-item" onSelect={() => aui.threadListItem.archive()}>Archive</DropdownMenu.Item>}
-            <DropdownMenu.Item className="menu-item danger" onSelect={() => setDeleting(true)}>Delete</DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>}
-      <Dialog.Root open={renaming} onOpenChange={setRenaming}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="modal small" aria-describedby={undefined}>
-            <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) { aui.threadListItem.rename(name.trim()); setRenaming(false); } }}>
-              <Dialog.Title className="h">Rename conversation</Dialog.Title>
-              <input className="field-input" aria-label="Conversation name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoFocus />
-              <div className="btnrow"><Dialog.Close asChild><button type="button" className="btn">Cancel</button></Dialog.Close><button className="btn primary" disabled={!name.trim()}>Save</button></div>
-            </form>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-      <AlertDialog.Root open={deleting} onOpenChange={setDeleting}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="scrim" />
-          <AlertDialog.Content className="modal small">
-            <AlertDialog.Title className="h">Delete this conversation?</AlertDialog.Title>
-            <AlertDialog.Description>It is removed for good, for you and for {employee?.name ?? "the employee"}.</AlertDialog.Description>
-            <div className="btnrow">
-              <AlertDialog.Cancel asChild><button className="btn">Cancel</button></AlertDialog.Cancel>
-              <AlertDialog.Action asChild><button className="btn danger" onClick={() => aui.threadListItem.delete()}>Delete</button></AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
-    </ThreadListItemPrimitive.Root>
-  );
+  const data=useWorkspace();
+  const nav=useNav();
+  const aui=useAui();
+  const item=useAuiState(s=>s.threadListItem);
+  const [deleting,setDeleting]=useState(false);
+  const id=item.remoteId;
+  const employee=data.employees.find(e=>e.id===item.custom?.employeeId);
+  const conversation=data.conversations.find(c=>c.id===id);
+  const open=nav.view.name==="thread"&&nav.view.id===id;
+  const lastActiveAt=item.lastMessageAt?.getTime();
+  const unread=!!id&&!!lastActiveAt&&(data.seen[id]??0)<lastActiveAt/1000&&!open;
+  if(!id)return null;
+  return <>
+    <ThreadListItem leading={employee&&<EmployeeMark employee={employee} size={24}/>}
+      titleContent={item.custom?.kind==="work"&&conversation?data.titleOf(conversation):undefined}
+      trailing={unread&&<span className="dot" aria-label="unread"/>} active={open}
+      canManage={item.custom?.kind==="conversation"} actionLabel={"Actions for "+(item.title??"conversation")} onDelete={()=>setDeleting(true)}/>
+    <AlertDialog.Root open={deleting} onOpenChange={setDeleting}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="scrim"/>
+        <AlertDialog.Content className="modal small">
+          <AlertDialog.Title className="h">Delete this conversation?</AlertDialog.Title>
+          <AlertDialog.Description>It is removed for good, for you and for {employee?.name??"the employee"}.</AlertDialog.Description>
+          <div className="btnrow"><AlertDialog.Cancel asChild><button className="btn">Cancel</button></AlertDialog.Cancel><AlertDialog.Action asChild><button className="btn danger" onClick={()=>aui.threadListItem.delete()}>Delete</button></AlertDialog.Action></div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  </>;
 }
-
 function ConversationList() {
-  const aui = useAui();
-  const items = useAuiState((s) => s.threads.threadItems);
-  const threadIds = useAuiState(s => s.threads.threadIds);
-  const archived = useAuiState((s) => s.threads.archivedThreadIds);
-  const hasMore = useAuiState((s) => s.threads.hasMore);
-  const loadError = useAuiState((s) => s.threads.loadError);
-  const { groups: nativeGroups, filteredIndices } = useThreadListGroups();
-  // Keep business-only draft suppression; native registry owns ordering and day rollover.
-  const groups = (nativeGroups ?? [{ label: "Conversations", indices: filteredIndices }])
-    .map(({ label, indices }) => [label, indices.filter(index => {
-      const item = items.find(item => item.id === threadIds[index]);
-      return item?.status === "regular" && !!item.remoteId;
-    })] as const);
-  // A visible tab can discover sessions created elsewhere or while it was closed.
-  useEffect(() => {
-    const wake = () => { if (document.visibilityState === "visible") void aui.threads.reload(); };
-    document.addEventListener("visibilitychange", wake);
-    return () => document.removeEventListener("visibilitychange", wake);
-  }, [aui]);
-  return <ThreadListPrimitive.Root aria-label="Conversations">
-    {groups.map(([g, indices]) => indices.length > 0 && (
-      <div key={g}>
-        <div className="sect"><span>{g}</span></div>
-        {indices.map(index => <ThreadListPrimitive.ItemByIndex key={threadIds[index]} index={index} components={{ ThreadListItem: ConversationItem }} />)}
-      </div>
-    ))}
-    {archived.length > 0 && <div><div className="sect"><span>Archived</span></div><ThreadListPrimitive.Items archived>{() => <ConversationItem />}</ThreadListPrimitive.Items></div>}
-    {hasMore && <ThreadListPrimitive.LoadMore className="nav-item">Load more conversations</ThreadListPrimitive.LoadMore>}
-    {loadError != null && <button className="nav-item" onClick={() => void aui.threads.reload()}>Retry conversation list</button>}
-  </ThreadListPrimitive.Root>;
+  const aui=useAui();
+  const archived=useAuiState(s=>s.threads.archivedThreadIds);
+  const hasMore=useAuiState(s=>s.threads.hasMore);
+  const loadError=useAuiState(s=>s.threads.loadError);
+  useEffect(()=>{
+    const wake=()=>{if(document.visibilityState==="visible")void aui.threads.reload();};
+    document.addEventListener("visibilitychange",wake);
+    return()=>document.removeEventListener("visibilitychange",wake);
+  },[aui]);
+  return <ThreadList Item={ConversationItem} persistedOnly showNew={false} footer={<>
+    {archived.length>0&&<div><div className="sect">Archived</div><ThreadListPrimitive.Items archived>{()=> <ConversationItem/>}</ThreadListPrimitive.Items></div>}
+    {hasMore&&<ThreadListPrimitive.LoadMore className="nav-item">Load more conversations</ThreadListPrimitive.LoadMore>}
+    {loadError!=null&&<button className="nav-item" onClick={()=>void aui.threads.reload()}>Retry conversation list</button>}
+  </>}/>;
 }
 
 function Shell() {
@@ -305,7 +253,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           </div>
           <div className="rail-scroll">
             <nav className="nav" aria-label="Main">
-              <ThreadListPrimitive.New className="nav-item" aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListPrimitive.New>
+              <ThreadListNew className="nav-item" aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListNew>
               <button className="nav-item" onClick={() => { setSearch(true); setDrawer(false); }}><Icon n="search" />Search<span className="kbd only-desktop">⌘K</span></button>
               <button className="nav-item" onClick={() => go({ name: "work" })} aria-current={view.name === "work" ? "page" : undefined}><Icon n="work" />Work{needsCount > 0 && <span className="count attn">{needsCount}</span>}</button>
               <button className="nav-item" onClick={() => go({ name: "connections" })} aria-current={view.name === "connections" ? "page" : undefined}><Icon n="plug" />Connections</button>

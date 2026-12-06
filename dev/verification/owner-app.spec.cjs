@@ -555,10 +555,10 @@ test("native remote thread lifecycle and feedback persist across reload", async 
   }
   await openActions(initial);
   await page.getByRole("menuitem", { name: "Rename" }).click();
-  const naming = page.getByRole("dialog", { name: "Rename conversation" });
-  await naming.getByRole("textbox", { name: "Conversation name" }).fill(renamed);
+  const naming = page.getByRole("textbox", { name: "Rename thread" });
+  await naming.fill(renamed);
   const rename = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
-  await naming.getByRole("button", { name: "Save" }).click();
+  await naming.press("Enter");
   expect((await rename).ok()).toBeTruthy();
   await page.reload();
   await openActions(renamed);

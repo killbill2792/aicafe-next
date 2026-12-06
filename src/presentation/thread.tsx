@@ -6,7 +6,7 @@ import { Monitor } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   SelectionToolbarPrimitive, defaultDirectiveFormatter,
-  unstable_useSlashCommandAdapter, useAui, useAuiState, type TriggerAdapter, type Unstable_SlashCommand,
+  unstable_useSlashCommandAdapter, useAuiState, type TriggerAdapter, type Unstable_SlashCommand,
 } from "@assistant-ui/react";
 import type { ConversationHistory } from "../application/conversation-contract";
 import { type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
@@ -105,7 +105,7 @@ function ProactiveHeader() {
   const proactive=useAuiState(s=>s.message.metadata.custom.proactive===true);
   return employee&&proactive?<div className="meta-line"><EmployeeMark employee={employee} size={22}/><span><b>{employee.name}</b> · Started on their own</span></div>:null;
 }
-const NativeToolFallback: typeof ToolFallback = props => props.messages!==undefined
+const NativeToolFallback: import("@assistant-ui/react").ToolCallMessagePartComponent = props => props.messages!==undefined
   ? <TaskCard part={props}/>
   : <ToolFallback {...props} toolName={toolLabel(props.toolName)} result={props.artifact==="native_result_unavailable"?undefined:props.result}/>;
 const conversationComponents = { TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, UserText: DirectiveText };
