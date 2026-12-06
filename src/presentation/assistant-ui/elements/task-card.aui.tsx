@@ -15,7 +15,7 @@ import {
   type ToolCallMessagePartStatus,
 } from "@assistant-ui/react";
 import { type FC, useState } from "react";
-import { MessageMarkdown as MarkdownText } from "../../rich";
+import { MarkdownText } from "./markdown-text";
 import {
   formatUnknownValue,
   offersInterruptAction,

@@ -288,7 +288,7 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  img: function Image({ className, src, alt, node: _node, ...props }) {
+  img: function Image({ className, src, alt, ...props }) {
     const origins = useContext(ImageOriginsContext);
     const [approved, setApproved] = useState<string>();
     const url = typeof src === "string" ? src : undefined;
