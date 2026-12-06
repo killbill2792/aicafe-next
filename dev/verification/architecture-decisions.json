@@ -7166,6 +7166,11 @@
           "name": "Maintained registry Thread and ThreadList control",
           "reference": "https://github.com/assistant-ui/assistant-ui/tree/d640d5107d1e12d90047768d2bc6ff6ffbfd0e4b/packages/ui/src/components/react/assistant-ui/elements",
           "result": "Use stock compatible registry Thread and current ThreadList with upstream Radix helpers and existing design tokens, adapting import paths and existing Markdown wiring only. Control renders both using installed runtime before replacing production components. No new package, state engine, service or workflow."
+        },
+        {
+          "name": "Native task selectors and maintained Markdown privacy",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/d74944a521694360c1e7109959be33283cf1ccab/packages/ui/src/components/react/assistant-ui/elements",
+          "result": "Use registry AgentStatus/TaskTray on runtime thread.tasks, and maintained MarkdownText with explicit empty remote image origin policy. No duplicate task store, custom image gate, or dependency upgrade."
         }
       ],
       "ownership": "Assistant UI owns presentation and native registry/execution semantics, OpenAI owns conversation and saved items, existing business MCP/grant and dispatch receipt own authorization. No additional storage or service. Existing widget interaction endpoint preserves state per native call including edits. #39 recovery remains distinct.",
@@ -7297,6 +7302,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Existing tests now target actual registry DOM slots and inline native rename, while preserving functional assertions. New exact-head browser verification pending."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Prior application adoption run 47710116293 all seven jobs passed. New independent controls for nested native task projection and maintained remote image gate precede app wiring; first run 47714857121 stopped at architecture inventory."
         }
       ],
       "changes": [
@@ -7371,6 +7380,16 @@
           "after": "1204a382c4dd1d76bb5f8bbf8abcc62beac650b27a7c8dca70aeff5c9cecf3d1"
         },
         {
+          "id": "artifact:src/presentation/assistant-ui/elements/agent-status.aui.tsx",
+          "before": null,
+          "after": "5f1bc3d2d70d5f9c3776302991e525c86784a9efb384e8b3b5a43b7a4e272152"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/agent-status.tsx",
+          "before": null,
+          "after": "a1a73ae9f71d8c7c9980274ae78fc22b33890c35c2351779d9a691a08a2f244b"
+        },
+        {
           "id": "artifact:src/presentation/assistant-ui/elements/attachment-state.ts",
           "before": null,
           "after": "607332c365b300a49a435236dae3ff67e45d2f1ce9b99b35333fc6629edbc89c"
@@ -7399,6 +7418,11 @@
           "id": "artifact:src/presentation/assistant-ui/elements/image.tsx",
           "before": null,
           "after": "1fbf651b7fa12d36eb19e7e6d2eb49e5d227f2c92297aed43b9e22a9c850a1bd"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/markdown-text.tsx",
+          "before": null,
+          "after": "76e4e45eff0a66f9af3460e3adc80062fb61b0b466344e0c1d8c52e9c16e96e1"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/media-player.tsx",
@@ -7453,7 +7477,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/registry-control.test.tsx",
           "before": null,
-          "after": "45a9d4949e480342e47226cd60d9cd42e730d0e4a96c4409ac58bd5744ad2fbc"
+          "after": "e7e08b861a35f17cc8d7ef20c5769aed506629c813b5c066ccbbf1fa82c02584"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/ui/avatar.tsx",
@@ -7469,6 +7493,11 @@
           "id": "artifact:src/presentation/assistant-ui/ui/input.tsx",
           "before": null,
           "after": "484fb793467ac26735823da9d3b177679fe203677da1131905cfba3235e062f2"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/popover.tsx",
+          "before": null,
+          "after": "418d53a474b1e3161faebcd4449a2254bf6686da5b7bfab052dc5c44e83157c2"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/ui/skeleton.tsx",
@@ -7558,7 +7587,17 @@
         {
           "id": "external-interface:presentation:@assistant-ui/react",
           "before": "c6920321cf8c0e3c82e956aa84e8def90abbf747fcb91082105e5df64b4e03c2",
-          "after": "a65200ab62fcd3f7f96a66c1fcbb7b4be99ac97e072aeb3eaf29dfd1a156e08e"
+          "after": "ab362a8270924a62912bb2165e166410ae14e623fab128aae6f2d31e7f158b1e"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react-markdown",
+          "before": "cea5ed5d704404f009b3d66b5195b7926664f7714516f7d3c041d2bde3f2fed1",
+          "after": "c7c448646ecb888260c01c2122f22a455d9384d1df8b4a1e74f7f0f5c98113f4"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react-markdown/styles/dot.css",
+          "before": null,
+          "after": "71d58ec231a4b71f0d6700a8a7e5e063e24a5308f935a8aff837fce394a67f61"
         },
         {
           "id": "external-interface:presentation:class-variance-authority",
@@ -7568,17 +7607,17 @@
         {
           "id": "external-interface:presentation:lucide-react",
           "before": "9cb25c8ecdd5a928a15fa1e0febf386c565780451622adaf9de6697931362913",
-          "after": "914d673c51ced1f9fb5d80f2a00c2ec6be61411f31d8a27933d7f50d4a5a7c15"
+          "after": "54c36ea2c433e3bcc272f8b11cab1629067bdd2be55b8c96361a3a62aa3b203d"
         },
         {
           "id": "external-interface:presentation:radix-ui",
           "before": "608698fc4f7c2f073536cc725a664384cf11d7445e25f3ebf75cdd6c6fb0a566",
-          "after": "7a7f71b862294741e61eb4d33c0637ce7cc7ab2ef4ecabdedcf239825e855c17"
+          "after": "530b26cab561d1afd34fbf8e9a225408c96d95205bf731e4b6950309d82921b0"
         },
         {
           "id": "external-interface:presentation:react",
           "before": "9111c04a8eac39a83e4caa50b40b6c60b31779d8b39db11945403b4a5dde9914",
-          "after": "3d55b7004092d874059aade6c2f1ffd98a8f216356ecd7e999f775e36456cbaa"
+          "after": "bbe90d9fe6c69e8d2c4d372094a2674d04e926a5d8875cf0ea41af54f7fad541"
         },
         {
           "id": "external-interface:presentation:react-dom",
@@ -7589,6 +7628,11 @@
           "id": "external-interface:presentation:react-dom/server",
           "before": null,
           "after": "b847035cbe8b2e5be1b64d24adb128e7f46c39395932f0e93db6bfe25d6b10da"
+        },
+        {
+          "id": "external-interface:presentation:remark-gfm",
+          "before": "82b69401552a938dd494e374b5b74bc094c2d764081283f0d3a8035a5a24a962",
+          "after": "c08e6aca03fb8d97e8ecce7451e19b53b5db6e7bca9b87bc8fd236be41221ee8"
         },
         {
           "id": "external-interface:presentation:vitest",
