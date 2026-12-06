@@ -687,7 +687,8 @@ test("native hosted computer grants access, signs in privately, streams executio
     await page.locator(".composer").getByRole("button", { name: "Send", exact: true }).click();
   };
   await send("Fixture native widget report");
-  await expect(page.getByText("Fixture chart and widget ready.")).toBeVisible();
+  // The shared native-widget fixture now includes delegation, two specs, reasoning and a chart before its final text.
+  await expect(page.getByText("Fixture chart and widget ready.")).toBeVisible({ timeout: 30000 });
   await expect(page.locator(".composer").getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   const frame = page.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe");
   await frame.getByRole("button", { name: "Add locally" }).click();
