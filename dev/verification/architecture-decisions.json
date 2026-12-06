@@ -7281,6 +7281,22 @@
         {
           "path": "src/presentation/assistant-ui/registry-control.test.tsx",
           "observation": "Owner-directed stock reference control using native useLocalRuntime and maintained Thread/ThreadList without AI Cafe wrappers or model calls. Run 47709304486 stopped at architecture fingerprints before the test; no control pass claimed."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Control run 47709436299 deterministic passed 222 tests including stock Thread and ThreadList render on installed native runtime, before app adoption."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Replace app-owned message renderer, composer shell and grouping with actual maintained registry Thread; business identity, native slash/mention adapters, owner status, artifact access and approvals remain extensions."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Replace app-owned row/menu/rename/grouping with maintained ThreadList and ThreadListItem, retaining only business identity, work-thread protection, confirmation and existing native archive/pagination."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing tests now target actual registry DOM slots and inline native rename, while preserving functional assertions. New exact-head browser verification pending."
         }
       ],
       "changes": [
@@ -7307,7 +7323,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "7f23bd598fe28eb852fbb88b349456ef079b31014ae154b1e2730cbf5920ebfb"
+          "after": "9c3f9ff920f9dfc464cef0ad144c24682105a48abe7cc7df035a44ece84bb8a1"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7362,7 +7378,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/attachment.aui.tsx",
           "before": null,
-          "after": "4333b4fdf938712eb638d1ed29eff95baf250b3caa9503d43b7c540b24dab4dc"
+          "after": "515a9aea0267f95caaa40b0658843b81729cd834b136647b2b87dd7a96530b38"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/command-palette.tsx",
@@ -7407,12 +7423,12 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread-list.aui.tsx",
           "before": null,
-          "after": "103702dc04f9396b2ec2806f8eef17fdc3620109fbe0ad4506c95604e832ed1c"
+          "after": "42a795cb1483a3dfc3d6ab1a4dfeb7ba54630494ef0ee842f69f8f4bdc876a2b"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
           "before": null,
-          "after": "6129e2329cdddf7cb3d8a55a73f765fd5c978631a04545bebcae77ed1b30584d"
+          "after": "a6207b2612475402003ae7bd269b9ac765b437e5e278c54613884cdb5f26c201"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
@@ -7433,11 +7449,6 @@
           "id": "artifact:src/presentation/assistant-ui/hooks/use-attachment-src.ts",
           "before": null,
           "after": "623a755cc073a0428704d954f1b34600f884451991c650bddfc0b016d6ff3864"
-        },
-        {
-          "id": "artifact:src/presentation/assistant-ui/hooks/use-thread-list-groups.ts",
-          "before": null,
-          "after": "0787a67a9a51071505f67d343d4c43e25f6ec50034a10bedac4540b320745d8d"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/registry-control.test.tsx",
@@ -7492,7 +7503,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": "907ec65177127af0b71bfb83daaa8827fb7a7ee9c6ac258eddc0ec71a3dd3b2e",
-          "after": "8e5f656dc8be00006abb9cfa9bf7d1f7e0c872772536749ed85818ea04808cbd"
+          "after": "72da50f9b18f683052a6e43ac94deff7aecdc091f17915ac1490f636086c9a8c"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
@@ -7512,12 +7523,12 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "c2bd07b03e60dd91bf0910361192a6c15f39233c9036c4577a56a37c43c75b90",
-          "after": "66608f514f2fc551300f409f01a9f3b3bd6b2362f488671c2d257d987bd549cb"
+          "after": "55c53edbae8618ab981d59a49d012439be92c4707b2942812cc384d48044d957"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "49345fef9597bb4c62811a08935048f13df4e385355ba40659b406704c1e3815",
-          "after": "69f6ca2b38d521975e7f8825bbcb41406f33e79c5786d8161535b9f6fe549fbd"
+          "after": "dce800ce905a1c229f74ed8ebe8953896d884f743ef3352e477d32489af1ceef"
         },
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
@@ -7547,7 +7558,7 @@
         {
           "id": "external-interface:presentation:@assistant-ui/react",
           "before": "c6920321cf8c0e3c82e956aa84e8def90abbf747fcb91082105e5df64b4e03c2",
-          "after": "8c681b2d010d165015d23249583005f866f0e71d657a5029fc5484a743cf0794"
+          "after": "a65200ab62fcd3f7f96a66c1fcbb7b4be99ac97e072aeb3eaf29dfd1a156e08e"
         },
         {
           "id": "external-interface:presentation:class-variance-authority",
@@ -7567,7 +7578,7 @@
         {
           "id": "external-interface:presentation:react",
           "before": "9111c04a8eac39a83e4caa50b40b6c60b31779d8b39db11945403b4a5dde9914",
-          "after": "9bc74c222069072b137a20318736a5c3dd22a260e8f3eed29e396765fab24d38"
+          "after": "3d55b7004092d874059aade6c2f1ffd98a8f216356ecd7e999f775e36456cbaa"
         },
         {
           "id": "external-interface:presentation:react-dom",
@@ -7612,7 +7623,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "df799bdbf72caeebc0b6143202af97ab32d571e3bdd880701c3f7f455451817d",
-          "after": "0d1b355906becd58e0220c07716694b5987872efb63eee176338b9f3c4e52969"
+          "after": "7a5929e9d5fa56033d6df0b5a5922bf0b187d7791592c901af409e447ad087b8"
         },
         {
           "id": "transport:src/application/generative-ui.test.ts",
@@ -7635,9 +7646,19 @@
           "after": "8aa88c7bee12ae56d88988e2c1d7390dcc0f7af9ae2ce13a0d9a8fc1d749767b"
         },
         {
+          "id": "transport:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": null,
+          "after": "1c4fea8ba659616885845e1767f376360ebb7ad09dc335c129e5ccf0d473a402"
+        },
+        {
           "id": "transport:src/presentation/assistant-ui/utils/href.ts",
           "before": null,
           "after": "4d54efebc698bcd6b6b73cb331376caa3e63f1469da9344544c95f8fe08a33e7"
+        },
+        {
+          "id": "transport:src/presentation/thread.tsx",
+          "before": "8f84cddfe35059f1943a367bf5d5a8e5b0e5b327b9de25514f54a9de8bfba818",
+          "after": null
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
