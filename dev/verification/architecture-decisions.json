@@ -7194,7 +7194,7 @@
         {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
           "before": null,
-          "after": "69f5a107a102dac7e2d483df25e54a6a3274c57bea4aceba4e8b2517a3c68a6f"
+          "after": "608e3e1c322ac4bd525320c1e97f8f20a7d869712f4a67eb280946330d44b9eb"
         },
         {
           "id": "artifact:tests/cognitive-learning/recorded-evidence.check.cjs",
@@ -7525,7 +7525,7 @@
         {
           "id": "architecture-proposal:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "d3f29570bb45824f022ae1acba2413f32af6877e37a123033124a75683f5e331"
+          "after": "244959973585ae7f25d18eb94c7da29863bf58d367fe70bbf8330aa603ea68a6"
         },
         {
           "id": "architecture-proposal:docs/workforce/operating-manuals.md",
@@ -7540,7 +7540,7 @@
         {
           "id": "artifact:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "d3f29570bb45824f022ae1acba2413f32af6877e37a123033124a75683f5e331"
+          "after": "244959973585ae7f25d18eb94c7da29863bf58d367fe70bbf8330aa603ea68a6"
         },
         {
           "id": "artifact:docs/workforce/operating-manuals.md",
@@ -7570,7 +7570,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733",
-          "after": "8a94904d1facdac9f8cfb2095bddfde7fb32f6197ee43701408d78ead51d42ab"
+          "after": "26752e0ddf7639dcbcd85858ae912c035b75a052532bd68a530a9c78c79d4b15"
         },
         {
           "id": "external-interface:ai:node:util",
@@ -7580,7 +7580,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934",
-          "after": "c8a6a908401dca30edc3f70bc7f6963eafd3efafa93ae60566b605070fbd4fbd"
+          "after": "72290a9254ca76b2cb4977df5987687b1b26af2e606d128447ecf45385114705"
         },
         {
           "id": "runtime-env:application:AICAFE_WORKFORCE_SKILL_TEMPLATE_ID",
@@ -7607,9 +7607,9 @@
         "business-mcp",
         "business-auth-data-storage-sync"
       ],
-      "necessity": "Owner rejects manual learning selection. OpenAI memory/history guide supports independent shared memory and history bindings; actual two-memory-tool configuration rejected. Default workforce sessions attach shared cafe memory and individual history, allowing autonomous learning without owner mode selection. Existing shared store lock makes parallel roster initialization contend; serialize initial resource provisioning only.",
+      "necessity": "Owner rejects manual learning selection. OpenAI memory/history guide supports independent shared memory and history bindings; actual two-memory-tool configuration rejected. Default workforce sessions attach shared cafe memory and individual history, allowing autonomous learning without owner mode selection. Existing shared store lock makes parallel roster initialization contend; serialize initial resource provisioning only. The owner requests genuinely separate private notes with agent-directed selection, and action verification through human-executed changes rather than Toast write access. Current OpenAI notes CRUD and official scoped-tool example support a thin native API adapter where the provider rejects a second attached memory tool.",
       "ownership": "OpenAI owns pending actions, input events, memory and history; app owns actual scope/grant checks and opaque references. Existing private native note stores are preserved but simultaneous separate private notes remain unproven.",
-      "replacementImpact": "Remove manual selector, request parameter and digest dimension; no app memory router or new storage. Keep configured runtime native only and historical authorization tests. Native memory instructions specify confidentiality and verified business knowledge, not prescribed call order. No production change; independent parity required.",
+      "replacementImpact": "Remove manual selector, request parameter and digest dimension; no app memory router or new storage. Keep configured runtime native only and historical authorization tests. Native memory instructions specify confidentiality and verified business knowledge, not prescribed call order. No production change; independent parity required. Native private notes use the same authenticated employee MCP, native provider CRUD/pagination/CAS and existing receipt, not legacy SQL or a new engine. The professional responsibility clarifies owner-assisted actions and verified outcomes. No assertion that private information cannot leak through model output.",
       "authorization": "Owner Dec 6 instruction; no production deploy, destructive change, paid inference or premature merge. Independent review and live acceptance required.",
       "nativeAlternatives": [
         {
@@ -7621,6 +7621,16 @@
           "name": "Native memory/history",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
           "result": "Explicit scoped store ID; actual duplicate memory tool rejection requires separate session scopes, no transcript promotion."
+        },
+        {
+          "name": "OpenAI native notes endpoints and scoped tool example",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "One built-in memory per session verified; separate individual store reached by scoped direct native note API, lazy creation. No semantic search across that store is claimed."
+        },
+        {
+          "name": "Palantir decision-feedback design",
+          "reference": "https://www.palantir.com/docs/foundry/logic/faq#how-can-an-llm-learn-from-feedback",
+          "result": "Use current native session, owner prompt, automation, source readback and memory; no new action engine or Toast write."
         }
       ],
       "evidence": [
@@ -7667,6 +7677,18 @@
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
           "observation": "Previous configured-app test called retired employee_lessons and failed; new recorded native SDK and real HTTP fixture checks scoped store attachment, note correction CAS, later session and replacement reuse, owner business fact relationship lookup, revoked MCP grant and no legacy SQL AI writes. Existing historical PG and policy/vendor oracle tests remain. Does not prove live agent behavior; no claim of equivalent old synthetic token metrics."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "One grant-bound private_notes adapter exposes documented native OpenAI note list/retrieve/create/update/delete; no model-selected store IDs or content storage. Official data analyst personal/team scope example and current notes endpoints support the chosen integration pattern, not a turnkey native second memory tool."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Reuses existing current employee authorization, resource receipt and lifecycle lock; only creates private native memory store on first write; explicitly owns human-executed action follow-through. No Toast write, workflow engine or new permission."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Recorded SDK transport and real application/MCP test for private note isolation and CAS; actual mixed-scope confidentiality and model recall remain unverified."
         }
       ],
       "changes": [
@@ -7693,7 +7715,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
-          "after": "c00cebde72cd85ac6210f4a519eb9979e6ffb28450067ab9e301a21462d82dec"
+          "after": "97284aa1ddd520abb3173a04f36e83e0b6fbc3040576fd5d2f85dc915b7301f9"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -7713,7 +7735,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "7b8b7106a4f459e108aaa7ef0c74ef2f548906b5fe8be14e9168f1ccfd3beb92"
+          "after": "204bb6571ea1d6ef6485968eb8a294eab68ff295b17fba3eb6672d46754f9472"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -7738,7 +7760,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
-          "after": "130e9f39cec7563425ec2ef21ee1e129d833e94f5f07e5cd29af0dcd1824ca41"
+          "after": "43b4e56571080d75bd37eb66b7d95390ce96249d0aeca7cd3613d35eeffc887f"
         },
         {
           "id": "unclassified-artifact:.gitattributes",
