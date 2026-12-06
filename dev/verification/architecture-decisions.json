@@ -7268,6 +7268,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Run 47705514276 passed typecheck and 220 tests; one existing peer-vault assertion needed to include the encrypted scope header. Updated exact expected transport while retaining the same credential/origin and delegation assertions."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Wait for a real successful widget-interactions POST before reload. Native toolkit state recording is asynchronous; do not weaken the persistence assertion or use a fixed sleep."
         }
       ],
       "changes": [
@@ -7294,7 +7298,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "f5e1a7afef822b8567601440482cdf9338ece8ef4bc9b0bd7d5471d399b3ae4e"
+          "after": "7f23bd598fe28eb852fbb88b349456ef079b31014ae154b1e2730cbf5920ebfb"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
