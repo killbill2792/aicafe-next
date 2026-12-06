@@ -7525,7 +7525,7 @@
         {
           "id": "architecture-proposal:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "244959973585ae7f25d18eb94c7da29863bf58d367fe70bbf8330aa603ea68a6"
+          "after": "fe44bf1d8fd2f0c76d06e9ba586459c80417bf2e5d37b10676dc70748f5daacb"
         },
         {
           "id": "architecture-proposal:docs/workforce/operating-manuals.md",
@@ -7540,7 +7540,7 @@
         {
           "id": "artifact:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "244959973585ae7f25d18eb94c7da29863bf58d367fe70bbf8330aa603ea68a6"
+          "after": "fe44bf1d8fd2f0c76d06e9ba586459c80417bf2e5d37b10676dc70748f5daacb"
         },
         {
           "id": "artifact:docs/workforce/operating-manuals.md",
@@ -7607,9 +7607,9 @@
         "business-mcp",
         "business-auth-data-storage-sync"
       ],
-      "necessity": "Owner rejects manual learning selection. OpenAI memory/history guide supports independent shared memory and history bindings; actual two-memory-tool configuration rejected. Default workforce sessions attach shared cafe memory and individual history, allowing autonomous learning without owner mode selection. Existing shared store lock makes parallel roster initialization contend; serialize initial resource provisioning only. The owner requests genuinely separate private notes with agent-directed selection, and action verification through human-executed changes rather than Toast write access. Current OpenAI notes CRUD and official scoped-tool example support a thin native API adapter where the provider rejects a second attached memory tool.",
+      "necessity": "Owner rejects manual learning selection. OpenAI memory/history guide supports independent shared memory and history bindings; actual two-memory-tool configuration rejected. Default workforce sessions attach shared cafe memory and individual history, allowing autonomous learning without owner mode selection. Existing shared store lock makes parallel roster initialization contend; serialize initial resource provisioning only. The owner requests genuinely separate private notes with agent-directed selection, and action verification through human-executed changes rather than Toast write access. Current OpenAI notes CRUD and official scoped-tool example support a thin native API adapter where the provider rejects a second attached memory tool. Permanent native session failures require successor creation rather than reusing a terminal current-template session. Native session budget is not a reason to silently create another session.",
       "ownership": "OpenAI owns pending actions, input events, memory and history; app owns actual scope/grant checks and opaque references. Existing private native note stores are preserved but simultaneous separate private notes remain unproven.",
-      "replacementImpact": "Remove manual selector, request parameter and digest dimension; no app memory router or new storage. Keep configured runtime native only and historical authorization tests. Native memory instructions specify confidentiality and verified business knowledge, not prescribed call order. No production change; independent parity required. Native private notes use the same authenticated employee MCP, native provider CRUD/pagination/CAS and existing receipt, not legacy SQL or a new engine. The professional responsibility clarifies owner-assisted actions and verified outcomes. No assertion that private information cannot leak through model output.",
+      "replacementImpact": "Remove manual selector, request parameter and digest dimension; no app memory router or new storage. Keep configured runtime native only and historical authorization tests. Native memory instructions specify confidentiality and verified business knowledge, not prescribed call order. No production change; independent parity required. Native private notes use the same authenticated employee MCP, native provider CRUD/pagination/CAS and existing receipt, not legacy SQL or a new engine. The professional responsibility clarifies owner-assisted actions and verified outcomes. No assertion that private information cannot leak through model output. Reuse existing explicit owner activation and predecessor-linked dispatch receipts; no new retry daemon, scheduling engine or transcript mirror.",
       "authorization": "Owner Dec 6 instruction; no production deploy, destructive change, paid inference or premature merge. Independent review and live acceptance required.",
       "nativeAlternatives": [
         {
@@ -7631,6 +7631,11 @@
           "name": "Palantir decision-feedback design",
           "reference": "https://www.palantir.com/docs/foundry/logic/faq#how-can-an-llm-learn-from-feedback",
           "result": "Use current native session, owner prompt, automation, source readback and memory; no new action engine or Toast write."
+        },
+        {
+          "name": "OpenAI native failed session recovery",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
+          "result": "Fix cause; terminal failed session requires successor. A failed turn in a usable idle session is different. Check actual completed effects before retry; preserve prior native history and memory."
         }
       ],
       "evidence": [
@@ -7689,6 +7694,14 @@
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
           "observation": "Recorded SDK transport and real application/MCP test for private note isolation and CAS; actual mixed-scope confidentiality and model recall remain unverified."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "OpenAI terminal session failure requires a new session after cause fixed. Existing explicit owner activation now uses predecessor-linked native successor for failed hosted standing work, preserves prior work and scoped learning, and does not evade native spending limit."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing recorded SDK/real PostgreSQL integration extends prior successor test to permanently failed hosted session and repeated activation, budget stop, and no duplicate stores. Live recovery remains unverified."
         }
       ],
       "changes": [
@@ -7735,12 +7748,12 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "204bb6571ea1d6ef6485968eb8a294eab68ff295b17fba3eb6672d46754f9472"
+          "after": "b4831155c2feae7dc871172a988d779ed02d351c2349a4b4bb220c8c385be930"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
-          "after": "51f84c264f9772b91f1db82b045bcd008d882e523687546dcba5087eac214413"
+          "after": "71d59a0eca816c5c7dda7b4192f5a59b94d257e3e4570d0788f3bc2ef23486fa"
         },
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
