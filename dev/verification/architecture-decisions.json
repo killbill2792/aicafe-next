@@ -6916,6 +6916,10 @@
         {
           "path": "supabase/migrations/20261206013711_cafe_knowledge.sql",
           "observation": "Actual Supabase CLI v2.79.0 checksum-verified generation at 6214540 CI 47593921996 job 145906399394 emitted 20261206013711_cafe_knowledge.sql. One reviewed DDL relocated byte-identical except comment; common test bootstrap now applies it. Source-link tests 219/219 passed before relocation."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend the existing #43 shared fixture, not #27's independent hunk: two actual concurrent owner HTTP CAS requests, cross-tenant/non-contributor retirement denial, owner retirement with original attribution and immutable links, historical lookup, current absence and attempted exact-ID resurrection. No new test suite or runtime change; fresh CI pending."
         }
       ],
       "changes": [
@@ -6967,7 +6971,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
-          "after": "cfefd86b4bcf3a65837143d6c9688cc3b045e8593397f7294f101f2ef3bfc24d"
+          "after": "489f8dcd420604816b67b30a62612f8a4bcbec51b97559ca603ee91ca90ad356"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

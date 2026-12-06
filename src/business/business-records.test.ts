@@ -258,8 +258,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const patch = () => workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/"+record,{
         method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:1,replacement:corrected}),
       }), ["cafe-knowledge",record]);
-      const response = await patch();
-      expect(response.status).toBe(200);
+      // Two actual competing HTTP CAS requests must admit only one immutable revision.
+      const responses = await Promise.all([patch(), patch()]);
+      expect(responses.map(response=>response.status).sort()).toEqual([200,409]);
+      const response = responses.find(response=>response.status===200)!;
       expect(await response.json()).toMatchObject({ id: record, author: "owner", contributor_id: ids[0], revision: 2 });
       expect((await patch()).status).toBe(409);
     } finally { authorization.mockRestore(); }
@@ -371,6 +373,31 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .toMatchObject({id:laborId,links:laborLinks});
     expect(await call(3,"cafe_knowledge",{reference:laborRef})).toMatchObject([{id:laborId,links:laborLinks}]);
     expect(await call(2,"cafe_knowledge",{reference:laborRef})).toEqual([]);
+    // A linked shared record can be retired by the owner without losing the
+    // original contributor, historical evidence or isolation. No resurrection
+    // via the original remember request or a stale/current revision.
+    expect(await call(2,"revise_cafe_knowledge",{id:laborId,revision:1})).toHaveProperty("error");
+    expect(await call(3,"revise_cafe_knowledge",{id:laborId,revision:1})).toHaveProperty("error");
+    const retirementAuthorization=vi.spyOn(ownerHttp,"authorized").mockResolvedValue(ownerContext);
+    try {
+      const response=await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/"+laborId,{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:1}),
+      }),["cafe-knowledge",laborId]);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({id:laborId,revision:2,retired:true,author:"owner",contributor_id:ids[1],links:laborLinks});
+    } finally { retirementAuthorization.mockRestore(); }
+    expect(await call(3,"cafe_knowledge",{reference:laborRef})).toEqual([]);
+    expect(await call(3,"cafe_knowledge",{reference:laborRef,asOf:query.asOf})).toMatchObject([{id:laborId,revision:1,links:laborLinks}]);
+    expect(await call(1,"remember_cafe_knowledge",{id:laborId,subject:"synthetic:worked-hour-productivity",
+      topic:"Demand and labor",lesson:"Use actual worked hours and aligned sales, not scheduled hours",
+      source:"Synthetic verified source and licensed professional methods",effectiveFrom:"2026-01-01T00:00:00Z",links:laborLinks}))
+      .toHaveProperty("error");
+    expect(await call(1,"revise_cafe_knowledge",{id:laborId,revision:2})).toHaveProperty("error");
+    const retiredRows=await admin.query("select revision,retired,author,contributor_id,links from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,laborId]);
+    expect(retiredRows.rows).toMatchObject([
+      {revision:1,retired:false,author:"employee",contributor_id:ids[1],links:laborLinks},
+      {revision:2,retired:true,author:"owner",contributor_id:ids[1],links:laborLinks},
+    ]);
     const roleBoundary=await admin.query("select rolname,rolbypassrls,rolsuper from pg_roles where rolname in ('aicafe_workforce_app','aicafe_fixture_auth') order by rolname");
     expect(roleBoundary.rows).toEqual([{rolname:"aicafe_fixture_auth",rolbypassrls:false,rolsuper:false},{rolname:"aicafe_workforce_app",rolbypassrls:false,rolsuper:false}]);
     console.info("cafe-knowledge recall baseline and explicit page",JSON.stringify({
