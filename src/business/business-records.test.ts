@@ -16,6 +16,8 @@ import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { POST as employeeMcpPost } from "../../app/api/employee-mcp/route";
 import toastFixture from "../../dev/verification/team5-toast-fixture.cjs";
+import supplierFixture from "../../dev/verification/team5-supplier-fixture.cjs";
+import { promptUserTool } from "../application/generative-ui";
 import { Membership, WorkforceStore } from "./workforce-store";
 
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
@@ -1509,10 +1511,94 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
       body: JSON.stringify({ jsonrpc: "2.0", id: randomUUID(), method: "tools/call", params: { name: "toast_read", arguments: input(restaurantId) } }),
     }));
-    let nativeRequests = 0;
-    const native = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
-      fetch: async () => { nativeRequests++; throw Error("Direct café discovery must not execute a colleague"); } });
-    const workforce = new Workforce(new ManagedAgents(native, "fixture-model", endpoint), store, "team5-disposable-secret", connectLiveToast);
+    // Recorded native provider boundary only: actual owner handlers, SDK
+    // dispatch, membership, receipts, and vendor HTTP remain under test.
+    const supplier = supplierFixture.createSupplierFixture();
+    const supplierGet = async (path: string) => {
+      const response = await supplier.fetch(supplier.origin + path);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const sessionId = "sess_" + randomUUID(), turnId = "turn_" + randomUUID(), callId = "call_" + randomUUID();
+    const creationId = randomUUID();
+    let nativeRequests = 0, creates = 0, orderWrites = 0;
+    const nativeEvents: any[] = [], items: any[] = [];
+    let metadata: Record<string, string> = {};
+    let required: any[] = [], sessionTools: any[] = [];
+    let settled = false;
+    const promptArgs = { question: "What is the whole-milk recipe amount? Do you know the oat substitution amount, supplier pack conversion, or opening and closing ingredient counts?" };
+    const page = (data: unknown[]) => Response.json({ object: "list", data, has_more: false });
+    const native = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (resource, init) => {
+        nativeRequests++;
+        const request = new Request(resource, init), path = new URL(request.url).pathname;
+        if (isSavedAgentRead(path, request.method)) {
+          expect(path.endsWith("/team5-vendor-" + ids[1])).toBe(true);
+          return Response.json({ model: "fixture-model", tools: [{ ...businessTool,
+            transport: { type: "http", server_url: endpoint } }] });
+        }
+        if (path === "/v1/agents/sessions" && request.method === "POST") {
+          const body = await request.json();
+          expect(++creates).toBe(1);
+          expect(body.agent_id).toBe("team5-vendor-" + ids[1]);
+          expect(body.metadata).toMatchObject({ business_id: principals[1].businessId, employee_id: ids[1],
+            requester: principals[1].userId, kind: "conversation", request: creationId });
+          expect(body.vault_ids).toHaveLength(1);
+          expect(body.agent.tools).toEqual(expect.arrayContaining([
+            expect.objectContaining({ type: "mcp", server_label: "aicafe", credential_id: expect.any(String) }),
+            expect.objectContaining({ type: "function", name: "prompt_user" }),
+          ]));
+          metadata = body.metadata; sessionTools = body.agent.tools;
+          items.push({ type: "function_call", id: "item_" + callId, call_id: callId, turn_id: turnId,
+            name: "prompt_user", arguments: JSON.stringify(promptArgs), status: "completed" });
+          required = [{ type: "function_call", name: "prompt_user", call_id: callId, turn_id: turnId }];
+        } else if (path !== "/v1/agents/sessions/" + sessionId && !path.startsWith("/v1/agents/sessions/" + sessionId + "/")) {
+          throw Error("Unexpected recorded native request " + path);
+        }
+        if (path.endsWith("/items")) return page(items);
+        if (path.endsWith("/turns")) return page([{ id: turnId, status: required.length ? "waiting" : settled ? "completed" : "in_progress", subagent_id: null }]);
+        if (path.endsWith("/artifacts")) return page([]);
+        if (path.endsWith("/events") && request.method === "POST") {
+          const { events } = await request.json();
+          expect(events).toHaveLength(1);
+          const event = events[0];
+          const pending = required[0];
+          if (event.type === "agent.session.input.tool_result" && pending?.type === "function_call" &&
+              event.call_id === callId && event.turn_id === turnId && event.success === true) {
+            items.push({ type: "function_call_output", id: "result_" + callId, call_id: callId,
+              turn_id: turnId, status: "completed", error: null, output: event.output });
+          } else if (event.type === "agent.session.input.mcp_approval_request_result" &&
+              pending?.type === "mcp_approval_request" && event.request_id === pending.request_id &&
+              event.response?.type === "mcp_tool_call" && ["approve", "deny"].includes(event.response.decision)) {
+            if (event.response.decision === "approve") {
+              const { quoteId } = JSON.parse(pending.request.arguments);
+              const grant = supplier.ownerAuthorize(quoteId);
+              const result = await supplier.fetch(supplier.origin + "/orders", {
+                method: "POST", headers: { "Content-Type": "application/json",
+                  "Idempotency-Key": event.request_id, "X-Fixture-Approval": grant },
+                body: JSON.stringify({ quoteId }),
+              });
+              expect(result.status).toBe(201);
+              orderWrites++;
+              // Do not pass the write response or order ID to the evaluator.
+            }
+            settled = true;
+          } else {
+            return Response.json({ error: { message: "No matching pending native action" } }, { status: 409 });
+          }
+          nativeEvents.push(event); required = [];
+          return new Response(null, { status: 202 });
+        }
+        return Response.json({ id: sessionId, metadata, agent: { id: "team5-vendor-" + ids[1],
+          model: "fixture-model", tools: sessionTools }, status: required.length ? "requires_action" : settled ? "idle" : "in_progress",
+          environment: { type: "openai_hosted", id: "env_" + sessionId }, required_actions: required });
+      },
+    }, (employee, token) => {
+      expect(employee).toBe(ids[1]); expect(token).toBe(tokens[1]);
+    });
+    const workforce = new Workforce(new ManagedAgents(native, "fixture-model", endpoint,
+      [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }]),
+      store, "team5-disposable-secret", connectLiveToast);
     const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({
       workforce, membership: new Membership(control, "team5-fixture-publishable"),
     });
@@ -1698,8 +1784,51 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(projection.split("\n").some(line => line.startsWith(id + "\t"))).toBe(true);
       expect(await tool(1, "cafe_knowledge", recipeQuery)).toEqual([]);
       expect(await tool(1, "cafe_knowledge", { subject: oatSubject })).toEqual([]);
-      const recipe = { subject, topic: "Recipe whole milk", lesson: "8 fl oz whole milk",
-        source: "Synthetic owner answer, November 9", conceptIds: wholeConcepts, effectiveFrom: "2026-11-01T00:00:00Z" };
+      expect(nativeRequests).toBe(0);
+      const ownerHeaders = (index: number) => ({ Authorization: "Bearer " + ownerTokens[index],
+        "x-aicafe-business-id": principals[index].businessId, "Content-Type": "application/json" });
+      const conversationRequest = (index: number, operation?: string, body?: object) => {
+        const path = [sessionId, ...(operation ? [operation] : [])];
+        return managedConversationRequest(new Request("https://mcp.fixture.test/api/conversations/" + path.join("/"),
+          { method: body ? "POST" : "GET", headers: ownerHeaders(index), ...(body ? { body: JSON.stringify(body) } : {}) }), path);
+      };
+      // Owner opens an actual conversation; the recorded native function call
+      // asks for missing evidence instead of inventing a recipe or conversion.
+      const created = await workforceRequest(new Request("https://mcp.fixture.test/api/workforce/" + ids[1] + "/conversations", {
+        method: "POST", headers: ownerHeaders(1), body: JSON.stringify({ requestId: creationId,
+          title: "Verify unfamiliar milk recipe and supply", input: "Investigate the actual menu variant, recipe and missing stock evidence." }),
+      }), [ids[1], "conversations"]);
+      expect(created.status, await created.clone().text()).toBe(201);
+      expect(await created.json()).toMatchObject({ id: sessionId, status: "requires_action" });
+      const history = async () => {
+        const response = await conversationRequest(1);
+        expect(response.status, await response.clone().text()).toBe(200);
+        return response.json();
+      };
+      const pendingHistory = await history();
+      expect(pendingHistory.promptActions).toEqual([{ callId, turnId }]);
+      expect(pendingHistory.items).toEqual(expect.arrayContaining([expect.objectContaining({
+        type: "function_call", name: "prompt_user", call_id: callId, arguments: promptArgs,
+      })]));
+      const answer = { wholeMilkFlOz: 8, oatMilkFlOz: null, packConversion: null, openingCount: null, closingCount: null };
+      const answerBody = { callId, turnId, output: answer };
+      expect((await conversationRequest(0, "tool-results", answerBody)).status).toBe(404);
+      expect((await conversationRequest(1, "tool-results", { ...answerBody, callId: "unknown" })).status).toBe(409);
+      expect(nativeEvents).toHaveLength(0);
+      expect((await conversationRequest(1, "tool-results", answerBody)).status).toBe(202);
+      expect(nativeEvents).toEqual([{ type: "agent.session.input.tool_result", call_id: callId, turn_id: turnId,
+        success: true, output: JSON.stringify(answer) }]);
+      const answered = await history();
+      expect(answered.promptActions).toEqual([]);
+      const ownerAnswer = answered.items.find((item: any) => item.call_id === callId).output;
+      expect(ownerAnswer).toEqual(answer);
+      expect((await conversationRequest(1, "tool-results", answerBody)).status).toBe(409);
+      expect(nativeEvents).toHaveLength(1);
+      // Actual native output is the source for the remembered amount. Unknown
+      // fields remain null: no calculated conversion, stock balance or waste.
+      const afterAnswerRequests = nativeRequests;
+      const recipe = { subject, topic: "Recipe whole milk", lesson: ownerAnswer.wholeMilkFlOz + " fl oz whole milk",
+        source: "Synthetic owner answer, November 9; native call " + callId, conceptIds: wholeConcepts, effectiveFrom: "2026-11-01T00:00:00Z" };
       expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[0], ...recipe })).toMatchObject({
         id: knowledgeIds[0], revision: 1, contributor_id: ids[1], subject, concept_ids: wholeConcepts,
       });
@@ -1754,6 +1883,63 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await tool(2, "remember_cafe_knowledge", { id: knowledgeIds[2], ...lesson })).toMatchObject({ id: knowledgeIds[2] });
       expect(await tool(2, "cafe_knowledge", recipeQuery)).toMatchObject([{ id: knowledgeIds[0], revision: 2 }]);
       expect(await tool(0, "cafe_knowledge", { subject: laborSubject })).toEqual([]);
+      expect(nativeRequests).toBe(afterAnswerRequests);
+      // Explicit recorded provider action requests, not model-generated
+      // procurement. The owner decides; the fixture vendor is independent.
+      const quotes = await supplierGet("/quotes");
+      const [early, late] = quotes;
+      expect([early.totalCents, late.totalCents]).toEqual([5400, 4800]);
+      expect(await supplierGet("/orders")).toEqual([]);
+      const requestApproval = (quote: { id: string }) => {
+        expect(required).toEqual([]);
+        settled = false;
+        const requestId = "approval_" + randomUUID();
+        required = [{ type: "mcp_approval_request", request_id: requestId, turn_id: turnId,
+          request: { server_label: "synthetic_supplier", name: "place_order", arguments: JSON.stringify({ quoteId: quote.id }),
+            message: "Authorize this specific 12-liter synthetic supplier order?" } }];
+        return requestId;
+      };
+      const deniedId = requestApproval(late);
+      expect((await history()).approvals).toMatchObject([{ id: deniedId, tool: "place_order", server: "synthetic_supplier" }]);
+      expect((await conversationRequest(0, "approvals", { requestId: deniedId, decision: "approve" })).status).toBe(404);
+      expect(orderWrites).toBe(0);
+      expect((await conversationRequest(1, "approvals", { requestId: deniedId, decision: "deny" })).status).toBe(202);
+      expect((await history()).approvals).toEqual([]);
+      expect(await supplierGet("/orders")).toEqual([]);
+      const approvedId = requestApproval(early);
+      expect((await history()).approvals).toMatchObject([{ id: approvedId }]);
+      expect((await conversationRequest(1, "approvals", { requestId: deniedId, decision: "approve" })).status).toBe(409);
+      // Current owner authority, not the stored recipe, gates dispatch.
+      await admin.query("update public.memberships set can_see_profit=false where user_id=$1", [principals[1].userId]);
+      try {
+        expect((await conversationRequest(1, "approvals", { requestId: approvedId, decision: "approve" })).status).toBe(403);
+        expect(await supplierGet("/orders")).toEqual([]);
+      } finally {
+        await admin.query("update public.memberships set can_see_profit=true where user_id=$1", [principals[1].userId]);
+      }
+      expect((await conversationRequest(1, "approvals", { requestId: approvedId, decision: "approve" })).status).toBe(202);
+      expect((await history()).approvals).toEqual([]);
+      expect((await conversationRequest(1, "approvals", { requestId: approvedId, decision: "approve" })).status).toBe(409);
+      expect(nativeEvents.slice(1)).toEqual([
+        { type: "agent.session.input.mcp_approval_request_result", request_id: deniedId, response: { type: "mcp_tool_call", decision: "deny" } },
+        { type: "agent.session.input.mcp_approval_request_result", request_id: approvedId, response: { type: "mcp_tool_call", decision: "approve" } },
+      ]);
+      expect(orderWrites).toBe(1);
+      const orders = await supplierGet("/orders");
+      expect(orders).toMatchObject([{ quoteId: early.id, quantityLiters: 12, totalCents: 5400, status: "accepted" }]);
+      expect(orders).toHaveLength(1);
+      const orderId = orders[0].id;
+      expect(await supplierGet("/orders/" + orderId)).not.toHaveProperty("receiptId");
+      supplier.vendorDeliver(orderId); // external fixture event, not an agent assertion
+      const receipt = await supplierGet("/orders/" + orderId);
+      expect(receipt).toMatchObject({ id: orderId, status: "delivered", receiptId: expect.any(String), quantityLiters: 12, totalCents: 5400 });
+      // The recorded supplier effect is not proof of physical consumption.
+      // Independently observe a later menu availability change through MCP.
+      fixtures[1].releaseFollowup();
+      const followup = await tool(2, "toast_read", input(fixtures[1].restaurantId));
+      expect(followup.payload).toMatchObject([{ guid: oatGuid, status: "QUANTITY", quantity: 40 }]);
+      expect(await tool(2, "cafe_knowledge", { subject: oatSubject })).toEqual([]);
+      const afterApprovalRequests = nativeRequests;
       // A different role replaces the original contributor and directly
       // discovers the current fact and selective experience in a fresh client.
       await admin.query("update aicafe_workforce.employees set state='removed' where id=$1", [ids[1]]);
@@ -1773,7 +1959,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         { revision: 1, author: "employee", contributor_id: ids[1] },
         { revision: 2, author: "owner", contributor_id: ids[1] },
       ]);
-      expect(nativeRequests).toBe(0);
+      expect(nativeRequests).toBe(afterApprovalRequests);
+      expect(creates).toBe(1);
       expect(unexpected).toEqual([]);
     } finally {
       for (const client of clients) if (client) await client.close();
@@ -1781,10 +1968,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
       await admin.query("delete from aicafe_workforce.cafe_knowledge where id=any($1::uuid[])", [knowledgeIds]);
+      await admin.query("delete from aicafe_workforce.work_requests where recipient_id=any($1::uuid[])", [ids]);
       await admin.query("delete from aicafe_workforce.employees where id=any($1::uuid[])", [ids]);
       await admin.query("delete from public.memberships where user_id=any($1::uuid[])", [principals.map(p => p.userId)]);
     }
-  }, 45000);
+  }, 60000);
 
   it("carries an unfamiliar business objective into native work and a named handoff", async () => {
     const requester = "55555555-2222-4555-8555-555555555551";
