@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-mcp";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { AccessError, employeeDisplay, type Workforce } from "./workforce";
@@ -116,6 +117,47 @@ export async function workforceRequest(request: Request, path: string[]) {
       return json({ templates: workforceRoster().map((template) => ({
         name: template.name, role: template.title, objectives: template.responsibilities.join("\n"),
       })) });
+    }
+    if (id === "cafe-knowledge" && !child && !rest.length) {
+      const actor = { id: owner.userId, kind: "owner" as const };
+      if (!operation && request.method === "GET") {
+        const params = new URL(request.url).searchParams;
+        const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
+          ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),
+             kind:params.get("referenceKind"),id:params.get("referenceId")} : undefined;
+        const parsed = cafeKnowledgeQuery.safeParse({
+          reference,
+          subject: params.get("subject") ?? undefined,
+          search: params.get("search") ?? undefined,
+          asOf: params.get("asOf") ?? undefined,
+          pageSize: params.has("pageSize") ? Number(params.get("pageSize")) : undefined,
+          offset: params.has("offset") ? Number(params.get("offset")) : undefined,
+        });
+        if (!parsed.success) throw new AccessError(400, "The request fields are invalid.");
+        return await workforce.withOwnerRead(owner, async connection => {
+          const discovered = await workforce.store.cafeKnowledge(owner.businessId, parsed.data, connection);
+          return json(Array.isArray(discovered) ? { knowledge: discovered } : discovered);
+        });
+      }
+      if (!operation && request.method === "POST") {
+        const { id: knowledgeId, ...value } = await input(request, cafeKnowledgeInput.extend({ id: uuid }));
+        return await workforce.withOwnerRead(owner, async connection => {
+          const record = await workforce.store.rememberCafeKnowledge(owner.businessId, actor, knowledgeId, value, connection);
+          if (!record) throw new AccessError(409, "That knowledge ID is unavailable or has changed.");
+          return json(record, 201);
+        });
+      }
+      if (uuid.safeParse(operation).success && request.method === "PATCH") {
+        const { revision, replacement } = await input(request, z.object({
+          revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional(),
+        }));
+        return await workforce.withOwnerRead(owner, async connection => {
+          const record = await workforce.store.reviseCafeKnowledge(owner.businessId, actor, operation, revision, replacement, connection);
+          if (!record) throw new AccessError(409, "That knowledge has already changed or is unavailable.");
+          return json(record);
+        });
+      }
+      throw new AccessError(404, "Café knowledge operation unavailable.");
     }
     if (!uuid.safeParse(id).success || rest.length) throw new AccessError(404, "Employee unavailable.");
     if (!operation && request.method === "DELETE") {
