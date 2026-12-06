@@ -103,8 +103,9 @@ it("uses the native hosted Skills template without replacing existing tools or a
     metadata: { employee_id: "fixture-employee", business_id: "fixture-tenant" },
     files: [{ type: "inline" as const, path: "/workspace/notes.txt", data: "bm90ZXM=" }],
   };
-  await new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp", [], undefined, template.id).createSession(input);
-  await new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp").createSession(input);
+  const responsibility = "Own the continuing improvement of this café.";
+  await new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp", [], undefined, template.id, responsibility).createSession(input);
+  await new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp", [], undefined, undefined, responsibility).createSession(input);
   expect(calls[0]).toEqual({ path: "/v1/agents/environments/templates", body: { skills } });
   const first = calls[1].body;
   const second = calls[2].body;
@@ -115,7 +116,7 @@ it("uses the native hosted Skills template without replacing existing tools or a
   const { environment: _first, ...withTemplate } = first;
   const { environment: _second, ...withoutTemplate } = second;
   expect(withTemplate).toEqual(withoutTemplate);
-  expect(first).toMatchObject({ agent: { model: "gpt-6-luna", tools: [
+  expect(first).toMatchObject({ agent: { model: "gpt-6-luna", instructions: responsibility, tools: [
     { ...mcp, credential_id: "fixture-credential" }, { type: "web_search" },
     { type: "computer_use", include_screenshots: true },
   ] }, vault_ids: ["fixture-vault"], metadata: input.metadata });
