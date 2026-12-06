@@ -174,6 +174,83 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
+  it("uses native learning references for private conversations and shared standing work without legacy MCP writes", async () => {
+    const principal = { businessId, userId: "ca350000-0000-4000-8000-000000000001" };
+    const foreign = { businessId: otherBusiness, userId: "ca350000-0000-4000-8000-000000000002" };
+    const ids = ["ca351000-0000-4000-8000-000000000001", "ca351000-0000-4000-8000-000000000002", "ca351000-0000-4000-8000-000000000003"];
+    const secret = "native-learning-fixture";
+    await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [businessId, principal.userId, otherBusiness, foreign.userId]);
+    // Emulated provider resources; only IDs/metadata are stored by the real application database.
+    const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
+    const sessions: Array<{ id: string; metadata: Record<string, string>; agent: { tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
+    const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        const method = init?.method ?? "GET";
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        const resource = /^\/v1\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?$/.exec(path);
+        if (resource) {
+          if (method === "POST" && !resource[2]) {
+            const id = resource[1] + "_" + (resources.size + 1);
+            const value = { id, metadata: body.metadata };
+            resources.set(id, value);
+            return Response.json(value);
+          }
+          if (method === "GET" && resource[2]) return Response.json(resources.get(resource[2]));
+          if (method === "GET") return Response.json({ data: [...resources.values()].filter(item => item.id.startsWith(resource[1])), has_more: false });
+        }
+        if (path === "/v1/agents" && method === "POST") return Response.json({ id: "native-agent-" + body.metadata.employee_id });
+        if (path === "/v1/agents/sessions" && method === "POST") {
+          const session = { id: "native-learning-session-" + (sessions.length + 1), status: "idle", metadata: body.metadata,
+            agent: { ...body.agent, id: body.agent_id } };
+          expect(body.environment.environment_template_id).toBe("fixture-six-skills");
+          expect(body.agent.instructions).toContain("Investigate verified outcomes");
+          expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
+          expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
+          sessions.push(session);
+          return Response.json(session);
+        }
+        if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool, {type:"automations"}] });
+        throw Error("Unexpected native learning fixture route " + path);
+      } });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, "fixture-six-skills"), store, secret, undefined, true);
+    const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
+    for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
+    const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
+    const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
+    expect(memory(0)).toBe(memory(1));
+    expect(memory(0)).not.toBe(memory(2));
+    expect(history(0)).not.toBe(history(1));
+    expect(history(0)).not.toBe(history(2));
+    const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));
+    await start(0, 1);
+    await start(0, 2);
+    await start(1, 3);
+    expect(memory(3)).toBe(memory(4));
+    expect(history(3)).toBe(history(4));
+    expect(memory(3)).not.toBe(memory(0));
+    expect(memory(3)).not.toBe(memory(5));
+    expect(history(3)).not.toBe(history(0));
+    expect(sessions[3].metadata.aicafe_learning_scope).toBe("private");
+    expect(sessions[0].metadata.aicafe_learning_scope).toBe("cafe");
+    expect(resources.size).toBe(9);
+    const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
+    const tools = await workforce.tools(token);
+    expect(tools).not.toBeNull();
+    const listing = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+      method: "POST", headers: {"Content-Type":"application/json", Accept:"application/json, text/event-stream"},
+      body: JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{}}),
+    }), tools!);
+    const names = (await listing.json()).result.tools.map((tool: {name:string}) => tool.name);
+    expect(names).toContain("cafe_knowledge");
+    for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
+    const receipts = await admin.query("select native_id from aicafe_workforce.work_requests where kind in ('memory','history') and recipient_id = any($1::uuid[])", [ids]);
+    expect(receipts.rows).toHaveLength(resources.size);
+    expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
+    await expect(workforce.createConversation(foreign, ids[0], "Denied", "Denied", false, "ca352000-0000-4000-8000-000000000099")).rejects.toMatchObject({status:404});
+    expect(sessions).toHaveLength(6);
+  });
+
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {
     const first = { businessId, userId: "c0430000-0000-4000-8000-000000000001" };
     const other = { businessId: otherBusiness, userId: "c0430000-0000-4000-8000-000000000002" };

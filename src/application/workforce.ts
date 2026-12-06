@@ -366,7 +366,7 @@ export class Workforce {
         if (employee.autonomous) await pauseRoutines(sessionId);
       }
       // Native memory is outside MCP: require positive stop and detach evidence.
-      if (session && !isWorking(session) && session.agent.tools?.some(tool => tool.type === "memory" || tool.type === "history")) {
+      if (session && !isWorking(session) && session.agent?.tools?.some(tool => tool.type === "memory" || tool.type === "history")) {
         if (!await withAuthority(() => this.agents.detachLearning(session!))) unsettled = true;
       }
     };
