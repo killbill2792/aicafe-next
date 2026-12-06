@@ -7326,6 +7326,18 @@
         {
           "path": "src/presentation/assistant-ui/elements/markdown-text.tsx",
           "observation": "Run 47715970352 typecheck failed on untyped img node and deleted renderer imports. ca7ea2b removes the unsupported prop destructuring and routes reasoning/task directly to maintained MarkdownText. Run 47717626736 advanced to exact architecture inventory gate; browser not yet executed."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Run 47717747621 passed 224 tests, failed one CanvasSplit assertion counting the root name substring twice. Corrected assertion counts root class attributes. Added native ConnectionState online/reconnecting control without fabricated server-run state."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Maintained ConnectionState displays the existing actual reconnect state; preserve specific provider issue details, no extra connection state machine."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "CanvasSplit inherits existing 860px mobile breakpoint and expanded panel width; design-only adjustments."
         }
       ],
       "changes": [
@@ -7430,6 +7442,11 @@
           "after": "07045c2f16b1b4cf3946b5f9b53b43409deb0c600d7fda9e1a98fabd4798a345"
         },
         {
+          "id": "artifact:src/presentation/assistant-ui/elements/connection-state.tsx",
+          "before": null,
+          "after": "d11a24139c65ae3f312de80e539221ae7a99187a1cfe9321b373686639662c6f"
+        },
+        {
           "id": "artifact:src/presentation/assistant-ui/elements/file.tsx",
           "before": null,
           "after": "18a454335f07e31e0add1598fd2adbf5fd15aad99092a3c9f26604536f87b647"
@@ -7502,7 +7519,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/registry-control.test.tsx",
           "before": null,
-          "after": "71f769e3afb1dd22b97204f2d86c2903ed017504932c3386a032a76fcd3b758b"
+          "after": "7c24090e411e62922f2897b275c790f3b641859eb554bc079d75e841f7ff9cfd"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/ui/avatar.tsx",
@@ -7552,7 +7569,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "d8253e96215fc184cba60f4f1fa740c41115820275c8b53b2ad8c74c90a9c5d1",
-          "after": "687f90e9119f88a1fd7742318ee7127348cd41a126110ee3c14124bc214228c7"
+          "after": "60350bf3e62bfeaf116f53a9c681f517b03afeb2a1c990a4c605a5de3b510bf6"
         },
         {
           "id": "artifact:src/presentation/home.tsx",
@@ -7577,7 +7594,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "c2bd07b03e60dd91bf0910361192a6c15f39233c9036c4577a56a37c43c75b90",
-          "after": "6ad9f5aee458763627a53386f4e54629688450cffe5b9f1b039acaac92035c41"
+          "after": "f7f7a957fcca1497ddff036abf7214c0af20b3ade2cf899e704512e4637d9455"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -7632,7 +7649,7 @@
         {
           "id": "external-interface:presentation:lucide-react",
           "before": "9cb25c8ecdd5a928a15fa1e0febf386c565780451622adaf9de6697931362913",
-          "after": "d85cbd752527111d8ba8f09db7e971c727428f8e380dbe4bf0395a84086b4350"
+          "after": "3551b494547b73d1314abbf00c02ffe9b97dc820868211807a7a31b49f9a5a2b"
         },
         {
           "id": "external-interface:presentation:radix-ui",
@@ -7642,7 +7659,7 @@
         {
           "id": "external-interface:presentation:react",
           "before": "9111c04a8eac39a83e4caa50b40b6c60b31779d8b39db11945403b4a5dde9914",
-          "after": "a05123f2f371fb6bbe7361cd9f078ee1469c628f7019e69232b2e66cff41271f"
+          "after": "f24f88795cd56490382a8cba2fcb4f486aad97d93208948dee0e0c258e37f977"
         },
         {
           "id": "external-interface:presentation:react-dom",
@@ -7732,7 +7749,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
-          "after": "e138ca4585f37b89f52470708d8fa4858412ac6c5fdf087e916f13e5b37af8d7"
+          "after": "16d0840b0f2255772b5f818142e9910b243dfa50abbafd7d86d1f902e541abe5"
         },
         {
           "id": "wire-format:src/presentation/assistant-ui/elements/file.tsx",
