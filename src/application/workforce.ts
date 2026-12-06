@@ -3,7 +3,7 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
 import { promptUserTool } from "./generative-ui";
-import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn, type LearningScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
+import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn, type LearningScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
@@ -211,16 +211,53 @@ export class Workforce {
     return employee;
   }
 
-  private async ensureStandingWork(owner: Owner, employee: Employee) {
-    if (!employee.autonomous || employee.work_session_id || employee.state !== "active") return employee;
+  private async ensureStandingWork(owner: Owner, employee: Employee, reconcile = false) {
+    if (!employee.autonomous || employee.state !== "active") return employee;
     const { id, name } = employee;
+    const predecessor = employee.work_session_id;
+    if (predecessor) {
+      // Only an explicit owner activation may replace an existing standing
+      // session. Native session update cannot change its environment/Skills.
+      // Reuse the existing grant, pause reconciliation and dispatch receipts.
+      if (!reconcile || !this.agents.workforceSkillsConfigured) return employee;
+      const decision = await this.store.lock(id, connection => this.withOwnerAuthority(connection, owner, async () => {
+        const current = await this.dispatchEmployee(connection, owner, id);
+        if (current.work_session_id !== predecessor) throw conflict();
+        const prior = await this.agents.session(predecessor);
+        this.verifyNativeSession(owner, current, prior);
+        if (prior.metadata.kind !== "work") throw missing();
+        if (await this.agents.hasCurrentHostedCapabilities(prior) &&
+            (!this.nativeLearning || prior.metadata.aicafe_learning_scope === "cafe")) {
+          const reconciled = await this.agents.ensureSessionModel(prior.id);
+          await this.restoreNativeLearning(current, reconciled, async () => { await this.dispatchEmployee(connection, owner, id); });
+          return { current, replace: false };
+        }
+        if (prior.status !== "idle" && prior.status !== "failed" && prior.status !== "budget_reached")
+          throw new AccessError(409, "Pause the earlier standing work before starting its hosted successor.");
+        for await (const routine of this.agents.routines(prior.id)) {
+          if (routine.target.type === "existing_session" && routine.target.session_id === prior.id && routine.status === "active")
+            throw new AccessError(409, "Pause the earlier standing work's routines before starting its hosted successor.");
+        }
+        return { current, replace: true };
+      }));
+      if (!decision) throw conflict();
+      if (!decision.replace) return decision.current;
+      employee = decision.current;
+    }
+    // A stable receipt for this specific predecessor permits retries without
+    // duplicate standing turns. The old session and paused routines stay
+    // native and readable; agent-created schedules cannot change creator target.
+    const requestId = predecessor ? starterId(owner, "hosted-standing:" + id + ":" + predecessor) : id;
     const input = `Start your standing work as ${name}. Pursue your assigned responsibilities and share material findings and verified outcomes.`;
     const session = await this.requestedSession({
-      businessId: owner.businessId, kind: "work", requesterId: owner.userId, id,
-    }, employee, { input, title: "Ongoing work", digest: this.digest("standing work") }, (connection) => this.verifyOwner(connection, owner));
+      businessId: owner.businessId, kind: "work", requesterId: owner.userId, id: requestId,
+    }, employee, { input, title: "Ongoing work", digest: this.digest(predecessor ? "standing work successor:" + predecessor : "standing work"),
+      ...(predecessor ? { predecessor } : {}) }, (connection) => this.verifyOwner(connection, owner));
     const updated = await this.store.lock(id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
       const current = await this.store.employee(owner, id, connection);
       if (!ready(current)) throw conflict();
+      if (current.work_session_id === session.id) return current;
+      if (current.work_session_id !== predecessor) throw conflict();
       return this.store.providerReference(connection, current, "work_session_id", session.id);
     }));
     if (!updated) throw conflict();
@@ -295,7 +332,7 @@ export class Workforce {
       return this.reconcilePause(connection, owner, employee);
     });
     if (!result) throw conflict();
-    return state === "active" ? this.ensureStandingWork(owner, result) : result;
+    return state === "active" ? this.ensureStandingWork(owner, result, true) : result;
   }
 
   private sessionIfPresent(id: string, signal?: AbortSignal) {
@@ -702,7 +739,7 @@ export class Workforce {
   private async requestedSession(
     request: WorkRequest,
     employee: Employee,
-    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[] },
+    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[]; predecessor?: string },
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>,
   ) {
     const agentId = employee.agent_id;
@@ -743,7 +780,7 @@ export class Workforce {
       // reconcile the native session even if the provider response is lost.
       session = await this.agents.createSession({
         agentId, tools, businessVault,
-        metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
+        metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
         instructions: this.responsibility(employee),
         input: assignment.input,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
@@ -1248,9 +1285,11 @@ export function configuredWorkforce() {
     && /^[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_BRANCH_URL)
     ? { url: new URL("/api/employee-mcp", `https://${env.VERCEL_BRANCH_URL}`).toString(), protectionSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET }
     : undefined;
-  const nativeLearning = env.AICAFE_NATIVE_LEARNING_CUTOVER === "1";
-  const templateId = env.AICAFE_WORKFORCE_SKILL_TEMPLATE_ID?.trim() || undefined;
-  if (nativeLearning && !templateId) throw new AccessError(503, "The native workforce Skill template must be configured for learning cutover.");
+  // New workforce configuration is native-first. A legacy rollback must be
+  // explicit; releasing this candidate still requires the receipt migration
+  // and independent native-learning acceptance.
+  const nativeLearning = env.AICAFE_NATIVE_LEARNING_CUTOVER !== "0";
+  const templateId = env.AICAFE_WORKFORCE_SKILL_TEMPLATE_ID?.trim() || nativeWorkforceSkillTemplateId;
   const containerSize = env.AICAFE_NATIVE_CONTAINER_SIZE;
   const promptCacheTtl = env.AICAFE_NATIVE_PROMPT_CACHE_TTL;
   const spendLimitCents = env.AICAFE_NATIVE_SESSION_SPEND_LIMIT_CENTS === undefined

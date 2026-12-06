@@ -1836,7 +1836,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.edit(owner, requester, { ...profile, objectives: assignment });
     const tools = (await workforce.tools(tokens.get(requester)!))!;
     expect(await tools.profile()).toMatchObject({ role: profile.role, objectives: assignment });
-    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, input: expect.stringContaining(profile.objectives) });
+    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, agent: { instructions: expect.stringContaining(profile.objectives) } });
+    expect(starts[0].input).not.toContain(profile.objectives);
     expect(await tools.coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
 
     // These calls exercise the provider boundary. Model-selected delegation and scheduling are live acceptance.

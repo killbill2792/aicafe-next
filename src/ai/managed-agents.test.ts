@@ -436,3 +436,15 @@ it("reconciles stale saved instructions and idle session function discovery with
     tools: [credentialMcp, ...unrelated, currentFunction, { type: "tool_search" }] } } });
   expect(writes.filter(call => call.path === "/v1/agents/sessions/session")).toHaveLength(1);
 });
+
+it("does not send a new steering message to an active turn using the previous model", async () => {
+  let requests = 0;
+  const client = new OpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async (_request,init)=>{
+    requests++;
+    expect(init?.method).toBe("GET");
+    return Response.json({id:"legacy",status:"in_progress",agent:{model:"old-model",tools:[]}});
+  }});
+  const agents = new ManagedAgents(client,"gpt-6-luna","https://fixture.test/mcp");
+  await expect(agents.steer("legacy",[{type:"input_text",text:"Continue"}],"fixture-key")).rejects.toThrow("Stop the previous model");
+  expect(requests).toBe(1);
+});

@@ -15,6 +15,7 @@ const ownerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ownerEmail = "owner@example.test";
 const ownerPassword = "fixture-password";
 const workforceSkillTemplate = "fixture-professional-skills-template";
+const workforceSkillRefs = ["experiential-learning","finance","general-management","operations","people-management","revenue-growth"].map(name => ({type:"skill_reference",skill_id:"fixture-"+name,version:"1",name:"cafe-"+name,description:"Recorded professional Skill"}));
 
 function pgBin(name) {
   for (const dir of ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/local/bin", "/usr/bin"]) {
@@ -169,7 +170,7 @@ function emulator() {
       const { authorization, headers, ...transport } = tool.transport;
       return { ...tool, transport };
     }) }, created_at: s.created, last_active_at: s.active,
-    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, desktop: { enabled: true } } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
+    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, desktop: { enabled: true }, network: { access: "enabled" }, skills: workforceSkillRefs } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
@@ -280,6 +281,7 @@ function emulator() {
     const send = (status, value) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
     const list = (data) => send(200, { object: "list", data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
     let m;
+    if (p === "/agents/environments/templates/"+workforceSkillTemplate && req.method === "GET") return send(200, {id:workforceSkillTemplate,desktop:{enabled:true},network:{access:"enabled"},skills:workforceSkillRefs});
     const matchesMetadata = (value) => [...url.searchParams].filter(([k]) => k.startsWith("metadata["))
       .every(([k, v]) => value.metadata?.[k.slice(9, -1)] === v);
     if (p === "/vaults" && req.method === "POST") {
@@ -531,6 +533,9 @@ async function startApp({ port, build = true } = {}) {
     OPENAI_BASE_URL: agents.url,
     OPENAI_AGENT_MODEL: "gpt-6-luna",
     AICAFE_WORKFORCE_SKILL_TEMPLATE_ID: workforceSkillTemplate,
+    // This existing browser journey also covers the explicit historical rollback.
+    // Native cutover uses the real PostgreSQL/SDK fixture and independent #27 acceptance.
+    AICAFE_NATIVE_LEARNING_CUTOVER: "0",
     AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
     AICAFE_WORKFORCE_DATABASE_URL: pg.app,
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",

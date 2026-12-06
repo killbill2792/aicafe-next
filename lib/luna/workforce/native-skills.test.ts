@@ -2,7 +2,8 @@ import OpenAI, { toFile } from "openai";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { expect, it } from "vitest";
-import { ManagedAgents } from "../../../src/ai/managed-agents";
+import { ManagedAgents, nativeWorkforceSkillTemplateId } from "../../../src/ai/managed-agents";
+import { createHash } from "node:crypto";
 
 // Provider-only reference: exercise the real pinned SDK with recorded HTTP responses.
 // No hosted inference, app Skill loader, live credentials, or production state.
@@ -241,4 +242,32 @@ it("preserves explicitly configured native memory and history stores across fres
   expect(nativeTools.filter(t => t.type === "history")).toHaveLength(1);
   expect(nativeTools.find(t => t.type === "memory")).toEqual({ type: "memory", store_id: memory.id });
   expect(agents.learningTools(tools, { memory: memory.id, history: history.id, scope: "cafe" }).find(t => t.type === "memory")).toMatchObject({ store_id: memory.id, instructions: expect.stringContaining("private conversations") });
+});
+
+it("pins the actual reviewed native workforce template to exact professional Skill source files", async () => {
+  const hashes: Record<string,string> = {
+    "cafe-experiential-learning/SKILL.md": "2fea7b822b27fcc19da7318b231270d46de731ebe140e6be4263357098c328e1",
+    "cafe-finance/SKILL.md": "2384b5e144c702c6ef71d6beb067a8419ac2bde4c2fd7807ee2fd58bb6512a1e",
+    "cafe-general-management/SKILL.md": "1f9becef5b030d78b6ee62c53e7d171737ef3902e3bbc5d34cf67e0406a0d54e",
+    "cafe-operations/SKILL.md": "304de3c3e314da7028fb55ed5e9a75e1186d55b7c9617bd5a31348f6bcad7934",
+    "cafe-operations/references/cafe-activities-and-methods.md": "55837fc47005f2f12563f5084f533f4bafc2283f20770d7e8a96f3aa34799a71",
+    "cafe-operations/references/foodon-source.md": "566f4cefceabb96ead5521f35357434a93a57e102e9e303aa412eb1b162bdf59",
+    "cafe-operations/references/foodon-v2025-02-01.tsv": "bd7b741d8047ea7e1a3529c14b082fd706384471d6248e4d6ece15aad11080c9",
+    "cafe-people-management/SKILL.md": "b0f60b5b779b29c165493eb64dc090344bad00200741fca2e6df0fd8427d69d3",
+    "cafe-revenue-growth/SKILL.md": "a48dbfba5ff814f614c5ea760869136dd58f50f1e9efbb33a7e653be27ddf33d",
+  };
+  const root = "skills/workforce/";
+  const files = readdirSync(root, {recursive:true,encoding:"utf8"}).filter(name => statSync(join(root,name)).isFile()).map(name => name.split(sep).join("/")).sort();
+  expect(files).toEqual(Object.keys(hashes).sort());
+  for (const name of files) expect(createHash("sha256").update(readFileSync(join(root,name))).digest("hex"), name).toBe(hashes[name]);
+  expect(nativeWorkforceSkillTemplateId).toBe("envtmpl_6b15c3e4942081918f3f9a56f4aa46da");
+  const client = new OpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async (_request, init)=>{
+    const body=JSON.parse(String(init?.body));
+    expect(body).toMatchObject({agent:{model:"gpt-6-luna"},environment:{type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"},environment_template_id:nativeWorkforceSkillTemplateId}});
+    expect(body.agent.tools).toEqual(expect.arrayContaining([{type:"computer_use",include_screenshots:true}]));
+    return Response.json({id:"fixture-pinned-native-session"});
+  }});
+  await new ManagedAgents(client,"gpt-6-luna","https://fixture.test/mcp",[],undefined,nativeWorkforceSkillTemplateId).createSession({
+    agentId:"fixture-employee",tools:[{type:"automations"},{type:"web_search"}],metadata:{kind:"work"},input:"Start your standing work",
+  });
 });

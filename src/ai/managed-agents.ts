@@ -47,6 +47,10 @@ export type NativeSessionOptions = {
   spendLimitCents?: number;
 };
 
+// Reviewed provider-owned template, pinned to six exact professional Skill versions.
+// Alternate authorized OpenAI projects may explicitly configure their equivalent template.
+export const nativeWorkforceSkillTemplateId = "envtmpl_6b15c3e4942081918f3f9a56f4aa46da";
+
 export type LearningScope = "private" | "cafe";
 export type LearningStoreKind = "memory" | "history";
 export type LearningStores = { memory: string; history: string; scope: LearningScope };
@@ -285,15 +289,38 @@ export class ManagedAgents {
     return this.api.sessions.retrieve(id, { signal });
   }
 
+  get workforceSkillsConfigured() { return !!this.workforceSkillTemplateId; }
+
+  /** Read the actual native environment and versioned Skill references. A
+   * session's environment cannot be changed by the native session update API.
+   */
+  async hasCurrentHostedCapabilities(session: AgentSession) {
+    if (!this.workforceSkillTemplateId) return true;
+    const environment = session.environment;
+    if (environment?.type !== "openai_hosted" || environment.desktop?.enabled !== true ||
+        environment.network?.access !== "enabled" || !session.agent.tools?.some(tool => tool.type === "computer_use") ||
+        !Array.isArray(environment.skills)) return false;
+    const template = await this.api.environments.templates.retrieve(this.workforceSkillTemplateId);
+    return template.skills.length > 0 && template.skills.every(required => environment.skills.some(installed =>
+      required.type === "skill_reference"
+        ? installed.type === "skill_reference" && installed.skill_id === required.skill_id &&
+          (!required.version || required.version === "latest" || installed.version === required.version)
+        : installed.type === "inline" && installed.name === required.name && installed.description === required.description));
+  }
+
   /** Saved-agent changes do not propagate to existing native sessions.
    * Reconcile only the provider's mutable configuration, never replace history.
    */
-  private async ensureSessionModel(sessionId: string) {
+  async ensureSessionModel(sessionId: string) {
     const session = await this.session(sessionId);
     const modelChanged = session.agent.model !== this.model;
     // Do not replace an outstanding function contract mid-turn. A later idle
     // session will take the current upstream frontend function definitions.
     const idle = session.status === "idle" || session.status === "failed" || session.status === "budget_reached";
+    // A native model update applies to subsequent turns, not the active turn.
+    // Never steer an already-running turn under a different model.
+    if (modelChanged && (session.status === "in_progress" || session.status === "requires_action"))
+      throw new Error("Stop the previous model's active turn before continuing with the required workforce model.");
     const currentTools = session.agent.tools;
     const needsFunctions = idle && Array.isArray(currentTools) && this.functionTools.some(configured => {
       const current = currentTools.find(tool => tool.type === "function" && tool.name === configured.name);
@@ -305,7 +332,7 @@ export class ManagedAgents {
     // AgentTool resource. Reapply it with the deferred function when that
     // contract changes; validate the returned function rather than assuming
     // the provider serializes its internal discovery mechanism.
-    if (!modelChanged && !needsFunctions) return;
+    if (!modelChanged && !needsFunctions) return session;
     const tools = needsFunctions ? this.withFunctionTools(currentTools) : undefined;
     const updated = await this.api.sessions.update(sessionId, {
       agent: { ...(modelChanged ? { model: this.model } : {}), ...(tools ? { tools } : {}) },
@@ -315,6 +342,7 @@ export class ManagedAgents {
       && !!tool.defer_loading === !!configured.defer_loading && !!tool.async === !!configured.async
       && isDeepStrictEqual(tool.parameters, configured.parameters)))))
       throw new Error("OpenAI has not confirmed the current session configuration.");
+    return updated;
   }
 
   sessions(agentId: string, metadata: Record<string, string>, signal?: AbortSignal) {
@@ -416,7 +444,8 @@ export class ManagedAgents {
   }
 
   async schedule(sessionId: string, schedule: Routine, instructions: string) {
-    await this.ensureSessionModel(sessionId);
+    const session = await this.ensureSessionModel(sessionId);
+    if (!await this.hasCurrentHostedCapabilities(session)) throw new Error("Use current hosted standing work for new routines.");
     return this.api.automations.create({
       ...schedule,
       target: { type: "existing_session", session_id: sessionId, instructions },
@@ -433,7 +462,11 @@ export class ManagedAgents {
 
   async resumeRoutine(id: string) {
     const routine = await this.routine(id);
-    if (routine.target.type === "existing_session") await this.ensureSessionModel(routine.target.session_id);
+    if (routine.target.type === "existing_session") {
+      const session = await this.ensureSessionModel(routine.target.session_id);
+      if (!await this.hasCurrentHostedCapabilities(session))
+        throw new Error("This routine belongs to older work. Create its replacement in current hosted work before resuming.");
+    }
     return this.api.automations.resume(id, { maxRetries: 0 });
   }
 
