@@ -6858,6 +6858,11 @@
           "name": "OpenAI application-owned cross-session memory",
           "reference": "https://developers.openai.com/cookbook/examples/agents_api/apps/data_analyst/readme",
           "result": "Keep sole native Managed Agents execution and existing application-owned persistence, no second agent or memory service. Shared ownership and correction require domain glue; no live inference proof."
+        },
+        {
+          "name": "PostgreSQL SQL/JSON path",
+          "reference": "https://www.postgresql.org/docs/17/functions-json.html",
+          "result": "Native jsonb_path_query_array projects relation labels for existing full-text recall; exact reference matching remains native JSONB containment. No custom mapper or graph traversal. New regression verifies relation-only search under current grant."
         }
       ],
       "evidence": [
@@ -6923,15 +6928,11 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Preserve exact #43 0ba216d original test hunk and registered migration; combined test and scope fingerprints recorded by Team5."
+          "observation": "Correct unsupported espresso classification in #43's fixture; real owner HTTP POST/GET with owner-originated synthetic pack/supplier evidence, growth objective and cash obligation, immutable owner attribution, exact retry, cross-role discovery, tenant denial and contributor protection. Distinguish unknown facts and separate #27 actual vendor evidence. Fresh CI required."
         },
         {
           "path": "src/business/workforce-store.ts",
-          "observation": "Consume exact #43 6acd154 native relation-label lexical search and current exact architecture fingerprints; 7/7 source head green, same registered migration."
-        },
-        {
-          "path": "src/business/business-records.test.ts",
-          "observation": "Preserve exact #43 6acd154 shared test hunk, including owner-originated pack identity, objective and obligation evidence, unknowns and lexical relation-only retrieval. Combined whole-file artifact remains owned by Team5."
+          "observation": "Existing native PostgreSQL lexical query did not inspect stored relationship labels; use native jsonb_path_query_array to include them in existing simple/English document. Preserve exact reference filters, conflict ranking and all rows, no new index or runtime. Exact native transport fingerprint observed in CI 47599734199 / 145924950489 inventory (gate stopped on only stale transport fingerprint before application tests); new-head regression and measurements pending."
         }
       ],
       "changes": [
@@ -6939,6 +6940,11 @@
           "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": null,
           "after": "d557b3ac2b10e0f52c6facb5580ce92b3011011de443dbb15ed5d6900b7ddb60"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
+          "after": "4290712ef11c0623b8fb2f0145229f976ef4244d09f4450362ac88a5b76ce2e1"
         },
         {
           "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
@@ -6974,6 +6980,11 @@
           "id": "artifact:src/application/workforce.ts",
           "before": "7205ad16aaccc3906e3c83d0ece67f77fa27cd2cfc61f918cf7028f3f139d2ba",
           "after": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
+          "after": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -7145,7 +7156,7 @@
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
-          "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
+          "before": "4290712ef11c0623b8fb2f0145229f976ef4244d09f4450362ac88a5b76ce2e1",
           "after": "61aa72f72a98041935f5a4f49bd7561f1ea72744a96ec057065643b6ecf2d2fb"
         },
         {
@@ -7225,7 +7236,7 @@
       "changes": [
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
+          "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
           "after": "92ef01deafd9b79caf4ba96e25385310f9e55c99a918925a31abf918390b70a0"
         },
         {
