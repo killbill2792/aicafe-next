@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TaskTray } from "./assistant-ui/elements/agent-status.aui";
+import { ConnectionState } from "./assistant-ui/elements/connection-state";
 import { DropdownMenu } from "radix-ui";
 import { Monitor } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -186,7 +187,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
             {managed.failure && (
               <div className="banner bad" role="status"><Icon n="alert" /><span>{managed.failure}</span></div>
             )}
-            {managed.reconnecting && <div className="status-line" role="status">{managed.connectionIssue ?? "Reconnecting… saved messages remain visible."}</div>}
+            {managed.reconnecting && <div role="status"><ConnectionState phase="reconnecting" className="aui-kit" />{managed.connectionIssue && <p className="status-line">{managed.connectionIssue}</p>}</div>}
             {computerApproval && <div className="banner" role="status"><Icon n="alert" /><span>Computer needs your input.</span><button className="chip-btn" onClick={() => nav.openPanel({kind:"computer",conversationId:conversation.id})}>Open request</button></div>}
             {managed.widgetFailure && <div className="banner" role="status">{managed.widgetFailure}</div>}
             {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}

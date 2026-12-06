@@ -795,7 +795,7 @@ fieldset.plain:disabled{opacity:.6}
 .owner-canvas .owner-canvas-thread{min-width:0;min-height:0;flex:1 1 auto;width:auto;border:0;padding:0;gap:0;overflow:hidden}
 .owner-canvas-thread>.main{height:100%}
 .owner-canvas .owner-canvas-document{flex:0 0 auto;min-height:0}
-@media(min-width:1101px){.owner-canvas:has(.computer-expanded) .owner-canvas-thread{display:none}.owner-canvas:has(.computer-expanded) .owner-canvas-document{flex:1}.owner-canvas .computer-expanded{width:auto}}
+@media(min-width:1101px){.owner-canvas:has(.computer-expanded) .owner-canvas-thread{display:none}.owner-canvas:has(.computer-expanded) .owner-canvas-document{flex:1}.owner-canvas .computer-expanded{width:auto;align-self:stretch}}
 @media(max-width:1100px){.owner-canvas .owner-canvas-document{flex:0 0 0;width:0}}
-@media(max-width:720px){.app{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}}
 @media print{.owner-canvas,.owner-canvas>div,.owner-canvas-document{display:block!important;height:auto!important;overflow:visible!important;width:auto!important}}
