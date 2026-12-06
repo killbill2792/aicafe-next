@@ -36,21 +36,25 @@ export type Lesson = {
   updated_at: string;
 };
 export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
+/** Source identities reference evidence, never a permission or copied vendor row. */
+export type KnowledgeReference = { system: string; scope: string; kind: string; id: string };
+export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference };
 export type CafeKnowledgeInput = Learning & {
   subject: string;
   conceptIds?: string[];
+  links?: KnowledgeLink[];
   effectiveFrom: string;
   effectiveUntil?: string;
 };
-export type CafeKnowledgeQuery = { subject?: string; search?: string; asOf?: string };
+export type CafeKnowledgeQuery = { subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
   id: string; revision: number; contributor_id: string; contributor_kind: KnowledgeActor["kind"];
   author_id: string; author: KnowledgeActor["kind"]; subject: string;
-  topic: string; lesson: string; source: string; concept_ids: string[];
+  topic: string; lesson: string; source: string; concept_ids: string[]; links: KnowledgeLink[];
   effective_from: string; effective_until: string | null; retired: boolean; recorded_at: string;
 };
-const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired,recorded_at";
+const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,links,effective_from,effective_until,retired,recorded_at";
 
 export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential"; requesterId: string; id: string };
 type WorkReceipt = {
@@ -491,37 +495,54 @@ export class WorkforceStore {
 
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
-    return (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
+    const rows = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
       `with applicable as (
         select distinct on (id) * from aicafe_workforce.cafe_knowledge
         where business_id=$1 and effective_from <= coalesce($2::timestamptz,transaction_timestamp())
         order by id,revision desc
       ), active as (
-        select * from applicable where not retired and
+        select *,subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') as document
+        from applicable where not retired and
           (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
+      ), matches as (
+        select subject,topic,case when $4::text is null then 0::real else
+          greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',$4)),
+                   ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',$4))) end as relevance
+        from active where ($3::text is null or subject=$3) and
+          ($7::jsonb is null or links @> jsonb_build_array(jsonb_build_object('from',$7::jsonb))
+                            or links @> jsonb_build_array(jsonb_build_object('to',$7::jsonb))) and
+          ($4::text is null or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
+                            or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4))
       ), relevant as (
-        select distinct subject,topic from active where
-          ($3::text is null or subject=$3) and
-          ($4::text is null or to_tsvector('simple',subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' '))
-            @@ websearch_to_tsquery('simple',$4))
+        select subject,topic,max(relevance) as relevance from matches group by subject,topic
       )
       select ${knowledgeFields},
         count(*) over (partition by subject,topic) > 1 as competing_evidence,
         bool_or(author='owner') over (partition by subject,topic) as owner_evidence
       from active join relevant using(subject,topic)
-      order by subject,topic,(author='owner') desc,id`,
-      [businessId, query.asOf ?? null, query.subject ?? null, query.search ?? null],
+      order by relevance desc,subject,topic,(author='owner') desc,id
+      limit $5::bigint offset $6::bigint`,
+      [businessId, query.asOf ?? null, query.subject ?? null, query.search ?? null,
+        query.pageSize === undefined ? null : query.pageSize + 1, query.offset ?? 0,
+        query.reference === undefined ? null : JSON.stringify(query.reference)],
     )).rows;
+    // Explicit opt-in pages preserve the legacy array for existing consumers. Window
+    // evidence flags are evaluated before LIMIT; no hidden row cap or extra query.
+    if (query.pageSize === undefined) return rows;
+    return {
+      knowledge: rows.slice(0,query.pageSize),
+      nextOffset: rows.length > query.pageSize ? (query.offset ?? 0) + query.pageSize : null,
+    };
   }
 
   async rememberCafeKnowledge(businessId: string, actor: KnowledgeActor, id: string, value: CafeKnowledgeInput, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
     const args = [businessId,id,actor.id,actor.kind,value.subject,value.topic,value.lesson,value.source,
-      value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null];
+      value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,JSON.stringify(value.links ?? [])];
     const inserted = await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
-       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until)
-       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,links)
+       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)
        on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`, args);
     if (inserted.rows[0]) return inserted.rows[0];
     // Exact retry only; a changed or retired identity must never be resurrected.
@@ -530,6 +551,7 @@ export class WorkforceStore {
        where business_id=$1 and id=$2 and revision=1 and contributor_id=$3 and contributor_kind=$4
          and subject=$5 and topic=$6 and lesson=$7 and source=$8 and concept_ids=$9::text[]
          and effective_from=$10::timestamptz and effective_until is not distinct from $11::timestamptz
+         and links=$12::jsonb
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
   }
@@ -540,10 +562,11 @@ export class WorkforceStore {
     // Immutable evidence revisions; the unique revision key resolves concurrent CAS writes.
     return (await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
-       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired)
+       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired,links)
        select business_id,id,revision+1,contributor_id,contributor_kind,$3,$4,
          coalesce($6,subject),coalesce($7,topic),coalesce($8,lesson),coalesce($9,source),
-         coalesce($10::text[],concept_ids),coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,$13
+         coalesce($10::text[],concept_ids),coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,$13,
+         coalesce($14::jsonb,links)
        from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and revision=$5 and not retired
          and ($4='owner' or (author='employee' and contributor_kind='employee' and contributor_id=$3))
@@ -552,7 +575,8 @@ export class WorkforceStore {
        on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`,
       [businessId,id,actor.id,actor.kind,revision,value?.subject ?? null,value?.topic ?? null,
         value?.lesson ?? null,value?.source ?? null,value ? value.conceptIds ?? [] : null,
-        value?.effectiveFrom ?? null,value?.effectiveUntil ?? null,!value],
+        value?.effectiveFrom ?? null,value?.effectiveUntil ?? null,!value,
+        value ? JSON.stringify(value.links ?? []) : null],
     )).rows[0];
   }
 

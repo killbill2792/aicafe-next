@@ -99,8 +99,6 @@ describe("shared Supabase owner identity", () => {
   });
 });
 
-vi.mock("server-only", () => ({}));
-
 describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   let admin: Client;
   let reader: BusinessRecords;
@@ -154,8 +152,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084300_workforce_read_authorization_version.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201180000_workforce_widget_interactions.sql", import.meta.url), "utf8"));
-    // #43 exact executable DDL candidate, disposable only; register a migration before merge.
-    await admin.query(readFileSync(new URL("./test/cafe-knowledge-schema.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261206013711_cafe_knowledge.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -225,9 +222,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const { result } = await response.json();
       return result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text);
     };
+    // Scoped stable source identities from the synthetic menu and owner evidence.
+    // #27 independently binds these same envelope fields to actual Toast responses.
+    const restaurant="c0433000-0000-4000-8000-000000000001";
+    const itemRef={system:"toast",scope:restaurant,kind:"menuItem",id:"c0433000-0000-4000-8000-000000000002"};
+    const modifierRef={system:"toast",scope:restaurant,kind:"modifier",id:"c0433000-0000-4000-8000-000000000003"};
+    const recipeRef={system:"cafe-knowledge",scope:businessId,kind:"recipe-evidence",id:record};
+    const wholeMilkRef={system:"foodon",scope:"v2025-02-01",kind:"concept",id:"FOODON:03306581"};
+    const oatMilkRef={...wholeMilkRef,id:"FOODON:00004515"};
+    const links=[{from:itemRef,relation:"uses recipe evidence",to:recipeRef},
+      {from:recipeRef,relation:"ingredient classification",to:wholeMilkRef}];
     const value = { subject: "synthetic-menu:whole-milk-latte/large", topic: "Milk recipe amount",
       lesson: "Owner reports 8 fl oz whole milk for this variant", source: "synthetic owner answer A",
-      conceptIds: ["FOODON:03306581","FOODON:00005575"], effectiveFrom: "2026-01-01T00:00:00Z" };
+      conceptIds: ["FOODON:03306581","FOODON:00005575"], links, effectiveFrom: "2026-01-01T00:00:00Z" };
     const corrected = { ...value, lesson: "Owner corrected to 7.5 fl oz whole milk", source: "synthetic owner answer B",
       effectiveFrom: "2026-02-01T00:00:00Z" };
     const query = { subject: value.subject, search: "milk recipe", asOf: "2026-03-01T00:00:00Z" };
@@ -235,12 +242,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1, contributor_id: ids[0] });
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1 });
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value, source: "conflicting retry" })).toHaveProperty("error");
+    expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value, links:[] })).toHaveProperty("error");
+    expect(await call(1,"cafe_knowledge",{reference:itemRef})).toMatchObject([{id:record,links}]);
+    expect(await call(2,"cafe_knowledge",{reference:itemRef})).toEqual([]);
+    expect(await call(1,"cafe_knowledge",{reference:{...itemRef,scope:"wrong-location"}})).toEqual([]);
     expect(await call(1,"cafe_knowledge",query)).toMatchObject([{ id: record, lesson: value.lesson }]);
     expect(await call(2,"cafe_knowledge",query)).toEqual([]);
     expect(await call(1,"revise_cafe_knowledge",{ id: record, revision: 1, replacement: corrected })).toHaveProperty("error");
     expect(await call(2,"revise_cafe_knowledge",{ id: record, revision: 1, replacement: corrected })).toHaveProperty("error");
     expect(await call(0,"remember_cafe_knowledge",{ id: oat, ...value, subject: "synthetic-menu:oat-latte/large",
-      lesson: "Oat milk quantity unknown; ask owner", conceptIds: ["FOODON:00004515"], source: "synthetic modifier reference" })).toMatchObject({ id: oat });
+      lesson: "Oat milk quantity unknown; ask owner", conceptIds: ["FOODON:00004515"], source: "synthetic modifier reference",
+      links:[{from:itemRef,relation:"observed substitution option",to:modifierRef},
+        {from:modifierRef,relation:"ingredient classification",to:oatMilkRef}] })).toMatchObject({ id: oat });
+    expect(await call(1,"cafe_knowledge",{reference:modifierRef})).toMatchObject([{id:oat,lesson:"Oat milk quantity unknown; ask owner"}]);
+    expect(await call(1,"cafe_knowledge",{reference:wholeMilkRef})).toMatchObject([{id:record}]);
     expect(await call(1,"cafe_knowledge",query)).toMatchObject([{ id: record }]);
     expect(await call(1,"remember_cafe_knowledge",{ id: competing, ...value, lesson: "Unconfirmed competing amount: 9 fl oz" })).toMatchObject({ id: competing });
     const ownerContext = { owner: first, workforce, membership: new Membership("https://fixture.test","fixture-key",businessId), token:"fixture-token" };
@@ -257,9 +272,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(1,"cafe_knowledge",{...query,asOf:"2026-01-15T00:00:00Z"}))
       .toEqual(expect.arrayContaining([expect.objectContaining({id:record,lesson:value.lesson,revision:1})]));
     expect(await call(1,"cafe_knowledge",query)).toMatchObject([
-      {id:record,revision:2,lesson:corrected.lesson,author:"owner",competing_evidence:true,owner_evidence:true},
+      {id:record,revision:2,lesson:corrected.lesson,links,author:"owner",competing_evidence:true,owner_evidence:true},
       {id:competing,competing_evidence:true,owner_evidence:true},
     ]);
+    expect(await call(1,"cafe_knowledge",{reference:recipeRef,asOf:"2026-01-15T00:00:00Z"}))
+      .toEqual(expect.arrayContaining([expect.objectContaining({id:record,revision:1,links})]));
+    expect(await call(1,"cafe_knowledge",{reference:recipeRef,asOf:query.asOf}))
+      .toMatchObject([{id:record,revision:2,links},{id:competing}]);
     expect(await call(0,"revise_cafe_knowledge",{id:record,revision:2,replacement:value})).toHaveProperty("error");
     expect(await call(0,"remember_lesson",{id:record,topic:"Private",lesson:"Private working note",source:"Synthetic"})).toMatchObject({id:record});
     expect(await call(1,"employee_lessons",{})).toEqual([]);
@@ -279,6 +298,93 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(grants.rows).toEqual([{access:true,mutation:false,reader:false}]);
     const unscoped = await store.withConnection(connection => connection.query("select id from aicafe_workforce.cafe_knowledge"));
     expect(unscoped.rows).toEqual([]);
+
+    // Accumulated synthetic evidence for AW-43-01. Seed only the disposable DB;
+    // measure the real grant-bound MCP read and exact native SQL plan, not a mock ranker.
+    await admin.query(`
+      insert into aicafe_workforce.cafe_knowledge
+        (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,effective_from)
+      select $1,md5('c043-recall-' || n::text)::uuid,1,$2,'employee',$2,'employee',
+        case when n <= 16 then $3 else 'synthetic-recall:unrelated-' || n::text end,
+        case when n <= 16 then 'Milk recipe amount' else 'Equipment observations' end,
+        case when n <= 16 then 'Competing unconfirmed amount ' || n::text
+          else 'Equipment maintenance observation ' || n::text end,
+        'synthetic accumulated evidence','2026-01-01T00:00:00Z'
+      from generate_series(1,144) as n`,[businessId,ids[1],value.subject]);
+    const measuredQuery = {...query,search:"corrected"};
+    const started = performance.now();
+    const selected = await call(3,"cafe_knowledge",measuredQuery);
+    const selectedMs = performance.now()-started;
+    const allStarted = performance.now();
+    const all = await call(3,"cafe_knowledge",{asOf:query.asOf});
+    const allMs = performance.now()-allStarted;
+    expect(selected).toHaveLength(18);
+    expect(all).toHaveLength(147);
+    expect(selected[0]).toMatchObject({id:record,author:"owner",revision:2,competing_evidence:true,owner_evidence:true});
+    expect(selected.every((row:{subject:string}) => row.subject === value.subject)).toBe(true);
+    expect(await call(2,"cafe_knowledge",measuredQuery)).toEqual([]);
+    let plan: unknown;
+    await store.withGrant(ids[3],createHash("sha256").update(tokens[3]).digest("hex"),async (employee,connection) => {
+      expect(employee?.business_id).toBe(businessId);
+      const traced = new Proxy(connection,{
+        get(target,property) {
+          if (property === "query") return async (sql:string, values?:unknown[]) => {
+            if (sql.startsWith("with applicable as")) {
+              const explained = await target.query("explain (analyze, buffers, format json) "+sql,values);
+              plan=explained.rows[0]["QUERY PLAN"];
+            }
+            return target.query(sql,values);
+          };
+          return Reflect.get(target,property);
+        },
+      });
+      expect(await store.cafeKnowledge(businessId,measuredQuery,traced)).toHaveLength(18);
+    });
+    expect(plan).toBeDefined();
+    const pagedStarted=performance.now();
+    const firstPage=await call(3,"cafe_knowledge",{...measuredQuery,pageSize:5});
+    const pagedMs=performance.now()-pagedStarted;
+    expect(firstPage.knowledge).toHaveLength(5);
+    expect(firstPage.nextOffset).toBe(5);
+    expect(firstPage.knowledge[0]).toMatchObject({id:record,author:"owner",competing_evidence:true,owner_evidence:true});
+    const pages=[...firstPage.knowledge];
+    let nextOffset=firstPage.nextOffset;
+    let pageCalls=1;
+    while(nextOffset!==null) {
+      const page=await call(3,"cafe_knowledge",{...measuredQuery,pageSize:5,offset:nextOffset});
+      pages.push(...page.knowledge);
+      nextOffset=page.nextOffset;
+      pageCalls++;
+      expect(pageCalls).toBeLessThanOrEqual(4);
+    }
+    expect(pages).toEqual(selected);
+    expect(await call(2,"cafe_knowledge",{...measuredQuery,pageSize:5})).toEqual({knowledge:[],nextOffset:null});
+    expect(Buffer.byteLength(JSON.stringify(firstPage))).toBeLessThan(Buffer.byteLength(JSON.stringify(selected)));
+    const variantId="c0432000-0000-4000-8000-000000000004";
+    await call(3,"remember_cafe_knowledge",{id:variantId,subject:"synthetic-recall:receiving",
+      topic:"Stock reconciliation",lesson:"Received deliveries verified",source:"synthetic receiving evidence",
+      effectiveFrom:"2026-01-01T00:00:00Z"});
+    expect(await call(3,"cafe_knowledge",{search:"delivery",asOf:query.asOf})).toMatchObject([{id:variantId}]);
+    // A non-inventory method with a durable source relationship; no raw timecard
+    // payload or inferred employee hours stored in shared memory.
+    const laborId="c0432000-0000-4000-8000-000000000005";
+    const laborRef={system:"toast",scope:restaurant,kind:"timeEntry",id:"c0433000-0000-4000-8000-000000000004"};
+    const occupationRef={system:"onet",scope:"31.0",kind:"occupation",id:"11-9051.00"};
+    const laborLinks=[{from:laborRef,relation:"evidence for labor productivity",to:occupationRef}];
+    expect(await call(1,"remember_cafe_knowledge",{id:laborId,subject:"synthetic:worked-hour-productivity",
+      topic:"Demand and labor",lesson:"Use actual worked hours and aligned sales, not scheduled hours",
+      source:"Synthetic verified source and licensed professional methods",effectiveFrom:"2026-01-01T00:00:00Z",links:laborLinks}))
+      .toMatchObject({id:laborId,links:laborLinks});
+    expect(await call(3,"cafe_knowledge",{reference:laborRef})).toMatchObject([{id:laborId,links:laborLinks}]);
+    expect(await call(2,"cafe_knowledge",{reference:laborRef})).toEqual([]);
+    const roleBoundary=await admin.query("select rolname,rolbypassrls,rolsuper from pg_roles where rolname in ('aicafe_workforce_app','aicafe_fixture_auth') order by rolname");
+    expect(roleBoundary.rows).toEqual([{rolname:"aicafe_fixture_auth",rolbypassrls:false,rolsuper:false},{rolname:"aicafe_workforce_app",rolbypassrls:false,rolsuper:false}]);
+    console.info("cafe-knowledge recall baseline and explicit page",JSON.stringify({
+      pageCalls,pagedMs,firstPageBytes:Buffer.byteLength(JSON.stringify(firstPage)),firstPageRows:firstPage.knowledge.length,
+      calls:2,selectedRows:selected.length,allRows:all.length,
+      selectedBytes:Buffer.byteLength(JSON.stringify(selected)),allBytes:Buffer.byteLength(JSON.stringify(all)),
+      selectedMs,allMs,plan,
+    }));
     expect(nativeRequests).toBe(0);
   });
 
@@ -1796,10 +1902,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const laborSubject = "toast:" + fixtures[1].restaurantId + "/worked-hour-efficiency";
       const recipeQuery = { subject, search: "recipe whole milk", asOf: "2026-11-21T23:59:59Z" };
       const wholeConcepts = ["FOODON:03306581", "FOODON:00005575"], oatConcepts = ["FOODON:00004515"];
+      // Use the one #43 structured source-link contract, with IDs actually
+      // returned by the authorized vendor, not fabricated mapping fixtures.
+      const toastRef = (kind: string, id: string) => ({ system: "toast", scope: fixtures[1].restaurantId, kind, id });
+      const itemRef = toastRef("menuItem", wholeGuid), oatRef = toastRef("menuItem", oatGuid);
+      const modifierRef = toastRef("modifier", modifierGuid);
+      const recipeRef = { system: "cafe-knowledge", scope: principals[1].businessId, kind: "recipe-evidence", id: knowledgeIds[0] };
+      const foodRef = (id: string) => ({ system: "foodon", scope: "v2025-02-01", kind: "concept", id });
+      const recipeLinks = [{ from: itemRef, relation: "uses verified recipe evidence", to: recipeRef },
+        { from: recipeRef, relation: "ingredient classification", to: foodRef(wholeConcepts[0]) },
+        { from: itemRef, relation: "beverage classification", to: foodRef(wholeConcepts[1]) }];
+      const modifierLinks = [{ from: itemRef, relation: "observed substitution option", to: modifierRef },
+        { from: modifierRef, relation: "substitution classification; amount unknown", to: foodRef(oatConcepts[0]) }];
       const projection = readFileSync(new URL("../../skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv", import.meta.url), "utf8");
       for (const id of [...wholeConcepts, ...oatConcepts])
         expect(projection.split("\n").some(line => line.startsWith(id + "\t"))).toBe(true);
       expect(await tool(1, "cafe_knowledge", recipeQuery)).toEqual([]);
+      expect(await tool(1, "cafe_knowledge", { reference: itemRef })).toEqual([]);
       expect(await tool(1, "cafe_knowledge", { subject: oatSubject })).toEqual([]);
       expect(nativeRequests).toBe(0);
       const ownerHeaders = (index: number) => ({ Authorization: "Bearer " + ownerTokens[index],
@@ -1856,17 +1975,27 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect([ownerAnswer.$input.oatMilkFlOz, ownerAnswer.$input.packConversion,
         ownerAnswer.$input.openingCount, ownerAnswer.$input.closingCount]).toEqual(["", "", "", ""]);
       const recipe = { subject, topic: "Recipe whole milk", lesson: ownerAnswer.$input.wholeMilkFlOz + " fl oz whole milk",
-        source: "Synthetic owner answer, November 9; native call " + callId, conceptIds: wholeConcepts, effectiveFrom: "2026-11-01T00:00:00Z" };
+        source: "Synthetic owner answer, November 9; native call " + callId, conceptIds: wholeConcepts, links: recipeLinks, effectiveFrom: "2026-11-01T00:00:00Z" };
       expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[0], ...recipe })).toMatchObject({
-        id: knowledgeIds[0], revision: 1, contributor_id: ids[1], subject, concept_ids: wholeConcepts,
+        id: knowledgeIds[0], revision: 1, contributor_id: ids[1], subject, concept_ids: wholeConcepts, links: recipeLinks,
       });
       const modifier = { subject: modifierSubject, topic: "Recipe oat substitution", lesson: "Oat milk amount unknown; ask owner",
-        source: "Observed Toast modifier " + modifierGuid, conceptIds: oatConcepts, effectiveFrom: recipe.effectiveFrom };
+        source: "Observed Toast modifier " + modifierGuid, conceptIds: oatConcepts, links: modifierLinks, effectiveFrom: recipe.effectiveFrom };
       expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[1], ...modifier })).toMatchObject({ id: knowledgeIds[1] });
       await addEmployee(2, 1);
       await connectEmployee(2);
       expect(await tool(2, "cafe_knowledge", recipeQuery)).toMatchObject([{ id: knowledgeIds[0], revision: 1, lesson: recipe.lesson }]);
       expect(await tool(0, "cafe_knowledge", recipeQuery)).toEqual([]);
+      const itemMatches = await tool(2, "cafe_knowledge", { reference: itemRef, asOf: recipeQuery.asOf });
+      expect(itemMatches).toHaveLength(2);
+      expect(itemMatches).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: knowledgeIds[0], links: recipeLinks }),
+        expect.objectContaining({ id: knowledgeIds[1], links: modifierLinks }),
+      ]));
+      expect(await tool(2, "cafe_knowledge", { reference: modifierRef })).toMatchObject([{ id: knowledgeIds[1], links: modifierLinks }]);
+      expect(await tool(2, "cafe_knowledge", { reference: oatRef })).toEqual([]);
+      expect(await tool(2, "cafe_knowledge", { reference: { ...itemRef, scope: fixtures[0].restaurantId } })).toEqual([]);
+      expect(await tool(0, "cafe_knowledge", { reference: itemRef })).toEqual([]);
       const corrected = { ...recipe, lesson: "7.5 fl oz whole milk", source: "Synthetic owner correction, November 20",
         effectiveFrom: "2026-11-20T00:00:00Z" };
       const ownerRequest = (index: number, path: string[], body: object) =>
@@ -1883,7 +2012,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await correction.json()).toMatchObject({ id: knowledgeIds[0], revision: 2, author: "owner", contributor_id: ids[1] });
       expect((await ownerRequest(1, correctionPath, correctionBody)).status).toBe(409);
       const current = await tool(2, "cafe_knowledge", recipeQuery);
-      const historical = await tool(2, "cafe_knowledge", { ...recipeQuery, asOf: "2026-11-09T23:59:59Z" });
+      const historical = await tool(2, "cafe_knowledge", { reference: recipeRef, asOf: "2026-11-09T23:59:59Z" });
+      expect(await tool(2, "cafe_knowledge", { reference: recipeRef, asOf: recipeQuery.asOf })).toMatchObject([{ id: knowledgeIds[0], revision: 2, links: recipeLinks }]);
+      const firstPage = await tool(2, "cafe_knowledge", { reference: itemRef, asOf: recipeQuery.asOf, pageSize: 1 });
+      expect(firstPage.knowledge).toHaveLength(1);
+      expect(firstPage.nextOffset).toBe(1);
+      const secondPage = await tool(2, "cafe_knowledge", { reference: itemRef, asOf: recipeQuery.asOf, pageSize: 1, offset: firstPage.nextOffset });
+      expect(secondPage.nextOffset).toBeNull();
+      expect([...firstPage.knowledge, ...secondPage.knowledge]).toEqual(await tool(2, "cafe_knowledge", { reference: itemRef, asOf: recipeQuery.asOf }));
+      expect(await tool(0, "cafe_knowledge", { reference: itemRef, pageSize: 1 })).toEqual({ knowledge: [], nextOffset: null });
+      const ownerRead = (index: number) => {
+        const filters = new URLSearchParams({ referenceSystem: itemRef.system, referenceScope: itemRef.scope,
+          referenceKind: itemRef.kind, referenceId: itemRef.id, asOf: recipeQuery.asOf, pageSize: "1" });
+        return workforceRequest(new Request("https://mcp.fixture.test/api/workforce/cafe-knowledge?" + filters, { headers: ownerHeaders(index) }), ["cafe-knowledge"]);
+      };
+      const ownerPage = await ownerRead(1);
+      expect(ownerPage.status).toBe(200);
+      expect(await ownerPage.json()).toMatchObject(firstPage);
+      const foreignPage = await ownerRead(0);
+      expect(foreignPage.status).toBe(200);
+      expect(await foreignPage.json()).toEqual({ knowledge: [], nextOffset: null });
       expect(current).toMatchObject([{ id: knowledgeIds[0], revision: 2, lesson: corrected.lesson, author: "owner" }]);
       expect(historical).toMatchObject([{ id: knowledgeIds[0], revision: 1, lesson: recipe.lesson }]);
       expect(await tool(2, "cafe_knowledge", { subject: oatSubject, search: "whole milk" })).toEqual([]);
@@ -1905,7 +2053,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const cents = (rows: any[]) => rows.reduce((sum, row) => sum + Math.round(row.checks[0].amount * 100), 0);
       expect([cents(firstDay.rows), cents(laterDay.rows), hours(firstHours), hours(laterHours)]).toEqual([53000, 54750, 8, 10]);
       expect(cents(laterDay.rows) / hours(laterHours)).toBeLessThan(cents(firstDay.rows) / hours(firstHours));
-      const lesson = { subject: laborSubject, topic: "Labor efficiency",
+      const laborRefs = [...firstHours, ...laterHours].map(row => toastRef("timeEntry", row.guid));
+      expect(laborRefs).toHaveLength(2);
+      expect(new Set(laborRefs.map(ref => ref.id)).size).toBe(2);
+      const occupationRef = { system: "onet", scope: "31.0", kind: "occupation", id: "11-9051.00" };
+      const laborLinks = laborRefs.map(from => ({ from, relation: "source evidence for labor productivity method", to: occupationRef }));
+      const methods = readFileSync(new URL("../../skills/workforce/cafe-operations/references/cafe-activities-and-methods.md", import.meta.url), "utf8");
+      expect(methods).toContain(occupationRef.id);
+      const lesson = { subject: laborSubject, topic: "Labor efficiency", links: laborLinks,
         lesson: "Compare complete sales with actual worked hours; obtain loaded labor cost before payroll or causal conclusions.",
         source: "Synthetic reviewed worked-hour investigation, November 9 and 21", effectiveFrom: "2026-11-21T00:00:00Z" };
       expect(await tool(2, "remember_cafe_knowledge", { id: knowledgeIds[2], ...lesson })).toMatchObject({ id: knowledgeIds[2] });
@@ -1978,14 +2133,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await tool(3, "cafe_knowledge", { subject: laborSubject, search: "labor efficiency" })).toMatchObject([
         { id: knowledgeIds[2], lesson: lesson.lesson },
       ]);
+      expect(await tool(3, "cafe_knowledge", { reference: recipeRef })).toMatchObject([{ id: knowledgeIds[0], revision: 2, links: recipeLinks, contributor_id: ids[1] }]);
+      expect(await tool(3, "cafe_knowledge", { reference: laborRefs[1] })).toMatchObject([{ id: knowledgeIds[2], links: laborLinks }]);
+      expect(await tool(0, "cafe_knowledge", { reference: laborRefs[1] })).toEqual([]);
       expect(await tool(3, "employee_lessons", {})).toEqual([]);
       expect(await tool(3, "cafe_knowledge", { subject: laborSubject, search: "whole milk" })).toEqual([]);
-      const persisted = await admin.query("select id,revision,author,contributor_id,business_id from aicafe_workforce.cafe_knowledge where id=any($1::uuid[]) order by revision", [knowledgeIds]);
+      const persisted = await admin.query("select id,revision,author,contributor_id,business_id,links from aicafe_workforce.cafe_knowledge where id=any($1::uuid[]) order by revision", [knowledgeIds]);
       expect(persisted.rows).toHaveLength(4);
       expect(persisted.rows.every(row => row.business_id === principals[1].businessId)).toBe(true);
       expect(persisted.rows.filter(row => row.id === knowledgeIds[0])).toMatchObject([
-        { revision: 1, author: "employee", contributor_id: ids[1] },
-        { revision: 2, author: "owner", contributor_id: ids[1] },
+        { revision: 1, author: "employee", contributor_id: ids[1], links: recipeLinks },
+        { revision: 2, author: "owner", contributor_id: ids[1], links: recipeLinks },
       ]);
       expect(nativeRequests).toBe(afterApprovalRequests);
       expect(creates).toBe(1);
