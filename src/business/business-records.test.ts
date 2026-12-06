@@ -1492,7 +1492,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
   // Team 5: join the common vendor fixture to the existing real PostgreSQL
   // application-role harness. No new database setup, runner or product adapter.
-  it("joins current Toast evidence, shared café correction, role replacement and in-flight grant fencing", async () => {
+  it("joins current Toast evidence, shared café correction, native owner decisions, supplier receipt and grant fencing", async () => {
     const fixtures = [toastFixture.createToastFixture(), toastFixture.createToastFixture({ secondCafe: true })];
     const principals = [businessId, otherBusiness].map(businessId => ({ businessId, userId: randomUUID() }));
     const ids = Array.from({ length: 4 }, () => randomUUID());
@@ -1526,7 +1526,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let metadata: Record<string, string> = {};
     let required: any[] = [], sessionTools: any[] = [];
     let settled = false;
-    const promptArgs = { question: "What is the whole-milk recipe amount? Do you know the oat substitution amount, supplier pack conversion, or opening and closing ingredient counts?" };
+    // Same native Assistant UI form vocabulary and action/$input envelope as
+    // the existing owner-app fixture; blank/unknown evidence is not zero.
+    const promptArgs = { _type: "Card", title: "Confirm actual recipe and ingredient evidence", asForm: true,
+      confirm: { label: "Submit known amounts", _action: { type: "submit_recipe" } },
+      children: [
+        { _type: "Text", value: "Only provide known quantities and units. Leave unknown values blank.", color: "secondary" },
+        { _type: "Input", name: "wholeMilkFlOz", label: "Whole milk per serving (fl oz)" },
+        { _type: "Input", name: "oatMilkFlOz", label: "Oat milk substitution (fl oz)" },
+        { _type: "Input", name: "packConversion", label: "Ingredient-specific supplier pack conversion" },
+        { _type: "Input", name: "openingCount", label: "Opening ingredient count and unit" },
+        { _type: "Input", name: "closingCount", label: "Closing ingredient count and unit" },
+      ],
+    };
+    // A recorded external MCP declaration, not an installed supplier
+    // connector. The provider double executes the existing HTTP fixture only.
+    const supplierTool = { type: "mcp", server_label: "synthetic_supplier", connection_origin: "service",
+      required: false, allowed_tools: ["place_order"], transport: { type: "http", server_url: supplier.origin + "/mcp" } };
     const page = (data: unknown[]) => Response.json({ object: "list", data, has_more: false });
     const native = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (resource, init) => {
@@ -1535,7 +1551,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (isSavedAgentRead(path, request.method)) {
           expect(path.endsWith("/team5-vendor-" + ids[1])).toBe(true);
           return Response.json({ model: "fixture-model", tools: [{ ...businessTool,
-            transport: { type: "http", server_url: endpoint } }] });
+            transport: { type: "http", server_url: endpoint } }, supplierTool] });
         }
         if (path === "/v1/agents/sessions" && request.method === "POST") {
           const body = await request.json();
@@ -1547,11 +1563,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.agent.tools).toEqual(expect.arrayContaining([
             expect.objectContaining({ type: "mcp", server_label: "aicafe", credential_id: expect.any(String) }),
             expect.objectContaining({ type: "function", name: "prompt_user" }),
+            supplierTool,
           ]));
           metadata = body.metadata; sessionTools = body.agent.tools;
           items.push({ type: "function_call", id: "item_" + callId, call_id: callId, turn_id: turnId,
             name: "prompt_user", arguments: JSON.stringify(promptArgs), status: "completed" });
-          required = [{ type: "function_call", name: "prompt_user", call_id: callId, turn_id: turnId }];
+          required = [{ type: "function_call", name: "prompt_user", call_id: callId, turn_id: turnId, arguments: JSON.stringify(promptArgs) }];
         } else if (path !== "/v1/agents/sessions/" + sessionId && !path.startsWith("/v1/agents/sessions/" + sessionId + "/")) {
           throw Error("Unexpected recorded native request " + path);
         }
@@ -1794,12 +1811,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       };
       // Owner opens an actual conversation; the recorded native function call
       // asks for missing evidence instead of inventing a recipe or conversion.
-      const created = await workforceRequest(new Request("https://mcp.fixture.test/api/workforce/" + ids[1] + "/conversations", {
+      const create = () => workforceRequest(new Request("https://mcp.fixture.test/api/workforce/" + ids[1] + "/conversations", {
         method: "POST", headers: ownerHeaders(1), body: JSON.stringify({ requestId: creationId,
           title: "Verify unfamiliar milk recipe and supply", input: "Investigate the actual menu variant, recipe and missing stock evidence." }),
       }), [ids[1], "conversations"]);
+      const created = await create();
       expect(created.status, await created.clone().text()).toBe(201);
       expect(await created.json()).toMatchObject({ id: sessionId, status: "requires_action" });
+      const persistedSession = await admin.query("select native_id,dispatched,recipient_id from aicafe_workforce.work_requests where business_id=$1 and request_id=$2", [principals[1].businessId, creationId]);
+      expect(persistedSession.rows).toEqual([{ native_id: sessionId, dispatched: true, recipient_id: ids[1] }]);
+      const replayedCreate = await create();
+      expect(replayedCreate.status).toBe(201);
+      expect(await replayedCreate.json()).toMatchObject({ id: sessionId });
+      expect(creates).toBe(1);
       const history = async () => {
         const response = await conversationRequest(1);
         expect(response.status, await response.clone().text()).toBe(200);
@@ -1810,10 +1834,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(pendingHistory.items).toEqual(expect.arrayContaining([expect.objectContaining({
         type: "function_call", name: "prompt_user", call_id: callId, arguments: promptArgs,
       })]));
-      const answer = { wholeMilkFlOz: 8, oatMilkFlOz: null, packConversion: null, openingCount: null, closingCount: null };
+      const answer = { type: "submit_recipe", $input: { wholeMilkFlOz: "8", oatMilkFlOz: "", packConversion: "", openingCount: "", closingCount: "" } };
       const answerBody = { callId, turnId, output: answer };
       expect((await conversationRequest(0, "tool-results", answerBody)).status).toBe(404);
       expect((await conversationRequest(1, "tool-results", { ...answerBody, callId: "unknown" })).status).toBe(409);
+      expect((await conversationRequest(1, "tool-results", { ...answerBody, turnId: "unknown" })).status).toBe(409);
       expect(nativeEvents).toHaveLength(0);
       expect((await conversationRequest(1, "tool-results", answerBody)).status).toBe(202);
       expect(nativeEvents).toEqual([{ type: "agent.session.input.tool_result", call_id: callId, turn_id: turnId,
@@ -1824,10 +1849,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(ownerAnswer).toEqual(answer);
       expect((await conversationRequest(1, "tool-results", answerBody)).status).toBe(409);
       expect(nativeEvents).toHaveLength(1);
-      // Actual native output is the source for the remembered amount. Unknown
-      // fields remain null: no calculated conversion, stock balance or waste.
+      // Actual native form output is the source for the remembered amount.
+      // Blank fields remain unknown: no calculated conversion, stock balance or waste.
       const afterAnswerRequests = nativeRequests;
-      const recipe = { subject, topic: "Recipe whole milk", lesson: ownerAnswer.wholeMilkFlOz + " fl oz whole milk",
+      expect(ownerAnswer.$input.wholeMilkFlOz).toBe("8");
+      expect([ownerAnswer.$input.oatMilkFlOz, ownerAnswer.$input.packConversion,
+        ownerAnswer.$input.openingCount, ownerAnswer.$input.closingCount]).toEqual(["", "", "", ""]);
+      const recipe = { subject, topic: "Recipe whole milk", lesson: ownerAnswer.$input.wholeMilkFlOz + " fl oz whole milk",
         source: "Synthetic owner answer, November 9; native call " + callId, conceptIds: wholeConcepts, effectiveFrom: "2026-11-01T00:00:00Z" };
       expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[0], ...recipe })).toMatchObject({
         id: knowledgeIds[0], revision: 1, contributor_id: ids[1], subject, concept_ids: wholeConcepts,
@@ -1895,7 +1923,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         settled = false;
         const requestId = "approval_" + randomUUID();
         required = [{ type: "mcp_approval_request", request_id: requestId, turn_id: turnId,
-          request: { server_label: "synthetic_supplier", name: "place_order", arguments: JSON.stringify({ quoteId: quote.id }),
+          request: { type: "mcp_tool_call", server_label: supplierTool.server_label, name: "place_order", arguments: JSON.stringify({ quoteId: quote.id }),
             message: "Authorize this specific 12-liter synthetic supplier order?" } }];
         return requestId;
       };
