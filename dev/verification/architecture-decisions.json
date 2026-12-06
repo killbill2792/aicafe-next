@@ -7117,27 +7117,66 @@
       ]
     },
     {
-      "id": "presentation-native-parity-pr45-initial",
-      "title": "Use existing native message indicator and reviewed registry semantics",
+      "id": "presentation-native-parity-pr45",
+      "title": "Consolidate presentation on maintained Assistant UI registry and native generative bindings",
       "owner": "presentation",
-      "disposition": "non-material",
-      "rationale": "No change to authority, dependency, wire, service, tool execution, model, persistence or public contract. The same pinned Assistant UI ExternalStore and GroupedParts render the previously suppressed native indicator. Preserve distinct sending/approval/pause states and the existing native event history; memoize the existing projection and retain a stable converter reference rather than add a cache. Reviewed registry redacted reasoning, interrupted-tool semantics and reduced-motion spinner. Stable CSS column width is an internal layout change; existing owner-app regression measures delayed submission. The research document is a developer proposal, not a runtime implementation. Exact CI inventory from run 47695041675 failed on missing fingerprints; no test pass or independent approval claimed.",
+      "necessity": "Existing custom generic Working footer, nested task markup, image URL lifecycle, unstable converter and missing native spec result binding duplicate or omit installed Assistant UI behavior. Current owner explicitly assigns the complete native-first implementation lifecycle to #45.",
+      "nativeAlternatives": [
+        {
+          "name": "Installed Assistant UI runtime and maintained registry",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/d74944a521694360c1e7109959be33283cf1ccab/packages/ui/src/components/react/assistant-ui/elements",
+          "result": "Use native GroupedParts indicator, TaskGroup/TaskCard and maintained reasoning/tool-group semantics, with native runtime selectors and stable converter."
+        },
+        {
+          "name": "Generative Frame native backend result bindings",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
+          "result": "Enable toolResults and upstream SPEC_TOOL_RESULTS_RULE on existing backend toolkit. No extra store, tool execution or custom rule."
+        },
+        {
+          "name": "Native original-file attachment lifecycle",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/d74944a521694360c1e7109959be33283cf1ccab/packages/ui/src/components/react/assistant-ui/hooks/use-attachment-src.ts",
+          "result": "Reuse upstream object URL lifetime hook with existing scalar selectors, avoiding new dependency and preserving authorized hosted file access."
+        }
+      ],
+      "ownership": "Assistant UI retains presentation authority, existing application connector maps authorized provider results, OpenAI retains execution, history and session authority. No parallel runtime, service, dependency or new model/tool execution. Scope is presentation; #39 retains reconnect and saved-item recovery.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation"
+      ],
+      "replacementImpact": "Replace custom nested task markup and generic Working footer; retain true sending, approval, pause and provider states. Native toolkit guidance changes only to document its actual existing result binding, and providerExecuted prevents frontend execution of provider-owned calls while preserving human prompts. Existing browser acceptance now exercises mixed parts, widget state and native draft submission. No package or workflow changes. Exact-head verification and independent review required.",
+      "authorization": "Owner's explicit December 6 instruction in #45 conversation to own implementation lifecycle, exhaust native capabilities, keep connector minimal and test generative behavior. No production deployment or paid inference authorized.",
       "evidence": [
         {
           "path": "docs/native-conversation-ui-parity-dec6.md",
-          "observation": "Direct pinned registry comparison and scope; provider and generative gaps remain."
+          "observation": "Initial source inventory, pinned versions, maintained registry comparisons, scope and unresolved compatibility."
         },
         {
           "path": "src/presentation/thread.tsx",
-          "observation": "Restores native indicator branch and removes competing generic footer Working label; preserves pending and pause status."
+          "observation": "Use native indicator and task grouping, maintained attachment source; preserve standalone approval and registered tool UI."
         },
         {
           "path": "src/presentation/managed-conversation-adapter.ts",
-          "observation": "Native Core 0.3.38 caches by stable converter identity; memoizes same projected messages, no new store."
+          "observation": "Stable converter identity and memoized projected messages; provider execution ownership flag, no wire/recovery modifications."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Use upstream exported SPEC_TOOL_RESULTS_RULE with existing createSpecTools and specGuidanceModule."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Enable native backend result binding option."
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Existing delayed owner-send test observes native indicator or distinct sending state, no generic Working label; execution pending."
+          "observation": "Earlier head 2c4fd90 passed deterministic and owner-app jobs in run 47695230688; later head must prove new mixed-part and widget journey, not yet verified."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Native rule and schema parity assertions."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Assert provider-owned calls and human prompt distinction."
         }
       ],
       "changes": [
@@ -7147,9 +7186,19 @@
           "after": "736837f4f5fed497d192ae295120d83bdf0c5456f2365b6ee2528bf65743edba"
         },
         {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "b8bf903deab9587269ec83b9beca6774502c555f38622ed90df9842ebb5eff02",
+          "after": "62195e19aca68c94e6821fe11b7a22d992618f20c1717c1cf3720abc3847e74c"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
+          "after": "40d6c4dd8f3f6d78f77174f5027cf8a9bc9b5dfc4a6236f846d800ee706c0d6b"
+        },
+        {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "6c982056fce87f5acbaa47d1c54da4cc58167c8b102c579cb4378f943539c3f7"
+          "after": "85f57f24af6d230443cdee032cd56fa6f2536bca04c12dbe2e017f638e3112ee"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7157,9 +7206,29 @@
           "after": "736837f4f5fed497d192ae295120d83bdf0c5456f2365b6ee2528bf65743edba"
         },
         {
+          "id": "artifact:src/application/generative-ui.test.ts",
+          "before": "b776615232504c86a663774c5e6cad2f8a6e6131c6cabbb48929df19e52883da",
+          "after": "d251823319a20423cf0f09071c285f0a10a027cb590ab2e6ed9c90027fa4eb2c"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed",
+          "after": "123a283f5d5fd33793e9ae7ca95a7c972d91462712ef73a0df63e998af3d588a"
+        },
+        {
           "id": "artifact:src/presentation/assistant-ui/elements/reasoning.aui.tsx",
           "before": "e4d5fd90ac893fd5218ca13a9abeacd804a6d9a0293fbcb07a1aeb166d31a787",
           "after": "9d32570024776fdc3133befa0b1044ae57f75a4cc31cf5201ba1a2589ea295e4"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/task-card.aui.tsx",
+          "before": null,
+          "after": "564d3352d5a4f09fd9bffa383aeee47512ec2f36c4288f2f61973be29166f4dc"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/task-card.tsx",
+          "before": null,
+          "after": "fc8accda1e435347a5b29f5b951e09e33b8fafeb9484c5072a34ea80316e5ffc"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
@@ -7169,7 +7238,17 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/tool-group.aui.tsx",
           "before": "34826ab1d4dc894aaea05c2a6763f41dd3226f4284d794041874d132b6282c01",
-          "after": "19bd04d564425c9bae10abb1a3bc3f7ba4a1f973c6cc20e9e34bb7169d909582"
+          "after": "bfa8610c5830d30f2a86a0a73508540e7aa9cfe81e5843ef34b7e1fbfc803b71"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/hooks/use-attachment-src.ts",
+          "before": null,
+          "after": "623a755cc073a0428704d954f1b34600f884451991c650bddfc0b016d6ff3864"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/utils/task.ts",
+          "before": null,
+          "after": "c44a3c6ce0744a2e44bd76ec5111ee94b13d71fd6158028c941c996850dddadc"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
@@ -7177,14 +7256,44 @@
           "after": "59dbdc204937838c11758cebddf57e28e88d998416747fb7165bd2e63b294ade"
         },
         {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
+          "after": "f18a465daf842e021d796ae5828f7648264b296b5bd7d141981550687a148c7e"
+        },
+        {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "926224abc8bd9e2d0d8bd72e25b2cfcecd9ddb4988c2a5e6548cf0d4620b827e"
+          "after": "d7c509af26b188471f5fb560aae19d2c25df80bd4b090eaa21006723bff0f558"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b",
+          "after": "7ac05adc4d31f1866ffbb521d6847f1881cbb52b5fa8e12a16398b018d6334d4"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "c2bd07b03e60dd91bf0910361192a6c15f39233c9036c4577a56a37c43c75b90",
-          "after": "0eed5c47af67348c2359e6e26c1f34328cd33773786a86fe6d5fb72c7853f4df"
+          "after": "a1f2fe1a598bb8e2907f81ff0d3834221fab56409bebb58f4e26131c5cd93fba"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "c6920321cf8c0e3c82e956aa84e8def90abbf747fcb91082105e5df64b4e03c2",
+          "after": "8a8c3cd98d4570382036595cd1983ea918f7a4b55d8d839059ef2995d7665f78"
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "9cb25c8ecdd5a928a15fa1e0febf386c565780451622adaf9de6697931362913",
+          "after": "0d702a03956c496280015be8153f982cf5f666de4249f7133fe2a0bd99dfe7d8"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "9111c04a8eac39a83e4caa50b40b6c60b31779d8b39db11945403b4a5dde9914",
+          "after": "7ccb7709870223f1b53de4752342aadec2c5898c714f791673672c98f38e5f46"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6",
+          "after": "8db198c3e15d345d94fe55c48a98a87b2d123bc59f87858215fd85dcc88b67e5"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
