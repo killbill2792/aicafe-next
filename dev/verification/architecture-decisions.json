@@ -7406,29 +7406,9 @@
       ],
       "changes": [
         {
-          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
-          "before": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649",
-          "after": "ead78c8d58565259331be538617bb21f8dddd5299ae122c7414b7be78ebb062e"
-        },
-        {
-          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
-          "before": null,
-          "after": "d3ba4345fd505e059505bf77922d1df827f9085d50fa13e9df921305abea06bf"
-        },
-        {
-          "id": "artifact:src/ai/managed-agents.ts",
-          "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
-          "after": "954e88ddc3b1abd7bb62cceb874bd20cdbe955bfe22181ee6e73ed46f5e20f4b"
-        },
-        {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "4fb279bef542055e0e4788b0fea8e3cd4c27f88f995423911d5034d0da3bf452",
           "after": "44682d142333d1b32c80583c36ee139e29accc1befde34a45df26d665273167d"
-        },
-        {
-          "id": "artifact:src/application/workforce.ts",
-          "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "8f934ffeae51361bf1a69eafeef553f9719810eebac5e8973302f6bb3e157c68"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -7446,11 +7426,6 @@
           "after": "9fc86b9e0036f28760280590731147dc598dd5f7bed6c7073467777ec6e7d325"
         },
         {
-          "id": "artifact:src/integration/business-mcp.ts",
-          "before": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733",
-          "after": "142aef0b9914c8bdfb567ee4bd3cdb7a27dbcdbf413e44147d81028611a9700d"
-        },
-        {
           "id": "artifact:src/presentation/team.tsx",
           "before": "7bfcbb098c492b816a82229332002bfb66302460ec900bd7a27cc972a25429c6",
           "after": "07f4dec808bc06768e696f3ab20044de5265d4b4ec4ef871ddc56c3c9afe336e"
@@ -7466,29 +7441,9 @@
           "after": "654a9f2d12e960518310cd3c52fe2843ef86468fa61537dc9043298ee094d774"
         },
         {
-          "id": "cross-block-use:application->src/ai/managed-agents.ts",
-          "before": "7c01f09eb5c8ae3c36d727289df02b18a1da610e5156f2b633b0dcbe73ebb96d",
-          "after": "3c7a5ce290bf27f9699d4fa35f68f7d122e6af0c896806e73d8d587e93ef3b9d"
-        },
-        {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
           "before": "380e7b349dcd7e16848cb25a6c2492695565a65a93ff2b693df7fe1252cc9cfa",
           "after": "9929646284e7d9b9a8f25cc51845d2195200db903262e60d072ecd1b1226760c"
-        },
-        {
-          "id": "native-capability-candidate:src/ai/managed-agents.ts",
-          "before": "678e9837e746c2d91e8e70b85906ab5da4937108d905ede4c9296cebea712fdb",
-          "after": "8450e4b9e0e55d025e9cadce1672c098e1a8ff4a48c5d03af999249c5c4c2f18"
-        },
-        {
-          "id": "native-capability-candidate:src/application/workforce.ts",
-          "before": "4e546b466193190ded7a36e08fdb375cf32cde60a27d2dd44b0dc1e25859ba6b",
-          "after": "5712f44063a3e5ef976d5846509fb123179ae8ab39dc9d5854a4d3e1942b0493"
-        },
-        {
-          "id": "public-interface:src/ai/managed-agents.ts",
-          "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
-          "after": "4a72a012b355a79fe2c9d2c1abc0d7d75f028721862fbb9229e4e42ac29adf27"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
@@ -7501,16 +7456,6 @@
           "after": "e93d820d61296b0393b598469cedb6b574dc6ee1cc4973af3843a477c826b7b9"
         },
         {
-          "id": "public-interface:src/integration/business-mcp.ts",
-          "before": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934",
-          "after": "a8c8c9a6b4316dc0dcf5cc9bf5e7c7e29cc2a67c9c21c530436d4f3fc4278e01"
-        },
-        {
-          "id": "runtime-env:application:AICAFE_WORKFORCE_SKILL_TEMPLATE_ID",
-          "before": "b9da521b65c64b942b85af0a7ca656b9df8297dd78d6b961066f361732375513",
-          "after": null
-        },
-        {
           "id": "service-or-data-config:supabase/migrations/20261206200000_workforce_native_learning_receipts.sql",
           "before": null,
           "after": "654a9f2d12e960518310cd3c52fe2843ef86468fa61537dc9043298ee094d774"
@@ -7519,11 +7464,166 @@
           "id": "transport:src/presentation/work.tsx",
           "before": null,
           "after": "ceedb4c3dd61e21f7090ffd1b09663a01bf5f59cb8931ec286fe5a5bce5299f3"
+        }
+      ]
+    },
+    {
+      "id": "team4-remove-prescriptive-instructions-dec6",
+      "title": "Native capability access and reconciliation of stale employee configuration",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "necessity": "Owner explicitly directs removal of prescribed tools and database-specific learning instructions. Actual scoped native API audit of five paused employees: saved instructions PostgreSQL/SQL lexical markers; all five standing sessions Astra, none hosted environment, no memory/history or Skills, eager function; subagents/automations already native. Vercel lacks template and cutover vars. Source and docs still pointed at Supabase memory. Native PTC and private memory guidance default; give mission, current role/objectives and actual authorization rather than prescribe methods.",
+      "ownership": "OpenAI native saved-agent and session settings, memory/history, Skills and tool discovery; business application owns only current role/objectives, grant and scope. Native default private memory; concise shared scope context only. Supabase authoritative facts, auth and provider reference receipts, not AI intelligence. Node builtin deep equality compares current function schemas without inventing a validator or tool router.",
+      "replacementImpact": "Remove redundant profile lookup/routing directions and repeated objective input; current saved instructions on fresh session, owner edit, and existing mutable idle session function/model reconciliation preserve unrelated tools and credential policy. Correct architecture and manuals; legacy write tools remain behind transition until safe cutover, no data deletion or production activation. Current actual production env and existing immutable session instructions/hosted environment need separate authorized successor transition; no silent recreation. Preserve current owner-authoritative facts and native source connections.",
+      "authorization": "Owner Dec 6 requests complete native capability audit and implementation, not production resumption or deletion. Actual read-only scoped native API and counts under existing trace runbook; synthetic SDK recorded transport tests. No model calls or production mutations.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native configuration",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "Saved updates affect new sessions; existing native session update model/tools only, not instructions/environment. Reconcile supported mutable settings without replacing existing history."
+        },
+        {
+          "name": "OpenAI native memory defaults",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Private memory uses default recall/save/update guidance; custom shared scope privacy context only. No second memory engine."
+        },
+        {
+          "name": "OpenAI native programmatic tool calling",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling#agents-api",
+          "result": "Enabled by default; no app-selected sequence. Native subagents, automations and hosted network remain available within authorization."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/native-workforce-capability-audit-dec6.md",
+          "observation": "Observed read-only config and scoped DB counts; actual preview audit https://vercel.com/stylits-projects/aicafe-next/3G8AQxGAKjFLRGArvmAU2JbbDT4E. Five saved agents and standing sessions, not all historical conversations. No sensitive content published."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Use native SDK updates, deferred function tool search, default private memory, preserve current MCP scopes. No new model-facing schema or orchestration."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Recorded old PostgreSQL instructions and stale session model/function; assert exact SDK update and preservation of unrelated native tools and credentials, no redundant update on next message. Not live inference."
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "Align authoritative design with owner native memory direction; distinguish Supabase business data and actual permission boundary from tool selection. Cutover evidence still required."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66",
+          "after": "90df029001795935c00cd4485a7a393331d8b55e70ed092ba95d992c1e718c1c"
+        },
+        {
+          "id": "architecture-proposal:docs/native-workforce-capability-audit-dec6.md",
+          "before": null,
+          "after": "4bac806c3ac197101cd3a52236594e346124c8a25eef491d6d67bbe9f46b013e"
+        },
+        {
+          "id": "architecture-proposal:docs/workforce/operating-manuals.md",
+          "before": "6c60f4f111e4481448e46b5fa3e7bf671212639eb5aa43b5b79445e90b6bff09",
+          "after": "8588e8755118a3c2550562286b35f0e80fedff6059dc372e9b0b50657d2e7a85"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66",
+          "after": "90df029001795935c00cd4485a7a393331d8b55e70ed092ba95d992c1e718c1c"
+        },
+        {
+          "id": "artifact:docs/native-workforce-capability-audit-dec6.md",
+          "before": null,
+          "after": "4bac806c3ac197101cd3a52236594e346124c8a25eef491d6d67bbe9f46b013e"
+        },
+        {
+          "id": "artifact:docs/workforce/operating-manuals.md",
+          "before": "6c60f4f111e4481448e46b5fa3e7bf671212639eb5aa43b5b79445e90b6bff09",
+          "after": "8588e8755118a3c2550562286b35f0e80fedff6059dc372e9b0b50657d2e7a85"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649",
+          "after": "7eaf54727aa97f4a95d658ed3282b2804bee4c7918f1ea1c19eb4e956b9bc790"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/roster.ts",
+          "before": "b7890714cacd63db32b76a486fa706a247ecebd6c5b2d06c9937d45799acd146",
+          "after": "3c4f973c7c157548d0cdc8fc43f0e850c8d5978859de10210ca39f06153b97bd"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": null,
+          "after": "7188f26cb7ffa3cf95530dfd619c4e39ecc16650ac6fd0b3d64bb2832e1a00c5"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "37a6207724930edbceff0ebec509e0bdab4e1d61aaa07b6fb7824c4909b397d6",
+          "after": "0f79d70fc4ae54668356c88622b48ca81007b59a0ef5d05d1dd3f11f4378c069"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
+          "after": "47d253a4b345d77f609313440e13efdbf92dc7513d6fe9543da973870b8993c6"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
+          "after": "1aeea939625b1010d47e8ca6259adeba96e7062ed356b0a3057c285db42ce9d7"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733",
+          "after": "8a94904d1facdac9f8cfb2095bddfde7fb32f6197ee43701408d78ead51d42ab"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "7c01f09eb5c8ae3c36d727289df02b18a1da610e5156f2b633b0dcbe73ebb96d",
+          "after": "3c7a5ce290bf27f9699d4fa35f68f7d122e6af0c896806e73d8d587e93ef3b9d"
+        },
+        {
+          "id": "external-interface:ai:node:util",
+          "before": null,
+          "after": "cbb91395087b813b8dc3553023c56456f77529973e82fdae0ef3e570d5f8554a"
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "678e9837e746c2d91e8e70b85906ab5da4937108d905ede4c9296cebea712fdb",
+          "after": "612e5f002ef6d2c824399a3f253cfa456cb4f6043001fcce1213ce83f96adf27"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "4e546b466193190ded7a36e08fdb375cf32cde60a27d2dd44b0dc1e25859ba6b",
+          "after": "08cdeae6ebf0351ef270cb816351f6d503d11659248b80688295b2f87cc38e8f"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
+          "after": "93d41fc062a463f712c6bee79fb9c488557b0241c016a1ddc82aa7d242609f4f"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934",
+          "after": "c8a6a908401dca30edc3f70bc7f6963eafd3efafa93ae60566b605070fbd4fbd"
+        },
+        {
+          "id": "runtime-env:application:AICAFE_WORKFORCE_SKILL_TEMPLATE_ID",
+          "before": "b9da521b65c64b942b85af0a7ca656b9df8297dd78d6b961066f361732375513",
+          "after": null
         },
         {
           "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
           "before": null,
-          "after": "3b28eb5f2a4b6bb79d7ecec47d4a1a9ce836dd4e9113ce1725abf4262d7f2e77"
+          "after": "ed8d6cbaa7c3c4416cb8bd06bd8982097510d8f90a87c043d0968153985a6037"
         }
       ]
     }
