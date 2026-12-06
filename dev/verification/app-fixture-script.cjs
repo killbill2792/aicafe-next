@@ -76,7 +76,7 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     generated("render_spec",{title:"fixture_bound_result",spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Native bound result",value:{$state:"/tools/employee_profile/0/name"}}}}}}),
     generated("render_chart",{spec:{type:"column",title:"Fixture chart",items:[{label:"Coffee",value:42},{label:"Tea",value:12}]}}),
     generated("show_widget",{title:"fixture_local_state",widget_code:'<style>body{font:16px system-ui}</style><p id="total">Total: 0</p><button id="add">Add locally</button><button id="ask">Ask with selection</button><script>let total=genframe.state?.total??0;const display=()=>{document.getElementById("total").textContent="Total: "+total};display();document.getElementById("add").onclick=()=>{total+=5;display();genframe.setState({total})};document.getElementById("ask").onclick=()=>sendPrompt("Fixture widget selection "+total)</script>'}),
-    text("assistant","Fixture chart and widget ready.")
+    text("assistant","Fixture chart and widget ready.\n\n![Fixture external image](https://example.invalid/native-image.png)")
   ];
   // The owner's answer to a native approval request, as the employee reads it.
   if (answer?.approval) {

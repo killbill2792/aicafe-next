@@ -17,7 +17,9 @@ import { ThreadListItemPrimitive, ThreadListPrimitive, useAui, useAuiState } fro
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime } from "./conversation-runtime";
 import type { ConversationSummary } from "../application/workspace-contract";
-import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
+import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
+import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
+import { useThreadListGroups } from "./assistant-ui/hooks/use-thread-list-groups";
 
 export type { Account } from "./workspace-data";
 export type OwnerSession =
@@ -174,17 +176,13 @@ function ConversationList() {
   const archived = useAuiState((s) => s.threads.archivedThreadIds);
   const hasMore = useAuiState((s) => s.threads.hasMore);
   const loadError = useAuiState((s) => s.threads.loadError);
-  const groups = useMemo(() => {
-    const itemsById = new Map(items.map(item => [item.id, item]));
-    const grouped = new Map<string, number[]>(["Today", "Yesterday", "Previous 7 days", "Earlier"].map(label => [label, []]));
-    threadIds.forEach((id, index) => {
-      const item = itemsById.get(id);
-      if (item?.status !== "regular" || !item.remoteId) return;
-      const date = item.lastMessageAt;
-      grouped.get(timeGroup(date ? date.getTime() / 1000 : undefined))?.push(index);
-    });
-    return [...grouped];
-  }, [threadIds, items]);
+  const { groups: nativeGroups, filteredIndices } = useThreadListGroups();
+  // Keep business-only draft suppression; native registry owns ordering and day rollover.
+  const groups = (nativeGroups ?? [{ label: "Conversations", indices: filteredIndices }])
+    .map(({ label, indices }) => [label, indices.filter(index => {
+      const item = items.find(item => item.id === threadIds[index]);
+      return item?.status === "regular" && !!item.remoteId;
+    })] as const);
   // A visible tab can discover sessions created elsewhere or while it was closed.
   useEffect(() => {
     const wake = () => { if (document.visibilityState === "visible") void aui.threads.reload(); };
@@ -495,50 +493,26 @@ function Settings({ close }: { close: () => void }) {
 function Search({ close }: { close: () => void }) {
   const data = useWorkspace();
   const nav = useNav();
-  const [q, setQ] = useState("");
-  const [sel, setSel] = useState(0);
-  type Item = { g: string; label: string; sub?: string; run: () => void; employee?: (typeof data.employees)[number]; ic?: string };
-  const items: Item[] = useMemo(() => {
-    const all: Item[] = [
-      ...data.conversations.map((c) => ({ g: "Conversations", label: data.titleOf(c), sub: c.employee.name, run: () => nav.go({ name: "thread", id: c.id }), ic: "compose" })),
-      ...data.employees.map((e) => ({ g: "Team", label: e.name, sub: e.role, run: () => nav.go({ name: "employee", id: e.id }), employee: e })),
-      { g: "Go to", label: "Work", run: () => nav.go({ name: "work" }), ic: "work" },
-      { g: "Go to", label: "Team", run: () => nav.go({ name: "team" }), ic: "users" },
-      { g: "Go to", label: "Connections", run: () => nav.go({ name: "connections" }), ic: "plug" },
-      { g: "Go to", label: "Settings", run: () => nav.openSettings(), ic: "sliders" },
-    ];
-    const needle = q.toLowerCase();
-    return all.filter((i) => (i.label + " " + (i.sub ?? "")).toLowerCase().includes(needle)).slice(0, 14);
-  }, [q, data.conversations, data.employees, nav]);
-  function key(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(x + 1, items.length - 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(x - 1, 0)); }
-    else if (e.key === "Enter" && items[sel]) { items[sel].run(); close(); }
-  }
-  let last: string | null = null;
-  return (
-    <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
-      <Dialog.Portal>
+  const [query, setQuery] = useState("");
+  const [activeId, setActiveId] = useState("");
+  // Product destinations only. The maintained registry owns filtering, active option and keyboard behavior.
+  const commands: (PaletteCommand & { run: () => void })[] = [
+    ...data.conversations.map(c => ({ id: "conversation:" + c.id, group: "Conversations", label: data.titleOf(c), description: c.employee.name, leading: <Icon n="compose" sm />, keys: [], run: () => nav.go({ name: "thread", id: c.id }) })),
+    ...data.employees.map(e => ({ id: "employee:" + e.id, group: "Team", label: e.name, description: e.role, leading: <EmployeeMark employee={e} size={22} />, keys: [], run: () => nav.go({ name: "employee", id: e.id }) })),
+    { id: "work", group: "Go to", label: "Work", leading: <Icon n="work" sm />, keys: [], run: () => nav.go({ name: "work" }) },
+    { id: "team", group: "Go to", label: "Team", leading: <Icon n="users" sm />, keys: [], run: () => nav.go({ name: "team" }) },
+    { id: "connections", group: "Go to", label: "Connections", leading: <Icon n="plug" sm />, keys: [], run: () => nav.go({ name: "connections" }) },
+    { id: "settings", group: "Go to", label: "Settings", leading: <Icon n="sliders" sm />, keys: [], run: () => nav.openSettings() },
+  ];
+  return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
+    <Dialog.Portal>
       <Dialog.Overlay className="scrim" />
-      <Dialog.Content className="palette" aria-describedby={undefined}>
+      <Dialog.Content className="palette aui-kit" aria-describedby={undefined}>
         <Dialog.Title asChild><VisuallyHidden.Root>Search</VisuallyHidden.Root></Dialog.Title>
-        <input id="palette-q" placeholder="Search conversations, people and pages" value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} onKeyDown={key} role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={items[sel] ? "palette-" + sel : undefined} />
-        <ul id="palette-list" role="listbox">
-          {items.flatMap((it, i) => {
-            const heading = it.g !== last ? [<li key={"g" + i} className="grp" role="presentation">{it.g}</li>] : [];
-            last = it.g;
-            return [...heading, (
-              <li key={i} role="presentation">
-                <button id={"palette-" + i} role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onClick={() => { it.run(); close(); }}>
-                  {it.employee ? <EmployeeMark employee={it.employee} size={22} /> : <Icon n={it.ic ?? "compose"} sm />}{it.label}{it.sub && <small>{it.sub}</small>}
-                </button>
-              </li>
-            )];
-          })}
-          {!items.length && <li className="grp">No matches for “{q}”</li>}
-        </ul>
+        <CommandPalette className="max-w-none border-0" commands={commands} query={query} activeId={activeId}
+          onQueryChange={value => { setQuery(value); setActiveId(""); }} onActiveChange={setActiveId}
+          onRun={id => { commands.find(command => command.id === id)?.run(); close(); }} />
       </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
+    </Dialog.Portal>
+  </Dialog.Root>;
 }

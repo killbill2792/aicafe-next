@@ -411,7 +411,10 @@ test("changes appearance, avatar family and signs out from Settings", async ({ p
   await capture(page, "settings-dark", testInfo);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+k");
+  await page.fill("#palette-q", "no-matching-destination-fixture");
+  await expect(page.getByRole("combobox",{name:"Search conversations, people and pages"})).toHaveAttribute("aria-expanded","false");
   await page.fill("#palette-q", "Saturday");
+  await expect(page.getByRole("combobox",{name:"Search conversations, people and pages"})).toHaveAttribute("aria-expanded","true");
   await page.keyboard.press("Enter");
   await expect(page.locator(".title-pill")).toContainText("Luna");
   await page.getByRole("button", { name: /Settings and account/ }).click();
@@ -813,6 +816,8 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
 test("native chart renders and exports without using the hosted computer",async({page},testInfo)=>{
   test.skip(!desktop(testInfo));
   await signIn(page);
+  const requests=[];
+  await page.route("https://example.invalid/native-image.png",route=>{requests.push(route.request().url());return route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=","base64")});});
   const prompt="Fixture native widget report";
   await page.locator(".composer textarea").fill(prompt);
   await page.locator(".composer textarea").press("Enter");
@@ -838,6 +843,12 @@ test("native chart renders and exports without using the hosted computer",async(
   const reply=page.locator(".msg-ai",{hasText:"Fixture chart and widget ready."});
   await expect(reply).toHaveCount(1,{timeout:30000});
   await expect(reply).toContainText("Fixture progress commentary");
+  const image=reply.getByRole("button",{name:/Load from example\.invalid/});
+  await expect(image).toBeVisible();
+  expect(requests).toHaveLength(0);
+  await image.click();
+  await expect.poll(()=>requests.length).toBe(1);
+  await expect(reply.getByRole("img",{name:"Fixture external image"})).toBeVisible();
   await expect(reply.locator('[data-gf-spec="fixture_bound_result"]')).toHaveCount(1);
   await expect(reply.locator('[data-gf-widget="fixture_local_state"]')).toHaveCount(1);
   const reasoning=reply.locator('[data-slot="reasoning-trigger"]');
@@ -846,6 +857,8 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(reply.getByText("Fixture public reasoning summary",{exact:true})).toBeVisible();
   let sends=0;
   page.on("request",request=>{if(request.method()==="POST"&&/\/api\/managed-conversations\/[^/]+$/.test(new URL(request.url()).pathname)) sends++;});
+  // Reasoning expansion intentionally moves the widget out of view. Scroll the actual host into view before a real frame click; never dispatch/force an action.
+  await widget.scrollIntoViewIfNeeded();
   await frame.getByRole("button",{name:"Ask with selection"}).click();
   await expect(page.locator(".composer textarea")).toHaveValue(/Fixture widget selection 5/);
   expect(sends).toBe(0);
