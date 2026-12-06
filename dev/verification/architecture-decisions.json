@@ -7043,6 +7043,26 @@
           "after": "f8ec37fd296f51f990840cc160b8b6cac56514154e7ba7573402b55beb6745a7"
         }
       ]
+    },
+    {
+      "id": "team4-cafe-native-version-bundle-dec5",
+      "title": "Recorded exact native Skill bundle version delivery",
+      "owner": "ai",
+      "disposition": "non-material",
+      "rationale": "Test-only proof through the pinned OpenAI SDK directory upload, version retrieval, existing native template and ManagedAgents adapter. No product loader, runtime change, paid request, provider upload or production activation.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Recorded HTTP fixture sends every canonical operations file, preserves previous version, creates five pinned native references and verifies unchanged MCP/Vault/browser/model/file configuration. Actual hosted use not established."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "PENDING_EXACT_INVENTORY",
+          "after": "PENDING_EXACT_INVENTORY"
+        }
+      ]
     }
   ]
 }

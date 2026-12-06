@@ -1,4 +1,5 @@
-import OpenAI from "openai";
+import OpenAI, { toFile } from "openai";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { expect, it } from "vitest";
 import { ManagedAgents } from "../../../src/ai/managed-agents";
 
@@ -117,4 +118,76 @@ it("uses the native hosted Skills template without replacing existing tools or a
     { ...mcp, credential_id: "fixture-credential" }, { type: "web_search" },
     { type: "computer_use", include_screenshots: true },
   ] }, vault_ids: ["fixture-vault"], metadata: input.metadata });
+});
+
+// The exact canonical operations bundle travels through the official SDK's
+// directory upload and immutable version API, then the existing template path.
+// The recorded response proves the transport and pin, not hosted model discovery.
+it("registers the complete café knowledge reference bundle as an immutable native Skill version", async () => {
+  const root="skills/workforce/cafe-operations/";
+  const names=readdirSync(root,{recursive:true,encoding:"utf8"})
+    .filter(name=>statSync(root+name).isFile()).sort();
+  expect(names).toEqual([
+    "SKILL.md","references/cafe-activities-and-methods.md",
+    "references/foodon-source.md","references/foodon-v2025-02-01.tsv",
+  ]);
+  const skillId="skill_fixture_operations";
+  const paths:string[]=[];
+  const calls:Array<Record<string,unknown>>=[];
+  let upload="";
+  const client=new OpenAI({
+    apiKey:"fixture-key",baseURL:"https://fixture.test/v1",maxRetries:0,
+    fetch:async (request,init)=>{
+      const url=new URL(String(request));
+      expect(url.origin).toBe("https://fixture.test");
+      paths.push(url.pathname);
+      if(url.pathname==="/v1/skills/"+skillId+"/versions") {
+        expect(init?.method).toBe("POST");
+        upload=await new Request(String(request),init).text();
+        return Response.json({skill_id:skillId,version:"3",name:"cafe-operations",description:"Recorded version"});
+      }
+      if(url.pathname==="/v1/skills/"+skillId+"/versions/2")
+        return Response.json({skill_id:skillId,version:"2",name:"cafe-operations",description:"Recorded previous version"});
+      const body=JSON.parse(String(init?.body));
+      calls.push(body);
+      if(url.pathname==="/v1/agents/environments/templates")
+        return Response.json({id:"fixture-cafe-intelligence-template",skills:body.skills});
+      if(url.pathname==="/v1/agents/sessions")
+        return Response.json({id:"fixture-cafe-intelligence-session"});
+      throw new Error("Unexpected recorded provider request "+url.pathname);
+    },
+  });
+  const files=await Promise.all(names.map(name=>toFile(readFileSync(root+name),"cafe-operations/"+name)));
+  const version=await client.skills.versions.create(skillId,{files,default:false});
+  const previous=await client.skills.versions.retrieve("2",{skill_id:skillId});
+  expect(previous.version).toBe("2");
+  expect(version.version).toBe("3");
+  for(const name of names) {
+    expect(upload).toContain('filename="cafe-operations/'+name+'"');
+    expect(upload).toContain(readFileSync(root+name,"utf8"));
+  }
+  const skills=[
+    {type:"skill_reference" as const,skill_id:"skill_fixture_general",version:"1"},
+    {type:"skill_reference" as const,skill_id:"skill_fixture_growth",version:"1"},
+    {type:"skill_reference" as const,skill_id:"skill_fixture_people",version:"1"},
+    {type:"skill_reference" as const,skill_id:skillId,version:version.version},
+    {type:"skill_reference" as const,skill_id:"skill_fixture_finance",version:"2"},
+  ];
+  const template=await client.beta.agents.environments.templates.create({skills});
+  const mcp={type:"mcp" as const,server_label:"aicafe",transport:{type:"http" as const,server_url:"https://cafe.test/mcp"}};
+  const input={agentId:"fixture-agent",tools:[mcp,{type:"web_search" as const}],
+    businessVault:{vaultId:"fixture-vault",credentialId:"fixture-credential"},
+    metadata:{employee_id:"fixture-employee",business_id:"fixture-tenant"},
+    files:[{type:"inline" as const,path:"/workspace/notes.txt",data:"bm90ZXM="}]};
+  await new ManagedAgents(client,"gpt-6-luna","https://cafe.test/mcp",[],undefined,template.id).createSession(input);
+  expect(paths).toEqual(["/v1/skills/"+skillId+"/versions","/v1/skills/"+skillId+"/versions/2",
+    "/v1/agents/environments/templates","/v1/agents/sessions"]);
+  expect(calls[0]).toEqual({skills});
+  expect(calls[1]).toMatchObject({
+    agent:{model:"gpt-6-luna",tools:[{...mcp,credential_id:"fixture-credential"},{type:"web_search"},
+      {type:"computer_use",include_screenshots:true}]},
+    environment:{type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"},
+      environment_template_id:template.id,files:input.files},
+    vault_ids:["fixture-vault"],metadata:input.metadata,
+  });
 });
