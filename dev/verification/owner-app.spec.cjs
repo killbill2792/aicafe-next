@@ -200,9 +200,25 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   await signIn(page);
   await page.getByRole("button", { name: /Choose who to ask/ }).click();
   await page.getByRole("menuitemradio", { name: /Maya/ }).click();
-  await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
+  // Wait for Radix menu closure and target the chosen composer, not a
+  // page-global keyboard event while the trigger may recover focus.
+  await expect(page.getByRole("menu", { name: "Choose who to ask" })).toBeHidden();
+  const composer = page.getByRole("textbox", { name: /Message Maya/ });
+  const prompt = "Which supplier deliveries are due this week?";
+  await composer.fill(prompt);
+  await expect(composer).toHaveValue(prompt);
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+  await composer.focus();
+  await expect(composer).toBeFocused();
   await page.evaluate(() => { window.__firstComposer = document.querySelector(".composer"); window.__firstThread = document.querySelector(".thread-root"); });
-  await page.keyboard.press("Enter");
+  const [creation] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === "POST" &&
+      /\/api\/workforce\/[^/]+\/conversations$/.test(new URL(response.url()).pathname), { timeout: 20_000 }),
+    composer.press("Enter"),
+  ]);
+  expect(JSON.stringify(creation.request().postDataJSON())).toContain(prompt);
+  expect(creation.ok(), "chosen employee conversation creation HTTP status " + creation.status()).toBe(true);
+  expect((await creation.json()).id).toBeTruthy();
   await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
   await expect(page.locator(".msg-user").first()).toContainText("supplier deliveries");
   await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });

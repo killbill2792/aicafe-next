@@ -35,11 +35,10 @@ async function main() {
   const persistent = new PgClient({ connectionString: app.pg.app });
   try {
     await persistent.connect();
-    // #43 owns this exact additive DDL. Install its candidate only in the
-    // disposable app database until the approved production migration exists.
+    // The normal shared fixture must apply #43's registered migration.
+    // No test-only DDL bootstrap: fail if the migrated schema is absent.
     const relation = await app.pg.db.query("select to_regclass('aicafe_workforce.cafe_knowledge') as name");
-    if (!relation.rows[0].name) await app.pg.db.query(fs.readFileSync(
-      path.join(root, 'src/business/test/cafe-knowledge-schema.sql'), 'utf8'));
+    assert.equal(relation.rows[0].name, 'aicafe_workforce.cafe_knowledge');
     const sharedStore = await persistent.query(
       "select c.relrowsecurity as rls, has_table_privilege(current_user,c.oid,'SELECT') as read, " +
       "has_table_privilege(current_user,c.oid,'INSERT') as write, " +
@@ -211,14 +210,23 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
     source: 'synthetic:completed-count-reconciliation:002' };
   const improved = { ...method, lesson: method.lesson + ' Investigate unexplained residuals and missing unit conversions before attributing waste.',
     source: method.source + '; ' + overlap.source, effectiveFrom: t1 };
+  // Explicit synthetic app-fixture source identities; these are not real Toast IDs.
+  // #27 separately verifies actual vendor identifiers against this same contract.
+  const fixtureRef = (kind, id) => ({ system: 'synthetic-fixture', scope: businessId, kind, id });
+  const wholeVariant = fixtureRef('variant', 'latte-whole-milk');
+  const oatVariant = fixtureRef('variant', 'latte-oat-milk');
+  const wholeIngredient = fixtureRef('ingredient', 'whole-milk');
+  const oatIngredient = fixtureRef('ingredient', 'oat-milk');
   const whole = { subject: 'synthetic:recipe:latte:whole-milk', topic: 'Recipe amount',
-    conceptIds: ['FOODON:03306581', 'FOODON:00005575'],
+    links: [{ from: wholeVariant, relation: 'uses_ingredient', to: wholeIngredient }],
+    conceptIds: ['FOODON:03306581'],
     lesson: 'Whole-milk latte uses 8 fl oz whole milk.', source: 'synthetic:owner-recipe:001', effectiveFrom: t0 };
   const corrected = { ...whole, lesson: 'Whole-milk latte uses 7.5 fl oz whole milk.',
     source: 'synthetic:owner-recipe-correction:002', effectiveFrom: t1 };
   // The release's ingredient IDs are distinct; they are not recipe evidence.
   const oat = { subject: 'synthetic:recipe:latte:oat-milk', topic: 'Recipe amount',
-    conceptIds: ['FOODON:00004515', 'FOODON:00005575'],
+    links: [{ from: oatVariant, relation: 'uses_ingredient', to: oatIngredient }],
+    conceptIds: ['FOODON:00004515'],
     lesson: 'Oat substitution identified; applicable recipe quantity and unit conversion are unknown. Ask the owner.',
     source: 'synthetic:modifier-evidence:001', effectiveFrom: t0 };
   const campaign = { subject: 'synthetic:campaign-evaluation', topic: 'Campaign evaluation',
@@ -312,11 +320,21 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
     const past = await call('cafe_knowledge', { subject: whole.subject, asOf: historical });
     assert.ok(past.some(row => row.id === ids.whole && row.lesson === whole.lesson));
     assert.deepEqual(current[0].concept_ids, whole.conceptIds);
+    assert.deepEqual(current[0].links, whole.links);
+    const byVariant = await call('cafe_knowledge', { reference: wholeVariant });
+    assert.deepEqual(byVariant.map(row => row.id), current.map(row => row.id));
+    const byIngredient = await call('cafe_knowledge', { reference: wholeIngredient, asOf: historical });
+    assert.ok(byIngredient.some(row => row.id === ids.whole && row.lesson === whole.lesson));
+    assert.deepEqual(await call('cafe_knowledge', {
+      reference: { ...wholeVariant, scope: 'unrelated-fixture-location' }
+    }), []);
     const oatRows = await call('cafe_knowledge', { subject: oat.subject });
     assert.equal(oatRows.length, 1);
     assert.equal(oatRows[0].id, ids.oat);
     assert.deepEqual(oatRows[0].concept_ids, oat.conceptIds);
     assert.equal(oatRows[0].lesson, oat.lesson);
+    assert.deepEqual(oatRows[0].links, oat.links);
+    assert.deepEqual((await call('cafe_knowledge', { reference: oatIngredient })).map(row => row.id), [ids.oat]);
     assert.ok(!oatRows[0].lesson.includes('7.5'));
     assert.deepEqual(await call('employee_lessons', { search: 'Private rehearsal marker' }), []);
     assert.deepEqual(await call('cafe_knowledge', { search: 'Private rehearsal marker' }), []);
@@ -366,13 +384,28 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
     const lexicallyDifferent = await call('cafe_knowledge', { subject: whole.subject, search: 'measurement observation' });
     assert.deepEqual(lexicallyDifferent.map(row => row.id), conflicting.map(row => row.id),
       'A lexical match on a competing row must retain the scoped owner correction');
+    // Opt in to paging without losing the owner/competing flags or evidence.
+    const pages = [];
+    let offset = 0, firstPageBytes;
+    do {
+      const page = await call('cafe_knowledge', { reference: wholeVariant, pageSize: 2, offset });
+      if (firstPageBytes === undefined) firstPageBytes = metrics.at(-1).bytes;
+      assert.ok(page.knowledge.length <= 2);
+      assert.ok(page.knowledge.every(row => row.competing_evidence && row.owner_evidence));
+      pages.push(...page.knowledge);
+      assert.ok(page.nextOffset === null || page.nextOffset > offset);
+      offset = page.nextOffset;
+      assert.ok(pages.length <= conflicting.length, 'No duplicate or unbounded page traversal');
+    } while (offset !== null);
+    assert.deepEqual(pages.map(row => row.id), conflicting.map(row => row.id));
+    assert.ok(firstPageBytes < conflictBytes);
     const all = await call('cafe_knowledge');
     const allBytes = metrics.at(-1).bytes;
     assert.ok(extras.every(entry => all.some(row => row.id === entry.id)));
     assert.ok(!all.some(row => row.lesson.includes('Private employee working technique')));
     assert.ok(allBytes > conflictBytes && conflictBytes > selectiveBytes);
     accumulated = { unrelatedRecords: extras.length, competingRows: conflicting.length,
-      selectiveRows: selected.length, selectiveBytes, conflictBytes, unfilteredRows: all.length, unfilteredBytes: allBytes };
+      selectiveRows: selected.length, selectiveBytes, conflictBytes, firstPageBytes, pagedRows: pages.length, unfilteredRows: all.length, unfilteredBytes: allBytes };
   });
   const beforeRemoval = await owner(endpoint + '?subject=' + encodeURIComponent(method.subject));
   assert.equal(beforeRemoval.knowledge[0].contributor_id, worker.id);
@@ -386,6 +419,11 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
     assert.equal(rows.length, 1);
     assert.equal(rows[0].contributor_id, worker.id);
     assert.equal(rows[0].lesson, improved.lesson);
+    const correctedRows = await call('cafe_knowledge', { reference: wholeIngredient });
+    assert.equal(correctedRows[0].id, ids.whole);
+    assert.equal(correctedRows[0].lesson, corrected.lesson);
+    assert.equal(correctedRows[0].author, 'owner');
+    assert.deepEqual(correctedRows[0].links, whole.links);
     const privateRows = await call('employee_lessons');
     assert.deepEqual(privateRows, []);
   });
@@ -395,7 +433,7 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
   try {
     await persistent.query("select set_config('aicafe.knowledge_business',$1,true)", [businessId]);
     const { rows } = await persistent.query(
-      'select id,revision,contributor_id,author,lesson,source,retired from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[]) order by id,revision',
+      'select id,revision,contributor_id,author,lesson,source,retired,links from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[]) order by id,revision',
       [businessId, Object.values(ids)]);
     assert.equal(rows.length, 11);
     const revisions = id => rows.filter(row => row.id === id);
@@ -405,6 +443,8 @@ async function sharedJourney({ fresh, owner, worker, peer, persistent, businessI
     assert.deepEqual(revisions(ids.whole).map(row => [row.revision,row.author,row.lesson]),
       [[1,'owner',whole.lesson],[2,'owner',corrected.lesson]]);
     assert.equal(revisions(ids.campaign)[0].source, campaign.source);
+    assert.deepEqual(revisions(ids.whole).map(row => row.links), [whole.links, corrected.links]);
+    assert.deepEqual(revisions(ids.oat)[0].links, oat.links);
   } finally { await persistent.query('rollback'); }
   return { distinctSessions: sessions, actualMcpCalls: metrics.length, retrieval, accumulated, revokedGrantDenials: 1,
     responseBytes: metrics.reduce((sum,row) => sum + row.bytes,0),
