@@ -7,7 +7,10 @@ import { managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
 import * as ownerHttp from "../application/http";
 import { workforceRequest } from "../application/workforce-http";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BusinessRecords } from "./business-records";
@@ -171,6 +174,37 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
+
+  // One-time migration-generation driver: existing approved Linux CI, no
+  // linked Supabase project, credentials, hosted mutation or new workflow.
+  // Remove this driver after committing the CLI-generated filename.
+  it("generates the additive cafe knowledge migration name using the pinned Supabase CLI", () => {
+    const scratch=mkdtempSync(join(tmpdir(),"aicafe-cafe-knowledge-"));
+    const archive=join(scratch,"supabase.tar.gz");
+    const bin=join(scratch,"bin"), project=join(scratch,"project");
+    mkdirSync(bin); mkdirSync(project);
+    const cli=join(bin,"supabase");
+    const env={PATH:process.env.PATH,HOME:scratch,XDG_CONFIG_HOME:scratch,XDG_CACHE_HOME:scratch,CI:"true",NO_COLOR:"1"};
+    const options={cwd:project,env,encoding:"utf8" as const,timeout:90_000};
+    try {
+      execFileSync("curl",["--fail","--silent","--show-error","--location","--retry","2","--max-time","80","--output",archive,
+        "https://github.com/supabase/cli/releases/download/v2.79.0/supabase_linux_amd64.tar.gz"],options);
+      expect(createHash("sha256").update(readFileSync(archive)).digest("hex"))
+        .toBe("624dc29c696345dcc4fbe5293925c10c163f99f2952adeaeae892200740a3a27");
+      execFileSync("tar",["-xzf",archive,"-C",bin,"supabase"],options);
+      expect(execFileSync(cli,["--version"],options)).toContain("2.79.0");
+      execFileSync(cli,["--help"],options);
+      execFileSync(cli,["init","--help"],options);
+      execFileSync(cli,["init"],options);
+      execFileSync(cli,["migration","--help"],options);
+      execFileSync(cli,["migration","new","--help"],options);
+      execFileSync(cli,["migration","new","cafe_knowledge"],options);
+      const files=readdirSync(join(project,"supabase","migrations"));
+      expect(files).toHaveLength(1);
+      expect(files[0]).toMatch(/^\d{14}_cafe_knowledge\.sql$/);
+      console.info("AICAFE_CLI_GENERATED_MIGRATION="+files[0]);
+    } finally { rmSync(scratch,{recursive:true,force:true}); }
+  },120_000);
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {
     // Single executable DDL candidate; migrate through the approved CLI before merge.

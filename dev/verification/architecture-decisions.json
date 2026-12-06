@@ -6908,6 +6908,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Synthetic stable item/modifier/recipe evidence and FoodOn IDs, exact source scope/tenant isolation, owner correction retaining links, idempotent conflicting links and non-inventory labor reference. #27 independently verifies actual vendor-derived IDs."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "One-time approved disposable CI migration generator uses official Supabase CLI v2.79.0 release with SHA-256 verification, isolated HOME and no credential/project link; only `init` and `migration new` create local file. No workflow edits or hosted application. Remove generation driver after registering emitted filename."
         }
       ],
       "changes": [
