@@ -7264,6 +7264,10 @@
         {
           "path": "dev/verification/app-fixture.cjs",
           "observation": "Existing owner-app setup uses actual native session header and fixture vault credential via the official MCP HTTP client against the real app route; same-title isolation, native edit and patch, no extra workflow. Provider emulator, not live Managed Sessions transport."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Run 47705514276 passed typecheck and 220 tests; one existing peer-vault assertion needed to include the encrypted scope header. Updated exact expected transport while retaining the same credential/origin and delegation assertions."
         }
       ],
       "changes": [
@@ -7321,6 +7325,11 @@
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
           "after": "5ac53bd5d6bb1bc9bd5885413393e650eba4778fbfe623612ff2cea39dd91c7d"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
+          "after": "114d70bfefcf0b3a733cd3894922d5ee6071ed2b53fc2f46d3d73db3005597ed"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
