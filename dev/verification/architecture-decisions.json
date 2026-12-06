@@ -7177,6 +7177,10 @@
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
           "observation": "Assert provider-owned calls and human prompt distinction."
+        },
+        {
+          "path": "src/presentation/assistant-ui/utils/task.shared.ts",
+          "observation": "Maintained registry shared task labels/state and timing; included in exact run 47696404139 inventory."
         }
       ],
       "changes": [
@@ -7246,6 +7250,11 @@
           "after": "623a755cc073a0428704d954f1b34600f884451991c650bddfc0b016d6ff3864"
         },
         {
+          "id": "artifact:src/presentation/assistant-ui/utils/task.shared.ts",
+          "before": null,
+          "after": "dc4f29fcf0359fbec3c4b0a91be0ad6772812eca4dc9c89775773685065daf81"
+        },
+        {
           "id": "artifact:src/presentation/assistant-ui/utils/task.ts",
           "before": null,
           "after": "c44a3c6ce0744a2e44bd76ec5111ee94b13d71fd6158028c941c996850dddadc"
@@ -7273,7 +7282,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "c2bd07b03e60dd91bf0910361192a6c15f39233c9036c4577a56a37c43c75b90",
-          "after": "a1f2fe1a598bb8e2907f81ff0d3834221fab56409bebb58f4e26131c5cd93fba"
+          "after": "66608f514f2fc551300f409f01a9f3b3bd6b2362f488671c2d257d987bd549cb"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/react",
