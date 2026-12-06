@@ -182,6 +182,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [businessId, principal.userId, otherBusiness, foreign.userId]);
     // Emulated provider resources; only IDs/metadata are stored by the real application database.
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
+    let deliveryReads = 0;
     const sessions: Array<{ id: string; metadata: Record<string, string>; agent: { tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
@@ -204,16 +205,33 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           const session = { id: "native-learning-session-" + (sessions.length + 1), status: "idle", metadata: body.metadata,
             agent: { ...body.agent, id: body.agent_id } };
           expect(body.environment.environment_template_id).toBe("fixture-six-skills");
+          expect(body.environment.container_size).toBe("small");
+          expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
+          expect(body.spend_control).toEqual({ limit: 100 });
           expect(body.agent.instructions).toContain("Investigate verified outcomes");
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
           sessions.push(session);
           return Response.json(session);
         }
+        if (method === "GET" && path === "/v1/agents/automations/native-routine") return Response.json({
+          id: "native-routine", type: "once", name: "Synthetic scheduled review", status: "active",
+          target: { type: "existing_session", session_id: sessions[0].id, instructions: "Review the outcome" },
+        });
+        if (method === "GET" && path === "/v1/agents/automations/native-routine/invocations") {
+          deliveryReads++;
+          const query = new URL(String(request)).searchParams;
+          expect(query.get("limit")).toBe("1");
+          expect(query.get("order")).toBe("desc");
+          return Response.json({ data: [{ id: "native-delivery", automation_id: "native-routine", status: "completed",
+            created_at: 1796518800, scheduled_at: 1796518800, source: { type: "automation" } }], has_more: false });
+        }
+        if (method === "GET" && path.startsWith("/v1/agents/sessions/")) return Response.json(sessions.find(s => s.id === path.split("/").at(-1)));
         if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool, {type:"automations"}] });
         throw Error("Unexpected native learning fixture route " + path);
       } });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, "fixture-six-skills"), store, secret, undefined, true);
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, "fixture-six-skills", undefined,
+      {containerSize:"small",promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
     const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
     for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
     const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
@@ -249,6 +267,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
     await expect(workforce.createConversation(foreign, ids[0], "Denied", "Denied", false, "ca352000-0000-4000-8000-000000000099")).rejects.toMatchObject({status:404});
     expect(sessions).toHaveLength(6);
+    const auth = vi.spyOn(ownerHttp,"authorized").mockResolvedValue({ owner: principal, workforce, membership: new Membership("https://fixture.test","fixture-key",businessId), token:"fixture-token" });
+    try {
+      const get = (employeeId: string) => workforceRequest(new Request("https://fixture.test/api/workforce/"+employeeId+"/routines/native-routine"),
+        [employeeId,"routines","native-routine"]);
+      const visible = await get(ids[0]);
+      expect(visible.status).toBe(200);
+      expect(await visible.json()).toMatchObject({ latestDelivery: { status: "completed", source: "automation", scheduledAt: 1796518800 } });
+      expect((await get(ids[1])).status).toBe(404);
+      expect(deliveryReads).toBe(1);
+    } finally { auth.mockRestore(); }
   });
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {

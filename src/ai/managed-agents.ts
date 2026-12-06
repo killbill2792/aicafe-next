@@ -39,6 +39,13 @@ type ConversationInput = {
   files?: HostedInputFile[];
 };
 
+/** Optional provider-native limits; unset fields retain OpenAI defaults. */
+export type NativeSessionOptions = {
+  containerSize?: "small" | "medium" | "large";
+  promptCacheTtl?: "30m" | "12h";
+  spendLimitCents?: number;
+};
+
 export type LearningScope = "private" | "cafe";
 export type LearningStoreKind = "memory" | "history";
 export type LearningStores = { memory: string; history: string; scope: LearningScope };
@@ -62,6 +69,7 @@ export class ManagedAgents {
     private readonly workforceSkillTemplateId?: string,
     /** Current application-owned professional responsibility, passed through native session configuration. */
     private readonly employeeInstructions?: string,
+    private readonly sessionOptions: NativeSessionOptions = {},
   ) {
     this.api = client.beta.agents;
   }
@@ -252,8 +260,11 @@ export class ManagedAgents {
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },
+        ...(this.sessionOptions.containerSize ? { container_size: this.sessionOptions.containerSize } : {}),
         ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
         ...(input.files?.length ? { files: input.files } : {}) },
+      ...(this.sessionOptions.promptCacheTtl ? { prompt_cache_options: { ttl: this.sessionOptions.promptCacheTtl } } : {}),
+      ...(this.sessionOptions.spendLimitCents !== undefined ? { spend_control: { limit: this.sessionOptions.spendLimitCents } } : {}),
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });
@@ -363,6 +374,10 @@ export class ManagedAgents {
 
   routine(id: string) {
     return this.api.automations.retrieve(id);
+  }
+
+  async latestRoutineDelivery(id: string) {
+    return (await this.api.automations.invocations.list(id, { order: "desc", limit: 1 })).data[0] ?? null;
   }
 
   async schedule(sessionId: string, schedule: Routine, instructions: string) {

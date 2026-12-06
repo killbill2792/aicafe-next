@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { RoutineSummary } from "../application/workspace-contract";
+import type { RoutineSummary, RoutineDetailSummary } from "../application/workspace-contract";
 import { Icon, StatusIcon } from "./icons";
 import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
@@ -103,8 +103,23 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
   const [instructions, setInstructions] = useState(routine?.instructions ?? "");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [delivery, setDelivery] = useState<{ routineId: string; value: RoutineDetailSummary["latestDelivery"] } | null>(null);
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
   if (!routine || !employee) return <div className="panel-body"><p className="empty">This routine is no longer available.</p></div>;
   const path = `/api/workforce/${encodeURIComponent(employeeId)}/routines/${encodeURIComponent(routineId)}`;
+  async function checkDelivery() {
+    setDeliveryBusy(true);
+    setDeliveryError(null);
+    try {
+      const result = await data.request<RoutineDetailSummary>(path);
+      setDelivery({ routineId, value: result.latestDelivery });
+    } catch {
+      setDeliveryError("The latest OpenAI delivery could not be confirmed.");
+    } finally {
+      setDeliveryBusy(false);
+    }
+  }
   async function run(label: string, init: RequestInit & { json?: unknown }) {
     setBusy(true);
     try {
@@ -130,6 +145,14 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
         <dt>Set up by</dt><dd>{routine.created_by?.type === "agent" ? `${employee.name}, within their authority` : "You"}</dd>
         {routine.pause_reason && <><dt>Note</dt><dd>Paused because its conversation stopped with a problem.</dd></>}
       </dl>
+      <div className="p-sect">Latest delivery</div>
+      {delivery?.routineId === routineId && (
+        <p className="foot">{delivery.value
+          ? `${delivery.value.status === "completed" ? "Delivered" : delivery.value.status === "queued" ? "Queued" : delivery.value.status === "failed" ? "Delivery failed" : "Skipped"} · ${new Date(delivery.value.createdAt * 1000).toLocaleString()}. Delivery does not confirm work completion.`
+          : "No delivery recorded by OpenAI."}</p>
+      )}
+      {deliveryError && <p className="foot" role="alert">{deliveryError}</p>}
+      <div className="btnrow"><button className="btn sm" disabled={deliveryBusy} onClick={() => void checkDelivery()}>{deliveryBusy ? "Checking…" : "Check latest delivery"}</button></div>
       {employee.state === "paused" ? (
         // Routines can't change while their employee is paused; say how to continue instead of offering controls that fail.
         <p className="empty" style={{ padding: 0 }}>{employee.name} is paused. Resume {employee.name} from their profile to change this routine.</p>

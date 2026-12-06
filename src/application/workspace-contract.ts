@@ -39,6 +39,15 @@ export type RoutineSummary = {
   instructions?: string;
 };
 
+/** Provider delivery receipt, not an agent-turn or business-outcome status. */
+export type RoutineDelivery = {
+  status: "queued" | "completed" | "failed" | "skipped";
+  createdAt: number;
+  scheduledAt: number | null;
+  source: "manual" | "automation";
+};
+export type RoutineDetailSummary = RoutineSummary & { latestDelivery: RoutineDelivery | null };
+
 export type LessonSummary = {
   id: string;
   topic: string;

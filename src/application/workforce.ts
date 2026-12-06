@@ -1254,10 +1254,20 @@ export function configuredWorkforce() {
   const nativeLearning = env.AICAFE_NATIVE_LEARNING_CUTOVER === "1";
   const templateId = env.AICAFE_WORKFORCE_SKILL_TEMPLATE_ID?.trim() || undefined;
   if (nativeLearning && !templateId) throw new AccessError(503, "The native workforce Skill template must be configured for learning cutover.");
+  const containerSize = env.AICAFE_NATIVE_CONTAINER_SIZE;
+  const promptCacheTtl = env.AICAFE_NATIVE_PROMPT_CACHE_TTL;
+  const spendLimitCents = env.AICAFE_NATIVE_SESSION_SPEND_LIMIT_CENTS === undefined
+    ? undefined : Number(env.AICAFE_NATIVE_SESSION_SPEND_LIMIT_CENTS);
+  if ((containerSize !== undefined && containerSize !== "small" && containerSize !== "medium" && containerSize !== "large") ||
+      (promptCacheTtl !== undefined && promptCacheTtl !== "30m" && promptCacheTtl !== "12h") ||
+      (spendLimitCents !== undefined && (!Number.isSafeInteger(spendLimitCents) || spendLimitCents <= 0))) {
+    throw new AccessError(503, "The native session resource configuration is invalid.");
+  }
   const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, templateId, employeeInstructions),
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, templateId, employeeInstructions,
+        { containerSize, promptCacheTtl, spendLimitCents }),
       store,
       grantSecret,
       env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY

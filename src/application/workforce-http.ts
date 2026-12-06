@@ -63,6 +63,18 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
       return json({ routines });
     });
   }
+  if (request.method === "GET" && scheduleId) {
+    return workforce.withEmployeeRead(owner, employee.id, async (current) => {
+      const existing = await workforce.agents.routine(scheduleId);
+      if (existing.target.type !== "existing_session") throw new AccessError(404, "Routine unavailable.");
+      await workforce.verifyRoutineSession(current, existing.target.session_id);
+      const delivery = await workforce.agents.latestRoutineDelivery(existing.id);
+      return json({ ...routineSummary(existing), latestDelivery: delivery ? {
+        status: delivery.status, createdAt: delivery.created_at, scheduledAt: delivery.scheduled_at,
+        source: delivery.source.type,
+      } : null });
+    });
+  }
   const result = await workforce.store.lock(employee.id, (connection) => workforce.withOwnerAuthority(connection, owner, async () => {
     const current = await workforce.store.authorizedEmployee(owner, employee.id, connection);
     if (!current || current.state !== "active") throw new AccessError(409, "The employee is paused.");
