@@ -642,6 +642,7 @@ async function verifyEmployeeMcp(app) {
       const { tools } = await client.listTools();
       assert.ok(tools.some(tool => tool.name === "employee_profile"));
       assert.ok(!tools.some(tool => tool.name === "query_business"));
+      assert.ok(!tools.some(tool => tool.name === "edit_widget"), "Legacy unbound MCP transport must not advertise stateful edits");
       for (const name of ["employee_profile", "employee_lessons"]) {
         const result = await client.callTool({ name, arguments: {} });
         assert.equal(result.isError ?? false, false, `Authorized ${name} must be available`);
@@ -655,6 +656,46 @@ async function verifyEmployeeMcp(app) {
     } finally {
       await client.close();
     }
+  }
+  // Use the actual native session-create header and Vault credential captured by
+  // the emulator. Exercise the real application route, grant, receipt, provider
+  // history retrieval, official MCP transport and upstream executor together.
+  const scopedSessions=[...app.agents.api.sessions.values()].filter(s=>s.metadata.kind==="work").slice(0,2);
+  assert.equal(scopedSessions.length,2);
+  const clients=[];
+  const savedHistories=scopedSessions.map(s=>s.items.slice());
+  try {
+    for(const s of scopedSessions) {
+      const tool=s.tools.find(t=>t.type==="mcp"&&t.server_label==="aicafe");
+      const credential=app.agents.api.credentials.get(tool.credential_id);
+      assert.ok(tool.transport.headers?.["x-aicafe-presentation-scope"]);
+      const client=new Client({name:"native-presentation-fixture",version:"1.0.0"});
+      clients.push(client);
+      await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),{
+        requestInit:{headers:{...tool.transport.headers,Authorization:"Bearer "+credential.auth.token}}
+      }));
+      assert.ok((await client.listTools()).tools.some(t=>t.name==="edit_widget"));
+    }
+    const execute=async(index,name,args)=>{
+      const s=scopedSessions[index];
+      const output=await clients[index].callTool({name,arguments:args});
+      assert.equal(output.isError??false,false);
+      s.items.push({type:"mcp_call",id:"mcp_"+crypto.randomUUID().replaceAll("-",""),turn_id:s.turns.at(-1).id,server_label:"aicafe",status:"completed",name,arguments:JSON.stringify(args),output:JSON.stringify(output),error:null});
+      return JSON.parse(output.content[0].text);
+    };
+    const title="fixture_same_title";
+    assert.equal((await execute(0,"show_widget",{title,widget_code:"<p>First scope</p>"})).version,1);
+    assert.equal((await execute(1,"show_widget",{title,widget_code:"<p>Second scope</p>"})).version,1);
+    assert.equal((await execute(1,"edit_widget",{title,edits:[{old_string:"First scope",new_string:"Forbidden cross-thread edit"}]})).ok,false);
+    assert.equal((await execute(0,"edit_widget",{title,edits:[{old_string:"First scope",new_string:"First scope updated"}]})).version,2);
+    const spec={root:"fact",elements:{fact:{type:"Fact",props:{label:"Stock",value:"10"}}}};
+    assert.equal((await execute(0,"render_spec",{title,spec})).version,1);
+    assert.equal((await execute(0,"render_spec",{title,patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"15"})})).version,2);
+    console.log("Native presentation MCP: real app route, separate session scopes, widget edit and spec patch passed");
+  } finally {
+    for(const client of clients) await client.close();
+    // These are disposable provider fixture items, not production records.
+    for(const [index,s] of scopedSessions.entries()) s.items=savedHistories[index];
   }
 }
 
