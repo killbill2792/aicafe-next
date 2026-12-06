@@ -720,8 +720,8 @@ export class Workforce {
 
   async restoreNativeLearning(employee: Employee, session: AgentSession, revalidate: () => Promise<void>) {
     if (!this.nativeLearning || !session.metadata.aicafe_learning_scope) return;
-    const learningScope = session.metadata.kind === "conversation" ? "private" : "cafe";
-    if (session.metadata.aicafe_learning_scope !== learningScope || session.agent.id !== employee.agent_id ||
+    const learningScope = session.metadata.aicafe_learning_scope;
+    if ((learningScope !== "private" && learningScope !== "cafe") || (session.metadata.kind !== "conversation" && learningScope !== "cafe") || session.agent.id !== employee.agent_id ||
         session.metadata.business_id !== employee.business_id || session.metadata.employee_id !== employee.id) throw missing();
     const refs = await this.transaction(async connection => {
       const memory = await this.confirmedLearningStore(employee, learningScope, "memory", connection);
@@ -739,7 +739,7 @@ export class Workforce {
   private async requestedSession(
     request: WorkRequest,
     employee: Employee,
-    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[]; predecessor?: string },
+    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[]; predecessor?: string; learningScope?: LearningScope },
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>,
   ) {
     const agentId = employee.agent_id;
@@ -765,7 +765,7 @@ export class Workforce {
       });
     }
     let tools = await this.agents.sessionTools(agentId, this.responsibility(employee));
-    const learningScope: LearningScope = request.kind === "conversation" ? "private" : "cafe";
+    const learningScope: LearningScope = request.kind === "conversation" ? assignment.learningScope ?? "private" : "cafe";
     if (this.nativeLearning) tools = this.agents.learningTools(tools, await this.learningResources(employee, learningScope, verifyRequester));
     const businessVault = await this.businessVault(employee, verifyRequester);
     const owner = delegatedOwner(employee);
@@ -807,12 +807,12 @@ export class Workforce {
     return session;
   }
 
-  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string, files?: HostedInputFile[]) {
+  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string, files?: HostedInputFile[], learningScope: LearningScope = "private") {
     if (input === undefined && !hosted) throw new AccessError(400, "Send the first message to start a conversation.");
     const employee = await this.employee(owner, employeeId);
     return this.requestedSession({
       businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
-    }, employee, { input, title, files, digest: this.digest(JSON.stringify(files?.length ? [input, title, hosted, files] : [input, title, hosted])) },
+    }, employee, { input, title, files, learningScope, digest: this.digest(JSON.stringify([...(files?.length ? [input, title, hosted, files] : [input, title, hosted]), ...(learningScope === "cafe" ? ["cafe"] : [])])) },
     (connection) => this.verifyOwner(connection, owner));
   }
 

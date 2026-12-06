@@ -321,6 +321,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(routineStatus).toBe("paused");
     expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
     expect(sessions).toHaveLength(7);
+    // Owner-authorized café learning shares notes, not a private history.
+    const beforeShared = sessions.length;
+    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false,
+      "ca352000-0000-4000-8000-000000000098", undefined, "cafe");
+    expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("cafe");
+    expect(memory(beforeShared)).toBe(memory(1));
+    expect(history(beforeShared)).toBe(history(6));
+    await expect(workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false,
+      "ca352000-0000-4000-8000-000000000098", undefined, "private")).rejects.toMatchObject({status:409});
+    expect(sessions).toHaveLength(beforeShared + 1);
   });
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {

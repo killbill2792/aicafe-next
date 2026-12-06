@@ -166,7 +166,7 @@ export type HomeChoice = {
  * text files (dropped, pasted or picked), a quote of selected reply text, and dictation.
  */
 export function ConversationComposer({ home }: { home?: HomeChoice }) {
-  const { employee } = useConversationRuntime();
+  const { employee, learningScope, chooseLearningScope } = useConversationRuntime();
   const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
   const canSteer = useAuiState((s) => !s.thread.isDisabled && s.composer.canSend);
@@ -249,6 +249,11 @@ export function ConversationComposer({ home }: { home?: HomeChoice }) {
           </DropdownMenu.Root>
         )}
 
+        {home && <select className="chip-btn" aria-label="Learning visibility" value={learningScope}
+          onChange={event => chooseLearningScope(event.target.value === "cafe" ? "cafe" : "private")}>
+          <option value="private">Private learning</option>
+          <option value="cafe">Shared café learning</option>
+        </select>}
         <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Attach a file"><Icon n="clip" /></ComposerPrimitive.AddAttachment>
         {dictation && (
           <>

@@ -84,3 +84,12 @@ it("returns a confirmed native rename without waiting for unrelated workspace re
   const { adapter } = createManagedThreadListAdapter(request, async () => thread.id, () => refresh, () => {});
   try { await adapter.rename(thread.id, "Confirmed"); } finally { finish(); }
 });
+
+it("forwards explicit owner learning scope with the first native session input", async () => {
+  const start = vi.fn(async () => thread.id);
+  const remote = createManagedThreadListAdapter(unused, start, async () => {}, () => {});
+  const pending = remote.adapter.initialize("shared-learning");
+  remote.provideFirstInput("shared-learning", { ...input, learningScope: "cafe" });
+  await pending;
+  expect(start).toHaveBeenCalledExactlyOnceWith(input.employeeId, input.content, undefined, "cafe");
+});
