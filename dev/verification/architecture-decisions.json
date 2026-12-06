@@ -7418,7 +7418,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
-          "after": "129ea8cb206ba4a515971dc5fde5d0200ed7d104971265ca0cb13a49933258f6"
+          "after": "f2c864559ed716e8553310119247e0072258e29da68d5c4a18c0715aced9befa"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -7521,6 +7521,10 @@
         {
           "path": "docs/native-workforce-capability-audit-dec6.md",
           "observation": "Actual native version-content download matched all six Skill bundles and created pinned desktop/network template envtmpl_6b15c3e4942081918f3f9a56f4aa46da; no production activation. Hosted Luna no-input configuration accepts deferred functions and tool_search, readback omits tool_search as typed. Reinclude native declaration on every complete list replacement, avoid repeated writes. See native preview logs linked in audit."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "0fa9c202 enables the byte-verified six-Skill native template and native learning in configured runtime by default and provides hosted standing successor path after predecessor idle/routines paused. Owner Dec 6 12:36 clarifies existing five employees and old schedules/history are disposable development test state, not required migration targets. No need to carry old test history/routines into clean acceptance; use fresh native sessions and scopes, cancel/retire old test schedules safely without replay, preserve actual owner business data and grants. This records the current code and acceptance direction, not an executed destructive reset. Native receipt migration and clean fixture verification still required."
         }
       ],
       "changes": [
@@ -7532,7 +7536,7 @@
         {
           "id": "architecture-proposal:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "75cc7378f7cb15bee4d880945ef5d545cdc395413b20d61e236b996415e6bf19"
+          "after": "b40e3b924fc75ea55b79517818e478141e6c221a9a7f3ede7762b7888d2b0686"
         },
         {
           "id": "architecture-proposal:docs/workforce/operating-manuals.md",
@@ -7545,9 +7549,14 @@
           "after": "90df029001795935c00cd4485a7a393331d8b55e70ed092ba95d992c1e718c1c"
         },
         {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
+          "after": "12ceb6f65a440b4b9499688eeb5ac2b6eac0962140263f2b888b9ddf7354ce2c"
+        },
+        {
           "id": "artifact:docs/native-workforce-capability-audit-dec6.md",
           "before": null,
-          "after": "75cc7378f7cb15bee4d880945ef5d545cdc395413b20d61e236b996415e6bf19"
+          "after": "b40e3b924fc75ea55b79517818e478141e6c221a9a7f3ede7762b7888d2b0686"
         },
         {
           "id": "artifact:docs/workforce/operating-manuals.md",
@@ -7557,7 +7566,7 @@
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649",
-          "after": "7eaf54727aa97f4a95d658ed3282b2804bee4c7918f1ea1c19eb4e956b9bc790"
+          "after": "5bd840f787db556752b0859e9aa8cab79e0a94b36b4e178d181bf344db1cb3d6"
         },
         {
           "id": "artifact:lib/luna/workforce/roster.ts",
@@ -7572,17 +7581,17 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "37a6207724930edbceff0ebec509e0bdab4e1d61aaa07b6fb7824c4909b397d6",
-          "after": "2dfa9e294fc93a2cb2c4ad1d74c62a67deff524c84dd733d61956cf995d5d379"
+          "after": "696f6f08c9af4d623608c96f78669f4fdf8c0d30f14d51ea14393297decb83ad"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
-          "after": "120ec0ec2839d513f532f215e7c59f797e0712249e5256c110431dbeea7a0b1f"
+          "after": "6a3d74e3f07c0e909c4ec3ee633d13e7d27706e4ddc18a22b3e090389b36859f"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "1aeea939625b1010d47e8ca6259adeba96e7062ed356b0a3057c285db42ce9d7"
+          "after": "dd4139a3bc111f5ff430bb3fea662bd8b657e1f132a5ad5e41eceb6840e5cc51"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -7592,7 +7601,7 @@
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
           "before": "7c01f09eb5c8ae3c36d727289df02b18a1da610e5156f2b633b0dcbe73ebb96d",
-          "after": "3c7a5ce290bf27f9699d4fa35f68f7d122e6af0c896806e73d8d587e93ef3b9d"
+          "after": "e34e0a3e1f7eeefbacb7a876ebb083e3a419b033af51d66511faf656a34e8871"
         },
         {
           "id": "external-interface:ai:node:util",
@@ -7607,12 +7616,12 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "4e546b466193190ded7a36e08fdb375cf32cde60a27d2dd44b0dc1e25859ba6b",
-          "after": "08cdeae6ebf0351ef270cb816351f6d503d11659248b80688295b2f87cc38e8f"
+          "after": "96a3926cecd69c78abc72d792ec287925c5ef7d3bf3461882621a8466aae0642"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
-          "after": "bf8eb969ed9008f005dcfc8b9a768c897feab1491290ebd964b7c712c291892c"
+          "after": "eccd340eed1da227061ae7c0de08ce84239f4a38ab40dd06209b0a668d4435df"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
