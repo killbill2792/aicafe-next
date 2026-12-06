@@ -1,0 +1,40 @@
+name: PR 43 one-time migration filename
+on:
+  push:
+    branches: [support/pr43-migration-generation]
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
+    timeout-minutes: 5
+    steps:
+      - name: Generate offline migration file using pinned Supabase CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/cafe-migration.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          curl --fail --silent --show-error --location --retry 2 https://github.com/supabase/cli/releases/download/v2.79.0/supabase_linux_amd64.tar.gz -o cli.tar.gz
+          printf '%s  %s\n' '624dc29c696345dcc4fbe5293925c10c163f99f2952adeaeae892200740a3a27' cli.tar.gz | sha256sum --check
+          tar -xzf cli.tar.gz supabase
+          ./supabase --version
+          ./supabase migration new --help
+          mkdir -p supabase-project
+          cd supabase-project
+          ../supabase migration new cafe_knowledge
+          shopt -s nullglob
+          files=(supabase/migrations/*_cafe_knowledge.sql)
+          test "${#files[@]}" -eq 1
+          test -f "${files[0]}"
+          printf 'CLI_GENERATED_PATH=%s\n' "${files[0]}"
+          sha256sum "${files[0]}"
+          mkdir -p "$RUNNER_TEMP/pr43-migration-artifact"
+          cp "${files[0]}" "$RUNNER_TEMP/pr43-migration-artifact/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr43-cli-generated-migration
+          path: ${{ runner.temp }}/pr43-migration-artifact/
+          if-no-files-found: error
+          retention-days: 3
