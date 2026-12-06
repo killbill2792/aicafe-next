@@ -7115,6 +7115,83 @@
           "after": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649"
         }
       ]
+    },
+    {
+      "id": "presentation-native-parity-pr45-initial",
+      "title": "Use existing native message indicator and reviewed registry semantics",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "No change to authority, dependency, wire, service, tool execution, model, persistence or public contract. The same pinned Assistant UI ExternalStore and GroupedParts render the previously suppressed native indicator. Preserve distinct sending/approval/pause states and the existing native event history; memoize the existing projection and retain a stable converter reference rather than add a cache. Reviewed registry redacted reasoning, interrupted-tool semantics and reduced-motion spinner. Stable CSS column width is an internal layout change; existing owner-app regression measures delayed submission. The research document is a developer proposal, not a runtime implementation. Exact CI inventory from run 47695041675 failed on missing fingerprints; no test pass or independent approval claimed.",
+      "evidence": [
+        {
+          "path": "docs/native-conversation-ui-parity-dec6.md",
+          "observation": "Direct pinned registry comparison and scope; provider and generative gaps remain."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Restores native indicator branch and removes competing generic footer Working label; preserves pending and pause status."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Native Core 0.3.38 caches by stable converter identity; memoizes same projected messages, no new store."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing delayed owner-send test observes native indicator or distinct sending state, no generic Working label; execution pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
+          "before": null,
+          "after": "736837f4f5fed497d192ae295120d83bdf0c5456f2365b6ee2528bf65743edba"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
+          "after": "6c982056fce87f5acbaa47d1c54da4cc58167c8b102c579cb4378f943539c3f7"
+        },
+        {
+          "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
+          "before": null,
+          "after": "736837f4f5fed497d192ae295120d83bdf0c5456f2365b6ee2528bf65743edba"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/reasoning.aui.tsx",
+          "before": "e4d5fd90ac893fd5218ca13a9abeacd804a6d9a0293fbcb07a1aeb166d31a787",
+          "after": "9d32570024776fdc3133befa0b1044ae57f75a4cc31cf5201ba1a2589ea295e4"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
+          "before": "53c60190a9d5eaea2d0a2404e1763493909f9fc9b739b3fb510abe60f4ed4f97",
+          "after": "598dcabc44e3b3022d7e6a14f65b8c6e8546b5ef127c13d9775314666ef7d7c0"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/tool-group.aui.tsx",
+          "before": "34826ab1d4dc894aaea05c2a6763f41dd3226f4284d794041874d132b6282c01",
+          "after": "19bd04d564425c9bae10abb1a3bc3f7ba4a1f973c6cc20e9e34bb7169d909582"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "d8253e96215fc184cba60f4f1fa740c41115820275c8b53b2ad8c74c90a9c5d1",
+          "after": "59dbdc204937838c11758cebddf57e28e88d998416747fb7165bd2e63b294ade"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
+          "after": "926224abc8bd9e2d0d8bd72e25b2cfcecd9ddb4988c2a5e6548cf0d4620b827e"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "c2bd07b03e60dd91bf0910361192a6c15f39233c9036c4577a56a37c43c75b90",
+          "after": "0eed5c47af67348c2359e6e26c1f34328cd33773786a86fe6d5fb72c7853f4df"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
+          "after": "cdae524b61ed4e204e212f3972e3039c2539fc200274f1ddcc513f4b9a322299"
+        }
+      ]
     }
   ]
 }
