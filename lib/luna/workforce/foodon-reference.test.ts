@@ -43,3 +43,17 @@ it("parses pinned FoodOn release references through the installed ExcelJS reader
   }
   expect(concepts.find(entry => entry.label === "fictional cafe seasonal drink")).toBeUndefined();
 });
+
+it("ships the source-attributed café activities and methods in the canonical native Skill", () => {
+  const manifest = readFileSync(directory + "SKILL.md", "utf8");
+  const path = "references/cafe-activities-and-methods.md";
+  expect(manifest).toContain("(" + path + ")");
+  const reference = readFileSync(directory + path, "utf8");
+  for (const code of ["11-9051.00", "11-2021.00", "11-3121.00", "11-3031.00"]) {
+    expect(reference).toContain(code);
+  }
+  expect(reference).toContain("https://www.onetonline.org/help/license");
+  expect(reference).toContain("CC BY 4.0");
+  expect(reference).toContain("BC Cook Articulation Committee");
+  expect(reference).toContain("not the factual recipe");
+});

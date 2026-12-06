@@ -6909,12 +6909,12 @@
         {
           "id": "artifact:lib/luna/workforce/foodon-reference.test.ts",
           "before": null,
-          "after": "efb3e43741f42798ecbfc7847d4dc487c0dc4442454e16f266f9d5a3eb8760c2"
+          "after": "52426970cddee718b23f0975e2b58cb4658855fc99ec992525ca1f3251aa4080"
         },
         {
           "id": "artifact:skills/workforce/cafe-operations/SKILL.md",
           "before": "f29d6997fd2907b862aaa187e08032021698fa2cfe11b82b87504bdf435b04e1",
-          "after": "4c6917bca7a1acd0d5cc5c352d03ad26649652d341073f6cd6b99dded20bd0b2"
+          "after": "0a555a00b00d367ec2a439b73b622e80d1df5a4ff6550a63c5a8cf83f43e5391"
         },
         {
           "id": "artifact:skills/workforce/cafe-operations/references/foodon-source.md",
@@ -6989,7 +6989,7 @@
         {
           "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
           "before": "e82dd8c234dc433f806b44a40aad69ffda7c37c1b42566f7de9bfc6581e433f5",
-          "after": "42a246b775eeb976ec770e5dc60247499cd7392723280cddaecb156cdbec58c8"
+          "after": "1e416b83a1d8f0124108f6681be25e4821a593ed4ddfaa88031014ac83391efe"
         },
         {
           "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-source.md",
@@ -7000,6 +7000,35 @@
           "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
           "before": null,
           "after": "88f270547fd0f7fdb8024d4554e37c10a28e9c9d7ea8181080f5084968af3de3"
+        }
+      ]
+    },
+    {
+      "id": "team4-cafe-native-method-reference-dec5",
+      "title": "Deliver source-attributed café activity and method reference in existing native Skill",
+      "owner": "ai",
+      "disposition": "non-material",
+      "rationale": "A declarative universal reference in the existing canonical native Skill; no new service, loader, dependency, model-facing tool schema or authority. O*NET OnLine CC BY 4.0 occupational activity descriptions are adapted as an alternative to APQC; no proprietary APQC content copied. Existing #43 unmerged inventory updated for manifest and reference test; all main decisions preserved. Hosted version-set remains Team 6 coordinated and unverified.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-operations/references/cafe-activities-and-methods.md",
+          "observation": "Source occupation codes, commercial reuse attribution, practical evidence distinctions, and source chapters are packaged in the native directory."
+        },
+        {
+          "path": "lib/luna/workforce/foodon-reference.test.ts",
+          "observation": "Recorded CI will verify canonical reference link, source codes, attribution and distinction between classification and actual recipe; not hosted discovery."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/cafe-activities-and-methods.md",
+          "before": null,
+          "after": "0a3aaa8dee685d3b13a319539ff546de6f11372c53047cbcf680a8cdd6391181"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/cafe-activities-and-methods.md",
+          "before": null,
+          "after": "f8ec37fd296f51f990840cc160b8b6cac56514154e7ba7573402b55beb6745a7"
         }
       ]
     }
