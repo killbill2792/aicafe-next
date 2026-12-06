@@ -7141,14 +7141,26 @@
           "name": "Maintained command palette, thread grouping and Markdown image privacy",
           "reference": "https://github.com/assistant-ui/assistant-ui/tree/d74944a521694360c1e7109959be33283cf1ccab/packages/ui/src/components/react/assistant-ui",
           "result": "Use registry search and keyboard/ARIA behavior, native runtime thread grouping and day rollover, upstream canPreload/hostOf image origin guard. Keep owner destination metadata and business-only draft suppression."
+        },
+        {
+          "name": "OpenAI native additional session instructions",
+          "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/sessions/sessions.ts#L535-L539",
+          "result": "Deliver one owner-defined presentation outcome through native create-session additional instructions; same objective surfaced through existing live employee_profile for older sessions, without changing their stored role objectives. No prompt routing, extra grammar or model choice rules. Full buildWidgetInstructions currently unconditionally mentions edit_widget; no unsupported advertised tool."
+        },
+        {
+          "name": "Native generative tool discovery and actions",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
+          "result": "Official MCP client compares actual discovered tool descriptions and native read_me, render_spec, show_widget and chart executor outputs. Native bindState, calc, sendMessage and imageOrigins used without another state store."
         }
       ],
       "ownership": "Assistant UI retains presentation authority, existing application connector maps authorized provider results, OpenAI retains execution, history and session authority. No parallel runtime, service, dependency or new model/tool execution. Scope is presentation; #39 retains reconnect and saved-item recovery.",
       "capabilities": [
         "conversation-presentation",
-        "managed-tools-and-delegation"
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-mcp"
       ],
-      "replacementImpact": "Replace custom nested task markup and generic Working footer; retain true sending, approval, pause and provider states. Native toolkit guidance changes only to document its actual existing result binding, and providerExecuted prevents frontend execution of provider-owned calls while preserving human prompts. Existing browser acceptance now exercises mixed parts, widget state and native draft submission. No package or workflow changes. Exact-head verification and independent review required.",
+      "replacementImpact": "Replace custom nested task markup and generic Working footer; retain true sending, approval, pause and provider states. Native toolkit guidance changes only to document its actual existing result binding, and providerExecuted prevents frontend execution of provider-owned calls while preserving human prompts. Existing browser acceptance now exercises mixed parts, widget state and native draft submission. No package or workflow changes. Exact-head verification and independent review required. Native session instructions append one product objective only; model-facing upstream format selection is not duplicated. Actual provider selection and authorized history edit/preview, Interactables and MCP Apps transport remain unproven; owner must decide before adding any non-native connector.",
       "authorization": "Owner's explicit December 6 instruction in #45 conversation to own implementation lifecycle, exhaust native capabilities, keep connector minimal and test generative behavior. No production deployment or paid inference authorized.",
       "evidence": [
         {
@@ -7198,6 +7210,22 @@
         {
           "path": "src/presentation/rich.tsx",
           "observation": "Upstream image privacy slot, no third-party preloading; full width generated surface."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Run 47697775974 at 86f40d4 deterministic passed and 27 Chromium + one WebKit browser tests passed. Exact updated journey also tests nested native delegation, declarative binding/calculation and draft-only interaction with persisted state; latest head requires fresh CI."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Real official MCP transport parity test executes supported native tools and compares actual native results; browser fixture no longer sole evidence for tool surface. No live model choice inference claim."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Pass optional native agent.instructions in existing createSession; unchanged saved model, tools and authority. No provider instruction updates per turn."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Single owner-defined presentation objective passed at session creation and exposed in existing employee_profile, preserving role objectives. Coordination with #35/#27 necessary."
         }
       ],
       "changes": [
@@ -7209,22 +7237,32 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": "b8bf903deab9587269ec83b9beca6774502c555f38622ed90df9842ebb5eff02",
-          "after": "f578769293ec8c01f5fe8ca24fa8ad31014d32ebd044680215fd919018771331"
+          "after": "2b15aba5e7e4f25ea5a2636603bfd6fcc50b8f60289bfb44b7d237bba46330ed"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
-          "after": "40d6c4dd8f3f6d78f77174f5027cf8a9bc9b5dfc4a6236f846d800ee706c0d6b"
+          "after": "c9e5ac040fc60ee8021541939e746f9e50af980efabeea43102a9811cb6c33a6"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "7cf2196cfafe244f6993ceb3df20f7f19895c52030eca7586366ae646413f0c6"
+          "after": "c344c3adf37c00aaecd30ce9ecfc349acf18cff072922439c3962c1273d73305"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
           "after": "736837f4f5fed497d192ae295120d83bdf0c5456f2365b6ee2528bf65743edba"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "37a6207724930edbceff0ebec509e0bdab4e1d61aaa07b6fb7824c4909b397d6",
+          "after": "5bed492461ab065961b17b7e2de84da2d0e1c074c1e6b548fe517685499e16b4"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
+          "after": "af1d71a55443188e75927456d55cd0fab8f637b7467089f80ad025f329d0f950"
         },
         {
           "id": "artifact:src/application/generative-ui.test.ts",
@@ -7234,7 +7272,17 @@
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed",
-          "after": "123a283f5d5fd33793e9ae7ca95a7c972d91462712ef73a0df63e998af3d588a"
+          "after": "4168d9d2e5de9fbdc7f44765601a46e34639142189374eb579f285e4e32b9e4b"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
+          "after": "22ff925cc55e74c049aa41214448ee94d43e370e7c40e2b57a0453d1b47401d8"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "5af253a82eddc670168e833f27a974733bf119ae5c1643bc08564a57ba8dc88f",
+          "after": "7f2a2e8f3bc8b3bd8cc5ef10f9898d601e3adc22c491da6ea2c7ae052d64abbc"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/command-palette.tsx",
@@ -7297,6 +7345,11 @@
           "after": "4a32a2f5abdda85076fbfaa98f60fa4f29fa3b0cbeab614c0746c259d3f0d458"
         },
         {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "907ec65177127af0b71bfb83daaa8827fb7a7ee9c6ac258eddc0ec71a3dd3b2e",
+          "after": "8e5f656dc8be00006abb9cfa9bf7d1f7e0c872772536749ed85818ea04808cbd"
+        },
+        {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
           "after": "f18a465daf842e021d796ae5828f7648264b296b5bd7d141981550687a148c7e"
@@ -7309,7 +7362,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b",
-          "after": "756f466fa824fb1abc3f54ce466f3f54c8ec7eecd4edcd9e167ea2eb6b077c29"
+          "after": "91b72184fc5f5bbb0d5adafb2534db7b213c772cf3542799c8bc73328304047d"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -7337,9 +7390,19 @@
           "after": "79417c37641ceb832779c071403189eccd1d250a6973c01c4d9dcf7c618c4957"
         },
         {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "4e546b466193190ded7a36e08fdb375cf32cde60a27d2dd44b0dc1e25859ba6b",
+          "after": "e1fbb1f2d8b5aad15f00795a6b0b4b15ea276b72684d76215f6bc496f8118abd"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
+          "after": "14d9370757491abf77f107352e415587b4292bbf832604f112a45c915871b71a"
+        },
+        {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6",
-          "after": "8db198c3e15d345d94fe55c48a98a87b2d123bc59f87858215fd85dcc88b67e5"
+          "after": "8ebb35c9fff4a6e7b9feb5e3e0336ae6893e802f1040ebf9c14a3fd3ea203514"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
