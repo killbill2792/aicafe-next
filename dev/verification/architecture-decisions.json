@@ -6912,13 +6912,17 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "One-time approved disposable CI migration generator uses official Supabase CLI v2.79.0 release with SHA-256 verification, isolated HOME and no credential/project link; only `init` and `migration new` create local file. No workflow edits or hosted application. Remove generation driver after registering emitted filename."
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "Canonical architecture records owner-approved two knowledge layers, scoped source relationships, current-grant access and private separation. No new native authority or runtime."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": null,
-          "after": "7c98f5e43186cbbbc3c0f5766f6bf195c8dd5e7057ea78e2162c9b93dc8db89e"
+          "after": "e6c42b9969078202af2ffea78898eeade3440f1e78770515b76c4e2ac3c43a94"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -6928,7 +6932,7 @@
         {
           "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": null,
-          "after": "7c98f5e43186cbbbc3c0f5766f6bf195c8dd5e7057ea78e2162c9b93dc8db89e"
+          "after": "e6c42b9969078202af2ffea78898eeade3440f1e78770515b76c4e2ac3c43a94"
         },
         {
           "id": "artifact:lib/luna/workforce/foodon-reference.test.ts",
@@ -6963,7 +6967,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
-          "after": "10d257217d94843433343f19826a5381df18a361deb51e72ac2c32aaad7fdd60"
+          "after": "3de1fd70b72b06616f3b58758db890d3c06043d6e71d4c0567142bf139ba76a3"
         },
         {
           "id": "artifact:src/business/test/cafe-knowledge-schema.sql",
@@ -7024,6 +7028,16 @@
           "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
           "before": null,
           "after": "88f270547fd0f7fdb8024d4554e37c10a28e9c9d7ea8181080f5084968af3de3"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221",
+          "after": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66"
+        },
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221",
+          "after": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66"
         }
       ]
     },

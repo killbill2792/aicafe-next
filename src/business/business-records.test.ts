@@ -184,7 +184,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const bin=join(scratch,"bin"), project=join(scratch,"project");
     mkdirSync(bin); mkdirSync(project);
     const cli=join(bin,"supabase");
-    const env={PATH:process.env.PATH,HOME:scratch,XDG_CONFIG_HOME:scratch,XDG_CACHE_HOME:scratch,CI:"true",NO_COLOR:"1"};
+    const env={NODE_ENV:"test" as const,PATH:process.env.PATH,HOME:scratch,XDG_CONFIG_HOME:scratch,XDG_CACHE_HOME:scratch,CI:"true",NO_COLOR:"1"};
     const options={cwd:project,env,encoding:"utf8" as const,timeout:90_000};
     try {
       execFileSync("curl",["--fail","--silent","--show-error","--location","--retry","2","--max-time","80","--output",archive,
