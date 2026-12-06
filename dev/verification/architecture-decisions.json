@@ -7226,6 +7226,14 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "Single owner-defined presentation objective passed at session creation and exposed in existing employee_profile, preserving role objectives. Coordination with #35/#27 necessary."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exact eca96cf run 47698805613 passed 218 app tests and expanded native chart/widget browser case, but two hosted-computer cases timed out at 5s waiting for shared fixture final text after added native events; 79c3d45 extends existing assertion to 30s without skipping or forcing action. Fresh CI required."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Owner-authorized live native API-only experiment https://vercel.com/stylits-projects/aicafe-next/6UXrTHhcC3kqxrMgfvssV3TZHTij uses exact pinned OpenAI 7.65.0, Assistant UI Generative UI 0.0.13 and Generative Frame 0.0.12. One inline disposable Luna session, native function declarations from getToolDeclarations, unmodified buildWidgetInstructions, native tool result events. Two completed turns: model chose read_me/show_widget, registry title bean_supplier_calculator v1; rebuilt native registry from saved successful function calls, exact equality; follow-up chose edit_widget, 5 native replacements, same title v2. Session deleted=true; provider cap 50 cents, consumed=0 at readback, turn usage unavailable; not a verified settled cost. This proves API/library interoperability and replay in a single authorized synthetic scope, not product wiring, preview, spec selection or autonomous offline execution. No new service, database or production changes. Existing request-local MCP integration still excludes edit until session-scoped authority and actual render mapping verified."
         }
       ],
       "changes": [
@@ -7247,7 +7255,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "c344c3adf37c00aaecd30ce9ecfc349acf18cff072922439c3962c1273d73305"
+          "after": "2969fea8299145993e3ced664eacc5d84fc642e08ccfc45c08b1c98e46aa63fe"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
