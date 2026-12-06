@@ -115,8 +115,8 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
       const content = [...item.content];
       const previous = content[event.content_index];
       if (event.type === "aicafe.session.saved_text") {
-        // The server emits saved_text only for a strictly advancing saved prefix.
-        // It is not a native completion or a replacement for a terminal item.
+        // saved_text is the observed provider value, possibly shorter or
+        // divergent. It is not a native completion or a terminal item.
         if (!existing || existing.role !== "assistant" || existing.turn_id !== event.turn_id ||
           existing.status !== "in_progress" ||
           (history.latestTurn?.id === event.turn_id && ["completed", "failed", "cancelled"].includes(history.latestTurn.status))) return history;

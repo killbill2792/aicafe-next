@@ -277,6 +277,12 @@ function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEv
     case "agent.session.environment.expired":
       if (hosted) return { type: "aicafe.environment.status", status: event.environment.status };
       return;
+    case "agent.session.turn.content_part.done":
+      if (!event.turn_id) return;
+      // The pinned native SDK also delivers the complete output_text part
+      // in content_part.done. Project its full text through the same boundary.
+      return { type: "agent.session.turn.output_text.done", turn_id: event.turn_id,
+        item_id: event.item_id, content_index: event.content_index, text: event.part.text };
     case "agent.session.turn.output_text.delta":
     case "agent.session.turn.output_text.done": {
       if (!event.turn_id) return;
@@ -414,7 +420,10 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
                     for await (const item of workforce.agents.items(id, signal, "desc")) {
                       if (item.id !== visible.item_id || item.type !== "message") continue;
                       const part = item.content[visible.content_index];
-                      if (part?.type === "output_text" && part.text.length > confirmed.length && part.text.startsWith(confirmed))
+                      // An offset-less delta cannot be applied to the saved part.
+                      // The authorized read is the observed saved value, not a
+                      // monotonic-prefix guarantee. Preserve corrections verbatim.
+                      if (part?.type === "output_text" && part.text !== confirmed)
                         return part.text;
                       break;
                     }

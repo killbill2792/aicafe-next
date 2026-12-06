@@ -65,7 +65,13 @@ it.each([
   }
 });
 
-it.each([false, true])("recovers partial output with native saved progress %s", async (advanced) => {
+it.each([
+  { name: "unchanged", saved: "Repeated fragment", final: "Repeated fragment and more", partDone: false },
+  { name: "extension", saved: "Repeated fragment and new text", final: "Repeated fragment and more", partDone: false },
+  { name: "shorter", saved: "Repeated", final: "Repeated", partDone: true },
+  { name: "correction", saved: "Corrected fragment", final: "Corrected", partDone: false },
+  { name: "empty", saved: "", final: "", partDone: true },
+])("recovers partial output with native saved progress $name", async ({ saved, final, partDone }) => {
   const session = { id: "partial", status: "idle", environment: { type: "none" } };
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
   const employee = { id: "fixture-employee" };
@@ -81,26 +87,31 @@ it.each([false, true])("recovers partial output with native saved progress %s", 
       async *subscribe() {
         yield textEvent("existing", "Repeated fragment");
         yield textEvent("new", "First new fragment");
-        yield { type: "agent.session.turn.output_text.done", turn_id, item_id: "existing", content_index: 0, text: "Repeated fragment and more" };
+        if (partDone) {
+          yield { type: "agent.session.turn.content_part.done", turn_id, item_id: "existing", content_index: 0, part: { type: "output_text", text: final } };
+        } else {
+          yield { type: "agent.session.turn.output_text.done", turn_id, item_id: "existing", content_index: 0, text: final };
+        }
       },
       session: async () => session,
       async *turns() {},
       async *items(_id: string, _signal?: AbortSignal, order?: "asc" | "desc") {
         yield { id: "existing", type: "message", role: "assistant", turn_id, status: "in_progress",
-          content: [{ type: "output_text", text: advanced && order === "desc" ? "Repeated fragment and new text" : "Repeated fragment" }] };
+          content: [{ type: "output_text", text: order === "desc" ? saved : "Repeated fragment" }] };
       },
     },
   } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
   const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((data) => JSON.parse(data.slice(6)));
+  const changed = saved !== "Repeated fragment";
   expect(frames.map(({ type }) => type)).toEqual([
-    "aicafe.session.snapshot", ...(advanced ? ["aicafe.session.saved_text"] : []),
+    "aicafe.session.snapshot", ...(changed ? ["aicafe.session.saved_text"] : []),
     "agent.session.turn.output_text.delta", "agent.session.turn.output_text.done",
   ]);
-  if (advanced) expect(frames[1]).toMatchObject({ item_id: "existing", text: "Repeated fragment and new text" });
+  if (changed) expect(frames[1]).toMatchObject({ item_id: "existing", turn_id, content_index: 0, text: saved });
   expect(frames.at(-2)).toMatchObject({ item_id: "new", text: "First new fragment" });
-  expect(frames.at(-1)).toMatchObject({ item_id: "existing", text: "Repeated fragment and more" });
+  expect(frames.at(-1)).toMatchObject({ item_id: "existing", turn_id, content_index: 0, text: final });
 });
 
 it("uses the saved and live root turn outcome when the native session is idle", async () => {

@@ -6822,7 +6822,7 @@
       "title": "Keep shown text visible while native saved progress catches up",
       "owner": "presentation",
       "disposition": "non-material",
-      "rationale": "Provider saved text is always stored verbatim in the existing mounted projection. First snapshot provenance comes from the actual renewed stream; a compatible previously displayed preview may be retained only as transient rendering metadata, never as saved text or a freshness token. Saved progress updates the saved value; ordinary snapshots, authoritative item/text completion, failure, cancellation and terminal outcomes discard previews. No extra runtime store, wire contract, provider read, resend or dependency. OpenAI 7.65.0 events specify append deltas and full-text completion; event IDs are unique, not a documented saved-history ordering token. Assistant UI Core 0.3.38 consumes host-owned message arrays; Claude pinned example similarly separates preview from authoritative message. No monotonic saved-history assumption.",
+      "rationale": "Provider saved text is always stored verbatim in the existing mounted projection. First snapshot provenance comes from the actual renewed stream; a compatible previously displayed preview may be retained only as transient rendering metadata, never as saved text or a freshness token. Saved progress updates the saved value; ordinary snapshots, authoritative item/text completion, failure, cancellation and terminal outcomes discard previews. No extra runtime store, wire contract, provider read, resend or dependency. OpenAI 7.65.0 events specify append deltas and full-text completion; event IDs are unique, not a documented saved-history ordering token. Assistant UI Core 0.3.38 consumes host-owned message arrays; Claude pinned example similarly separates preview from authoritative message. No monotonic saved-history assumption. The existing authorized server saved-part read now forwards any changed observed text (including shorter, divergent or empty), rather than requiring a prefix extension; native content_part.done uses the existing full-text completion projection. No additional provider request or public contract.",
       "evidence": [
         {
           "path": "src/presentation/managed-conversation-adapter.ts",
@@ -6839,6 +6839,14 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Unique browser replay prevents prior-project locator collisions; actual provider counters, stable DOM, focus/draft, shorter completion, independent authenticated context. Existing #40 and original reconnect test retained. New exact-head execution pending."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Existing offset-less delta reconciliation preserves the exact authorized saved text on a changed read instead of assuming append-only saved snapshots; pinned native content_part.done supplies full text via existing output_text.done projection."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Existing actual managed-conversation request test now checks unchanged, extending, shorter, divergent and empty saved results and both native completion variants. No additional provider read."
         }
       ],
       "changes": [
@@ -6858,6 +6866,16 @@
           "after": "6e0604232546692e100c581423a5e77c52cdede96cb168fa607e1911ac28e55f"
         },
         {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "49391861137c5e82a223d9faf1fb5aad3c59f14bfd2c740b5bac956ddc29eb6b",
+          "after": "c822a523dc6c30d36122f5f1af00fcfe7add78e9352eb549afbb821d0d046bc2"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "054b300e0efff2b2b67f1f8202002bb3df88ad8df6b3472782ec4c214ce1c4cf",
+          "after": "dd0105bd15b9c27f203e36397018cfa9fa8ab8869c768b43d665c36a61e3f506"
+        },
+        {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
           "after": "867b33ae9ccb3a07e4325df738680455eb6f0fcade80f80ba032c7205b0f18ba"
@@ -6865,7 +6883,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "e2998b87b27993b722f1dcb97d931a89a377351ed7c683f573c7cd977dc8b941"
+          "after": "a973a12053a342161210edfbacf4677492813412475b8a66e5a25f4e70c2c4d1"
         }
       ]
     }
