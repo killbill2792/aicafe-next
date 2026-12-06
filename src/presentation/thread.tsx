@@ -59,11 +59,6 @@ function AttachmentTile({ removable }: { removable?: boolean }) {
   const mounted = documentText?.startsWith("Original file in the hosted workspace: ");
   const preview = mounted ? undefined : documentText;
   const image = useAttachmentSrc();
-  return () => URL.revokeObjectURL(url);
-  }, [file]);
-  const image = attachment.type === "image"
-    ? attachment.content?.find((part) => part.type === "image")?.image ?? previewUrl
-    : undefined;
   return (
     <AttachmentPrimitive.Root className={"attachment" + (image ? " image" : "")}>
       {image ? <img src={image} alt={attachment.name} /> : <><Icon n="doc" sm />{preview ? <button type="button" className="chip-btn" aria-label={"Preview " + attachment.name} onClick={()=>nav.openPanel({kind:"document", title:attachment.name, byline:"Extracted text · original file not retained in conversation history",markdown:preview,plainText:true})}><AttachmentPrimitive.Name /></button> : <AttachmentPrimitive.Name />}</>}
