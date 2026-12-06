@@ -7161,6 +7161,11 @@
           "name": "Generative Frame native registry and answer guidance",
           "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
           "result": "Replay only completed presentation calls via native executors into a fresh native registry per authorized tool request. Native buildWidgetInstructions with modules:[] loads catalog on demand; no custom answer selection rules."
+        },
+        {
+          "name": "Maintained registry Thread and ThreadList control",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/d640d5107d1e12d90047768d2bc6ff6ffbfd0e4b/packages/ui/src/components/react/assistant-ui/elements",
+          "result": "Use stock compatible registry Thread and current ThreadList with upstream Radix helpers and existing design tokens, adapting import paths and existing Markdown wiring only. Control renders both using installed runtime before replacing production components. No new package, state engine, service or workflow."
         }
       ],
       "ownership": "Assistant UI owns presentation and native registry/execution semantics, OpenAI owns conversation and saved items, existing business MCP/grant and dispatch receipt own authorization. No additional storage or service. Existing widget interaction endpoint preserves state per native call including edits. #39 recovery remains distinct.",
@@ -7272,6 +7277,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Wait for a real successful widget-interactions POST before reload. Native toolkit state recording is asynchronous; do not weaken the persistence assertion or use a fixed sleep."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Owner-directed stock reference control using native useLocalRuntime and maintained Thread/ThreadList without AI Cafe wrappers or model calls. Run 47709304486 stopped at architecture fingerprints before the test; no control pass claimed."
         }
       ],
       "changes": [
@@ -7343,12 +7352,42 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733",
-          "after": "16c6ef3b8c27dd1a6b6b14c6f87f5175457ebde3664066f2448e3f4bb703cef4"
+          "after": "1204a382c4dd1d76bb5f8bbf8abcc62beac650b27a7c8dca70aeff5c9cecf3d1"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/attachment-state.ts",
+          "before": null,
+          "after": "607332c365b300a49a435236dae3ff67e45d2f1ce9b99b35333fc6629edbc89c"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/attachment.aui.tsx",
+          "before": null,
+          "after": "4333b4fdf938712eb638d1ed29eff95baf250b3caa9503d43b7c540b24dab4dc"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/command-palette.tsx",
           "before": null,
           "after": "07045c2f16b1b4cf3946b5f9b53b43409deb0c600d7fda9e1a98fabd4798a345"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/file.tsx",
+          "before": null,
+          "after": "18a454335f07e31e0add1598fd2adbf5fd15aad99092a3c9f26604536f87b647"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/follow-up-suggestions.aui.tsx",
+          "before": null,
+          "after": "644042c94b34d0ed013192ec22eb6bc72d384dca001de1d925947e1821e1c1cd"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/image.tsx",
+          "before": null,
+          "after": "1fbf651b7fa12d36eb19e7e6d2eb49e5d227f2c92297aed43b9e22a9c850a1bd"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/media-player.tsx",
+          "before": null,
+          "after": "12033be556916953c55a826a26987703496e4751532a772b3ad8259c9a46ded1"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/reasoning.aui.tsx",
@@ -7366,6 +7405,16 @@
           "after": "fc8accda1e435347a5b29f5b951e09e33b8fafeb9484c5072a34ea80316e5ffc"
         },
         {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread-list.aui.tsx",
+          "before": null,
+          "after": "103702dc04f9396b2ec2806f8eef17fdc3620109fbe0ad4506c95604e832ed1c"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": null,
+          "after": "6129e2329cdddf7cb3d8a55a73f765fd5c978631a04545bebcae77ed1b30584d"
+        },
+        {
           "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
           "before": "53c60190a9d5eaea2d0a2404e1763493909f9fc9b739b3fb510abe60f4ed4f97",
           "after": "598dcabc44e3b3022d7e6a14f65b8c6e8546b5ef127c13d9775314666ef7d7c0"
@@ -7376,6 +7425,11 @@
           "after": "bfa8610c5830d30f2a86a0a73508540e7aa9cfe81e5843ef34b7e1fbfc803b71"
         },
         {
+          "id": "artifact:src/presentation/assistant-ui/elements/tooltip-icon-button.tsx",
+          "before": null,
+          "after": "55888640d451eed0b566cc745ffd90cc8b0e78acc85e274be30943cc665cc0f3"
+        },
+        {
           "id": "artifact:src/presentation/assistant-ui/hooks/use-attachment-src.ts",
           "before": null,
           "after": "623a755cc073a0428704d954f1b34600f884451991c650bddfc0b016d6ff3864"
@@ -7384,6 +7438,36 @@
           "id": "artifact:src/presentation/assistant-ui/hooks/use-thread-list-groups.ts",
           "before": null,
           "after": "0787a67a9a51071505f67d343d4c43e25f6ec50034a10bedac4540b320745d8d"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/registry-control.test.tsx",
+          "before": null,
+          "after": "45a9d4949e480342e47226cd60d9cd42e730d0e4a96c4409ac58bd5744ad2fbc"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/avatar.tsx",
+          "before": null,
+          "after": "d7f0287d4cc1955b8588d9e16cc6ff0f8e61b318e685ed7ed579efa6ce2b90d9"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/dialog.tsx",
+          "before": null,
+          "after": "1016bd169fbbd0b1e8068ac8c93188cd08a6b50a462dff0e55677f70466e7dd5"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/input.tsx",
+          "before": null,
+          "after": "484fb793467ac26735823da9d3b177679fe203677da1131905cfba3235e062f2"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/skeleton.tsx",
+          "before": null,
+          "after": "11b0cf21e293fd1ba7577a5500c3d8b85fb24380b06a10a5fb3d0f1dfe298477"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/tooltip.tsx",
+          "before": null,
+          "after": "c33337fcc779c07999e5e3157af03175d8ac41271178ef156a189d0201afc0ed"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/utils/href.ts",
@@ -7441,11 +7525,6 @@
           "after": "87d582b8af36ce76a38c1cac06893027f8582338e9c3d0ac439bacbc8092db1e"
         },
         {
-          "id": "cross-block-use:integration->src/ai/managed-agents.ts",
-          "before": null,
-          "after": "84645d8db99d78f4dcafffd678a69d7e4c6f87301df0346098aee15d31966f7c"
-        },
-        {
           "id": "cross-block-use:integration->src/application/generative-ui.ts",
           "before": "b1de902ddcdf6c3a01d334ba557096ad5b855205c95fb3fb3d261a6b9cee7ad2",
           "after": "3d7361cf26a0258bd244b1de41853b0d2c27b7833b7b1f7633c4bf679463c741"
@@ -7468,22 +7547,52 @@
         {
           "id": "external-interface:presentation:@assistant-ui/react",
           "before": "c6920321cf8c0e3c82e956aa84e8def90abbf747fcb91082105e5df64b4e03c2",
-          "after": "fb9e87cc2d61d84b6aa18798c17a9a32da2f4ab3bae1b9f46fd9348f2d39a72f"
+          "after": "8c681b2d010d165015d23249583005f866f0e71d657a5029fc5484a743cf0794"
+        },
+        {
+          "id": "external-interface:presentation:class-variance-authority",
+          "before": "b200907465916f444775cd4d6020d84beec000d3d29a5130517e309fb0d02831",
+          "after": "9b227e15d0c697632991f47c2785ff4654dbf55bd39f0716198d6998010dd8b6"
         },
         {
           "id": "external-interface:presentation:lucide-react",
           "before": "9cb25c8ecdd5a928a15fa1e0febf386c565780451622adaf9de6697931362913",
-          "after": "9915aabfb452117a466e458e714ae2dc971930e2738cb8e6fb7942ea91930c50"
+          "after": "914d673c51ced1f9fb5d80f2a00c2ec6be61411f31d8a27933d7f50d4a5a7c15"
+        },
+        {
+          "id": "external-interface:presentation:radix-ui",
+          "before": "608698fc4f7c2f073536cc725a664384cf11d7445e25f3ebf75cdd6c6fb0a566",
+          "after": "7a7f71b862294741e61eb4d33c0637ce7cc7ab2ef4ecabdedcf239825e855c17"
         },
         {
           "id": "external-interface:presentation:react",
           "before": "9111c04a8eac39a83e4caa50b40b6c60b31779d8b39db11945403b4a5dde9914",
-          "after": "79417c37641ceb832779c071403189eccd1d250a6973c01c4d9dcf7c618c4957"
+          "after": "9bc74c222069072b137a20318736a5c3dd22a260e8f3eed29e396765fab24d38"
+        },
+        {
+          "id": "external-interface:presentation:react-dom",
+          "before": "3317e507255efce9b63a996bf3bdea7c0bf2740245b2e40aba684a421c3e0072",
+          "after": "ab2cd21e8a884787713ca7f9e553e3dfd71b61095a469b162d2200de96e0ac87"
+        },
+        {
+          "id": "external-interface:presentation:react-dom/server",
+          "before": null,
+          "after": "b847035cbe8b2e5be1b64d24adb128e7f46c39395932f0e93db6bfe25d6b10da"
+        },
+        {
+          "id": "external-interface:presentation:vitest",
+          "before": "6d4a2fd0375d0e72a51f99f6a456d778b845c5159b254201709798326f1862c4",
+          "after": "9c364d44f7d5df534e17d9e58ee39959c08c17c36695efd63fa4c17b123a0f4f"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "4e546b466193190ded7a36e08fdb375cf32cde60a27d2dd44b0dc1e25859ba6b",
           "after": "a0949bde34aabb6e39439aaa7bd1b9ff859951872f34a0614df580eb0b6e0473"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/assistant-ui/elements/media-player.tsx",
+          "before": null,
+          "after": "2d11d6284ffd7f5c017f1b2f6ecca34a7e69475bb94e3c046bfa85d245de1b53"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
@@ -7498,7 +7607,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934",
-          "after": "3c3c1597a4e297837dc5f86cb9df39b4884a0255607683c6bfb35fb0d4b8c81e"
+          "after": "98aa9817a702f98ce71b3d7be7bfa9d07279405f976ec94fbeaca7fdbab2bd28"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
@@ -7521,6 +7630,11 @@
           "after": "a8bc4f62de3e9b9282852192279778e1ff2b9f05f74636ec369b346bff2b3a8d"
         },
         {
+          "id": "transport:src/presentation/assistant-ui/elements/image.tsx",
+          "before": null,
+          "after": "8aa88c7bee12ae56d88988e2c1d7390dcc0f7af9ae2ce13a0d9a8fc1d749767b"
+        },
+        {
           "id": "transport:src/presentation/assistant-ui/utils/href.ts",
           "before": null,
           "after": "4d54efebc698bcd6b6b73cb331376caa3e63f1469da9344544c95f8fe08a33e7"
@@ -7529,6 +7643,16 @@
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
           "after": "09141cb34f93a777644591cc3b81f975e5df737cc22a106a96fd6567f42823cb"
+        },
+        {
+          "id": "wire-format:src/presentation/assistant-ui/elements/file.tsx",
+          "before": null,
+          "after": "549033fbbc1f8561313da15f1470e0b74179ab405426cad8b6eabd272c88e30a"
+        },
+        {
+          "id": "wire-format:src/presentation/assistant-ui/elements/image.tsx",
+          "before": null,
+          "after": "a957be4dc0de4029d95c66eb87d50b684bf6b7a621ae792cfaf8548050c6e167"
         }
       ]
     }
