@@ -1901,7 +1901,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const modifierSubject = subject + "/modifier:" + modifierGuid;
       const laborSubject = "toast:" + fixtures[1].restaurantId + "/worked-hour-efficiency";
       const recipeQuery = { subject, search: "recipe whole milk", asOf: "2026-11-21T23:59:59Z" };
-      const wholeConcepts = ["FOODON:03306581", "FOODON:00005575"], oatConcepts = ["FOODON:00004515"];
+      const wholeConcepts = ["FOODON:03306581"], oatConcepts = ["FOODON:00004515"];
       // Use the one #43 structured source-link contract, with IDs actually
       // returned by the authorized vendor, not fabricated mapping fixtures.
       const toastRef = (kind: string, id: string) => ({ system: "toast", scope: fixtures[1].restaurantId, kind, id });
@@ -1909,13 +1909,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const modifierRef = toastRef("modifier", modifierGuid);
       const recipeRef = { system: "cafe-knowledge", scope: principals[1].businessId, kind: "recipe-evidence", id: knowledgeIds[0] };
       const foodRef = (id: string) => ({ system: "foodon", scope: "v2025-02-01", kind: "concept", id });
+      // Only the owner's explicit milk answer establishes a recipe ingredient.
+      // FoodOn's espresso class is not an identity for the entire latte.
       const recipeLinks = [{ from: itemRef, relation: "uses verified recipe evidence", to: recipeRef },
-        { from: recipeRef, relation: "ingredient classification", to: foodRef(wholeConcepts[0]) },
-        { from: itemRef, relation: "beverage classification", to: foodRef(wholeConcepts[1]) }];
+        { from: recipeRef, relation: "ingredient classification", to: foodRef(wholeConcepts[0]) }];
       const modifierLinks = [{ from: itemRef, relation: "observed substitution option", to: modifierRef },
         { from: modifierRef, relation: "substitution classification; amount unknown", to: foodRef(oatConcepts[0]) }];
       const projection = readFileSync(new URL("../../skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv", import.meta.url), "utf8");
-      for (const id of [...wholeConcepts, ...oatConcepts])
+      for (const id of [...wholeConcepts, ...oatConcepts, "FOODON:00005575"])
         expect(projection.split("\n").some(line => line.startsWith(id + "\t"))).toBe(true);
       expect(await tool(1, "cafe_knowledge", recipeQuery)).toEqual([]);
       expect(await tool(1, "cafe_knowledge", { reference: itemRef })).toEqual([]);
@@ -1994,6 +1995,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       ]));
       expect(await tool(2, "cafe_knowledge", { reference: modifierRef })).toMatchObject([{ id: knowledgeIds[1], links: modifierLinks }]);
       expect(await tool(2, "cafe_knowledge", { reference: oatRef })).toEqual([]);
+      expect(await tool(2, "cafe_knowledge", { reference: foodRef("FOODON:00005575") })).toEqual([]);
       expect(await tool(2, "cafe_knowledge", { reference: { ...itemRef, scope: fixtures[0].restaurantId } })).toEqual([]);
       expect(await tool(0, "cafe_knowledge", { reference: itemRef })).toEqual([]);
       const corrected = { ...recipe, lesson: "7.5 fl oz whole milk", source: "Synthetic owner correction, November 20",

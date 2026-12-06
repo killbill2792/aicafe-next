@@ -7180,13 +7180,17 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Structured links derive from actual returned vendor identities and released FoodOn/O*NET identifiers; cross-tenant/location negative controls, historical/current recipe source links, explicit pages/owner parity, fresh role direct source lookup and immutable persisted links. Actual supplier and prompt recorded evidence retained. No automatic model mapping or autonomous competence claim."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Pinned FoodOn espresso class is available as reference only; do not classify whole latte as espresso or infer its actual ingredient recipe. Exact espresso-reference recall stays empty; verified owner milk and observed substitution classification remain separate."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
-          "after": "d90c01efbea9a19bd1163f61d597d8b95683e5e9b1be1507c8d98bf0be76d870"
+          "after": "ad2b4e8cf1a7e82af8fbc2fc0dd41842faf3e2626649ecd72e4bffbf6bb99fbd"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
