@@ -145,7 +145,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   }
   if (!tools.nativeLearning) {
   server.registerTool("employee_lessons", {
-    description: "Read your private retained lessons and owner corrections from previous work. Optionally search relevant terms or quoted phrases using PostgreSQL web search syntax; omit search to recall all active lessons.",
+    description: "Read your private retained lessons and owner corrections from previous work. Optionally search relevant terms or quoted phrases.",
     inputSchema: { search: z.string().min(1).optional() },
     annotations: { readOnlyHint: true },
   }, ({ search }) => result(() => tools.lessons(search)));

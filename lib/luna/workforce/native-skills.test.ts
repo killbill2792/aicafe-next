@@ -239,5 +239,6 @@ it("preserves explicitly configured native memory and history stores across fres
   }
   expect(nativeTools.filter(t => t.type === "memory")).toHaveLength(1);
   expect(nativeTools.filter(t => t.type === "history")).toHaveLength(1);
-  expect(nativeTools.find(t => t.type === "memory")).toMatchObject({ store_id: memory.id, instructions: expect.stringContaining("verified outcomes") });
+  expect(nativeTools.find(t => t.type === "memory")).toEqual({ type: "memory", store_id: memory.id });
+  expect(agents.learningTools(tools, { memory: memory.id, history: history.id, scope: "cafe" }).find(t => t.type === "memory")).toMatchObject({ store_id: memory.id, instructions: expect.stringContaining("private conversations") });
 });

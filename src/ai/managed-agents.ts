@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { isDeepStrictEqual } from "node:util";
 import type {
   AgentSession,
   AgentSessionEvent,
@@ -143,7 +144,7 @@ export class ManagedAgents {
     catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
   }
 
-  async sessionTools(agentId: string): Promise<AgentToolParam[]> {
+  async sessionTools(agentId: string, instructions?: string): Promise<AgentToolParam[]> {
     const saved = await this.api.retrieve(agentId);
     // Session tool overrides replace the whole native list. Only the verified
     // AI Cafe service origin receives this employee's business credential.
@@ -159,12 +160,24 @@ export class ManagedAgents {
           ...(this.stagingMcp ? { headers: { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } } : {}) } };
     });
     if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
-    if (saved.model !== this.model) {
-      const updated = await this.api.update(agentId, { model: this.model }, { maxRetries: 0 });
-      if (updated.model !== this.model) throw new Error("OpenAI has not confirmed the required employee model.");
+    // Saved instructions and model may predate the current employee contract.
+    // Only mutate provider-owned fields that are actually stale; keep its other
+    // native configuration and credential policy intact.
+    const instructionChanged = instructions !== undefined && saved.instructions !== undefined && saved.instructions !== instructions;
+    if (saved.model !== this.model || instructionChanged) {
+      const updated = await this.api.update(agentId, {
+        ...(saved.model !== this.model ? { model: this.model } : {}),
+        ...(instructionChanged ? { instructions } : {}),
+      }, { maxRetries: 0 });
+      if (updated.model !== this.model || (instructionChanged && updated.instructions !== instructions))
+        throw new Error("OpenAI has not confirmed the current employee configuration.");
     }
-    // The configured frontend tool is the upstream contract. Replace only that
-    // named function on new sessions; preserve every unrelated native tool.
+    return this.withFunctionTools(tools);
+  }
+
+  // Only the configured frontend function contract is owned by this app.
+  // Native/provider tools, MCP origins, credentials and approvals are preserved.
+  private withFunctionTools(tools: AgentToolParam[]): AgentToolParam[] {
     const configured = new Set(this.functionTools.map(tool => tool.name));
     const merged = [...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools];
     if (this.functionTools.some(tool => tool.defer_loading) && !merged.some(tool => tool.type === "tool_search")) {
@@ -202,17 +215,12 @@ export class ManagedAgents {
 
   learningTools(tools: AgentToolParam[], stores: LearningStores): AgentToolParam[] {
     // Live provider configuration rejected two memory tools in one session.
-    const instructions = [
-      "Consult relevant notes before consequential decisions. Retain concise, reusable verified outcomes and meaningful corrections, including supporting source references and applicable time.",
-      "Update obsolete notes instead of duplicating them. Distinguish observed outcomes from hypotheses, plans and unverified claims. Never copy raw provider payloads, secrets or unnecessary personal data.",
-      stores.scope === "cafe"
-        ? "This is café-owned shared experience. Keep private conversations, personal employee lessons and confidential staff details out of this store. Authoritative business facts and owner decisions remain at their authorized source."
-        : "This store is private to the employee and authorizing owner. Keep personal working lessons and owner feedback here; do not treat them as shared café facts.",
-      "Respect current permissions. Notes do not confer authorization. Use relevant experience to improve future work and verify outcomes; schedule follow-through when warranted.",
-    ].join("\n");
+    // OpenAI already supplies memory discovery and retention guidance by
+    // default. Override it only for the café-shared confidentiality boundary.
+    const sharedInstructions = "This is café-owned shared experience. Consult and retain useful verified experience and corrections, with source references where relevant. Keep private conversations, individual personal lessons, credentials and confidential staff details out of shared notes. Authoritative business records and owner decisions remain at their authorized source.";
     return [
       ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
-      { type: "memory", store_id: stores.memory, instructions },
+      { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },
       { type: "history", store_id: stores.history },
     ];
   }
@@ -245,7 +253,7 @@ export class ManagedAgents {
     const attached = session.agent.tools.filter(tool => tool.type === "memory" || tool.type === "history");
     if (attached.length === 2 && expected.every(tool => attached.some(current => current.type === tool.type &&
       current.store_id === tool.store_id &&
-      (tool.type !== "memory" || (current.type === "memory" && current.instructions === tool.instructions))))) return true;
+      (tool.type !== "memory" || (current.type === "memory" && (current.instructions ?? undefined) === (tool.instructions ?? undefined)))))) return true;
     const updated = await this.api.sessions.update(session.id, { agent: { tools } }, { maxRetries: 0 });
     return updated.agent.tools.some(tool => tool.type === "memory" && tool.store_id === stores.memory)
       && updated.agent.tools.some(tool => tool.type === "history" && tool.store_id === stores.history);
@@ -274,12 +282,34 @@ export class ManagedAgents {
     return this.api.sessions.retrieve(id, { signal });
   }
 
-  /** Saved-agent changes do not propagate to existing native sessions. */
+  /** Saved-agent changes do not propagate to existing native sessions.
+   * Reconcile only the provider's mutable configuration, never replace history.
+   */
   private async ensureSessionModel(sessionId: string) {
     const session = await this.session(sessionId);
-    if (session.agent.model === this.model) return;
-    const updated = await this.api.sessions.update(sessionId, { agent: { model: this.model } }, { maxRetries: 0 });
-    if (updated.agent.model !== this.model) throw new Error("OpenAI has not confirmed the required session model.");
+    const modelChanged = session.agent.model !== this.model;
+    // Do not replace an outstanding function contract mid-turn. A later idle
+    // session will take the current upstream frontend function definitions.
+    const idle = session.status === "idle" || session.status === "failed" || session.status === "budget_reached";
+    const currentTools = session.agent.tools;
+    const needsFunctions = idle && Array.isArray(currentTools) && this.functionTools.some(configured => {
+      const current = currentTools.find(tool => tool.type === "function" && tool.name === configured.name);
+      return current?.type !== "function" || current.description !== configured.description
+        || current.async !== configured.async || !!current.defer_loading !== !!configured.defer_loading
+        || !isDeepStrictEqual(current.parameters, configured.parameters);
+    });
+    const needsSearch = idle && Array.isArray(currentTools) && this.functionTools.some(tool => tool.defer_loading)
+      && !currentTools.some(tool => tool.type === "tool_search");
+    if (!modelChanged && !needsFunctions && !needsSearch) return;
+    const tools = needsFunctions || needsSearch ? this.withFunctionTools(currentTools) : undefined;
+    const updated = await this.api.sessions.update(sessionId, {
+      agent: { ...(modelChanged ? { model: this.model } : {}), ...(tools ? { tools } : {}) },
+    }, { maxRetries: 0 });
+    if (updated.agent.model !== this.model || (tools && !this.functionTools.every(configured => updated.agent.tools.some(tool =>
+      tool.type === "function" && tool.name === configured.name && !!tool.defer_loading === !!configured.defer_loading
+      && tool.async === configured.async && isDeepStrictEqual(tool.parameters, configured.parameters))))
+      || (needsSearch && !updated.agent.tools.some(tool => tool.type === "tool_search")))
+      throw new Error("OpenAI has not confirmed the current session configuration.");
   }
 
   sessions(agentId: string, metadata: Record<string, string>, signal?: AbortSignal) {

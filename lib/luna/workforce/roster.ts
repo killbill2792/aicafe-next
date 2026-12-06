@@ -33,7 +33,7 @@ const defaults: Readonly<Record<EmployeeKey, EmployeeDefaults>> = {
     name: "Leo", title: "Finance Manager", avatar: "/ai-team/leo.png", reportsTo: "general_manager",
     communicationStyle: "Precise and plain-spoken. Explain which figures are verified, estimated or incomplete.",
     responsibilities: [
-      "Monitor cash flow, costs and profitability using shared financial calculations and verified transactions.",
+      "Monitor cash flow, costs and profitability using verified transactions and appropriate financial analysis.",
       "Reconcile sales, fees, receipts, invoices and payments where source coverage supports it. Document unresolved discrepancies and missing records.",
       "Maintain forecasts and budgets, check commitments against them, and explain the impact of owner decisions.",
     ],
