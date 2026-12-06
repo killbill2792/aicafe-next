@@ -6858,6 +6858,11 @@
           "name": "OpenAI application-owned cross-session memory",
           "reference": "https://developers.openai.com/cookbook/examples/agents_api/apps/data_analyst/readme",
           "result": "Keep sole native Managed Agents execution and existing application-owned persistence, no second agent or memory service. Shared ownership and correction require domain glue; no live inference proof."
+        },
+        {
+          "name": "PostgreSQL SQL/JSON path",
+          "reference": "https://www.postgresql.org/docs/17/functions-json.html",
+          "result": "Native jsonb_path_query_array projects relation labels for existing full-text recall; exact reference matching remains native JSONB containment. No custom mapper or graph traversal. New regression verifies relation-only search under current grant."
         }
       ],
       "evidence": [
@@ -6920,13 +6925,21 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Extend the existing #43 shared fixture, not #27's independent hunk: two actual concurrent owner HTTP CAS requests, cross-tenant/non-contributor retirement denial, owner retirement with original attribution and immutable links, historical lookup, current absence and attempted exact-ID resurrection. No new test suite or runtime change; fresh CI pending."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Correct unsupported espresso classification in #43's fixture; real owner HTTP POST/GET with owner-originated synthetic pack/supplier evidence, growth objective and cash obligation, immutable owner attribution, exact retry, cross-role discovery, tenant denial and contributor protection. Distinguish unknown facts and separate #27 actual vendor evidence. Fresh CI required."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Existing native PostgreSQL lexical query did not inspect stored relationship labels; use native jsonb_path_query_array to include them in existing simple/English document. Preserve exact reference filters, conflict ranking and all rows, no new index or runtime. Exact transport fingerprint to be reconciled from CI inventory; regression and measurements pending."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": null,
-          "after": "cc8fef71879627927d838fc27664ac717274c4208dd03746510bfa7d77ca5d93"
+          "after": "d557b3ac2b10e0f52c6facb5580ce92b3011011de443dbb15ed5d6900b7ddb60"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -6936,7 +6949,7 @@
         {
           "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": null,
-          "after": "cc8fef71879627927d838fc27664ac717274c4208dd03746510bfa7d77ca5d93"
+          "after": "d557b3ac2b10e0f52c6facb5580ce92b3011011de443dbb15ed5d6900b7ddb60"
         },
         {
           "id": "artifact:lib/luna/workforce/foodon-reference.test.ts",
@@ -6971,12 +6984,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
-          "after": "489f8dcd420604816b67b30a62612f8a4bcbec51b97559ca603ee91ca90ad356"
+          "after": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "5bc67ec4eec9aad02d1974228e48e08bb0d29ad432fad75317e12e4c96f12326",
-          "after": "b795b85d04847b22078dcb46b56efa2b2ff8c7b2c379b4389748bfbd47a5dbc2"
+          "after": "be191427757ea6c5b008b8cac1de642b729fe7e3e9ce3baaedeb1c36c8c7f1dc"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -6996,7 +7009,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "ca3860de5b5cc642eac4ab00c25e734279f87b89b9a64f14a058453e392e2fbe",
-          "after": "f38eb0d829d756ace1d749c6913db05dbe7e4d56fe406ca4e915db6c13ba1b99"
+          "after": "0ea35da27ea7e8b5caade850bb19be48177bdf3d02e3dc042c35e1201758796d"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",

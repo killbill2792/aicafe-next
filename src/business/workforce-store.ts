@@ -501,7 +501,8 @@ export class WorkforceStore {
         where business_id=$1 and effective_from <= coalesce($2::timestamptz,transaction_timestamp())
         order by id,revision desc
       ), active as (
-        select *,subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') as document
+        select *,subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') ||
+          ' ' || jsonb_path_query_array(links, '$[*].relation')::text as document
         from applicable where not retired and
           (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
       ), matches as (
