@@ -6816,6 +6816,305 @@
           "after": "7bfcbb098c492b816a82229332002bfb66302460ec900bd7a27cc972a25429c6"
         }
       ]
+    },
+    {
+      "id": "team4-cafe-knowledge-vertical-slice-dec5",
+      "title": "Business-owned café knowledge and source-backed native discovery",
+      "owner": "integration",
+      "disposition": "material",
+      "capabilities": [
+        "business-mcp",
+        "business-auth-data-storage-sync",
+        "identity-and-session-mapping",
+        "managed-tools-and-delegation",
+        "managed-execution"
+      ],
+      "necessity": "Owner instructions #7430254459 and #7434848994 require a shared café-owned scoped contract consumed by #35/#27, selective recall, correction history and useful café concepts. Existing employee-only lesson key cannot represent durable café ownership. Source-backed 42-concept projection replaces unrelated reference sample. Actual prior private PostgreSQL/MCP evidence retained; this new head has not passed integration.",
+      "ownership": "Business block owns the single business-owned immutable knowledge relation in existing Supabase/PostgreSQL; private employee lessons remain private. Application derives tenant and actor inside current owner/employee grant transaction; integration publishes the official MCP tool interface, no separate runtime or delegation. Native Skills continue to deliver universal FoodOn references; vendor data remains with authorized live provider tools.",
+      "replacementImpact": "Additive contract only: optional search on employee_lessons, cafe_knowledge/remember_cafe_knowledge/revise_cafe_knowledge, owner GET/POST/PATCH in existing workforce route. Exact DDL is a disposable fixture candidate pending migration-name generation and approved registration before merge; no production activation. No new dependency, provider, loader, scheduling, source synchronization or action authority. Future changes must preserve immutable evidence, RLS and current-grant response release.",
+      "authorization": "Explicit owner/CTO scope #7425555705, #7428098723, #7430254459 and #7434848994; Team 4 single writer for this contract. No deployment, paid calls or merge. Independent exact-head review after CI and proper migration registration.",
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL native full text search",
+          "reference": "https://www.postgresql.org/docs/current/textsearch-controls.html",
+          "result": "Observed disposable PostgreSQL baseline at 8cf95d1, 147 active rows/84,193 bytes unfiltered, 18 competing rows/10,303 bytes on one relevant subject; top plan node 0.668ms. Candidate uses native simple + English ranking and explicit opt-in pagination; no forced cap, vector database or new index. Exact-head page measurement pending."
+        },
+        {
+          "name": "PostgreSQL row security and transactions",
+          "reference": "https://www.postgresql.org/docs/current/ddl-rowsecurity.html",
+          "result": "Use existing app role with transaction-local tenant setting derived only from verified grant/owner and SELECT/INSERT-only immutable revisions. Existing private boundaries unchanged. Test candidate DDL, not production registration."
+        },
+        {
+          "name": "Official MCP TypeScript SDK",
+          "reference": "https://github.com/modelcontextprotocol/typescript-sdk",
+          "result": "Existing server registerTool and HTTP transport are reused; application current-grant and response-release check remain authoritative. No separate protocol."
+        },
+        {
+          "name": "FoodOn immutable ontology release",
+          "reference": "https://github.com/FoodOntology/foodon/tree/9e189e6fa6e5d9ba20dde5885f21d356eddb35ea",
+          "result": "Retrieved released named label and direct subclass axioms from pinned source; selected coffee, milk, tea, syrups and bakery concepts and parent IDs. Existing ExcelJS and native Skill reference path reused. This proves source extraction, not ontology reasoning or hosted employee use."
+        },
+        {
+          "name": "OpenAI application-owned cross-session memory",
+          "reference": "https://developers.openai.com/cookbook/examples/agents_api/apps/data_analyst/readme",
+          "result": "Keep sole native Managed Agents execution and existing application-owned persistence, no second agent or memory service. Shared ownership and correction require domain glue; no live inference proof."
+        },
+        {
+          "name": "PostgreSQL SQL/JSON path",
+          "reference": "https://www.postgresql.org/docs/17/functions-json.html",
+          "result": "Native jsonb_path_query_array projects relation labels for existing full-text recall; exact reference matching remains native JSONB containment. No custom mapper or graph traversal. New regression verifies relation-only search under current grant."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Native lexical search and immutable business-owned record operations with exact retry, CAS and effective time; application-only transaction scope."
+        },
+        {
+          "path": "supabase/migrations/20261206013711_cafe_knowledge.sql",
+          "observation": "Exact additive table, SELECT/INSERT-only app grants, tenant RLS and immutable revisions; registered using actual pinned CLI-generated filename. No production apply."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Shared operations use existing current grant; protected response release unchanged."
+        },
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Current owner transaction provides business-scoped read, contribution and correction."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Existing official SDK publishes optional private search and three direct shared tools."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real disposable PostgreSQL and MCP server with synthetic two-café grant identities, owner correction, competing evidence, replacement, revocation and independent DB assertions. Execution pending."
+        },
+        {
+          "path": "skills/workforce/cafe-operations/references/foodon-source.md",
+          "observation": "Exact source IDs, license, extraction and limitations documented; no inferred recipe."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Accumulated 144 synthetic active rows plus the original current/historical records, real MCP output count/UTF-8 bytes/latency and exact PostgreSQL EXPLAIN ANALYZE under the current grant. Baseline intentionally measures complete competing evidence before altering retrieval semantics."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Native PostgreSQL simple and English text search/rank; conflict/owner windows before explicit LIMIT/OFFSET, no forced cap or additional request. Existing unpaged array preserved; optional pages include nextOffset. Exact CI architecture inventory and measurement pending."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Official MCP schema discovers explicit pageSize/offset with same authorization per call. Owner GET mirrors page envelope. Existing private lesson search unchanged."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "One existing immutable café-owned record gains optional structured scoped source links; native PostgreSQL JSONB containment discovers exact from/to identifiers and returns competing evidence. No graph engine or vendor payload copy. CI pending."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Synthetic stable item/modifier/recipe evidence and FoodOn IDs, exact source scope/tenant isolation, owner correction retaining links, idempotent conflicting links and non-inventory labor reference. #27 independently verifies actual vendor-derived IDs."
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "Canonical architecture records owner-approved two knowledge layers, scoped source relationships, current-grant access and private separation. No new native authority or runtime."
+        },
+        {
+          "path": "supabase/migrations/20261206013711_cafe_knowledge.sql",
+          "observation": "Actual Supabase CLI v2.79.0 checksum-verified generation at 6214540 CI 47593921996 job 145906399394 emitted 20261206013711_cafe_knowledge.sql. One reviewed DDL relocated byte-identical except comment; common test bootstrap now applies it. Source-link tests 219/219 passed before relocation."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend the existing #43 shared fixture, not #27's independent hunk: two actual concurrent owner HTTP CAS requests, cross-tenant/non-contributor retirement denial, owner retirement with original attribution and immutable links, historical lookup, current absence and attempted exact-ID resurrection. No new test suite or runtime change; fresh CI pending."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Correct unsupported espresso classification in #43's fixture; real owner HTTP POST/GET with owner-originated synthetic pack/supplier evidence, growth objective and cash obligation, immutable owner attribution, exact retry, cross-role discovery, tenant denial and contributor protection. Distinguish unknown facts and separate #27 actual vendor evidence. Fresh CI required."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Existing native PostgreSQL lexical query did not inspect stored relationship labels; use native jsonb_path_query_array to include them in existing simple/English document. Preserve exact reference filters, conflict ranking and all rows, no new index or runtime. Exact native transport fingerprint observed in CI 47599734199 / 145924950489 inventory (gate stopped on only stale transport fingerprint before application tests); new-head regression and measurements pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
+          "before": null,
+          "after": "d557b3ac2b10e0f52c6facb5580ce92b3011011de443dbb15ed5d6900b7ddb60"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "72807692858db719718bc7b3fe8fcf1bd1fd5f26f1c3cda52c77659c36093d3d",
+          "after": "4290712ef11c0623b8fb2f0145229f976ef4244d09f4450362ac88a5b76ce2e1"
+        },
+        {
+          "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
+          "before": null,
+          "after": "d557b3ac2b10e0f52c6facb5580ce92b3011011de443dbb15ed5d6900b7ddb60"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/foodon-reference.test.ts",
+          "before": null,
+          "after": "52426970cddee718b23f0975e2b58cb4658855fc99ec992525ca1f3251aa4080"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "f29d6997fd2907b862aaa187e08032021698fa2cfe11b82b87504bdf435b04e1",
+          "after": "0a555a00b00d367ec2a439b73b622e80d1df5a4ff6550a63c5a8cf83f43e5391"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/foodon-source.md",
+          "before": null,
+          "after": "9d853b49f89cfbf355302c6c0a014d61bec960b4fdbd37ca2f0b1416a39eb397"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
+          "before": null,
+          "after": "7a30fb30893408c0d6dee85a40c73ca44e97ae8a6a43988fac783100929b5ba9"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "d1ff20ded76171e420e43818268be5b762782e49b170abe29ec2f071d5c5e5bb",
+          "after": "4fb279bef542055e0e4788b0fea8e3cd4c27f88f995423911d5034d0da3bf452"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "7205ad16aaccc3906e3c83d0ece67f77fa27cd2cfc61f918cf7028f3f139d2ba",
+          "after": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "497adee220949dd7edf2d231392b0fab01119bda9ec14b94f6e15fc9517d37c1",
+          "after": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "5bc67ec4eec9aad02d1974228e48e08bb0d29ad432fad75317e12e4c96f12326",
+          "after": "be191427757ea6c5b008b8cac1de642b729fe7e3e9ce3baaedeb1c36c8c7f1dc"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "4f9a742f15fd07a48586a6e7549e7dd1539551e8e419ee5e51bd5a08c461c2fb",
+          "after": "5af253a82eddc670168e833f27a974733bf119ae5c1643bc08564a57ba8dc88f"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "fbabfc3397e839c6fd36e92dfa023fc4d12fcd5f57a5fc41d35b44d711e1dc9d",
+          "after": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "f83a424622f7f7c667e3ac2a772b77e73475c8f7304ea5cfd13ef741d6b991b8",
+          "after": "5461fc22a50125e203e19e77c82d792c46212b9e0668beee3328fcffb15fe342"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "ca3860de5b5cc642eac4ab00c25e734279f87b89b9a64f14a058453e392e2fbe",
+          "after": "0ea35da27ea7e8b5caade850bb19be48177bdf3d02e3dc042c35e1201758796d"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "b7bcebfd1537743bdf79bca190feb3d3795c3ed088c0bbd1c06c4983a1b09f88",
+          "after": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934"
+        },
+        {
+          "id": "transport:src/application/workforce-http.ts",
+          "before": null,
+          "after": "64f59f5f717c9aa8d5b2ec5e2061b5210cf660c6bcdce8a5ef02e05cdf59fb69"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "aca90fa8ec3f83eacd9e8f074c19138989ef713d55ef883a5fe37d2a9ff94587",
+          "after": "9809d8dc88ff47efe2b59923b53af42764797dd20b1b761c1de2de45801b12b0"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "e82dd8c234dc433f806b44a40aad69ffda7c37c1b42566f7de9bfc6581e433f5",
+          "after": "1e416b83a1d8f0124108f6681be25e4821a593ed4ddfaa88031014ac83391efe"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-source.md",
+          "before": null,
+          "after": "a273298bf1b7f8f6b71223e4d4d29077801fa3f4635c55074498d473dcf70286"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
+          "before": null,
+          "after": "88f270547fd0f7fdb8024d4554e37c10a28e9c9d7ea8181080f5084968af3de3"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221",
+          "after": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66"
+        },
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "815a6664ca56fd991a07d84818d915b0898be2de8494f05b45ee698cf9bdd221",
+          "after": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261206013711_cafe_knowledge.sql",
+          "before": null,
+          "after": "162cafb8b38d1632f1a79879e84733b70d9e77cec366a740605e1efcd67b8910"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261206013711_cafe_knowledge.sql",
+          "before": null,
+          "after": "162cafb8b38d1632f1a79879e84733b70d9e77cec366a740605e1efcd67b8910"
+        }
+      ]
+    },
+    {
+      "id": "team4-cafe-native-method-reference-dec5",
+      "title": "Deliver source-attributed café activity and method reference in existing native Skill",
+      "owner": "ai",
+      "disposition": "non-material",
+      "rationale": "A declarative universal reference in the existing canonical native Skill; no new service, loader, dependency, model-facing tool schema or authority. O*NET OnLine CC BY 4.0 occupational activity descriptions are adapted as an alternative to APQC; no proprietary APQC content copied. Existing #43 unmerged inventory updated for manifest and reference test; all main decisions preserved. Hosted version-set remains Team 6 coordinated and unverified.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-operations/references/cafe-activities-and-methods.md",
+          "observation": "Source occupation codes, commercial reuse attribution, practical evidence distinctions, and source chapters are packaged in the native directory."
+        },
+        {
+          "path": "lib/luna/workforce/foodon-reference.test.ts",
+          "observation": "Recorded CI will verify canonical reference link, source codes, attribution and distinction between classification and actual recipe; not hosted discovery."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/cafe-activities-and-methods.md",
+          "before": null,
+          "after": "0a3aaa8dee685d3b13a319539ff546de6f11372c53047cbcf680a8cdd6391181"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/cafe-activities-and-methods.md",
+          "before": null,
+          "after": "f8ec37fd296f51f990840cc160b8b6cac56514154e7ba7573402b55beb6745a7"
+        }
+      ]
+    },
+    {
+      "id": "team4-cafe-native-version-bundle-dec5",
+      "title": "Recorded exact native Skill bundle version delivery",
+      "owner": "ai",
+      "disposition": "non-material",
+      "rationale": "Test-only proof through the pinned OpenAI SDK directory upload, version retrieval, existing native template and ManagedAgents adapter. No product loader, runtime change, paid request, provider upload or production activation.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Recorded HTTP fixture sends every canonical operations file, preserves previous version, creates five pinned native references and verifies unchanged MCP/Vault/browser/model/file configuration. Actual hosted use not established."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Run 47594115211 Windows job 145908669454 failed on native recursive readdir separators. Normalize only archive paths using native path.sep; stat/read use native joined disk paths. Exact names and multipart contents remain asserted. Fresh exact-head CI required."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "b635d4ba843d0210da0ae99a1368d1cca6819ef0608dfb373ba358b49279e695",
+          "after": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649"
+        }
+      ]
     }
   ]
 }

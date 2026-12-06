@@ -1007,7 +1007,23 @@ export class Workforce {
         return response;
       }),
       profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives })),
-      lessons: () => withCurrent((employee, connection) => this.store.lessons(employee, connection)),
+      lessons: (search?: string) => withCurrent((employee, connection) => this.store.lessons(employee, connection, search)),
+      knowledge: {
+        discover: query => withCurrent((employee, connection) =>
+          this.store.cafeKnowledge(employee.business_id, query, connection)),
+        remember: (id, value) => withCurrent(async (employee, connection) => {
+          const record = await this.store.rememberCafeKnowledge(employee.business_id,
+            { id: employee.id, kind: "employee" }, id, value, connection);
+          if (!record) throw new ToolFailure("This knowledge ID already belongs to a different or revised contribution.");
+          return record;
+        }),
+        revise: (id, revision, value) => withCurrent(async (employee, connection) => {
+          const record = await this.store.reviseCafeKnowledge(employee.business_id,
+            { id: employee.id, kind: "employee" }, id, revision, value, connection);
+          if (!record) throw new ToolFailure("This contribution is unavailable, changed, retired, or owner-corrected.");
+          return record;
+        }),
+      },
       learn: (id, value) => withCurrent(async (employee, connection) => {
         const lesson = await this.store.remember(employee, id, value, connection);
         if (lesson) return lesson;

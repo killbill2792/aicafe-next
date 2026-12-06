@@ -6,6 +6,7 @@ import * as workforceRuntime from "../application/workforce";
 import { managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
 import * as ownerHttp from "../application/http";
+import { workforceRequest } from "../application/workforce-http";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -145,6 +146,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084300_workforce_read_authorization_version.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201180000_workforce_widget_interactions.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261206013711_cafe_knowledge.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -169,6 +171,305 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
+  });
+
+  it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {
+    const first = { businessId, userId: "c0430000-0000-4000-8000-000000000001" };
+    const other = { businessId: otherBusiness, userId: "c0430000-0000-4000-8000-000000000002" };
+    const ids = ["c0431000-0000-4000-8000-000000000001", "c0431000-0000-4000-8000-000000000002",
+      "c0431000-0000-4000-8000-000000000003", "c0431000-0000-4000-8000-000000000004"];
+    const record = "c0432000-0000-4000-8000-000000000001";
+    const competing = "c0432000-0000-4000-8000-000000000002";
+    const oat = "c0432000-0000-4000-8000-000000000003";
+    const secret = "knowledge-disposable-secret";
+    const tokens = ids.map(id => id + "." + createHmac("sha256", secret).update(id).digest("base64url"));
+    await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)",
+      [first.businessId, first.userId, other.businessId, other.userId]);
+    const addEmployee = async (i: number) => {
+      const principal = i === 2 ? other : first;
+      await store.lock(ids[i], async connection => {
+        let employee = await store.reserve(connection, principal, ids[i], {
+          name: "Synthetic knowledge contributor " + i, role: ["Operations","Finance","Marketing","Staffing"][i],
+          objectives: "Investigate using current evidence", autonomous: false,
+        }, createHash("sha256").update(tokens[i]).digest("hex"));
+        employee = await store.providerReference(connection, employee, "agent_id", "knowledge-fixture-" + ids[i]);
+        await store.setState(connection, employee, "active");
+      });
+    };
+    await Promise.all([addEmployee(0), addEmployee(1), addEmployee(2)]);
+    let nativeRequests = 0;
+    const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1",
+      fetch: async () => { nativeRequests++; throw Error("Knowledge discovery must not execute a colleague"); } });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, secret);
+    const rawCall = async (i: number, name: string, args: object) => {
+      const tools = await workforce.tools(tokens[i]);
+      if (!tools) return null;
+      return serveBusinessMcp(new Request("https://fixture.test/mcp", {
+        method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+      }), tools);
+    };
+    const call = async (i: number, name: string, args: object) => {
+      const response = await rawCall(i, name, args);
+      if (!response) throw Error("Expected active fixture grant");
+      expect(response.status).toBe(200);
+      const { result } = await response.json();
+      return result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text);
+    };
+    // Scoped stable source identities from the synthetic menu and owner evidence.
+    // #27 independently binds these same envelope fields to actual Toast responses.
+    const restaurant="c0433000-0000-4000-8000-000000000001";
+    const itemRef={system:"toast",scope:restaurant,kind:"menuItem",id:"c0433000-0000-4000-8000-000000000002"};
+    const modifierRef={system:"toast",scope:restaurant,kind:"modifier",id:"c0433000-0000-4000-8000-000000000003"};
+    const recipeRef={system:"cafe-knowledge",scope:businessId,kind:"recipe-evidence",id:record};
+    const wholeMilkRef={system:"foodon",scope:"v2025-02-01",kind:"concept",id:"FOODON:03306581"};
+    const oatMilkRef={...wholeMilkRef,id:"FOODON:00004515"};
+    const links=[{from:itemRef,relation:"uses recipe evidence",to:recipeRef},
+      {from:recipeRef,relation:"ingredient classification",to:wholeMilkRef}];
+    const value = { subject: "synthetic-menu:whole-milk-latte/large", topic: "Milk recipe amount",
+      lesson: "Owner reports 8 fl oz whole milk for this variant", source: "synthetic owner answer A",
+      conceptIds: ["FOODON:03306581"], links, effectiveFrom: "2026-01-01T00:00:00Z" };
+    const corrected = { ...value, lesson: "Owner corrected to 7.5 fl oz whole milk", source: "synthetic owner answer B",
+      effectiveFrom: "2026-02-01T00:00:00Z" };
+    const query = { subject: value.subject, search: "milk recipe", asOf: "2026-03-01T00:00:00Z" };
+    expect(await call(0,"cafe_knowledge",query)).toEqual([]);
+    expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1, contributor_id: ids[0] });
+    expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1 });
+    expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value, source: "conflicting retry" })).toHaveProperty("error");
+    expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value, links:[] })).toHaveProperty("error");
+    expect(await call(1,"cafe_knowledge",{reference:itemRef})).toMatchObject([{id:record,links}]);
+    expect(await call(2,"cafe_knowledge",{reference:itemRef})).toEqual([]);
+    expect(await call(1,"cafe_knowledge",{reference:{...itemRef,scope:"wrong-location"}})).toEqual([]);
+    expect(await call(1,"cafe_knowledge",query)).toMatchObject([{ id: record, lesson: value.lesson }]);
+    expect(await call(2,"cafe_knowledge",query)).toEqual([]);
+    expect(await call(1,"revise_cafe_knowledge",{ id: record, revision: 1, replacement: corrected })).toHaveProperty("error");
+    expect(await call(2,"revise_cafe_knowledge",{ id: record, revision: 1, replacement: corrected })).toHaveProperty("error");
+    expect(await call(0,"remember_cafe_knowledge",{ id: oat, ...value, subject: "synthetic-menu:oat-latte/large",
+      lesson: "Oat milk quantity unknown; ask owner", conceptIds: ["FOODON:00004515"], source: "synthetic modifier reference",
+      links:[{from:itemRef,relation:"observed substitution option",to:modifierRef},
+        {from:modifierRef,relation:"ingredient classification",to:oatMilkRef}] })).toMatchObject({ id: oat });
+    expect(await call(1,"cafe_knowledge",{reference:modifierRef})).toMatchObject([{id:oat,lesson:"Oat milk quantity unknown; ask owner"}]);
+    expect(await call(1,"cafe_knowledge",{reference:wholeMilkRef})).toMatchObject([{id:record,concept_ids:["FOODON:03306581"]}]);
+    // No actual espresso ingredient evidence: never classify this entire variant as espresso.
+    expect(await call(1,"cafe_knowledge",{subject:value.subject,search:"espresso"})).toEqual([]);
+    expect(await call(1,"cafe_knowledge",query)).toMatchObject([{ id: record }]);
+    expect(await call(1,"remember_cafe_knowledge",{ id: competing, ...value, lesson: "Unconfirmed competing amount: 9 fl oz" })).toMatchObject({ id: competing });
+    const ownerContext = { owner: first, workforce, membership: new Membership("https://fixture.test","fixture-key",businessId), token:"fixture-token" };
+    const authorization = vi.spyOn(ownerHttp,"authorized").mockResolvedValue(ownerContext);
+    try {
+      const patch = () => workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/"+record,{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:1,replacement:corrected}),
+      }), ["cafe-knowledge",record]);
+      // Two actual competing HTTP CAS requests must admit only one immutable revision.
+      const responses = await Promise.all([patch(), patch()]);
+      expect(responses.map(response=>response.status).sort()).toEqual([200,409]);
+      const response = responses.find(response=>response.status===200)!;
+      expect(await response.json()).toMatchObject({ id: record, author: "owner", contributor_id: ids[0], revision: 2 });
+      expect((await patch()).status).toBe(409);
+    } finally { authorization.mockRestore(); }
+    expect(await call(1,"cafe_knowledge",{...query,asOf:"2026-01-15T00:00:00Z"}))
+      .toEqual(expect.arrayContaining([expect.objectContaining({id:record,lesson:value.lesson,revision:1})]));
+    expect(await call(1,"cafe_knowledge",query)).toMatchObject([
+      {id:record,revision:2,lesson:corrected.lesson,links,author:"owner",competing_evidence:true,owner_evidence:true},
+      {id:competing,competing_evidence:true,owner_evidence:true},
+    ]);
+    expect(await call(1,"cafe_knowledge",{reference:recipeRef,asOf:"2026-01-15T00:00:00Z"}))
+      .toEqual(expect.arrayContaining([expect.objectContaining({id:record,revision:1,links})]));
+    expect(await call(1,"cafe_knowledge",{reference:recipeRef,asOf:query.asOf}))
+      .toMatchObject([{id:record,revision:2,links},{id:competing}]);
+    expect(await call(0,"revise_cafe_knowledge",{id:record,revision:2,replacement:value})).toHaveProperty("error");
+    expect(await call(0,"remember_lesson",{id:record,topic:"Private",lesson:"Private working note",source:"Synthetic"})).toMatchObject({id:record});
+    expect(await call(1,"employee_lessons",{})).toEqual([]);
+    const admitted = (await workforce.tools(tokens[0]))!;
+    await admin.query("update aicafe_workforce.employees set state='removed' where id=$1",[ids[0]]);
+    expect(await workforce.tools(tokens[0])).toBeNull();
+    await expect(admitted.releaseResponse(Response.json({ synthetic:"protected" }))).rejects.toThrow("inactive or revoked");
+    await addEmployee(3);
+    expect(await call(3,"cafe_knowledge",query)).toMatchObject([{id:record,contributor_id:ids[0]}, {id:competing}]);
+    expect(await call(2,"cafe_knowledge",{})).toEqual([]);
+    const persisted = await admin.query("select revision,author,contributor_id,lesson from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,record]);
+    expect(persisted.rows).toMatchObject([
+      {revision:1,author:"employee",contributor_id:ids[0],lesson:value.lesson},
+      {revision:2,author:"owner",contributor_id:ids[0],lesson:corrected.lesson},
+    ]);
+    const grants = await admin.query("select has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','select,insert') as access, has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','update,delete') as mutation, has_table_privilege('aicafe_fixture_read','aicafe_workforce.cafe_knowledge','select') as reader");
+    expect(grants.rows).toEqual([{access:true,mutation:false,reader:false}]);
+    const unscoped = await store.withConnection(connection => connection.query("select id from aicafe_workforce.cafe_knowledge"));
+    expect(unscoped.rows).toEqual([]);
+
+    // Accumulated synthetic evidence for AW-43-01. Seed only the disposable DB;
+    // measure the real grant-bound MCP read and exact native SQL plan, not a mock ranker.
+    await admin.query(`
+      insert into aicafe_workforce.cafe_knowledge
+        (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,effective_from)
+      select $1,md5('c043-recall-' || n::text)::uuid,1,$2,'employee',$2,'employee',
+        case when n <= 16 then $3 else 'synthetic-recall:unrelated-' || n::text end,
+        case when n <= 16 then 'Milk recipe amount' else 'Equipment observations' end,
+        case when n <= 16 then 'Competing unconfirmed amount ' || n::text
+          else 'Equipment maintenance observation ' || n::text end,
+        'synthetic accumulated evidence','2026-01-01T00:00:00Z'
+      from generate_series(1,144) as n`,[businessId,ids[1],value.subject]);
+    const measuredQuery = {...query,search:"corrected"};
+    const started = performance.now();
+    const selected = await call(3,"cafe_knowledge",measuredQuery);
+    const selectedMs = performance.now()-started;
+    const allStarted = performance.now();
+    const all = await call(3,"cafe_knowledge",{asOf:query.asOf});
+    const allMs = performance.now()-allStarted;
+    expect(selected).toHaveLength(18);
+    expect(all).toHaveLength(147);
+    expect(selected[0]).toMatchObject({id:record,author:"owner",revision:2,competing_evidence:true,owner_evidence:true});
+    expect(selected.every((row:{subject:string}) => row.subject === value.subject)).toBe(true);
+    expect(await call(2,"cafe_knowledge",measuredQuery)).toEqual([]);
+    let plan: unknown;
+    await store.withGrant(ids[3],createHash("sha256").update(tokens[3]).digest("hex"),async (employee,connection) => {
+      expect(employee?.business_id).toBe(businessId);
+      const traced = new Proxy(connection,{
+        get(target,property) {
+          if (property === "query") return async (sql:string, values?:unknown[]) => {
+            if (sql.startsWith("with applicable as")) {
+              const explained = await target.query("explain (analyze, buffers, format json) "+sql,values);
+              plan=explained.rows[0]["QUERY PLAN"];
+            }
+            return target.query(sql,values);
+          };
+          return Reflect.get(target,property);
+        },
+      });
+      expect(await store.cafeKnowledge(businessId,measuredQuery,traced)).toHaveLength(18);
+    });
+    expect(plan).toBeDefined();
+    const pagedStarted=performance.now();
+    const firstPage=await call(3,"cafe_knowledge",{...measuredQuery,pageSize:5});
+    const pagedMs=performance.now()-pagedStarted;
+    expect(firstPage.knowledge).toHaveLength(5);
+    expect(firstPage.nextOffset).toBe(5);
+    expect(firstPage.knowledge[0]).toMatchObject({id:record,author:"owner",competing_evidence:true,owner_evidence:true});
+    const pages=[...firstPage.knowledge];
+    let nextOffset=firstPage.nextOffset;
+    let pageCalls=1;
+    while(nextOffset!==null) {
+      const page=await call(3,"cafe_knowledge",{...measuredQuery,pageSize:5,offset:nextOffset});
+      pages.push(...page.knowledge);
+      nextOffset=page.nextOffset;
+      pageCalls++;
+      expect(pageCalls).toBeLessThanOrEqual(4);
+    }
+    expect(pages).toEqual(selected);
+    expect(await call(2,"cafe_knowledge",{...measuredQuery,pageSize:5})).toEqual({knowledge:[],nextOffset:null});
+    expect(Buffer.byteLength(JSON.stringify(firstPage))).toBeLessThan(Buffer.byteLength(JSON.stringify(selected)));
+    const variantId="c0432000-0000-4000-8000-000000000004";
+    await call(3,"remember_cafe_knowledge",{id:variantId,subject:"synthetic-recall:receiving",
+      topic:"Stock reconciliation",lesson:"Received deliveries verified",source:"synthetic receiving evidence",
+      effectiveFrom:"2026-01-01T00:00:00Z"});
+    expect(await call(3,"cafe_knowledge",{search:"delivery",asOf:query.asOf})).toMatchObject([{id:variantId}]);
+    // A non-inventory method with a durable source relationship; no raw timecard
+    // payload or inferred employee hours stored in shared memory.
+    const laborId="c0432000-0000-4000-8000-000000000005";
+    const laborRef={system:"toast",scope:restaurant,kind:"timeEntry",id:"c0433000-0000-4000-8000-000000000004"};
+    const occupationRef={system:"onet",scope:"31.0",kind:"occupation",id:"11-9051.00"};
+    const laborLinks=[{from:laborRef,relation:"evidence for labor productivity",to:occupationRef}];
+    expect(await call(1,"remember_cafe_knowledge",{id:laborId,subject:"synthetic:worked-hour-productivity",
+      topic:"Demand and labor",lesson:"Use actual worked hours and aligned sales, not scheduled hours",
+      source:"Synthetic verified source and licensed professional methods",effectiveFrom:"2026-01-01T00:00:00Z",links:laborLinks}))
+      .toMatchObject({id:laborId,links:laborLinks});
+    expect(await call(3,"cafe_knowledge",{reference:laborRef})).toMatchObject([{id:laborId,links:laborLinks}]);
+    expect(await call(2,"cafe_knowledge",{reference:laborRef})).toEqual([]);
+    // A linked shared record can be retired by the owner without losing the
+    // original contributor, historical evidence or isolation. No resurrection
+    // via the original remember request or a stale/current revision.
+    expect(await call(2,"revise_cafe_knowledge",{id:laborId,revision:1})).toHaveProperty("error");
+    expect(await call(3,"revise_cafe_knowledge",{id:laborId,revision:1})).toHaveProperty("error");
+    const retirementAuthorization=vi.spyOn(ownerHttp,"authorized").mockResolvedValue(ownerContext);
+    try {
+      const response=await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/"+laborId,{
+        method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:1}),
+      }),["cafe-knowledge",laborId]);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({id:laborId,revision:2,retired:true,author:"owner",contributor_id:ids[1],links:laborLinks});
+    } finally { retirementAuthorization.mockRestore(); }
+    expect(await call(3,"cafe_knowledge",{reference:laborRef})).toEqual([]);
+    expect(await call(3,"cafe_knowledge",{reference:laborRef,asOf:query.asOf})).toMatchObject([{id:laborId,revision:1,links:laborLinks}]);
+    expect(await call(1,"remember_cafe_knowledge",{id:laborId,subject:"synthetic:worked-hour-productivity",
+      topic:"Demand and labor",lesson:"Use actual worked hours and aligned sales, not scheduled hours",
+      source:"Synthetic verified source and licensed professional methods",effectiveFrom:"2026-01-01T00:00:00Z",links:laborLinks}))
+      .toHaveProperty("error");
+    expect(await call(1,"revise_cafe_knowledge",{id:laborId,revision:2})).toHaveProperty("error");
+    const retiredRows=await admin.query("select revision,retired,author,contributor_id,links from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,laborId]);
+    expect(retiredRows.rows).toMatchObject([
+      {revision:1,retired:false,author:"employee",contributor_id:ids[1],links:laborLinks},
+      {revision:2,retired:true,author:"owner",contributor_id:ids[1],links:laborLinks},
+    ]);
+    // Owner-originated durable business facts use the same shared contract. These
+    // synthetic owner statements are evidence inputs, not fabricated vendor reads.
+    // #27 independently checks live-vendor fixture identifiers and actual calculations.
+    const ownerEvidenceRef=(id:string)=>({system:"owner-evidence",scope:businessId,kind:"statement",id});
+    const ingredientRef={system:"cafe",scope:businessId,kind:"ingredient",id:"whole-milk"};
+    const supplierItemRef={system:"synthetic-supplier",scope:"owner-identified-account",kind:"item",id:"milk-carton-1l"};
+    const goalRef={system:"cafe",scope:businessId,kind:"objective",id:"growth-with-positive-contribution"};
+    const obligationRef={system:"cafe",scope:businessId,kind:"obligation",id:"rent-due"};
+    const ownerFacts=[
+      {id:"c0432000-0000-4000-8000-000000000006",subject:"synthetic:milk-supply",topic:"Owner verified facts",
+        lesson:"Owner confirms this ingredient is purchased in one-litre cartons, 12 per case; current price, usable yield and physical counts are unknown.",
+        source:"Synthetic owner statement A: ingredient and supplier item identifiers and carton specification",
+        links:[{from:recipeRef,relation:"ingredient identity",to:ingredientRef},
+          {from:ingredientRef,relation:"food classification",to:wholeMilkRef},
+          {from:ingredientRef,relation:"packaging specification",to:supplierItemRef},
+          {from:supplierItemRef,relation:"owner confirmation",to:ownerEvidenceRef("A")}]},
+      {id:"c0432000-0000-4000-8000-000000000007",subject:"synthetic:marketing-objective",topic:"Owner preferences",
+        lesson:"The owner wants repeat visits with positive contribution; campaign attribution, conversion and incremental revenue remain unverified.",
+        source:"Synthetic owner statement B: growth objective",
+        links:[{from:goalRef,relation:"owner preference",to:ownerEvidenceRef("B")},
+          {from:goalRef,relation:"professional method",to:{system:"onet",scope:"31.0",kind:"occupation",id:"11-2021.00"}}]},
+      {id:"c0432000-0000-4000-8000-000000000008",subject:"synthetic:cash-obligation",topic:"Owner verified facts",
+        lesson:"Owner confirms a rent obligation due on the first of the month; amount, payment and available cash are unknown.",
+        source:"Synthetic owner statement C: payment terms",
+        links:[{from:obligationRef,relation:"owner confirmation",to:ownerEvidenceRef("C")},
+          {from:obligationRef,relation:"professional method",to:{system:"onet",scope:"31.0",kind:"occupation",id:"11-3031.00"}}]},
+    ].map(fact=>({...fact,effectiveFrom:"2026-01-01T00:00:00Z"}));
+    const factsAuthorization=vi.spyOn(ownerHttp,"authorized").mockResolvedValue(ownerContext);
+    try {
+      for(const fact of ownerFacts) {
+        const post=()=>workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge",{
+          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(fact),
+        }),["cafe-knowledge"]);
+        const saved=await post();
+        expect(saved.status).toBe(201);
+        expect(await saved.json()).toMatchObject({id:fact.id,revision:1,contributor_id:first.userId,contributor_kind:"owner",author:"owner",links:fact.links});
+        const retry=await post();
+        expect(retry.status).toBe(201);
+        expect(await retry.json()).toMatchObject({id:fact.id,revision:1});
+        expect(await call(3,"cafe_knowledge",{subject:fact.subject})).toMatchObject([{id:fact.id,lesson:fact.lesson,links:fact.links}]);
+        expect(await call(2,"cafe_knowledge",{subject:fact.subject})).toEqual([]);
+        const {id,...replacement}=fact;
+        expect(await call(3,"revise_cafe_knowledge",{id,revision:1,replacement:{...replacement,lesson:"Unverified replacement"}})).toHaveProperty("error");
+      }
+      const params=new URLSearchParams({referenceSystem:supplierItemRef.system,referenceScope:supplierItemRef.scope,
+        referenceKind:supplierItemRef.kind,referenceId:supplierItemRef.id});
+      const read=await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?"+params),["cafe-knowledge"]);
+      expect(read.status).toBe(200);
+      expect(await read.json()).toMatchObject({knowledge:[{id:ownerFacts[0].id,links:ownerFacts[0].links}]});
+    } finally { factsAuthorization.mockRestore(); }
+    // A relationship's meaning must be discoverable even when its words are
+    // absent from subject/topic/lesson/source. Native lexical recall and exact
+    // reference recall both stay tenant scoped; no extra graph traversal.
+    expect(await call(3,"cafe_knowledge",{search:"packaging specification",reference:ingredientRef}))
+      .toMatchObject([{id:ownerFacts[0].id,links:ownerFacts[0].links}]);
+    expect(await call(3,"cafe_knowledge",{reference:supplierItemRef})).toMatchObject([{id:ownerFacts[0].id}]);
+    expect(await call(2,"cafe_knowledge",{search:"packaging specification",reference:ingredientRef})).toEqual([]);
+    expect(await call(3,"cafe_knowledge",{reference:goalRef})).toMatchObject([{id:ownerFacts[1].id}]);
+    expect(await call(3,"cafe_knowledge",{reference:obligationRef})).toMatchObject([{id:ownerFacts[2].id}]);
+    expect((await admin.query("select id,revision,contributor_kind,author from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[]) order by id",
+      [businessId,ownerFacts.map(fact=>fact.id)])).rows).toEqual(ownerFacts.map(fact=>({id:fact.id,revision:1,contributor_kind:"owner",author:"owner"})));
+    const roleBoundary=await admin.query("select rolname,rolbypassrls,rolsuper from pg_roles where rolname in ('aicafe_workforce_app','aicafe_fixture_auth') order by rolname");
+    expect(roleBoundary.rows).toEqual([{rolname:"aicafe_fixture_auth",rolbypassrls:false,rolsuper:false},{rolname:"aicafe_workforce_app",rolbypassrls:false,rolsuper:false}]);
+    console.info("cafe-knowledge recall baseline and explicit page",JSON.stringify({
+      pageCalls,pagedMs,firstPageBytes:Buffer.byteLength(JSON.stringify(firstPage)),firstPageRows:firstPage.knowledge.length,
+      calls:2,selectedRows:selected.length,allRows:all.length,
+      selectedBytes:Buffer.byteLength(JSON.stringify(selected)),allBytes:Buffer.byteLength(JSON.stringify(all)),
+      selectedMs,allMs,plan,
+    }));
+    expect(nativeRequests).toBe(0);
   });
 
   it("keeps native receipts and employee profiles isolated during history, revocation and cancellation", async () => {
