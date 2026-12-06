@@ -7322,6 +7322,10 @@
         {
           "path": "src/presentation/thread.tsx",
           "observation": "Native TaskTray reads thread.tasks directly, using upstream AgentStatus visualization. No custom aggregation or scheduler."
+        },
+        {
+          "path": "src/presentation/assistant-ui/elements/markdown-text.tsx",
+          "observation": "Run 47715970352 typecheck failed on untyped img node and deleted renderer imports. ca7ea2b removes the unsupported prop destructuring and routes reasoning/task directly to maintained MarkdownText. Run 47717626736 advanced to exact architecture inventory gate; browser not yet executed."
         }
       ],
       "changes": [
@@ -7443,7 +7447,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/markdown-text.tsx",
           "before": null,
-          "after": "9600304df4d592950afccf867020627559f81d13281391a58556feee06cd72aa"
+          "after": "529c9edbd6d1b7df2757913ff4d4306741ff07d07d688c0379a4639dbd522384"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/media-player.tsx",
@@ -7453,12 +7457,12 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/reasoning.aui.tsx",
           "before": "e4d5fd90ac893fd5218ca13a9abeacd804a6d9a0293fbcb07a1aeb166d31a787",
-          "after": "9d32570024776fdc3133befa0b1044ae57f75a4cc31cf5201ba1a2589ea295e4"
+          "after": "41177be649520c0289f00a79c2e452b2e84246db8f7ea58d1f8026a15eb62078"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/task-card.aui.tsx",
           "before": null,
-          "after": "564d3352d5a4f09fd9bffa383aeee47512ec2f36c4288f2f61973be29166f4dc"
+          "after": "ea7fe8e96d34bce46fa4ec9e215cfd144e49c81ccc150e146c87936468a5e826"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/task-card.tsx",
