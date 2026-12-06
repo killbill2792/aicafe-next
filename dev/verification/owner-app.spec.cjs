@@ -742,7 +742,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden";
       function sample(){
         const elapsed=performance.now()-m.started;
-        if(m[data-slot=aui_message-text]===null&&[...document.querySelectorAll("[data-slot=aui_user-message-root]")].some(el=>visible(el)&&el.textContent.includes(prompt))) m[data-slot=aui_message-text]=elapsed;
+        if(m.bubble===null&&[...document.querySelectorAll("[data-slot=aui_user-message-root]")].some(el=>visible(el)&&el.textContent.includes(prompt))) m.bubble=elapsed;
         if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
         const status=document.querySelector('.working-pill[role="status"]');
         const native=document.querySelector('[data-slot="aui_assistant-message-indicator"]');
@@ -779,12 +779,12 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
     await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
     await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.reply)).not.toBeNull();
     const measured=await page.evaluate(()=>window.__ownerLatency);
-    const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured[data-slot=aui_message-text]),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
+    const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured.bubble),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
     console.log("OWNER_UI_LATENCY "+JSON.stringify(result));
     measurements.push(result);
     expect(measured.started).toBeGreaterThan(0);
-    expect(measured[data-slot=aui_message-text]).not.toBeNull();
-    expect(measured[data-slot=aui_message-text]).toBeLessThan(measured.release);
+    expect(measured.bubble).not.toBeNull();
+    expect(measured.bubble).toBeLessThan(measured.release);
     expect(measured.thread).not.toBeNull();
     expect(measured.thread).toBeLessThan(measured.release);
     expect(measured.indicator).toBeLessThan(measured.release);
