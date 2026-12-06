@@ -7260,6 +7260,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Exact previous head d94d35a run 47701031836 passed all seven jobs. New browser follow-up verifies native edits and spec patches and edited widget interaction after reload; must pass on new head."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Existing owner-app setup uses actual native session header and fixture vault credential via the official MCP HTTP client against the real app route; same-title isolation, native edit and patch, no extra workflow. Provider emulator, not live Managed Sessions transport."
         }
       ],
       "changes": [
@@ -7281,7 +7285,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
-          "after": "c9e5ac040fc60ee8021541939e746f9e50af980efabeea43102a9811cb6c33a6"
+          "after": "da968275afbd10920ba687637c02a2ad4d69515438420b6394ddf652fab2a217"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -7311,7 +7315,7 @@
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed",
-          "after": "1223aa64aac9244c372db5ff687b243cc89177ee80382dab2e08b15d3d926637"
+          "after": "813b809ca4e9257c520b8fb13518a9cc2973b557d590eafda1f9bd6569541c2e"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -7476,7 +7480,7 @@
         {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6",
-          "after": "5056becdff77a8aaeea6e8e375c7bbccf91ca59f06ef1e133569e90ba10a03b1"
+          "after": "b56e9ff133d8c75e0c6c94aa141eae8945271514ec1c3443720d9da7dd58972c"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
