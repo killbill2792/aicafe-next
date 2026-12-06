@@ -331,6 +331,25 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(history(beforeShared)).toBe(history(6));
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions).toHaveLength(beforeShared + 1);
+    // A permanently failed native session with *current* hosted configuration
+    // must not be reused. Explicit owner activation uses the same successor
+    // receipt and learning references, without blindly repeating a turn.
+    const failed = sessions[6];
+    failed.status = "failed";
+    const beforeRecovery = sessions.length;
+    const recovered = await workforce.changeState(principal, ids[0], "active");
+    expect(sessions).toHaveLength(beforeRecovery + 1);
+    expect(recovered.work_session_id).toBe(sessions[beforeRecovery].id);
+    expect(sessions[beforeRecovery].metadata.aicafe_predecessor).toBe(failed.id);
+    expect(memory(beforeRecovery)).toBe(priorMemory);
+    expect(history(beforeRecovery)).toBe(priorHistory);
+    expect(failed.status).toBe("failed");
+    expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(recovered.work_session_id);
+    expect(sessions).toHaveLength(beforeRecovery + 1);
+    // Recovery is not permission to evade a native session spending limit.
+    sessions[beforeRecovery].status = "budget_reached";
+    await expect(workforce.changeState(principal, ids[0], "active")).rejects.toMatchObject({ status: 409 });
+    expect(sessions).toHaveLength(beforeRecovery + 1);
   });
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {

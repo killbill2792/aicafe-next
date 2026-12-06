@@ -232,13 +232,17 @@ export class Workforce {
         const prior = await this.agents.session(predecessor);
         this.verifyNativeSession(owner, current, prior);
         if (prior.metadata.kind !== "work") throw missing();
-        if (await this.agents.hasCurrentHostedCapabilities(prior) &&
+        // A failed session is terminal; current hosted configuration alone
+        // does not make it reusable (OpenAI Agents API errors/recovery).
+        if (prior.status === "budget_reached")
+          throw new AccessError(409, "The standing session reached its spending limit. Resolve the native spending limit before continuing.");
+        if (prior.status !== "failed" && await this.agents.hasCurrentHostedCapabilities(prior) &&
             (!this.nativeLearning || prior.metadata.aicafe_learning_scope === "cafe")) {
           const reconciled = await this.agents.ensureSessionModel(prior.id);
           await this.restoreNativeLearning(current, reconciled, async () => { await this.dispatchEmployee(connection, owner, id); });
           return { current, replace: false };
         }
-        if (prior.status !== "idle" && prior.status !== "failed" && prior.status !== "budget_reached")
+        if (prior.status !== "idle" && prior.status !== "failed")
           throw new AccessError(409, "Pause the earlier standing work before starting its hosted successor.");
         for await (const routine of this.agents.routines(prior.id)) {
           if (routine.target.type === "existing_session" && routine.target.session_id === prior.id && routine.status === "active")
@@ -254,7 +258,9 @@ export class Workforce {
     // duplicate standing turns. The old session and paused routines stay
     // native and readable; agent-created schedules cannot change creator target.
     const requestId = predecessor ? starterId(owner, "hosted-standing:" + id + ":" + predecessor) : id;
-    const input = `Start your standing work as ${name}. Pursue your assigned responsibilities and share material findings and verified outcomes.`;
+    const input = predecessor
+      ? `Continue your standing responsibilities as ${name}. Use available prior work and current evidence to identify unfinished responsibilities; verify previously completed effects before repeating anything. Share material findings and verified outcomes.`
+      : `Start your standing work as ${name}. Pursue your assigned responsibilities and share material findings and verified outcomes.`;
     const session = await this.requestedSession({
       businessId: owner.businessId, kind: "work", requesterId: owner.userId, id: requestId,
     }, employee, { input, title: "Ongoing work", digest: this.digest(predecessor ? "standing work successor:" + predecessor : "standing work"),
