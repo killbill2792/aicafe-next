@@ -890,8 +890,11 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(revised.getByText("Updated native bound result",{exact:true})).toBeVisible();
   const editedFrame=revised.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe");
   await expect(editedFrame.getByText("Updated total: 0",{exact:true})).toBeVisible();
+  await revised.locator('[data-gf-widget="fixture_local_state"]').scrollIntoViewIfNeeded();
+  const persisted=page.waitForResponse(response=>response.url().endsWith("/widget-interactions") && response.request().method()==="POST" && response.ok());
   await editedFrame.getByRole("button",{name:"Add locally"}).click();
   await expect(editedFrame.getByText("Updated total: 5",{exact:true})).toBeVisible();
+  await persisted;
   await page.reload();
   await expect(revised.getByText("Updated native bound result",{exact:true})).toBeVisible({timeout:30000});
   await expect(editedFrame.getByText("Updated total: 5",{exact:true})).toBeVisible();
