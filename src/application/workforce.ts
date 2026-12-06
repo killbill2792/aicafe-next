@@ -1285,10 +1285,9 @@ export function configuredWorkforce() {
     && /^[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_BRANCH_URL)
     ? { url: new URL("/api/employee-mcp", `https://${env.VERCEL_BRANCH_URL}`).toString(), protectionSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET }
     : undefined;
-  // New workforce configuration is native-first. A legacy rollback must be
-  // explicit; releasing this candidate still requires the receipt migration
-  // and independent native-learning acceptance.
-  const nativeLearning = env.AICAFE_NATIVE_LEARNING_CUTOVER !== "0";
+  // All configured product instances use OpenAI-owned learning. Historical
+  // fixture constructors can still exercise old data for migration acceptance.
+  const nativeLearning = true;
   const templateId = env.AICAFE_WORKFORCE_SKILL_TEMPLATE_ID?.trim() || nativeWorkforceSkillTemplateId;
   const containerSize = env.AICAFE_NATIVE_CONTAINER_SIZE;
   const promptCacheTtl = env.AICAFE_NATIVE_PROMPT_CACHE_TTL;

@@ -142,10 +142,10 @@ test("streams a reply, shows working state, and keeps history after reload", asy
 
 // Native MCP approvals: the session holds the request until the owner answers, in Assistant UI's own approval card.
 for (const { title, conversation, employee, ask, request, decision, outcome } of [
-  { title: "allows", conversation: "Ready for Saturday's rush?", employee: "Luna", ask: "Remember that Saturdays need two people opening.",
-    request: "Save a lesson: Saturdays need two people opening.", decision: "Allow", outcome: "Saved. I'll plan Saturday openings" },
-  { title: "denies", conversation: "Tuesday and Wednesday came in", employee: "Leo", ask: "Remember that Saturdays need two people opening.",
-    request: "Save a lesson: Saturdays need two people opening.", decision: "Deny", outcome: "Understood, I won't save that." },
+  { title: "allows", conversation: "Ready for Saturday's rush?", employee: "Luna", ask: "Ask a colleague to review Saturday staffing.",
+    request: "Assign a Saturday staffing review.", decision: "Allow", outcome: "Approved. I'll ask a colleague to review Saturday staffing." },
+  { title: "denies", conversation: "Tuesday and Wednesday came in", employee: "Leo", ask: "Ask a colleague to review Saturday staffing.",
+    request: "Assign a Saturday staffing review.", decision: "Deny", outcome: "Understood, I won't assign that review." },
 ]) {
   test(`a native approval holds the employee until the owner ${title} it`, async ({ page }, testInfo) => {
     test.skip(!desktop(testInfo));
@@ -157,10 +157,10 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     const allow = page.getByRole("button", { name: "Allow", exact: true });
     await expect(allow).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(request)).toBeVisible();
-    await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"topic"\s*:\s*"Saturday staffing"/);
+    await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"objective"\s*:\s*"Review Saturday staffing"/);
     // While it waits, the request is listed on Work as needing the owner.
     await page.goto(url() + "/#work");
-    const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Save a lesson" });
+    const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Assign a Saturday staffing review" });
     await expect(waiting).toContainText("Waiting for your approval to continue");
     await page.locator(".conv-item", { hasText: conversation }).click();
     await page.getByRole("button", { name: decision, exact: true }).click();
