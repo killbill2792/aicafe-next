@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { resolveLook } from "./avatar";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
-import { SuggestionPrimitive, ThreadPrimitive } from "@assistant-ui/react";
+import { Thread, type ThreadComponents } from "./assistant-ui/elements/thread.aui";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary } from "./rich";
 import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
-import type { HomeChoice } from "./thread";
 import { useConversationRuntime } from "./conversation-runtime";
 
 function greeting() {
@@ -30,10 +28,9 @@ const approvalCard = (employee: string, message: string) => ({
 function lastVisitKey() { return "aicafe:last-home-visit"; }
 
 /** One native thread surface for both the welcome layout and the running session. */
-export function Home({ preselect, showingHome, threadReady, threadBody, threadStatus, threadNote, style, renderComposer }: {
-  preselect?: string; showingHome: boolean; threadReady: boolean;
-  threadBody: ReactNode; threadStatus: ReactNode; threadNote: ReactNode;
-  style?: CSSProperties; renderComposer: (home?: HomeChoice) => ReactNode;
+export function Home({ preselect, showingHome, components, threadWelcome, beforeMessages, afterMessages, threadStatus, threadNote }: {
+  preselect?: string; showingHome: boolean; components: ThreadComponents;
+  threadWelcome?: ReactNode; beforeMessages?: ReactNode; afterMessages?: ReactNode; threadStatus?: ReactNode; threadNote?: ReactNode;
 }) {
   const data = useWorkspace();
   const nav = useNav();
@@ -101,11 +98,9 @@ export function Home({ preselect, showingHome, threadReady, threadBody, threadSt
   }[summary.kind];
   const gaps = data.decisions.unchecked.length;
 
-  return (
-    <ThreadPrimitive.Root className="thread-root">
-      <ThreadPrimitive.Viewport className="scroll" autoScroll={!showingHome} scrollToBottomOnInitialize={!showingHome} scrollToBottomOnThreadSwitch={!showingHome}>
-        <div className={showingHome ? "col home" : "conversation-flow"}>
-      {showingHome ? <>
+  return <Thread autoFocus={showingHome && !top} components={{
+    ...components,
+    WelcomeContent: showingHome ? <div className="home">
       <h1 className="greet">{greeting()}</h1>
       <p className="lede">{lede ?? <span className="skeleton" style={{ display: "inline-block", width: 280, height: 20 }} />}</p>
 
@@ -126,23 +121,12 @@ export function Home({ preselect, showingHome, threadReady, threadBody, threadSt
         </div>
       )}
 
-      </> : threadBody}
-      <ThreadPrimitive.ViewportFooter className={showingHome ? undefined : "composer-wrap"} style={showingHome ? { marginTop: top ? 30 : 0 } : style} hidden={!showingHome && !threadReady}>
-        <div className={showingHome ? undefined : "col"}>
-          {!showingHome && threadStatus}
-          {active.length > 0 || (!showingHome && selected) ? renderComposer(showingHome ? {
-            employees: data.employees, selected, onSelect: chooseEmployee, autoFocus: !top,
-            placeholder: selected ? `Ask ${selected.name} anything, or give the team a goal` : "Message your team",
-          } : undefined) : showingHome && data.catalog === "confirmed" && <div className="notice plain"><Icon n="userplus" /><div><b style={{ fontWeight: 600 }}>No employees yet.</b> Add an employee, or start from a suggested role, to begin. <button style={{ color: "var(--accent)" }} onClick={() => nav.go({ name: "team" })}>Open Team</button></div></div>}
-          {showingHome && active.length > 0 && <div className="suggest" aria-label="Suggestions">
-            <ThreadPrimitive.Suggestions>{() => (
-              <SuggestionPrimitive.Trigger send asChild><button type="button"><SuggestionPrimitive.Title /></button></SuggestionPrimitive.Trigger>
-            )}</ThreadPrimitive.Suggestions>
-          </div>}
-          {!showingHome && threadNote}
-        </div>
-      </ThreadPrimitive.ViewportFooter>
-      {showingHome && <>
+</div> : threadWelcome,
+    BeforeMessages: showingHome ? undefined : beforeMessages,
+    AfterMessages: afterMessages,
+    BeforeComposer: showingHome ? (active.length===0 && data.catalog==="confirmed" ? <div className="notice plain"><Icon n="userplus"/><div>Add an employee to start. <button className="link" onClick={()=>nav.go({name:"team"})}>Open Team</button></div></div> : undefined) : threadStatus,
+    AfterComposer: showingHome ? undefined : threadNote,
+    BelowComposer: showingHome ? <div className="home">
       {data.employees.length > 0 && (
         <div className="strip" aria-label="Your team">
           {data.employees.map((e) => (
@@ -183,10 +167,9 @@ export function Home({ preselect, showingHome, threadReady, threadBody, threadSt
       {gaps > 0 && !data.failure && <div className="banner warn" role="status"><Icon n="alert" /><span>{gaps === 1 ? "1 conversation" : `${gaps} conversations`} couldn&apos;t be checked for decisions.</span><button onClick={() => void data.refresh()}>Retry</button></div>}
       {data.startupFailure && <div className="banner warn" role="alert"><Icon n="alert" /><span>Starter workforce setup: {data.startupFailure}</span><button onClick={() => void data.retryStartup()}>Retry setup</button></div>}
       {data.failure && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.failure}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
-      </>}
-        </div>
-      </ThreadPrimitive.Viewport>
-    </ThreadPrimitive.Root>
-  );
+</div> : undefined,
+    hideComposer: showingHome ? active.length===0 : !selected,
+    composerLabel: "Message " + (selected?.name ?? "your team"),
+    composerPlaceholder: showingHome ? (selected ? "Ask "+selected.name+" anything, or give the team a goal" : "Message your team") : "Ask "+(selected?.name??"your team"),
+  }}/>;
 }
-

@@ -71,7 +71,7 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   const answered = page.locator('fieldset[data-aui="answered"]', { hasText: question });
   await expect(answered).toBeVisible({ timeout: 15_000 });
   await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
-  await expect(page.locator(".bubble").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
 });
 
 test("a chat reply leaves a decision open; only the owner's answer on it settles it", async ({ page }, testInfo) => {
@@ -86,17 +86,17 @@ test("a chat reply leaves a decision open; only the owner's answer on it settles
   const yes = page.getByRole("button", { name: "Yes, bring Priya in" });
   await composer.fill("How much would Priya cost for the shift?");
   await page.getByRole("button", { name: "Send direction" }).click();
-  await expect(page.locator(".bubble").last()).toContainText("still yours", { timeout: 15_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("still yours", { timeout: 15_000 });
   await expect(yes).toBeEnabled();
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before);
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
   await composer.fill("Yes, bring her in.");
   await page.getByRole("button", { name: "Send direction" }).click();
-  await expect(page.locator(".bubble").last()).toContainText("Choose", { timeout: 15_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Choose", { timeout: 15_000 });
   await expect(yes).toBeEnabled();
   await yes.click();
-  await expect(page.locator(".bubble").last()).toContainText("Yes, bring Priya in", { timeout: 15_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Yes, bring Priya in", { timeout: 15_000 });
   await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Bring Priya in" }).getByRole("button", { name: "Yes, bring Priya in" })).toBeDisabled();
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before - 1);
@@ -122,12 +122,12 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("Can you check pastry waste for the last two weeks?");
   await input.press("Enter");
-  await expect(page.locator(".msg-user").last()).toContainText("pastry waste");
+  await expect(page.locator("[data-slot=aui_user-message-root]").last()).toContainText("pastry waste");
   await expect(page.locator(".working-pill", { hasText: "Working…" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
-  await expect(page.locator(".bubble").last()).toContainText("I'll post what I find here", { timeout: 20_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I'll post what I find here", { timeout: 20_000 });
   await expect(page.locator(".working-pill")).toHaveCount(0, { timeout: 20_000 });
   await capture(page, "thread-light", testInfo);
   await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
@@ -135,10 +135,10 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await expect.poll(() => streamPaths().length === 1 && streamPaths()[0] !== lunaStream).toBe(true);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect.poll(streamPaths).toEqual([lunaStream]);
-  await expect(page.locator(".bubble", { hasText: "I'll post what I find here" })).toBeVisible();
+  await expect(page.locator("[data-slot=aui_message-text]", { hasText: "I'll post what I find here" })).toBeVisible();
   await page.reload();
-  await expect(page.locator(".msg-user", { hasText: "pastry waste" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".bubble", { hasText: "I'll post what I find here" })).toBeVisible();
+  await expect(page.locator("[data-slot=aui_user-message-root]", { hasText: "pastry waste" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-slot=aui_message-text]", { hasText: "I'll post what I find here" })).toBeVisible();
 });
 
 // Native MCP approvals: the session holds the request until the owner answers, in Assistant UI's own approval card.
@@ -165,7 +165,7 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     await expect(waiting).toContainText("Waiting for your approval to continue");
     await page.locator(".conv-item", { hasText: conversation }).click();
     await page.getByRole("button", { name: decision, exact: true }).click();
-    await expect(page.locator(".bubble").last()).toContainText(outcome, { timeout: 20_000 });
+    await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText(outcome, { timeout: 20_000 });
     await expect(allow).toHaveCount(0);
     await page.goto(url() + "/#work");
     await expect(waiting).toHaveCount(0);
@@ -177,7 +177,7 @@ test("a suggestion on Home starts a conversation with its prompt", async ({ page
   await signIn(page);
   await page.getByRole("button", { name: "What needs me?" }).click();
   await expect(page.locator(".title-pill")).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator(".msg-user").first()).toContainText("What needs my attention right now?");
+  await expect(page.locator("[data-slot=aui_user-message-root]").first()).toContainText("What needs my attention right now?");
 });
 
 test("an @-mention inserts the colleague as a directive and arrives as a chip", async ({ page }, testInfo) => {
@@ -191,7 +191,7 @@ test("an @-mention inserts the colleague as a directive and arrives as a chip", 
   await composer.press("End");
   await composer.pressSequentially(" whether oat milk is low");
   await composer.press("Enter");
-  const sent = page.locator(".msg-user").last();
+  const sent = page.locator("[data-slot=aui_user-message-root]").last();
   await expect(sent.locator('[data-slot="directive-text-chip"]')).toContainText("Maya", { timeout: 15_000 });
   await expect(sent).toContainText("whether oat milk is low");
 });
@@ -202,13 +202,13 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   await page.getByRole("button", { name: /Choose who to ask/ }).click();
   await page.getByRole("menuitemradio", { name: /Maya/ }).click();
   await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
-  await page.evaluate(() => { window.__firstComposer = document.querySelector(".composer"); window.__firstThread = document.querySelector(".thread-root"); });
+  await page.evaluate(() => { window.__firstComposer = document.querySelector(".aui-composer-root"); window.__firstThread = document.querySelector(".thread-root"); });
   await page.keyboard.press("Enter");
   await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
-  await expect(page.locator(".msg-user").first()).toContainText("supplier deliveries");
-  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });
+  await expect(page.locator("[data-slot=aui_user-message-root]").first()).toContainText("supplier deliveries");
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I've started on this", { timeout: 20_000 });
   await expect(page.locator(".conv-item", { hasText: "Which supplier deliveries" })).toBeVisible();
-  expect(await page.evaluate(() => window.__firstComposer === document.querySelector(".composer") && window.__firstThread === document.querySelector(".thread-root"))).toBe(true);
+  expect(await page.evaluate(() => window.__firstComposer === document.querySelector(".aui-composer-root") && window.__firstThread === document.querySelector(".thread-root"))).toBe(true);
 });
 
 test("approves an edited draft and opens a document beside the conversation", async ({ page }, testInfo) => {
@@ -231,7 +231,7 @@ test("approves an edited draft and opens a document beside the conversation", as
   await expect.poll(async () => { const lines = await measure(); return lines >= 4.95 && lines <= 5.05; }).toBe(true);
   await draft.locator('textarea[name="body"]').fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
   await draft.getByRole("button", { name: "Approve and send" }).click();
-  await expect(page.locator(".bubble").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
   await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Email to Coastline Dairy" }).getByRole("button", { name: "Approve and send" })).toBeDisabled();
   await page.goto(url() + "/#work");
   await expect(needs).toHaveCount(before - 1);
@@ -439,7 +439,7 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   // The official attachment and dictation controls belong to the same toolbar.
   const attachment = page.getByRole("button", { name: "Attach a file" });
   const dictate = page.getByRole("button", { name: "Dictate", exact: true });
-  const send = page.locator(".composer .send").last();
+  const send = page.locator(".aui-composer-root .aui-composer-send").last();
   await expect(attachment).toBeVisible();
   await expect(send).toBeVisible();
   const attachmentBox = await attachment.boundingBox(), sendBox = await send.boundingBox();
@@ -467,7 +467,7 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const answer = page.getByRole("button", { name: "Tuesday", exact: true });
   await expect(answer).toBeEnabled();
-  await page.locator(".composer").getByRole("button", { name: "Stop", exact: true }).click();
+  await page.locator(".aui-composer-root").getByRole("button", { name: "Stop", exact: true }).click();
   await expect(answer).toBeDisabled();
   await expect(page.getByText("This question has closed.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Ask again in chat" })).toHaveCount(0);
@@ -484,7 +484,7 @@ test("recovers a native question whose generated form cannot submit", async ({ p
   await page.getByRole("button", { name: "Sign in" }).click();
   const composer = page.getByRole("textbox", { name: /Message Luna/ });
   await expect(composer).toBeVisible({ timeout: 30_000 });
-  const send = page.locator(".composer").getByRole("button", { name: "Send", exact: true });
+  const send = page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true });
   const answers = [];
   page.on("request", request => {
     if (request.method() === "POST" && request.url().endsWith("/tool-results")) answers.push(request.postDataJSON());
@@ -524,11 +524,11 @@ test("native remote thread lifecycle and feedback persist across reload", async 
   await signIn(page);
   const initial = "Remote thread acceptance check";
   const renamed = "Remote thread acceptance renamed";
-  const composer = page.locator(".composer textarea");
+  const composer = page.locator(".aui-composer-root textarea");
   await composer.fill(initial);
   await composer.press("Enter");
-  await expect(page.locator(".msg-user").first()).toContainText(initial, { timeout: 20_000 });
-  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });
+  await expect(page.locator("[data-slot=aui_user-message-root]").first()).toContainText(initial, { timeout: 20_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I've started on this", { timeout: 20_000 });
   const positive = page.getByRole("button", { name: "Good response" }).last();
   const negative = page.getByRole("button", { name: "Bad response" }).last();
   await expect(positive).toBeVisible();
@@ -587,10 +587,10 @@ test("opens and reloads a native conversation even when the workspace catalog fa
     status: 503, contentType: "application/json", body: JSON.stringify({ error: "Fixture catalog unavailable" }),
   }));
   const prompt = "Direct native thread while the workspace is unavailable";
-  await page.locator(".composer textarea").fill(prompt);
-  await page.locator(".composer textarea").press("Enter");
-  await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
-  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
+  await page.locator(".aui-composer-root textarea").fill(prompt);
+  await page.locator(".aui-composer-root textarea").press("Enter");
+  await expect(page.locator("[data-slot=aui_user-message-root]").first()).toContainText(prompt, { timeout: 30_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I've started on this", { timeout: 30_000 });
   // The selected thread is not in the first native list page. Assistant UI's
   // own adapter must retrieve it once; the workspace catalog remains unavailable.
   await page.route(/\/api\/managed-conversations\?limit=20$/, (route) => route.fulfill({
@@ -601,8 +601,8 @@ test("opens and reloads a native conversation even when the workspace catalog fa
     if (req.method() === "GET" && req.url().endsWith("/thread")) threadReads.push(req.url());
   });
   await page.reload();
-  await expect(page.locator(".msg-user").first()).toContainText(prompt, { timeout: 30_000 });
-  await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 30_000 });
+  await expect(page.locator("[data-slot=aui_user-message-root]").first()).toContainText(prompt, { timeout: 30_000 });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I've started on this", { timeout: 30_000 });
   expect(threadReads).toHaveLength(1);
 });
 
@@ -684,12 +684,12 @@ test("native hosted computer grants access, signs in privately, streams executio
   const threadUrl = page.url();
   const send = async (message) => {
     await page.getByRole("textbox", { name: /Message Luna/ }).fill(message);
-    await page.locator(".composer").getByRole("button", { name: "Send", exact: true }).click();
+    await page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true }).click();
   };
   await send("Fixture native widget report");
   // The shared native-widget fixture now includes delegation, two specs, reasoning and a chart before its final text.
   await expect(page.getByText("Fixture chart and widget ready.")).toBeVisible({ timeout: 30000 });
-  await expect(page.locator(".composer").getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  await expect(page.locator(".aui-composer-root").getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   const frame = page.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe");
   await frame.getByRole("button", { name: "Add locally" }).click();
   await expect(frame.getByText("Total: 5", { exact: true })).toBeVisible();
@@ -698,7 +698,7 @@ test("native hosted computer grants access, signs in privately, streams executio
   await expect(day).toBeEnabled();
   await page.reload();
   await expect(day).toBeEnabled();
-  await page.locator(".composer").getByRole("button", { name: "Stop", exact: true }).click();
+  await page.locator(".aui-composer-root").getByRole("button", { name: "Stop", exact: true }).click();
   await expect(day).toBeDisabled();
   await send("Make sure our next oat milk delivery is covered");
   await expect(day.last()).toBeEnabled();
@@ -734,7 +734,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       await route.continue();
     };
     await page.route(routePattern,handler);
-    await page.locator(".composer textarea").fill(prompt);
+    await page.locator(".aui-composer-root textarea").fill(prompt);
     await page.evaluate(({prompt,reply})=>{
       // Record only synthetic fixture text, never production messages.
       const m={started:0,bubble:null,thread:null,indicator:null,nativeWorking:null,reply:null,release:null};
@@ -742,13 +742,13 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden";
       function sample(){
         const elapsed=performance.now()-m.started;
-        if(m.bubble===null&&[...document.querySelectorAll(".msg-user")].some(el=>visible(el)&&el.textContent.includes(prompt))) m.bubble=elapsed;
+        if(m[data-slot=aui_message-text]===null&&[...document.querySelectorAll("[data-slot=aui_user-message-root]")].some(el=>visible(el)&&el.textContent.includes(prompt))) m[data-slot=aui_message-text]=elapsed;
         if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
         const status=document.querySelector('.working-pill[role="status"]');
         const native=document.querySelector('[data-slot="aui_assistant-message-indicator"]');
         if(m.indicator===null&&(visible(status)||visible(native))) m.indicator=elapsed;
         if(m.nativeWorking===null&&visible(native)) m.nativeWorking=elapsed;
-        if(m.reply===null&&[...document.querySelectorAll(".msg-ai")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
+        if(m.reply===null&&[...document.querySelectorAll("[data-slot=aui_assistant-message-root]")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
         if(elapsed<30000&&m.reply===null&&window.__ownerLatency===m) requestAnimationFrame(sample);
       }
       document.addEventListener("click",function mark(event){
@@ -761,47 +761,47 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
     try{
       await page.getByRole("button",{name:"Send",exact:true}).click();
       await expect.poll(()=>count).toBe(1);
-      await expect(page.locator(".msg-user",{hasText:prompt})).toBeVisible({timeout:5000});
-      await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
+      await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:prompt})).toBeVisible({timeout:5000});
+      await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:prompt})).toHaveCount(1);
       await expect(page.locator(".thread-root")).toBeVisible();
       await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
       await expect(page.getByText("Working…",{exact:true})).toHaveCount(0);
       await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.indicator)).not.toBeNull();
       // Hold a full, known network delay after the POST arrived.
       await new Promise(resolve=>setTimeout(resolve,Math.max(0,delayMs-(Date.now()-arrival))));
-      await expect(page.locator(".msg-ai",{hasText:reply})).toHaveCount(0);
+      await expect(page.locator("[data-slot=aui_assistant-message-root]",{hasText:reply})).toHaveCount(0);
     } finally {
       const observed=await page.evaluate(()=>{const m=window.__ownerLatency; if(m) m.release=performance.now()-m.started; return m;});
       console.log("OWNER_UI_PRE_RELEASE "+JSON.stringify({phase,browser:testInfo.project.name,postCount:count,...observed}));
       release();
     }
-    await expect(page.locator(".msg-ai",{hasText:reply})).toBeVisible({timeout:30000});
+    await expect(page.locator("[data-slot=aui_assistant-message-root]",{hasText:reply})).toBeVisible({timeout:30000});
     await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
     await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.reply)).not.toBeNull();
     const measured=await page.evaluate(()=>window.__ownerLatency);
-    const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured.bubble),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
+    const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured[data-slot=aui_message-text]),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
     console.log("OWNER_UI_LATENCY "+JSON.stringify(result));
     measurements.push(result);
     expect(measured.started).toBeGreaterThan(0);
-    expect(measured.bubble).not.toBeNull();
-    expect(measured.bubble).toBeLessThan(measured.release);
+    expect(measured[data-slot=aui_message-text]).not.toBeNull();
+    expect(measured[data-slot=aui_message-text]).toBeLessThan(measured.release);
     expect(measured.thread).not.toBeNull();
     expect(measured.thread).toBeLessThan(measured.release);
     expect(measured.indicator).toBeLessThan(measured.release);
     expect(measured.reply).toBeGreaterThanOrEqual(measured.release);
     expect(count).toBe(1);
-    await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1);
+    await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:prompt})).toHaveCount(1);
     await page.unroute(routePattern,handler);
   }
 
   await roundTrip(first,firstReply,"**/api/workforce/*/conversations","new-thread");
   await roundTrip(second,secondReply,"**/api/managed-conversations/*","existing-thread");
   await page.reload();
-  for(const prompt of [first,second]) await expect(page.locator(".msg-user",{hasText:prompt})).toHaveCount(1,{timeout:30000});
-  for(const reply of [firstReply,secondReply]) await expect(page.locator(".msg-ai",{hasText:reply})).toHaveCount(1,{timeout:30000});
+  for(const prompt of [first,second]) await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:prompt})).toHaveCount(1,{timeout:30000});
+  for(const reply of [firstReply,secondReply]) await expect(page.locator("[data-slot=aui_assistant-message-root]",{hasText:reply})).toHaveCount(1,{timeout:30000});
   if(!desktop(testInfo)){
     const aligned=()=>page.evaluate(()=>{
-      const box=document.querySelector(".composer-wrap")?.getBoundingClientRect();
+      const box=document.querySelector(".aui-thread-viewport-footer")?.getBoundingClientRect();
       const viewport=window.visualViewport;
       return !!box&&!!viewport&&Math.abs(box.bottom-(viewport.offsetTop+viewport.height))<5;
     });
@@ -820,8 +820,8 @@ test("native chart renders and exports without using the hosted computer",async(
   const requests=[];
   await page.route("https://example.invalid/native-image.png",route=>{requests.push(route.request().url());return route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=","base64")});});
   const prompt="Fixture native widget report";
-  await page.locator(".composer textarea").fill(prompt);
-  await page.locator(".composer textarea").press("Enter");
+  await page.locator(".aui-composer-root textarea").fill(prompt);
+  await page.locator(".aui-composer-root textarea").press("Enter");
   const chart=page.locator(".diagrammatic-chart svg");
   const spec=page.locator('[data-gf-spec="fixture_bound_result"]');
   await expect(spec).toContainText("Fixture source stock",{timeout:30000});
@@ -842,7 +842,7 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
   const widgetSurface=widget.locator("xpath=ancestor::*[contains(@class, 'generated-presentation')][1]");
   await expect(widgetSurface.getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
-  const reply=page.locator(".msg-ai",{hasText:"Fixture chart and widget ready."});
+  const reply=page.locator("[data-slot=aui_assistant-message-root]",{hasText:"Fixture chart and widget ready."});
   await expect(reply).toHaveCount(1,{timeout:30000});
   await expect(reply).toContainText("Fixture progress commentary");
   const task=reply.locator('[data-slot="task-card"]');
@@ -866,27 +866,27 @@ test("native chart renders and exports without using the hosted computer",async(
   // Reasoning expansion intentionally moves the widget out of view. Scroll the actual host into view before a real frame click; never dispatch/force an action.
   await widget.scrollIntoViewIfNeeded();
   await frame.getByRole("button",{name:"Ask with selection"}).click();
-  await expect(page.locator(".composer textarea")).toHaveValue(/Fixture widget selection 5/);
+  await expect(page.locator(".aui-composer-root textarea")).toHaveValue(/Fixture widget selection 5/);
   const interactive=page.locator('[data-gf-spec="fixture_interactive_spec"]');
   await expect(interactive.getByText("10",{exact:true})).toBeVisible();
   await interactive.getByRole("checkbox",{name:"Include reserve"}).check();
   await expect(interactive.getByText("15",{exact:true})).toBeVisible();
   await interactive.getByRole("button",{name:"Use order quantity"}).click();
-  await expect(page.locator(".composer textarea")).toHaveValue(/Fixture spec quantity 15/);
+  await expect(page.locator(".aui-composer-root textarea")).toHaveValue(/Fixture spec quantity 15/);
   expect(sends).toBe(0);
   await expect(interactive.locator("xpath=ancestor::*[contains(@class, 'generated-presentation')][1]").getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
   await widgetSurface.getByRole("button",{name:"Share settings",exact:true}).click();
-  await expect(page.locator(".composer textarea")).toHaveValue(/total/);
+  await expect(page.locator(".aui-composer-root textarea")).toHaveValue(/total/);
   await capture(page,"native-widget-chart",testInfo);
   await page.reload();
   await expect(page.locator('[data-gf-spec="fixture_bound_result"]')).toContainText("Fixture source stock",{timeout:30000});
   await expect(page.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe").getByText("Total: 5",{exact:true})).toBeVisible({timeout:30000});
   await expect(interactive.getByRole("checkbox",{name:"Include reserve"})).toBeChecked();
   await expect(interactive.getByText("15",{exact:true})).toBeVisible();
-  await page.locator(".composer textarea").fill("Fixture revise native presentation");
-  await page.locator(".composer textarea").press("Enter");
+  await page.locator(".aui-composer-root textarea").fill("Fixture revise native presentation");
+  await page.locator(".aui-composer-root textarea").press("Enter");
   await expect(page.getByText("Fixture native presentation revised.",{exact:true})).toBeVisible({timeout:30000});
-  const revised=page.locator(".msg-ai",{hasText:"Fixture native presentation revised."});
+  const revised=page.locator("[data-slot=aui_assistant-message-root]",{hasText:"Fixture native presentation revised."});
   await expect(revised.getByText("Updated native bound result",{exact:true})).toBeVisible();
   const editedFrame=revised.locator('[data-gf-widget="fixture_local_state"]').frameLocator("iframe");
   await expect(editedFrame.getByText("Updated total: 0",{exact:true})).toBeVisible();

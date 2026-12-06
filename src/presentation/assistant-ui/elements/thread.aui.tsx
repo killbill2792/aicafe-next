@@ -44,6 +44,8 @@ import {
   type TextMessagePartComponent,
   type ToolCallMessagePartComponent,
   useAuiState,
+  useAui,
+  unstable_useComposerInputHistory,
 } from "@assistant-ui/react";
 import {
   ArrowDownIcon,
@@ -75,6 +77,7 @@ import {
   type ComponentType,
   type FC,
   type PropsWithChildren,
+  type ReactNode,
 } from "react";
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
@@ -132,6 +135,19 @@ export type ThreadComponents = {
     | undefined;
   TaskGroup?: ComponentType<{ group: ThreadGroupPart }> | undefined;
   ComposerExtra?: ComponentType | undefined;
+  // AI Cafe extension points: business content, not conversation state.
+  WelcomeContent?: ReactNode;
+  BeforeMessages?: ReactNode;
+  AfterMessages?: ReactNode;
+  BeforeComposer?: ReactNode;
+  AfterComposer?: ReactNode;
+  BelowComposer?: ReactNode;
+  MessageHeader?: ComponentType;
+  ComposerTriggers?: ComponentType;
+  UserText?: TextMessagePartComponent;
+  composerLabel?: string;
+  composerPlaceholder?: string;
+  hideComposer?: boolean;
 };
 
 const messageGroupBy = groupPartByType({
@@ -225,23 +241,23 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   isEmpty,
   autoFocus,
 }) => {
-  const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
+  const { Welcome = ThreadWelcome, WelcomeContent, BeforeMessages, AfterMessages, BeforeComposer, AfterComposer, BelowComposer, hideComposer } = useContext(ThreadComponentsContext);
 
   return (
     <ThreadPrimitive.Root
-      className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
+      className="aui-root aui-kit aui-thread-root thread-root bg-background @container flex h-full flex-col min-w-0"
       style={{
-        ["--thread-max-width" as string]: "44rem",
+        ["--thread-max-width" as string]: "var(--read, 44rem)",
         ["--composer-bg" as string]:
           "color-mix(in oklab, var(--color-muted) 30%, transparent)",
-        ["--composer-radius" as string]: "1rem",
+        ["--composer-radius" as string]: "var(--r-lg, 1rem)",
         ["--composer-padding" as string]: "8px",
       }}
     >
       <ThreadPrimitive.Viewport
         turnAnchor="top"
         data-slot="aui_thread-viewport"
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
+        className="scroll relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
       >
         <div
           className={cn(
@@ -250,16 +266,17 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
           )}
         >
           <AuiIf condition={isNewChatView}>
-            <Welcome />
+            {WelcomeContent ?? <Welcome />}
           </AuiIf>
           <AuiIf condition={isHistoryLoadingView}>
             <ThreadHistorySkeleton />
           </AuiIf>
 
+          {BeforeMessages}
           <ThreadLoadEarlier />
 
           <div
-            data-slot="aui_message-group"
+            role="log" aria-label="Conversation" data-slot="aui_message-group"
             className="mb-14 flex flex-col gap-y-6 empty:hidden"
           >
             <ThreadPrimitive.Messages>
@@ -267,20 +284,24 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
             </ThreadPrimitive.Messages>
           </div>
 
+          {AfterMessages}
           <ThreadPrimitive.ViewportFooter
             className={cn(
-              "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
+              "aui-thread-viewport-footer composer-wrap bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
               !isEmpty &&
                 "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
             )}
           >
             <ThreadScrollToBottom />
             <ThreadFollowupSuggestions />
-            <Composer autoFocus={autoFocus} />
+            {BeforeComposer}
+            {!hideComposer && <Composer autoFocus={autoFocus} />}
             <AuiIf condition={(s) => isNewChatView(s) && s.composer.isEmpty}>
               <ThreadSuggestions />
             </AuiIf>
+            {AfterComposer}
           </ThreadPrimitive.ViewportFooter>
+          {BelowComposer}
         </div>
       </ThreadPrimitive.Viewport>
     </ThreadPrimitive.Root>
@@ -528,31 +549,41 @@ const ThreadSuggestionItem: FC = () => {
 };
 
 const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
+  const { composerLabel, composerPlaceholder, ComposerTriggers } = useContext(ThreadComponentsContext);
+  const history = unstable_useComposerInputHistory();
   return (
+    <ComposerPrimitive.TriggerPopoverRoot>
     <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
       <ComposerPrimitive.AttachmentDropzone asChild>
         <div
           data-slot="aui_composer-shell"
           className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]"
         >
+          <ComposerPrimitive.Quote className="composer-quote"><ComposerPrimitive.QuoteText /><ComposerPrimitive.QuoteDismiss aria-label="Remove quote">×</ComposerPrimitive.QuoteDismiss></ComposerPrimitive.Quote>
           <ComposerAttachments />
           <ComposerPrimitive.Input
-            placeholder="Send a message..."
+            placeholder={composerPlaceholder ?? "Send a message..."}
             className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
             rows={1}
             autoFocus={autoFocus}
             enterKeyHint="send"
-            aria-label="Message input"
+            aria-label={composerLabel ?? "Message input"}
+            {...history}
           />
+          <ComposerPrimitive.If dictation><ComposerPrimitive.DictationTranscript /></ComposerPrimitive.If>
           <ComposerAction />
         </div>
       </ComposerPrimitive.AttachmentDropzone>
+      {ComposerTriggers && <ComposerTriggers />}
     </ComposerPrimitive.Root>
+    </ComposerPrimitive.TriggerPopoverRoot>
   );
 };
 
 const ComposerAction: FC = () => {
   const { ComposerExtra } = useContext(ThreadComponentsContext);
+  const aui = useAui();
+  const canSteer = useAuiState(s => s.thread.isRunning && !s.thread.isDisabled && s.composer.canSend);
   // The stop control only cancels the send while no run it could stop is going.
   const isSending = useAuiState(
     (s) =>
@@ -581,7 +612,7 @@ const ComposerAction: FC = () => {
                 variant="ghost"
                 size="icon"
                 className="aui-composer-dictate text-muted-foreground hover:text-foreground size-7 rounded-full"
-                aria-label="Start voice input"
+                aria-label="Dictate"
               >
                 <MicIcon className="aui-composer-dictate-icon size-4" />
               </TooltipIconButton>
@@ -596,7 +627,7 @@ const ComposerAction: FC = () => {
                 variant="ghost"
                 size="icon"
                 className="aui-composer-stop-dictation text-destructive size-7 rounded-full"
-                aria-label="Stop voice input"
+                aria-label="Stop dictating"
               >
                 <SquareIcon className="aui-composer-stop-dictation-icon size-3.5 animate-pulse fill-current" />
               </TooltipIconButton>
@@ -619,7 +650,7 @@ const ComposerAction: FC = () => {
               variant="default"
               size="icon"
               className="aui-composer-send size-7 rounded-full"
-              aria-label="Send message"
+              aria-label="Send"
             >
               <ArrowUpIcon className="aui-composer-send-icon size-4" />
             </TooltipIconButton>
@@ -653,12 +684,13 @@ const ComposerAction: FC = () => {
               variant="default"
               size="icon"
               className="aui-composer-cancel size-7 rounded-full"
-              aria-label={isSending ? "Cancel sending" : "Stop generating"}
+              aria-label={isSending ? "Cancel sending" : "Stop"}
             >
               <SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" />
             </Button>
           </ComposerPrimitive.Cancel>
         </AuiIf>
+        <AuiIf condition={s => s.thread.isRunning && s.thread.capabilities.cancel}><Button type="button" size="icon" aria-label="Send direction" disabled={!canSteer} onClick={() => aui.composer.send({steer:true})}><ArrowUpIcon /></Button></AuiIf>
       </div>
     </div>
   );
@@ -703,6 +735,7 @@ const AssistantMessage: FC = () => {
     ToolGroup,
     ReasoningGroup,
     TaskGroup: TaskGroupComponent,
+    MessageHeader,
   } = useContext(ThreadComponentsContext);
   const groupBy = TaskGroupComponent ? taskAwareGroupBy : messageGroupBy;
 
@@ -720,6 +753,7 @@ const AssistantMessage: FC = () => {
         data-slot="aui_assistant-message-content"
         className="text-foreground px-2 leading-relaxed wrap-break-word"
       >
+        {MessageHeader && <MessageHeader />}
         <MessagePrimitive.GroupedParts groupBy={groupBy}>
           {({ part, children }) => {
             switch (part.type) {
@@ -756,7 +790,7 @@ const AssistantMessage: FC = () => {
                 );
               }
               case "text":
-                return <MarkdownText />;
+                return <div data-slot="aui_message-text"><MarkdownText /></div>;
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":
@@ -781,7 +815,7 @@ const AssistantMessage: FC = () => {
                 ) : (
                   <span
                     data-slot="aui_assistant-message-indicator"
-                    className="animate-pulse font-sans"
+                    className="animate-pulse motion-reduce:animate-none font-sans"
                     aria-label="Assistant is working"
                   >
                     {"●"}
@@ -826,7 +860,7 @@ const AssistantActionBar: FC = () => {
       <AuiIf condition={(s) => s.thread.capabilities.feedback}>
         <ActionBarPrimitive.FeedbackPositive asChild>
           <TooltipIconButton
-            tooltip="Helpful"
+            tooltip="Good response"
             className="data-[submitted=true]:bg-accent data-[submitted=true]:text-accent-foreground"
           >
             <ThumbsUpIcon />
@@ -834,13 +868,15 @@ const AssistantActionBar: FC = () => {
         </ActionBarPrimitive.FeedbackPositive>
         <ActionBarPrimitive.FeedbackNegative asChild>
           <TooltipIconButton
-            tooltip="Not helpful"
+            tooltip="Bad response"
             className="data-[submitted=true]:bg-accent data-[submitted=true]:text-accent-foreground"
           >
             <ThumbsDownIcon />
           </TooltipIconButton>
         </ActionBarPrimitive.FeedbackNegative>
       </AuiIf>
+      <AuiIf condition={s => s.thread.capabilities.speech && !s.message.speech}><ActionBarPrimitive.Speak asChild><TooltipIconButton tooltip="Read aloud"><AudioLinesIcon /></TooltipIconButton></ActionBarPrimitive.Speak></AuiIf>
+      <AuiIf condition={s => s.thread.capabilities.speech && !!s.message.speech}><ActionBarPrimitive.StopSpeaking asChild><TooltipIconButton tooltip="Stop reading aloud"><SquareIcon /></TooltipIconButton></ActionBarPrimitive.StopSpeaking></AuiIf>
       <ActionBarPrimitive.Reload asChild>
         <TooltipIconButton tooltip="Refresh">
           <RefreshCwIcon />
@@ -904,18 +940,20 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 );
 
 const UserMessage: FC = () => {
+  const {UserText} = useContext(ThreadComponentsContext);
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
       className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
       data-role="user"
     >
+      <MessagePrimitive.Quote>{({text}) => <blockquote className="msg-quote">{text}</blockquote>}</MessagePrimitive.Quote>
       <UserMessageAttachments />
 
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
         <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
           <MessagePrimitive.Parts
-            components={{ File: UserFilePart, Image: UserImagePart }}
+            components={{ File: UserFilePart, Image: UserImagePart, ...(UserText ? { Text: UserText } : {}) }}
           />
         </div>
         <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
