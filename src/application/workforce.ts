@@ -675,7 +675,17 @@ export class Workforce {
   }
 
   answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
-    return this.submitOwnerInput(owner, employeeId, () => this.agents.answerApproval(sessionId, requestId, decision));
+    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+      const session = await this.agents.session(sessionId);
+      this.verifyNativeSession(owner, employee, session);
+      // The provider's current required_actions is authoritative; never resolve
+      // a stale approval or an approval belonging to a different native session.
+      if (!session.required_actions.some(action => action.type === "mcp_approval_request" && action.request_id === requestId)) {
+        throw new AccessError(409, "This approval is no longer waiting.");
+      }
+      await revalidate();
+      return this.agents.answerApproval(sessionId, requestId, decision);
+    });
   }
 
   async answerComputerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, response: ComputerApprovalResponse) {

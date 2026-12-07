@@ -164,7 +164,11 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Save a lesson" });
     await expect(waiting).toContainText("Waiting for your approval to continue");
     await page.locator(".conv-item", { hasText: conversation }).click();
+    const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
     await page.getByRole("button", { name: decision, exact: true }).click();
+    const response = await receipt;
+    expect(response.status()).toBe(202);
+    expect(response.request().postDataJSON()).toMatchObject({ decision: decision === "Allow" ? "approve" : "deny" });
     await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText(outcome, { timeout: 20_000 });
     await expect(allow).toHaveCount(0);
     await page.goto(url() + "/#work");
