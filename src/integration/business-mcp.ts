@@ -90,15 +90,18 @@ export type CafeKnowledgeTools = {
 };
 
 
-function reply(value: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
+function reply(value: unknown, structured = false) {
+  const content = [{ type: "text" as const, text: JSON.stringify(value) }];
+  return structured && value !== null && typeof value === "object" && !Array.isArray(value)
+    ? { content, structuredContent: value as Record<string, unknown> }
+    : { content };
 }
 
 export class ToolFailure extends Error {}
 
-async function result(work: () => Promise<unknown>) {
+async function result(work: () => Promise<unknown>, structured = false) {
   try {
-    return reply(await work());
+    return reply(await work(), structured);
   } catch (error) {
     const rawCode = error instanceof Error && "code" in error ? error.code : undefined;
     const code = typeof rawCode === "string" && /^[A-Z0-9_]{1,32}$/.test(rawCode) ? rawCode : undefined;
@@ -143,7 +146,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
       annotations: { readOnlyHint: true },
     }, () => result(toast.operations));
     server.registerTool("toast_read", {
-      description: "Retrieve one live, read-only Toast API response for a verified restaurant. Use the official operation metadata and pagination. The provider payload is returned without business calculations; payment/authentication secrets are removed.",
+      description: "Retrieve one live, read-only Toast API response for a verified restaurant. The result preserves the original provider payload and exposes its native continuation: nextPageQuery for ordersBulk Link rel=next, or nextPageToken for page-token endpoints. No continuation means this provider response is terminal; page fullness alone does not determine completion. Payment/authentication secrets are removed.",
       inputSchema: {
         restaurantId: z.uuid(),
         operation: z.string().min(1),
@@ -151,7 +154,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
         query: z.record(z.string(), z.string()).optional(),
       },
       annotations: { readOnlyHint: true },
-    }, input => result(() => toast.read(input)));
+    }, input => result(() => toast.read(input), true));
   }
   if (tools.privateNotes) {
     const privateNotes = tools.privateNotes;
