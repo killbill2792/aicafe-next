@@ -514,8 +514,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(1,"cafe_knowledge",{reference:recipeRef,asOf:query.asOf}))
       .toMatchObject([{id:record,revision:2,links},{id:competing}]);
     expect(await call(0,"revise_cafe_knowledge",{id:record,revision:2,replacement:value})).toHaveProperty("error");
-    expect(await call(0,"remember_lesson",{id:record,topic:"Private",lesson:"Private working note",source:"Synthetic"})).toMatchObject({id:record});
-    expect(await call(1,"employee_lessons",{})).toEqual([]);
+    expect(await call(0,"remember_lesson",{id:record,topic:"Private",lesson:"Private working note",source:"Synthetic"})).toHaveProperty("error");
+    expect(await call(1,"employee_lessons",{})).toHaveProperty("error");
+    const legacyRows = await admin.query("select count(*)::int as n from aicafe_workforce.lessons where business_id=$1 and id=$2",[businessId,record]);
+    expect(legacyRows.rows).toEqual([{n:0}]);
     const admitted = (await workforce.tools(tokens[0]))!;
     await admin.query("update aicafe_workforce.employees set state='removed' where id=$1",[ids[0]]);
     expect(await workforce.tools(tokens[0])).toBeNull();

@@ -3,8 +3,6 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import { presentTool, createPresentationTools } from "../application/generative-ui";
 
-type Learning = { topic: string; lesson: string; source: string };
-
 
 /** The vocabulary schema as the MCP SDK takes it; the SDK publishes it back as JSON Schema with its recursion intact. */
 const presentSchema = z.fromJSONSchema(presentTool.parameters as Parameters<typeof z.fromJSONSchema>[0]);
@@ -41,9 +39,6 @@ export type EmployeeTools = {
   knowledge?: CafeKnowledgeTools;
   releaseResponse: (response: Response) => Promise<Response>;
   profile: () => Promise<unknown>;
-  lessons: (search?: string) => Promise<unknown>;
-  learn: (id: string, learning: Learning) => Promise<unknown>;
-  revise: (id: string, revision: number, learning?: Learning) => Promise<unknown>;
   coworkers: () => Promise<unknown>;
   askCoworker: (employeeId: string, requestId: string, objective: string) => Promise<unknown>;
   coworkerResult: (sessionId: string) => Promise<unknown>;
@@ -163,24 +158,6 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
       inputSchema: { request: privateNoteRequest },
     }, ({ request }) => result(() => privateNotes(request)));
   }
-  if (!tools.nativeLearning) {
-  server.registerTool("employee_lessons", {
-    description: "Read your private retained lessons and owner corrections from previous work. Optionally search relevant terms or quoted phrases.",
-    inputSchema: { search: z.string().min(1).optional() },
-    annotations: { readOnlyHint: true },
-  }, ({ search }) => result(() => tools.lessons(search)));
-  server.registerTool("remember_lesson", {
-    description: "Store an employee lesson. The id identifies an idempotent write.",
-    inputSchema: { id: z.uuid(), ...learning },
-    annotations: { destructiveHint: false, idempotentHint: true },
-  }, ({ id, ...value }) => result(() => tools.learn(id, value)));
-  server.registerTool("revise_lesson", {
-    description: "Correct or retire a lesson you recorded. Omit replacement to retire it.",
-    inputSchema: { id: z.uuid(), revision: z.number().int().positive(), replacement: z.object(learning).optional() },
-  }, ({ id, revision, replacement }) => result(() => tools.revise(id, revision, replacement)));
-
-  }
-
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {

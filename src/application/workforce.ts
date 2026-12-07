@@ -1273,7 +1273,6 @@ export class Workforce {
         return response;
       }),
       profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives })),
-      lessons: (search?: string) => withCurrent((employee, connection) => this.store.lessons(employee, connection, search)),
       knowledge: {
         discover: query => withCurrent((employee, connection) =>
           this.store.cafeKnowledge(employee.business_id, query, connection)),
@@ -1290,18 +1289,6 @@ export class Workforce {
           return record;
         }),
       },
-      learn: (id, value) => withCurrent(async (employee, connection) => {
-        const lesson = await this.store.remember(employee, id, value, connection);
-        if (lesson) return lesson;
-        const earlier = (await this.store.lessons(employee, connection)).find((entry) => entry.id === id);
-        if (earlier && earlier.topic === value.topic && earlier.lesson === value.lesson && earlier.source === value.source) return earlier;
-        throw new ToolFailure("This lesson ID already belongs to a different or retired lesson.");
-      }),
-      revise: (id, revision, value) => withCurrent(async (employee, connection) => {
-        const lesson = await this.store.reviseLesson(employee, id, revision, "employee", value, connection);
-        if (!lesson) throw new ToolFailure("The lesson was changed, retired, or corrected by the owner.");
-        return value ? lesson : { id, revision: lesson.revision, retired: true };
-      }),
       coworkers: () => withCurrent(async (employee, connection) => {
         return (await this.store.employees(delegatedOwner(employee), connection))
           .filter((peer) => peer.id !== employee.id && ready(peer))

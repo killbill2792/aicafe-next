@@ -29,8 +29,7 @@ describe("business MCP over the official HTTP transport", () => {
         operations: async () => ({ locations: ["fixture"], operations: ["orders/v2/ordersBulk"] }),
         read: async (input) => ({ source: "Live Toast API", input, payload: [{ guid: "fixture-order" }] }),
       },
-      query, profile, lessons: async (search?: string) => search ? [{ topic: search }] : [],
-      learn: async (_id, lesson) => lesson, revise: async (_id, revision) => ({ revision }),
+      query, profile,
       coworkers: async () => [], askCoworker: async () => ({ status: "idle" }),
       coworkerResult: async () => ({ status: "completed" }),
     } satisfies EmployeeTools & { query: typeof query };
@@ -45,7 +44,7 @@ describe("business MCP over the official HTTP transport", () => {
       await client.connect(transport);
       const { tools: listed } = await client.listTools();
       expect(listed.map(({ name }) => name)).toEqual(expect.arrayContaining([
-        "employee_profile", "employee_lessons", "ask_coworker", "present",
+        "employee_profile", "ask_coworker", "present",
       ]));
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
       const direct = await client.callTool({
@@ -57,12 +56,10 @@ describe("business MCP over the official HTTP transport", () => {
       expect(await client.callTool({name:"toast_read",arguments:{restaurantId:"00000000-0000-4000-8000-000000000001",operation:"orders/v2/ordersBulk"}}))
         .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}]});
       expect(query).not.toHaveBeenCalled();
-      expect(await client.callTool({ name: "employee_lessons", arguments: { search: 'oat "milk recipe"' } })).toMatchObject({
-        content: [{ type: "text", text: JSON.stringify([{ topic: 'oat "milk recipe"' }]) }],
-      });
-      expect(await client.callTool({ name: "employee_lessons", arguments: {} })).toMatchObject({
-        content: [{ type: "text", text: "[]" }],
-      });
+      for (const name of ["employee_lessons", "remember_lesson", "revise_lesson"]) {
+        expect(listed.map(tool => tool.name)).not.toContain(name);
+        expect(await client.callTool({ name, arguments: {} })).toMatchObject({ isError: true });
+      }
       expect(await client.callTool({ name: "employee_profile" })).toMatchObject({
         content: [{ type: "text", text: expect.stringContaining("Luna") }],
       });
@@ -233,7 +230,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   const empty=async()=>({});
   const employee={
     releaseResponse:async(response:Response)=>response,
-    query:archiveQuery,profile:empty,lessons:empty,learn:empty,revise:empty,
+    query:archiveQuery,profile:empty,
     coworkers:empty,askCoworker:empty,coworkerResult:empty,
   } satisfies EmployeeTools & { query: typeof archiveQuery };
   async function callToastWire(toast:EmployeeTools["toast"],name:"toast_operations"|"toast_read",args?:ToastLiveInput){
