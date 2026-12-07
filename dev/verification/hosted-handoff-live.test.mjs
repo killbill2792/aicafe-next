@@ -90,10 +90,10 @@ it("real provider through the actual staged application connector with disposabl
       const rootState=await native(root.id);return !rootState.required_actions?.some(x=>x.type==="function_call"&&x.call_id===action.call_id);
     });
     const rows=await rootIdle(label==="first"?2:3),outputs=rows.filter(x=>x.type==="function_call_output"&&x.call_id===action.call_id);
-    expect(outputs).toHaveLength(1);expect(JSON.parse(outputs[0].output).status).toBe("completed");
+    expect(outputs).toHaveLength(1);const raw=outputs[0].output;const serialized=typeof raw==="string"?raw:Array.isArray(raw)?raw.filter(p=>p.type==="input_text"||p.type==="output_text").map(p=>p.text).join(""):null;log("native_result_shape",{type:Array.isArray(raw)?"array":typeof raw,parts:Array.isArray(raw)?raw.map(p=>p.type):undefined});expect(typeof serialized).toBe("string");const result=JSON.parse(serialized);expect(result.status).toBe("completed");
     const childItems=await items(childId),calls=childItems.filter(x=>x.type==="computer_use_call"&&x.status==="completed");
     expect(calls.length).toBeGreaterThan(computerCount);computerCount=calls.length;
-    expect(JSON.parse(outputs[0].output).answer).toContain(marker);
+    expect(result.answer).toContain(marker);
     expect((await makeWebhook(childId,"agent.session.idle")()).status).toBe(204);
     expect((await items(root.id)).filter(x=>x.type==="function_call_output").length).toBe(before+1);
     log("browser_turn",{label,sameSession:child===childId,sameEnvironment:cs.environment.id===environmentId,computerCalls:calls.length,rootResultCount:outputs.length,rootEnv:(await native(root.id)).environment.type});
@@ -116,7 +116,7 @@ it("real provider through the actual staged application connector with disposabl
    try{await pg.db.query("update public.memberships set can_see_profit=true where business_id=$1 and user_id=$2",[owner.businessId,owner.userId]);}catch{}
    const rs=await receipts().catch(()=>[]);
    for(const r of rs){if(r.kind==="conversation"&&r.native_id)sessions.add(r.native_id);}
-   for(const id of sessions){try{const s=await native(id);if(["in_progress","requires_action"].includes(s.status)){await api.sessions.events.create(id,{events:[{type:"agent.session.input.cancel"}]});await sleep(1000);}log("cleanup_session",{deleted:(await api.sessions.delete(id)).deleted});}catch(e){log("cleanup_error",{kind:"session",...safe(e)});failure??=e;}}
+   for(const id of sessions){try{const s=await native(id);if(["in_progress","requires_action"].includes(s.status)){await api.sessions.events.create(id,{events:[{type:"agent.session.input.cancel"}]});await sleep(1000);}for(let attempt=0;attempt<10;attempt++){try{log("cleanup_session",{deleted:(await api.sessions.delete(id)).deleted});break;}catch(error){if(error.status!==409||attempt===9)throw error;await sleep(2000);}}}catch(e){log("cleanup_error",{kind:"session",...safe(e)});failure??=e;}}
    for(const r of rs){try{if(r.kind==="vault")await api.vaults.delete(r.native_id);if(r.kind==="history")await api.historyStores.delete(r.native_id);if(r.kind==="memory"){for await(const note of api.memoryStores.notes.list(r.native_id)){const n=await api.memoryStores.notes.retrieve(note.id,{store_id:r.native_id});await api.memoryStores.notes.delete(note.id,{store_id:r.native_id,expected_revision:n.revision});}log("cleanup_memory",{remaining:(await api.memoryStores.notes.list(r.native_id)).data.length});}}catch(e){log("cleanup_error",{kind:r.kind,...safe(e)});failure??=e;}}
    if(agentId){try{await api.delete(agentId);log("cleanup_agent",{deleted:true});}catch(e){log("cleanup_error",{kind:"agent",...safe(e)});failure??=e;}}
    await store?.close();await pg.stop();
