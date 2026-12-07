@@ -325,3 +325,25 @@ it("binds presentation replay to the existing authenticated employee and exact n
   current={...employee,authorization_version:"2"};
   await expect(scoped!.presentationHistory!()).rejects.toThrow("revoked");
 });
+
+// Disposable native MCP Apps resource control. Production MCP remains
+// restricted to its configured business tools; this adds no public route.
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { z } from "zod";
+it("discovers MCP App metadata and reads its matching UI resource through the official MCP client",async()=>{
+ const server=new McpServer({name:"native-ui-control",version:"1.0.0"});
+ const uri="ui://fixture/stock";
+ server.registerResource("fixture-stock",uri,{mimeType:"text/html;profile=mcp-app"},async()=>({contents:[{uri,mimeType:"text/html;profile=mcp-app",text:"<p>Fixture stock</p>"}]}));
+ server.registerTool("fixture_stock",{description:"Read the fixture stock",inputSchema:z.object({}),_meta:{ui:{resourceUri:uri}}},async()=>({content:[{type:"text",text:"Fixture stock"}]}));
+ const [clientTransport,serverTransport]=InMemoryTransport.createLinkedPair();
+ const client=new Client({name:"native-ui-control-client",version:"1.0.0"});
+ try{
+   await server.connect(serverTransport);await client.connect(clientTransport);
+   const tools=await client.listTools();
+   expect(tools.tools.find(tool=>tool.name==="fixture_stock")?._meta).toMatchObject({ui:{resourceUri:uri}});
+   expect((await client.listResources()).resources).toContainEqual(expect.objectContaining({uri,mimeType:"text/html;profile=mcp-app"}));
+   expect(await client.readResource({uri})).toMatchObject({contents:[{uri,mimeType:"text/html;profile=mcp-app",text:"<p>Fixture stock</p>"}]});
+   await expect(client.readResource({uri:"ui://foreign/stock"})).rejects.toThrow();
+ }finally{await client.close();await server.close();}
+});

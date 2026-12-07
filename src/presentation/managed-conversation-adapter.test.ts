@@ -359,7 +359,7 @@ it("only a live native preview is client-owned; saved or MCP calls cannot execut
  const live=content[0];
  if(live.type!=="tool-call") throw new Error("Expected native tool call");
  expect(live).toMatchObject({toolName:"preview_widget",toolCallId:"preview-call"});
- expect(live.providerExecuted).not.toBe(true);
+ expect(live).not.toHaveProperty("providerExecuted", true);
  expect(live).not.toHaveProperty("result");
  expect(toAssistantMessages({...history,status:"idle",activeTurnId:undefined})).toMatchObject([{content:[{providerExecuted:true}]}]);
  expect(toAssistantMessages({...history,items:[{...item,type:"mcp_call",server_label:"aicafe"}]})).toMatchObject([{content:[{providerExecuted:true}]}]);
