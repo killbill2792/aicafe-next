@@ -361,6 +361,12 @@ it("only a live native preview is client-owned; saved or MCP calls cannot execut
  expect(live).toMatchObject({toolName:"preview_widget",toolCallId:"preview-call"});
  expect(live).not.toHaveProperty("providerExecuted", true);
  expect(live).not.toHaveProperty("result");
+ const output={type:"function_call_output" as const,id:"output",call_id:"preview-call",turn_id:"t1",output:{ok:true},failed:false};
+ const continued=applyConversationEvent(history,{type:"agent.session.turn.item.done",item:output});
+ expect(continued.activeTurnId).toBe("t1");
+ expect(continued.items).toEqual([{...item,output:{ok:true},failed:false}]);
+ expect(toAssistantMessages(continued)).toMatchObject([{content:[{result:{ok:true}}]}]);
+ expect(applyConversationEvent(history,{type:"agent.session.turn.item.done",item:{...output,turn_id:"other"}}).items).toEqual([item]);
  expect(toAssistantMessages({...history,status:"idle",activeTurnId:undefined})).toMatchObject([{content:[{providerExecuted:true}]}]);
  expect(toAssistantMessages({...history,items:[{...item,type:"mcp_call",server_label:"aicafe"}]})).toMatchObject([{content:[{providerExecuted:true}]}]);
 });

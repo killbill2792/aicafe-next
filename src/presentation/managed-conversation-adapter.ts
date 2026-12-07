@@ -60,8 +60,13 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       }
       return { ...history, items: upsert(history.items, event.item) };
     }
-    case "agent.session.turn.item.done":
-      return { ...history, items: upsert(history.items, event.item) };
+    case "agent.session.turn.item.done": {
+      const item = event.item;
+      if (item.type === "function_call_output") return { ...history, items: history.items.map(call =>
+        call.type === "function_call" && call.call_id === item.call_id && call.turn_id === item.turn_id
+          ? { ...call, output: item.output, failed: item.failed } : call) };
+      return { ...history, items: upsert(history.items, item) };
+    }
     case "agent.session.turn.output_text.delta":
     case "aicafe.session.saved_text":
     case "agent.session.turn.output_text.done": {
@@ -778,7 +783,7 @@ export function useManagedConversation(
     unstable_enableToolInvocations: !!id && active && connected && !options.disabled,
     unstable_isClientToolCall: part => isBrowserPresentationTool(part.toolName) &&
       history.items.some(item => item.type === "function_call" && item.name === part.toolName &&
-        item.call_id === part.toolCallId && item.turn_id === history.activeTurnId && item.output === undefined),
+        item.call_id === part.toolCallId && pendingPreview(item, history.activeTurnId)),
     adapters: {
       ...adapters, threadList: options.threadList,
       ...(id && visible.feedback !== undefined ? {

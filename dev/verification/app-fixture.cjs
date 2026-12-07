@@ -249,6 +249,9 @@ function emulator() {
         delete created.instructions;
         automations.set(created.id, created);
       }
+      // The initial native create response can precede completion, just like a follow-up.
+      // Independent work continues whether a browser returns a result or not.
+      if (preview) { setTimeout(finish, 12000); return; }
       return finish();
     }
     emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
