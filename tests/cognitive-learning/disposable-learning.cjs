@@ -127,7 +127,7 @@ async function main() {
       }finally{await client.close();}
     }
     assert.deepEqual((await privateNote(a,{operation:"list"})).data,[]);
-    const privateContent="Synthetic personal working technique, not café experience.";
+    const privateContent="Synthetic owner instruction only for this employee, not confidential: put the vendor reference before the item name in reports. Reference TULIP-735.";
     const privateSaved=await privateNote(a,{operation:"create",path:"working-method.md",content:privateContent});
     const privateStore=[...app.agents.api.memoryStores.values()].find(store=>store.metadata.scope==="private"&&store.metadata.employee_id===worker.id);
     assert.ok(privateStore);
@@ -145,6 +145,16 @@ async function main() {
     await privateNote(c,{operation:"update",note_id:privateSaved.id,expected_revision:privateSaved.revision,content:"Stale"},true);
     assert.ok((await visible(worker)).some(n=>n.id===privateSaved.id&&n.scope==="private"));
     assert.ok(!(await visible(peer)).some(n=>n.id===privateSaved.id));
+    // A nonconfidential owner preference is still employee-specific. Owner
+    // correction must persist through the same native note, not a second store.
+    const individualCorrection="Synthetic owner instruction only for this employee: item name before vendor reference. Reference TULIP-736.";
+    const ownerCorrected=await owner("/api/workforce/"+worker.id+"/lessons/"+encodeURIComponent(privateSaved.id),"PATCH",{scope:"private",revision:privateRevised.revision,replacement:{content:individualCorrection}});
+    assert.equal(ownerCorrected.revision,privateRevised.revision+1);
+    await owner("/api/workforce/"+worker.id+"/lessons/"+encodeURIComponent(privateSaved.id),"PATCH",{scope:"private",revision:privateRevised.revision,replacement:{content:"Stale"}},409);
+    assert.equal((await privateNote(c,{operation:"read",note_id:privateSaved.id})).content,individualCorrection);
+    await privateNote(d,{operation:"read",note_id:privateSaved.id},true);
+    assert.ok(!(await visible(peer)).some(n=>n.lesson.includes("TULIP-73")));
+    assert.ok(!(await visible(worker)).some(n=>n.scope==="cafe"&&n.lesson.includes("TULIP-73")));
     const token=credential(b).auth.token;
     const client=new Client({name:"team4-native-learning",version:"1.0.0"});
     try{

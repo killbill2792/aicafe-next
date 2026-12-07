@@ -189,7 +189,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       type: "skill_reference", skill_id: "fixture-skill-" + name, version: "1", name, description: name,
     }));
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
-      agent: { id: string; model: string; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
+      agent: { id: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -215,7 +215,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
           expect(body.spend_control).toEqual({ limit: 100 });
           expect(body.agent.instructions).toContain("Investigate verified outcomes");
-          expect(body.agent.multi_agent).toEqual({ enabled: true });
+          expect(body.agent.multi_agent).toEqual({ enabled: false });
           expect(body.agent.tools.some((tool: {type:string}) => tool.type === "automations")).toBe(true);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
@@ -232,6 +232,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.type).toBe("periodic");
           expect(body.target.type).toBe("existing_session");
           expect(body.target.instructions).toContain("unresolved commitments");
+          expect(body.target.instructions).not.toContain("subagents");
           const auto = { ...body, id: "standing-" + (standing.size + 1), status: "active" };
           standing.set(auto.id, auto);
           return Response.json(auto);
@@ -384,6 +385,28 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     sessions[beforeRecovery].status = "budget_reached";
     await expect(workforce.changeState(principal, ids[0], "active")).rejects.toMatchObject({ status: 409 });
     expect(sessions).toHaveLength(beforeRecovery + 1);
+    // The earlier hosted session can have all current Skills and memory but
+    // still have the retired immutable native subagent configuration.
+    const oldDelegate = sessions[1];
+    const oldDelegateMemory = memory(1), oldDelegateHistory = history(1);
+    const oldDelegateRoutine = [...standing.values()].find(auto => auto.target.session_id === oldDelegate.id)!;
+    oldDelegate.agent.multi_agent.enabled = true;
+    const beforeDelegationTransition = sessions.length;
+    await workforce.changeState(principal, ids[1], "paused");
+    expect(oldDelegateRoutine.status).toBe("paused");
+    const transitioned = await workforce.changeState(principal, ids[1], "active");
+    expect(sessions).toHaveLength(beforeDelegationTransition + 1);
+    const successor = sessions[beforeDelegationTransition];
+    expect(transitioned.work_session_id).toBe(successor.id);
+    expect(successor.metadata.aicafe_predecessor).toBe(oldDelegate.id);
+    expect(successor.agent.multi_agent).toEqual({ enabled: false });
+    expect(memory(beforeDelegationTransition)).toBe(oldDelegateMemory);
+    expect(history(beforeDelegationTransition)).toBe(oldDelegateHistory);
+    expect(oldDelegate.agent.multi_agent.enabled).toBe(true);
+    expect(oldDelegateRoutine.status).toBe("paused");
+    expect([...standing.values()].filter(auto => auto.target.session_id === successor.id && auto.status === "active")).toHaveLength(1);
+    expect((await workforce.changeState(principal, ids[1], "active")).work_session_id).toBe(successor.id);
+    expect(sessions).toHaveLength(beforeDelegationTransition + 1);
   });
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {
@@ -491,8 +514,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(1,"cafe_knowledge",{reference:recipeRef,asOf:query.asOf}))
       .toMatchObject([{id:record,revision:2,links},{id:competing}]);
     expect(await call(0,"revise_cafe_knowledge",{id:record,revision:2,replacement:value})).toHaveProperty("error");
-    expect(await call(0,"remember_lesson",{id:record,topic:"Private",lesson:"Private working note",source:"Synthetic"})).toMatchObject({id:record});
-    expect(await call(1,"employee_lessons",{})).toEqual([]);
+    expect(await call(0,"remember_lesson",{id:record,topic:"Private",lesson:"Private working note",source:"Synthetic"})).toHaveProperty("error");
+    expect(await call(1,"employee_lessons",{})).toHaveProperty("error");
+    const legacyRows = await admin.query("select count(*)::int as n from aicafe_workforce.lessons where business_id=$1 and id=$2",[businessId,record]);
+    expect(legacyRows.rows).toEqual([{n:0}]);
     const admitted = (await workforce.tools(tokens[0]))!;
     await admin.query("update aicafe_workforce.employees set state='removed' where id=$1",[ids[0]]);
     expect(await workforce.tools(tokens[0])).toBeNull();
@@ -1901,6 +1926,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const tokens = new Map<string, string>();
     const savedTools = new Map<string, unknown>();
     const starts: Array<Record<string, unknown>> = [];
+    let peerCompleted = false;
+    let turnReads = 0;
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -1909,10 +1936,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (init?.method === "GET") {
           if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: savedTools.get(path.split("/agent_").at(-1)!) });
           if (path.endsWith("/sessions/session_3")) return Response.json({ id: "session_3", status: "in_progress", metadata: starts[2].metadata });
-          if (path.endsWith("/session_3/turns")) return Response.json({ data: [
-            { id: "delegate", subagent_id: "delegate", status: "completed" },
-            { id: "peer-root", subagent_id: null, status: "in_progress" },
-          ], has_more: false });
+          if (path.endsWith("/session_3/turns")) {
+            expect(new URL(String(request)).searchParams.get("order")).toBe("asc");
+            return Response.json({ data: [
+              { id: "delegate", subagent_id: "delegate", status: "completed" },
+              { id: "peer-root", subagent_id: null, status: peerCompleted ? "completed" : "in_progress" },
+              ...(peerCompleted ? [{ id: "later-root", subagent_id: null, status: "completed" }] : []),
+            ], has_more: false });
+          }
+          if (path.endsWith("/session_3/turns/peer-root/items")) {
+            turnReads++;
+            return Response.json({ data: [
+              { type: "message", role: "assistant", turn_id: "peer-root", phase: "commentary", content: [{ type: "output_text", text: "Working on it." }] },
+              { type: "message", role: "assistant", turn_id: "delegate", phase: "final_answer", content: [{ type: "output_text", text: "Unrelated delegated detail." }] },
+              { type: "message", role: "assistant", turn_id: "peer-root", phase: "final_answer", content: [{ type: "output_text", text: "Verified packaging count: 84." }] },
+            ], has_more: false });
+          }
+          if (path.endsWith("/session_3/items")) throw new Error("Do not retrieve the colleague's entire transcript");
           return Response.json({ data: [], has_more: false });
         }
         const body = JSON.parse(String(init?.body));
@@ -1957,7 +1997,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(starts[2].vault_ids).toEqual(starts[1].vault_ids);
     expect(starts[2].vault_ids).not.toEqual(starts[0].vault_ids);
     expect(savedTools.get(colleague)).toEqual(expect.arrayContaining([{ type: "automations" }]));
-    expect(await tools.coworkerResult("session_3")).toMatchObject({ status: "in_progress" });
+    expect(await tools.coworkerResult("session_3")).toEqual({ status: "in_progress", messages: [] });
+    expect(turnReads).toBe(0);
+    peerCompleted = true;
+    expect(await tools.coworkerResult("session_3")).toEqual({ status: "completed", messages: ["Verified packaging count: 84."] });
+    expect(turnReads).toBe(1);
     const indexed = [];
     for await (const sessionId of workforce.employeeSessionIds(await workforce.employee(owner, colleague))) indexed.push(sessionId);
     expect(indexed).toEqual(["session_2", "session_3"]);

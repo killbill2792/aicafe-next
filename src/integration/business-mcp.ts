@@ -3,8 +3,6 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import { presentTool, createPresentationTools } from "../application/generative-ui";
 
-type Learning = { topic: string; lesson: string; source: string };
-
 
 /** The vocabulary schema as the MCP SDK takes it; the SDK publishes it back as JSON Schema with its recursion intact. */
 const presentSchema = z.fromJSONSchema(presentTool.parameters as Parameters<typeof z.fromJSONSchema>[0]);
@@ -41,9 +39,6 @@ export type EmployeeTools = {
   knowledge?: CafeKnowledgeTools;
   releaseResponse: (response: Response) => Promise<Response>;
   profile: () => Promise<unknown>;
-  lessons: (search?: string) => Promise<unknown>;
-  learn: (id: string, learning: Learning) => Promise<unknown>;
-  revise: (id: string, revision: number, learning?: Learning) => Promise<unknown>;
   coworkers: () => Promise<unknown>;
   askCoworker: (employeeId: string, requestId: string, objective: string) => Promise<unknown>;
   coworkerResult: (sessionId: string) => Promise<unknown>;
@@ -159,28 +154,10 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   if (tools.privateNotes) {
     const privateNotes = tools.privateNotes;
     server.registerTool("private_notes", {
-      description: "Access your individual OpenAI memory notes, separate from shared café memory. Decide when personal working experience is useful to retain or recall. List returns native note paths, IDs and revisions without contents; use the last returned ID as after to continue a page. Read only the relevant note. Create a note with a meaningful path; use the current revision for update or deletion. If a create result is uncertain, check the existing notes rather than blindly retrying. Keep private content out of shared notes.",
+      description: "Access your individual OpenAI memory notes, separate from shared café memory. Includes employee-specific owner instructions, working preferences and experience, even when not confidential. List returns native note paths, IDs and revisions; use after for pagination. Use the current revision for updates or deletion. If a create is uncertain, check existing notes before retrying.",
       inputSchema: { request: privateNoteRequest },
     }, ({ request }) => result(() => privateNotes(request)));
   }
-  if (!tools.nativeLearning) {
-  server.registerTool("employee_lessons", {
-    description: "Read your private retained lessons and owner corrections from previous work. Optionally search relevant terms or quoted phrases.",
-    inputSchema: { search: z.string().min(1).optional() },
-    annotations: { readOnlyHint: true },
-  }, ({ search }) => result(() => tools.lessons(search)));
-  server.registerTool("remember_lesson", {
-    description: "Store an employee lesson. The id identifies an idempotent write.",
-    inputSchema: { id: z.uuid(), ...learning },
-    annotations: { destructiveHint: false, idempotentHint: true },
-  }, ({ id, ...value }) => result(() => tools.learn(id, value)));
-  server.registerTool("revise_lesson", {
-    description: "Correct or retire a lesson you recorded. Omit replacement to retire it.",
-    inputSchema: { id: z.uuid(), revision: z.number().int().positive(), replacement: z.object(learning).optional() },
-  }, ({ id, revision, replacement }) => result(() => tools.revise(id, revision, replacement)));
-
-  }
-
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
@@ -212,7 +189,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     annotations: { destructiveHint: false },
   }, ({ employeeId, requestId, objective }) => result(() => tools.askCoworker(employeeId, requestId, objective)));
   server.registerTool("coworker_result", {
-    description: "Retrieve the status and result of a colleague’s managed session.",
+    description: "Retrieve the status and completed reply of the original colleague request, not the colleague’s later work or conversation history.",
     inputSchema: { sessionId: z.string().min(1) },
     annotations: { readOnlyHint: true },
   }, ({ sessionId }) => result(() => tools.coworkerResult(sessionId)));
