@@ -1115,7 +1115,31 @@ test("mobile composer remains stable: streamed text stays visible through the re
 });
 }
 
+test("maintained graphical registry renders diagram and owner-authorized map tiles",async({page},testInfo)=>{
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  let tiles=0;
+  await page.route("https://tile.openstreetmap.org/**",route=>{
+    tiles++;
+    return route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=","base64")});
+  });
+  const composer=page.locator(".aui-composer-root textarea");
+  await composer.fill("Fixture graphical registry");
+  await composer.press("Enter");
+  await expect(page.getByText("Graphical registry ready.",{exact:true})).toBeVisible({timeout:30000});
+  await expect(page.locator("[data-aui-mermaid-svg] svg")).toBeVisible();
+  await expect(page.getByText("Fixture café",{exact:true})).toBeVisible();
+  await expect(page.locator(".leaflet-container")).toHaveCount(0);
+  expect(tiles).toBe(0);
+  await page.getByRole("button",{name:"Load map from OpenStreetMap"}).click();
+  await expect(page.locator(".leaflet-marker-icon")).toHaveCount(2);
+  await expect.poll(()=>tiles).toBeGreaterThan(0);
+  await capture(page,"maintained-graphical-registry",testInfo);
+});
+
 test("native chart renders and exports without using the hosted computer",async({page},testInfo)=>{
+  page.on("console",m=>{if(m.text().includes("WIDGET_"))console.log("BROWSER",m.text())});
+
   test.skip(!desktop(testInfo));
   await signIn(page);
   const requests=[];
@@ -1159,6 +1183,7 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
   const widgetSurface=widget.locator("xpath=ancestor::*[contains(@class, 'generated-presentation')][1]");
   await expect(widgetSurface.getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
+  const originalWidgetFrame=await (await widget.locator("iframe").elementHandle()).contentFrame();
   await widgetSurface.getByRole("button",{name:"Open generated content"}).click();
   await expect(page.locator("[data-slot=canvas-split-document]").getByRole("complementary",{name:"Generated content"})).toBeVisible();
   // Native top-layer positioning must preserve the SAME iframe and its local
@@ -1166,6 +1191,7 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(widgetSurface).toHaveAttribute("popover","manual");
   await expect.poll(()=>widgetSurface.evaluate(el=>el.matches(":popover-open"))).toBe(true);
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
+  expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
   await expect.poll(async()=>{
     const [surface,target]=await Promise.all([widgetSurface.boundingBox(),page.locator("#generated-content-panel").boundingBox()]);
     return surface&&target?Math.max(Math.abs(surface.x-target.x),Math.abs(surface.y-target.y),Math.abs(surface.width-target.width),Math.abs(surface.height-target.height)):Infinity;

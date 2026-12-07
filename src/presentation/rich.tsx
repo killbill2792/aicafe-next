@@ -1,11 +1,13 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState, useAui } from "@assistant-ui/react";
-import { Component, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Component, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { download, safeName } from "./file-export";
 import { Maximize2, Monitor } from "lucide-react";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
+import { styledGenerativeUILibrary } from "./assistant-ui/elements/generative-ui";
+import { CollapsibleRoot, CollapsibleTrigger, CollapsibleContent } from "./assistant-ui/elements/collapsible-root";
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { createWidgetToolkit } from "generative-frame/assistant-ui";
 import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
@@ -38,8 +40,20 @@ function DocumentLink({ title, byline, markdown }: { title?: string; byline?: st
  * The vocabulary the owner's client renders: Assistant UI's default generative UI library, plus `Document`, which
  * opens beside the conversation. The names and schemas are the ones employees are given (`generative-ui.ts`).
  */
+const NativeMap = styledGenerativeUILibrary.Map!;
+const MapSummary = defaultGenerativeUILibrary.Map!.render;
+const MapGraphic = NativeMap.render;
+
 export const ownerComponentLibrary = {
   ...defaultGenerativeUILibrary,
+  Diagram: styledGenerativeUILibrary.Diagram!,
+  Map: { ...NativeMap, render: (props: React.ComponentProps<typeof MapGraphic>) => (
+    <CollapsibleRoot>
+      <MapSummary {...props}/>
+      <CollapsibleTrigger className="chip-btn">Load map from OpenStreetMap</CollapsibleTrigger>
+      <CollapsibleContent><MapGraphic {...props}/></CollapsibleContent>
+    </CollapsibleRoot>
+  ) },
   Document: { ...documentComponent, render: (props: { title?: string; byline?: string; markdown?: string }) => <DocumentLink {...props} /> },
 } satisfies GenerativeUILibrary;
 
@@ -128,6 +142,10 @@ function PresentSurface(props: PresentProps) {
   return <ExpandablePresentation toolCallId={props.toolCallId} title="Generated content"><Renderer {...props} /></ExpandablePresentation>;
 }
 function SavedWidgetSurface({props,Renderer}:{props:PresentProps;Renderer:React.ComponentType<PresentProps>}) {
+  const debugId=useRef(Math.random().toString(36).slice(2));
+  useEffect(()=>{console.log("WIDGET_MOUNT",debugId.current,props.toolCallId);return()=>console.log("WIDGET_UNMOUNT",debugId.current,props.toolCallId)},[]);
+  useEffect(()=>console.log("WIDGET_UPDATE",debugId.current,props.toolCallId,props.artifact,JSON.stringify(props.unstable_interactions)),[props.artifact,props.unstable_interactions]);
+
   const aui=useAui();
   if(props.artifact==="widget_state_loading") return <p role="status">Loading widget settings…</p>;
   const latest=props.unstable_interactions?.entries.at(-1);

@@ -74,6 +74,13 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     const mode=input.match(/Fixture glow benchmark (static|rotating|stepped20|stepped10|motionpath|reduced)/)?.[1]??"unknown";
     return [reasoning("Fixture glow reasoning summary"),generated("employee_profile",{}, {name:"Fixture employee"}),text("assistant","Fixture checking inventory","commentary"),text("assistant",("Inventory coverage is stable and replenishment quantities reflect recent usage. Review cold brew and oat milk before the morning rush. ").repeat(6)+"Glow benchmark complete "+mode)];
   }
+  if(input.includes("Fixture graphical registry")) return [
+    present({_type:"Card",title:"Fixture graphical registry",children:[
+      {_type:"Diagram",code:"flowchart TD\n A[Inventory] --> B[Order]",title:"Synthetic stock"},
+      {_type:"Map",places:[{label:"Fixture café",lat:37.77,lng:-122.42},{label:"Fixture supplier",lat:37.78,lng:-122.41}],route:true}
+    ]}),
+    text("assistant","Graphical registry ready.")
+  ];
   if(input.includes("Fixture native widget report")) return [
     reasoning("Fixture public reasoning summary"),
     ...task("Fixture delegated stock analysis"),
