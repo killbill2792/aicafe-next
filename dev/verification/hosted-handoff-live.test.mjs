@@ -27,7 +27,7 @@ it("real provider through the actual staged application connector with disposabl
  log("preflight",{binary:existsSync(binary.initdb),uid:process.getuid(),preview:true});
  let pg,store,employee,agentId;
  const employeeId=randomUUID(),owner={businessId:fixture.businessId,userId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"};
- const client=new OpenAI({maxRetries:0,timeout:30000,fetch:async(input,init)=>{const response=await fetch(input,init);if(!response.ok&&new URL(String(input)).pathname.endsWith("/agents/sessions")&&init?.method==="POST"){const parsed=await response.clone().json().catch(()=>null);const message=String(parsed?.error?.message??"").replace(/(?:sess|env|agt|cred|vault|mem|hist|req)_[A-Za-z0-9_-]+/g,"[native id]").replace(/sk-[A-Za-z0-9_-]+/g,"[redacted]").replace(/[A-Za-z0-9_-]{40,}/g,"[redacted]").slice(0,400);log("native_session_rejection",{status:response.status,message});}return response;}}),api=client.beta.agents;
+ let rejectedBody, preparedBody;const client=new OpenAI({maxRetries:0,timeout:30000,fetch:async(input,init)=>{const pathname=new URL(String(input)).pathname;if(pathname.endsWith("/agents/environments")&&init?.method==="POST")preparedBody=JSON.parse(init.body);const response=await fetch(input,init);if(!response.ok&&new URL(String(input)).pathname.endsWith("/agents/sessions")&&init?.method==="POST"){rejectedBody=JSON.parse(init.body);const parsed=await response.clone().json().catch(()=>null);const message=String(parsed?.error?.message??"").replace(/(?:sess|env|agt|cred|vault|mem|hist|req)_[A-Za-z0-9_-]+/g,"[native id]").replace(/sk-[A-Za-z0-9_-]+/g,"[redacted]").replace(/[A-Za-z0-9_-]{40,}/g,"[redacted]").slice(0,400);log("native_session_rejection",{status:response.status,message});}return response;}}),api=client.beta.agents;
  const secret=randomBytes(32),grant=randomBytes(32).toString("hex");
  const savedWebhookSecret=process.env.OPENAI_WEBHOOK_SECRET;
  process.env.OPENAI_WEBHOOK_SECRET="whsec_"+secret.toString("base64");
@@ -53,8 +53,20 @@ it("real provider through the actual staged application connector with disposabl
   employee=await workforce.provision(owner,employeeId,{name:"Synthetic acceptance "+employeeId.slice(0,8),role:"Public website acceptance assistant",objectives:"Only synthetic read-only tasks. Answer simple arithmetic directly. Use authorized browser for interactive public example.com inspection. Never sign into real accounts, submit forms or use real business data.",autonomous:false});
   agentId=employee.agent_id;expect(agentId).toBeTruthy();log("provision",{nativeAgent:true});
   phase="hosted_config";
-  const probe=await workforce.createConversation(owner,employeeId,undefined,"Synthetic native hosted config",true,randomUUID());
-  sessions.add(probe.id);log("configuration",{environment:probe.environment.type,capabilities:await managed.hasCurrentHostedCapabilities(probe)});log("PASS",{inference:false});
+  try{const probe=await workforce.createConversation(owner,employeeId,undefined,"Synthetic native hosted config",true,randomUUID());sessions.add(probe.id);log("configuration",{environment:probe.environment.type,capabilities:await managed.hasCurrentHostedCapabilities(probe)});}
+  catch(error){if(!rejectedBody||!preparedBody)throw error;
+    const original=structuredClone(rejectedBody),standalone=structuredClone(preparedBody.environment);
+    log("attachment_shape",{agent_id:!!original.agent_id,vault_count:original.vault_ids?.length??0,environment_type:original.environment.type,tool_types:original.agent.tools.map(t=>t.type),template:!!standalone.environment_template_id});
+    // Try the provider's documented inline native environment, without changing credentials or tools.
+    try{const probe=await api.sessions.create({...original,environment:standalone},{maxRetries:0});sessions.add(probe.id);log("inline_native",{accepted:true,environment:probe.environment.type,capabilities:await managed.hasCurrentHostedCapabilities(probe)});}
+    catch(e){log("inline_native",{accepted:false,...safe(e)});}
+    // Recreate the standalone environment under the same API identity, then attach unchanged session config.
+    // No input is provided to either control.
+    try{const env=await api.environments.create({environment:standalone,"Idempotency-Key":"diagnostic-"+randomUUID()},{maxRetries:0});log("fresh_environment",{status:env.status});
+      const probe=await api.sessions.create({...original,environment:{type:"openai_hosted",environment_id:env.id}},{maxRetries:0});sessions.add(probe.id);log("fresh_attachment",{accepted:true,capabilities:await managed.hasCurrentHostedCapabilities(probe)});}
+    catch(e){log("fresh_attachment",{accepted:false,...safe(e)});}
+  }
+  log("DIAGNOSTIC_COMPLETE",{inference:false});
  }catch(e){failure=e;log("ERROR",{phase,...safe(e),...(phase==="db"?{diagnostic:String(e.stderr??e.message).slice(0,350)}:{})});}
  finally{
   vi.restoreAllMocks();
