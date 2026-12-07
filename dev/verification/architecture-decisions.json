@@ -7171,6 +7171,11 @@
           "name": "Native task selectors and maintained Markdown privacy",
           "reference": "https://github.com/assistant-ui/assistant-ui/tree/d74944a521694360c1e7109959be33283cf1ccab/packages/ui/src/components/react/assistant-ui/elements",
           "result": "Use registry AgentStatus/TaskTray on runtime thread.tasks, and maintained MarkdownText with explicit empty remote image origin policy. No duplicate task store, custom image gate, or dependency upgrade."
+        },
+        {
+          "name": "Native Interactables snapshot transport",
+          "reference": "https://www.assistant-ui.com/docs/tools/interactables#send-the-tools-and-state-to-the-model",
+          "result": "Use the installed scope and exported native snapshot readers/formatter at the existing explicit input boundary. No custom state engine or generic dynamic tool upload. Current session tools replacement, browser-only execution and version rehydration need separate evidence before full parity."
         }
       ],
       "ownership": "Assistant UI owns presentation and native registry/execution semantics, OpenAI owns conversation and saved items, existing business MCP/grant and dispatch receipt own authorization. No additional storage or service. Existing widget interaction endpoint preserves state per native call including edits. #39 recovery remains distinct.",
@@ -7346,13 +7351,17 @@
         {
           "path": "src/presentation/design/system.css",
           "observation": "Combined browser run 47718039467 failed 10 journeys; registry sample CanvasSplit adds viewport containment, so existing full-height grid is restored using display:contents for the native slots. No second scroll container or app state; exact-head browser proof pending."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Native full/partial snapshot strings included in the same explicit input, no extra turn for empty input. Previous 74a42d9 deterministic passed; browser run cancelled by newer commit, not green. New run 47723487328 stopped at architecture gate."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "736837f4f5fed497d192ae295120d83bdf0c5456f2365b6ee2528bf65743edba"
+          "after": "27636069bcc26843e8b86fd87bb4b7673cd40db0f6f81bce87ed8b713dbcbcf4"
         },
         {
           "id": "artifact:app/api/employee-mcp/route.ts",
@@ -7377,7 +7386,7 @@
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "736837f4f5fed497d192ae295120d83bdf0c5456f2365b6ee2528bf65743edba"
+          "after": "27636069bcc26843e8b86fd87bb4b7673cd40db0f6f81bce87ed8b713dbcbcf4"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
@@ -7575,6 +7584,11 @@
           "after": "c44a3c6ce0744a2e44bd76ec5111ee94b13d71fd6158028c941c996850dddadc"
         },
         {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "9cc1d2584fca0a32a45f7cdb7fb488c36e81226c73e3462fb0384ef4a2e4d7fc",
+          "after": "3a132919f05b4fb8cc8e742f9ba4ad9ccebe0a8a8e83a6548419aa5e19c037ff"
+        },
+        {
           "id": "artifact:src/presentation/design/system.css",
           "before": "d8253e96215fc184cba60f4f1fa740c41115820275c8b53b2ad8c74c90a9c5d1",
           "after": "516d3b978b1b70093b114675f799d03816c5df3728a463573e1f6ff397a00d92"
@@ -7587,12 +7601,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "f18a465daf842e021d796ae5828f7648264b296b5bd7d141981550687a148c7e"
+          "after": "580efa8879c0261c92e38e936ee28300f3ef67f2d90434e81538db2bbad288ce"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "a8b091d38521461fbeb47727cddffa8f5407e4a8ecf1ada97bcf974e43bb9a48"
+          "after": "057b1bbda29320c3460404212ac7f0c9be9c8338b8e71cb335916526d0be176c"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
