@@ -1,0 +1,2 @@
+# Native Skill publication uses repository bytes; keep checkout byte-identical on Windows.
+skills/workforce/** text eol=lf

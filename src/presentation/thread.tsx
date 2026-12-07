@@ -187,11 +187,14 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
             {managed.failure && (
               <div className="banner bad" role="status"><Icon n="alert" /><span>{managed.failure}</span></div>
             )}
+            {history.status === "failed" && employee.state === "active" && (
+              <div className="banner bad" role="status"><Icon n="alert" /><span>This native session has ended. Review saved work and continue unfinished work in a new conversation.</span><button className="chip-btn" onClick={() => nav.go({ name: "home", employee: employee.id })}>New conversation</button></div>
+            )}
             {managed.reconnecting && <div role="status"><ConnectionState phase="reconnecting" className="aui-kit" />{managed.connectionIssue && <p className="status-line">{managed.connectionIssue}</p>}</div>}
             {computerApproval && <div className="banner" role="status"><Icon n="alert" /><span>Computer needs your input.</span><button className="chip-btn" onClick={() => nav.openPanel({kind:"computer",conversationId:conversation.id})}>Open request</button></div>}
             {managed.widgetFailure && <div className="banner" role="status">{managed.widgetFailure}</div>}
             {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}
-            {managed.connected && employee.state === "active" && managed.unconfirmed.length > 0 && (
+            {managed.connected && employee.state === "active" && history.status !== "failed" && history.status !== "budget_reached" && managed.unconfirmed.length > 0 && (
               <div className="btnrow" aria-label="Unconfirmed submissions">
                 {managed.unconfirmed.map((key, index) => (
                   <button className="btn" key={key} onClick={() => void managed.retryInput(key).catch(() => {})}>

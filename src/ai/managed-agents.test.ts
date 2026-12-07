@@ -123,7 +123,7 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
   expect(calls[2].body).toMatchObject({ environment: { files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }] } });
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
-  expect(calls[2].body.agent).toEqual({ model: "configured-model", instructions: "Owner presentation objective", tools: [
+  expect(calls[2].body.agent).toEqual({ model: "configured-model", multi_agent: { enabled: true }, instructions: "Owner presentation objective", tools: [
     { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
       credential_id: "cred-1", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
     { type: "web_search" }, { type: "automations" }, connector, { type: "computer_use", include_screenshots: true },
@@ -422,4 +422,52 @@ it("adds the native document update tool without replacing credentials or unrela
   ]}}]);
   await expect(agents.updateDocumentTool({...native,agent:{tools:[{...mcp,server_label:"unknown"}]}} as unknown as Session,update,"scope","x-scope")).rejects.toThrow("Cannot safely preserve");
   expect(requests).toHaveLength(1);
+
+});
+
+it("reconciles stale saved instructions and idle session function discovery without altering native capabilities or credentials", async () => {
+  const mcp = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/mcp" } };
+  const credentialMcp = { ...mcp, credential_id: "fixture-vault-credential" };
+  const oldFunction = { type: "function", name: "prompt_user", description: "Old definition", async: false, defer_loading: false, parameters: { type: "object" } };
+  const currentFunction = { ...oldFunction, description: "Current native definition", defer_loading: true, type: "function" as const };
+  const unrelated = [{ type: "web_search" }, { type: "automations" }, { type: "memory", store_id: "private-native" },
+    { type: "history", store_id: "history-native" }, { type: "computer_use", include_screenshots: true }];
+  const original = { model: "old-model", instructions: "Use PostgreSQL for memory.", tools: [mcp, oldFunction], multi_agent: { enabled: true } };
+  const session = { id: "session", status: "idle", agent: { model: "old-model", tools: [credentialMcp, oldFunction, ...unrelated] } };
+  const writes: Array<{ path: string; body: Record<string, unknown> }> = [];
+  const client = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
+    const path = new URL(String(request)).pathname;
+    if (init?.method === "GET") return Response.json(path.includes("/sessions/") ? session : original);
+    const body = JSON.parse(String(init?.body));
+    writes.push({ path, body });
+    if (path.endsWith("/events")) return new Response(null, { status: 202 });
+    if (path.includes("/sessions/")) {
+      Object.assign(session.agent, body.agent);
+      // Native session readback omits tool_search even when accepted.
+      session.agent.tools = session.agent.tools.filter(tool => tool.type !== "tool_search");
+      return Response.json(session);
+    }
+    Object.assign(original, body); return Response.json(original);
+  } });
+  const agents = new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp", [currentFunction]);
+  const tools = await agents.sessionTools("saved", "Own café outcomes.");
+  expect(tools).toEqual(expect.arrayContaining([currentFunction, { type: "tool_search" }]));
+  await agents.steer("session", [{ type: "input_text", text: "Continue" }], "native-event-key");
+  await agents.steer("session", [{ type: "input_text", text: "Next" }], "native-event-key-2");
+  expect(writes[0]).toEqual({ path: "/v1/agents/saved", body: { model: "gpt-6-luna", instructions: "Own café outcomes." } });
+  expect(writes[1]).toMatchObject({ path: "/v1/agents/sessions/session", body: { agent: { model: "gpt-6-luna",
+    tools: [credentialMcp, ...unrelated, currentFunction, { type: "tool_search" }] } } });
+  expect(writes.filter(call => call.path === "/v1/agents/sessions/session")).toHaveLength(1);
+});
+
+it("does not send a new steering message to an active turn using the previous model", async () => {
+  let requests = 0;
+  const client = new OpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async (_request,init)=>{
+    requests++;
+    expect(init?.method).toBe("GET");
+    return Response.json({id:"legacy",status:"in_progress",agent:{model:"old-model",tools:[]}});
+  }});
+  const agents = new ManagedAgents(client,"gpt-6-luna","https://fixture.test/mcp");
+  await expect(agents.steer("legacy",[{type:"input_text",text:"Continue"}],"fixture-key")).rejects.toThrow("Stop the previous model");
+  expect(requests).toBe(1);
 });

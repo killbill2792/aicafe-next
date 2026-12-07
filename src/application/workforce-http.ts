@@ -63,6 +63,23 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
       return json({ routines });
     });
   }
+  if (request.method === "GET" && scheduleId) {
+    return workforce.withEmployeeRead(owner, employee.id, async (current) => {
+      const existing = await workforce.agents.routine(scheduleId);
+      if (existing.target.type !== "existing_session") throw new AccessError(404, "Routine unavailable.");
+      await workforce.verifyRoutineSession(current, existing.target.session_id);
+      const delivery = await workforce.agents.latestRoutineDelivery(existing.id);
+      // Native invocation session_id identifies the receiving session, not a
+      // particular completed turn. Never link a session outside this scope.
+      const deliveredSessionId = delivery?.session_id === existing.target.session_id
+        ? existing.target.session_id : null;
+      return json({ ...routineSummary(existing), latestDelivery: delivery ? {
+        id: delivery.id, sessionId: deliveredSessionId,
+        status: delivery.status, createdAt: delivery.created_at, scheduledAt: delivery.scheduled_at,
+        source: delivery.source.type,
+      } : null });
+    });
+  }
   const result = await workforce.store.lock(employee.id, (connection) => workforce.withOwnerAuthority(connection, owner, async () => {
     const current = await workforce.store.authorizedEmployee(owner, employee.id, connection);
     if (!current || current.state !== "active") throw new AccessError(409, "The employee is paused.");
@@ -81,7 +98,15 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
         z.object({ operation: z.literal("resume") }),
         z.object({ operation: z.literal("edit"), schedule: routine }),
       ]));
-      if (update.operation === "resume") return json(routineSummary(await workforce.agents.resumeRoutine(existing.id)));
+      if (update.operation === "resume") {
+        if (workforce.nativeLearning) {
+          const session = await workforce.agents.session(sessionId);
+          await workforce.restoreNativeLearning(current, session, async () => {
+            if (!await workforce.store.authorizedEmployee(owner, employee.id, connection)) throw new AccessError(403, "Employee authority changed.");
+          });
+        }
+        return json(routineSummary(await workforce.agents.resumeRoutine(existing.id)));
+      }
       if (update.operation === "pause") return json(routineSummary(await workforce.agents.pauseRoutine(existing.id)));
       const { type, instructions, ...timing } = update.schedule;
       if (type !== existing.type) throw new AccessError(400, "Create a new routine to change its schedule type.");
@@ -213,11 +238,20 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (operation === "routines") return await schedules(request, workforce, owner, employee, child);
     if (operation === "lessons") {
-      if (request.method === "GET" && !child) {
+      if (workforce.nativeLearning) {
+        if (request.method === "GET" && !child) return json({ lessons: await workforce.nativeLessons(owner, id) });
+        if (request.method === "PATCH" && child) {
+          const { revision, scope, replacement } = await input(request, z.object({
+            revision: z.number().int().positive(), scope: z.enum(["private", "cafe"]), replacement: z.object({ content: text }).optional(),
+          }));
+          return json(await workforce.reviseNativeLesson(owner, id, child, scope, revision, replacement?.content));
+        }
+      }
+      if (!workforce.nativeLearning && request.method === "GET" && !child) {
         return await workforce.withEmployeeRead(owner, id, async (current, connection) =>
           json({ lessons: await workforce.store.lessons(current, connection) }));
       }
-      if (request.method === "PATCH" && uuid.safeParse(child).success) {
+      if (!workforce.nativeLearning && request.method === "PATCH" && uuid.safeParse(child).success) {
         const { revision, replacement } = await input(request, changeLesson);
         const result = await workforce.withEmployeeRead(owner, id, (current, connection) =>
           workforce.store.reviseLesson(current, child, revision, "owner", replacement, connection));

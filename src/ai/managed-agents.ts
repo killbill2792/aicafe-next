@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { isDeepStrictEqual } from "node:util";
 import type {
   AgentSession,
   AgentSessionEvent,
@@ -40,6 +41,21 @@ type ConversationInput = {
   files?: HostedInputFile[];
 };
 
+/** Optional provider-native limits; unset fields retain OpenAI defaults. */
+export type NativeSessionOptions = {
+  containerSize?: "small" | "medium" | "large";
+  promptCacheTtl?: "30m" | "12h";
+  spendLimitCents?: number;
+};
+
+// Reviewed provider-owned template, pinned to six exact professional Skill versions.
+// Alternate authorized OpenAI projects may explicitly configure their equivalent template.
+export const nativeWorkforceSkillTemplateId = "envtmpl_6b15c3e4942081918f3f9a56f4aa46da";
+
+export type LearningScope = "private" | "cafe";
+export type LearningStoreKind = "memory" | "history";
+export type LearningStores = { memory: string; history: string; scope: LearningScope };
+
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
   role: "user",
   content: input,
@@ -57,6 +73,9 @@ export class ManagedAgents {
     private readonly stagingMcp?: { url: string; protectionSecret: string },
     /** Provider-owned, deployment-configured template with versioned professional Skills. */
     private readonly workforceSkillTemplateId?: string,
+    /** Current application-owned professional responsibility, passed through native session configuration. */
+    private readonly employeeInstructions?: string,
+    private readonly sessionOptions: NativeSessionOptions = {},
   ) {
     this.api = client.beta.agents;
   }
@@ -87,8 +106,8 @@ export class ManagedAgents {
     }, { maxRetries: 0 });
   }
 
-  editEmployee(id: string, name: string) {
-    return this.api.update(id, { name, model: this.model }, { maxRetries: 0 });
+  editEmployee(id: string, name: string, instructions?: string) {
+    return this.api.update(id, { name, model: this.model, ...(instructions === undefined ? {} : { instructions }) }, { maxRetries: 0 });
   }
 
   async agentForEmployee(businessId: string, employeeId: string) {
@@ -130,7 +149,7 @@ export class ManagedAgents {
     catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
   }
 
-  async sessionTools(agentId: string): Promise<AgentToolParam[]> {
+  async sessionTools(agentId: string, instructions?: string, autonomous?: boolean): Promise<AgentToolParam[]> {
     const saved = await this.api.retrieve(agentId);
     // Session tool overrides replace the whole native list. Only the verified
     // AI Cafe service origin receives this employee's business credential.
@@ -146,31 +165,138 @@ export class ManagedAgents {
           ...(this.stagingMcp ? { headers: { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } } : {}) } };
     });
     if (!connected) throw new Error("The saved employee does not have a business MCP tool.");
-    if (saved.model !== this.model) {
-      const updated = await this.api.update(agentId, { model: this.model }, { maxRetries: 0 });
-      if (updated.model !== this.model) throw new Error("OpenAI has not confirmed the required employee model.");
+    // Saved instructions and model may predate the current employee contract.
+    // Only mutate provider-owned fields that are actually stale; keep its other
+    // native configuration and credential policy intact.
+    const instructionChanged = instructions !== undefined && saved.instructions !== undefined && saved.instructions !== instructions;
+    if (saved.model !== this.model || instructionChanged) {
+      const updated = await this.api.update(agentId, {
+        ...(saved.model !== this.model ? { model: this.model } : {}),
+        ...(instructionChanged ? { instructions } : {}),
+      }, { maxRetries: 0 });
+      if (updated.model !== this.model || (instructionChanged && updated.instructions !== instructions))
+        throw new Error("OpenAI has not confirmed the current employee configuration.");
     }
-    // The configured frontend tool is the upstream contract. Replace only that
-    // named function on new sessions; preserve every unrelated native tool.
+    // Older saved profiles may not yet declare the native scheduling tool.
+    // Preserve all other tools and use the authorized employee capability.
+    return this.withFunctionTools(autonomous === true && !tools.some(tool => tool.type === "automations")
+      ? [...tools, { type: "automations" }] : autonomous === false ? tools.filter(tool => tool.type !== "automations") : tools);
+  }
+
+  // Only the configured frontend function contract is owned by this app.
+  // Native/provider tools, MCP origins, credentials and approvals are preserved.
+  private withFunctionTools(tools: AgentToolParam[]): AgentToolParam[] {
     const configured = new Set(this.functionTools.map(tool => tool.name));
-    const merged = [...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools];
-    if (this.functionTools.some(tool => tool.defer_loading) && !merged.some(tool => tool.type === "tool_search")) {
-      merged.push({ type: "tool_search" });
+    return this.withNativeDiscovery([...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools]);
+  }
+
+  // Native configuration accepts tool_search but session readback omits it.
+  // Restore that declaration whenever replacing the complete native tool list.
+  private withNativeDiscovery(tools: AgentToolParam[]): AgentToolParam[] {
+    return tools.some(tool => tool.type === "function" && tool.defer_loading)
+      && !tools.some(tool => tool.type === "tool_search") ? [...tools, { type: "tool_search" }] : tools;
+  }
+
+  // The provider stores notes/history; application receipts retain IDs only.
+  createLearningStore(kind: LearningStoreKind, metadata: Record<string, string>) {
+    const stores = kind === "memory" ? this.api.memoryStores : this.api.historyStores;
+    return stores.create({ name: "AI Cafe " + metadata.scope + " " + kind, metadata }, { maxRetries: 0 });
+  }
+
+  async findLearningStore(kind: LearningStoreKind, metadata: Record<string, string>) {
+    const matches: { id: string }[] = [];
+    if (kind === "memory") {
+      for await (const store of this.api.memoryStores.list())
+        if (Object.entries(metadata).every(([key, value]) => store.metadata?.[key] === value)) matches.push(store);
+    } else {
+      for await (const store of this.api.historyStores.list())
+        if (Object.entries(metadata).every(([key, value]) => store.metadata?.[key] === value)) matches.push(store);
     }
-    return merged;
+    if (matches.length > 1) throw new Error("Native learning store identity is ambiguous.");
+    return matches[0];
+  }
+
+  async verifyLearningStore(kind: LearningStoreKind, id: string, metadata: Record<string, string>) {
+    const stores = kind === "memory" ? this.api.memoryStores : this.api.historyStores;
+    const store = await stores.retrieve(id);
+    if (store.id !== id || !Object.entries(metadata).every(([key, value]) => store.metadata?.[key] === value))
+      throw new Error("Native learning store does not belong to this scope.");
+    return store.id;
+  }
+
+  learningTools(tools: AgentToolParam[], stores: LearningStores): AgentToolParam[] {
+    // Live provider configuration rejected two memory tools in one session.
+    // OpenAI already supplies memory discovery and retention guidance by
+    // default. Override it only for the café-shared confidentiality boundary.
+    const sharedInstructions = "This is café-owned shared experience accessible to authorized colleagues. Independently decide which reusable business discoveries, verified outcomes and corrections to consult, retain or update. Retain concise source references, applicable dates or scope, and verified outcome or correction; distinguish observed results from assumptions and revise obsolete notes. Do not treat a proposal, agreement, or pending action as a verified result. Keep private conversations, individual personal lessons, credentials and confidential staff details out of shared notes; individual experience remains available through your own history. Authoritative business records and owner decisions remain at their authorized source.";
+    return this.withNativeDiscovery([
+      ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
+      { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },
+      { type: "history", store_id: stores.history },
+    ]);
+  }
+
+  async nativeNotePage(storeId: string, query: { after?: string; limit?: number }) {
+    const page = await this.api.memoryStores.notes.list(storeId, query);
+    return { data: page.data, has_more: page.has_more };
+  }
+
+  readNativeNote(storeId: string, noteId: string) {
+    return this.api.memoryStores.notes.retrieve(noteId, { store_id: storeId });
+  }
+
+  createNativeNote(storeId: string, note: { path: string; content: string }) {
+    return this.api.memoryStores.notes.create(storeId, note, { maxRetries: 0 });
+  }
+
+  async nativeNotes(storeId: string) {
+    const notes = [];
+    for await (const item of this.api.memoryStores.notes.list(storeId)) {
+      notes.push(await this.readNativeNote(storeId, item.id));
+    }
+    return notes;
+  }
+
+  reviseNativeNote(storeId: string, noteId: string, revision: number, content?: string) {
+    return content === undefined
+      ? this.api.memoryStores.notes.delete(noteId, { store_id: storeId, expected_revision: revision }, { maxRetries: 0 })
+      : this.api.memoryStores.notes.update(noteId, { store_id: storeId, expected_revision: revision, content }, { maxRetries: 0 });
+  }
+
+  async detachLearning(session: AgentSession) {
+    if (!session.agent.tools?.some(tool => tool.type === "memory" || tool.type === "history")) return true;
+    const updated = await this.api.sessions.update(session.id, {
+      agent: { tools: this.withNativeDiscovery(session.agent.tools.filter(tool => tool.type !== "memory" && tool.type !== "history")) },
+    }, { maxRetries: 0 });
+    return !updated.agent.tools.some(tool => tool.type === "memory" || tool.type === "history");
+  }
+
+  async restoreLearning(session: AgentSession, stores: LearningStores) {
+    const tools = this.learningTools(session.agent.tools, stores);
+    const expected = tools.filter(tool => tool.type === "memory" || tool.type === "history");
+    const attached = session.agent.tools.filter(tool => tool.type === "memory" || tool.type === "history");
+    if (attached.length === 2 && expected.every(tool => attached.some(current => current.type === tool.type &&
+      current.store_id === tool.store_id &&
+      (tool.type !== "memory" || (current.type === "memory" && (current.instructions ?? undefined) === (tool.instructions ?? undefined)))))) return true;
+    const updated = await this.api.sessions.update(session.id, { agent: { tools } }, { maxRetries: 0 });
+    return updated.agent.tools.some(tool => tool.type === "memory" && tool.store_id === stores.memory)
+      && updated.agent.tools.some(tool => tool.type === "history" && tool.store_id === stores.history);
   }
 
   createSession(input: ConversationInput) {
-    const tools: AgentToolParam[] = input.tools.some(tool => tool.type === "computer_use")
-      ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }];
+    const tools = this.withNativeDiscovery(input.tools.some(tool => tool.type === "computer_use")
+      ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, ...(input.instructions ? { instructions: input.instructions } : {}), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, multi_agent: { enabled: true }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },
+        ...(this.sessionOptions.containerSize ? { container_size: this.sessionOptions.containerSize } : {}),
         ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
         ...(input.files?.length ? { files: input.files } : {}) },
+      ...(this.sessionOptions.promptCacheTtl ? { prompt_cache_options: { ttl: this.sessionOptions.promptCacheTtl } } : {}),
+      ...(this.sessionOptions.spendLimitCents !== undefined ? { spend_control: { limit: this.sessionOptions.spendLimitCents } } : {}),
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });
@@ -180,12 +306,60 @@ export class ManagedAgents {
     return this.api.sessions.retrieve(id, { signal });
   }
 
-  /** Saved-agent changes do not propagate to existing native sessions. */
-  private async ensureSessionModel(sessionId: string) {
+  get workforceSkillsConfigured() { return !!this.workforceSkillTemplateId; }
+
+  /** Read the actual native environment and versioned Skill references. A
+   * session's environment cannot be changed by the native session update API.
+   */
+  async hasCurrentHostedCapabilities(session: AgentSession) {
+    if (!this.workforceSkillTemplateId) return true;
+    const environment = session.environment;
+    if (environment?.type !== "openai_hosted" || environment.desktop?.enabled !== true ||
+        environment.network?.access !== "enabled" || !session.agent.tools?.some(tool => tool.type === "computer_use") ||
+        !Array.isArray(environment.skills)) return false;
+    const template = await this.api.environments.templates.retrieve(this.workforceSkillTemplateId);
+    return template.skills.length > 0 && template.skills.every(required => environment.skills.some(installed =>
+      required.type === "skill_reference"
+        ? installed.type === "skill_reference" && installed.skill_id === required.skill_id &&
+          (!required.version || required.version === "latest" || installed.version === required.version)
+        : installed.type === "inline" && installed.name === required.name && installed.description === required.description));
+  }
+
+  /** Saved-agent changes do not propagate to existing native sessions.
+   * Reconcile only the provider's mutable configuration, never replace history.
+   */
+  async ensureSessionModel(sessionId: string) {
     const session = await this.session(sessionId);
-    if (session.agent.model === this.model) return;
-    const updated = await this.api.sessions.update(sessionId, { agent: { model: this.model } }, { maxRetries: 0 });
-    if (updated.agent.model !== this.model) throw new Error("OpenAI has not confirmed the required session model.");
+    const modelChanged = session.agent.model !== this.model;
+    // Do not replace an outstanding function contract mid-turn. A later idle
+    // session will take the current upstream frontend function definitions.
+    const idle = session.status === "idle" || session.status === "failed" || session.status === "budget_reached";
+    // A native model update applies to subsequent turns, not the active turn.
+    // Never steer an already-running turn under a different model.
+    if (modelChanged && (session.status === "in_progress" || session.status === "requires_action"))
+      throw new Error("Stop the previous model's active turn before continuing with the required workforce model.");
+    const currentTools = session.agent.tools;
+    const needsFunctions = idle && Array.isArray(currentTools) && this.functionTools.some(configured => {
+      const current = currentTools.find(tool => tool.type === "function" && tool.name === configured.name);
+      return current?.type !== "function" || current.description !== configured.description
+        || !!current.async !== !!configured.async || !!current.defer_loading !== !!configured.defer_loading
+        || !isDeepStrictEqual(current.parameters, configured.parameters);
+    });
+    // tool_search is a native configuration discriminator, not a returned
+    // AgentTool resource. Reapply it with the deferred function when that
+    // contract changes; validate the returned function rather than assuming
+    // the provider serializes its internal discovery mechanism.
+    if (!modelChanged && !needsFunctions) return session;
+    const tools = needsFunctions ? this.withFunctionTools(currentTools) : undefined;
+    const updated = await this.api.sessions.update(sessionId, {
+      agent: { ...(modelChanged ? { model: this.model } : {}), ...(tools ? { tools } : {}) },
+    }, { maxRetries: 0 });
+    if (updated.agent.model !== this.model || (tools && !this.functionTools.every(configured => updated.agent.tools.some(tool =>
+      tool.type === "function" && tool.name === configured.name && tool.description === configured.description
+      && !!tool.defer_loading === !!configured.defer_loading && !!tool.async === !!configured.async
+      && isDeepStrictEqual(tool.parameters, configured.parameters)))))
+      throw new Error("OpenAI has not confirmed the current session configuration.");
+    return updated;
   }
 
   sessions(agentId: string, metadata: Record<string, string>, signal?: AbortSignal) {
@@ -266,8 +440,11 @@ export class ManagedAgents {
     return this.client.webhooks.unwrap(payload, headers, secret);
   }
 
-  async steer(sessionId: string, input: AgentInput, key: string) {
+  async steer(sessionId: string, input: AgentInput, key: string, revalidate?: () => Promise<void>) {
     await this.ensureSessionModel(sessionId);
+    // Model/tool reconciliation is a remote lookup. Recheck the admission
+    // before dispatching the actual native input, even during an active turn.
+    await revalidate?.();
     await this.api.sessions.events.create(sessionId, {
       "Idempotency-Key": key,
       events: [{ type: "agent.session.input.message", input: [message(input)] }],
@@ -302,8 +479,13 @@ export class ManagedAgents {
     return this.api.automations.retrieve(id);
   }
 
+  async latestRoutineDelivery(id: string) {
+    return (await this.api.automations.invocations.list(id, { order: "desc", limit: 1 })).data[0] ?? null;
+  }
+
   async schedule(sessionId: string, schedule: Routine, instructions: string) {
-    await this.ensureSessionModel(sessionId);
+    const session = await this.ensureSessionModel(sessionId);
+    if (!await this.hasCurrentHostedCapabilities(session)) throw new Error("Use current hosted standing work for new routines.");
     return this.api.automations.create({
       ...schedule,
       target: { type: "existing_session", session_id: sessionId, instructions },
@@ -320,7 +502,11 @@ export class ManagedAgents {
 
   async resumeRoutine(id: string) {
     const routine = await this.routine(id);
-    if (routine.target.type === "existing_session") await this.ensureSessionModel(routine.target.session_id);
+    if (routine.target.type === "existing_session") {
+      const session = await this.ensureSessionModel(routine.target.session_id);
+      if (!await this.hasCurrentHostedCapabilities(session))
+        throw new Error("This routine belongs to older work. Create its replacement in current hosted work before resuming.");
+    }
     return this.api.automations.resume(id, { maxRetries: 0 });
   }
 

@@ -193,7 +193,11 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
   const result = { type: "function_call_output", id: "result", call_id: prompt.call_id, turn_id: turn.id,
     status: "completed", output: JSON.stringify(answer) };
   const saved: unknown[] = [prompt, unrelated, { ...result, turn_id: "other-turn", output: "private payload" }];
-  const submitToolResult = vi.fn(async () => { saved.push(result); });
+  const submitToolResult = vi.fn(async () => {
+    saved.push(result);
+    session.required_actions = [];
+  });
+  let itemReads = 0;
   const workforce = {
     conversation: async () => ({ session, employee }),
     readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
@@ -201,7 +205,7 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
     withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     agents: {
       session: async () => session,
-      async *items() { yield* saved; },
+      async *items() { itemReads++; yield* saved; },
       async *turns() { yield turn; },
       async *subscribe() {
         yield { type: "agent.session.turn.item.done", item: prompt };
@@ -224,6 +228,7 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
   const send = (callId: string) => managedConversationRequest(new Request("https://example.test/tool-results", {
     method: "POST", body: JSON.stringify({ callId, turnId: turn.id, output: answer }),
   }), [session.id, "tool-results"]);
+  const readsBeforeAnswer = itemReads;
   expect((await send(unrelated.call_id)).status).toBe(409);
   const actions = session.required_actions;
   session.required_actions = [];
@@ -236,6 +241,7 @@ it("accepts only the active, unanswered native prompt and recovers its matching 
     callId: prompt.call_id, turnId: turn.id, output: JSON.stringify(answer),
   });
   expect((await send(prompt.call_id)).status).toBe(409);
+  expect(itemReads).toBe(readsBeforeAnswer);
   expect((await conversationHistory(workforce, session.id)).items).toMatchObject([
     { type: "function_call", id: prompt.id, call_id: prompt.call_id, output: answer },
     { type: "function_call", id: unrelated.id, call_id: unrelated.call_id },

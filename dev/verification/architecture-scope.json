@@ -315,6 +315,56 @@
       "path": "lib/luna/workforce/foodon-reference.test.ts",
       "role": "test",
       "reason": "Vitest proof of installed ExcelJS parsing native Skill's pinned FoodOn source projection; no product loader or runtime import."
+    },
+    {
+      "path": "tests/cognitive-learning/acceptance.test.ts",
+      "role": "test",
+      "reason": "Vitest discovery entry for synthetic cognitive-learning checks and disposable app; no product entrypoint."
+    },
+    {
+      "path": "tests/cognitive-learning/disposable-learning.cjs",
+      "role": "test",
+      "reason": "Disposable PostgreSQL/employee MCP acceptance launcher, existing fixture and loopback test services only; not employee runtime."
+    },
+    {
+      "path": "tests/cognitive-learning/recorded-evidence.check.cjs",
+      "role": "test",
+      "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
+    },
+    {
+      "path": "tests/cognitive-learning/recorded-lifecycle.cjs",
+      "role": "test",
+      "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
+    },
+    {
+      "path": "tests/cognitive-learning/recorded-policy.check.cjs",
+      "role": "test",
+      "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
+    },
+    {
+      "path": "tests/cognitive-learning/recorded-policy.cjs",
+      "role": "test",
+      "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
+    },
+    {
+      "path": "tests/cognitive-learning/recorded-vendor.check.cjs",
+      "role": "test",
+      "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
+    },
+    {
+      "path": "tests/cognitive-learning/recorded-vendor.cjs",
+      "role": "test",
+      "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
+    },
+    {
+      "path": "tests/cognitive-learning/shared-knowledge-evidence.check.cjs",
+      "role": "test",
+      "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
+    },
+    {
+      "path": "tests/cognitive-learning/shared-knowledge-evidence.cjs",
+      "role": "test",
+      "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
     }
   ]
 }

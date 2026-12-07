@@ -29,7 +29,7 @@ export type RoutineSummary = {
   id: string;
   name: string;
   type: "periodic" | "once";
-  status: "active" | "paused";
+  status: "active" | "paused" | "completed";
   expression?: string;
   timezone?: string;
   run_at?: number;
@@ -39,13 +39,25 @@ export type RoutineSummary = {
   instructions?: string;
 };
 
+/** Provider delivery receipt, not an agent-turn or business-outcome status. */
+export type RoutineDelivery = {
+  id: string;
+  sessionId: string | null;
+  status: "queued" | "completed" | "failed" | "skipped";
+  createdAt: number;
+  scheduledAt: number | null;
+  source: "manual" | "automation";
+};
+export type RoutineDetailSummary = RoutineSummary & { latestDelivery: RoutineDelivery | null };
+
 export type LessonSummary = {
   id: string;
   topic: string;
   lesson: string;
   source: string;
   revision: number;
-  author: "employee" | "owner";
+  author: "employee" | "owner" | "native";
+  scope?: "private" | "cafe";
   updated_at: string;
 };
 

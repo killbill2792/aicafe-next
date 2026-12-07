@@ -15,6 +15,7 @@ const ownerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ownerEmail = "owner@example.test";
 const ownerPassword = "fixture-password";
 const workforceSkillTemplate = "fixture-professional-skills-template";
+const workforceSkillRefs = ["experiential-learning","finance","general-management","operations","people-management","revenue-growth"].map(name => ({type:"skill_reference",skill_id:"fixture-"+name,version:"1",name:"cafe-"+name,description:"Recorded professional Skill"}));
 
 function pgBin(name) {
   for (const dir of ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/local/bin", "/usr/bin"]) {
@@ -159,6 +160,8 @@ const now = () => Math.floor(Date.now() / 1000);
 
 function emulator() {
   const agents = new Map(), sessions = new Map(), automations = new Map(), vaults = new Map(), credentials = new Map();
+  // Test-only provider emulation; the application calls the pinned native SDK.
+  const memoryStores = new Map(), historyStores = new Map();
   const subscribers = new Map();
   const emit = (sessionId, event) => {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
@@ -169,7 +172,7 @@ function emulator() {
       const { authorization, headers, ...transport } = tool.transport;
       return { ...tool, transport };
     }) }, created_at: s.created, last_active_at: s.active,
-    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, desktop: { enabled: true } } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
+    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, desktop: { enabled: true }, network: { access: "enabled" }, skills: workforceSkillRefs } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
@@ -294,8 +297,35 @@ function emulator() {
     const send = (status, value) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
     const list = (data) => send(200, { object: "list", data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
     let m;
+    if (p === "/agents/environments/templates/"+workforceSkillTemplate && req.method === "GET") return send(200, {id:workforceSkillTemplate,desktop:{enabled:true},network:{access:"enabled"},skills:workforceSkillRefs});
     const matchesMetadata = (value) => [...url.searchParams].filter(([k]) => k.startsWith("metadata["))
       .every(([k, v]) => value.metadata?.[k.slice(9, -1)] === v);
+    if ((m = p.match(/^\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?(?:\/notes(?:\/([^/]+))?)?$/))) {
+      const stores = m[1] === "memory_stores" ? memoryStores : historyStores;
+      if (!m[2] && req.method === "POST") {
+        const store = { ...body, id: id(m[1] === "memory_stores" ? "memstore" : "histstore"), created_at: now(), notes: new Map() };
+        stores.set(store.id, store);
+        return send(200, store);
+      }
+      if (!m[2] && req.method === "GET") return list([...stores.values()].filter(matchesMetadata));
+      const store = stores.get(m[2]);
+      if (!store) return send(404, { error: { message: "Missing native learning store" } });
+      if (!p.includes("/notes")) return send(200, store);
+      if (!m[3]) {
+        if (req.method === "POST") {
+          const note = { ...body, id: id("note"), revision: 1, created_at: now(), updated_at: now() };
+          store.notes.set(note.id, note); return send(200, note);
+        }
+        return list([...store.notes.values()].map(({content,...note}) => note));
+      }
+      const note = store.notes.get(m[3]);
+      if (!note) return send(404, { error: { message: "Missing native note" } });
+      if (req.method === "GET") return send(200, note);
+      if (Number(req.method === "DELETE" ? url.searchParams.get("expected_revision") : body.expected_revision) !== note.revision)
+        return send(409, {error:{message:"Stale native note revision"}});
+      if (req.method === "DELETE") { store.notes.delete(note.id); return send(200,{id:note.id,deleted:true}); }
+      if (req.method === "POST") { note.content=body.content; note.revision++; note.updated_at=now(); return send(200,note); }
+    }
     if (p === "/vaults" && req.method === "POST") {
       const vault = { id: id("vault"), object: "vault", ...body }; vaults.set(vault.id, vault); return send(200, vault);
     }
@@ -331,6 +361,16 @@ function emulator() {
       if (body.environment.environment_template_id !== workforceSkillTemplate) {
         return send(400, { error: { message: "Expected deployment-configured native professional Skills template" } });
       }
+      const memory = s.tools.filter(tool => tool.type === "memory");
+      const history = s.tools.filter(tool => tool.type === "history");
+      const scope = s.metadata.aicafe_learning_scope;
+      const memoryMeta = memoryStores.get(memory[0]?.store_id)?.metadata;
+      const historyMeta = historyStores.get(history[0]?.store_id)?.metadata;
+      if (memory.length !== 1 || history.length !== 1 || !["private","cafe"].includes(scope) ||
+          memoryMeta?.business_id !== s.metadata.business_id || memoryMeta?.scope !== scope ||
+          (scope === "private" && memoryMeta?.employee_id !== s.metadata.employee_id) ||
+          historyMeta?.business_id !== s.metadata.business_id || historyMeta?.employee_id !== s.metadata.employee_id || historyMeta?.scope !== scope)
+        return send(400, {error:{message:"Expected scoped native memory and history"}});
       s.skillTemplateId = body.environment.environment_template_id;
       if (s.hosted) {
         if (!body.environment.desktop?.enabled || body.environment.network?.access !== "enabled" ||
@@ -500,6 +540,13 @@ function emulator() {
       const sessionId = url.searchParams.get("session_id");
       return list([...automations.values()].filter((a) => !sessionId || a.target.session_id === sessionId));
     }
+    if ((m = p.match(/^\/agents\/automations\/(auto_[a-f0-9]+)\/invocations$/)) && req.method === "GET") {
+      const a = automations.get(m[1]);
+      if (!a) return send(404, { error: { message: "No automation" } });
+      // Recorded native delivery only; it does not establish a business result.
+      return list([{ id: "invocation_" + a.id, automation_id: a.id, session_id: a.target.session_id, status: "completed",
+        created_at: now(), scheduled_at: now(), source: { type: "automation" } }]);
+    }
     if ((m = p.match(/^\/agents\/automations\/(auto_[a-f0-9]+)(?:\/(pause|resume))?$/))) {
       const a = automations.get(m[1]);
       if (!a) return send(404, { error: { message: "No automation" } });
@@ -516,7 +563,7 @@ function emulator() {
     }
     send(404, { error: { message: "Emulator route not implemented: " + req.method + " " + p } });
   };
-  return { handler, sessions, automations, agents, vaults, credentials };
+  return { handler, sessions, automations, agents, vaults, credentials, memoryStores, historyStores };
 }
 
 async function startAgents() {
@@ -546,7 +593,7 @@ async function startApp({ port, build = true } = {}) {
     OPENAI_BASE_URL: agents.url,
     OPENAI_AGENT_MODEL: "gpt-6-luna",
     AICAFE_WORKFORCE_SKILL_TEMPLATE_ID: workforceSkillTemplate,
-    AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
+     AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
     AICAFE_WORKFORCE_DATABASE_URL: pg.app,
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
   };
@@ -613,13 +660,15 @@ async function seed(app) {
   for (const c of ownerConversations) {
     await call(`/api/workforce/${ids[c.employee]}/conversations`, { method: "POST", body: JSON.stringify({ requestId: crypto.randomUUID(), title: c.title, input: c.input }) });
   }
-  // Lessons are business learning records kept in Supabase.
-  await app.pg.db.query(
-    `insert into aicafe_workforce.lessons (id, business_id, employee_id, topic, lesson, source, author)
-     values ($1, $2, $3, 'Sales', 'Count card tips separately from sales', 'Owner correction · 18 Nov', 'owner'),
-            ($4, $2, $3, 'Banking', 'Bank deposits land two working days after Square payouts', 'Learned from 9 payouts', 'employee')`,
-    [crypto.randomUUID(), businessId, ids.Leo, crypto.randomUUID()],
-  ).catch(() => {});
+  // Seed provider-owned fixture notes through the actual SDK, not Supabase.
+  const OpenAI = require("openai").default;
+  const sdk = new OpenAI({apiKey:"fixture-key",baseURL:app.agents.url,maxRetries:0});
+  const cafeMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "cafe" && store.metadata.business_id === businessId);
+  if (!cafeMemory) throw Error("The native café memory was not attached");
+  for (const [path,content] of [["sales.md","Count card tips separately from sales"],["banking.md","Bank deposits land two working days after Square payouts"]])
+    await sdk.beta.agents.memoryStores.notes.create(cafeMemory.id,{path,content});
+  const {rows:[legacy]}=await app.pg.db.query("select count(*)::int as total from aicafe_workforce.lessons");
+  if (legacy.total !== 0) throw Error("Native owner journey must not write Supabase lessons");
   // Some work is still running when the owner opens the app.
   for (const s of app.agents.api.sessions.values()) {
     if (s.agentId && app.agents.api.agents.get(s.agentId)?.name === "Alex" && s.metadata.kind === "work") { s.status = "in_progress"; s.holdOpen = true; }
@@ -650,7 +699,9 @@ async function verifyEmployeeMcp(app) {
       assert.ok(tools.some(tool => tool.name === "employee_profile"));
       assert.ok(!tools.some(tool => tool.name === "query_business"));
       assert.ok(!tools.some(tool => tool.name === "edit_widget"), "Legacy unbound MCP transport must not advertise stateful edits");
-      for (const name of ["employee_profile", "employee_lessons"]) {
+      for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"])
+        assert.ok(!tools.some(tool => tool.name === name), "Legacy AI memory tool must not be exposed: "+name);
+      for (const name of ["employee_profile"]) {
         const result = await client.callTool({ name, arguments: {} });
         assert.equal(result.isError ?? false, false, `Authorized ${name} must be available`);
       }
