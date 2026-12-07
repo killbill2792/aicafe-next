@@ -8046,7 +8046,7 @@
     },
     {
       "id": "native-workforce-delegation-default-dec7-pr48",
-      "title": "Retire obsolete delegation and dormant private SQL learning entrypoints using existing native lifecycle",
+      "title": "Native workforce retirement: delegation defaults, SQL learning, scoped memory and original-turn results",
       "owner": "ai",
       "disposition": "material",
       "capabilities": [
@@ -8055,9 +8055,9 @@
         "managed-tools-and-delegation",
         "identity-and-session-mapping"
       ],
-      "necessity": "Owner requested removal-first, independent employee behavior after #35 and #47. Historical recurring-work subagent guidance was adopted from native automation documentation, not a measured saving. #47 live synthetic diagnostic demonstrated scheduled receipt reread and native note correction, fresh-session memory and natural colleague communication with multi_agent=false, no subagents. Long-term recurring context savings remain unproven. Separately the production catering run had 29 named peer sessions and zero native subagent turns; this change does not fix that custom fan-out. Keep native automation and optional provider capability, avoid introducing new orchestration. Owner requires retiring rather than patching custom orchestration. #48 changed newly created sessions and saved agents to native multi_agent=false, but existing hosted standing sessions could be reused with obsolete native enabled=true because existing eligibility only checked Skills/environment and memory scope. Native update cannot alter this field. Reuse the existing explicit owner activation successor, pause gate, receipts, memory and history; no new runtime. Production aggregate inspection on Dec 7 found zero legacy private lesson rows (including retired), two employee-authored and 68 owner-authored café knowledge revisions. Configured workforce already uses nativeLearning=true, so the private SQL tool and owner fallback were dead production paths. Existing native private notes/owner note operations and recorded application acceptance cover replacement, without introducing another store.",
-      "ownership": "OpenAI remains sole agent runtime, scheduling, memory/history and configuration owner. App owns employee objectives and grant boundaries. Native multi_agent disabled on creation of saved agents and sessions and reconciled on existing saved agent when enabled. Native immutable existing sessions remain readable and unchanged; existing routines not silently migrated. OpenAI owns session configuration, execution, scheduling and memory. Existing application owns authorization and native resource identity. Add one eligibility condition to existing successor path; no new state, queue, engine, storage, tool or public interface. Native notes are the sole exposed employee-private learning authority. Existing private_notes bridge still connects one-store-limited sessions to scoped native notes. Preserve authoritative café evidence and historical schema; no SQL data writes or deletion.",
-      "replacementImpact": "Remove only explicit subagent coaching from role and standing reminder. No memory scope or schema changes, no colleague transport replacement, no native tool removal except default subagent availability, no production activation, new runtime or dependency. Preserve existing history, professional Skills, native programmatic tool calling, automation, private notes and shared confidential boundary. Do not retire the latter or named peer assignments before actual product parity. Existing session instruction and multi_agent migration and old standing routine targets require separately verified successor transition without losing conversations or schedules. Only an explicit owner activation may transition older enabled standing work via the existing paused/idle gate. Preserve old session/history and paused routines, create one successor and one native standing reminder using existing receipts. No live migration, no implicit restart of old follow-ups, no budget reset. Existing conversations remain unchanged. Keep shared memory and private adapter and custom peer boundary until actual mixed-scope and messaging parity. Not a claim of completed agreed PR scope. Delete obsolete employee_lessons/remember_lesson/revise_lesson registrations, Workforce handlers and legacy owner GET/PATCH fallback. Preserve native private_notes, owner note revision, historical SQL storage methods for historical test evidence only, and cafe_knowledge source records and existing historical contribution tests. No DDL or production activation. Full same-session mixed-scope and authorized independent colleague reply parity remain unverified; do not remove those boundaries.",
+      "necessity": "Owner requested removal-first, independent employee behavior after #35 and #47. Historical recurring-work subagent guidance was adopted from native automation documentation, not a measured saving. #47 live synthetic diagnostic demonstrated scheduled receipt reread and native note correction, fresh-session memory and natural colleague communication with multi_agent=false, no subagents. Long-term recurring context savings remain unproven. Separately the production catering run had 29 named peer sessions and zero native subagent turns; this change does not fix that custom fan-out. Keep native automation and optional provider capability, avoid introducing new orchestration. Owner requires retiring rather than patching custom orchestration. #48 changed newly created sessions and saved agents to native multi_agent=false, but existing hosted standing sessions could be reused with obsolete native enabled=true because existing eligibility only checked Skills/environment and memory scope. Native update cannot alter this field. Reuse the existing explicit owner activation successor, pause gate, receipts, memory and history; no new runtime. Production aggregate inspection on Dec 7 found zero legacy private lesson rows (including retired), two employee-authored and 68 owner-authored café knowledge revisions. Configured workforce already uses nativeLearning=true, so the private SQL tool and owner fallback were dead production paths. Existing native private notes/owner note operations and recorded application acceptance cover replacement, without introducing another store. Owner clarified employee-specific nonconfidential preferences are individual learning, not café-wide memory. Isolated live preview dpl_HQZHyfVbE7rwoMKjK1bN6xJyNzzR compared existing vs concise shared memory scope guidance: both wrote public quote and corrected to revision 2 without observed employee-specific/confidential note markers. Native individual default saved, recalled and applied employee-specific report preference in fresh session; wrong store lookup 404. No prompt-only confidentiality guarantee. Original coworker result enumerated complete session transcript, including unrelated later work; native original root-turn items endpoint eliminates that overbroad read.",
+      "ownership": "OpenAI remains sole agent runtime, scheduling, memory/history and configuration owner. App owns employee objectives and grant boundaries. Native multi_agent disabled on creation of saved agents and sessions and reconciled on existing saved agent when enabled. Native immutable existing sessions remain readable and unchanged; existing routines not silently migrated. OpenAI owns session configuration, execution, scheduling and memory. Existing application owns authorization and native resource identity. Add one eligibility condition to existing successor path; no new state, queue, engine, storage, tool or public interface. Native notes are the sole exposed employee-private learning authority. Existing private_notes bridge still connects one-store-limited sessions to scoped native notes. Preserve authoritative café evidence and historical schema; no SQL data writes or deletion. Native OpenAI owns scoped memory notes and original-turn items. Existing private_notes adapter is solely scoped native note access; no additional memory engine. Current dedicated peer session and grant/receipt are an application identity boundary, not a substitute for provider orchestration.",
+      "replacementImpact": "Remove only explicit subagent coaching from role and standing reminder. No memory scope or schema changes, no colleague transport replacement, no native tool removal except default subagent availability, no production activation, new runtime or dependency. Preserve existing history, professional Skills, native programmatic tool calling, automation, private notes and shared confidential boundary. Do not retire the latter or named peer assignments before actual product parity. Existing session instruction and multi_agent migration and old standing routine targets require separately verified successor transition without losing conversations or schedules. Only an explicit owner activation may transition older enabled standing work via the existing paused/idle gate. Preserve old session/history and paused routines, create one successor and one native standing reminder using existing receipts. No live migration, no implicit restart of old follow-ups, no budget reset. Existing conversations remain unchanged. Keep shared memory and private adapter and custom peer boundary until actual mixed-scope and messaging parity. Not a claim of completed agreed PR scope. Delete obsolete employee_lessons/remember_lesson/revise_lesson registrations, Workforce handlers and legacy owner GET/PATCH fallback. Preserve native private_notes, owner note revision, historical SQL storage methods for historical test evidence only, and cafe_knowledge source records and existing historical contribution tests. No DDL or production activation. Full same-session mixed-scope and authorized independent colleague reply parity remain unverified; do not remove those boundaries. Shorten existing shared-memory override to tested scope and evidence requirements, clarify employee-specific note semantics; preserve independent histories, shared café memory and private native note access together. Retrieve only original completed root-turn answer via provider-native turn items endpoint, excluding commentary and unrelated turn IDs. No new transport, scheduler, peer queue, data store or dependency. One-store limitation and busy independent messaging prevent safe full adapter/assignment retirement. Current peer sessions remain dedicated; no claim of persistent same-session communication parity.",
       "authorization": "Owner Dec 7 request to verify existing reasons and native replacement before retirement; #47 owner-directed findings https://github.com/killbill2792/aicafe-next/pull/47#issuecomment-7492256167. No deployment, destructive change or paid inference in this slice. Dec 7 owner instruction to integrate proven native replacements in #48, retire unnecessary mechanisms and no new architecture project; prior #47 evidence and https://github.com/killbill2792/aicafe-next/pull/47#issuecomment-7493809839.",
       "nativeAlternatives": [
         {
@@ -8104,6 +8104,16 @@
           "name": "Native memory notes",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
           "result": "Native editable notes and revisions already used by configured app; previous live scope and lifecycle tests passed. Existing private adapter required until multiple-scope parity, not a legacy SQL mirror."
+        },
+        {
+          "name": "OpenAI fleet training and original-turn item listing",
+          "reference": "https://developers.openai.com/api/training/agents-api/3-send-tasks-and-handle-tool-calls",
+          "result": "Official Herringbone application maps identity to sessions, sends keyed native input, correlates turn/call IDs and reads turn items. No independent authenticated employee mailbox. Native subagents inherit parent grants; native automation delivery not independent reply. Use original-turn endpoint for existing dedicated peer session without new runtime."
+        },
+        {
+          "name": "Native note stores and official personal/team example",
+          "reference": "https://developers.openai.com/cookbook/examples/agents_api/apps/data_analyst/readme",
+          "result": "Official example uses application-owned scoped save_memory; AI Cafe's existing adapter already uses OpenAI native note store instead of own storage. Native one-store limit prevents simultaneous two native memories. Live scoped personal note and concise guidance test passed, not an actual app security proof."
         }
       ],
       "evidence": [
@@ -8158,6 +8168,22 @@
         {
           "path": "tests/business-intelligence/evidence.test.mjs",
           "observation": "Exact head 2bd3c6f CI run 47907319389 passed native learning lifecycle and rejected two obsolete SQL tool fixture calls. Retarget only fixture callbacks to native private_notes create/read, preserving same three fresh recorded sessions, one write, historical versus current vendor evidence, unavailable outcome and negative report controls. No runtime changes."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Use shorter tested shared scope guidance; native turns.list order asc and turns.items.list with native session/turn identifiers. API reference https://developers.openai.com/api/reference/typescript/resources/beta/subresources/agents/subresources/sessions/subresources/turns/subresources/items/methods/list."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Read initial root turn from provider; only completed original root final text returned, not later work or commentary. Existing sender/recipient grant check and response release preserved."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Extend existing owner HTTP/MCP/DB native journey with nonconfidential employee-only reporting preference, owner correction and stale denial, fresh conversation read, same-café peer denial and absence from shared notes."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing unfamiliar-objective named peer fixture now asserts native ascending turn lookup, no transcript fetch, pending returns no result, completed original result excludes commentary, subagent and later root."
         }
       ],
       "changes": [
@@ -8169,7 +8195,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "3ad797d43162b6dd000669c4c14eb729f1f9633226bb6724ae2b75862d1c4999",
-          "after": "21d6d631f10fe7d50af434b2c10b93895b66057910d4071308126389d7ff79c1"
+          "after": "09dde899e2205b343458d1cae31e17f51df6aa6ed6c493a2f838aa1a33096136"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
@@ -8179,12 +8205,12 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4e87341e53ba7f0d6750bab2a132d61a8ba1a9f73fa33f18cba3dd29bb951981",
-          "after": "d8ecb2c0bced48f4f92ceea48e95e2498e45483b638c5bd129ad91e2cb6363c7"
+          "after": "7298212c3adc86b6dbe68678c3a035b384e20e064e1052e4f49658e0aec83faa"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "08526d4962190968ffd2377066c3aab91a939f4b12849f88fc8c3280c6570f27",
-          "after": "7e11ea032377c06ffbf57526cc3c2b870da19f920dcb1b4b7b9f2ff60da52924"
+          "after": "3ad6a4765ac18adb3d958cda20f0739b3ab7ae1f55fb9dc2b5354d7ea03f3ae9"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -8194,7 +8220,17 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "d8ff46225cdecb0ae51484f535f69bf2bf4a43c7e3ebf6005ad49d28b30d7db5",
-          "after": "76bd8fa383335d348371d54f8b9dbf562edac6d8b53e094dd8032697828982dc"
+          "after": "0636d192ebfaf7fb9f006a66e7658e87862730a05b9c9b5a512734fb6d6474d4"
+        },
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": "ada54f050c37a8ea1c288aa3b7fad3cab0c6ffb6e94ba42d319872f9b0e35b4c",
+          "after": "a2fa916a9648966983d88499662439d6db00ca7b49765709de8205bdb67dae4d"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "50d9c7531b82da4cb97126bdef3b864513b0372237e58e861cc9774717b26ecc",
+          "after": "0f90d031d3545ee249740084677f62bc9442873a78d8b5e22187a5001c598dd9"
         },
         {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
@@ -8204,17 +8240,12 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "d3d9ff31dedb7238f7a7b08158e6d114387b5cf64bfb0bfd6f82b37bb6de130f",
-          "after": "27fc2f4b84efab127e9a3f28a11ae8aeb138e05f12753c67f4694b7fb400cf8c"
+          "after": "07ac3e6d17a687660ef713a0f051bd2a1751a845a70dd3007e78a094036d6505"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "1bc917b2c5bafbdcb9c901a468b112b49aabfcea5e4be9344df8531ce44e93de",
-          "after": "1db46c685afbf926893887d9cce830cc9e25c7e245be8222c0447e3aab638324"
-        },
-        {
-          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
-          "before": "ada54f050c37a8ea1c288aa3b7fad3cab0c6ffb6e94ba42d319872f9b0e35b4c",
-          "after": "a2fa916a9648966983d88499662439d6db00ca7b49765709de8205bdb67dae4d"
+          "after": "b5af3571b96726d9d2dc11279061cef8b94eb312b95ee44c04b1cddaa191067c"
         }
       ]
     }
