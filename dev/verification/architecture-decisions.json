@@ -7364,6 +7364,10 @@
         {
           "path": "src/application/conversations.test.ts",
           "observation": "Native preview result route control checks stale, unrelated and already-resulted call; actual browser executor still needs owner-app proof. 47724849956 stopped at architecture gate; prior 9512b60 deterministic passed but dependent jobs cancelled by next commit."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Native browser preview exercised by same owner journey with actual /tool-results POST; fixture keeps root turn doing independent work for 12 seconds regardless of browser availability; not a live provider test. c1de2e6 corrects type narrowing and adds native MCP App metadata control; first run 47725228032 stopped at architecture gate."
         }
       ],
       "changes": [
@@ -7380,17 +7384,17 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": "b8bf903deab9587269ec83b9beca6774502c555f38622ed90df9842ebb5eff02",
-          "after": "50838f26c47359c0357ee2ad0efae896bf6f1799af3c72ddfd2f1391d2cda7ef"
+          "after": "ecc239f7ff753ad9143dfb6861e40ddf4eadf3618e97b019232ae2fd3a5f7eb0"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
-          "after": "da968275afbd10920ba687637c02a2ad4d69515438420b6394ddf652fab2a217"
+          "after": "8cb4840a664e5f2d29c4616722ee84afc5c98044e0145a90b56e78513b3ede3a"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "5e531dec7e7d5e253622e6566831d9653489e4a1e988b5d09e58b18c194004a2"
+          "after": "5a3f45adf3a50a7908c3b982c099789f5298a04d60be20a5986ea3ac49938082"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7560,7 +7564,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/registry-control.test.tsx",
           "before": null,
-          "after": "7c24090e411e62922f2897b275c790f3b641859eb554bc079d75e841f7ff9cfd"
+          "after": "dc2ca4d0c314a9307a67c16a48f17d8f90ae9cfc5495bba3fd3b68dc0c00e01d"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/ui/avatar.tsx",
@@ -7625,7 +7629,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "89e1e4c16a58c7e48c62f9958377f9720c7e19003d2f389b034f7776e865e120"
+          "after": "2b1b9fd883c17bb532e4b0486e480ddd9ac6420f3fafb6c2a2c3323ad651cd96"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
@@ -7680,7 +7684,7 @@
         {
           "id": "external-interface:presentation:@assistant-ui/react",
           "before": "c6920321cf8c0e3c82e956aa84e8def90abbf747fcb91082105e5df64b4e03c2",
-          "after": "ab362a8270924a62912bb2165e166410ae14e623fab128aae6f2d31e7f158b1e"
+          "after": "169629e1f9202d34d357c6046a76bd0365dd53f63f8c8b64215d221f7a3540da"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/react-markdown",
