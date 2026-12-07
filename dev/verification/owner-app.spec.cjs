@@ -142,10 +142,10 @@ test("streams a reply, shows working state, and keeps history after reload", asy
 
 // Native MCP approvals: the session holds the request until the owner answers, in Assistant UI's own approval card.
 for (const { title, conversation, employee, ask, request, decision, outcome } of [
-  { title: "allows", conversation: "Ready for Saturday's rush?", employee: "Luna", ask: "Remember that Saturdays need two people opening.",
-    request: "Save a lesson: Saturdays need two people opening.", decision: "Allow", outcome: "Saved. I'll plan Saturday openings" },
-  { title: "denies", conversation: "Tuesday and Wednesday came in", employee: "Leo", ask: "Remember that Saturdays need two people opening.",
-    request: "Save a lesson: Saturdays need two people opening.", decision: "Deny", outcome: "Understood, I won't save that." },
+  { title: "allows", conversation: "Ready for Saturday's rush?", employee: "Luna", ask: "Ask a colleague to review Saturday staffing.",
+    request: "Assign a Saturday staffing review.", decision: "Allow", outcome: "Approved. I'll ask a colleague to review Saturday staffing." },
+  { title: "denies", conversation: "Tuesday and Wednesday came in", employee: "Leo", ask: "Ask a colleague to review Saturday staffing.",
+    request: "Assign a Saturday staffing review.", decision: "Deny", outcome: "Understood, I won't assign that review." },
 ]) {
   test(`a native approval holds the employee until the owner ${title} it`, async ({ page }, testInfo) => {
     test.skip(!desktop(testInfo));
@@ -157,10 +157,10 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     const allow = page.getByRole("button", { name: "Allow", exact: true });
     await expect(allow).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(request)).toBeVisible();
-    await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"topic"\s*:\s*"Saturday staffing"/);
+    await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"objective"\s*:\s*"Review Saturday staffing"/);
     // While it waits, the request is listed on Work as needing the owner.
     await page.goto(url() + "/#work");
-    const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Save a lesson" });
+    const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Assign a Saturday staffing review" });
     await expect(waiting).toContainText("Waiting for your approval to continue");
     await page.locator(".conv-item", { hasText: conversation }).click();
     await page.getByRole("button", { name: decision, exact: true }).click();
@@ -200,9 +200,25 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   await signIn(page);
   await page.getByRole("button", { name: /Choose who to ask/ }).click();
   await page.getByRole("menuitemradio", { name: /Maya/ }).click();
-  await page.getByRole("textbox", { name: /Message Maya/ }).fill("Which supplier deliveries are due this week?");
+  // Wait for Radix menu closure and target the chosen composer, not a
+  // page-global keyboard event while the trigger may recover focus.
+  await expect(page.getByRole("menu", { name: "Choose who to ask" })).toBeHidden();
+  const composer = page.getByRole("textbox", { name: /Message Maya/ });
+  const prompt = "Which supplier deliveries are due this week?";
+  await composer.fill(prompt);
+  await expect(composer).toHaveValue(prompt);
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+  await composer.focus();
+  await expect(composer).toBeFocused();
   await page.evaluate(() => { window.__firstComposer = document.querySelector(".composer"); window.__firstThread = document.querySelector(".thread-root"); });
-  await page.keyboard.press("Enter");
+  const [creation] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === "POST" &&
+      /\/api\/workforce\/[^/]+\/conversations$/.test(new URL(response.url()).pathname), { timeout: 20_000 }),
+    composer.press("Enter"),
+  ]);
+  expect(JSON.stringify(creation.request().postDataJSON())).toContain(prompt);
+  expect(creation.ok(), "chosen employee conversation creation HTTP status " + creation.status()).toBe(true);
+  expect((await creation.json()).id).toBeTruthy();
   await expect(page.locator(".title-pill")).toContainText("Maya", { timeout: 20_000 });
   await expect(page.locator(".msg-user").first()).toContainText("supplier deliveries");
   await expect(page.locator(".bubble").last()).toContainText("I've started on this", { timeout: 20_000 });
@@ -262,6 +278,12 @@ test("pauses and resumes a native routine from Work", async ({ page }, testInfo)
   const panel = page.locator("aside.panel");
   await expect(panel).toContainText("Every day at 6:40 AM");
   await expect(panel).toContainText("Leo, within their authority");
+  await panel.getByRole("button", { name: "Check latest delivery" }).click();
+  await expect(panel).toContainText("Delivery does not confirm work completion.");
+  await panel.getByRole("button", { name: "Open receiving conversation" }).click();
+  await expect(page.getByRole("log", { name: "Conversation with Leo" })).toBeVisible();
+  await page.locator(".nav-item", { hasText: "Work" }).click();
+  await page.locator(".lrow", { hasText: "Morning trading check" }).click();
   await panel.getByRole("button", { name: "Pause" }).click();
   await expect(page.locator(".toast")).toContainText("Paused");
   await expect(page.locator("section[aria-label='Paused routines']")).toContainText("Morning trading check");

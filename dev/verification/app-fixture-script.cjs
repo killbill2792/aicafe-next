@@ -77,8 +77,8 @@ function respond({ agent, session, input, answer, text, present, generated, prom
   // The owner's answer to a native approval request, as the employee reads it.
   if (answer?.approval) {
     return [text("assistant", answer.approval === "approve"
-      ? "Saved. I'll plan Saturday openings with two people from now on."
-      : "Understood, I won't save that.")];
+      ? "Approved. I'll ask a colleague to review Saturday staffing."
+      : "Understood, I won't assign that review.")];
   }
   if (answer?.output === "I couldn't use the form. Please ask me again in plain text before taking any action.") {
     return [text("assistant", "How many liters of oat milk are on hand, and what is the target?")];
@@ -97,11 +97,11 @@ function respond({ agent, session, input, answer, text, present, generated, prom
   if (input === "We have 3 liters and need 12 liters") {
     return [text("assistant", "Reorder 9 liters of oat milk.")];
   }
-  // Saving a lesson needs the owner's approval first: the session holds a native approval request.
-  if (/\bremember\b/i.test(input)) {
+  // Recorded native approval for an authorized business handoff, not memory.
+  if (input === "Ask a colleague to review Saturday staffing.") {
     return [
-      text("assistant", "Checking whether I already have a lesson on this", "commentary"),
-      approve({ name: "remember_lesson", message: "Save a lesson: Saturdays need two people opening.", arguments: { topic: "Saturday staffing", lesson: "Saturdays need two people opening." } }),
+      text("assistant", "Preparing the staffing review handoff.", "commentary"),
+      approve({ name: "ask_coworker", message: "Assign a Saturday staffing review.", arguments: { employeeId: "11111111-1111-4111-8111-111111111112", requestId: "11111111-1111-4111-8111-111111111113", objective: "Review Saturday staffing" } }),
     ];
   }
   if (input.includes("Ask which day I want deliveries checked") || input === "Make sure our next oat milk delivery is covered") {
