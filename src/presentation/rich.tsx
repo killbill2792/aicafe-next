@@ -94,6 +94,16 @@ function ExpandablePresentation({ toolCallId, title, children }: { toolCallId: s
       const move = (target as HTMLElement & {moveBefore?: (node:Node, before:Node|null)=>void}).moveBefore;
       if (move && host.isConnected) move.call(target, host, null); else target.appendChild(host);
     }
+    // React destroys the old layout effect before removing the later sibling
+    // panel. Return the existing portal host while both parents are connected;
+    // moving a detached iframe would restart its native browsing context.
+    return () => {
+      const destination = inline.current;
+      if (expanded && destination?.isConnected && host?.isConnected && host.parentElement !== destination) {
+        const move = (destination as HTMLElement & {moveBefore?: (node:Node, before:Node|null)=>void}).moveBefore;
+        if (move) move.call(destination, host, null); else destination.appendChild(host);
+      }
+    };
   }, [expanded, host]);
   return <div className="generated-presentation">
     {id && !expanded && <button className="chip-btn generated-open" type="button" aria-label="Open generated content" onClick={() => nav.openPanel({kind:"generated", conversationId:id, toolCallId, title})}><Maximize2 size={14} /> Open</button>}

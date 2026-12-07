@@ -63,6 +63,7 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   await expect(deckCard).toHaveCSS("padding-left", "0px");
   await expect(deck.locator('[data-aui="button"]').first()).toHaveCSS("background-color", /rgb\(11, 11, 10\)|rgb\(244, 244, 242\)/);
   const question = await deck.locator('[data-aui="card-title"]').first().textContent();
+  await capture(page,"owner-question-pending",testInfo);
   await deck.locator('[data-aui="button"]').first().click();
   await expect(page.locator(".toast")).toContainText("is on it");
   await expect(page.locator(".deck .choice-who")).toContainText("1 of 2");
@@ -79,6 +80,7 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   await expect(answered).toBeVisible({ timeout: 15_000 });
   await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
+  await capture(page,"owner-question-answered",testInfo);
 });
 
 test("a chat reply leaves a decision open; only the owner's answer on it settles it", async ({ page }, testInfo) => {
@@ -830,9 +832,25 @@ test("native chart renders and exports without using the hosted computer",async(
   await signIn(page);
   const requests=[];
   await page.route("https://example.invalid/native-image.png",route=>{requests.push(route.request().url());return route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=","base64")});});
+  // Start the rich journey as a follow-up so the actual event stream, not
+  // just the initial session snapshot, exposes reasoning and tool activity.
+  await page.locator(".aui-composer-root textarea").fill("Hello");
+  await page.locator(".aui-composer-root textarea").press("Enter");
+  await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
+  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
   const prompt="Fixture native widget report";
   await page.locator(".aui-composer-root textarea").fill(prompt);
   await page.locator(".aui-composer-root textarea").press("Enter");
+  const progress=page.locator("[data-slot=aui_assistant-message-root]").last();
+  const liveReasoning=progress.locator('[data-slot="reasoning-trigger"]');
+  await expect(liveReasoning).toBeVisible({timeout:30000});
+  if(await liveReasoning.getAttribute("aria-expanded")!=="true") await liveReasoning.click();
+  await expect(progress.getByText("Fixture public reasoning summary",{exact:true})).toBeVisible();
+  await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-reasoning.png`)});
+  await expect(progress.getByText("Fixture progress commentary",{exact:true})).toBeVisible();
+  await expect(progress.getByRole("button",{name:/tool call/})).toBeVisible({timeout:30000});
+  await expect(page.getByRole("button",{name:"Stop",exact:true})).toBeVisible();
+  await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-tools.png`)});
   const chart=page.locator(".diagrammatic-chart svg");
   const spec=page.locator('[data-gf-spec="fixture_bound_result"]');
   await expect(spec).toContainText("Fixture source stock",{timeout:30000});
@@ -861,6 +879,8 @@ test("native chart renders and exports without using the hosted computer",async(
   const reply=page.locator("[data-slot=aui_assistant-message-root]",{hasText:"Fixture chart and widget ready."});
   await expect(reply).toHaveCount(1,{timeout:30000});
   await expect(reply).toContainText("Fixture progress commentary");
+  await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-final-answer.png`)});
+  await expect(reply.locator('[data-slot="reasoning-trigger"]')).toHaveCount(1);
   const task=reply.locator('[data-slot="task-card"]');
   await expect(task).toHaveCount(1);
   const tray=page.getByRole("button",{name:/1 task done/});
@@ -961,5 +981,9 @@ test("native Interactables document: create, owner edit, employee update, reload
   await page.reload();
   await expect(revised.getByText("Owner revised version",{exact:true})).toBeVisible({timeout:30000});
   await page.getByRole("button",{name:"Restore this version"}).first().click();
-  await expect(revised.getByText("First version",{exact:true})).toBeVisible();
+  // Native restore replaces the entire live state, including the title.
+  await expect(page.locator(".document-workspace").last().getByRole("heading",{name:"Fixture stock draft",exact:true})).toBeVisible();
+  await expect(page.locator(".document-workspace").last().getByText("First version",{exact:true})).toBeVisible();
+  await expect(page.locator(".document-workspace").last().getByRole("button",{name:"Edit draft",exact:true})).toBeEnabled();
+  await capture(page,"interactable-restored",testInfo);
 });
