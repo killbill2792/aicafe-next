@@ -55,3 +55,7 @@ Final RESULT at 15:57:15.819: 37 sessions, 29 named peers, 0 native subagent tur
 5. Require meaningful operational note, revision and isolated analogue/empty-history transfer after corrections. Repeat matched default/custom only after bounded, valid production-connected qualification. No inference rerun for this report.
 
 Cleanup status is separately appended after terminal logs and DB verification.
+
+## Terminal cleanup verification
+
+All 16 rehearsal source records retired (independent SQL latest-revision count 16/16); all five temporary employee grants denied after removal; independent SQL: five paused original employees, 42 removed (37 pre-existing plus five test employees), zero active. Native cleanup deleted test sessions, agents and history; shared note store restored to 0 notes (initial 0) at 15:59:58.840 UTC. Production code unchanged and production-only environment variable scopes restored. Terminal Vitest result: one passed (read recovery), one failed (live qualification), duration 1148.65 s. Runner first assertion failed A ontology because it ignored the artifact; independent CSV audit corrects A business outcome but cannot repair the B/C/D/E gates. No subsequent inference or retest performed.
