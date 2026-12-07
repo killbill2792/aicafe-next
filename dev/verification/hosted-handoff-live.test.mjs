@@ -17,7 +17,8 @@ it("real provider through the actual staged application connector with disposabl
  if(process.env.VERCEL_ENV!=="preview"||!process.env.OPENAI_API_KEY||process.env.VERCEL_GIT_COMMIT_REF!=="acceptance/pr45-native-handoff-dec7")throw Error("wrong_preview");
  const binary=await import("@embedded-postgres/linux-x64");
  const pgBinRoot=mkdtempSync("/tmp/pr45-pg-binaries-");chmodSync(pgBinRoot,0o755);
- cpSync(dirname(dirname(binary.initdb)),join(pgBinRoot,"native"),{recursive:true});
+ cpSync(dirname(dirname(binary.initdb)),join(pgBinRoot,"native"),{recursive:true,verbatimSymlinks:true});
+ process.env.LD_LIBRARY_PATH=join(pgBinRoot,"native","lib")+(process.env.LD_LIBRARY_PATH?":"+process.env.LD_LIBRARY_PATH:"");
  process.env.PR45_TEST_PG_BIN=join(pgBinRoot,"native","bin");
  for(const name of ["initdb","pg_ctl","postgres"])chmodSync(join(process.env.PR45_TEST_PG_BIN,name),0o755);
  log("preflight",{binary:existsSync(binary.initdb),uid:process.getuid(),preview:true});
