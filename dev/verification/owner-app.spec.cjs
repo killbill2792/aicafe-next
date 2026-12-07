@@ -913,4 +913,12 @@ test("native chart renders and exports without using the hosted computer",async(
   await page.reload();
   await expect(revised.getByText("Updated native bound result",{exact:true})).toBeVisible({timeout:30000});
   await expect(editedFrame.getByText("Updated total: 5",{exact:true})).toBeVisible();
+  // Actual browser executor, same authorized result endpoint, no additional owner input.
+  const previewReceipt=page.waitForResponse(response=>response.url().endsWith("/tool-results")&&response.request().method()==="POST");
+  await page.locator(".aui-composer-root textarea").fill("Fixture preview native widget");
+  await page.locator(".aui-composer-root textarea").press("Enter");
+  const previewResponse=await previewReceipt;
+  expect(previewResponse.status()).toBe(202);
+  expect(previewResponse.request().postDataJSON().output).toMatchObject({ok:true,blank:false,width:320,errors:[]});
+  await expect(page.getByText("Fixture independent work continued.",{exact:true})).toBeVisible();
 });

@@ -64,3 +64,10 @@ it("native connection state renders only actual reconnect evidence",()=>{
   expect(html).toContain("Reconnecting");
   expect(html).not.toContain("run kept going");
 });
+
+import { getMcpAppFromToolPart } from "@assistant-ui/react";
+it("native MCP Apps detects only the actual trusted UI resource metadata",()=>{
+ expect(getMcpAppFromToolPart({mcp:{app:{resourceUri:"ui://fixture/report",serverId:"fixture"}}})).toMatchObject({resourceUri:"ui://fixture/report",serverId:"fixture"});
+ expect(getMcpAppFromToolPart({mcp:{app:{resourceUri:"https://example.invalid/unsafe"}}})).toBeUndefined();
+ expect(getMcpAppFromToolPart({})).toBeUndefined();
+});
