@@ -231,7 +231,7 @@ export class Workforce {
     const predecessor = employee.work_session_id;
     if (predecessor) {
       // Only an explicit owner activation may replace an existing standing
-      // session. Native session update cannot change its environment/Skills.
+      // session. Native session update cannot change its environment/Skills or multi_agent configuration.
       // Reuse the existing grant, pause reconciliation and dispatch receipts.
       if (!reconcile || !this.agents.workforceSkillsConfigured) {
         await this.ensureStandingRoutine(owner, employee);
@@ -247,7 +247,7 @@ export class Workforce {
         // does not make it reusable (OpenAI Agents API errors/recovery).
         if (prior.status === "budget_reached")
           throw new AccessError(409, "The standing session reached its spending limit. Resolve the native spending limit before continuing.");
-        if (prior.status !== "failed" && await this.agents.hasCurrentHostedCapabilities(prior) &&
+        if (prior.status !== "failed" && prior.agent.multi_agent?.enabled !== true && await this.agents.hasCurrentHostedCapabilities(prior) &&
             (!this.nativeLearning || prior.metadata.aicafe_learning_scope === "cafe")) {
           const reconciled = await this.agents.ensureSessionModel(prior.id);
           await this.restoreNativeLearning(current, reconciled, async () => { await this.dispatchEmployee(connection, owner, id); });

@@ -8151,6 +8151,60 @@
           "after": "665378ffacc0b2d2c0d9eaf72f5d90cc41b1d34232b2f22a8032192005909832"
         }
       ]
+    },
+    {
+      "id": "native-workforce-existing-session-delegation-retirement-pr48",
+      "title": "Reuse the native standing successor for obsolete immutable delegation settings",
+      "owner": "application",
+      "disposition": "material",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping"
+      ],
+      "necessity": "Owner requires retiring rather than patching custom orchestration. #48 changed newly created sessions and saved agents to native multi_agent=false, but existing hosted standing sessions could be reused with obsolete native enabled=true because existing eligibility only checked Skills/environment and memory scope. Native update cannot alter this field. Reuse the existing explicit owner activation successor, pause gate, receipts, memory and history; no new runtime.",
+      "ownership": "OpenAI owns session configuration, execution, scheduling and memory. Existing application owns authorization and native resource identity. Add one eligibility condition to existing successor path; no new state, queue, engine, storage, tool or public interface.",
+      "replacementImpact": "Only an explicit owner activation may transition older enabled standing work via the existing paused/idle gate. Preserve old session/history and paused routines, create one successor and one native standing reminder using existing receipts. No live migration, no implicit restart of old follow-ups, no budget reset. Existing conversations remain unchanged. Keep shared memory and private adapter and custom peer boundary until actual mixed-scope and messaging parity. Not a claim of completed agreed PR scope.",
+      "authorization": "Dec 7 owner instruction to integrate proven native replacements in #48, retire unnecessary mechanisms and no new architecture project; prior #47 evidence and https://github.com/killbill2792/aicafe-next/pull/47#issuecomment-7493809839.",
+      "nativeAlternatives": [
+        {
+          "name": "Native session settings update",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "Existing session multi_agent and instructions immutable; no in-place update."
+        },
+        {
+          "name": "Native saved agent/session configuration",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/multi-agent",
+          "result": "Native configuration false on new session; prior #47 live no-subagent work and recall successful. Existing successor uses native sessions and memory."
+        },
+        {
+          "name": "Native scheduled automations",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Existing standing lifecycle uses provider scheduler and preserves paused previous routines; agent-created target cannot be moved to another session."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Use actual prior agent.multi_agent.enabled field in existing eligibility. The existing native replacement path already validates owner/grant, old session idle/failed, pause state and stable request receipt."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend existing two-café real PostgreSQL / recorded native SDK fixture: only obsolete multi_agent flag on otherwise-current hosted session, owner pause/activate, one successor, same memory/history IDs, paused prior native routine, single new standing reminder and no duplicate on retry. Preserve previous legacy environment and failed/budget cases. Exact-head CI pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "744dd50dd9edc7142d879a5f0eeb231791b13c29b62cb25e9e155ae84ef433f3",
+          "after": "7d3a6757afdf1eaa4c781f57688b3319fcab2fa2533e15d870592ffdecf7fa8c"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "665378ffacc0b2d2c0d9eaf72f5d90cc41b1d34232b2f22a8032192005909832",
+          "after": "dfbeab104deba3aeff959f0a0ff2e7df73c6ee6102eb23690912a03a9a48fca1"
+        }
+      ]
     }
   ]
 }

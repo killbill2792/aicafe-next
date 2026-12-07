@@ -189,7 +189,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       type: "skill_reference", skill_id: "fixture-skill-" + name, version: "1", name, description: name,
     }));
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
-      agent: { id: string; model: string; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
+      agent: { id: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -385,6 +385,28 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     sessions[beforeRecovery].status = "budget_reached";
     await expect(workforce.changeState(principal, ids[0], "active")).rejects.toMatchObject({ status: 409 });
     expect(sessions).toHaveLength(beforeRecovery + 1);
+    // The earlier hosted session can have all current Skills and memory but
+    // still have the retired immutable native subagent configuration.
+    const oldDelegate = sessions[1];
+    const oldDelegateMemory = memory(1), oldDelegateHistory = history(1);
+    const oldDelegateRoutine = [...standing.values()].find(auto => auto.target.session_id === oldDelegate.id)!;
+    oldDelegate.agent.multi_agent.enabled = true;
+    const beforeDelegationTransition = sessions.length;
+    await workforce.changeState(principal, ids[1], "paused");
+    expect(oldDelegateRoutine.status).toBe("paused");
+    const transitioned = await workforce.changeState(principal, ids[1], "active");
+    expect(sessions).toHaveLength(beforeDelegationTransition + 1);
+    const successor = sessions[beforeDelegationTransition];
+    expect(transitioned.work_session_id).toBe(successor.id);
+    expect(successor.metadata.aicafe_predecessor).toBe(oldDelegate.id);
+    expect(successor.agent.multi_agent).toEqual({ enabled: false });
+    expect(memory(beforeDelegationTransition)).toBe(oldDelegateMemory);
+    expect(history(beforeDelegationTransition)).toBe(oldDelegateHistory);
+    expect(oldDelegate.agent.multi_agent.enabled).toBe(true);
+    expect(oldDelegateRoutine.status).toBe("paused");
+    expect([...standing.values()].filter(auto => auto.target.session_id === successor.id && auto.status === "active")).toHaveLength(1);
+    expect((await workforce.changeState(principal, ids[1], "active")).work_session_id).toBe(successor.id);
+    expect(sessions).toHaveLength(beforeDelegationTransition + 1);
   });
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {
