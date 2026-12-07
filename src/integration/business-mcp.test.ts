@@ -156,11 +156,29 @@ it("discovers and reads a café's live Toast resources through grant, token reco
             selections:[{guid:"selection-"+page+"-"+index,quantity:1,amount:12.5}],
             payments:[{guid:"payment-"+page+"-"+index,amount:12.5,clientSecret:"must-not-leave-connector"}],
           }],
-          note:"x".repeat(700),clientSecret:"must-not-leave-connector",
+          note:"x".repeat(1050),clientSecret:"must-not-leave-connector",
         }));
         bulkProviderPages.set(page,orders);
+        // Match Toast's published multiple Link fields (first/self/prev/next).
+        // The final full page still has first/self/prev, but no next or last.
         const headers=new Headers();
-        if(page==="1")headers.set("Link","<"+toast+"/orders/v2/ordersBulk?businessDate=20261201&page=2&pageSize=100>; rel=\"next\"");
+        const link=(relation:string,query:URLSearchParams)=>{
+          headers.append("Link","<"+toast+"/orders/v2/ordersBulk?"+query.toString()+">; rel=\""+relation+"\"");
+        };
+        const first=new URLSearchParams(url.searchParams);
+        first.delete("page");
+        link("first",first);
+        link("self",url.searchParams);
+        if(Number(page)>1){
+          const previous=new URLSearchParams(url.searchParams);
+          previous.set("page",String(Number(page)-1));
+          link("prev",previous);
+        }
+        if(page==="1"){
+          const next=new URLSearchParams(url.searchParams);
+          next.set("page","2");
+          link("next",next);
+        }
         return Response.json(orders,{headers});
       }
       if(url.pathname==="/config/v2/menuItems"){
@@ -288,7 +306,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   });
   expect(bulkFirst.payload).toEqual(expectedRetainedFirstPage);
   const bulkFirstText=bulkFirstWire.content[0].text;
-  expect(Buffer.byteLength(bulkFirstText)).toBeGreaterThan(65_000);
+  expect(Buffer.byteLength(bulkFirstText)).toBeGreaterThan(116_000);
   expect(bulkFirstText).toBe(JSON.stringify(bulkFirst));
   expect(JSON.parse(bulkFirstText)).toEqual(bulkFirst);
 
@@ -301,7 +319,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(bulkSecond.payload).toHaveLength(100);
   expect(bulkSecond).toMatchObject({nextPageQuery:null,nextPageToken:null,hasMore:false});
   const bulkSecondText=bulkSecondWire.content[0].text;
-  expect(Buffer.byteLength(bulkSecondText)).toBeGreaterThan(65_000);
+  expect(Buffer.byteLength(bulkSecondText)).toBeGreaterThan(116_000);
   expect(bulkSecondText).toBe(JSON.stringify(bulkSecond));
   expect(JSON.parse(bulkSecondText)).toEqual(bulkSecond);
   expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&page=1&pageSize=100");

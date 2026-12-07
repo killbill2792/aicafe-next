@@ -7928,7 +7928,7 @@
       "necessity": "PR #27 production acceptance and PR #35 Seiyun real-data evidence observed repeated first-page reads; #35 also recorded a roughly 65 KB serialized order result that its diagnostic could not parse. That does not prove Toast or MCP dropped fields. The existing Toast client retained the page-token header but discarded ordersBulk Link rel=next; operation discovery exposed only a boolean pagination flag and accepted obsolete page/pageSize parameters for token-paginated endpoints; toast_read returned text only. A material, additive connector contract is needed to expose the provider's actual continuation and native MCP structured content while retaining the full provider payload. ordersBulk has no last link or total-result-count header, so page fullness cannot establish completion.",
       "ownership": "Toast owns its page tokens, Link relations, source payload and snapshot invalidation. The existing Toast client validates provider continuations against the authorized origin, exact path and unchanged filters; the existing live-read layer retains credential-version, location and grant checks. The existing Business MCP server exposes structuredContent and compatibility text. OpenAI's managed Programmatic Tool Calling runtime owns any multi-call JavaScript processing; the application adds no pagination orchestrator or agent runtime.",
       "replacementImpact": "No new dependency, database, background job, storage layer, provider API or application runtime. The existing toast_read contract adds nextPageQuery, hasMore and paginationMode, preserves nextPageToken, and returns native MCP structuredContent while keeping the serialized JSON text for compatibility. Token APIs reject page/pageSize and ordersBulk rejects pageToken. The change adds no arbitrary page/result cap, no canonical copy of Toast payload schemas, no silent retry across changed snapshots, and no write path. Existing tenant, restaurant, credential rotation, rate-limit and post-response grant/release fences remain.",
-      "authorization": "Owner explicitly instructed end-to-end ownership of PR #46. Authorization covers the read-only Toast connector implementation, synthetic provider fixtures and GitHub verification. It does not authorize production writes, production deployment, paid live-model inference or a live Toast data run. A managed PTC trace requires separate owner approval; independent review and exact-head Actions are required before merge.",
+      "authorization": "Owner explicitly instructed end-to-end ownership of PR #46. Authorization covers the read-only Toast connector implementation, synthetic provider fixtures, live managed-model inference against synthetic café data only, and GitHub verification. Production access, real merchant data, secret extraction and production deployment are excluded. Independent review, exact-head Actions and direct authorized Toast sandbox evidence remain required before merge.",
       "nativeAlternatives": [
         {
           "name": "Toast page-token and fixed-size pagination contracts",
@@ -7948,13 +7948,13 @@
         {
           "name": "OpenAI Agents API Programmatic Tool Calling",
           "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling",
-          "result": "The managed Agents API harness exposes existing tools inside generated JavaScript and can process intermediate tool results before returning a final result. No application-owned batching loop or prescribed call order is added. The live managed-model trace remains unverified pending separate paid-inference approval."
+          "result": "The managed Agents API harness exposes existing tools inside generated JavaScript and can process intermediate tool results before returning a final result. No application-owned batching loop or prescribed call order is added. A native managed session and a second managed session through the existing connector both processed all pages and matched independent synthetic oracles. The saved OpenAI session item and OTLP result representations truncate around 65 KB without establishing a live execution limit."
         }
       ],
       "evidence": [
         {
           "path": "docs/toast-live-pagination-investigation.md",
-          "observation": "Records the linked #27 and #35 acceptance evidence, official provider contracts, implementation boundary, deterministic fixture coverage and explicit live-PTC approval gate."
+          "observation": "Records the linked #27 and #35 evidence, official Postman saved responses and current contracts, native and integrated live synthetic results, exact saved-item/OTLP truncation reproduction, and explicit remaining direct sandbox and independent-review gates."
         },
         {
           "path": "src/integration/pos/toast/client.ts",
@@ -7970,7 +7970,7 @@
         },
         {
           "path": "src/integration/business-mcp.test.ts",
-          "observation": "Uses the existing Toast + Streamable HTTP MCP fixture for two full 100-order pages, >65 KB nested payloads, exact retained-payload equality, sensitive-field redaction, opaque token encoding and MCP structured/text equality."
+          "observation": "Uses the existing Toast + Streamable HTTP MCP fixture for two full 100-order pages, native first/self/prev/next Link relations, >116 KB nested payloads, exact retained-payload equality, sensitive-field redaction, opaque token encoding and MCP structured/text equality."
         },
         {
           "path": "src/integration/pos/toast/client.test.ts",
@@ -7985,17 +7985,17 @@
         {
           "id": "architecture-proposal:docs/toast-live-pagination-investigation.md",
           "before": null,
-          "after": "25b4a9d7c826dfab7530a4178765f6aa1aff9b2d2f95f46cd0508762d11053e7"
+          "after": "b9dc8292319ccefbed43bce306585d25198783462d702833f0df593d987ce523"
         },
         {
           "id": "artifact:docs/toast-live-pagination-investigation.md",
           "before": null,
-          "after": "25b4a9d7c826dfab7530a4178765f6aa1aff9b2d2f95f46cd0508762d11053e7"
+          "after": "b9dc8292319ccefbed43bce306585d25198783462d702833f0df593d987ce523"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "5af253a82eddc670168e833f27a974733bf119ae5c1643bc08564a57ba8dc88f",
-          "after": "7801451057cc9fa20e56ed0c6a0333a2901626daef197c9b7872679a42a4acec"
+          "after": "f3478129111d6d8ba7a218feb12e09d173687e95fc71575d557f868c275d384e"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
