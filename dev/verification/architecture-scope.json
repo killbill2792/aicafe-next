@@ -365,6 +365,11 @@
       "path": "tests/cognitive-learning/shared-knowledge-evidence.cjs",
       "role": "test",
       "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
+    },
+    {
+      "path": "src/presentation/native-recovery-baseline.test.ts",
+      "role": "test",
+      "reason": "Standalone pinned Assistant UI Core and OpenAI SDK recovery transport test, no product imports, synthetic HTTP responses only."
     }
   ]
 }

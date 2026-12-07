@@ -12,5 +12,6 @@ module.exports = async () => {
   }
   process.env.OWNER_APP_URL = app.url;
   process.env.OWNER_APP_SUPABASE = app.supabase.url;
+  process.env.OWNER_APP_AGENTS = app.agents.url;
   return async () => { await app.stop(); };
 };

@@ -7837,6 +7837,82 @@
           "after": "d49bacd67e52c367b161ce39945e3696f83e8ee5f67a00d10bd1200943c0a4b9"
         }
       ]
+    },
+    {
+      "id": "team1-native-recovery-baseline-dec7",
+      "title": "Native baseline and evidence-backed reconnect presentation correction",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Native package baseline passed independently of app code (run 47773857463). Direct hosted OpenAI SDK 7.71.0 diagnostic dpl_GGKeQqDbfJfAspnWSPoBABq5eHmj observed 77 live characters, absent saved item on renewal, 714 renewed delta characters and authoritative 963-character completion matching saved history, with one input and one root turn. Offset-less deltas cannot fill the gap. Extend only the existing mounted preview to retain an unpublished active-turn message until native complete text or saved evidence arrives; never store that preview as persisted history or settle it on terminal events. No new architecture, connector, provider read, resend, or dependency. First-renewal shorter-prefix freshness remains unproven. Independent exact-head review and CI required.",
+      "evidence": [
+        {
+          "path": "src/presentation/native-recovery-baseline.test.ts",
+          "observation": "Standalone pinned package tests 2/2 passed in 47773857463; direct hosted diagnostic separately completed with saved/native full-text equality and absent item at renewal."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Only existing transient projection changes; unpublished preview never concatenates offset-less renewed suffix; final native value replaces it; terminal clears unpublished text."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Regression covers omitted live item, suffix, native completion, empty saved correction, terminal and unrelated turns."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Real server-boundary fixture replays live absent-item observation and counts native list/subscription/input calls."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing desktop/mobile reconnect journey adds missing-item mode; requires stable DOM, focus, draft, exact final and reload, no extra progress read or repeated input."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "004c8b4b8d0e9bbe8c93d0e4b1bb3a874ab9ac1937527b7a0a300aec33113ad9",
+          "after": "5e5713c1cc0faafdb5179cf9ca3ce48a2f091f93ea1b9f9ed5b1691613f98960"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "f0daee02af4c0985fccbb1ecbe74724c145258f7593f76885f344e49ee222613",
+          "after": "194d3140dd942e5ab484d79a6090caff0eca634f95a85900b22636e152977abb"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "7e1a7f144495604305af84da5c414ab05b76c7d31271d6b36ad9907b68424bc2",
+          "after": "de2c6adcc3a7a6bfae13534d2667baf0f2df5b825f13afe8d86e8bb780d38fbc"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "d03c56f8f3b5d51016243aaac9c19d5275dc3e126dd12e16e5716be3c7ebc167",
+          "after": "1e53a66c379dffc349e930548ee67319f26aa3b2bc65742292466cac2946228e"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.setup.cjs",
+          "before": "696538a520e33778d28bc6e6bae44e625ed41186bf81a60ec396745b494a2b3e",
+          "after": "768424929425817a3efe8e96adb6c0495feef2f535a10e718308e371cecbd31b"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
+          "after": "e585ab8c162ab98b38a1f19445c3e86252998c84d74dfb18f1ceeb64573fecb2"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
+          "after": "605873ace878eba33d088da2cb152bd3568f2948df05f19b59a97bb6f36ae5ad"
+        },
+        {
+          "id": "artifact:src/presentation/native-recovery-baseline.test.ts",
+          "before": null,
+          "after": "3a59f14de4027b5c7e348f564d92ed964e75976a31d566a5bd5c318b34eb2793"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "6607c8a75576a15d947243c7f781a7ac44f49034e182ae72a3465db65db28b83",
+          "after": "fa254499f61a27d39879365c4c1df48970d82788f7acbcead48c98dffd3234bf"
+        }
+      ]
     }
   ]
 }
