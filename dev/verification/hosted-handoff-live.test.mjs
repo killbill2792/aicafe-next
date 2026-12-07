@@ -1,8 +1,8 @@
 import {it,expect,vi} from "vitest";
 import {randomUUID,randomBytes,createHmac} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
-import {chmodSync,existsSync} from "node:fs";
-import {dirname} from "node:path";
+import {chmodSync,existsSync,cpSync,mkdtempSync,rmSync} from "node:fs";
+import {dirname,join} from "node:path";
 import OpenAI from "openai";
 import {ManagedAgents,nativeWorkforceSkillTemplateId} from "../../src/ai/managed-agents";
 import {WorkforceStore} from "../../src/business/workforce-store";
@@ -16,8 +16,10 @@ const safe=e=>({name:e?.name,status:e?.status??null,code:e?.code??null,tag:/^[a-
 it("real provider through the actual staged application connector with disposable postgres",async()=>{
  if(process.env.VERCEL_ENV!=="preview"||!process.env.OPENAI_API_KEY||process.env.VERCEL_GIT_COMMIT_REF!=="acceptance/pr45-native-handoff-dec7")throw Error("wrong_preview");
  const binary=await import("@embedded-postgres/linux-x64");
- for(const file of [binary.initdb,binary.pg_ctl,binary.postgres])chmodSync(file,0o755);
- process.env.PR45_TEST_PG_BIN=dirname(binary.initdb);
+ const pgBinRoot=mkdtempSync("/tmp/pr45-pg-binaries-");chmodSync(pgBinRoot,0o755);
+ cpSync(dirname(dirname(binary.initdb)),join(pgBinRoot,"native"),{recursive:true});
+ process.env.PR45_TEST_PG_BIN=join(pgBinRoot,"native","bin");
+ for(const name of ["initdb","pg_ctl","postgres"])chmodSync(join(process.env.PR45_TEST_PG_BIN,name),0o755);
  log("preflight",{binary:existsSync(binary.initdb),uid:process.getuid(),preview:true});
  let pg,store,employee,agentId;
  const employeeId=randomUUID(),owner={businessId:fixture.businessId,userId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"};
@@ -117,5 +119,6 @@ it("real provider through the actual staged application connector with disposabl
   }
   if(savedWebhookSecret===undefined)delete process.env.OPENAI_WEBHOOK_SECRET;else process.env.OPENAI_WEBHOOK_SECRET=savedWebhookSecret;
  }
+ rmSync(pgBinRoot,{recursive:true,force:true});
  if(failure)throw Error("live_acceptance_"+phase);
 },300000);
