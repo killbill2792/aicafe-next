@@ -7995,7 +7995,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "5af253a82eddc670168e833f27a974733bf119ae5c1643bc08564a57ba8dc88f",
-          "after": "9eb0e23706b822e85344d634d392b02e33396635442c216588038dc76bdc0942"
+          "after": "7801451057cc9fa20e56ed0c6a0333a2901626daef197c9b7872679a42a4acec"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -8005,7 +8005,7 @@
         {
           "id": "artifact:src/integration/pos/toast/client.test.ts",
           "before": "2e803c301431ed6981a07e484d9fba027b418c098c99b946f09a0eadfe131469",
-          "after": "e915d4265da59347a7edafa5c5030e8db10384fadf3ef04c340ef49da14f2f76"
+          "after": "f07f0424ce3a3d8e11254fd603513e3fab663bd356b360976d4c516bbaa19d67"
         },
         {
           "id": "artifact:src/integration/pos/toast/client.ts",
