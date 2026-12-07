@@ -160,7 +160,8 @@ describe("Toast token cache and read-only client",()=>{
   it("surfaces Toast's 409 page-token invalidation without silently mixing pages",async()=>{
     const {db}=fakeDB();
     let pageCalls=0;
-    vi.mocked(fetch).mockImplementation(async(url:string)=>{
+    vi.mocked(fetch).mockImplementation(async(input:string|URL|Request)=>{
+      const url=typeof input==="string"?input:input instanceof Request?input.url:input.href;
       if(url.includes("/authentication/"))
         return Response.json({token:{accessToken:"access",expiresIn:3600}});
       pageCalls++;

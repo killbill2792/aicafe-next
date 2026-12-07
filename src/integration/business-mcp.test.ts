@@ -159,9 +159,8 @@ it("discovers and reads a café's live Toast resources through grant, token reco
           note:"x".repeat(700),clientSecret:"must-not-leave-connector",
         }));
         bulkProviderPages.set(page,orders);
-        const headers=page==="1"
-          ?{Link:"<"+toast+"/orders/v2/ordersBulk?businessDate=20261201&page=2&pageSize=100>; rel=\"next\""}
-          :{};
+        const headers=new Headers();
+        if(page==="1")headers.set("Link","<"+toast+"/orders/v2/ordersBulk?businessDate=20261201&page=2&pageSize=100>; rel=\"next\"");
         return Response.json(orders,{headers});
       }
       if(url.pathname==="/config/v2/menuItems"){
