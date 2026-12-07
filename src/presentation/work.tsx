@@ -163,7 +163,7 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
       <div className="btnrow">
         {routine.status === "paused"
           ? <button className="btn" disabled={busy} onClick={() => run("Routine resumed", { method: "PATCH", json: { operation: "resume" } })}><Icon n="play" sm />Resume</button>
-          : routine.status === "active" ? <button className="btn" disabled={busy} onClick={() => run("Future scheduled deliveries paused.", { method: "PATCH", json: { operation: "pause" } })}><Icon n="pause" sm />Pause</button> : null}
+          : routine.status === "active" ? <button className="btn" disabled={busy} onClick={() => run("Paused. Future scheduled deliveries are on hold.", { method: "PATCH", json: { operation: "pause" } })}><Icon n="pause" sm />Pause</button> : null}
         {confirm
           ? <><button className="btn danger sm" disabled={busy} onClick={async () => { await run("Routine deleted", { method: "DELETE" }); nav.openPanel(null); }}>Delete routine</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></>
           : <button className="btn danger ghost" onClick={() => setConfirm(true)}>Delete</button>}
