@@ -8043,6 +8043,94 @@
           "after": "3c0d3ca73e78093e7472089ec228de69b9aef23edb6f51bac34af69d99a0c25f"
         }
       ]
+    },
+    {
+      "id": "native-workforce-delegation-default-dec7-pr48",
+      "title": "Remove default native subagent orchestration and delegation coaching while preserving workforce capabilities",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping"
+      ],
+      "necessity": "Owner requested removal-first, independent employee behavior after #35 and #47. Historical recurring-work subagent guidance was adopted from native automation documentation, not a measured saving. #47 live synthetic diagnostic demonstrated scheduled receipt reread and native note correction, fresh-session memory and natural colleague communication with multi_agent=false, no subagents. Long-term recurring context savings remain unproven. Separately the production catering run had 29 named peer sessions and zero native subagent turns; this change does not fix that custom fan-out. Keep native automation and optional provider capability, avoid introducing new orchestration.",
+      "ownership": "OpenAI remains sole agent runtime, scheduling, memory/history and configuration owner. App owns employee objectives and grant boundaries. Native multi_agent disabled on creation of saved agents and sessions and reconciled on existing saved agent when enabled. Native immutable existing sessions remain readable and unchanged; existing routines not silently migrated.",
+      "replacementImpact": "Remove only explicit subagent coaching from role and standing reminder. No memory scope or schema changes, no colleague transport replacement, no native tool removal except default subagent availability, no production activation, new runtime or dependency. Preserve existing history, professional Skills, native programmatic tool calling, automation, private notes and shared confidential boundary. Do not retire the latter or named peer assignments before actual product parity. Existing session instruction and multi_agent migration and old standing routine targets require separately verified successor transition without losing conversations or schedules.",
+      "authorization": "Owner Dec 7 request to verify existing reasons and native replacement before retirement; #47 owner-directed findings https://github.com/killbill2792/aicafe-next/pull/47#issuecomment-7492256167. No deployment, destructive change or paid inference in this slice.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native subagent configuration",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/multi-agent",
+          "result": "Native false disables subagent tools; short/dependent work stays with root. No app subagent router."
+        },
+        {
+          "name": "OpenAI saved agent update",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/methods/update",
+          "result": "Native saved agent multi_agent update supported; only changes new sessions."
+        },
+        {
+          "name": "OpenAI native session configuration",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "multi_agent and instructions immutable in existing sessions; no attempted in-place update or deletion."
+        },
+        {
+          "name": "OpenAI native standing automations",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Native periodic work remains; docs recommend subagents for repeated work but #47 natural due outcome succeeded with subagents disabled. Not proof of long-run cost parity."
+        },
+        {
+          "name": "OpenAI native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Preserve scope and individual notes: actual #35 duplicate memory tool 400, #47 private recall and confidentiality failed; no verified equivalent."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Native false on create, native saved-agent update and provider readback when prior enabled; new session override. Existing sessions not rewritten."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Remove two instructions encouraging subagent orchestration; preserve standing wakeup and responsibilities."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Existing recorded native SDK tests updated to assert disabled setting on both creates and saved reconciliation with no repeat write. Exact-head runtime checks pending."
+        },
+        {
+          "path": "docs/native-workforce-capability-audit-dec6.md",
+          "observation": "Prior rationale and retained provider capability; live #47 findings https://github.com/killbill2792/aicafe-next/pull/47#issuecomment-7492457249 establish isolated no-subagent outcomes, not production replacement acceptance."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "04b10155ab0e8d1592ca3ea61dd9f840562a3f6ba4773ccf56035f3b2ff79cb7",
+          "after": "df16acca1044313c9b901b448ade077faa3f8f7b002d6a6c7bf6c450d4f88b43"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "3ad797d43162b6dd000669c4c14eb729f1f9633226bb6724ae2b75862d1c4999",
+          "after": "21d6d631f10fe7d50af434b2c10b93895b66057910d4071308126389d7ff79c1"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "4e87341e53ba7f0d6750bab2a132d61a8ba1a9f73fa33f18cba3dd29bb951981",
+          "after": "744dd50dd9edc7142d879a5f0eeb231791b13c29b62cb25e9e155ae84ef433f3"
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "246d0d688507817193123096b27bf44889f3bab7eed7895f0266466e7f719ebe",
+          "after": "23872895bc95a579da99fdfb34b9ba3bedfd5f60e17bb4ced0389ea615460dee"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "d3d9ff31dedb7238f7a7b08158e6d114387b5cf64bfb0bfd6f82b37bb6de130f",
+          "after": "27fc2f4b84efab127e9a3f28a11ae8aeb138e05f12753c67f4694b7fb400cf8c"
+        }
+      ]
     }
   ]
 }
