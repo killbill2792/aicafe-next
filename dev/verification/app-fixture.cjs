@@ -165,8 +165,26 @@ function emulator() {
   const memoryStores = new Map(), historyStores = new Map();
   const subscribers = new Map();
   const reconnectProofs = new Map();
+  let webhook;
+  const handoffProof = { rootCalls:0, inputKeys:[], resultKeys:[], deliveries:[], childIds:[] };
   const emit = (sessionId, event) => {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
+    const session=sessions.get(sessionId);
+    if(!webhook || !session || !(session.metadata.aicafe_hosted_parent || session.tools.some(t=>t.name==="run_hosted_task")))return;
+    const type=event.type==="agent.session.requires_action"?"agent.session.action_required":event.type==="agent.session.idle"?"agent.session.idle":null;
+    if(!type)return;
+    const webhookId=id("evt"), timestamp=String(now());
+    const payload=JSON.stringify({id:webhookId,object:"event",type,created_at:Number(timestamp),data:{id:sessionId}});
+    const signature=crypto.createHmac("sha256",Buffer.from(webhook.secret.slice(6),"base64")).update(webhookId+"."+timestamp+"."+payload).digest("base64");
+    const deliver=async(attempt=0)=>{
+      try{
+        const res=await fetch(webhook.url,{method:"POST",headers:{"content-type":"application/json","webhook-id":webhookId,"webhook-timestamp":timestamp,"webhook-signature":"v1,"+signature},body:payload});
+        handoffProof.deliveries.push({type,status:res.status});
+        if(!res.ok&&attempt<4)setTimeout(()=>void deliver(attempt+1),500);
+      }catch{if(attempt<4)setTimeout(()=>void deliver(attempt+1),500);}
+    };
+    // Exercise native signed webhook delivery without a connected client.
+    setTimeout(()=>void deliver(),20);
   };
   const sessionView = (s) => ({
     id: s.id, object: "agent.session", agent: { id: s.agentId, model: s.model, tools: s.tools.map((tool) => {
@@ -365,6 +383,10 @@ function emulator() {
     const body = req.method === "GET" || req.method === "DELETE" ? {} : await new Promise((resolve) => { let s = ""; req.on("data", (c) => s += c); req.on("end", () => resolve(s ? JSON.parse(s) : {})); });
     const send = (status, value) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
     const list = (data) => send(200, { object: "list", data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
+    if(p==="/fixture/hosted-task-proof"&&req.method==="GET")return send(200,{
+      ...handoffProof,roots:[...sessions.values()].filter(s=>s.tools.some(t=>t.name==="run_hosted_task")).map(s=>({id:s.id,hosted:s.hosted})),
+      children:[...sessions.values()].filter(s=>s.metadata.aicafe_hosted_parent).map(s=>({id:s.id,parent:s.metadata.aicafe_hosted_parent,environment:s.environmentId,turns:s.turns.length}))
+    });
     if (p === "/fixture/reconnect-proof" && req.method === "GET") {
       const proof = reconnectProofs.get(url.searchParams.get("label"));
       return proof ? send(200, proof) : send(404, { error: "Unknown fixture replay" });
@@ -446,12 +468,12 @@ function emulator() {
           credential.metadata.business_id !== s.metadata.business_id) {
         return send(400, { error: { message: "MCP credentials must come from the scoped session Vault" } });
       }
-      if (!s.hosted) return send(400, { error: { message: "Expected default OpenAI hosted environment" } });
+      if (!s.hosted && (body.environment.type!=="none" || !s.tools.some(t=>t.name==="run_hosted_task"&&t.defer_loading) || s.tools.some(t=>t.type==="computer_use")))
+        return send(400,{error:{message:"Expected native no-environment root and deferred hosted tool"}});
       const prepared=body.environment.environment_id ? environments.get(body.environment.environment_id) : undefined;
-      // Every app dispatch in this fixture uses the new native attach path.
-      if (!prepared) return send(400,{error:{message:"Expected standalone native environment attachment"}});
-      const environment = prepared.configuration;
-      if (environment.environment_template_id !== workforceSkillTemplate) {
+      if (s.hosted && !prepared) return send(400,{error:{message:"Expected standalone native environment attachment"}});
+      const environment = prepared?.configuration;
+      if (s.hosted && environment.environment_template_id !== workforceSkillTemplate) {
         return send(400, { error: { message: "Expected deployment-configured native professional Skills template" } });
       }
       const memory = s.tools.filter(tool => tool.type === "memory");
@@ -464,7 +486,7 @@ function emulator() {
           (scope === "private" && memoryMeta?.employee_id !== s.metadata.employee_id) ||
           historyMeta?.business_id !== s.metadata.business_id || historyMeta?.employee_id !== s.metadata.employee_id || historyMeta?.scope !== scope)
         return send(400, {error:{message:"Expected scoped native memory and history"}});
-      s.skillTemplateId = environment.environment_template_id;
+      s.skillTemplateId = environment?.environment_template_id;
       if (s.hosted) {
         if (!environment.desktop?.enabled || environment.network?.access !== "enabled" ||
             !s.tools.some(tool => tool.type === "computer_use" && tool.include_screenshots) || s.model !== "gpt-6-luna") {
@@ -477,6 +499,7 @@ function emulator() {
         ? [userInput("t0", body.input)]
         : (body.input ?? []).map(message => userInput("t0", message.content));
       const input = inputText(messages);
+      if(s.metadata.aicafe_hosted_parent&&!messages.length){handoffProof.childIds.push(s.id);return send(200,sessionView(s));}
       // A provider-contract fixture only: the actual application does not recognize this task string.
       if (s.hosted && input.includes("Computer acceptance")) {
         const turn = id("turn");
@@ -530,7 +553,7 @@ function emulator() {
             if (!s.items.some(item => item.id === proof.itemId)) proof.missingSnapshotReads++;
           }
         }
-        return list(s.items);
+        return list(url.searchParams.get("order") === "desc" ? [...s.items].reverse() : s.items);
       }
       if (rest === "turns") return list([...s.turns].reverse());
       if (rest === "artifacts") return list(s.artifacts ?? []);
@@ -555,6 +578,8 @@ function emulator() {
         return;
       }
       if (rest === "events" && req.method === "POST") {
+        const nativeKey=req.headers["idempotency-key"];
+        if(nativeKey&&s.handoffKeys?.has(nativeKey))return send(200,{object:"list",data:[]});
         for (const event of body.events ?? []) {
           if (event.type === "agent.session.input.cancel") {
             const turn = s.turns.at(-1);
@@ -570,6 +595,13 @@ function emulator() {
             if (!s.hosted || !asked || asked.request.type !== event.response.type) return send(409, { error: { message: "No matching computer request" } });
             const turn = asked.turn_id;
             if (event.response.type === "browser_origin_access" && event.response.decision === "approve") {
+              if(s.metadata.aicafe_hosted_parent){
+                s.browserApproved=true;s.required=[];
+                const observed={type:"computer_use_call",id:id("cu"),turn_id:turn,title:"Public reports tab",status:"completed",output:null};
+                s.items.push(observed,text(turn,"assistant","Public report verified.","final_answer"));
+                s.turns.at(-1).status="completed";s.status="idle";
+                emit(s.id,{type:"agent.session.turn.item.done",item:observed});emit(s.id,{type:"agent.session.idle"});continue;
+              }
               s.required = [{ type: "computer_use_approval_request", request_id: id("req"), turn_id: turn,
                 request: { type: "browser_authentication", credential_origin: "https://reports.example.test",
                   reason: "Verify your account", fields: [{ id: "code", label: "Verification code", required: true, type: "text" }],
@@ -597,7 +629,8 @@ function emulator() {
                 const path = "/workspace/outputs/report.csv";
                 s.artifacts = [{ id: id("artifact"), turn_id: turn, path, size_bytes: Buffer.byteLength(content), content }];
                 s.files.push({ environment_id: s.environmentId, object: "agent.environment.file", path, size_bytes: Buffer.byteLength(content) });
-                const reply = text(turn, "assistant", "Report saved.");
+                if(s.metadata.aicafe_hosted_parent)s.browserApproved=true;
+                const reply = text(turn, "assistant", "Report saved.",s.metadata.aicafe_hosted_parent?"final_answer":null);
                 s.items.push(reply); emit(s.id, { type: "agent.session.turn.item.done", item: reply });
                 s.turns.at(-1).status = "completed"; s.status = "idle";
                 emit(s.id, { type: "agent.session.idle" });
@@ -630,11 +663,39 @@ function emulator() {
             s.items.push(result);
             s.required = (s.required ?? []).filter(action => action.call_id !== event.call_id);
             if(["preview_widget","document_draft","update_document_draft"].includes(call.name)){emit(s.id,{type:"agent.session.turn.item.added",item:result});continue;}
+            if(call.name==="run_hosted_task"){
+              if(!nativeKey)return send(400,{error:{message:"Expected native result idempotency"}});
+              (s.handoffKeys??=new Set()).add(nativeKey);handoffProof.resultKeys.push(nativeKey);
+              emit(s.id,{type:"agent.session.turn.item.added",item:result});
+              const answer=text(event.turn_id,"assistant",output.answer||output.error||output.status,"final_answer");
+              s.items.push(answer);emit(s.id,{type:"agent.session.turn.item.done",item:answer});
+              s.turns.at(-1).status="completed";s.status="idle";emit(s.id,{type:"agent.session.idle"});continue;
+            }
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             continue;
           }
           const messages = (event.input ?? []).map(message => userInput("pending", message.content));
           const input = inputText(messages);
+          if(!s.hosted&&s.tools.some(t=>t.name==="run_hosted_task")&&input.startsWith("Fixture on-demand browser")){
+            const turn=id("turn");const call={type:"function_call",id:id("fc"),call_id:id("call"),turn_id:turn,name:"run_hosted_task",status:"completed",arguments:JSON.stringify({task:input})};
+            s.items.push(...messages.map(m=>({...m,turn_id:turn})),call);s.turns.push({id:turn,status:"waiting",subagent_id:null});
+            s.status="requires_action";s.required=[{type:"function_call",name:call.name,call_id:call.call_id,turn_id:turn,arguments:call.arguments}];
+            handoffProof.rootCalls++;emit(s.id,{type:"agent.session.turn.item.done",item:call});emit(s.id,{type:"agent.session.requires_action",session:sessionView(s)});continue;
+          }
+          if(s.metadata.aicafe_hosted_parent&&input.startsWith("Delegated native task (")){
+            if(!nativeKey)return send(400,{error:{message:"Expected native child idempotency"}});
+            (s.handoffKeys??=new Set()).add(nativeKey);handoffProof.inputKeys.push(nativeKey);
+            const turn=id("turn");s.items.push(...messages.map(m=>({...m,turn_id:turn})));s.turns.push({id:turn,status:"waiting",subagent_id:null});
+            if(!s.browserApproved){
+              s.status="requires_action";s.required=[{type:"computer_use_approval_request",request_id:id("req"),turn_id:turn,request:{type:"browser_origin_access",origin:"https://reports.example.test",reason:"Read reports"}}];
+              emit(s.id,{type:"agent.session.requires_action",session:sessionView(s)});
+            }else{
+              const observed={type:"computer_use_call",id:id("cu"),turn_id:turn,title:"Existing reports tab",status:"completed",output:null};
+              s.items.push(observed,text(turn,"assistant","Reused the same browser session.","final_answer"));s.turns.at(-1).status="completed";s.status="idle";
+              emit(s.id,{type:"agent.session.turn.item.done",item:observed});emit(s.id,{type:"agent.session.idle"});
+            }
+            continue;
+          }
           if (input.startsWith("UI native reconnect proof ")) {
             const label = input.slice("UI native reconnect proof ".length);
             const proof = reconnectProofs.get(label) ?? { inputs: 0, initialSubscriptions: 0, disconnected: false, renewedSubscriptions: 0, snapshotReads: 0, missingSnapshotReads: 0, progressReads: 0, correctionEmitted: false, terminalTextEvents: 0, completed: false, settledReads: 0 };
@@ -681,7 +742,8 @@ function emulator() {
     }
     send(404, { error: { message: "Emulator route not implemented: " + req.method + " " + p } });
   };
-  return { handler, sessions, automations, agents, vaults, credentials, memoryStores, historyStores };
+  return { handler, sessions, automations, agents, vaults, credentials, memoryStores, historyStores,
+    setWebhook:(url,secret)=>{webhook={url,secret};} };
 }
 
 async function startAgents() {
@@ -700,8 +762,10 @@ async function startApp({ port, build = true } = {}) {
   const supabase = await startSupabase(pg.db);
   const agents = await startAgents();
   const appPort = port ?? await freePort();
+  const webhookSecret="whsec_"+Buffer.from("fixture-native-webhook-secret-32bytes").toString("base64");
   const env = {
     ...process.env,
+    ...(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED==="1"?{OPENAI_WEBHOOK_SECRET:webhookSecret}:{}),
     NODE_ENV: "production",
     NEXT_TELEMETRY_DISABLED: "1",
     NEXT_PUBLIC_SUPABASE_URL: supabase.url,
@@ -737,6 +801,7 @@ async function startApp({ port, build = true } = {}) {
     try { if ((await fetch(url)).ok) break; } catch { /* starting */ }
     await new Promise((r) => setTimeout(r, 500));
   }
+  if(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED==="1")agents.api.setWebhook(url+"/api/managed-lifecycle/openai",webhookSecret);
   return {
     url, ownerEmail, ownerPassword, pg, supabase, agents,
     async stop() { server.kill("SIGTERM"); await agents.stop(); await supabase.stop(); await pg.stop(); },

@@ -143,20 +143,22 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
 
   useEffect(() => { if (!draft && conversation) data.markSeen(conversation); }, [conversation?.id, conversation?.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const computerApproval = history?.approvals?.some(approval => approval.computerRequest) === true;
+  const hosted = conversation && data.conversations.find(c => c.hostedParent === conversation.id && c.employee.id === employee?.id);
+  const computerId = history?.environment ? conversation?.id : hosted?.id;
+  const computerHistory = history?.environment ? history : hosted ? data.histories[hosted.id]?.history : undefined;
+  const computerApproval = computerHistory?.approvals?.some(approval => approval.computerRequest) === true;
   const openedFor = useRef<string | undefined>(undefined);
   // Follow native browser activity or approval, not ordinary shell commands.
-  // Closing the pane does not cancel or restart execution.
-  const computerTurn = history?.activeTurnId ?? history?.approvals?.find(approval => approval.computerRequest)?.turnId;
-  const needsComputer = history?.approvals?.some(approval => approval.computerRequest) ||
-    history?.items.some(item => item.turn_id === computerTurn && item.type === "computer_use_call");
+  // The delegated session uses the same existing viewer and owner approval API.
+  const computerTurn = computerHistory?.activeTurnId ?? computerHistory?.approvals?.find(approval => approval.computerRequest)?.turnId;
+  const needsComputer = computerApproval || computerHistory?.items.some(item => item.turn_id === computerTurn && item.type === "computer_use_call");
   useEffect(() => {
-    if (!managed?.connected || !history?.environment || !conversation || !computerTurn || !needsComputer || openedFor.current === computerTurn) return;
+    if (!managed?.connected || !computerId || !computerTurn || !needsComputer || openedFor.current === computerTurn) return;
     if (!nav.panel) {
       openedFor.current = computerTurn;
-      nav.openPanel({ kind: "computer", conversationId: conversation.id });
+      nav.openPanel({ kind: "computer", conversationId: computerId });
     }
-  }, [managed?.connected, history?.environment, computerTurn, needsComputer, nav.panel, nav.openPanel, conversation?.id]);
+  }, [managed?.connected, computerId, computerTurn, needsComputer, nav.panel, nav.openPanel]);
 
   async function openFile(artifactId: string, name: string) {
     if (!managed || !conversation) return;
@@ -181,7 +183,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
   const threadReady = !showingHome && !!(managed && employee && conversation && history);
   return (
     <>
-      {threadReady && conversation && headerSlot && createPortal(<><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: conversation.id })}><Monitor size={21} /></button></>, headerSlot)}
+      {threadReady && conversation && computerId && headerSlot && createPortal(<><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: computerId })}><Monitor size={21} /></button></>, headerSlot)}
       <Home preselect={preselect} showingHome={showingHome} components={conversationComponents}
         threadWelcome={employee && <div className="intro"><EmployeeMark employee={employee} size={84} halo state={employee.state === "paused" ? "paused" : "idle"} /><h2>{employee.name}</h2><p>{employee.role}</p></div>}
         beforeMessages={managed && employee && conversation && history ? <>
@@ -192,7 +194,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
               <div className="banner bad" role="status"><Icon n="alert" /><span>This native session has ended. Review saved work and continue unfinished work in a new conversation.</span><button className="chip-btn" onClick={() => nav.go({ name: "home", employee: employee.id })}>New conversation</button></div>
             )}
             {managed.reconnecting && <div role="status"><ConnectionState phase="reconnecting" className="aui-kit" />{managed.connectionIssue && <p className="status-line">{managed.connectionIssue}</p>}</div>}
-            {computerApproval && <div className="banner" role="status"><Icon n="alert" /><span>Computer needs your input.</span><button className="chip-btn" onClick={() => nav.openPanel({kind:"computer",conversationId:conversation.id})}>Open request</button></div>}
+            {computerApproval && computerId && <div className="banner" role="status"><Icon n="alert" /><span>Computer needs your input.</span><button className="chip-btn" onClick={() => nav.openPanel({kind:"computer",conversationId:computerId})}>Open request</button></div>}
             {managed.widgetFailure && <div className="banner" role="status">{managed.widgetFailure}</div>}
             {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}
             {managed.connected && employee.state === "active" && history.status !== "failed" && history.status !== "budget_reached" && managed.unconfirmed.length > 0 && (

@@ -20,6 +20,8 @@ export type ConversationSummary = {
   title?: string;
   employee: { id: string; name: string; role: string };
   kind: "work" | "conversation";
+  /** Linked native execution session, scoped by the existing owner catalog. */
+  hostedParent?: string;
   status?: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   createdAt?: number;
   lastActiveAt?: number;

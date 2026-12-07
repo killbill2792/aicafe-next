@@ -301,7 +301,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
         </main>
         </CanvasSplitThread>
 
-        {panel && (!(panel.kind === "computer" || panel.kind === "generated") || (isThread && conversation?.id === panel.conversationId)) && (
+        {panel && (!(panel.kind === "computer" || panel.kind === "generated") || (isThread && (conversation?.id === panel.conversationId || (panel.kind === "computer" && data.conversations.some(c => c.id === panel.conversationId && c.hostedParent === conversation?.id && c.employee.id === threadEmployee?.id))))) && (
           <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "generated" ? "Generated content" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
             <div className="panel-h">
               <button className="icon-btn only-mobile" aria-label="Back" onClick={() => setPanel(null)}><Icon n="arrowleft" /></button>

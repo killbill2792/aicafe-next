@@ -40,6 +40,8 @@ type ConversationInput = {
   metadata: Record<string, string>;
   input?: string | AgentInput;
   files?: HostedInputFile[];
+  /** Native no-executor sessions retain service-origin tools. */
+  hosted?: boolean;
 };
 
 /** Optional provider-native limits; unset fields retain OpenAI defaults. */
@@ -285,8 +287,10 @@ export class ManagedAgents {
   }
 
   async createSession(input: ConversationInput) {
-    const tools = this.withNativeDiscovery(input.tools.some(tool => tool.type === "computer_use")
-      ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
+    const tools = this.withNativeDiscovery(input.hosted === false
+      ? input.tools.filter(tool => tool.type !== "computer_use")
+      : input.tools.some(tool => tool.type === "computer_use")
+        ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
     const hosted = { type: "openai_hosted" as const, desktop: { enabled: true }, network: { access: "enabled" as const },
       ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
       ...(input.files?.length ? { files: input.files } : {}) };
@@ -297,7 +301,8 @@ export class ManagedAgents {
     // operator-configured size on the supported inline native path.
     const receipt = [input.metadata.business_id, input.metadata.employee_id,
       input.metadata.kind, input.metadata.requester, input.metadata.request];
-    const environment = !this.sessionOptions.containerSize && receipt.every(Boolean)
+    const environment = input.hosted === false ? { type: "none" as const }
+      : !this.sessionOptions.containerSize && receipt.every(Boolean)
       ? { type: "openai_hosted" as const, environment_id: (await this.api.environments.create({
           environment: hosted,
           "Idempotency-Key": "aicafe-env-" + createHash("sha256").update(JSON.stringify(receipt)).digest("hex"),
@@ -473,8 +478,9 @@ export class ManagedAgents {
   }
 
   /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
-  submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }) {
+  submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string) {
     return this.api.sessions.events.create(sessionId, {
+      ...(key ? { "Idempotency-Key": key } : {}),
       events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],
     }, { maxRetries: 0 });
   }

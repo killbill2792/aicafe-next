@@ -8501,23 +8501,27 @@
         {
           "path": "src/integration/business-mcp.test.ts",
           "observation": "Main PR46 bulk pagination test uses two 5000ms native provider throttles; diagnostic unchanged assertions 10.9s. Specific 20s test budget, all assertions and production limits retained."
+        },
+        {
+          "path": "docs/native-conversation-ui-parity-dec6.md",
+          "observation": "Live native offline required-action/result/idempotency control and two staged app browser journeys passed; opt-in, live webhook/auth/cancel/revoke/artifact/routine acceptance remains open."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "90df029001795935c00cd4485a7a393331d8b55e70ed092ba95d992c1e718c1c",
-          "after": "84f1301dc4fd35479ce8f6fa9963f3477c3c4877805daeb6b6c6fad38c24bac3"
+          "after": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3"
         },
         {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "b5fc3f31d1891c6e030cc048752e4163ee33b32a7e9dedc629d9ab390005d6da"
+          "after": "b7837aad78ee0e1776caa72a902e5259ee877a186c96be6f8cddea91a2543e1b"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "90df029001795935c00cd4485a7a393331d8b55e70ed092ba95d992c1e718c1c",
-          "after": "84f1301dc4fd35479ce8f6fa9963f3477c3c4877805daeb6b6c6fad38c24bac3"
+          "after": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3"
         },
         {
           "id": "artifact:app/api/employee-mcp/route.ts",
@@ -8532,7 +8536,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "5e5713c1cc0faafdb5179cf9ca3ce48a2f091f93ea1b9f9ed5b1691613f98960",
-          "after": "7c89efad418bc1d1b858c1de89d3aa25f60abe1ddce5ca1b85d0b0bf76aa7bdb"
+          "after": "ee114862afe7bf006d7025aca4a3b370b036d719f68afe0ea1ed27dc33073a42"
         },
         {
           "id": "artifact:dev/verification/owner-app.config.cjs",
@@ -8542,12 +8546,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "194d3140dd942e5ab484d79a6090caff0eca634f95a85900b22636e152977abb",
-          "after": "71ea980d8fce8614242ddf8df001b8f6f6c781ba9a5f53a8dadbfaf935ff96c3"
+          "after": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "b5fc3f31d1891c6e030cc048752e4163ee33b32a7e9dedc629d9ab390005d6da"
+          "after": "b7837aad78ee0e1776caa72a902e5259ee877a186c96be6f8cddea91a2543e1b"
         },
         {
           "id": "artifact:package-lock.json",
@@ -8567,7 +8571,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "3ad797d43162b6dd000669c4c14eb729f1f9633226bb6724ae2b75862d1c4999",
-          "after": "2fc36a7141abcc397e0c78f9607487157631b665b7cebd42a8a8901ba3dbd82f"
+          "after": "1f78b93f0645e8a7eb8ef9f9108b4df367e31da300e8dc80f24e44004bd07680"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -8582,7 +8586,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "1e53a66c379dffc349e930548ee67319f26aa3b2bc65742292466cac2946228e",
-          "after": "afffd48fa1d4939769d2008f4543978c350d599d6c0b8d80cce9793db60077f5"
+          "after": "46f4d61cc8e7e40493fe7f0cc760b1ed825312a21f756bc38bc5f6e62baf39aa"
         },
         {
           "id": "artifact:src/application/generative-ui.test.ts",
@@ -8595,9 +8599,19 @@
           "after": "4b4e9d3d6694026b831cd64f291d45dbc271ba812dfc69915e16c665a549b4de"
         },
         {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "abe4fa470a1ea82d7d203b0a42778d324ced93a30411bdebaa91e38c3eb66a2e",
+          "after": "95c0bb0986993ee56ddda03791347db6645c99775296c39b47e026ef266e11aa"
+        },
+        {
           "id": "artifact:src/application/workforce.ts",
           "before": "4e87341e53ba7f0d6750bab2a132d61a8ba1a9f73fa33f18cba3dd29bb951981",
-          "after": "982bf3295093e497454db3418e25711a6a51ede9521340409c98f98ae48570a5"
+          "after": "d866b66f9ada9ac1ad74c6717f295241fc20e521a86efd83b8d77f2b2729f4f9"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "c7af708f951acf2a5a9078dc8f8c8a7a39edab7b256213734f6da90ca08ace2e",
+          "after": "ec6cad32fcc8b949c785f50763ad19081db9d9078cbbbe1281c99eb6aa353439"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -8810,6 +8824,11 @@
           "after": "a2ebc10ce8f1ffde8553594a2a0013ea0fc643b1dfb2d196a82309024e3211c1"
         },
         {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "275e5bd2e6fa3451144452868c07843317a58da948c92bdb3bdb7d8d0595e348",
+          "after": "9ebc812147295f073ff8cac41ca0295f485ee227a9c4ad0a4505e38f32cdab13"
+        },
+        {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "e585ab8c162ab98b38a1f19445c3e86252998c84d74dfb18f1ceeb64573fecb2",
           "after": "68dfbfb273984f00458c5872bd6e9d064d73264240fc2a979a0a8400bb3b38ca"
@@ -8827,12 +8846,17 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "828f902553a4756dc5a76d7047b279a9280825b11b4b8b2a87cebe42c930fea4",
-          "after": "d8c57ea95bc01b7618dea793be4e61a2d3c15f41300845e3b8076606bc7e1898"
+          "after": "fc3bf1fc4cf3e69b3bffbb4be8c0ae92374c7c3f0b302e5cfcd58cdc72dc66cf"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "a27d4f9e75e6c61b2579fbf4cdfa0fa5cbff454332599cbc4b59a91c4f038b2f",
+          "after": "19209a0c4e3638a702ef7376af20213b659683277bf85fc982091f987541597b"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "49345fef9597bb4c62811a08935048f13df4e385355ba40659b406704c1e3815",
-          "after": "4d887162590075b627066256fe3348163db716aed11134765db3be2edd39aff1"
+          "after": "66628a08683804eed6c7348f2a08c9cdc46ea6eb332d044ca3ba0dafcb6e84e1"
         },
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
@@ -8932,7 +8956,7 @@
         {
           "id": "external-interface:presentation:@assistant-ui/react",
           "before": "c6920321cf8c0e3c82e956aa84e8def90abbf747fcb91082105e5df64b4e03c2",
-          "after": "465bc726021e83e5045ce2df4ecc19d4c65a531c4255ca122bca6631f4756fdc"
+          "after": "0be8b068f5299ccf2db5cd484151136e2c228407e026b811e74e043ee869c16a"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/react-markdown",
@@ -9012,7 +9036,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "96a3926cecd69c78abc72d792ec287925c5ef7d3bf3461882621a8466aae0642",
-          "after": "9f49cd38a7c7f321f0f489c2cc45f3dc23f6444ba799343a3b031c680474a3c7"
+          "after": "84b9bc9161be520aa06362083c9a8eee7ed8ec0f8268f2c7af43cc22ef2ae2d8"
         },
         {
           "id": "native-capability-candidate:src/presentation/assistant-ui/elements/media-player.tsx",
@@ -9032,7 +9056,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "d3d9ff31dedb7238f7a7b08158e6d114387b5cf64bfb0bfd6f82b37bb6de130f",
-          "after": "b912bdba735f1254ed2d2eae2c006c73d365bfe385362411cf111836348396c2"
+          "after": "1902db518e8c33513592ab2f6c61d738be0c357ca428ca2c6bc45388b1a9b0d4"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
@@ -9045,6 +9069,11 @@
           "after": "140a239be39b13058e8df8bf6084da7244d1ddf2b312ae2e8c1ee74b50ccc943"
         },
         {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "4883db91f2f86a8fcb6bbd33b5ad19d0b9e883f5c5b48e4dfb933723ecc7901f",
+          "after": "acc6c7e12b9bf96e765164e5fb260db3129db1d3acbd7c2e510949e639dc6e80"
+        },
+        {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "1bc917b2c5bafbdcb9c901a468b112b49aabfcea5e4be9344df8531ce44e93de",
           "after": "2dde9c038baf60ceae9754190d2d6d300aa5d1189cf7b45e4a8aaae8807d14aa"
@@ -9052,7 +9081,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "df799bdbf72caeebc0b6143202af97ab32d571e3bdd880701c3f7f455451817d",
-          "after": "380f6d48ff43a8d21bafa9492a5cb73c70578863fb0615e82ff1d50934e8021e"
+          "after": "dd86a016b4514c99cec017650e83e724ac29062a2ec47afc251841ddb1f7e212"
         },
         {
           "id": "runtime-dependency:package.json:@modelcontextprotocol/ext-apps",

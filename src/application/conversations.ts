@@ -2,7 +2,7 @@ import { z } from "zod";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
-import { AccessError, type Workforce, type EvidenceDelivery } from "./workforce";
+import { AccessError, hostedTaskTool, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { presentTool, promptUserTool } from "./generative-ui";
 import { pendingPrompt, pendingPreview, isBrowserPresentationTool } from "./conversation-contract";
@@ -159,7 +159,7 @@ function requiredActions(session: AgentSession) {
         computerRequest: request });
     } else if (action.type === "function_call" && action.name === promptUserTool.name) {
       promptActions.push({ callId: action.call_id, turnId: action.turn_id });
-    } else unsupportedActions++;
+    } else if (action.type !== "function_call" || action.name !== hostedTaskTool.name) unsupportedActions++;
   }
   const blocking = session.agent?.tools?.some(tool => tool.type === "function" && tool.name === promptUserTool.name && tool.async !== true);
   return { approvals, unsupportedActions, ...(blocking || promptActions.length ? { promptActions } : {}) };

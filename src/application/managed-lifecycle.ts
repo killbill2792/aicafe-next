@@ -22,6 +22,10 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         if (!event.data?.id) throw new AccessError(400, "OpenAI session ID is missing.");
         settled = await workforce.stopRevokedNativeSession(event.data.id);
       }
+      if (settled && (event?.type === "agent.session.action_required" || event?.type === "agent.session.idle" || event?.type === "agent.session.failed")) {
+        if (!event.data?.id) throw new AccessError(400, "OpenAI session ID is missing.");
+        settled = await workforce.reconcileHostedTask(event.data.id);
+      }
     } else {
       // Vercel Cron makes an authenticated GET. PGMQ leases and acknowledges
       // the durable events directly; no database HTTP queue or bearer exists.
