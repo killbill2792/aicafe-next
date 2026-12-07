@@ -496,3 +496,23 @@ it("accepts a native preview result only for the current pending function, not a
  expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner,employee.id,session.id,{callId:call.call_id,turnId:turn.id,output:JSON.stringify(result)});
  expect((await send(call.call_id)).status).toBe(409);
 });
+
+it("discovers native MCP App metadata only for actual successful authorized provider calls", async()=>{
+  const mcpApps=vi.fn(async()=>({stock:"ui://fixture/stock"}));
+  const scope={readPeer:async()=>undefined,mcpApps};
+  let calls:unknown[]=[];
+  const workforce={agents:{
+    session:async()=>({id:"s",status:"idle",environment:{type:"none"},agent:{tools:[{type:"mcp",server_label:"aicafe"}]}}),
+    async *items(){yield* calls;},
+    async *turns(){yield {id:"root",status:"completed",subagent_id:null};},
+  }} as unknown as Parameters<typeof conversationHistory>[0];
+  const call={type:"mcp_call",id:"stock",turn_id:"root",name:"stock",server_label:"aicafe",status:"completed",arguments:{},output:{content:[{type:"text",text:"Stock"}]},error:null};
+  for(const items of [[],[{...call,status:"in_progress"}],[{...call,error:"failed"}],[{...call,server_label:"foreign"}]]){
+    calls=items;
+    expect((await conversationHistory(workforce,"s",undefined,scope)).mcpApps).toBeUndefined();
+  }
+  expect(mcpApps).not.toHaveBeenCalled();
+  calls=[call];
+  expect((await conversationHistory(workforce,"s",undefined,scope)).mcpApps).toEqual({stock:"ui://fixture/stock"});
+  expect(mcpApps).toHaveBeenCalledTimes(1);
+});

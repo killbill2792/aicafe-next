@@ -241,7 +241,11 @@ export async function conversationHistory(
     ? session.required_actions?.length ? "requires_action" : "in_progress"
     : session.status;
   const executionError = sessionError(session.error);
-  const mcpApps=scope?.mcpApps&&session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe")?await scope.mcpApps(session):undefined;
+  // The pinned Managed Sessions call item has no UI resource metadata.
+  // Discover the native MCP catalog only when an actual saved call can render an app.
+  const mcpApps=scope?.mcpApps&&session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe")&&
+    items.some(item=>item.type==="mcp_call"&&item.server_label==="aicafe"&&item.status==="completed"&&!item.failed)
+    ?await scope.mcpApps(session):undefined;
   return { status, activeTurnId, latestTurn, ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
 }

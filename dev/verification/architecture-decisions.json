@@ -7999,6 +7999,11 @@
           "name": "Maintained graphical registry and existing Radix disclosure",
           "reference": "https://github.com/assistant-ui/assistant-ui/tree/4f5bf89ce22879e53778e7f79ade80238cf05e11/packages/ui/src/components/react/assistant-ui/elements",
           "result": "Direct package default Map/Diagram are text-only. Pinned upstream graphical registry rendered real SVG and pins; existing Radix disclosure blocked tile requests until owner click. No custom rendering engine."
+        },
+        {
+          "name": "Official MCP Apps extension SDK 1.7.5",
+          "reference": "https://github.com/modelcontextprotocol/ext-apps",
+          "result": "Compatible with existing SDK 1.32.2; upstream-only linked native client/server registered/read a real UI resource. Native URI parser, visibility schema and MIME constant replace local logic, preserve receipt-authorized read-only scope. No MCP SDK 2 migration or extra bridge."
         }
       ],
       "ownership": "Assistant UI owns presentation and native registry/execution semantics, OpenAI owns conversation and saved items, existing business MCP/grant and dispatch receipt own authorization. No additional storage or service. Existing widget interaction endpoint preserves state per native call including edits. #39 recovery remains distinct.",
@@ -8338,6 +8343,14 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Native converter 10/10 repeated app browser tests; final native schema formatter production build and affected document journey 1/1 passed; typecheck, 76 focused tests, 123-candidate architecture evidence gate passed."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Pinned upstream MCP Apps metadata parser and schema replace local equivalents; native registration/transport tests cover actual resource, legacy/invalid URI, malformed visibility, and cross-resource denial."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Pinned Managed Sessions MCP item has no app URI. Native tool catalog discovery occurs only for completed successful eligible provider calls; regression proves zero needless reads. No new cache, routing engine or provider context injection. Browser repeat 5/6, later rich frame click open."
         }
       ],
       "changes": [
@@ -8349,7 +8362,7 @@
         {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "de28c5ae26cab35362869843328f942f1f22bb3287199ec67103c51ebc865874"
+          "after": "84690f69e3ee503e0ca0b06f29964872cf83ec4b6c7f8af6beef7c83059897e6"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -8384,17 +8397,17 @@
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "de28c5ae26cab35362869843328f942f1f22bb3287199ec67103c51ebc865874"
+          "after": "84690f69e3ee503e0ca0b06f29964872cf83ec4b6c7f8af6beef7c83059897e6"
         },
         {
           "id": "artifact:package-lock.json",
           "before": "68ad831865052dc3e1532e8c2c2f136610ab81f95349d98c0d077674daa133b6",
-          "after": "dcf448bab117997329c0030c29325ff459499fe8b060c1cf8bb6eaa282985a41"
+          "after": "b1b6eb0c157e962ef507ec40439c3f1c620fc5dfb2f243d50b379788adccb128"
         },
         {
           "id": "artifact:package.json",
           "before": "b573268c8ef940a97ef7a43c51fd3739c5a860aeaa1695b0a006cc9c7d32107b",
-          "after": "504aef77de003fc04fa1e8bf907ef3f9ca9757112d3f70576a379a4712e0b983"
+          "after": "3f02d0b6f898be60b143199ad05a0566637e915a54b7458afa2ed98fc800ecc4"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
@@ -8414,12 +8427,12 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "de2c6adcc3a7a6bfae13534d2667baf0f2df5b825f13afe8d86e8bb780d38fbc",
-          "after": "822dca5c1a752b58dd1e672015b53813a4b27b3295dcaa864d2077043d10706f"
+          "after": "3ff7fefc90e1427ab161d917980758529dc8076d4da336d207075e7c7538a9e9"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "1e53a66c379dffc349e930548ee67319f26aa3b2bc65742292466cac2946228e",
-          "after": "046cd9fce3bc419bbd238ffdeaf56ea014d0bac28524764571f00c75cc41ca63"
+          "after": "afffd48fa1d4939769d2008f4543978c350d599d6c0b8d80cce9793db60077f5"
         },
         {
           "id": "artifact:src/application/generative-ui.test.ts",
@@ -8444,12 +8457,12 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "5af253a82eddc670168e833f27a974733bf119ae5c1643bc08564a57ba8dc88f",
-          "after": "e9dc46d0f341c923328030a4c645c5543ae85e14c39253e112aeaf0736827df1"
+          "after": "639d4a1c2e1f145034e2ab2eb63f5fa70734b5bb632ca96b8d125343e8bccce6"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "26752e0ddf7639dcbcd85858ae912c035b75a052532bd68a530a9c78c79d4b15",
-          "after": "881b2c3499985056f84f73eaa1a18c2b2bd2d12f38a16092abfbe818d236b2df"
+          "after": "7f67619e2b2820eab888b4ea41927edf72b5d74071c253cf0b64935bdc841d3e"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/agent-status.aui.tsx",
@@ -8732,6 +8745,16 @@
           "after": "28fc910fe33090f63dfb5765dc31aa500d626cbf78035838e6aa26b30548e3cb"
         },
         {
+          "id": "external-interface:integration:@modelcontextprotocol/ext-apps/app-bridge",
+          "before": null,
+          "after": "f6ead334b47ef5ff48b9b12da9348c5c00c10980a9698310080e30015891d67d"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/ext-apps/server",
+          "before": null,
+          "after": "d455acee74c47d67b92ec8d20d132aa73d3c34f02fd4eb5a73b23c4e0d6318ee"
+        },
+        {
           "id": "external-interface:integration:@modelcontextprotocol/sdk/client/index.js",
           "before": null,
           "after": "1ace988befb370d075ddb1fd4253a9f302b6fed5766289b461dadf1b1064c33e"
@@ -8869,12 +8892,17 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "72290a9254ca76b2cb4977df5987687b1b26af2e606d128447ecf45385114705",
-          "after": "f3b59762c6417fff9c704c46ffe6e8b9e067c30f46e5e16072b1453df39d87c0"
+          "after": "b360baa41f9d96bcd2e6b5acbe9a99c1766a5ba38c4c1803d3a10829abb129c0"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "df799bdbf72caeebc0b6143202af97ab32d571e3bdd880701c3f7f455451817d",
           "after": "380f6d48ff43a8d21bafa9492a5cb73c70578863fb0615e82ff1d50934e8021e"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/ext-apps",
+          "before": null,
+          "after": "08fdde3fd35b200648983f088615b3ccdd49997aa89f256281c7f269b06f4396"
         },
         {
           "id": "runtime-dependency:package.json:beautiful-mermaid",
@@ -8889,7 +8917,7 @@
         {
           "id": "runtime-lock:package-lock.json",
           "before": "4dd9c16d8e4a54f034a4de3c184486fbc6f68df9f6570fc6bae009be5ac605c4",
-          "after": "43acd3ed378d2dda43093a2b5b236ad2191a456e5337742c897f9ca84499feef"
+          "after": "ab609f186b60679ade1751354ebd0e699303c97318faa3a4c21ed0b1bb2e2d9f"
         },
         {
           "id": "transport:src/application/generative-ui.test.ts",
@@ -8940,11 +8968,6 @@
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
           "after": "d5070657757641fa686b14129244da4250eec2e4986a6357303ffd2e81dfec40"
-        },
-        {
-          "id": "wire-format:src/integration/business-mcp.ts",
-          "before": null,
-          "after": "0eff4b30981fc0e64c951b43de45dbeba066201921427477aa305634b111a724"
         },
         {
           "id": "wire-format:src/presentation/assistant-ui/elements/file.tsx",

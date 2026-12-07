@@ -12,6 +12,7 @@
     "@assistant-ui/generative-ui": "0.0.13",
     "@assistant-ui/react": "0.15.38",
     "@assistant-ui/react-markdown": "0.14.26",
+    "@modelcontextprotocol/ext-apps": "1.7.5",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@supabase/supabase-js": "2.119.2",
     "@tailwindcss/postcss": "4.3.5",

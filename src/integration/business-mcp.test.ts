@@ -337,6 +337,7 @@ it("binds presentation replay to the existing authenticated employee and exact n
 // Disposable native MCP Apps resource control. Production MCP remains
 // restricted to its configured business tools; this adds no public route.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { z } from "zod";
 it("discovers MCP App metadata and reads its matching UI resource through the official MCP client",async()=>{
@@ -360,17 +361,21 @@ it("native MCP app host discovers and reads the registered resource, with explic
  const uri="ui://fixture/stock";
  const factory=()=>{
    const server=new McpServer({name:"native-app-host-fixture",version:"1.0.0"});
-   server.registerResource("stock",uri,{mimeType:"text/html;profile=mcp-app"},async()=>({contents:[{uri,mimeType:"text/html;profile=mcp-app",text:"<p>Stock</p>"}]}));
-   server.registerTool("stock",{_meta:{ui:{resourceUri:uri}}},async()=>({content:[{type:"text",text:"Stock"}]}));
+   registerAppResource(server,"stock",uri,{},async()=>({contents:[{uri,mimeType:RESOURCE_MIME_TYPE,text:"<p>Stock</p>"}]}));
+   registerAppTool(server,"stock",{_meta:{ui:{resourceUri:uri}}},async()=>({content:[{type:"text",text:"Stock"}]}));
+   server.registerTool("legacy",{_meta:{"ui/resourceUri":uri}},async()=>({content:[]}));
+   server.registerTool("invalid",{_meta:{ui:{resourceUri:"https://example.invalid/not-an-app"}}},async()=>({content:[]}));
+   server.registerTool("invalid_visibility",{annotations:{readOnlyHint:true},_meta:{ui:{visibility:["app","unknown"]}}},async()=>{throw Error("Must not run")});
    server.registerTool("refresh",{annotations:{readOnlyHint:true},_meta:{ui:{visibility:["app"]}}},async()=>({content:[{type:"text",text:"Updated stock"}]}));
    server.registerTool("mutate",{_meta:{ui:{visibility:["app"]}}},async()=>{throw Error("Must not run")});
    return server;
  };
- expect(await discoverMcpApps(factory())).toEqual({stock:uri});
+ expect(await discoverMcpApps(factory())).toEqual({stock:uri,legacy:uri});
  const read=await nativeMcpAppResponse(factory(),"stock","mcp-apps/read-resource",{uri});
  expect(await read.json()).toEqual({uri,mimeType:"text/html;profile=mcp-app",html:"<p>Stock</p>"});
  expect((await nativeMcpAppResponse(factory(),"stock","mcp-apps/read-resource",{uri:"ui://other/private"})).status).toBe(403);
  expect((await nativeMcpAppResponse(factory(),"foreign","mcp-apps/read-resource",{uri})).status).toBe(404);
  expect((await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"mutate"})).status).toBe(403);
+ expect((await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"invalid_visibility"})).status).toBe(403);
  expect(await (await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"refresh"})).json()).toMatchObject({content:[{type:"text",text:"Updated stock"}]});
 });

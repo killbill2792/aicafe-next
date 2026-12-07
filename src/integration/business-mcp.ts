@@ -2,6 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
+import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { presentTool, createPresentationTools, restorePresentationTools } from "../application/generative-ui";
@@ -281,9 +283,9 @@ async function withMcpClient<T>(server: McpServer, run: (client: Client) => Prom
 }
 
 function appUri(tool: Tool): string | undefined {
-  const ui=tool._meta?.ui as {resourceUri?:unknown}|undefined;
-  const uri=ui?.resourceUri??tool._meta?.["ui/resourceUri"];
-  return typeof uri==="string"&&uri.startsWith("ui://") ? uri : undefined;
+  // The native MCP Apps SDK validates both current and legacy metadata.
+  // Malformed declarations remain ordinary tool results, not loadable apps.
+  try { return getToolUiResourceUri(tool); } catch { return undefined; }
 }
 async function listedTools(client:Client) {
   const tools:Tool[]=[];
@@ -302,7 +304,6 @@ export function discoverMcpApps(server:McpServer) {
   });
 }
 
-const appMime="text/html;profile=mcp-app";
 /** Upstream McpAppsRemoteHost HTTP envelope. The caller has already proved
  * this source tool was called in the authorized native conversation.
  * App-visible reads are allowed; business effects remain native agent actions
@@ -315,8 +316,8 @@ export function nativeMcpAppResponse(server:McpServer,sourceName:string,method:s
     if(!resourceUri) return Response.json({error:"No native UI resource for this call."},{status:404});
     if(method==="tools/call"){
       const target=tools.find(tool=>tool.name===params.name);
-      const visibility=(target?._meta?.ui as {visibility?:unknown}|undefined)?.visibility;
-      if(!target||target.annotations?.readOnlyHint!==true||!Array.isArray(visibility)||!visibility.includes("app"))
+      const meta=McpUiToolMetaSchema.safeParse(target?._meta?.ui);
+      if(!target||target.annotations?.readOnlyHint!==true||!meta.success||!meta.data.visibility?.includes("app"))
         return Response.json({error:"This tool is not an authorized app read."},{status:403});
       // SDK validates the actual registered input schema; never execute a browser-defined tool.
       const args=params.arguments;
@@ -332,12 +333,12 @@ export function nativeMcpAppResponse(server:McpServer,sourceName:string,method:s
     if(method!=="mcp-apps/read-resource"&&method!=="resources/read")return Response.json({error:"Unsupported MCP App method."},{status:400});
     if(params.uri!==resourceUri)return Response.json({error:"Resource outside this native app."},{status:403});
     const resource=await client.readResource({uri:resourceUri});
-    const match=resource.contents.find(content=>content.uri===resourceUri&&content.mimeType===appMime&&"text" in content);
+    const match=resource.contents.find(content=>content.uri===resourceUri&&content.mimeType===RESOURCE_MIME_TYPE&&"text" in content);
     if(!match||!("text" in match))return Response.json({error:"Native UI resource unavailable."},{status:404});
     if(method==="resources/read")return Response.json({contents:[match]});
     // Native Assistant UI owns the iframe and protocol. Do not grant ambient
     // network/storage access to app HTML; preserve the existing product CSP.
-    return Response.json({uri:resourceUri,mimeType:appMime,html:match.text});
+    return Response.json({uri:resourceUri,mimeType:RESOURCE_MIME_TYPE,html:match.text});
   });
 }
 
