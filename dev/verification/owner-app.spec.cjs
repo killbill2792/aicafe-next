@@ -980,8 +980,18 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(widgetSurface.getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
   await widgetSurface.getByRole("button",{name:"Open generated content"}).click();
   await expect(page.locator("[data-slot=canvas-split-document]").getByRole("complementary",{name:"Generated content"})).toBeVisible();
-  await expect(page.locator("#generated-content-panel").frameLocator("iframe").getByText("Total: 5",{exact:true})).toBeVisible();
+  // Native top-layer positioning must preserve the SAME iframe and its local
+  // state, not a copy mounted in the panel.
+  await expect(widgetSurface).toHaveAttribute("popover","manual");
+  await expect.poll(()=>widgetSurface.evaluate(el=>el.matches(":popover-open"))).toBe(true);
+  await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
+  await expect.poll(async()=>{
+    const [surface,target]=await Promise.all([widgetSurface.boundingBox(),page.locator("#generated-content-panel").boundingBox()]);
+    return surface&&target?Math.max(Math.abs(surface.x-target.x),Math.abs(surface.y-target.y),Math.abs(surface.width-target.width),Math.abs(surface.height-target.height)):Infinity;
+  }).toBeLessThanOrEqual(2);
+  await capture(page,"generated-expanded-state",testInfo);
   await page.getByRole("complementary",{name:"Generated content"}).getByRole("button",{name:"Close",exact:true}).click();
+  await expect(widgetSurface).not.toHaveAttribute("popover","manual");
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
   const reply=page.locator("[data-slot=aui_assistant-message-root]",{hasText:"Fixture chart and widget ready."});
   await expect(reply).toHaveCount(1,{timeout:30000});

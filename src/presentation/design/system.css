@@ -777,6 +777,16 @@ fieldset.plain:disabled{opacity:.6}
 /* Generated content and local reports reuse the existing workspace panel. */
 .generated-open{margin:4px 0 6px auto;display:flex}
 .generated-presentation{width:100%;min-width:0}
+/* The existing generated canvas is the positioning anchor. Its renderer stays
+ * mounted in the native thread even when the browser promotes it to top layer.
+ * Older popover-capable browsers get a full-width surface below the panel header. */
+#generated-content-panel{anchor-name:--generated-canvas}
+.generated-presentation[popover]:popover-open{position:fixed;visibility:visible;inset:calc(60px + env(safe-area-inset-top,0px)) 0 0 0;width:auto;height:auto;max-width:none;max-height:none;box-sizing:border-box;margin:0;border:0;overflow:auto;background:var(--surface);color:var(--fg);padding:20px 24px 28px}
+@supports (position-anchor: --generated-canvas) and (width: anchor-size(width)){
+  .generated-presentation[popover]:popover-open{position-anchor:--generated-canvas;inset:auto;top:anchor(top);left:anchor(left);width:anchor-size(width);height:anchor-size(height)}
+}
+@media(max-width:700px){.generated-presentation[popover]:popover-open{padding:16px}}
+
 .document-controls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .document-editor{width:100%;min-height:280px;resize:vertical;background:var(--surface);color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:12px;font:inherit}
 @media print{

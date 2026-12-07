@@ -1,10 +1,9 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState, useAui } from "@assistant-ui/react";
-import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { download, safeName } from "./file-export";
-import { createPortal } from "react-dom";
 import { Maximize2, Monitor } from "lucide-react";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
@@ -78,37 +77,33 @@ function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt
   </fieldset>;
 }
 
-/** Move the same mounted upstream renderer into the existing workspace.
- * A stable portal host retains the React state when the view is expanded.
- */
+/** Keep the native renderer and its iframe in the same DOM parent. The
+ * browser's top layer and CSS anchor position it over the existing canvas.
+ * No portal, frame relocation, second render or state copy is needed. */
 function ExpandablePresentation({ toolCallId, title, children }: { toolCallId: string; title: string; children: ReactNode }) {
   const nav = useNav();
   const id = useAuiState(s => s.threadListItem.remoteId);
-  const inline = useRef<HTMLDivElement>(null);
-  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const expanded = nav.panel?.kind === "generated" && nav.panel.conversationId === id && nav.panel.toolCallId === toolCallId;
-  useEffect(() => { const node = document.createElement("div"); setHost(node); return () => node.remove(); }, []);
   useLayoutEffect(() => {
-    const target = expanded ? document.getElementById("generated-content-panel") : inline.current;
-    if (target && host && host.parentElement !== target) {
-      const move = (target as HTMLElement & {moveBefore?: (node:Node, before:Node|null)=>void}).moveBefore;
-      if (move && host.isConnected) move.call(target, host, null); else target.appendChild(host);
-    }
-    // React destroys the old layout effect before removing the later sibling
-    // panel. Return the existing portal host while both parents are connected;
-    // moving a detached iframe would restart its native browsing context.
+    const element = surface.current;
+    if (!expanded || !element) return;
+    element.setAttribute("popover", "manual");
+    element.showPopover();
     return () => {
-      const destination = inline.current;
-      if (expanded && destination?.isConnected && host?.isConnected && host.parentElement !== destination) {
-        const move = (destination as HTMLElement & {moveBefore?: (node:Node, before:Node|null)=>void}).moveBefore;
-        if (move) move.call(destination, host, null); else destination.appendChild(host);
-      }
+      if (element.matches(":popover-open")) element.hidePopover();
+      element.removeAttribute("popover");
     };
-  }, [expanded, host]);
-  return <div className="generated-presentation">
-    {id && !expanded && <button className="chip-btn generated-open" type="button" aria-label="Open generated content" onClick={() => nav.openPanel({kind:"generated", conversationId:id, toolCallId, title})}><Maximize2 size={14} /> Open</button>}
-    <div ref={inline} />
-    {host ? createPortal(children, host) : null}
+  }, [expanded]);
+  return <div ref={surface} className="generated-presentation">
+    {id && !expanded && <button className="chip-btn generated-open" type="button" aria-label="Open generated content" onClick={() => {
+      if (!surface.current || typeof surface.current.showPopover !== "function") {
+        nav.toast("This browser cannot expand the content. It remains available here.");
+        return;
+      }
+      nav.openPanel({kind:"generated", conversationId:id, toolCallId, title});
+    }}><Maximize2 size={14} /> Open</button>}
+    {children}
   </div>;
 }
 const { catalog, components } = toSpecCatalog(ownerComponentLibrary, { imageOrigins: [] });
