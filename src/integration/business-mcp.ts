@@ -146,7 +146,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
       annotations: { readOnlyHint: true },
     }, () => result(toast.operations));
     server.registerTool("toast_read", {
-      description: "Retrieve one live, read-only Toast API response for a verified restaurant. The result preserves the original provider payload and exposes its native continuation: nextPageQuery for ordersBulk Link rel=next, or nextPageToken for page-token endpoints. No continuation means this provider response is terminal; page fullness alone does not determine completion. Payment/authentication secrets are removed.",
+      description: "Retrieve one live, read-only Toast API response for a verified restaurant. The result preserves the original provider payload and exposes its native continuation: nextPageQuery for ordersBulk Link rel=next, or nextPageToken for page-token endpoints (pass the token unchanged as pageToken). No continuation means this provider response is terminal; page fullness alone does not determine completion. Payment/authentication secrets are removed.",
       inputSchema: {
         restaurantId: z.uuid(),
         operation: z.string().min(1),

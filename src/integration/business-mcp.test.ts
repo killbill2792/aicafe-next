@@ -272,15 +272,20 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   });
   expect(bulkFirst.payload).toHaveLength(100);
   expect(bulkFirst.payload[0]).not.toHaveProperty("clientSecret");
-  const rawFirstPage=bulkProviderPages.get("1") as Array<Record<string,any>>;
+  const rawFirstPage=bulkProviderPages.get("1") as Array<Record<string,unknown>>;
   const expectedRetainedFirstPage=rawFirstPage.map(order=>{
-    const {clientSecret:_orderSecret,...safeOrder}=order;
-    return {...safeOrder,checks:(safeOrder.checks as Array<Record<string,any>>).map(check=>({
-      ...check,payments:(check.payments as Array<Record<string,any>>).map(payment=>{
-        const {clientSecret:_paymentSecret,...safePayment}=payment;
+    const safeOrder={...order};
+    delete safeOrder.clientSecret;
+    const checks=order.checks as Array<Record<string,unknown>>;
+    return {...safeOrder,checks:checks.map(check=>{
+      const safeCheck={...check};
+      const payments=check.payments as Array<Record<string,unknown>>;
+      return {...safeCheck,payments:payments.map(payment=>{
+        const safePayment={...payment};
+        delete safePayment.clientSecret;
         return safePayment;
-      }),
-    }))};
+      })};
+    })};
   });
   expect(bulkFirst.payload).toEqual(expectedRetainedFirstPage);
   const bulkFirstText=bulkFirstWire.content[0].text;
