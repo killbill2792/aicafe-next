@@ -81,6 +81,8 @@ export type ConversationHistory = {
   /** Native pending human function calls; absent only for historical async sessions. */
   promptActions?: { callId: string; turnId: string }[];
   unsupportedActions?: number;
+  /** Resource URIs discovered from the authorized native MCP tool catalog. */
+  mcpApps?: Record<string,string>;
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
 };

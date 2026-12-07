@@ -1,12 +1,12 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AssistantRuntimeProvider, MessageNotSentError, AuiConfig, Suggestions, Tools, unstable_Interactables, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, MessageNotSentError, AuiConfig, Suggestions, Tools, McpAppRenderer, McpAppsRemoteHost, unstable_Interactables, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
 import { generativeToolkit } from "./rich";
 import { toJSONSchema } from "assistant-stream";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
-import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
+import { conversationEndpoint, useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
 import { createManagedThreadListAdapter, type ManagedThreadListAdapter } from "./managed-thread-list-adapter";
 import { LiveReconciler, RequestFailure, useAccount, useWorkspace, type Account, type WorkspaceData } from "./workspace-data";
 import { useNav, type Nav } from "./ui";
@@ -121,7 +121,11 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
 
   const config = AuiConfig({
     unstable_interactables: unstable_Interactables(),
-    tools: Tools({ toolkit: generativeToolkit }),
+    tools: Tools({ toolkit: generativeToolkit, mcpApp: McpAppRenderer({
+      host: McpAppsRemoteHost({url:conversationEndpoint(view.name==="thread"?view.id:"none")+"/mcp-apps",fetch:(input,init)=>account.fetch(String(input),init)}),
+      loadingFallback:<p role="status">Loading app…</p>,
+      forPart:part=>({errorFallback:<div role="status">The app is unavailable. Its saved result remains below.<pre>{JSON.stringify(part.result,null,2)}</pre></div>}),
+    }) }),
     suggestions: Suggestions([
       { title: "What needs me?", label: "A quick status", prompt: "What needs my attention right now?" },
       { title: "This week", label: "How it's going", prompt: "How is this week going so far?" },

@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectLiveToast, serveBusinessMcp, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
+import { connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { createPresentationTools } from "../application/generative-ui";
 import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
@@ -346,4 +346,23 @@ it("discovers MCP App metadata and reads its matching UI resource through the of
    expect(await client.readResource({uri})).toMatchObject({contents:[{uri,mimeType:"text/html;profile=mcp-app",text:"<p>Fixture stock</p>"}]});
    await expect(client.readResource({uri:"ui://foreign/stock"})).rejects.toThrow();
  }finally{await client.close();await server.close();}
+});
+
+it("native MCP app host discovers and reads the registered resource, with explicit read-only app tool scope",async()=>{
+ const uri="ui://fixture/stock";
+ const factory=()=>{
+   const server=new McpServer({name:"native-app-host-fixture",version:"1.0.0"});
+   server.registerResource("stock",uri,{mimeType:"text/html;profile=mcp-app"},async()=>({contents:[{uri,mimeType:"text/html;profile=mcp-app",text:"<p>Stock</p>"}]}));
+   server.registerTool("stock",{_meta:{ui:{resourceUri:uri}}},async()=>({content:[{type:"text",text:"Stock"}]}));
+   server.registerTool("refresh",{annotations:{readOnlyHint:true},_meta:{ui:{visibility:["app"]}}},async()=>({content:[{type:"text",text:"Updated stock"}]}));
+   server.registerTool("mutate",{_meta:{ui:{visibility:["app"]}}},async()=>{throw Error("Must not run")});
+   return server;
+ };
+ expect(await discoverMcpApps(factory())).toEqual({stock:uri});
+ const read=await nativeMcpAppResponse(factory(),"stock","mcp-apps/read-resource",{uri});
+ expect(await read.json()).toEqual({uri,mimeType:"text/html;profile=mcp-app",html:"<p>Stock</p>"});
+ expect((await nativeMcpAppResponse(factory(),"stock","mcp-apps/read-resource",{uri:"ui://other/private"})).status).toBe(403);
+ expect((await nativeMcpAppResponse(factory(),"foreign","mcp-apps/read-resource",{uri})).status).toBe(404);
+ expect((await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"mutate"})).status).toBe(403);
+ expect(await (await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"refresh"})).json()).toMatchObject({content:[{type:"text",text:"Updated stock"}]});
 });

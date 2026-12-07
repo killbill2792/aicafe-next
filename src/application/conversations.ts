@@ -167,7 +167,7 @@ function requiredActions(session: AgentSession) {
 
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
-  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined> },
+  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>> },
 ): Promise<ConversationHistory> {
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
@@ -252,7 +252,8 @@ export async function conversationHistory(
     ? session.required_actions?.length ? "requires_action" : "in_progress"
     : session.status;
   const executionError = sessionError(session.error);
-  return { status, activeTurnId, latestTurn,
+  const mcpApps=scope?.mcpApps&&session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe")?await scope.mcpApps(session):undefined;
+  return { status, activeTurnId, latestTurn, ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
 }
 
@@ -369,7 +370,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         // Subscribe before reading persisted state. The provider does not replay deltas.
         const stream = await workforce.agents.subscribe(id, signal);
         const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
-          (_employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer }),
+          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee) }),
           history => emit({ type: "aicafe.session.snapshot", history }));
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
@@ -437,7 +438,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
             await workforce.withEmployeeEvidence(owner, employeeId,
-              (_employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer }),
+              (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee) }),
               history => emit({ type: "aicafe.session.snapshot", history }));
           }
           if (event.type === "agent.session.failed" || event.type === "error") break;
@@ -518,6 +519,12 @@ export async function managedConversationRequest(request: Request, path: string[
         return json(await workforce.saveWidgetInteraction(owner,id,input.data,request.signal));
       }
     }
+    if(operation==="mcp-apps"&&request.method==="POST"){
+      const body=await request.json().catch(()=>null);
+      const params=object(body?.params);
+      if(typeof body?.method!=="string"||!params)throw new AccessError(400,"Invalid native MCP App request.");
+      return workforce.mcpAppRequest(owner,id,body.method,params,request.signal);
+    }
     if (operation === "feedback") {
       if (request.method === "GET") return json({ feedback: await workforce.conversationFeedback(owner, id, request.signal) });
       if (request.method === "POST") {
@@ -543,7 +550,7 @@ export async function managedConversationRequest(request: Request, path: string[
           const page = await workforce.agents.environmentFiles(session.environment.id, new URL(request.url).searchParams.get("page") ?? undefined, request.signal);
           return json({ files: page.data.map(file => ({ path: file.path, size: file.size_bytes })), next: page.next ?? undefined });
         }
-        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer }));
+        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer, mcpApps: native=>workforce.nativeMcpApps(native,employee) }));
         throw new AccessError(404, "Conversation unavailable.");
       }, request.signal);
     }

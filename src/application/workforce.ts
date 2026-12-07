@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
-import { connectLiveToast, ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
+import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
 import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
 
@@ -898,6 +898,34 @@ export class Workforce {
     const { session, employee, ownerVersion } = await this.conversation(owner, id, signal);
     return this.withEmployeeEvidence(owner, employee.id,
       (current, readPeer, deliver) => read(session, current, readPeer, deliver), undefined, { employee, ownerVersion });
+  }
+
+  private async nativeAppTools(session:AgentSession,employee:Employee) {
+    if(!ready(employee)||session.agent.id!==employee.agent_id||session.metadata.business_id!==employee.business_id||session.metadata.employee_id!==employee.id||
+      !session.agent.tools.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe"&&tool.transport.type==="http"&&tool.transport.server_url===this.agents.businessMcpUrl&&!!tool.credential_id)) return null;
+    const binding=presentationRequest.safeParse({kind:session.metadata.kind,requesterId:session.metadata.requester,id:session.metadata.request});
+    if(!binding.success)return null;
+    const payload=Buffer.from(JSON.stringify(binding.data)).toString("base64url");
+    return this.tools(this.token(employee.id),payload+"."+this.presentationSignature(employee,payload).toString("base64url"));
+  }
+
+  /** Call only inside the existing owner evidence boundary. */
+  async nativeMcpApps(session:AgentSession,employee:Employee) {
+    const tools=await this.nativeAppTools(session,employee);
+    return tools?businessMcpAppCatalog(tools):{};
+  }
+
+  mcpAppRequest(owner:Owner,id:string,method:string,params:Record<string,unknown>,signal?:AbortSignal) {
+    return this.readConversation(owner,id,async(session,employee)=>{
+      const tools=await this.nativeAppTools(session,employee);
+      if(!tools||typeof params.serverId!=="string")throw missing();
+      for await(const item of this.agents.items(session.id,signal,"desc")){
+        if(item.id!==params.serverId)continue;
+        if(item.type!=="mcp_call"||item.server_label!=="aicafe"||item.status!=="completed"||item.error!=null)break;
+        return businessMcpAppResponse(tools,item.name,method,params);
+      }
+      throw missing();
+    },signal);
   }
 
   conversationThread(owner: Owner, id: string, signal?: AbortSignal) {

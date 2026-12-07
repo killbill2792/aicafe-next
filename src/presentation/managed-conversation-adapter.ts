@@ -185,6 +185,7 @@ function assistantParts(
   activeTurnId: string | undefined,
   promptActions: ConversationHistory["promptActions"],
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
+  mcpApps?: Readonly<Record<string,string>>,
 ): ThreadPart[] {
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
   if (item.type !== "message") {
@@ -201,10 +202,12 @@ function assistantParts(
       : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
+    const appUri=type==="mcp_call"&&server_label==="aicafe"&&name&&status==="completed"&&!failed&&mcpApps?.[name];
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
       // Provider calls never execute again as browser tools. Owner prompts
       // remain human tool results, not automatically executed tools.
       ...(!client ? { providerExecuted: true } : {}),
+      ...(appUri ? {mcp:{app:{resourceUri:appUri,serverId:id}}}:{}),
       ...(widget && widgetSnapshots === null ? {artifact:"widget_state_loading"} : {}),
       ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
       ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
@@ -262,7 +265,7 @@ export function toAssistantMessages(
       continue;
     }
     const turn = turnFor(item.id, item.turn_id);
-    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots));
+    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps));
     if (history.promptActions !== undefined && pendingPrompt(item, history.activeTurnId, history.promptActions) && answeredPrompts[item.call_id] === undefined) turn.pendingApproval = true;
     // A turn may begin with a tool or reasoning item; the feedback API accepts only a completed native assistant message.
     if (item.type === "message" && item.role === "assistant" && item.status === "completed"

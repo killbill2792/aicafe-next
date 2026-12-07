@@ -382,3 +382,11 @@ it("restores native Interactables history from a saved Managed Sessions input wi
  // A single ordinary owner message is never treated as a metadata block.
  expect(toAssistantMessages({...initial,items:[{...user,content:[content[1]]}]} )[0]).toMatchObject({content:[{type:"text",text:content[1].type==="input_text"?content[1].text:""}]});
 });
+
+it("native MCP Apps metadata originates in the trusted catalog and is bound to the saved call",()=>{
+ const item:ConversationItem={type:"mcp_call",id:"native-app-item",turn_id:"app-turn",server_label:"aicafe",name:"stock",status:"completed",arguments:{},output:"Stock"};
+ const history:ConversationHistory={...initial,items:[item],mcpApps:{stock:"ui://fixture/stock"}};
+ expect(toAssistantMessages(history)).toMatchObject([{content:[{mcp:{app:{resourceUri:"ui://fixture/stock",serverId:"native-app-item"}}}]}]);
+ expect(toAssistantMessages({...history,items:[{...item,server_label:"external"}]})[0].content).not.toEqual(expect.arrayContaining([expect.objectContaining({mcp:expect.anything()})]));
+ expect(toAssistantMessages({...history,mcpApps:{}})[0].content).not.toEqual(expect.arrayContaining([expect.objectContaining({mcp:expect.anything()})]));
+});
