@@ -51,6 +51,10 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       return { ...history, items: upsert(history.items, { ...item, output: (typeof item.output === "string" ? item.output : "") + event.delta }) };
     }
     case "agent.session.turn.item.added": {
+      const item = event.item;
+      if (item.type === "function_call_output") return { ...history, items: history.items.map(call =>
+        call.type === "function_call" && call.call_id === item.call_id && call.turn_id === item.turn_id
+          ? { ...call, output: item.output, failed: item.failed } : call) };
       const existing = history.items.find(item => item.id === event.item.id);
       if (existing) {
         if (existing.type === "command_execution" && event.item.type === "command_execution" && existing.status === "in_progress") {
@@ -60,13 +64,8 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       }
       return { ...history, items: upsert(history.items, event.item) };
     }
-    case "agent.session.turn.item.done": {
-      const item = event.item;
-      if (item.type === "function_call_output") return { ...history, items: history.items.map(call =>
-        call.type === "function_call" && call.call_id === item.call_id && call.turn_id === item.turn_id
-          ? { ...call, output: item.output, failed: item.failed } : call) };
-      return { ...history, items: upsert(history.items, item) };
-    }
+    case "agent.session.turn.item.done":
+      return { ...history, items: upsert(history.items, event.item) };
     case "agent.session.turn.output_text.delta":
     case "aicafe.session.saved_text":
     case "agent.session.turn.output_text.done": {

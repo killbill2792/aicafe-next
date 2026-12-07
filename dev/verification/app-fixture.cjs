@@ -478,7 +478,7 @@ function emulator() {
             const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
             s.items.push(result);
             s.required = (s.required ?? []).filter(action => action.call_id !== event.call_id);
-            if(["preview_widget","document_draft","update_document_draft"].includes(call.name)){emit(s.id,{type:"agent.session.turn.item.done",item:result});continue;}
+            if(["preview_widget","document_draft","update_document_draft"].includes(call.name)){emit(s.id,{type:"agent.session.turn.item.added",item:result});continue;}
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             continue;
           }

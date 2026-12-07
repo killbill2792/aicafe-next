@@ -261,7 +261,7 @@ function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEv
   switch (event.type) {
     case "agent.session.turn.item.added":
     case "agent.session.turn.item.done": {
-      if (event.type === "agent.session.turn.item.done" && event.item.type === "function_call_output" && event.item.status !== "in_progress") {
+      if (event.type === "agent.session.turn.item.added" && event.item.type === "function_call_output" && event.item.status !== "in_progress") {
         const { id, turn_id, call_id, error, output } = event.item;
         return { type: event.type, item: { type: "function_call_output", id, turn_id, call_id, output: error == null ? functionOutput(output) ?? null : null, failed: error != null } };
       }
