@@ -1001,7 +1001,7 @@ export class Workforce {
     });
     let environment;
     try {
-      environment = await this.agents.prepareSessionEnvironment({ metadata, hosted: assignment.hosted, files: assignment.files });
+      environment = await this.agents.prepareSessionEnvironment({ metadata, hosted: assignment.hosted, files: assignment.files, businessVault });
     } catch {
       // No native session create was attempted. Leave the non-dispatched
       // receipt recoverable with the same provider environment idempotency key.
