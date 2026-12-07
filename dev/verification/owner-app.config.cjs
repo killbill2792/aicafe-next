@@ -13,8 +13,9 @@ module.exports = defineConfig({
   workers: 1,
   fullyParallel: false,
   retries: 0,
-  reporter: [["list"]],
-  use: { trace: "off", screenshot: "only-on-failure", launchOptions: executablePath ? { executablePath } : {} },
+  // Preserve native failure details even if a long failing journey is cancelled.
+  reporter: [["list", { printFailuresInline: true }]],
+  use: { trace: "retain-on-failure", screenshot: "only-on-failure", launchOptions: executablePath ? { executablePath } : {} },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
     { name: "mobile", use: { ...devices["iPhone 13"], browserName: "chromium", defaultBrowserType: "chromium" } },
