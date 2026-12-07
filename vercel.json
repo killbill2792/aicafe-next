@@ -1,27 +1,11 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
-  "functions": {
-    "app/api/employee-mcp/route.ts": {
-      "supportsCancellation": true
-    }
-  },
+  "framework": null,
+  "buildCommand": "npx --no-install vitest run dev/verification/production-intelligence-live.test.mjs && mkdir -p acceptance-output && printf '<!doctype html><title>Private diagnostic</title>' > acceptance-output/index.html",
+  "outputDirectory": "acceptance-output",
+  "installCommand": "npm ci --ignore-scripts --no-audit --no-fund",
   "git": {
     "deploymentEnabled": {
-      "intelligence/managed-workforce": false,
-      "claude/trusting-volta-3lkcd6": false,
-      "intelligence/native-capability-audit": false
+      "acceptance/production-intelligence-dec6": false
     }
-  },
-  "crons": [
-    {
-      "path": "/api/managed-lifecycle/supabase",
-      "schedule": "* * * * *"
-    },
-    {
-      "path": "/api/cron/pos-sources",
-      "schedule": "* * * * *"
-    }
-  ],
-  "fluid": true
+  }
 }
