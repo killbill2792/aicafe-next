@@ -617,13 +617,16 @@ export class Workforce {
     let args: unknown = action.arguments;
     if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = null; } }
     const task = hostedTaskArguments.safeParse(args);
-    const pending = async () => {
+    const checkedParent = async () => {
       const latest = await this.agents.session(parent.id);
       this.verifyNativeSession(owner, admitted.employee, latest);
       await revalidate();
-      return latest.required_actions?.some(current => current.type === "function_call" &&
-        current.name === hostedTaskTool.name && current.call_id === action.call_id && current.turn_id === action.turn_id);
+      return latest;
     };
+    const matchesAction = (latest: AgentSession) => latest.required_actions?.some(current =>
+      current.type === "function_call" && current.name === hostedTaskTool.name &&
+      current.call_id === action.call_id && current.turn_id === action.turn_id);
+    const pending = async () => matchesAction(await checkedParent());
     const result = async (output: unknown) => {
       if (!await pending()) return true;
       await this.agents.submitToolResult(parent.id, { callId: action.call_id, turnId: action.turn_id, output: JSON.stringify(output) },
@@ -664,7 +667,39 @@ export class Workforce {
     if (child.status === "failed" || child.status === "budget_reached")
       return result({status:"failed",sessionId:child.id,error:"Hosted session is unavailable."});
     if (!await pending()) return true;
-    await this.agents.steer(child.id, [{type:"input_text",text}], this.digest("hosted-input:" + parent.id + ":" + action.call_id), revalidate);
+    try {
+      await this.agents.steer(child.id, [{type:"input_text",text}], this.digest("hosted-input:" + parent.id + ":" + action.call_id), async () => {
+        if (!await pending()) throw new AccessError(409, "The delegated native call is no longer pending.");
+      });
+    } catch (error) {
+      // An uncertain native input may have been accepted after cancellation.
+      // If the call is still pending the provider webhook must retry.
+      if (await pending()) throw error;
+    }
+    // The parent can become idle between the last validation and the native
+    // POST. Its idle webhook might have observed the child before acceptance.
+    // Use native session/turn state after dispatch; never cancel a later call's
+    // active turn simply because the original call is no longer pending.
+    const latestParent = await checkedParent();
+    if (matchesAction(latestParent)) return true;
+    const latestChild = verifyChild(await this.agents.session(child.id));
+    if (!["in_progress","requires_action"].includes(latestChild.status)) return true;
+    const nextCall = latestParent.required_actions?.some(current => current.type === "function_call" && current.name === hostedTaskTool.name);
+    if (nextCall || !["idle","failed","budget_reached"].includes(latestParent.status)) {
+      const active = (await this.agents.turns(child.id)).data.find(turn => !turn.subagent_id && ["in_progress","waiting"].includes(turn.status));
+      if (!active) return false; // provider has not indexed the current turn yet
+      let delegatedInput: string | undefined;
+      for await (const item of this.agents.items(child.id, undefined, "desc")) {
+        if (item.turn_id === active.id && item.type === "message" && item.role === "user") {
+          delegatedInput = item.content.find(part => part.type === "input_text")?.text;
+          break;
+        }
+      }
+      if (!delegatedInput) return false;
+      if (delegatedInput !== text) return true; // another native call owns the child
+    }
+    await revalidate();
+    await this.agents.cancel(child.id);
     return true;
   }
 
@@ -953,10 +988,29 @@ export class Workforce {
     if (this.nativeLearning) tools = this.agents.learningTools(tools, await this.learningResources(employee, learningScope, verifyRequester));
     const businessVault = await this.businessVault(employee, verifyRequester);
     const owner = delegatedOwner(employee);
+    // Reserve the existing assignment before the independently idempotent
+    // native environment request. A lost environment acknowledgement has not
+    // dispatched a session: retry the same receipt/key, not a session lookup.
     await this.transaction(async (connection) => {
       await verifyRequester(connection);
       await this.dispatchEmployee(connection, owner, employee.id);
-      await this.markDispatched(connection, request, employee.id, assignment.digest, receipt !== undefined);
+      const current = await this.store.workRequest(connection, request);
+      if (current) {
+        if (current.recipient_id !== employee.id || current.input_digest !== assignment.digest || current.dispatched) throw conflict();
+      } else if (!await this.store.reserveRequest(connection, request, employee.id, assignment.digest)) throw conflict();
+    });
+    let environment;
+    try {
+      environment = await this.agents.prepareSessionEnvironment({ metadata, hosted: assignment.hosted, files: assignment.files });
+    } catch {
+      // No native session create was attempted. Leave the non-dispatched
+      // receipt recoverable with the same provider environment idempotency key.
+      throw new AccessError(502, "The provider did not confirm the environment. Reuse the same request ID.");
+    }
+    await this.transaction(async (connection) => {
+      await verifyRequester(connection);
+      await this.dispatchEmployee(connection, owner, employee.id);
+      await this.markDispatched(connection, request, employee.id, assignment.digest, true);
     });
     let session;
     try {
@@ -972,7 +1026,7 @@ export class Workforce {
         metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
         input: assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
-      });
+      }, environment);
     } catch (error) {
       if (error instanceof OpenAI.APIError) {
         const safeField = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_.\[\]-]{1,128}$/.test(value) ? value : undefined;

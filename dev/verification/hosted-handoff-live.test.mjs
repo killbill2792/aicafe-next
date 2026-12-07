@@ -3,6 +3,7 @@ import {randomUUID,randomBytes,createHmac} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {chmodSync,existsSync,cpSync,mkdtempSync,rmSync} from "node:fs";
 import {dirname,join} from "node:path";
+import {execFileSync} from "node:child_process";
 import OpenAI from "openai";
 import {ManagedAgents,nativeWorkforceSkillTemplateId} from "../../src/ai/managed-agents";
 import {WorkforceStore} from "../../src/business/workforce-store";
@@ -16,6 +17,7 @@ const safe=e=>({name:e?.name,status:e?.status??null,code:e?.code??null,tag:/^[a-
 it("real provider through the actual staged application connector with disposable postgres",async()=>{
  if(process.env.VERCEL_ENV!=="preview"||!process.env.OPENAI_API_KEY||process.env.VERCEL_GIT_COMMIT_REF!=="acceptance/pr45-native-handoff-dec7")throw Error("wrong_preview");
  const binary=await import("@embedded-postgres/linux-x64");
+ execFileSync(process.execPath,[join(dirname(dirname(dirname(binary.initdb))),"scripts","hydrate-symlinks.js")],{stdio:"pipe"});
  const pgBinRoot=mkdtempSync("/tmp/pr45-pg-binaries-");chmodSync(pgBinRoot,0o755);
  cpSync(dirname(dirname(binary.initdb)),join(pgBinRoot,"native"),{recursive:true,verbatimSymlinks:true});
  process.env.LD_LIBRARY_PATH=join(pgBinRoot,"native","lib")+(process.env.LD_LIBRARY_PATH?":"+process.env.LD_LIBRARY_PATH:"");
@@ -54,7 +56,7 @@ it("real provider through the actual staged application connector with disposabl
   sessions.add(root.id);expect(root.environment.type).toBe("none");expect(root.agent.tools.some(t=>t.type==="computer_use")).toBe(false);
   async function items(id){return (await api.sessions.items.list(id,{order:"asc",limit:100})).data;}
   const wait=async(fn,ms=75000)=>{const end=Date.now()+ms;while(Date.now()<end){const result=await fn();if(result)return result;await sleep(1800);}throw Error("deadline_"+phase)};
-  const rootIdle=async()=>wait(async()=>{const s=await native(root.id);if(s.status==="failed"||s.status==="budget_reached")throw Error("root_"+s.status);if(s.status!=="idle")return;const rows=await items(root.id);return rows.some(x=>x.type==="message"&&x.role==="assistant"&&x.phase==="final_answer")?rows:undefined;});
+  const rootIdle=async(expected=1)=>wait(async()=>{const s=await native(root.id);if(s.status==="failed"||s.status==="budget_reached")throw Error("root_"+s.status);if(s.status!=="idle")return;const ts=(await api.sessions.turns.list(root.id,{limit:100})).data.filter(t=>!t.subagent_id);if(ts.length<expected||ts.filter(t=>t.status==="completed").length<expected)return;const rows=await items(root.id);return rows.some(x=>x.type==="message"&&x.role==="assistant"&&x.phase==="final_answer")?rows:undefined;});
   const ordinary=await rootIdle();expect(ordinary.some(x=>x.type==="function_call"&&x.name==="run_hosted_task")).toBe(false);
   expect((await receipts()).filter(r=>r.kind==="conversation")).toHaveLength(1);
   log("ordinary",{rootEnvironment:"none",hostedChildren:0,final:ordinary.filter(x=>x.type==="message"&&x.role==="assistant"&&x.phase==="final_answer").at(-1)?.content?.some(p=>p.text?.includes("7"))});
@@ -86,7 +88,7 @@ it("real provider through the actual staged application connector with disposabl
       if(rr.status!==204&&rr.status!==503)throw Error("unexpected_webhook_"+rr.status);
       const rootState=await native(root.id);return !rootState.required_actions?.some(x=>x.type==="function_call"&&x.call_id===action.call_id);
     });
-    const rows=await rootIdle(),outputs=rows.filter(x=>x.type==="function_call_output"&&x.call_id===action.call_id);
+    const rows=await rootIdle(label==="first"?2:3),outputs=rows.filter(x=>x.type==="function_call_output"&&x.call_id===action.call_id);
     expect(outputs).toHaveLength(1);expect(JSON.parse(outputs[0].output).status).toBe("completed");
     const childItems=await items(childId),calls=childItems.filter(x=>x.type==="computer_use_call"&&x.status==="completed");
     expect(calls.length).toBeGreaterThan(computerCount);computerCount=calls.length;
@@ -99,7 +101,7 @@ it("real provider through the actual staged application connector with disposabl
   await browserTurn("Inspect the tab currently open in the hosted browser, without navigating or opening a new tab. Report its title and exact URL using the browser observation.","reuse");
   expect(await childReceipts()).toHaveLength(1);
   phase="ordinary_again";await workforce.submitConversation(owner,employeeId,root.id,[{type:"input_text",text:"What is 8 plus 1? Answer briefly."}],randomUUID());
-  const finalRows=await rootIdle();expect(finalRows.filter(x=>x.type==="function_call"&&x.name==="run_hosted_task")).toHaveLength(2);expect(await childReceipts()).toHaveLength(1);
+  const finalRows=await rootIdle(4);expect(finalRows.filter(x=>x.type==="function_call"&&x.name==="run_hosted_task")).toHaveLength(2);expect(await childReceipts()).toHaveLength(1);
   phase="revoke";
   await pg.db.query("update public.memberships set can_see_profit=false where business_id=$1 and user_id=$2",[owner.businessId,owner.userId]);
   let stopped=false;for(let i=0;i<4;i++){const r=await makeWebhook(childId,"agent.session.action_required")();if(r.status===204){stopped=true;break;}expect(r.status).toBe(503);await sleep(1500);}
