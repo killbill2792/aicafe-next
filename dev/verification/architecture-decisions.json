@@ -8184,6 +8184,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Existing unfamiliar-objective named peer fixture now asserts native ascending turn lookup, no transcript fetch, pending returns no result, completed original result excludes commentary, subagent and later root."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Run 47910800496 passed 242/243, including actual owner HTTP/MCP native learning lifecycle; sole stale fixture expected previous literal 'private conversations'. Assert the new tested scope requirement including nonconfidential individual preferences and preserve exact native private defaults and store reuse. No production changes."
         }
       ],
       "changes": [
@@ -8246,6 +8250,11 @@
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "1bc917b2c5bafbdcb9c901a468b112b49aabfcea5e4be9344df8531ce44e93de",
           "after": "b5af3571b96726d9d2dc11279061cef8b94eb312b95ee44c04b1cddaa191067c"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "5bd840f787db556752b0859e9aa8cab79e0a94b36b4e178d181bf344db1cb3d6",
+          "after": "0205884db6f388c7edd7f0af1309a19faad844b2c1064ad143a385686698c2fc"
         }
       ]
     }
