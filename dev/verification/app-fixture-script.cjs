@@ -67,6 +67,14 @@ function answered(output) {
 
 function respond({ agent, session, input, answer, text, present, generated, reasoning, task, prompt, preview, document, approve }) {
   const name = agent?.name;
+  if(input==="Fixture terminal only" || input==="Fixture browser only") {
+    const {id,turn_id}=text("assistant","");
+    const terminal=input==="Fixture terminal only";
+    return [terminal
+      ? {type:"command_execution",id,turn_id,command:"printf synthetic",cwd:"/workspace",duration_ms:10,exit_code:0,output:"synthetic",status:"completed"}
+      : {type:"computer_use_call",id,turn_id,title:"Synthetic website",output:null,status:"completed"},
+      text("assistant",terminal?"Terminal-only report ready.":"Browser-only task ready.")];
+  }
   if(input.includes("UI latency first ")) return [text("assistant","FirstLatencyReply: The fixture received your first message.")];
   if(input.includes("UI latency follow-up ")) return [text("assistant","FollowupLatencyReply: The fixture received your next message.")];
   // Identical deterministic streaming workload for the three presentation-only test variants.

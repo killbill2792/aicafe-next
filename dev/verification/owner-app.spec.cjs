@@ -770,12 +770,50 @@ test("native hosted computer grants access, signs in privately, streams executio
 // One real owner journey, exercised in Chromium desktop/mobile and WebKit.
 // Deliberate HTTP delay isolates presentation from provider execution latency.
 // The browser measures rendered DOM on animation frames, not Playwright poll time.
+test("native terminal stays in chat and browser activity opens its existing pane",async({page},testInfo)=>{
+  await signIn(page);
+  const pane=page.getByRole("complementary",{name:"Computer",exact:true});
+  const input=page.locator(".aui-composer-root textarea");
+  const send=async text=>{
+    await input.fill(text);
+    const button=page.getByRole("button",{name:"Send",exact:true});
+    await expect(button).toBeEnabled();
+    await button.click();
+  };
+  await send("Hello");
+  await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
+  const opened=[];
+  await page.exposeFunction("recordComputerPane",()=>opened.push(true));
+  await page.evaluate(()=>{
+    const observer=new MutationObserver(()=>{
+      if(document.querySelector('aside[aria-label="Computer"]')) void window.recordComputerPane();
+    });
+    observer.observe(document.body,{childList:true,subtree:true});
+  });
+  await send("Fixture terminal only");
+  await expect(page.getByText("Terminal-only report ready.",{exact:true})).toBeVisible({timeout:30000});
+  await expect(pane).toHaveCount(0);
+  expect(opened).toHaveLength(0);
+  await expect(page.getByRole("button",{name:"View computer activity",exact:true})).toHaveCount(0);
+  await capture(page,"terminal-only-no-computer",testInfo);
+  await send("Fixture browser only");
+  await expect(pane).toBeVisible({timeout:30000});
+  await expect(page.getByText("Browser-only task ready.",{exact:true})).toBeVisible({timeout:30000});
+  await expect(pane.getByText("Synthetic website",{exact:false}).first()).toBeVisible();
+  await capture(page,"browser-native-auto-open",testInfo);
+});
+
 test("mobile composer remains responsive across first and follow-up sends", async ({page}, testInfo) => {
   await page.goto(url() + "/");
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
   await page.getByRole("button",{name:"Sign in"}).click();
   await expect(page.getByRole("textbox",{name:/Message Luna/})).toBeVisible({timeout:30000});
+  const nativeInput=page.locator(".aui-composer-root textarea");
+  await expect(nativeInput).toHaveCount(1);
+  await expect(nativeInput).toHaveCSS("border-top-width","0px");
+  await expect(nativeInput).toHaveCSS("border-left-width","0px");
+  await expect(page.locator('[data-slot="aui_composer-shell"]')).toHaveCSS("border-top-width","1px");
   const delayMs=2000;
   const measurements=[];
   const first="UI latency first "+Date.now(), second="UI latency follow-up "+Date.now();

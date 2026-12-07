@@ -218,7 +218,6 @@ export const generativeToolkit = defineToolkit({
     },
   }),
   computer_use_call: { type: "backend", render: ComputerActivityLink },
-  command_execution: { type: "backend", render: ComputerActivityLink },
   render_chart: chartEntry,
   present: { ...presentEntry, render: PresentSurface },
   prompt_user: { ...promptUser, render: OwnerPrompt },

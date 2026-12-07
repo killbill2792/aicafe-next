@@ -8355,6 +8355,14 @@
         {
           "path": "src/presentation/design/system.css",
           "observation": "Actual screenshot and DOM paint probe: custom floating shell header overlapped native user bubble at y=75; normal flow removes overlay and compensating scroll inset, keeps native Thread viewport and state unchanged. Browser regression checks header/viewport non-overlap. Focused actual app 5 passed/3 scoped skips, fixture production build passed. Read-only artifact and hosted billing boundary documented separately."
+        },
+        {
+          "path": "src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "observation": "Installed Tailwind native border-0 control removes UA textarea border when Preflight omitted; apply native utility to existing ComposerPrimitive.Input and edit input. Actual desktop/mobile checks preserve single outer border and send lifecycle."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Native computer_use_call or authorization only opens existing browser viewer; remove terminal auto-open and custom command link, native tool fallback in chat. Actual app fixture 6/6 desktop/mobile tests passed, including command-only/browser-only and existing secure browser/artifact lifecycle. No new executor, classifier or browser stack."
         }
       ],
       "changes": [
@@ -8366,7 +8374,7 @@
         {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "0f075174e9bc36972976c9746e18b401f6595efc8fa81e2349387a33420ec24d"
+          "after": "21765c7f23fcebfbb184d1feefc6ff0ae6b03a9bb721de8a58f47a0038caca52"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -8381,7 +8389,7 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": "df1647b980fd6733208a888f01fa81bacd29930745333a8d48070361309898ec",
-          "after": "b2556acab27d992c8f10b469c10f28ddc30a6539e37f4b67c697b5c540a163ce"
+          "after": "d9c472408821b7bda8900c80619fa0223ca39675c34219b60ad2b6cb336a20a9"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
@@ -8396,12 +8404,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "194d3140dd942e5ab484d79a6090caff0eca634f95a85900b22636e152977abb",
-          "after": "dde59008e15828208bcf1540705a8ef588358ddfe54176c1c02e241d44b4a780"
+          "after": "71ea980d8fce8614242ddf8df001b8f6f6c781ba9a5f53a8dadbfaf935ff96c3"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "0f075174e9bc36972976c9746e18b401f6595efc8fa81e2349387a33420ec24d"
+          "after": "21765c7f23fcebfbb184d1feefc6ff0ae6b03a9bb721de8a58f47a0038caca52"
         },
         {
           "id": "artifact:package-lock.json",
@@ -8566,7 +8574,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
           "before": null,
-          "after": "55f59752366ef65031ba4adc8df860ac067028d752d44e46bf249f3c4734723b"
+          "after": "6f896045070453d2b5ddafdebad7c16587066d0d0e3211ba152fb43ad0923531"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
@@ -8676,12 +8684,12 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b",
-          "after": "a88350e35090510d8e39d1ced9c7b05808c782332108bdd89c2773b8de471270"
+          "after": "fe78823705d4f4b26b4b52b65849dbd865288b8c327426bdda2a44c77747b921"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "828f902553a4756dc5a76d7047b279a9280825b11b4b8b2a87cebe42c930fea4",
-          "after": "d4324f9bef5d19aa4b2325ddcc2de748968a01405658b8d67b20703bde79ad40"
+          "after": "d8c57ea95bc01b7618dea793be4e61a2d3c15f41300845e3b8076606bc7e1898"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",

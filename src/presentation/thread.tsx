@@ -145,10 +145,11 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
 
   const computerApproval = history?.approvals?.some(approval => approval.computerRequest) === true;
   const openedFor = useRef<string | undefined>(undefined);
-  // Open once per native active turn; closing the pane does not cancel or restart execution.
+  // Follow native browser activity or approval, not ordinary shell commands.
+  // Closing the pane does not cancel or restart execution.
   const computerTurn = history?.activeTurnId ?? history?.approvals?.find(approval => approval.computerRequest)?.turnId;
   const needsComputer = history?.approvals?.some(approval => approval.computerRequest) ||
-    history?.items.some(item => item.turn_id === computerTurn && (item.type === "computer_use_call" || item.type === "command_execution"));
+    history?.items.some(item => item.turn_id === computerTurn && item.type === "computer_use_call");
   useEffect(() => {
     if (!managed?.connected || !history?.environment || !conversation || !computerTurn || !needsComputer || openedFor.current === computerTurn) return;
     if (!nav.panel) {
