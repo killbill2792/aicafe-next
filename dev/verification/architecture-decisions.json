@@ -8285,6 +8285,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Integrate main #39 recovery tests without dropping PR #45 scenarios; use maintained Assistant UI markup and generic Conversation log with employee-specific composer. Keep stable node identity, focus, input, and exact final text assertions."
+        },
+        {
+          "path": "dev/verification/architecture-audit.cjs",
+          "observation": "Exact-head 108-candidate inventory measured on c46fb7859b0beacf4961198f53aa53784e19cfaa against main c3c7a97e48ade5b4cbac04dc86ceee869266b60b in Actions run 47846565627 (job 146723794500); ledger-only correction. No architectural gate skipped. Runtime/browser acceptance still pending."
         }
       ],
       "changes": [
@@ -8315,8 +8319,8 @@
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
-          "before": "004c8b4b8d0e9bbe8c93d0e4b1bb3a874ab9ac1937527b7a0a300aec33113ad9",
-          "after": "a7a3386a9d744b969132e605548eb8b5c482618282f64866fe84337082324097"
+          "before": "5e5713c1cc0faafdb5179cf9ca3ce48a2f091f93ea1b9f9ed5b1691613f98960",
+          "after": "f8e6ed29fe6743576d78793d36e275b85c4a604cc22882cc2f2a33a87e8a8299"
         },
         {
           "id": "artifact:dev/verification/owner-app.config.cjs",
@@ -8325,8 +8329,8 @@
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
-          "before": "f0daee02af4c0985fccbb1ecbe74724c145258f7593f76885f344e49ee222613",
-          "after": "b16ee8c27b878bb9b0d74f90bf94473a48e1a95417b42972b4f6ad57029eaa5b"
+          "before": "194d3140dd942e5ab484d79a6090caff0eca634f95a85900b22636e152977abb",
+          "after": "bd154bdd1825471d90b2dc22cb78346b14b12a2d70fbcb543566dd54ab9ac539"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -8350,23 +8354,23 @@
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
-          "before": "7e1a7f144495604305af84da5c414ab05b76c7d31271d6b36ad9907b68424bc2",
-          "after": "cafc8edfd6758fc3408ad8e5fefdb23b6711324e6bebab24e02a212fcae1ca34"
+          "before": "de2c6adcc3a7a6bfae13534d2667baf0f2df5b825f13afe8d86e8bb780d38fbc",
+          "after": "16ecb3418c5b53968333534c9eee72e5b5b7ae11469417e2ce7ea2ed8d5c980d"
         },
         {
           "id": "artifact:src/application/conversations.ts",
-          "before": "d03c56f8f3b5d51016243aaac9c19d5275dc3e126dd12e16e5716be3c7ebc167",
-          "after": "6e5d2381b2a6f89cb83395070a6628bf3bac62011095a35f0662318bf580d420"
+          "before": "1e53a66c379dffc349e930548ee67319f26aa3b2bc65742292466cac2946228e",
+          "after": "47146a1c621433cbf182a15df339d6c3e8bd2827da90fa26be3def2694cf79be"
         },
         {
           "id": "artifact:src/application/generative-ui.test.ts",
           "before": "b776615232504c86a663774c5e6cad2f8a6e6131c6cabbb48929df19e52883da",
-          "after": "38a25f79a253048c08732d84c048491685ca63dd499eeed4dbb06582fe267592"
+          "after": "2ffa3585726038ebdabd75d052d9d36a9da1f92088425687df140b78563534b7"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed",
-          "after": "0413ab3dd32fe33dc5fed0bc6d135789441557f8095b22967a00cb2dc878b5a4"
+          "after": "bca475b68cd8f120765cf1d93954802febadc1c8213799e331484b5ee2cce0be"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -8570,13 +8574,13 @@
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
-          "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "0f9a438b6aaf74c3185d60423c73016187fbc4b99570c53abd32c4f2f8eb0455"
+          "before": "e585ab8c162ab98b38a1f19445c3e86252998c84d74dfb18f1ceeb64573fecb2",
+          "after": "8eef503a1bda14f8046b3d2e8dbe1e00b1ad6b1a3a726e87cd60e64cafe2e4a1"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
-          "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "0f5edc91930a14ed9ed1d548c3cd84521cdd50a65441da4f347ea402d89b9244"
+          "before": "605873ace878eba33d088da2cb152bd3568f2948df05f19b59a97bb6f36ae5ad",
+          "after": "36989c086b1b2a45b186cb4787ca2ddb0bf21d6dd49e7b77d79e774f73367727"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -8624,6 +8628,11 @@
           "after": "4ec5a121ae0ac3b1f86354bbd9c17ea0c244df3b3265f9ac1c7839de59a5464b"
         },
         {
+          "id": "external-interface:application:@assistant-ui/generative-ui/react",
+          "before": "03c9ac73043ec6713fcaf56b740671d937665f4cf8caacbafec41f66d88e69b8",
+          "after": "fcf7ae1f5e06171be8ad8e979a9617d791952fff57b09c032cebfe99cb68c4d2"
+        },
+        {
           "id": "external-interface:application:@modelcontextprotocol/sdk/types.js",
           "before": "7efa7a1d8c5d1549046a54b1bbfc948baca097e0094a5cd27f275169fdca4998",
           "after": "6770e14b63fb4d4b5ff9f4ed91210cb4bbb6e326b23544722ffdd6c1583d3fd8"
@@ -8631,7 +8640,12 @@
         {
           "id": "external-interface:application:generative-frame/tools",
           "before": "992c9e4bb164ad52f77da0380b57944e3f994df120e3e4d9f3fa48717b6b1dd2",
-          "after": "05e448f25e431cfb5326835013d9fd274439d931e55f0a34191da946cb712bd7"
+          "after": "f926899b40a2c2aa13bf5c0f4df7893b05b53a276e1a8ed46f7475418e2bc669"
+        },
+        {
+          "id": "external-interface:application:react-dom/server",
+          "before": null,
+          "after": "28fc910fe33090f63dfb5765dc31aa500d626cbf78035838e6aa26b30548e3cb"
         },
         {
           "id": "external-interface:integration:@modelcontextprotocol/sdk/client/index.js",
@@ -8741,7 +8755,7 @@
         {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6",
-          "after": "dc96d997a7ae3407eec58aba5215027cab790214f1e87a320c3f1b4729735713"
+          "after": "75821cc6975933c0a902470be5305948e4631adc861e8ed2dbe0e39f3fc8e3c3"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -8756,7 +8770,7 @@
         {
           "id": "transport:src/application/generative-ui.test.ts",
           "before": "27baa993b24b222ed787025df39181a61ca95837220add38a39e327d4240b330",
-          "after": "33f22fc3bde79ba220ccd06be79a218e245b783eb0a995aedfa54bd6d2110a90"
+          "after": "2251cf137e1400252973fcdde07a3f7ae4b2b0dbed06f661f306768df8d45f58"
         },
         {
           "id": "transport:src/application/generative-ui.ts",
