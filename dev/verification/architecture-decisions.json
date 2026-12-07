@@ -7176,6 +7176,11 @@
           "name": "Native Interactables snapshot transport",
           "reference": "https://www.assistant-ui.com/docs/tools/interactables#send-the-tools-and-state-to-the-model",
           "result": "Use the installed scope and exported native snapshot readers/formatter at the existing explicit input boundary. No custom state engine or generic dynamic tool upload. Current session tools replacement, browser-only execution and version rehydration need separate evidence before full parity."
+        },
+        {
+          "name": "Native external-store frontend invocation tracker and Generative Frame preview",
+          "reference": "https://www.assistant-ui.com/docs/api-reference/external-store/runtime",
+          "result": "Opt into runtime-owned execution only for matching native preview function call on active authorized thread; reuse native browser preview toolkit and native asynchronous function result route. Backend/old calls remain provider-owned. Only new owner conversation sessions advertise preview. No separate browser executor, scheduler or state store."
         }
       ],
       "ownership": "Assistant UI owns presentation and native registry/execution semantics, OpenAI owns conversation and saved items, existing business MCP/grant and dispatch receipt own authorization. No additional storage or service. Existing widget interaction endpoint preserves state per native call including edits. #39 recovery remains distinct.",
@@ -7355,6 +7360,10 @@
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
           "observation": "Native full/partial snapshot strings included in the same explicit input, no extra turn for empty input. Previous 74a42d9 deterministic passed; browser run cancelled by newer commit, not green. New run 47723487328 stopped at architecture gate."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Native preview result route control checks stale, unrelated and already-resulted call; actual browser executor still needs owner-app proof. 47724849956 stopped at architecture gate; prior 9512b60 deterministic passed but dependent jobs cancelled by next commit."
         }
       ],
       "changes": [
@@ -7399,19 +7408,34 @@
           "after": "af1d71a55443188e75927456d55cd0fab8f637b7467089f80ad025f329d0f950"
         },
         {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "e581772364acf492bf0978d083850e83d16d5fbd328eb63283288010a43ab480",
+          "after": "2f67f326148ef2c74dd69f08ced67e9905ad27864a1e3bd53c19d7c360be7116"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "49391861137c5e82a223d9faf1fb5aad3c59f14bfd2c740b5bac956ddc29eb6b",
+          "after": "f5b4d644d33ff1fbafcf798de73ce01d71d3b283194c6eae837acf800b01856f"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "054b300e0efff2b2b67f1f8202002bb3df88ad8df6b3472782ec4c214ce1c4cf",
+          "after": "01b334099c03faf592644c3f8e6bdcb2f74da90d9fe98c92e13fb35def3f72dd"
+        },
+        {
           "id": "artifact:src/application/generative-ui.test.ts",
           "before": "b776615232504c86a663774c5e6cad2f8a6e6131c6cabbb48929df19e52883da",
-          "after": "80863aa9d148c2325162de52e4c698d2fa708773743a2bcda9f363d8d8e3e98a"
+          "after": "178f7e203c91443b129b47128b3c79aefa65e882bd852bc51a694015f1542f14"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed",
-          "after": "813b809ca4e9257c520b8fb13518a9cc2973b557d590eafda1f9bd6569541c2e"
+          "after": "e62fc7d99b0fcbd69961ae8aa33bbd9e05cd0875ad0b3f79658c12296e8569f2"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "16756704a02e5a18f4cbaf69749c658d13c8cedac022d87d6c3b7f0191bc2374"
+          "after": "f35cd575bd661dc2593754eb9ebe26462bb8be8ad29c7be42bd69fd2a5d7fac1"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -7601,17 +7625,17 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "580efa8879c0261c92e38e936ee28300f3ef67f2d90434e81538db2bbad288ce"
+          "after": "89e1e4c16a58c7e48c62f9958377f9720c7e19003d2f389b034f7776e865e120"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "057b1bbda29320c3460404212ac7f0c9be9c8338b8e71cb335916526d0be176c"
+          "after": "7da4c199d61587af4249825d3e21377010de24008e78da33c0b8f8dccfea427e"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b",
-          "after": "d44a60022352db991b0bdfd9c9c03764ce84434c17535f2b1b9a82cf9fc52d8f"
+          "after": "8b2a750855b68faa642065527e0c38494ab23051e06896ea668a44741c611ea9"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -7632,6 +7656,11 @@
           "id": "cross-block-use:integration->src/application/generative-ui.ts",
           "before": "b1de902ddcdf6c3a01d334ba557096ad5b855205c95fb3fb3d261a6b9cee7ad2",
           "after": "3d7361cf26a0258bd244b1de41853b0d2c27b7833b7b1f7633c4bf679463c741"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "1eb70db9992c1fb7636912b823bd6931ae5e7cfeaf35f5d22ed7b8172901701c",
+          "after": "4e563a48cfc0c87611ea1289eddc3c6e0663f21e246f82aff04153ba6ca26a5a"
         },
         {
           "id": "endpoint:app/api/employee-mcp/route.ts",
@@ -7706,7 +7735,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "4e546b466193190ded7a36e08fdb375cf32cde60a27d2dd44b0dc1e25859ba6b",
-          "after": "a0949bde34aabb6e39439aaa7bd1b9ff859951872f34a0614df580eb0b6e0473"
+          "after": "e3e339af9ba065fd9490102bad9caa8ed02f47b867ffc44f18285401916d4e58"
         },
         {
           "id": "native-capability-candidate:src/presentation/assistant-ui/elements/media-player.tsx",
@@ -7719,9 +7748,14 @@
           "after": "14d9370757491abf77f107352e415587b4292bbf832604f112a45c915871b71a"
         },
         {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "406f93e985311cb6eacdac7bd738b5b89d21ef22f392019f7f3ab0540520562a",
+          "after": "3812e555f63de55aed4c02c26a836e5fb55173e3331808bc6de58f2564f99cd6"
+        },
+        {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6",
-          "after": "b56e9ff133d8c75e0c6c94aa141eae8945271514ec1c3443720d9da7dd58972c"
+          "after": "38d40383c54fce9453392f984fffb3fd4979c667fda0b630524e88f473a8bfd9"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
