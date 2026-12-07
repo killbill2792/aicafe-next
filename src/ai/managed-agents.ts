@@ -304,7 +304,8 @@ export class ManagedAgents {
       : !this.sessionOptions.containerSize && receipt.every(Boolean)
       ? { type: "openai_hosted" as const, environment_id: (await this.api.environments.create({
           // Native attachment requires identical vault_ids in both requests.
-          environment: { ...hosted, ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}) },
+          environment: hosted,
+          ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
           "Idempotency-Key": "aicafe-env-" + createHash("sha256").update(JSON.stringify(receipt)).digest("hex"),
         }, { maxRetries: 0 })).id }
       : { ...hosted, ...(this.sessionOptions.containerSize ? { container_size: this.sessionOptions.containerSize } : {}) };
