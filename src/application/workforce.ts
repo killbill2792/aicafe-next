@@ -1174,45 +1174,6 @@ export class Workforce {
     const toast = this.liveToast;
     return {
       nativeLearning: this.nativeLearning,
-      ...(this.nativeLearning ? { privateNotes: async (request: Parameters<NonNullable<EmployeeTools["privateNotes"]>>[0]) => {
-        // Never accept a store/employee ID from the model. Resolve the native
-        // resource from the same current employee grant and receipt used elsewhere.
-        const call = async (storeId: string) => {
-          switch (request.operation) {
-            case "list": return this.agents.nativeNotePage(storeId, { after: request.after, limit: request.limit });
-            case "read": return this.agents.readNativeNote(storeId, request.note_id);
-            case "create": return this.agents.createNativeNote(storeId, { path: request.path, content: request.content });
-            case "update": return this.agents.reviseNativeNote(storeId, request.note_id, request.expected_revision, request.content);
-            case "delete": return this.agents.reviseNativeNote(storeId, request.note_id, request.expected_revision);
-          }
-        };
-        if (request.operation === "list" || request.operation === "read") {
-          const receipt = await withCurrent((employee, connection) => this.confirmedLearningStore(employee, "private", "memory", connection));
-          if (!receipt) {
-            if (request.operation === "list") return { data: [], has_more: false };
-            throw new ToolFailure("Private note unavailable.");
-          }
-          const storeId = await this.agents.verifyLearningStore("memory", receipt.id, receipt.metadata);
-          await current();
-          return call(storeId);
-        }
-        // Reuse the existing lifecycle lock for writes; no database transaction
-        // stays open during provider calls. Native revisions protect concurrent edits.
-        const value = await this.store.lock(id, async connection => {
-          const employee = await this.store.transaction(connection, () => current(connection));
-          const authorize = async () => { await this.store.transaction(connection, () => current(connection)); };
-          const receipt = await this.confirmedLearningStore(employee, "private", "memory", connection);
-          if (!receipt && request.operation !== "create") throw new ToolFailure("Private note unavailable.");
-          const storeId = receipt ? await this.agents.verifyLearningStore("memory", receipt.id, receipt.metadata)
-            : await this.learningStoreReference(connection, employee, "private", "memory", authorize);
-          await authorize();
-          const value = await call(storeId);
-          await authorize();
-          return value;
-        });
-        if (!value) throw new ToolFailure("Private note operation is awaiting employee authorization. Check current access before retrying.");
-        return value;
-      } } : {}),
       ...(toast ? { toast: {
         operations: async () => {
           const employee = await current();

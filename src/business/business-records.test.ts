@@ -238,7 +238,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(query.get("limit")).toBe("1");
           expect(query.get("order")).toBe("desc");
           return Response.json({ data: [{ id: "native-delivery", automation_id: "native-routine", status: "completed",
-            created_at: 1796518800, scheduled_at: 1796518800, source: { type: "automation" } }], has_more: false });
+            created_at: 1796518800, scheduled_at: 1796518800, session_id: sessions[0].id, source: { type: "automation" } }], has_more: false });
         }
         if (method === "GET" && path === "/v1/agents/sessions") return Response.json({
           data: sessions.filter(s => s.agent.id === new URL(String(request)).searchParams.get("agent_id")), has_more: false,
@@ -296,7 +296,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         [employeeId,"routines","native-routine"]);
       const visible = await get(ids[0]);
       expect(visible.status).toBe(200);
-      expect(await visible.json()).toMatchObject({ latestDelivery: { status: "completed", source: "automation", scheduledAt: 1796518800 } });
+      expect(await visible.json()).toMatchObject({ latestDelivery: { id: "native-delivery", sessionId: sessions[0].id, status: "completed", source: "automation", scheduledAt: 1796518800 } });
       expect((await get(ids[1])).status).toBe(404);
       expect(deliveryReads).toBe(1);
     } finally { auth.mockRestore(); }

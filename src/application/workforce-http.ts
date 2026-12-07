@@ -69,7 +69,12 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
       if (existing.target.type !== "existing_session") throw new AccessError(404, "Routine unavailable.");
       await workforce.verifyRoutineSession(current, existing.target.session_id);
       const delivery = await workforce.agents.latestRoutineDelivery(existing.id);
+      // Native invocation session_id identifies the receiving session, not a
+      // particular completed turn. Never link a session outside this scope.
+      const deliveredSessionId = delivery?.session_id === existing.target.session_id
+        ? existing.target.session_id : null;
       return json({ ...routineSummary(existing), latestDelivery: delivery ? {
+        id: delivery.id, sessionId: deliveredSessionId,
         status: delivery.status, createdAt: delivery.created_at, scheduledAt: delivery.scheduled_at,
         source: delivery.source.type,
       } : null });

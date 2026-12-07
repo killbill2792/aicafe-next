@@ -29,7 +29,7 @@ export type RoutineSummary = {
   id: string;
   name: string;
   type: "periodic" | "once";
-  status: "active" | "paused";
+  status: "active" | "paused" | "completed";
   expression?: string;
   timezone?: string;
   run_at?: number;
@@ -41,6 +41,8 @@ export type RoutineSummary = {
 
 /** Provider delivery receipt, not an agent-turn or business-outcome status. */
 export type RoutineDelivery = {
+  id: string;
+  sessionId: string | null;
   status: "queued" | "completed" | "failed" | "skipped";
   createdAt: number;
   scheduledAt: number | null;
