@@ -907,7 +907,7 @@ test("mobile composer remains focused and streamed text stays visible across a r
   }
 });
 
-for (const mode of ["native-completion", "saved-only"]) {
+for (const mode of ["native-completion", "saved-only", "missing-item"]) {
 test("mobile composer remains stable: streamed text stays visible through the real native reconnect route and accepts a shorter completion (" + mode + ")", async ({ page, browser, request }, testInfo) => {
   await page.goto(url() + "/");
   await page.fill("#email", ownerEmail);
@@ -922,7 +922,7 @@ test("mobile composer remains stable: streamed text stays visible through the re
   const prefix = "Reconnect " + label + ": I checked";
   const corrected = prefix + " the stock";
   const shown = corrected + " ledger.";
-  const finalText = mode === "saved-only" ? prefix : corrected;
+  const finalText = mode === "missing-item" ? shown + " Delivery is due tomorrow." : mode === "saved-only" ? prefix : corrected;
   const marker = "Supplier confirmation is pending (" + label + ").";
   const readProof = async () => {
     const response = await request.get(process.env.OWNER_APP_AGENTS + "/fixture/reconnect-proof?label=" + encodeURIComponent(label));
@@ -948,7 +948,10 @@ test("mobile composer remains stable: streamed text stays visible through the re
   expect(proof.disconnected).toBe(true);
   expect(proof.renewedSubscriptions).toBeGreaterThanOrEqual(1);
   expect(proof.snapshotReads).toBeGreaterThanOrEqual(1);
-  expect(proof.progressReads).toBeGreaterThanOrEqual(1);
+  if (mode === "missing-item") {
+    expect(proof.missingSnapshotReads).toBeGreaterThanOrEqual(1);
+    expect(proof.progressReads).toBe(0);
+  } else expect(proof.progressReads).toBeGreaterThanOrEqual(1);
   expect(proof.inputs).toBe(1);
   await expect(reply).toBeVisible();
   expect(await reply.evaluate((node, original) => node === original, first)).toBe(true);

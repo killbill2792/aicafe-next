@@ -314,6 +314,29 @@ it("preserves a displayed prefix when saved progress lags in the same active tur
   expect(applyConversationEvent(open, snapshot(item("I checked"), "other-turn"), true).items).toEqual([item("I checked")]);
 });
 
+it("keeps an unpublished live item visible across recovery without inventing missing deltas", () => {
+  const shown: ConversationItem = { ...completed, status: "in_progress", content: [{ type: "output_text", text: "Stock verified." }] };
+  const open: ConversationHistory = { ...initial, status: "in_progress", activeTurnId: "t1", items: [shown] };
+  const snapshot: ConversationEvent = { type: "aicafe.session.snapshot", history: { ...open, items: [] } };
+  const recovered = applyConversationEvent(open, snapshot, true);
+  expect(recovered.items).toEqual([{ ...shown, content: [{ type: "output_text", text: "", reconnectPreview: "Stock verified." }] }]);
+  expect(toAssistantMessages(recovered)).toMatchObject([{ content: [{ type: "text", text: "Stock verified." }] }]);
+  const delta: ConversationEvent = { type: "agent.session.turn.output_text.delta", item_id: "m1", turn_id: "t1", content_index: 0, text: "tomorrow." };
+  expect(applyConversationEvent(recovered, delta)).toBe(recovered);
+  const nativeText = "Stock verified. Delivery is due tomorrow.";
+  const done = applyConversationEvent(recovered, { ...delta, type: "agent.session.turn.output_text.done", text: nativeText });
+  expect(done.items).toEqual([{ ...shown, content: [{ type: "output_text", text: nativeText }] }]);
+  expect(applyConversationEvent(recovered, { ...delta, type: "aicafe.session.saved_text", text: "" }).items)
+    .toEqual([{ ...shown, content: [{ type: "output_text", text: "" }] }]);
+  for (const status of ["completed", "failed", "cancelled"] as const) {
+    const terminal = applyConversationEvent(recovered, { type: `agent.session.turn.${status}`, turn: { id: "t1", status } });
+    expect(terminal.items).toEqual([]);
+    expect(applyConversationEvent(terminal, { type: "aicafe.session.snapshot", history: { ...initial, items: [completed] } }).items).toEqual([completed]);
+  }
+  expect(applyConversationEvent(open, snapshot).items).toEqual([]);
+  expect(applyConversationEvent(open, { ...snapshot, history: { ...snapshot.history, activeTurnId: "other" } }, true).items).toEqual([]);
+});
+
 it("accepts a shorter native completion and never treats saved progress as a terminal correction", () => {
   const shown: ConversationItem = { ...completed, status: "in_progress", content: [{ type: "output_text", text: "Stock verified and counted." }] };
   const open: ConversationHistory = { ...initial, status: "in_progress", activeTurnId: "t1", items: [shown] };

@@ -256,11 +256,13 @@ function emulator() {
       const corrected = prefix + " the stock";
       const shown = corrected + " ledger.";
       const savedOnly = label.startsWith("saved-only-");
-      const finalText = savedOnly ? prefix : corrected;
+      const missingItem = label.startsWith("missing-item-");
+      const finalText = missingItem ? shown + " Delivery is due tomorrow." : savedOnly ? prefix : corrected;
       const proof = reconnectProofs.get(label);
       proof.initialSubscriptions = subscribers.get(s.id)?.size ?? 0;
       s.activeReconnectProof = proof;
       const item = { ...text(turn, "assistant", prefix, "final_answer"), status: "in_progress" };
+      proof.itemId = item.id;
       const delta = value => ({ type: "agent.session.turn.output_text.delta", turn_id: turn, item_id: item.id, content_index: 0, delta: value });
       const save = (value, status = "in_progress") => {
         const updated = { ...item, status, content: [{ type: "output_text", text: value }] };
@@ -270,7 +272,7 @@ function emulator() {
         return updated;
       };
       setTimeout(() => {
-        save(prefix);
+        if (!missingItem) save(prefix);
         emit(s.id, { type: "agent.session.turn.item.added", item: { ...item, content: [] } });
         emit(s.id, delta(shown));
       }, 250);
@@ -278,8 +280,8 @@ function emulator() {
         proof.disconnected = true;
         s.reconnectProof = () => {
           setTimeout(() => {
-            save(corrected);
-            emit(s.id, delta(" the stock"));
+            if (!missingItem) save(corrected);
+            emit(s.id, delta(missingItem ? "tomorrow." : " the stock"));
             const marker = text(turn, "assistant", "Supplier confirmation is pending (" + label + ").", "commentary");
             s.items.push(marker);
             emit(s.id, { type: "agent.session.turn.item.done", item: marker });
@@ -486,7 +488,10 @@ function emulator() {
         if (proof?.disconnected && proof.renewedSubscriptions && subscribers.get(s.id)?.size) {
           if (proof.completed) proof.settledReads++;
           else if (url.searchParams.get("order") === "desc") proof.progressReads++;
-          else proof.snapshotReads++;
+          else {
+            proof.snapshotReads++;
+            if (!s.items.some(item => item.id === proof.itemId)) proof.missingSnapshotReads++;
+          }
         }
         return list(s.items);
       }
@@ -594,7 +599,7 @@ function emulator() {
           const input = inputText(messages);
           if (input.startsWith("UI native reconnect proof ")) {
             const label = input.slice("UI native reconnect proof ".length);
-            const proof = reconnectProofs.get(label) ?? { inputs: 0, initialSubscriptions: 0, disconnected: false, renewedSubscriptions: 0, snapshotReads: 0, progressReads: 0, correctionEmitted: false, terminalTextEvents: 0, completed: false, settledReads: 0 };
+            const proof = reconnectProofs.get(label) ?? { inputs: 0, initialSubscriptions: 0, disconnected: false, renewedSubscriptions: 0, snapshotReads: 0, missingSnapshotReads: 0, progressReads: 0, correctionEmitted: false, terminalTextEvents: 0, completed: false, settledReads: 0 };
             proof.inputs++;
             reconnectProofs.set(label, proof);
           }

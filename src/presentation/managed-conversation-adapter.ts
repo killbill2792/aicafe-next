@@ -38,12 +38,20 @@ function withPreview(text: string, preview: string | undefined): TextPreview {
   // not which text is authoritative. The saved text is always stored verbatim.
   return { type: "output_text", text, ...(text && preview && preview.length > text.length && preview.startsWith(text) ? { reconnectPreview: preview } : {}) };
 }
+// Empty saved text with a held preview is reserved for a live item absent
+// from the recovery listing. It is not evidence of a persisted empty part.
+function unpublishedPreview(part: { type: string; text?: string } | undefined) {
+  return part?.type === "output_text" && part.text === "" && heldText(part) !== undefined;
+}
 function withoutPreviews(items: ConversationItem[]): ConversationItem[] {
-  return items.map(item => item.type === "message" && item.role === "assistant" &&
-    item.content.some(part => heldText(part) !== undefined)
-      ? { ...item, content: item.content.map(part => heldText(part) !== undefined && part.type === "output_text"
-          ? { type: "output_text" as const, text: part.text } : part) }
-      : item);
+  return items.flatMap(item => {
+    if (item.type !== "message" || item.role !== "assistant" ||
+        !item.content.some(part => heldText(part) !== undefined)) return [item];
+    const content = item.content.filter(part => !unpublishedPreview(part)).map(part =>
+      heldText(part) !== undefined && part.type === "output_text"
+        ? { type: "output_text" as const, text: part.text } : part);
+    return content.length ? [{ ...item, content }] : [];
+  });
 }
 
 export function applyConversationEvent(history: ConversationHistory, event: ReconnectEvent, recoverySnapshot = event.recoverySnapshot === true): ConversationHistory {
@@ -60,9 +68,19 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
         status: saved.environment.status ?? history.environment?.status,
         resetCount: saved.environment.resetCount ?? history.environment?.resetCount,
       };
+      // Direct native recovery observed a live message absent from items.list.
+      // Keep only its mounted active-turn text preview, not a fabricated saved value.
+      const unpublished = continuingTurn ? history.items.flatMap(item =>
+        item.type === "message" && item.role === "assistant" && item.status === "in_progress" &&
+        item.turn_id === saved.activeTurnId && !saved.items.some(value => value.id === item.id) &&
+        item.content.some(part => previewText(part))
+          ? [{ ...item, content: item.content.map(part => part.type === "output_text"
+              ? { type: "output_text" as const, text: "", reconnectPreview: previewText(part) }
+              : part) }]
+          : []) : [];
       return { ...saved,
         ...(environment ? { environment } : {}),
-        items: saved.items.map(item => {
+        items: [...saved.items.map(item => {
           const previous = previousItems.get(item.id);
           if (saved.environment && item.type === "computer_use_call" && !item.screenshot &&
             previous?.type === "computer_use_call" && typeof previous.screenshot === "string") {
@@ -83,7 +101,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
             }) };
           }
           return item;
-        }) };
+        }), ...unpublished] };
     }
     case "agent.session.environment.reset":
       return history.environment ? { ...history, environment: { ...history.environment, resetCount: event.resetCount, status: "pending" } } : history;
@@ -118,6 +136,9 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
       } as const;
       const content = [...item.content];
       const previous = content[event.content_index];
+      // A renewed delta can skip text emitted while disconnected. Do not
+      // concatenate it to an unpublished preview; native full text settles it.
+      if (event.type === "agent.session.turn.output_text.delta" && unpublishedPreview(previous)) return history;
       if (event.type === "aicafe.session.saved_text") {
         // saved_text is the observed provider value, possibly shorter or
         // divergent. It is not a native completion or a terminal item.
