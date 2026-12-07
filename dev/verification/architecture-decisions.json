@@ -7368,6 +7368,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Native browser preview exercised by same owner journey with actual /tool-results POST; fixture keeps root turn doing independent work for 12 seconds regardless of browser availability; not a live provider test. c1de2e6 corrects type narrowing and adds native MCP App metadata control; first run 47725228032 stopped at architecture gate."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Official MCP in-memory client/server control registers a disposable native UI resource, discovers its actual tool metadata, reads resource and rejects a foreign URI. No production app or arbitrary MCP credential proxy. Latest test assertion uses runtime matcher rather than a type not exposed on ThreadMessageLike."
         }
       ],
       "changes": [
@@ -7449,7 +7453,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "5af253a82eddc670168e833f27a974733bf119ae5c1643bc08564a57ba8dc88f",
-          "after": "d01719ca1e159b050f351a9edf4e6e560ea5c3fff561db689c324b65cdf5eb1d"
+          "after": "127d271ac4837dbdb2701c77b2df746c37141363516c505d47c8cea850728889"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -7629,7 +7633,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "2b1b9fd883c17bb532e4b0486e480ddd9ac6420f3fafb6c2a2c3323ad651cd96"
+          "after": "25367b2ff7885fc73ddd250c7054c79d09ecb1949cb50ac28e83a6281ff201b9"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
