@@ -77,7 +77,7 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
     documentTool: () => {
       const tool = aui.modelContext().getModelContext().tools?.update_document_draft;
       if (!tool || tool.type !== "frontend" || !tool.parameters) return;
-      return { name:"update_document_draft", description:tool.description ?? "", parameters:toJSONSchema(tool.parameters) };
+      return { name:"update_document_draft", description:tool.description ?? "", parameters:{...toJSONSchema(tool.parameters)} };
     },
   });
 
