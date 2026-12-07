@@ -2,6 +2,5 @@
   "framework": null,
   "buildCommand": "npx vitest run dev/verification/hosted-handoff-live.test.mjs --testTimeout=300000 && mkdir -p .live-output && printf '<title>Synthetic acceptance</title>' > .live-output/index.html",
   "outputDirectory": ".live-output",
-  "installCommand": "npm ci --ignore-scripts --no-audit --no-fund && npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @embedded-postgres/linux-x64@17.12.0-beta.19",
-  "nodeVersion": "22.x"
+  "installCommand": "npm ci --ignore-scripts --no-audit --no-fund && npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @embedded-postgres/linux-x64@17.12.0-beta.19"
 }
