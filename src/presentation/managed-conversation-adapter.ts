@@ -62,7 +62,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
         }
         return history;
       }
-      return { ...history, items: upsert(history.items, event.item) };
+      return { ...history, items: upsert(history.items, item) };
     }
     case "agent.session.turn.item.done":
       return { ...history, items: upsert(history.items, event.item) };
