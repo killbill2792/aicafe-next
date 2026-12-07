@@ -1,11 +1,11 @@
 {
   "framework": null,
-  "buildCommand": "npx --no-install vitest run dev/verification/seiyun-native-live.test.mjs && mkdir -p acceptance-output && printf '<!doctype html><title>Private diagnostic</title>' > acceptance-output/index.html",
+  "buildCommand": "npx --no-install vitest run dev/verification/seiyun-intelligence-live.test.mjs && mkdir -p acceptance-output && printf '<!doctype html><title>Private diagnostic</title>' > acceptance-output/index.html",
   "outputDirectory": "acceptance-output",
   "installCommand": "npm ci --ignore-scripts --no-audit --no-fund",
   "git": {
     "deploymentEnabled": {
-      "acceptance/seiyun-native-dec6": false
+      "acceptance/seiyun-intelligence-dec6": false
     }
   }
 }
