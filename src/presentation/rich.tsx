@@ -1,7 +1,7 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState, useAui } from "@assistant-ui/react";
-import { Component, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Component, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { download, safeName } from "./file-export";
 import { Maximize2, Monitor } from "lucide-react";
@@ -142,10 +142,6 @@ function PresentSurface(props: PresentProps) {
   return <ExpandablePresentation toolCallId={props.toolCallId} title="Generated content"><Renderer {...props} /></ExpandablePresentation>;
 }
 function SavedWidgetSurface({props,Renderer}:{props:PresentProps;Renderer:React.ComponentType<PresentProps>}) {
-  const debugId=useRef(Math.random().toString(36).slice(2));
-  useEffect(()=>{console.log("WIDGET_MOUNT",debugId.current,props.toolCallId);return()=>console.log("WIDGET_UNMOUNT",debugId.current,props.toolCallId)},[]);
-  useEffect(()=>console.log("WIDGET_UPDATE",debugId.current,props.toolCallId,props.artifact,JSON.stringify(props.unstable_interactions)),[props.artifact,props.unstable_interactions]);
-
   const aui=useAui();
   if(props.artifact==="widget_state_loading") return <p role="status">Loading widget settings…</p>;
   const latest=props.unstable_interactions?.entries.at(-1);

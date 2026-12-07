@@ -1138,8 +1138,6 @@ test("maintained graphical registry renders diagram and owner-authorized map til
 });
 
 test("native chart renders and exports without using the hosted computer",async({page},testInfo)=>{
-  page.on("console",m=>{if(m.text().includes("WIDGET_"))console.log("BROWSER",m.text())});
-
   test.skip(!desktop(testInfo));
   await signIn(page);
   const requests=[];

@@ -8302,6 +8302,14 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Actual application graphical fixture passed: maintained diagram SVG, zero Leaflet/tile requests until owner action, two native pins. Existing expansion assertions strengthened to compare native frame identity; intermittent failure remains."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Pinned native defineCatalog lazy schemaCache reused; independent native tool registries preserved. Direct package benchmark and 13 focused application/official SDK tests recorded in parity report; no new state cache or provider token claim."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Removed temporary published widget debug instrumentation and console payload forwarding; prior exact-head browser 38 passed/1 failed/21 scoped skips, expansion remount remains unverified."
         }
       ],
       "changes": [
@@ -8313,7 +8321,7 @@
         {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "9f9e7738eb8a138afa652f7302995faa62d39a7e297d3522af007214d9997f0b"
+          "after": "9f94599eb4512855f77e4615309af6ee9bcbfcb3894f15c25b9afbe0fcf0a1ba"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -8343,12 +8351,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "194d3140dd942e5ab484d79a6090caff0eca634f95a85900b22636e152977abb",
-          "after": "ce59ba60e14976159dac3c9b176bbdd4e27f9662e01e637c7d8bd78a6c7a5ffa"
+          "after": "f0dd62066d05d3c28fd5961db9e55597d755c1cf29d372d4e2afaabfd4cafdfd"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "9f9e7738eb8a138afa652f7302995faa62d39a7e297d3522af007214d9997f0b"
+          "after": "9f94599eb4512855f77e4615309af6ee9bcbfcb3894f15c25b9afbe0fcf0a1ba"
         },
         {
           "id": "artifact:package-lock.json",
@@ -8388,12 +8396,12 @@
         {
           "id": "artifact:src/application/generative-ui.test.ts",
           "before": "b776615232504c86a663774c5e6cad2f8a6e6131c6cabbb48929df19e52883da",
-          "after": "2ffa3585726038ebdabd75d052d9d36a9da1f92088425687df140b78563534b7"
+          "after": "286d09e9f234104d2cf3b9eb5ccd40508ccad0112da2cefd22cf704b55be9782"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed",
-          "after": "bca475b68cd8f120765cf1d93954802febadc1c8213799e331484b5ee2cce0be"
+          "after": "f967d8570aed00869290dea339e2c02ed7078f852a0ed2b34f3907dbaa66865d"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -8408,7 +8416,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "5af253a82eddc670168e833f27a974733bf119ae5c1643bc08564a57ba8dc88f",
-          "after": "1b3e7c0fb80bcdbe979c0c426a25d68397a2992b6fb5a516480798742fef277f"
+          "after": "e9dc46d0f341c923328030a4c645c5543ae85e14c39253e112aeaf0736827df1"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -8623,7 +8631,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b",
-          "after": "33791bd779a555e37ec5fde8edf8cd90a496363e48bb4221f34f9da046abaa55"
+          "after": "a88350e35090510d8e39d1ced9c7b05808c782332108bdd89c2773b8de471270"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -8818,7 +8826,7 @@
         {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6",
-          "after": "75821cc6975933c0a902470be5305948e4631adc861e8ed2dbe0e39f3fc8e3c3"
+          "after": "2d43fca1edf7882b039c01c74126686cbf81f0a0c2c1b5bcdff57db065d99c91"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -8848,7 +8856,7 @@
         {
           "id": "transport:src/application/generative-ui.test.ts",
           "before": "27baa993b24b222ed787025df39181a61ca95837220add38a39e327d4240b330",
-          "after": "2251cf137e1400252973fcdde07a3f7ae4b2b0dbed06f661f306768df8d45f58"
+          "after": "9c4aafff3e76beae13ddb422688172bd367e5eff1bccbd9541492fae03c395ea"
         },
         {
           "id": "transport:src/application/generative-ui.ts",

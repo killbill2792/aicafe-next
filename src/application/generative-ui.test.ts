@@ -22,7 +22,16 @@ it("uses native spec declaration and loads native catalog guidance on demand",as
 });
 
 it("uses unmodified upstream format guidance with on-demand catalog loading",async()=>{
-  expect(await presentationInstructions()).toBe([ownerPresentationObjective,await buildWidgetInstructions(createPresentationTools(),{preload:{modules:[]}})].join("\n\n"));
+  const tools=createPresentationTools();
+  const onDemand=await buildWidgetInstructions(tools,{preload:{modules:[]}});
+  const preloaded=await buildWidgetInstructions(tools,{preload:{modules:["spec"]}});
+  const guidance=await tools.read_me.execute({modules:["spec"]});
+  expect(await presentationInstructions()).toBe([ownerPresentationObjective,onDemand].join("\n\n"));
+  // The guidance stays discoverable, not in every session's initial prompt.
+  expect(preloaded).toContain(guidance);
+  expect(onDemand).not.toContain(guidance);
+  expect(Buffer.byteLength(onDemand)).toBeLessThan(Buffer.byteLength(preloaded));
+  expect(await createPresentationTools().read_me.execute({modules:["spec"]})).toBe(guidance);
 });
 it("replays native completed widget and spec calls across requests, including repairable spec validation",async()=>{
   const items: AgentSessionItem[]=[];
