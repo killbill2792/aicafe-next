@@ -7338,6 +7338,14 @@
         {
           "path": "src/presentation/design/system.css",
           "observation": "CanvasSplit inherits existing 860px mobile breakpoint and expanded panel width; design-only adjustments."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "42b88f8 uses native required_actions to confirm exact current MCP approval and tenant ownership before dispatch. Browser assertion checks real app POST /approvals and 202; same SDK event; no alternative approval system. Run 47722419910 stopped at architecture gate, not a test pass."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Combined browser run 47718039467 failed 10 journeys; registry sample CanvasSplit adds viewport containment, so existing full-height grid is restored using display:contents for the native slots. No second scroll container or app state; exact-head browser proof pending."
         }
       ],
       "changes": [
@@ -7364,7 +7372,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "c519cf3fb0bff5a3c2ba952f3d37c78b171dee4a5f092994585532388e307fba"
+          "after": "5e531dec7e7d5e253622e6566831d9653489e4a1e988b5d09e58b18c194004a2"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7394,12 +7402,12 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "5ac53bd5d6bb1bc9bd5885413393e650eba4778fbfe623612ff2cea39dd91c7d"
+          "after": "16756704a02e5a18f4cbaf69749c658d13c8cedac022d87d6c3b7f0191bc2374"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
-          "after": "114d70bfefcf0b3a733cd3894922d5ee6071ed2b53fc2f46d3d73db3005597ed"
+          "after": "b0163e27535388a22a1574b49203a23db8df47ae804e0e44f8822ff14496fe62"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -7569,7 +7577,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "d8253e96215fc184cba60f4f1fa740c41115820275c8b53b2ad8c74c90a9c5d1",
-          "after": "60350bf3e62bfeaf116f53a9c681f517b03afeb2a1c990a4c605a5de3b510bf6"
+          "after": "516d3b978b1b70093b114675f799d03816c5df3728a463573e1f6ff397a00d92"
         },
         {
           "id": "artifact:src/presentation/home.tsx",
@@ -7749,7 +7757,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
-          "after": "16d0840b0f2255772b5f818142e9910b243dfa50abbafd7d86d1f902e541abe5"
+          "after": "a961c81d0ca1bd0234df64dc9df90937ad79632a687cb86fc8cf65980a86a997"
         },
         {
           "id": "wire-format:src/presentation/assistant-ui/elements/file.tsx",
