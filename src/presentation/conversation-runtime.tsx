@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AssistantRuntimeProvider, MessageNotSentError, AuiConfig, Suggestions, Tools, unstable_Interactables, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
 import { generativeToolkit } from "./rich";
+import { toJSONSchema } from "assistant-stream";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
@@ -73,6 +74,11 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
     sendDisabled: starting,
     localId,
     start,
+    documentTool: () => {
+      const tool = aui.modelContext().getModelContext().tools?.update_document_draft;
+      if (!tool || tool.type !== "frontend" || !tool.parameters) return;
+      return { name:"update_document_draft", description:tool.description ?? "", parameters:toJSONSchema(tool.parameters) };
+    },
   });
 
   useEffect(() => () => remote.abandonUnsubmitted(localId), [localId, remote]);

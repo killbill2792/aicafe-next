@@ -196,6 +196,26 @@ export class ManagedAgents {
     return this.api.sessions.list({ metadata, ...pagination }, { signal });
   }
 
+  async updateDocumentTool(session: AgentSession, tool: { name: "update_document_draft"; description: string; parameters: Record<string, unknown> }, binding: string, header: string) {
+    const definition = { ...tool, type: "function" as const, async: true, defer_loading: true };
+    const existing = session.agent.tools.find(item => item.type === "function" && item.name === definition.name);
+    if (existing?.type === "function" && existing.description === definition.description &&
+        JSON.stringify(existing.parameters) === JSON.stringify(definition.parameters) && existing.async === true) return;
+    // Native update replaces the full tool list. Reconstitute only our known
+    // service-origin MCP transport; unknown write-only credentials cannot be
+    // safely round-tripped. Never change saved agent tools.
+    const tools: AgentToolParam[] = session.agent.tools.filter(item => item.type !== "function" || item.name !== definition.name).map(item => {
+      if (item.type !== "mcp") return item;
+      if (item.server_label !== "aicafe" || item.transport.type !== "http" || item.transport.server_url !== this.businessMcpUrl || !item.credential_id)
+        throw new Error("Cannot safely preserve the session's MCP tool configuration.");
+      return { ...item, transport: { ...item.transport, headers: {
+        ...(this.stagingMcp ? { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } : {}),
+        [header]: binding,
+      } } };
+    });
+    await this.api.sessions.update(session.id, { agent: { tools: [...tools, definition] } }, { maxRetries: 0 });
+  }
+
   updateSessionMetadata(id: string, metadata: Record<string, string>) {
     return this.api.sessions.update(id, { metadata }, { maxRetries: 0 });
   }

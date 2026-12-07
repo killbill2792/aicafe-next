@@ -2,12 +2,12 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
-import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool } from "./generative-ui";
+import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
-import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot } from "./conversation-contract";
+import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
 
 export class AccessError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -628,7 +628,7 @@ export class Workforce {
       const binding = payload + "." + this.presentationSignature(employee, payload).toString("base64url");
       session = await this.agents.createSession({
         agentId, tools: tools.map(tool => tool.type === "mcp" && tool.server_label === "aicafe" && tool.transport.type === "http"
-          ? { ...tool, transport: { ...tool.transport, headers: { ...tool.transport.headers, [presentationScopeHeader]: binding } } } : tool).concat(request.kind === "conversation" ? [previewWidgetTool] : []),
+          ? { ...tool, transport: { ...tool.transport, headers: { ...tool.transport.headers, [presentationScopeHeader]: binding } } } : tool).concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : []),
         businessVault, instructions: await presentationInstructions(),
         metadata: assignment.title ? { ...metadata, title: assignment.title } : metadata,
         input: assignment.input,
@@ -665,8 +665,28 @@ export class Workforce {
     (connection) => this.verifyOwner(connection, owner));
   }
 
-  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string) {
-    return this.submitOwnerInput(owner, employeeId, () => this.agents.steer(sessionId, input, key));
+  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool) {
+    if (!documentTool) return this.submitOwnerInput(owner, employeeId, () => this.agents.steer(sessionId, input, key));
+    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+      const session = await this.agents.session(sessionId);
+      this.verifyNativeSession(owner, employee, session);
+      if (session.metadata.kind !== "conversation" || !session.agent.tools.some(tool => tool.type === "function" && tool.name === documentDraftTool.name))
+        throw new AccessError(409, "This conversation has no native editable document capability.");
+      const drafts = new Set<string>();
+      let hasDraft = false;
+      for await (const item of this.agents.items(sessionId)) {
+        if (item.type === "function_call" && item.name === documentDraftTool.name && item.status === "completed") drafts.add(item.call_id);
+        if (item.type === "function_call_output" && drafts.has(item.call_id) && item.status === "completed" && item.error == null) { hasDraft = true; break; }
+      }
+      if (!hasDraft) throw new AccessError(409, "No confirmed editable document exists in this conversation.");
+      const binding = presentationRequest.safeParse({kind:session.metadata.kind,requesterId:session.metadata.requester,id:session.metadata.request});
+      if (!binding.success) throw new AccessError(409, "The native session scope cannot be restored.");
+      const payload = Buffer.from(JSON.stringify(binding.data)).toString("base64url");
+      await revalidate();
+      await this.agents.updateDocumentTool(session, documentTool, payload + "." + this.presentationSignature(employee, payload).toString("base64url"), presentationScopeHeader);
+      await revalidate();
+      return this.agents.steer(sessionId, input, key);
+    });
   }
 
   /** Answers an employee's `prompt_user` call under the same authority as owner input. */

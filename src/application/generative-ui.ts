@@ -63,6 +63,15 @@ export const previewWidgetTool = (() => {
     parameters: tool.inputSchema, async: true, defer_loading: true };
 })();
 
+// Reuse the existing Document vocabulary; Assistant UI owns the editable
+// instance, update schema, state merge and version history.
+export const documentDraftTool = {
+  type: "function" as const, name: "document_draft",
+  description: documentComponent.description + " An editable draft for the owner and employee to revise together.",
+  parameters: z.toJSONSchema(documentComponent.properties),
+  async: true, defer_loading: true,
+};
+
 export const presentationScopeHeader = "x-aicafe-presentation-scope";
 
 /** Use the unmodified native format-selection guidance, loading the large

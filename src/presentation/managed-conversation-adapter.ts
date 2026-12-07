@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  pendingPrompt, pendingPreview, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  pendingPrompt, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -192,7 +192,7 @@ function assistantParts(
     const toolName = type === "mcp_call" && server_label !== "aicafe"
       ? `${server_label}/${name ?? type}` : name ?? type;
     const prompt = type === "function_call" && name === "prompt_user";
-    const preview = type === "function_call" && name === "preview_widget" && item.turn_id === activeTurnId && status !== "incomplete";
+    const preview = type === "function_call" && isBrowserPresentationTool(name) && item.turn_id === activeTurnId && status !== "incomplete";
     const client = prompt || preview;
     const result = output === undefined && client && call_id ? answered[call_id] : output;
     const missingResult = result === undefined && !client && status !== "in_progress";
@@ -412,8 +412,8 @@ async function postSubmission(fetchAuthorized: BrowserFetch, endpoint: string, i
   if (!response.ok) throw new Error("Managed input was not confirmed.");
 }
 
-export function submitConversationInput(fetchAuthorized: BrowserFetch, endpoint: string, content: ConversationInput["content"], storage: SubmissionStorage) {
-  const input = { key: crypto.randomUUID(), content };
+export function submitConversationInput(fetchAuthorized: BrowserFetch, endpoint: string, content: ConversationInput["content"], storage: SubmissionStorage, documentTool?: FrontendDocumentTool) {
+  const input = { key: crypto.randomUUID(), content, ...(documentTool ? {documentTool} : {}) };
   storage.setItem(submissionStorageKey(endpoint), JSON.stringify([...pendingSubmissions(endpoint, storage), input]));
   return postSubmission(fetchAuthorized, endpoint, input, storage);
 }
@@ -471,6 +471,7 @@ export type ManagedConversationOptions = {
   /** Starts a new conversation from the composer when no conversation is open. */
   start?: (content: ConversationInput["content"], files?: File[]) => Promise<void>;
   localId?: string;
+  documentTool?: () => FrontendDocumentTool | undefined;
 };
 
 export function useManagedConversation(
@@ -693,7 +694,7 @@ export function useManagedConversation(
   }
 
   const send = (content: ConversationInput["content"]) =>
-    submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage));
+    submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage, options.documentTool?.()));
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
@@ -772,8 +773,8 @@ export function useManagedConversation(
     // Use Assistant UI's own frontend invocation tracker. Only the exact
     // provider function call may execute locally; MCP/backend calls never do.
     unstable_enableToolInvocations: !!id && active && connected && !options.disabled,
-    unstable_isClientToolCall: part => part.toolName === "preview_widget" &&
-      history.items.some(item => item.type === "function_call" && item.name === "preview_widget" &&
+    unstable_isClientToolCall: part => isBrowserPresentationTool(part.toolName) &&
+      history.items.some(item => item.type === "function_call" && item.name === part.toolName &&
         item.call_id === part.toolCallId && item.turn_id === history.activeTurnId && item.output === undefined),
     adapters: {
       ...adapters, threadList: options.threadList,

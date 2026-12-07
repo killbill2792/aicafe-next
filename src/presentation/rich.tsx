@@ -1,6 +1,6 @@
 "use client";
 
-import { TextMessagePartProvider, defineToolkit, useAuiState, useAui } from "@assistant-ui/react";
+import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState, useAui } from "@assistant-ui/react";
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { download, safeName } from "./file-export";
@@ -13,9 +13,10 @@ import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
 import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
-import { checkedChart, chartTool, documentComponent } from "../application/generative-ui";
+import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
+import { DocumentWorkspace } from "./documents";
 
 /** Use the same maintained Markdown renderer inside and outside conversations. */
 export function Markdown({text}:{text:string}) {
@@ -184,6 +185,19 @@ export const generativeToolkit = defineToolkit({
   // Presented UI is an answer in its own right, so it renders on its own surface, not inside the working steps.
   ...expandedWidgets,
   preview_widget: previewToolkit.preview_widget!,
+  document_draft: unstable_interactableTool({
+    description:documentDraftTool.description,
+    stateSchema:documentComponent.properties,
+    render:({state,setState,version,streaming}) => {
+      const readOnly=streaming || (version ? !version.isLatest : false);
+      const shown=readOnly && version ? version.state : state;
+      return <div>
+        <DocumentWorkspace title={shown.title??"Document"} byline={shown.byline} markdown={shown.markdown??""} readOnly={readOnly}
+          {...(!readOnly ? {onDraftChange:(markdown:string)=>setState(previous=>({...previous,markdown}))} : {})}/>
+        {version && !version.isLatest && <button className="chip-btn" onClick={version.restore}>Restore this version</button>}
+      </div>;
+    },
+  }),
   computer_use_call: { type: "backend", render: ComputerActivityLink },
   command_execution: { type: "backend", render: ComputerActivityLink },
   render_chart: chartEntry,

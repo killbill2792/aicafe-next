@@ -94,8 +94,11 @@ export function pendingPrompt(item: ConversationItem, activeTurnId: string | und
 
 /** Pure browser preview may return only while its native call is still live.
  * Async native tools do not block the employee when the owner is absent. */
+export function isBrowserPresentationTool(name: string | null | undefined) {
+  return name === "preview_widget" || name === "document_draft" || name === "update_document_draft";
+}
 export function pendingPreview(item: ConversationItem, activeTurnId: string | undefined): boolean {
-  return item.type === "function_call" && item.name === "preview_widget" &&
+  return item.type === "function_call" && isBrowserPresentationTool(item.name) &&
     item.status === "completed" && !!item.call_id && !!item.arguments &&
     item.output === undefined && item.turn_id === activeTurnId;
 }
@@ -122,8 +125,11 @@ export type ConversationEvent =
   | { type: "error" | "agent.session.environment.failed"; error: NativeExecutionError }
   | { type: "agent.session.idle" | "agent.session.budget_reached" };
 
+// The native Assistant UI-generated definition, not a second update schema.
+export type FrontendDocumentTool = { name: "update_document_draft"; description: string; parameters: Record<string, unknown> };
 export type ConversationInput = {
   key: string;
+  documentTool?: FrontendDocumentTool;
   content: Array<
     { type: "input_text"; text: string } | { type: "input_image"; image_url: string }
   >;
