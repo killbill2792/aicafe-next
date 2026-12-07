@@ -38,6 +38,13 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await expect(page.locator(".lede")).toContainText("3 decisions need you");
   await expect(page.locator(".deck .choice-who")).toContainText("1 of 3");
   await expect(page.locator(".strip .mark")).toHaveCount(5);
+  // The real owner grid must fill the viewport; a clipped element can still
+  // satisfy toBeVisible(). Native trial click verifies actual hit-testing.
+  await expect.poll(async () => {
+    const [main, rail] = await Promise.all([page.locator(".main").boundingBox(), page.locator(".rail").boundingBox()]);
+    return main && rail ? Math.abs(main.height - rail.height) : Infinity;
+  }).toBeLessThanOrEqual(1);
+  await page.locator('.deck [data-aui="button"]').first().click({ trial: true });
   await noHorizontalScroll(page);
   await capture(page, "home-light", testInfo);
   await page.emulateMedia({ colorScheme: "dark" });
