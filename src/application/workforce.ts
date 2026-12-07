@@ -1323,16 +1323,22 @@ export class Workforce {
         const session = await this.sessionIfPresent(sessionId);
         if (session?.metadata.kind !== "peer" || session.metadata.business_id !== employee.business_id
           || session.metadata.requester !== employee.id) throw new ToolFailure("This handoff is unavailable.");
-        let status: AgentSession["status"] | Turn["status"] = session.status;
-        for await (const turn of this.agents.turns(session.id)) {
+        // The assignment is the initial root turn of this dedicated native session.
+        // A later automation or follow-up is not the requester's result.
+        let assignmentTurn: Turn | undefined;
+        for await (const turn of this.agents.turns(session.id, "asc")) {
           if (turn.subagent_id) continue;
-          status = turn.status;
+          assignmentTurn = turn;
           break;
         }
+        const status = assignmentTurn?.status ?? session.status;
         const messages: string[] = [];
-        for await (const item of this.agents.items(session.id)) {
-          if (item.type !== "message" || item.role !== "assistant") continue;
-          for (const part of item.content) if (part.type === "output_text") messages.push(part.text);
+        if (assignmentTurn?.status === "completed") {
+          for await (const item of this.agents.turnItems(session.id, assignmentTurn.id)) {
+            if (item.type !== "message" || item.role !== "assistant" ||
+                item.turn_id !== assignmentTurn.id || item.phase === "commentary") continue;
+            for (const part of item.content) if (part.type === "output_text") messages.push(part.text);
+          }
         }
         return { status, messages };
       },

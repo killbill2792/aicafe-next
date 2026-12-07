@@ -230,7 +230,7 @@ export class ManagedAgents {
     // Live provider configuration rejected two memory tools in one session.
     // OpenAI already supplies memory discovery and retention guidance by
     // default. Override it only for the café-shared confidentiality boundary.
-    const sharedInstructions = "This is café-owned shared experience accessible to authorized colleagues. Independently decide which reusable business discoveries, verified outcomes and corrections to consult, retain or update. Retain concise source references, applicable dates or scope, and verified outcome or correction; distinguish observed results from assumptions and revise obsolete notes. Do not treat a proposal, agreement, or pending action as a verified result. Keep private conversations, individual personal lessons, credentials and confidential staff details out of shared notes; individual experience remains available through your own history. Authoritative business records and owner decisions remain at their authorized source.";
+    const sharedInstructions = "Café-wide memory is for shareable verified experience and corrections only. Keep employee-specific instructions, preferences and confidential or private information out of it. Consult relevant notes, save useful verified outcomes with source and applicable scope, and update superseded notes. Business records and owner decisions remain authoritative.";
     return this.withNativeDiscovery([
       ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
       { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },
@@ -384,8 +384,12 @@ export class ManagedAgents {
     return this.api.sessions.items.list(sessionId, { order, limit: 100 }, { signal });
   }
 
-  turns(sessionId: string) {
-    return this.api.sessions.turns.list(sessionId);
+  turns(sessionId: string, order?: "asc" | "desc") {
+    return this.api.sessions.turns.list(sessionId, order ? { order } : undefined);
+  }
+
+  turnItems(sessionId: string, turnId: string) {
+    return this.api.sessions.turns.items.list(turnId, { session_id: sessionId, order: "asc", limit: 100 });
   }
 
   environment(id: string, signal?: AbortSignal) {

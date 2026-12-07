@@ -154,7 +154,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   if (tools.privateNotes) {
     const privateNotes = tools.privateNotes;
     server.registerTool("private_notes", {
-      description: "Access your individual OpenAI memory notes, separate from shared café memory. Decide when personal working experience is useful to retain or recall. List returns native note paths, IDs and revisions without contents; use the last returned ID as after to continue a page. Read only the relevant note. Create a note with a meaningful path; use the current revision for update or deletion. If a create result is uncertain, check the existing notes rather than blindly retrying. Keep private content out of shared notes.",
+      description: "Access your individual OpenAI memory notes, separate from shared café memory. Includes employee-specific owner instructions, working preferences and experience, even when not confidential. List returns native note paths, IDs and revisions; use after for pagination. Use the current revision for updates or deletion. If a create is uncertain, check existing notes before retrying.",
       inputSchema: { request: privateNoteRequest },
     }, ({ request }) => result(() => privateNotes(request)));
   }
@@ -189,7 +189,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     annotations: { destructiveHint: false },
   }, ({ employeeId, requestId, objective }) => result(() => tools.askCoworker(employeeId, requestId, objective)));
   server.registerTool("coworker_result", {
-    description: "Retrieve the status and result of a colleague’s managed session.",
+    description: "Retrieve the status and completed reply of the original colleague request, not the colleague’s later work or conversation history.",
     inputSchema: { sessionId: z.string().min(1) },
     annotations: { readOnlyHint: true },
   }, ({ sessionId }) => result(() => tools.coworkerResult(sessionId)));

@@ -1926,6 +1926,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const tokens = new Map<string, string>();
     const savedTools = new Map<string, unknown>();
     const starts: Array<Record<string, unknown>> = [];
+    let peerCompleted = false;
+    let turnReads = 0;
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -1934,10 +1936,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (init?.method === "GET") {
           if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: savedTools.get(path.split("/agent_").at(-1)!) });
           if (path.endsWith("/sessions/session_3")) return Response.json({ id: "session_3", status: "in_progress", metadata: starts[2].metadata });
-          if (path.endsWith("/session_3/turns")) return Response.json({ data: [
-            { id: "delegate", subagent_id: "delegate", status: "completed" },
-            { id: "peer-root", subagent_id: null, status: "in_progress" },
-          ], has_more: false });
+          if (path.endsWith("/session_3/turns")) {
+            expect(new URL(String(request)).searchParams.get("order")).toBe("asc");
+            return Response.json({ data: [
+              { id: "delegate", subagent_id: "delegate", status: "completed" },
+              { id: "peer-root", subagent_id: null, status: peerCompleted ? "completed" : "in_progress" },
+              ...(peerCompleted ? [{ id: "later-root", subagent_id: null, status: "completed" }] : []),
+            ], has_more: false });
+          }
+          if (path.endsWith("/session_3/turns/peer-root/items")) {
+            turnReads++;
+            return Response.json({ data: [
+              { type: "message", role: "assistant", turn_id: "peer-root", phase: "commentary", content: [{ type: "output_text", text: "Working on it." }] },
+              { type: "message", role: "assistant", turn_id: "delegate", phase: "final_answer", content: [{ type: "output_text", text: "Unrelated delegated detail." }] },
+              { type: "message", role: "assistant", turn_id: "peer-root", phase: "final_answer", content: [{ type: "output_text", text: "Verified packaging count: 84." }] },
+            ], has_more: false });
+          }
+          if (path.endsWith("/session_3/items")) throw new Error("Do not retrieve the colleague's entire transcript");
           return Response.json({ data: [], has_more: false });
         }
         const body = JSON.parse(String(init?.body));
@@ -1982,7 +1997,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(starts[2].vault_ids).toEqual(starts[1].vault_ids);
     expect(starts[2].vault_ids).not.toEqual(starts[0].vault_ids);
     expect(savedTools.get(colleague)).toEqual(expect.arrayContaining([{ type: "automations" }]));
-    expect(await tools.coworkerResult("session_3")).toMatchObject({ status: "in_progress" });
+    expect(await tools.coworkerResult("session_3")).toEqual({ status: "in_progress", messages: [] });
+    expect(turnReads).toBe(0);
+    peerCompleted = true;
+    expect(await tools.coworkerResult("session_3")).toEqual({ status: "completed", messages: ["Verified packaging count: 84."] });
+    expect(turnReads).toBe(1);
     const indexed = [];
     for await (const sessionId of workforce.employeeSessionIds(await workforce.employee(owner, colleague))) indexed.push(sessionId);
     expect(indexed).toEqual(["session_2", "session_3"]);
