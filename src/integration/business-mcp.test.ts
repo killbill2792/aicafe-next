@@ -128,6 +128,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   ];
   const providerRequests:string[]=[];
   const providerRequestUrls:string[]=[];
+  const bulkProviderPages=new Map<string,unknown[]>();
   let activeBearer="refreshed-bearer";
   let rotateOnRead=false;
   let disconnectOnRead=false;
@@ -157,6 +158,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
           }],
           note:"x".repeat(700),clientSecret:"must-not-leave-connector",
         }));
+        bulkProviderPages.set(page,orders);
         const headers=page==="1"
           ?{Link:"<"+toast+"/orders/v2/ordersBulk?businessDate=20261201&page=2&pageSize=100>; rel=\"next\""}
           :{};
@@ -167,7 +169,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
         return Response.json([{
           guid:pageToken?"menu-page-2":"menu-page-1",entityType:"MenuItem",
           name:pageToken?"Menu page two":"Menu page one",
-        }],{headers:pageToken?{}:{"Toast-Next-Page-Token":"synthetic-menu-page-2"}});
+        }],{headers:pageToken?{}:{"Toast-Next-Page-Token":"synthetic+/menu-page-2=="}});
       }
       if(rotateOnRead){
         rotateOnRead=false;
@@ -270,8 +272,20 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   });
   expect(bulkFirst.payload).toHaveLength(100);
   expect(bulkFirst.payload[0]).not.toHaveProperty("clientSecret");
+  const rawFirstPage=bulkProviderPages.get("1") as Array<Record<string,any>>;
+  const expectedRetainedFirstPage=rawFirstPage.map(order=>{
+    const {clientSecret:_orderSecret,...safeOrder}=order;
+    return {...safeOrder,checks:(safeOrder.checks as Array<Record<string,any>>).map(check=>({
+      ...check,payments:(check.payments as Array<Record<string,any>>).map(payment=>{
+        const {clientSecret:_paymentSecret,...safePayment}=payment;
+        return safePayment;
+      }),
+    }))};
+  });
+  expect(bulkFirst.payload).toEqual(expectedRetainedFirstPage);
   const bulkFirstText=bulkFirstWire.content[0].text;
   expect(Buffer.byteLength(bulkFirstText)).toBeGreaterThan(65_000);
+  expect(bulkFirstText).toBe(JSON.stringify(bulkFirst));
   expect(JSON.parse(bulkFirstText)).toEqual(bulkFirst);
 
   const bulkSecondWire=await callToastWire(alderTools,"toast_read",{
@@ -284,19 +298,20 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(bulkSecond).toMatchObject({nextPageQuery:null,nextPageToken:null,hasMore:false});
   const bulkSecondText=bulkSecondWire.content[0].text;
   expect(Buffer.byteLength(bulkSecondText)).toBeGreaterThan(65_000);
+  expect(bulkSecondText).toBe(JSON.stringify(bulkSecond));
   expect(JSON.parse(bulkSecondText)).toEqual(bulkSecond);
   expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&page=1&pageSize=100");
   expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&page=2&pageSize=100");
 
   const menuFirst=await callToast(alderTools,"toast_read",{restaurantId,operation:"config/v2/menuItems"});
-  expect(menuFirst).toMatchObject({nextPageToken:"synthetic-menu-page-2",nextPageQuery:null,hasMore:true});
+  expect(menuFirst).toMatchObject({nextPageToken:"synthetic+/menu-page-2==",nextPageQuery:null,hasMore:true});
   const menuSecond=await callToast(alderTools,"toast_read",{
     restaurantId,operation:"config/v2/menuItems",query:{pageToken:menuFirst.nextPageToken},
   });
   expect(menuSecond).toMatchObject({
     nextPageToken:null,nextPageQuery:null,hasMore:false,payload:[{guid:"menu-page-2"}],
   });
-  expect(providerRequestUrls).toContain("/config/v2/menuItems?pageToken=synthetic-menu-page-2");
+  expect(providerRequestUrls).toContain("/config/v2/menuItems?pageToken=synthetic%2B%2Fmenu-page-2%3D%3D");
 
   disconnectOnRead=true;
   expect(await callToast(alderTools,"toast_read",order)).toEqual({error:expect.stringContaining("not_configured")});

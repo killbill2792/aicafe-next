@@ -80,7 +80,7 @@ export function toastNextPageQuery(
   const entries = [...linkHeader.matchAll(/<([^<>]+)>\s*;\s*([^,]*)/g)];
   const nextLinks = entries.filter(([, , parameters]) => {
     const rel = parameters.match(/(?:^|;)\s*rel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^;\s,]+))/i);
-    return (rel?.[1] ?? rel?.[2] ?? rel?.[3] ?? "").split(/\s+/).includes("next");
+    return (rel?.[1] ?? rel?.[2] ?? rel?.[3] ?? "").toLowerCase().split(/\s+/).includes("next");
   });
   if (!entries.length && linkHeader.trim()) throw new ToastApiError("invalid_response");
   if (nextLinks.length > 1) throw new ToastApiError("invalid_response");
@@ -308,7 +308,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
         }
         continue;
       }
-      if(res.status===409&&opts.paginationMode==="page-token")
+      if(res.status===409&&(opts.paginationMode==="page-token"||new URL(path,origin).searchParams.has("pageToken")))
         throw new ToastApiError("pagination_invalidated",409);
       if(res.status===429) {
         const retryAt=toastRetryAt(res);
