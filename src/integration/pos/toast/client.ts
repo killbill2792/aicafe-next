@@ -4,7 +4,7 @@ import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {decryptToken,encryptToken} from "../security/tokenCrypto";
 
-export type ToastFailure = "invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"not_configured"|"too_many_payments";
+export type ToastFailure = "invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"pagination_invalidated"|"not_configured"|"too_many_payments";
 export class ToastApiError extends Error {
   constructor(public readonly category:ToastFailure, public readonly status?:number, public readonly retryAt?:string, public readonly toastCode?:string, public readonly toastMessage?:string) {
     super("Toast request failed: "+category);
@@ -61,6 +61,67 @@ export function toastRetryAt(response:Response,now=Date.now()):string {
   if(ms>8640000000000000)throw new ToastApiError("invalid_response",429);
   return new Date(ms).toISOString();
 }
+export type ToastResponseMetadata = {
+  status: number;
+  nextPageToken: string | null;
+  nextPageQuery: Record<string, string> | null;
+};
+
+/** Parse only Toast ordersBulk's provider-issued rel=next continuation.
+ * Never return or follow a provider URL: retain query fields only after checking
+ * the same trusted origin, exact endpoint path, unchanged filters and next page. */
+export function toastNextPageQuery(
+  linkHeader: string | null,
+  origin: string,
+  path: string,
+): Record<string, string> | null {
+  if (!linkHeader) return null;
+  const current = new URL(path, origin);
+  const entries = [...linkHeader.matchAll(/<([^<>]+)>\s*;\s*([^,]*)/g)];
+  const nextLinks = entries.filter(([, , parameters]) => {
+    const rel = parameters.match(/(?:^|;)\s*rel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^;\s,]+))/i);
+    return (rel?.[1] ?? rel?.[2] ?? rel?.[3] ?? "").toLowerCase().split(/\s+/).includes("next");
+  });
+  if (!entries.length && linkHeader.trim()) throw new ToastApiError("invalid_response");
+  if (nextLinks.length > 1) throw new ToastApiError("invalid_response");
+  if (!nextLinks.length) return null;
+
+  let next: URL;
+  try {
+    next = new URL(nextLinks[0][1], origin);
+  } catch {
+    throw new ToastApiError("invalid_response");
+  }
+  if (next.origin !== origin || next.username || next.password || next.hash ||
+      next.pathname !== current.pathname) throw new ToastApiError("invalid_response");
+
+  const nextEntries = [...next.searchParams.entries()];
+  const seen = new Set<string>();
+  const allowed = new Set([...current.searchParams.keys(), "page", "pageSize"]);
+  for (const [key] of nextEntries) {
+    if (seen.has(key) || !allowed.has(key)) throw new ToastApiError("invalid_response");
+    seen.add(key);
+  }
+  for (const [key, value] of current.searchParams.entries()) {
+    if (key === "page" || key === "pageSize") continue;
+    if (next.searchParams.getAll(key).length !== 1 || next.searchParams.get(key) !== value)
+      throw new ToastApiError("invalid_response");
+  }
+
+  const currentPage = current.searchParams.get("page") ?? "1";
+  const nextPage = next.searchParams.get("page");
+  if (!/^\d+$/.test(currentPage) || !nextPage || !/^\d+$/.test(nextPage) ||
+      !Number.isSafeInteger(Number(currentPage)) || !Number.isSafeInteger(Number(nextPage)) ||
+      Number(nextPage) !== Number(currentPage) + 1) throw new ToastApiError("invalid_response");
+  const currentPageSize = current.searchParams.get("pageSize");
+  const nextPageSize = next.searchParams.get("pageSize");
+  if ((currentPageSize !== null && nextPageSize !== currentPageSize) ||
+      (nextPageSize !== null && (!/^\d+$/.test(nextPageSize) || Number(nextPageSize) < 1 || Number(nextPageSize) > 100)))
+    throw new ToastApiError("invalid_response");
+
+  return Object.fromEntries(nextEntries);
+}
+
 type Credential={api_origin:string;client_id:string;client_secret_enc:string;configuration_version:number|string;
   bearer_token_enc:string|null;bearer_expires_at:string|null;retry_after:string|null};
 const MIN_VALIDITY_MS=600000;
@@ -198,8 +259,9 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
       allowUnverified?: boolean;
       deadlineAt?: number;
       pinCredential?: boolean;
+      paginationMode?: "page-token" | "fixed-page-link";
       stockSearchGuids?: string[];
-      onResponse?: (meta: { status: number; nextPageToken: string | null }) => void;
+      onResponse?: (meta: ToastResponseMetadata) => void;
     } = {}
   ): Promise<T> {
     const guid=GUID.safeParse(restaurantGuid);
@@ -246,6 +308,8 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
         }
         continue;
       }
+      if(res.status===409&&(opts.paginationMode==="page-token"||new URL(path,origin).searchParams.has("pageToken")))
+        throw new ToastApiError("pagination_invalidated",409);
       if(res.status===429) {
         const retryAt=toastRetryAt(res);
         await saveRetryAfter(retryAt, pinned);
@@ -272,7 +336,11 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
           rawMessage:undefined;
         throw new ToastApiError(generic.category,generic.status,generic.retryAt,toastCode,toastMessage);
       }
-      opts.onResponse?.({status:res.status,nextPageToken:res.headers.get("Toast-Next-Page-Token")});
+      const fixedPage=path.split("?",1)[0]==="/orders/v2/ordersBulk";
+      const nextPageToken=fixedPage?null:res.headers.get("Toast-Next-Page-Token");
+      if(nextPageToken==="")throw new ToastApiError("invalid_response");
+      const nextPageQuery=fixedPage?toastNextPageQuery(res.headers.get("Link"),origin,path):null;
+      opts.onResponse?.({status:res.status,nextPageToken,nextPageQuery});
       const raw=await res.json().catch(()=>{throw new ToastApiError("invalid_response");});
       const parsed=schema.safeParse(raw);
       if(!parsed.success)throw new ToastApiError("invalid_response");

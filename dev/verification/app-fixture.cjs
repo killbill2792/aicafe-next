@@ -160,6 +160,7 @@ const now = () => Math.floor(Date.now() / 1000);
 
 function emulator() {
   const agents = new Map(), sessions = new Map(), automations = new Map(), vaults = new Map(), credentials = new Map();
+  const environments = new Map(), environmentKeys = new Map();
   // Test-only provider emulation; the application calls the pinned native SDK.
   const memoryStores = new Map(), historyStores = new Map();
   const subscribers = new Map();
@@ -419,6 +420,22 @@ function emulator() {
     }
     if (p === "/agents" && req.method === "POST") { const a = { id: id("agent"), object: "agent", ...body }; agents.set(a.id, a); return send(200, a); }
     if ((m = p.match(/^\/agents\/(agent_[a-f0-9]+)$/))) { const a = agents.get(m[1]); if (!a) return send(404, { error: { message: "No agent" } }); Object.assign(a, body); return send(200, a); }
+    if (p === "/agents/environments" && req.method === "POST") {
+      const key = req.headers["idempotency-key"], configuration = body.environment;
+      if (!key || configuration?.type !== "openai_hosted" || configuration.environment_template_id !== workforceSkillTemplate ||
+          configuration.desktop?.enabled !== true || configuration.network?.access !== "enabled")
+        return send(400, {error:{message:"Expected native scoped standalone environment configuration"}});
+      const earlier = environmentKeys.get(key);
+      if (earlier) {
+        const saved = environments.get(earlier);
+        if (JSON.stringify(saved.configuration) !== JSON.stringify(configuration)) return send(409, {error:{message:"Conflicting environment receipt"}});
+        return send(200,{id:earlier,status:"ready"});
+      }
+      const envId=id("env");
+      environments.set(envId,{configuration});
+      environmentKeys.set(key,envId);
+      return send(200,{id:envId,status:"ready"});
+    }
     if (p === "/agents/sessions" && req.method === "POST") {
       const s = { id: id("sess"), agentId: body.agent_id, model: body.agent?.model ?? agents.get(body.agent_id)?.model, vaultIds: body.vault_ids ?? [], hosted: body.environment?.type === "openai_hosted", metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
       const mcp = s.tools.find(t => t.type === "mcp" && t.server_label === "aicafe");
@@ -430,7 +447,11 @@ function emulator() {
         return send(400, { error: { message: "MCP credentials must come from the scoped session Vault" } });
       }
       if (!s.hosted) return send(400, { error: { message: "Expected default OpenAI hosted environment" } });
-      if (body.environment.environment_template_id !== workforceSkillTemplate) {
+      const prepared=body.environment.environment_id ? environments.get(body.environment.environment_id) : undefined;
+      // Every app dispatch in this fixture uses the new native attach path.
+      if (!prepared) return send(400,{error:{message:"Expected standalone native environment attachment"}});
+      const environment = prepared.configuration;
+      if (environment.environment_template_id !== workforceSkillTemplate) {
         return send(400, { error: { message: "Expected deployment-configured native professional Skills template" } });
       }
       const memory = s.tools.filter(tool => tool.type === "memory");
@@ -443,13 +464,13 @@ function emulator() {
           (scope === "private" && memoryMeta?.employee_id !== s.metadata.employee_id) ||
           historyMeta?.business_id !== s.metadata.business_id || historyMeta?.employee_id !== s.metadata.employee_id || historyMeta?.scope !== scope)
         return send(400, {error:{message:"Expected scoped native memory and history"}});
-      s.skillTemplateId = body.environment.environment_template_id;
+      s.skillTemplateId = environment.environment_template_id;
       if (s.hosted) {
-        if (!body.environment.desktop?.enabled || body.environment.network?.access !== "enabled" ||
+        if (!environment.desktop?.enabled || environment.network?.access !== "enabled" ||
             !s.tools.some(tool => tool.type === "computer_use" && tool.include_screenshots) || s.model !== "gpt-6-luna") {
           return send(400, { error: { message: "Expected native Luna hosted computer configuration" } });
         }
-        s.environmentId = id("env"); s.files = (body.environment.files ?? []).map(file => ({ environment_id: s.environmentId, object: "agent.environment.file", path: file.path, size_bytes: Buffer.from(file.data, "base64").length }));
+        s.environmentId = body.environment.environment_id; s.files = (environment.files ?? []).map(file => ({ environment_id: s.environmentId, object: "agent.environment.file", path: file.path, size_bytes: Buffer.from(file.data, "base64").length }));
       }
       sessions.set(s.id, s);
       const messages = typeof body.input === "string"

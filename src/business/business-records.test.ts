@@ -32,6 +32,13 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
   const original = options?.fetch;
   return new OpenAI({ ...options, fetch: async (request, init) => {
     const path = new URL(String(request)).pathname;
+    if (path === "/v1/agents/environments" && init?.method === "POST") {
+      const key = new Headers(init.headers).get("idempotency-key");
+      expect(key).toMatch(/^aicafe-env-[a-f0-9]{64}$/);
+      const body = JSON.parse(String(init.body));
+      expect(body.environment.type).toBe("openai_hosted");
+      return Response.json({ id: "env_" + key!.slice(-64), status: "pending" });
+    }
     if (path.includes("/vaults")) {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       if (init?.method === "GET") return Response.json({ data: [], has_more: false });

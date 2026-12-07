@@ -35,7 +35,9 @@ const orderParameters={
   page:"One-based page number (first page 1).",pageSize:"Integer 1–100."
 };
 const requestContracts:Record<string,unknown>={
- "orders/v2/ordersBulk":{query:orderParameters,selection:"Either one businessDate (opened/promised business day), or both startDate and endDate (order modification time; not order creation time). Historical modified-date intervals at most one month, requests spaced 5–10 seconds.",pagination:"Continue pages until fewer than pageSize records. No page 0.",response:"Array of Order objects with checks, selections, payments and other original source fields."},
+ "orders/v2/ordersBulk":{query:orderParameters,selection:"Either one businessDate (opened/promised business day), or both startDate and endDate (order modification time; not order creation time). Historical modified-date intervals at most one month, requests spaced 5–10 seconds.",pagination:"Follow the provider Link response header rel=next using the returned nextPageQuery. This endpoint has no last link or total-result-count header; absence of rel=next is terminal even when the current page is full.",response:"Array of Order objects with checks, selections, payments and other original source fields."},
+ "config/v2/menuItems":{query:{lastModified:dateFormat},pagination:"Use pageToken from the prior Toast-Next-Page-Token response header. Absence of the header is terminal.",response:"Array of MenuItem objects with their original source fields."},
+ "kitchen/v1/published/prepStations":{query:{lastModified:dateFormat},pagination:"Use pageToken from the prior Toast-Next-Page-Token response header. Absence of the header is terminal.",response:"Array of PrepStation objects with their original source fields."},
  "orders/v2/orders":{query:orderParameters,deprecated:true,response:"Array of order identifiers, not detailed orders."},
  "labor/v1/timeEntries":{query:{businessDate:dayFormat,startDate:"Inclusive clock-in timestamp. "+dateFormat,endDate:"Exclusive clock-in timestamp. "+dateFormat,modifiedStartDate:dateFormat,modifiedEndDate:dateFormat,includeArchived:"Boolean string true/false; applicable to clock-in date ranges.",includeMissedBreaks:"Boolean string true/false; includes reported missed breaks in breaks array.",timeEntryIds:"One entry identifier (GUID)."},selection:"One businessDate, both startDate and endDate, both modifiedStartDate and modifiedEndDate, or timeEntryIds. Date range at most one month.",response:"Array of TimeEntry objects; inDate/outDate, businessDate, regularHours, overtimeHours, hourlyWage, employeeReference, breaks (paid, missed, waived, inDate, outDate), deleted, tips. Not a payroll register."},
  "labor/v1/shifts":{query:{startDate:dateFormat,endDate:dateFormat},selection:"Both dates; period at most one month.",response:"Scheduled shifts, not actual clock-in and break records."},
@@ -58,11 +60,18 @@ export function toastReadPath(input:ToastLiveInput) {
     path=path.replace(/\{[^}]+\}/,input.entityId);
   }else if(input.entityId)throw new ToolFailure("This Toast operation does not use an entity GUID.");
   if(path.includes("{"))throw new ToolFailure("The requested Toast operation is unavailable.");
+  const fixedPage=operation.endpoint==="orders/v2/ordersBulk";
+  const tokenPage=Boolean(operation.page)&&!fixedPage;
   const query=new URLSearchParams();
   for(const [key,value] of Object.entries(input.query??{})){
     if(!queryNames.has(key))throw new ToolFailure("Unsupported Toast query parameter: "+key);
+    if((key==="page"||key==="pageSize")&&!fixedPage)
+      throw new ToolFailure("This Toast operation uses pageToken pagination, not page/pageSize.");
+    if(key==="pageToken"&&!tokenPage)
+      throw new ToolFailure("This Toast operation does not use pageToken pagination.");
     if((key==="page"||key==="pageSize")&&(!/^\d+$/.test(value)||Number(value)<1||(key==="pageSize"&&Number(value)>100)))
       throw new ToolFailure("Invalid Toast pagination parameter.");
+    if(key==="pageToken"&&!value)throw new ToolFailure("Invalid Toast page token.");
     query.set(key,value);
   }
   return {operation,path:path+(query.size?"?"+query.toString():"")};
@@ -86,7 +95,13 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
       const available=locations.length?operations.filter(op=>
         connectionPermissions(op.endpoint).every(permission=>configuration?.scopes_available?.[permission]!==false)
       ):[];
-      return {locations,operations:available.map(op=>({operation:op.endpoint,scope:op.scope,pagination:!!op.page,documentation:op.doc,requestContract:requestContracts[op.endpoint]??null})),
+      return {locations,operations:available.map(op=>({
+        operation:op.endpoint,scope:op.scope,pagination:!!op.page,
+        paginationMode:op.page?(op.endpoint==="orders/v2/ordersBulk"?"fixed-page-link":"page-token"):null,
+        continuationHeader:op.page?(op.endpoint==="orders/v2/ordersBulk"?"Link; rel=next":"Toast-Next-Page-Token"):null,
+        continuationQuery:op.page?(op.endpoint==="orders/v2/ordersBulk"?"page and pageSize":"pageToken"):null,
+        documentation:op.doc,requestContract:requestContracts[op.endpoint]??null
+      })),
         source:"Live Toast API"};
     },
     read:async input=>{
@@ -97,18 +112,27 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
       const permissions=connectionPermissions(operation.endpoint);
       try{
         const before=await client.assertSourceAccess(input.restaurantId,...permissions);
-        let meta:{status:number;nextPageToken:string|null}|undefined;
+        let meta:{status:number;nextPageToken:string|null;nextPageQuery:Record<string,string>|null}|undefined;
         const payload=await client.request(path,input.restaurantId,z.unknown(),{
-          deadlineAt:Date.now()+45_000,pinCredential:true,onResponse:value=>{meta=value;}
+          deadlineAt:Date.now()+45_000,pinCredential:true,
+          paginationMode:operation.page&&operation.endpoint!=="orders/v2/ordersBulk"?"page-token":undefined,
+          onResponse:value=>{meta=value;}
         });
         if(before!==await client.assertSourceAccess(input.restaurantId,...permissions))
           throw new ToolFailure("The Toast connection authorization changed.");
         return {source:"Live Toast API",operation:operation.endpoint,restaurantId:input.restaurantId,
-          retrievedAt:new Date().toISOString(),status:meta?.status,nextPageToken:meta?.nextPageToken??null,
+          retrievedAt:new Date().toISOString(),status:meta?.status,
+          nextPageToken:meta?.nextPageToken??null,nextPageQuery:meta?.nextPageQuery??null,
+          hasMore:Boolean(meta?.nextPageToken||meta?.nextPageQuery),
+          paginationMode:operation.page?(operation.endpoint==="orders/v2/ordersBulk"?"fixed-page-link":"page-token"):null,
           payload:retainProviderPayload(payload)};
       }catch(error){
-        if(error instanceof ToastApiError)throw new ToolFailure("Toast API "+error.category+
-          (error.status?" (HTTP "+error.status+")":"")+(error.retryAt?"; retry after "+error.retryAt:""));
+        if(error instanceof ToastApiError){
+          if(error.category==="pagination_invalidated")
+            throw new ToolFailure("Toast API pagination_invalidated (HTTP 409): configuration changed during page-token pagination; restart this operation from the first page without pageToken.");
+          throw new ToolFailure("Toast API "+error.category+
+            (error.status?" (HTTP "+error.status+")":"")+(error.retryAt?"; retry after "+error.retryAt:""));
+        }
         throw error;
       }
     }

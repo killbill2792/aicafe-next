@@ -471,3 +471,26 @@ it("does not send a new steering message to an active turn using the previous mo
   await expect(agents.steer("legacy",[{type:"input_text",text:"Continue"}],"fixture-key")).rejects.toThrow("Stop the previous model");
   expect(requests).toBe(1);
 });
+
+it("attaches a native suspendable environment using the existing scoped dispatch receipt",async()=>{
+  const calls:Array<{path:string;key:string|null;body:any}>=[];
+  const api=new OpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,
+    fetch:async(request,init)=>{
+      const path=new URL(String(request)).pathname;
+      calls.push({path,key:new Headers(init?.headers).get("idempotency-key"),body:JSON.parse(String(init?.body))});
+      return Response.json(path.endsWith("/environments")?{id:"env-native",status:"pending"}:{id:"sess-native",environment:{type:"openai_hosted",id:"env-native"}});
+    }});
+  const agents=new ManagedAgents(api,"gpt-6-luna","https://fixture.test/mcp",[],undefined,"fixture-six-skills");
+  const metadata={business_id:"business",employee_id:"employee",kind:"conversation",requester:"owner",request:"request"};
+  const input={agentId:"employee",tools:[{type:"web_search" as const}],metadata,input:"Check evidence",files:[{type:"inline" as const,path:"/workspace/test.txt",data:"eA=="}]};
+  await agents.createSession(input);
+  expect(calls.map(c=>c.path)).toEqual(["/v1/agents/environments","/v1/agents/sessions"]);
+  expect(calls[0].key).toMatch(/^aicafe-env-[a-f0-9]{64}$/);
+  expect(calls[0].body.environment).toEqual({type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"},environment_template_id:"fixture-six-skills",files:input.files});
+  expect(calls[1].body.environment).toEqual({type:"openai_hosted",environment_id:"env-native"});
+  expect(calls[1].body.metadata).toEqual(metadata);
+  await agents.createSession(input);
+  expect(calls[2].key).toBe(calls[0].key);
+  await agents.createSession({...input,metadata:{...metadata,business_id:"different-business"}});
+  expect(calls[4].key).not.toBe(calls[0].key);
+});

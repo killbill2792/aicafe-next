@@ -1,6 +1,6 @@
 import {describe,expect,it,vi,beforeEach,afterEach} from "vitest";
 vi.mock("server-only",()=>({}));
-import {trustedToastOrigin,ToastApiError,createToastClient} from "./client";
+import {trustedToastOrigin,ToastApiError,createToastClient,toastNextPageQuery} from "./client";
 import {encryptToken} from "../security/tokenCrypto";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
@@ -16,6 +16,28 @@ it("rejects redirects to outside Toast, embedded credentials, non-HTTPS and unap
     "https://ws-api.toasttab.com/secret","https://unapproved.toasttab.com"])
     expect(()=>trustedToastOrigin(input)).toThrow(ToastApiError);
   expect(trustedToastOrigin("https://ws-api.toasttab.com")).toBe("https://ws-api.toasttab.com");
+});
+describe("Toast ordersBulk Link continuation",()=>{
+  const current="/orders/v2/ordersBulk?businessDate=20261201&page=1&pageSize=100";
+  const next=sandbox+"/orders/v2/ordersBulk?businessDate=20261201&page=2&pageSize=100";
+  it("extracts only a validated next query from the provider Link header",()=>{
+    const header="<"+sandbox+"/orders/v2/ordersBulk?businessDate=20261201&page=1&pageSize=100>; rel=\"first\", <"+next+">; rel=\"next\", <"+sandbox+"/orders/v2/ordersBulk?businessDate=20261201&page=100&pageSize=100>; rel=\"last\"";
+    expect(toastNextPageQuery(header,sandbox,current)).toEqual({
+      businessDate:"20261201",page:"2",pageSize:"100",
+    });
+  });
+  it("treats a full final page without rel=next as terminal",()=>{
+    const header="<"+sandbox+"/orders/v2/ordersBulk?businessDate=20261201&page=1&pageSize=100>; rel=\"self\"";
+    expect(toastNextPageQuery(header,sandbox,current)).toBeNull();
+  });
+  it.each([
+    "<https://evil.example/orders/v2/ordersBulk?businessDate=20261201&page=2&pageSize=100>; rel=\"next\"",
+    "<"+sandbox+"/orders/v2/orders/other?businessDate=20261201&page=2&pageSize=100>; rel=\"next\"",
+    "<"+sandbox+"/orders/v2/ordersBulk?businessDate=20261202&page=2&pageSize=100>; rel=\"next\"",
+    "<"+sandbox+"/orders/v2/ordersBulk?businessDate=20261201&page=3&pageSize=100>; rel=\"next\"",
+  ])("rejects unsafe or altered continuation links",header=>{
+    expect(()=>toastNextPageQuery(header,sandbox,current)).toThrow(ToastApiError);
+  });
 });
 function fakeDB(onCredentialRead?:(read:number)=>Record<string,unknown>|undefined){
   const row={api_origin:"https://ws-api.toasttab.com",client_id:"test-id",
@@ -134,6 +156,22 @@ describe("Toast token cache and read-only client",()=>{
       category:"rate_limited",retryAt:credentials.retry_after,
     });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("surfaces Toast's 409 page-token invalidation without silently mixing pages",async()=>{
+    const {db}=fakeDB();
+    let pageCalls=0;
+    vi.mocked(fetch).mockImplementation(async(input:string|URL|Request)=>{
+      const url=typeof input==="string"?input:input instanceof Request?input.url:input.href;
+      if(url.includes("/authentication/"))
+        return Response.json({token:{accessToken:"access",expiresIn:3600}});
+      pageCalls++;
+      return Response.json({message:"Configuration changed"},{status:409});
+    });
+    const client=createToastClient(db,"00000000-0000-4000-8000-000000000051");
+    await expect(client.request("/config/v2/menuItems",restaurant,z.unknown(),{
+      pinCredential:true,paginationMode:"page-token",
+    })).rejects.toMatchObject({category:"pagination_invalidated",status:409});
+    expect(pageCalls).toBe(1);
   });
   it("detects rotated credentials and a revoked resource scope without provider traffic",async()=>{
     const {db,credentials,counts}=fakeDB();
