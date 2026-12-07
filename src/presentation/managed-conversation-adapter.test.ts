@@ -527,3 +527,21 @@ it("native MCP Apps metadata originates in the trusted catalog and is bound to t
  expect(toAssistantMessages({...history,items:[{...item,server_label:"external"}]})[0].content).not.toEqual(expect.arrayContaining([expect.objectContaining({mcp:expect.anything()})]));
  expect(toAssistantMessages({...history,mcpApps:{}})[0].content).not.toEqual(expect.arrayContaining([expect.objectContaining({mcp:expect.anything()})]));
 });
+
+it("keeps the native root message and widget identity across interleaved child events and saved task nesting", () => {
+  const owner: ConversationItem = { id:"owner", type:"message", turn_id:"root", role:"user", phase:null, status:"completed", content:[{type:"input_text",text:"Stock report"}] };
+  const task: ConversationItem = { id:"delegate", type:"send_subagent_input_call", turn_id:"root", status:"completed", sender_agent_id:"parent", recipient_agent_id:"child-agent" };
+  const child: ConversationItem = { id:"child-message", type:"message", turn_id:"child-turn", role:"assistant", phase:"final_answer", status:"completed", content:[{type:"output_text",text:"Child result"}] };
+  const widget: ConversationItem = { id:"widget", type:"mcp_call", server_label:"aicafe", turn_id:"root", status:"completed", name:"show_widget", arguments:{title:"stock",widget_code:"<p>Stock</p>"}, output:{ok:true} };
+  const live = {...initial, status:"in_progress" as const, activeTurnId:"root", items:[owner,task,child,widget]};
+  const before = toAssistantMessages(live);
+  const after = toAssistantMessages({...live,status:"idle",activeTurnId:undefined,items:[owner,{...task,messages:[child]},widget]});
+  const containingWidget = (messages: ReturnType<typeof toAssistantMessages>) => messages.find(message=>Array.isArray(message.content)&&message.content.some(part=>part.type==="tool-call"&&part.toolCallId==="widget"));
+  expect(containingWidget(before)).toMatchObject({id:"turn:root"});
+  expect(containingWidget(after)).toMatchObject({id:"turn:root"});
+  expect(after).toHaveLength(2);
+  expect(after[1].content).toContainEqual(expect.objectContaining({toolCallId:"delegate",messages:[expect.objectContaining({content:[{type:"text",text:"Child result"}]})]}));
+  // An owner steering input in the same native turn still splits that turn at the actual input.
+  const steer: ConversationItem = {...owner,id:"steer",content:[{type:"input_text",text:"Include reserve"}]};
+  expect(toAssistantMessages({...live,items:[owner,task,child,steer,widget]}).map(message=>message.id)).toEqual(["owner","turn:root","turn:child-turn","steer","turn:root:1"]);
+});

@@ -8310,6 +8310,18 @@
         {
           "path": "src/presentation/rich.tsx",
           "observation": "Removed temporary published widget debug instrumentation and console payload forwarding; prior exact-head browser 38 passed/1 failed/21 scoped skips, expansion remount remains unverified."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Pinned native external-store stable message ID contract; actual baseline DOM/ID probe identifies root turn split by interleaved child item, saved task nesting remounts widget. Existing projection preserves root ID, steering segments, and native state. Direct upstream control 3/3 same frame/state and 3/3 native Interactables creation; 222 unit tests passed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Preserve actual receipt and document lifecycle assertions, wait for native enabled Send; root reasoning locator instead of last child row; capture original iframe before local action. Full evidence in parity report."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Final actual application Chromium repeated desktop journeys, 6/6 passed: original frame identity from before local action through saved interaction and expansion; complete native Interactables create/edit/update/reload/restore 3/3. Production build/typecheck and 222 unit tests passed. No paid inference or new runtime."
         }
       ],
       "changes": [
@@ -8321,7 +8333,7 @@
         {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "9f94599eb4512855f77e4615309af6ee9bcbfcb3894f15c25b9afbe0fcf0a1ba"
+          "after": "144f650d1539285bb9a8a4730db450ad21dd9d2d9cdda8888043d22e9cdeba60"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -8351,12 +8363,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "194d3140dd942e5ab484d79a6090caff0eca634f95a85900b22636e152977abb",
-          "after": "f0dd62066d05d3c28fd5961db9e55597d755c1cf29d372d4e2afaabfd4cafdfd"
+          "after": "9b0819fdee7813c8cba3015b1c8f4a79e053540e5c9d33216660c5beb620bdb0"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "9f94599eb4512855f77e4615309af6ee9bcbfcb3894f15c25b9afbe0fcf0a1ba"
+          "after": "144f650d1539285bb9a8a4730db450ad21dd9d2d9cdda8888043d22e9cdeba60"
         },
         {
           "id": "artifact:package-lock.json",
@@ -8621,12 +8633,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "e585ab8c162ab98b38a1f19445c3e86252998c84d74dfb18f1ceeb64573fecb2",
-          "after": "8eef503a1bda14f8046b3d2e8dbe1e00b1ad6b1a3a726e87cd60e64cafe2e4a1"
+          "after": "202f2382653c88cd7565c30ecb59c7b7754e785030209cac9b05f4ac4545b44a"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "605873ace878eba33d088da2cb152bd3568f2948df05f19b59a97bb6f36ae5ad",
-          "after": "36989c086b1b2a45b186cb4787ca2ddb0bf21d6dd49e7b77d79e774f73367727"
+          "after": "e85cfe7c5fb805f5111d7928629ce6daba05dc0afc5040ce249cd3cdc9d5d446"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -8811,7 +8823,7 @@
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
           "before": "8ea7673c5a6da8a8394a7b08b9ef746dd47bd90dedcd18c0aa8ea3aba69972c1",
-          "after": "d1a07c3ec2dd33a61dd88eb4e65b570a474148241bef12d915df1a5f4fa8378a"
+          "after": "b8ab57833ce337be9269bc420c94c8b54cc4f41e10c63c348301f323979890db"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",

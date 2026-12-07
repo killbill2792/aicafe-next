@@ -1151,14 +1151,16 @@ test("native chart renders and exports without using the hosted computer",async(
   const prompt="Fixture native widget report";
   await page.locator(".aui-composer-root textarea").fill(prompt);
   await page.locator(".aui-composer-root textarea").press("Enter");
-  const progress=page.locator("[data-slot=aui_assistant-message-root]").last();
+  // Child turns can arrive concurrently; target the root's native reasoning
+  // surface rather than the last assistant row.
+  const progress=page.locator("[data-slot=aui_assistant-message-root]").filter({has:page.locator('[data-slot="reasoning-trigger"]')}).last();
   const liveReasoning=progress.locator('[data-slot="reasoning-trigger"]');
   await expect(liveReasoning).toBeVisible({timeout:30000});
   if(await liveReasoning.getAttribute("aria-expanded")!=="true") await liveReasoning.click();
   await expect(progress.getByText("Fixture public reasoning summary",{exact:true})).toBeVisible();
   await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-reasoning.png`)});
   await expect(progress.getByText("Fixture progress commentary",{exact:true})).toBeVisible();
-  await expect(progress.getByRole("button",{name:/tool call/})).toBeVisible({timeout:30000});
+  await expect(progress.getByRole("button",{name:/tool call/}).first()).toBeVisible({timeout:30000});
   await expect(page.getByRole("button",{name:"Stop",exact:true})).toBeVisible();
   await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-tools.png`)});
   const chart=page.locator(".diagrammatic-chart svg");
@@ -1177,11 +1179,14 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(widget.locator("iframe")).toHaveAttribute("sandbox","allow-scripts");
   const frame=widget.frameLocator("iframe");
   await expect(frame.getByRole("button",{name:"Add locally"})).toBeVisible();
+  const originalWidgetFrame=await (await widget.locator("iframe").elementHandle()).contentFrame();
   await frame.getByRole("button",{name:"Add locally"}).click();
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
   const widgetSurface=widget.locator("xpath=ancestor::*[contains(@class, 'generated-presentation')][1]");
   await expect(widgetSurface.getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
-  const originalWidgetFrame=await (await widget.locator("iframe").elementHandle()).contentFrame();
+  // The root native turn must remain mounted even while delegated child
+  // messages are reconciled into the saved task and interactions are saved.
+  expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
   await widgetSurface.getByRole("button",{name:"Open generated content"}).click();
   await expect(page.locator("[data-slot=canvas-split-document]").getByRole("complementary",{name:"Generated content"})).toBeVisible();
   // Native top-layer positioning must preserve the SAME iframe and its local
@@ -1284,6 +1289,7 @@ test("native Interactables document: create, owner edit, employee update, reload
   await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
   const created=page.waitForResponse(r=>r.url().endsWith("/tool-results")&&r.request().method()==="POST");
   await composer.fill("Fixture editable document");
+  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeEnabled();
   await composer.press("Enter");
   expect((await created).status()).toBe(202);
   const draft=page.locator(".document-workspace").filter({hasText:"Fixture stock draft"});
@@ -1295,6 +1301,7 @@ test("native Interactables document: create, owner edit, employee update, reload
   const submitted=page.waitForRequest(r=>r.method()==="POST"&&/\/api\/managed-conversations\/[^/]+$/.test(new URL(r.url()).pathname));
   const updated=page.waitForResponse(r=>r.url().endsWith("/tool-results")&&r.request().method()==="POST");
   await composer.fill("Fixture revise editable document");
+  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeEnabled();
   await composer.press("Enter");
   expect((await submitted).postDataJSON().documentTool).toMatchObject({name:"update_document_draft",parameters:{properties:{id:expect.any(Object),markdown:expect.any(Object)}}});
   expect((await updated).status()).toBe(202);

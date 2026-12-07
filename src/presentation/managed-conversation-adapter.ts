@@ -332,20 +332,23 @@ export function toAssistantMessages(
 ): ThreadMessageLike[] {
   const order: Array<ThreadMessageLike | Turn> = [];
   const userTurns = new Set(history.items.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id));
-  let current: Turn | undefined;
+  // Assistant UI keys messages by ID. Interleaved child-turn events must not
+  // split the root turn: the saved native task projection nests those events.
+  // Only a new owner input within the same turn starts another message segment.
+  const current = new Map<string, Turn>();
   const turnFor = (_id: string, turnId: string) => {
-    if (current?.turnId !== turnId) {
-      // The root turn identity is independent of which streamed or saved item arrives first.
-      const segment = order.filter(entry => "parts" in entry && entry.turnId === turnId).length;
-      current = { id: "turn:" + turnId + (segment ? ":" + segment : ""), turnId, parts: [], pendingApproval: false };
-      order.push(current);
-    }
-    return current;
+    const existing = current.get(turnId);
+    if (existing) return existing;
+    const segment = order.filter(entry => "parts" in entry && entry.turnId === turnId).length;
+    const turn: Turn = { id: "turn:" + turnId + (segment ? ":" + segment : ""), turnId, parts: [], pendingApproval: false };
+    current.set(turnId, turn);
+    order.push(turn);
+    return turn;
   };
   for (const item of history.items) {
     if (item.type === "message" && item.role === "user") {
       order.push(userMessage(item));
-      current = undefined;
+      current.delete(item.turn_id);
       continue;
     }
     const turn = turnFor(item.id, item.turn_id);
