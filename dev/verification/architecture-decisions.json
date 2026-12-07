@@ -8129,10 +8129,6 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Extend existing two-café real PostgreSQL / recorded native SDK fixture: only obsolete multi_agent flag on otherwise-current hosted session, owner pause/activate, one successor, same memory/history IDs, paused prior native routine, single new standing reminder and no duplicate on retry. Preserve previous legacy environment and failed/budget cases. Exact-head CI pending."
-        },
-        {
-          "path": "dev/verification/architecture-decisions.json",
-          "observation": "Run 47906082372 gate rejected intermediate-head fingerprints; this record consolidates exact six base-to-current candidates from the actual inventory. All base historical records remain unchanged."
         }
       ],
       "changes": [
