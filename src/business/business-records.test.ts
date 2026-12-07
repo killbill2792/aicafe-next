@@ -215,7 +215,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
           expect(body.spend_control).toEqual({ limit: 100 });
           expect(body.agent.instructions).toContain("Investigate verified outcomes");
-          expect(body.agent.multi_agent).toEqual({ enabled: true });
+          expect(body.agent.multi_agent).toEqual({ enabled: false });
           expect(body.agent.tools.some((tool: {type:string}) => tool.type === "automations")).toBe(true);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
@@ -232,6 +232,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.type).toBe("periodic");
           expect(body.target.type).toBe("existing_session");
           expect(body.target.instructions).toContain("unresolved commitments");
+          expect(body.target.instructions).not.toContain("subagents");
           const auto = { ...body, id: "standing-" + (standing.size + 1), status: "active" };
           standing.set(auto.id, auto);
           return Response.json(auto);

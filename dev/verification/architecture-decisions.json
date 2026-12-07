@@ -8131,6 +8131,26 @@
           "after": "27fc2f4b84efab127e9a3f28a11ae8aeb138e05f12753c67f4694b7fb400cf8c"
         }
       ]
+    },
+    {
+      "id": "native-workforce-subagent-fixture-pr48",
+      "title": "Align recorded native session fixture with disabled default",
+      "owner": "business",
+      "disposition": "non-material",
+      "rationale": "Only updates the existing PostgreSQL/native SDK integration fixture to expect native multi_agent false and verify new standing reminder no longer encourages subagents. The original test asserted enabled:true and rejected the actual new request in CI; preserve all existing assertions on native store cardinality, isolation, lifecycle, scheduled delivery and business authorization. No runtime change.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Exact head de2ff5e CI run 47895747278, job 146897700771, 242/243 tests passed; one test failed because fixture still required enabled:true at session POST. Fix obsolete expectation rather than provider contract."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "08526d4962190968ffd2377066c3aab91a939f4b12849f88fc8c3280c6570f27",
+          "after": "665378ffacc0b2d2c0d9eaf72f5d90cc41b1d34232b2f22a8032192005909832"
+        }
+      ]
     }
   ]
 }
