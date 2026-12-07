@@ -8154,6 +8154,10 @@
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
           "observation": "Existing native application journey verifies private note create/read/revise, wrong employee denial, stale revision, owner visibility and revoked-grant denial; legacy SQL count zero. No new test framework."
+        },
+        {
+          "path": "tests/business-intelligence/evidence.test.mjs",
+          "observation": "Exact head 2bd3c6f CI run 47907319389 passed native learning lifecycle and rejected two obsolete SQL tool fixture calls. Retarget only fixture callbacks to native private_notes create/read, preserving same three fresh recorded sessions, one write, historical versus current vendor evidence, unavailable outcome and negative report controls. No runtime changes."
         }
       ],
       "changes": [
@@ -8206,6 +8210,11 @@
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "1bc917b2c5bafbdcb9c901a468b112b49aabfcea5e4be9344df8531ce44e93de",
           "after": "1db46c685afbf926893887d9cce830cc9e25c7e245be8222c0447e3aab638324"
+        },
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": "ada54f050c37a8ea1c288aa3b7fad3cab0c6ffb6e94ba42d319872f9b0e35b4c",
+          "after": "a2fa916a9648966983d88499662439d6db00ca7b49765709de8205bdb67dae4d"
         }
       ]
     }
