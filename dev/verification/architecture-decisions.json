@@ -8351,6 +8351,10 @@
         {
           "path": "src/application/conversations.ts",
           "observation": "Pinned Managed Sessions MCP item has no app URI. Native tool catalog discovery occurs only for completed successful eligible provider calls; regression proves zero needless reads. No new cache, routing engine or provider context injection. Browser repeat 5/6, later rich frame click open."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Actual screenshot and DOM paint probe: custom floating shell header overlapped native user bubble at y=75; normal flow removes overlay and compensating scroll inset, keeps native Thread viewport and state unchanged. Browser regression checks header/viewport non-overlap. Focused actual app 5 passed/3 scoped skips, fixture production build passed. Read-only artifact and hosted billing boundary documented separately."
         }
       ],
       "changes": [
@@ -8362,7 +8366,7 @@
         {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "84690f69e3ee503e0ca0b06f29964872cf83ec4b6c7f8af6beef7c83059897e6"
+          "after": "0f075174e9bc36972976c9746e18b401f6595efc8fa81e2349387a33420ec24d"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -8392,12 +8396,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "194d3140dd942e5ab484d79a6090caff0eca634f95a85900b22636e152977abb",
-          "after": "9b0819fdee7813c8cba3015b1c8f4a79e053540e5c9d33216660c5beb620bdb0"
+          "after": "dde59008e15828208bcf1540705a8ef588358ddfe54176c1c02e241d44b4a780"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "84690f69e3ee503e0ca0b06f29964872cf83ec4b6c7f8af6beef7c83059897e6"
+          "after": "0f075174e9bc36972976c9746e18b401f6595efc8fa81e2349387a33420ec24d"
         },
         {
           "id": "artifact:package-lock.json",
@@ -8647,7 +8651,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "d8253e96215fc184cba60f4f1fa740c41115820275c8b53b2ad8c74c90a9c5d1",
-          "after": "e5eb6e70a3de03b7471a5ab787c850d72da87f4f8f0c8381f678fed18251ef7f"
+          "after": "8fb870637a0940a08a733156f73b1aaa64cc4c75662a8324c0031921d623271d"
         },
         {
           "id": "artifact:src/presentation/documents.tsx",
@@ -8967,7 +8971,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
-          "after": "d5070657757641fa686b14129244da4250eec2e4986a6357303ffd2e81dfec40"
+          "after": "94535e1d13c2c2a71100cdc9927fc42c25d7585210dd4b92b3a27b98793b463b"
         },
         {
           "id": "wire-format:src/presentation/assistant-ui/elements/file.tsx",

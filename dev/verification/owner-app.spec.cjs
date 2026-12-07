@@ -1134,6 +1134,15 @@ test("maintained graphical registry renders diagram and owner-authorized map til
   await page.getByRole("button",{name:"Load map from OpenStreetMap"}).click();
   await expect(page.locator(".leaflet-marker-icon")).toHaveCount(2);
   await expect.poll(()=>tiles).toBeGreaterThan(0);
+  // The native viewport must not run underneath the owner shell header.
+  // The prior overlay drew a white seam across a scrolled user bubble.
+  const header=page.locator(".main > .topbar");
+  const viewport=page.locator("[data-slot=aui_thread-viewport]");
+  await expect(header).toBeVisible();
+  await expect(viewport).toBeVisible();
+  const headerBox=await header.boundingBox(), viewportBox=await viewport.boundingBox();
+  expect(viewportBox.y).toBeGreaterThanOrEqual(headerBox.y+headerBox.height-1);
+  expect(await viewport.evaluate(el=>getComputedStyle(el).paddingTop)).toBe("0px");
   await capture(page,"maintained-graphical-registry",testInfo);
 });
 
