@@ -25,7 +25,7 @@ export function useWorkRows() {
     if (c.status === "in_progress" || c.status === "requires_action") {
       rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Waiting for you" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs && !data.pending.some((p) => p.conversationId === c.id)) {
-      rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : "Finished", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
+      rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : c.status === "budget_reached" ? "Spending limit reached" : c.status === "idle" ? "Idle · review results" : "Review conversation", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     }
   }
   for (const employee of data.employees) {
@@ -34,8 +34,8 @@ export function useWorkRows() {
     const owner = data.employees.find((e) => e.id === employeeId);
     const ownerPaused = owner?.state === "paused";
     for (const r of routines) {
-      rows.push({ key: "r" + r.id, s: r.status === "paused" || ownerPaused ? "paused" : "routine", title: r.name,
-        why: ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
+      rows.push({ key: "r" + r.id, s: r.status === "completed" ? "routine" : r.status === "paused" || ownerPaused ? "paused" : "routine", title: r.name,
+        why: r.status === "completed" ? "Schedule completed · review delivery" : ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
     }
   }
   return rows;
@@ -56,7 +56,7 @@ export function Work() {
   ].filter(Boolean);
   // "Nothing to show" is a claim of absence, so it needs confirmed, complete state.
   const confirmed = notices.length === 0 && data.catalog === "confirmed" && data.decisions.complete;
-  const groups: Array<[Row["s"], string]> = [["needs", "Needs you"], ["progress", "In progress"], ["routine", "Routines"], ["done", "Finished this week"], ["paused", "Paused routines"]];
+  const groups: Array<[Row["s"], string]> = [["needs", "Needs you"], ["progress", "In progress"], ["routine", "Routines"], ["done", "Recent activity"], ["paused", "Paused routines"]];
   return (
     <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
       <div className="mgmt-h"><h1>Work</h1><p>Everything your team is doing on its own, including routines they set up themselves. Pause or change any of it.</p></div>
@@ -136,7 +136,7 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
     : { type: "once", name: r.name, run_at: r.run_at, instructions };
   return (
     <div className="panel-body">
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><StatusIcon s={routine.status === "paused" ? "paused" : "routine"} /><span style={{ fontSize: 13, color: "var(--fg-2)" }}>{routine.status === "paused" ? "Paused" : "Routine"}</span></div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><StatusIcon s={routine.status === "paused" ? "paused" : "routine"} /><span style={{ fontSize: 13, color: "var(--fg-2)" }}>{routine.status === "completed" ? "Schedule completed" : routine.status === "paused" ? "Paused" : "Routine"}</span></div>
       <h2 style={{ fontSize: 20, letterSpacing: "-.015em", margin: "0 0 14px" }}>{routine.name}</h2>
       <dl className="kv">
         <dt>Owner</dt><dd><EmployeeMark employee={employee} size={22} />{employee.name}</dd>
@@ -151,6 +151,9 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
           ? `${delivery.value.status === "completed" ? "Delivered" : delivery.value.status === "queued" ? "Queued" : delivery.value.status === "failed" ? "Delivery failed" : "Skipped"} · ${new Date(delivery.value.createdAt * 1000).toLocaleString()}. Delivery does not confirm work completion.`
           : "No delivery recorded by OpenAI."}</p>
       )}
+      {delivery?.routineId === routineId && delivery.value?.sessionId && (
+        <button className="btn sm" onClick={() => { nav.openPanel(null); nav.go({ name: "thread", id: delivery.value!.sessionId! }); }}>Open receiving conversation</button>
+      )}
       {deliveryError && <p className="foot" role="alert">{deliveryError}</p>}
       <div className="btnrow"><button className="btn sm" disabled={deliveryBusy} onClick={() => void checkDelivery()}>{deliveryBusy ? "Checking…" : "Check latest delivery"}</button></div>
       {employee.state === "paused" ? (
@@ -160,12 +163,12 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
       <div className="btnrow">
         {routine.status === "paused"
           ? <button className="btn" disabled={busy} onClick={() => run("Routine resumed", { method: "PATCH", json: { operation: "resume" } })}><Icon n="play" sm />Resume</button>
-          : <button className="btn" disabled={busy} onClick={() => run(`Paused. ${employee.name} won't run this until you resume it.`, { method: "PATCH", json: { operation: "pause" } })}><Icon n="pause" sm />Pause</button>}
+          : routine.status === "active" ? <button className="btn" disabled={busy} onClick={() => run("Future scheduled deliveries paused.", { method: "PATCH", json: { operation: "pause" } })}><Icon n="pause" sm />Pause</button> : null}
         {confirm
           ? <><button className="btn danger sm" disabled={busy} onClick={async () => { await run("Routine deleted", { method: "DELETE" }); nav.openPanel(null); }}>Delete routine</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></>
           : <button className="btn danger ghost" onClick={() => setConfirm(true)}>Delete</button>}
       </div>
-      {routine.instructions !== undefined && (
+      {routine.status !== "completed" && routine.instructions !== undefined && (
         <>
           <div className="p-sect">Instructions</div>
           <textarea className="input" id={"routine-" + routine.id} aria-label="Instructions for this routine" value={instructions} onChange={(e) => setInstructions(e.target.value)} />

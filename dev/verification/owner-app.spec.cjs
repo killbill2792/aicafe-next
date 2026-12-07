@@ -278,6 +278,12 @@ test("pauses and resumes a native routine from Work", async ({ page }, testInfo)
   const panel = page.locator("aside.panel");
   await expect(panel).toContainText("Every day at 6:40 AM");
   await expect(panel).toContainText("Leo, within their authority");
+  await panel.getByRole("button", { name: "Check latest delivery" }).click();
+  await expect(panel).toContainText("Delivery does not confirm work completion.");
+  await panel.getByRole("button", { name: "Open receiving conversation" }).click();
+  await expect(page.getByRole("log", { name: "Conversation with Leo" })).toBeVisible();
+  await page.locator(".nav-item", { hasText: "Work" }).click();
+  await page.locator(".lrow", { hasText: "Morning trading check" }).click();
   await panel.getByRole("button", { name: "Pause" }).click();
   await expect(page.locator(".toast")).toContainText("Paused");
   await expect(page.locator("section[aria-label='Paused routines']")).toContainText("Morning trading check");

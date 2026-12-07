@@ -525,6 +525,13 @@ function emulator() {
       const sessionId = url.searchParams.get("session_id");
       return list([...automations.values()].filter((a) => !sessionId || a.target.session_id === sessionId));
     }
+    if ((m = p.match(/^\/agents\/automations\/(auto_[a-f0-9]+)\/invocations$/)) && req.method === "GET") {
+      const a = automations.get(m[1]);
+      if (!a) return send(404, { error: { message: "No automation" } });
+      // Recorded native delivery only; it does not establish a business result.
+      return list([{ id: "invocation_" + a.id, automation_id: a.id, session_id: a.target.session_id, status: "completed",
+        created_at: now(), scheduled_at: now(), source: { type: "automation" } }]);
+    }
     if ((m = p.match(/^\/agents\/automations\/(auto_[a-f0-9]+)(?:\/(pause|resume))?$/))) {
       const a = automations.get(m[1]);
       if (!a) return send(404, { error: { message: "No automation" } });
