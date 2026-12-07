@@ -7419,6 +7419,10 @@
         {
           "path": "src/application/conversations.ts",
           "observation": "98eeaa2 corrects the event type against OpenAI Node SDK v7.65.0 AgentSessionTurnItemAddedEvent.item (AgentSessionItem), whereas item.done is AgentOutputItem and excludes function_call_output. The previous run 47736046404 failed TypeScript; fixture now emits the input item on the native added event. Exact architecture inventory from run 47737366830; test results not yet established."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "ddb4471 uses the narrowed native item after function-result handling, resolving the TS2345 reported by run 47737560434. Run 47737801467 emitted the refreshed architecture fingerprints but did not reach tests; no pass claimed."
         }
       ],
       "changes": [
@@ -7690,7 +7694,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "fc4c6316f0676cf6ef157212fa30ba03a042aa9687a7730c784b45dcf6336a5d"
+          "after": "0f5edc91930a14ed9ed1d548c3cd84521cdd50a65441da4f347ea402d89b9244"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -7836,6 +7840,11 @@
           "id": "native-capability-candidate:src/presentation/assistant-ui/elements/media-player.tsx",
           "before": null,
           "after": "2d11d6284ffd7f5c017f1b2f6ecca34a7e69475bb94e3c046bfa85d245de1b53"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "8ea7673c5a6da8a8394a7b08b9ef746dd47bd90dedcd18c0aa8ea3aba69972c1",
+          "after": "d1a07c3ec2dd33a61dd88eb4e65b570a474148241bef12d915df1a5f4fa8378a"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
