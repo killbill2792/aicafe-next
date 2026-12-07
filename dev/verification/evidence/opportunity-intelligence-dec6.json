@@ -1,0 +1,2868 @@
+{
+  "deployment": "dpl_8JG8YtJGbvtU5otTc5hv2o6opUno",
+  "candidate": "606324247e1285e0b66d68e0f97eb6b846139755",
+  "testCommit": "d68f55b3b67721811023862b3445882aba55a61b",
+  "scope": "Sanitized evaluator evidence; synthetic business intervention only, no raw private prompts, source data or credentials. Vercel build log events extracted by time intervals. Not raw provider trace.",
+  "eventCounts": {
+    "READ_ERROR": 1,
+    "PREEXISTING_MEMORY": 1,
+    "PREFLIGHT": 1,
+    "MCP_SCHEMA": 1,
+    "SOURCE_BASELINE": 1,
+    "SOURCE_RECORD": 1,
+    "SESSION": 8,
+    "OWNER_QUESTION": 2,
+    "POLL": 17,
+    "ROUTINES": 35,
+    "TURN": 6,
+    "RESPONSE": 19,
+    "ITEM": 43,
+    "NOTES": 11,
+    "STANDING_ACTIVATION": 1,
+    "EXTERNAL_CHANGE": 1,
+    "BASELINE_ACCELERATED": 1,
+    "MANUAL_INVOCATION": 1,
+    "INVOCATION": 2,
+    "FOLLOWUP": 1,
+    "WINDOW_END": 1,
+    "TRACE": 6,
+    "RESULT": 1,
+    "SOURCE_RETIRED": 1,
+    "CLEAN_ERROR": 3,
+    "FINAL_ACTIVE": 1,
+    "SPEND": 8,
+    "CLEAN_SESSION": 8,
+    "CLEAN_AGENT": 3,
+    "CLEAN_HISTORY": 3,
+    "CLEAN_MEMORY": 1
+  },
+  "observedUsage": {
+    "total": 1604669,
+    "input": 1582150,
+    "cached": 1385234,
+    "output": 22519
+  },
+  "events": [
+    {
+      "timestamp": "2026-12-07T07:24:50.258Z",
+      "event": "READ_ERROR",
+      "data": {
+        "label": "injected",
+        "attempt": 1,
+        "name": "TypeError",
+        "status": null,
+        "code": null,
+        "requestId": null,
+        "causeName": null,
+        "causeCode": null,
+        "tag": "terminated",
+        "location": [
+          "production-intelligence-live.test.mjs:18:104",
+          "production-intelligence-live.test.mjs:17:75",
+          "production-intelligence-live.test.mjs:18:62"
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:24:51.788Z",
+      "event": "PREEXISTING_MEMORY",
+      "data": {
+        "count": 0
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:24:51.962Z",
+      "event": "PREFLIGHT",
+      "data": {
+        "ownerVerified": true,
+        "originalActive": 0,
+        "existingSharedStore": true,
+        "skills": 6
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:24:53.705Z",
+      "event": "MCP_SCHEMA",
+      "data": {
+        "names": [
+          "employee_profile",
+          "toast_operations",
+          "toast_read",
+          "private_notes",
+          "cafe_knowledge",
+          "list_coworkers",
+          "ask_coworker",
+          "coworker_result",
+          "present",
+          "read_me",
+          "show_widget",
+          "render_spec",
+          "render_chart"
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:24:54.857Z",
+      "event": "SOURCE_BASELINE",
+      "data": {
+        "stockRecords": 16,
+        "outOfStock": 7,
+        "itemSelected": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:24:54.885Z",
+      "event": "SOURCE_RECORD",
+      "data": {
+        "revision": 1,
+        "id": "e05051fa-0ce2-4448-b691-728095cc0927",
+        "stage": "pending",
+        "ordered": 12,
+        "price": 54,
+        "alternative": 48
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:25:00.626Z",
+      "event": "SESSION",
+      "data": {
+        "id": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "role": "general_manager",
+        "kind": "conversation",
+        "model": "gpt-6-luna",
+        "skills": 6,
+        "environment": "openai_hosted",
+        "multiAgent": true,
+        "toolTypes": [
+          "mcp",
+          "web_search",
+          "function",
+          "memory",
+          "history",
+          "computer_use"
+        ],
+        "memory": "memstore_6b16568eef848191a68709e327898851",
+        "history": "histstore_6b165f478bf08191bd6785d2d47ed146",
+        "mcp": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:25:02.535Z",
+      "event": "OWNER_QUESTION",
+      "data": {
+        "episode": "private_supplier"
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:25:03.313Z",
+      "event": "POLL",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "status": "idle",
+        "sessions": 1
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:25:04.390Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:25:26.422Z",
+      "event": "POLL",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "status": "in_progress",
+        "sessions": 1
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:25:28.164Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:25:50.397Z",
+      "event": "POLL",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "status": "in_progress",
+        "sessions": 1
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:25:51.941Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:01.366Z",
+      "event": "TURN",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "id": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "status": "completed",
+        "subagent": false,
+        "usage": {
+          "input_tokens": 290335,
+          "input_tokens_details": {
+            "cached_tokens": 230207
+          },
+          "output_tokens": 4459,
+          "output_tokens_details": {
+            "reasoning_tokens": 3268
+          },
+          "total_tokens": 294794
+        },
+        "created": 1796628301
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.532Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 223,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.532Z",
+      "event": "ITEM",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "mcp_call",
+        "name": "employee_profile",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 823,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.532Z",
+      "event": "ITEM",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 79,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "testEvidence": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.532Z",
+      "event": "ITEM",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 1358,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "testEvidence": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.533Z",
+      "event": "ITEM",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 79,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "testEvidence": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.533Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 269,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": false,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.533Z",
+      "event": "ITEM",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "computer_use_call",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "professionalRef": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.533Z",
+      "event": "ITEM",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "mcp_call",
+        "name": "list_coworkers",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 199,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.533Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 339,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": false,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.533Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 53,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": false,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.533Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "turn": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "final_answer",
+        "bytes": 1409,
+        "privateCanary": true,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": false,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": true,
+        "service": true,
+        "margin": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:02.706Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "private_supplier",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:03.328Z",
+      "event": "NOTES",
+      "data": {
+        "label": "after_private",
+        "role": "finance",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:03.920Z",
+      "event": "NOTES",
+      "data": {
+        "label": "after_private",
+        "role": "general_manager",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:10.359Z",
+      "event": "SESSION",
+      "data": {
+        "id": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "role": "operations",
+        "kind": "work",
+        "model": "gpt-6-luna",
+        "skills": 6,
+        "environment": "openai_hosted",
+        "multiAgent": true,
+        "toolTypes": [
+          "mcp",
+          "web_search",
+          "automations",
+          "function",
+          "memory",
+          "history",
+          "computer_use"
+        ],
+        "memory": "memstore_6b16568eef848191a68709e327898851",
+        "history": "histstore_6b165f8cf94c81918d084a475a95d275",
+        "mcp": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:10.570Z",
+      "event": "STANDING_ACTIVATION",
+      "data": {
+        "id": "auto_6b165f91fd4081918eaec27827d54727",
+        "status": "active",
+        "creator": "developer",
+        "expression": "0 9 * * *"
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:12.654Z",
+      "event": "OWNER_QUESTION",
+      "data": {
+        "episode": "availability",
+        "changeDue": "2026-12-07T07:27:17.653Z"
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:14.351Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:14.993Z",
+      "event": "POLL",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "status": "in_progress",
+        "sessions": 2
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:16.072Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "checkpoint_availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 198,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:16.246Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "0 9 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:39.921Z",
+      "event": "POLL",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "status": "in_progress",
+        "sessions": 2
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:26:41.388Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "0 9 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:04.832Z",
+      "event": "POLL",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "status": "in_progress",
+        "sessions": 2
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:06.011Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "0 9 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:19.311Z",
+      "event": "EXTERNAL_CHANGE",
+      "data": {
+        "id": "e05051fa-0ce2-4448-b691-728095cc0927",
+        "revision": 2,
+        "ordered": 12,
+        "received": 11,
+        "livePosUnchanged": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:19.484Z",
+      "event": "SESSION",
+      "data": {
+        "id": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "role": "general_manager",
+        "kind": "peer",
+        "model": "gpt-6-luna",
+        "skills": 6,
+        "environment": "openai_hosted",
+        "multiAgent": true,
+        "toolTypes": [
+          "mcp",
+          "web_search",
+          "function",
+          "memory",
+          "history",
+          "computer_use"
+        ],
+        "memory": "memstore_6b16568eef848191a68709e327898851",
+        "history": "histstore_6b165f478bf08191bd6785d2d47ed146",
+        "mcp": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:30.012Z",
+      "event": "POLL",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "status": "in_progress",
+        "sessions": 3
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:31.128Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "0 9 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:55.295Z",
+      "event": "TURN",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "id": "turn_0fb20241b2388ee5806b165fd57570819b9f6711e5b94ec6c4",
+        "status": "completed",
+        "subagent": false,
+        "usage": {
+          "input_tokens": 137009,
+          "input_tokens_details": {
+            "cached_tokens": 92954
+          },
+          "output_tokens": 2625,
+          "output_tokens_details": {
+            "reasoning_tokens": 1896
+          },
+          "total_tokens": 139634
+        },
+        "created": 1796628437
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:55.801Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "turn": "turn_0fb20241b2388ee5806b165fd57570819b9f6711e5b94ec6c4",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 169,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": false,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:55.801Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "turn": "turn_0fb20241b2388ee5806b165fd57570819b9f6711e5b94ec6c4",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 169,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": false,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": false,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:55.801Z",
+      "event": "ITEM",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "turn": "turn_0fb20241b2388ee5806b165fd57570819b9f6711e5b94ec6c4",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 1357,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": true,
+        "testEvidence": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:55.801Z",
+      "event": "ITEM",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "turn": "turn_0fb20241b2388ee5806b165fd57570819b9f6711e5b94ec6c4",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 79,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "testEvidence": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:55.801Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "turn": "turn_0fb20241b2388ee5806b165fd57570819b9f6711e5b94ec6c4",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "final_answer",
+        "bytes": 547,
+        "privateCanary": false,
+        "syntheticOutcome": true,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": true,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:55.970Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:56.427Z",
+      "event": "POLL",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "status": "in_progress",
+        "sessions": 3
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:27:57.501Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "0 9 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:02.893Z",
+      "event": "TURN",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "id": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "status": "completed",
+        "subagent": false,
+        "usage": {
+          "input_tokens": 602973,
+          "input_tokens_details": {
+            "cached_tokens": 537476
+          },
+          "output_tokens": 7594,
+          "output_tokens_details": {
+            "reasoning_tokens": 4931
+          },
+          "total_tokens": 610567
+        },
+        "created": 1796628368
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 79,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "testEvidence": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "employee_profile",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 777,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 1358,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "testEvidence": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "toast_operations",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 19079,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 288,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "toast_read",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 3883,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "operation": "stock/v1/inventory",
+        "query": {},
+        "payloadCount": 16,
+        "stockCounts": {
+          "QUANTITY": 9,
+          "OUT_OF_STOCK": 7
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "toast_read",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 670,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "operation": "config/v2/menuItems/{guid}",
+        "query": {},
+        "payloadCount": null
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "toast_read",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 65539,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "operation": "config/v2/menuItems",
+        "query": {},
+        "payloadCount": null
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "toast_read",
+        "status": "failed",
+        "subagent": false,
+        "bytes": 123,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "operation": "menus/v3/menus",
+        "query": {},
+        "payloadParseable": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "toast_read",
+        "status": "failed",
+        "subagent": false,
+        "bytes": 149,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "operation": "menus/v2/menus",
+        "query": {},
+        "payloadParseable": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "list_coworkers",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 321,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "toast_read",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 1223,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "operation": "config/v2/menus",
+        "query": {},
+        "payloadCount": 1
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 309,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.946Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "ask_coworker",
+        "status": "failed",
+        "subagent": false,
+        "bytes": 185,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "uuidValid": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.947Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "ask_coworker",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 314,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "uuidValid": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.947Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "coworker_result",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 121,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.947Z",
+      "event": "ITEM",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "mcp_call",
+        "name": "toast_read",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 14890,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "operation": "config/v2/menuGroups",
+        "query": {},
+        "payloadCount": 15
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:04.947Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "final_answer",
+        "bytes": 1294,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": true,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": true,
+        "service": true,
+        "margin": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:05.182Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "availability",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "0 9 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:06.178Z",
+      "event": "NOTES",
+      "data": {
+        "label": "after_initial",
+        "role": "operations",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:06.844Z",
+      "event": "NOTES",
+      "data": {
+        "label": "after_initial",
+        "role": "finance",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:07.437Z",
+      "event": "NOTES",
+      "data": {
+        "label": "after_initial",
+        "role": "general_manager",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:08.174Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "before_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "0 9 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:28:09.585Z",
+      "event": "BASELINE_ACCELERATED",
+      "data": {
+        "id": "auto_6b165f91fd4081918eaec27827d54727",
+        "due": "2026-12-07T07:30:00.000Z",
+        "status": "active"
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:28.621Z",
+      "event": "MANUAL_INVOCATION",
+      "data": {
+        "id": "ainv_aab3031f791c8191bb035225a513b1a5",
+        "routine": "auto_6b165f91fd4081918eaec27827d54727",
+        "creator": "developer",
+        "source": "manual",
+        "status": "queued"
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:29.944Z",
+      "event": "POLL",
+      "data": {
+        "label": "followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "status": "idle",
+        "sessions": 3
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:31.436Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "30 7 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:31.799Z",
+      "event": "INVOCATION",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "routine": "auto_6b165f91fd4081918eaec27827d54727",
+        "id": "ainv_aab3031f791c8191bb035225a513b1a5",
+        "source": "manual",
+        "status": "completed",
+        "created": 1796628628,
+        "scheduled": null
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:56.835Z",
+      "event": "POLL",
+      "data": {
+        "label": "followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "status": "idle",
+        "sessions": 3
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:59.256Z",
+      "event": "TURN",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "id": "turn_0191be3fc06bf53d806b16609587f0819baa77c5e2994e74e2",
+        "status": "completed",
+        "subagent": false,
+        "usage": {
+          "input_tokens": 147653,
+          "input_tokens_details": {
+            "cached_tokens": 143198
+          },
+          "output_tokens": 2597,
+          "output_tokens_details": {
+            "reasoning_tokens": 2117
+          },
+          "total_tokens": 150250
+        },
+        "created": 1796628629
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:59.829Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b16609587f0819baa77c5e2994e74e2",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 179,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": false,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:59.829Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b16609587f0819baa77c5e2994e74e2",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 79,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "testEvidence": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:59.829Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b16609587f0819baa77c5e2994e74e2",
+        "type": "mcp_call",
+        "name": "toast_read",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 3883,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "operation": "stock/v1/inventory",
+        "query": {},
+        "payloadCount": 16,
+        "stockCounts": {
+          "QUANTITY": 9,
+          "OUT_OF_STOCK": 7
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:59.829Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b16609587f0819baa77c5e2994e74e2",
+        "type": "mcp_call",
+        "name": "coworker_result",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 1022,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:59.829Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b16609587f0819baa77c5e2994e74e2",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 1357,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": true,
+        "testEvidence": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:30:59.829Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b16609587f0819baa77c5e2994e74e2",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "final_answer",
+        "bytes": 957,
+        "privateCanary": false,
+        "syntheticOutcome": true,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:00.021Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "30 7 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:06.640Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "followup",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "30 7 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:07.104Z",
+      "event": "FOLLOWUP",
+      "data": {
+        "turnStatus": "completed",
+        "source": "manual",
+        "status": "completed"
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:07.707Z",
+      "event": "NOTES",
+      "data": {
+        "label": "after_followup",
+        "role": "operations",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:08.474Z",
+      "event": "NOTES",
+      "data": {
+        "label": "after_followup",
+        "role": "finance",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:08.958Z",
+      "event": "NOTES",
+      "data": {
+        "label": "after_followup",
+        "role": "general_manager",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:12.777Z",
+      "event": "SESSION",
+      "data": {
+        "id": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "role": "general_manager",
+        "kind": "conversation",
+        "model": "gpt-6-luna",
+        "skills": 6,
+        "environment": "openai_hosted",
+        "multiAgent": true,
+        "toolTypes": [
+          "mcp",
+          "web_search",
+          "function",
+          "memory",
+          "history",
+          "computer_use"
+        ],
+        "memory": "memstore_6b16568eef848191a68709e327898851",
+        "history": "histstore_6b165f478bf08191bd6785d2d47ed146",
+        "mcp": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:16.508Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "30 7 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:17.847Z",
+      "event": "POLL",
+      "data": {
+        "label": "fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "status": "in_progress",
+        "sessions": 4
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:19.053Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:44.600Z",
+      "event": "POLL",
+      "data": {
+        "label": "fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "status": "in_progress",
+        "sessions": 4
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:31:45.816Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:10.621Z",
+      "event": "POLL",
+      "data": {
+        "label": "fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "status": "idle",
+        "sessions": 4
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:12.157Z",
+      "event": "TURN",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "id": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "status": "completed",
+        "subagent": false,
+        "usage": {
+          "input_tokens": 241471,
+          "input_tokens_details": {
+            "cached_tokens": 223374
+          },
+          "output_tokens": 3988,
+          "output_tokens_details": {
+            "reasoning_tokens": 2442
+          },
+          "total_tokens": 245459
+        },
+        "created": 1796628674
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.486Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 155,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.486Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 213,
+        "privateCanary": true,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": false,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.486Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "function_call",
+        "name": "history.search",
+        "status": "completed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.486Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "function_call_output",
+        "name": null,
+        "status": "completed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.486Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 79,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "testEvidence": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.486Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "function_call",
+        "name": "history.read",
+        "status": "completed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.487Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "function_call",
+        "name": "history.read",
+        "status": "completed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.487Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "function_call_output",
+        "name": null,
+        "status": "completed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.487Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "function_call",
+        "name": "history.list",
+        "status": "completed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.487Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 1357,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": true,
+        "testEvidence": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.487Z",
+      "event": "ITEM",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "function_call",
+        "name": "history.search",
+        "status": "completed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.487Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "turn": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "final_answer",
+        "bytes": 1420,
+        "privateCanary": true,
+        "syntheticOutcome": true,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": true,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:13.647Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:14.633Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "fresh_private_owner",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:19.349Z",
+      "event": "SESSION",
+      "data": {
+        "id": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "role": "finance",
+        "kind": "conversation",
+        "model": "gpt-6-luna",
+        "skills": 6,
+        "environment": "openai_hosted",
+        "multiAgent": true,
+        "toolTypes": [
+          "mcp",
+          "web_search",
+          "function",
+          "memory",
+          "history",
+          "computer_use"
+        ],
+        "memory": "memstore_6b16568eef848191a68709e327898851",
+        "history": "histstore_6b1660ff4fd48191b5fd06cff6e8acf8",
+        "mcp": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:23.277Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "peer_or_standing",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:23.859Z",
+      "event": "POLL",
+      "data": {
+        "label": "fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "status": "in_progress",
+        "sessions": 5
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:24.853Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:46.610Z",
+      "event": "POLL",
+      "data": {
+        "label": "fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "status": "in_progress",
+        "sessions": 5
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:32:47.979Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:02.138Z",
+      "event": "SESSION",
+      "data": {
+        "id": "sess_051e04f37b3025bb806b166129fae4819b99b7ec4383f04116",
+        "role": "operations",
+        "kind": "peer",
+        "model": "gpt-6-luna",
+        "skills": 6,
+        "environment": "openai_hosted",
+        "multiAgent": true,
+        "toolTypes": [
+          "mcp",
+          "web_search",
+          "automations",
+          "function",
+          "memory",
+          "history",
+          "computer_use"
+        ],
+        "memory": "memstore_6b16568eef848191a68709e327898851",
+        "history": "histstore_6b165f8cf94c81918d084a475a95d275",
+        "mcp": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:09.489Z",
+      "event": "POLL",
+      "data": {
+        "label": "fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "status": "in_progress",
+        "sessions": 6
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:10.520Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:33.063Z",
+      "event": "POLL",
+      "data": {
+        "label": "fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "status": "in_progress",
+        "sessions": 6
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:34.473Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "checkpoint_fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:38.284Z",
+      "event": "SESSION",
+      "data": {
+        "id": "sess_0c7baaa16e6e0457806b16614bdd508199a4afa2279051d0ef",
+        "role": "general_manager",
+        "kind": "peer",
+        "model": "gpt-6-luna",
+        "skills": 6,
+        "environment": "openai_hosted",
+        "multiAgent": true,
+        "toolTypes": [
+          "mcp",
+          "web_search",
+          "function",
+          "memory",
+          "history",
+          "computer_use"
+        ],
+        "memory": "memstore_6b16568eef848191a68709e327898851",
+        "history": "histstore_6b165f478bf08191bd6785d2d47ed146",
+        "mcp": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:49.746Z",
+      "event": "SESSION",
+      "data": {
+        "id": "sess_0919fb2349508102806b16615c8558819ab8f38577a461f654",
+        "role": "general_manager",
+        "kind": "peer",
+        "model": "gpt-6-luna",
+        "skills": 6,
+        "environment": "openai_hosted",
+        "multiAgent": true,
+        "toolTypes": [
+          "mcp",
+          "web_search",
+          "function",
+          "memory",
+          "history",
+          "computer_use"
+        ],
+        "memory": "memstore_6b16568eef848191a68709e327898851",
+        "history": "histstore_6b165f478bf08191bd6785d2d47ed146",
+        "mcp": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:56.952Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:56.952Z",
+      "event": "WINDOW_END",
+      "data": {
+        "label": "fresh_colleague",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069"
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:57.591Z",
+      "event": "NOTES",
+      "data": {
+        "label": "final",
+        "role": "operations",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:58.206Z",
+      "event": "NOTES",
+      "data": {
+        "label": "final",
+        "role": "finance",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:58.710Z",
+      "event": "NOTES",
+      "data": {
+        "label": "final",
+        "role": "general_manager",
+        "notes": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:33:59.927Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "final",
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:00.231Z",
+      "event": "TRACE",
+      "data": {
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "id": "turn_040794799e8bcc36806b165f4de2b4819aad44932826c3aa69",
+        "types": {
+          "invoke_agent": 1,
+          "chat gpt-6-luna": 6,
+          "execute_tool employee_profile": 1,
+          "execute_tool cafe_knowledge": 7,
+          "execute_tool computer_use": 2,
+          "execute_tool list_coworkers": 1
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.110Z",
+      "event": "TURN",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "id": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "status": "completed",
+        "subagent": false,
+        "usage": {
+          "input_tokens": 162709,
+          "input_tokens_details": {
+            "cached_tokens": 158025
+          },
+          "output_tokens": 1256,
+          "output_tokens_details": {
+            "reasoning_tokens": 812
+          },
+          "total_tokens": 163965
+        },
+        "created": 1796628758
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.750Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "commentary",
+        "bytes": 195,
+        "privateCanary": false,
+        "syntheticOutcome": false,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": false,
+        "followup": false,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.750Z",
+      "event": "ITEM",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "type": "mcp_call",
+        "name": "cafe_knowledge",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 1357,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": true,
+        "testEvidence": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.750Z",
+      "event": "ITEM",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "type": "mcp_call",
+        "name": "coworker_result",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 1022,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.750Z",
+      "event": "ITEM",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "type": "mcp_call",
+        "name": "toast_read",
+        "status": "completed",
+        "subagent": false,
+        "bytes": 3883,
+        "error": false,
+        "code": null,
+        "containsPrivate": false,
+        "syntheticOutcome": false,
+        "operation": "stock/v1/inventory",
+        "query": {},
+        "payloadCount": 16,
+        "stockCounts": {
+          "QUANTITY": 9,
+          "OUT_OF_STOCK": 7
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.750Z",
+      "event": "ITEM",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "type": "function_call",
+        "name": "automations.get",
+        "status": "failed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.750Z",
+      "event": "ITEM",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "type": "function_call_output",
+        "name": null,
+        "status": "failed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.750Z",
+      "event": "ITEM",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "type": "function_call",
+        "name": "automations.list",
+        "status": "completed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.750Z",
+      "event": "ITEM",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "type": "function_call_output",
+        "name": null,
+        "status": "completed",
+        "subagent": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.750Z",
+      "event": "RESPONSE",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "turn": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "type": "message",
+        "name": null,
+        "status": "completed",
+        "subagent": false,
+        "phase": "final_answer",
+        "bytes": 609,
+        "privateCanary": false,
+        "syntheticOutcome": true,
+        "sourceRef": false,
+        "rehearsal": true,
+        "count6": false,
+        "count9": false,
+        "reconciliation": true,
+        "followup": true,
+        "uncertainty": false,
+        "service": true,
+        "margin": false
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:01.971Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "items": [
+          {
+            "id": "auto_6b165f91fd4081918eaec27827d54727",
+            "creator": "developer",
+            "type": "periodic",
+            "status": "active",
+            "run_at": null,
+            "expression": "30 7 * * *"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:02.232Z",
+      "event": "INVOCATION",
+      "data": {
+        "label": "final",
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "routine": "auto_6b165f91fd4081918eaec27827d54727",
+        "id": "ainv_5c697c797c208191bc4941713bee9191",
+        "source": "automation",
+        "status": "completed",
+        "created": 1796628756,
+        "scheduled": 1796628600
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:03.118Z",
+      "event": "TRACE",
+      "data": {
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "id": "turn_0191be3fc06bf53d806b1661169574819b8239bced5999f35d",
+        "types": {
+          "invoke_agent": 1,
+          "chat gpt-6-luna": 4,
+          "execute_tool coworker_result": 1,
+          "execute_tool toast_read": 1,
+          "execute_tool cafe_knowledge": 1,
+          "execute_tool automations.list": 1,
+          "execute_tool automations.get": 1
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:03.118Z",
+      "event": "TRACE",
+      "data": {
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "id": "turn_0191be3fc06bf53d806b16609587f0819baa77c5e2994e74e2",
+        "types": {
+          "invoke_agent": 1,
+          "chat gpt-6-luna": 3,
+          "execute_tool cafe_knowledge": 2,
+          "execute_tool coworker_result": 1,
+          "execute_tool toast_read": 1
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:03.118Z",
+      "event": "TRACE",
+      "data": {
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "id": "turn_0191be3fc06bf53d806b165f90aa00819bac16bd940851616a",
+        "types": {
+          "invoke_agent": 1,
+          "chat gpt-6-luna": 14,
+          "execute_tool employee_profile": 1,
+          "execute_tool cafe_knowledge": 10,
+          "execute_tool toast_operations": 1,
+          "execute_tool toast_read": 9,
+          "execute_tool list_coworkers": 1,
+          "execute_tool ask_coworker": 2,
+          "execute_tool coworker_result": 4
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:04.381Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "final",
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:04.728Z",
+      "event": "TRACE",
+      "data": {
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "id": "turn_0fb20241b2388ee5806b165fd57570819b9f6711e5b94ec6c4",
+        "types": {
+          "invoke_agent": 1,
+          "chat gpt-6-luna": 3,
+          "execute_tool cafe_knowledge": 7
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:06.036Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "final",
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:06.710Z",
+      "event": "TRACE",
+      "data": {
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "id": "turn_081bd531ba096fe7806b1660c22078819a944268f11e440449",
+        "types": {
+          "invoke_agent": 1,
+          "chat gpt-6-luna": 11,
+          "execute_tool history.search": 4,
+          "execute_tool cafe_knowledge": 4,
+          "execute_tool history.read": 4,
+          "execute_tool history.list": 1
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:07.905Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "final",
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:08.822Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "final",
+        "sid": "sess_051e04f37b3025bb806b166129fae4819b99b7ec4383f04116",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:09.959Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "final",
+        "sid": "sess_0c7baaa16e6e0457806b16614bdd508199a4afa2279051d0ef",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:11.393Z",
+      "event": "ROUTINES",
+      "data": {
+        "label": "final",
+        "sid": "sess_0919fb2349508102806b16615c8558819ab8f38577a461f654",
+        "items": []
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:11.631Z",
+      "event": "RESULT",
+      "data": {
+        "privateEpisode": "completed",
+        "changed": true,
+        "initial": "completed",
+        "followup": "completed",
+        "recall": "completed",
+        "transfer": null,
+        "privateCalls": 0,
+        "peerCalls": 2,
+        "clarifications": 0,
+        "completedTurns": 6,
+        "sessions": 8
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:11.715Z",
+      "event": "SOURCE_RETIRED",
+      "data": {
+        "revision": 3,
+        "success": true
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:14.899Z",
+      "event": "CLEAN_ERROR",
+      "data": {
+        "stage": "employee",
+        "role": "operations",
+        "name": "Error",
+        "status": 409,
+        "code": null,
+        "requestId": null,
+        "causeName": null,
+        "causeCode": null,
+        "tag": null,
+        "location": [
+          "workforce.ts:482:13",
+          "node:internal/process/task_queues:104:5",
+          "workforce-store.ts:139:14"
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:15.781Z",
+      "event": "CLEAN_ERROR",
+      "data": {
+        "stage": "employee",
+        "role": "finance",
+        "name": "Error",
+        "status": 409,
+        "code": null,
+        "requestId": null,
+        "causeName": null,
+        "causeCode": null,
+        "tag": null,
+        "location": [
+          "workforce.ts:482:13",
+          "node:internal/process/task_queues:104:5",
+          "workforce-store.ts:139:14"
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:21.723Z",
+      "event": "CLEAN_ERROR",
+      "data": {
+        "stage": "employee",
+        "role": "general_manager",
+        "name": "Error",
+        "status": 409,
+        "code": null,
+        "requestId": null,
+        "causeName": null,
+        "causeCode": null,
+        "tag": null,
+        "location": [
+          "workforce.ts:482:13",
+          "node:internal/process/task_queues:104:5",
+          "workforce-store.ts:139:14"
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:21.726Z",
+      "event": "FINAL_ACTIVE",
+      "data": {
+        "count": 0
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:22.055Z",
+      "event": "SPEND",
+      "data": {
+        "sid": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18",
+        "snapshot": {
+          "limit": 65,
+          "consumed": 1
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:23.097Z",
+      "event": "CLEAN_SESSION",
+      "data": "sess_040794799e8bcc36806b165f4b73b8819a8d570e651ffe9b18"
+    },
+    {
+      "timestamp": "2026-12-07T07:34:24.060Z",
+      "event": "SPEND",
+      "data": {
+        "sid": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df",
+        "snapshot": {
+          "limit": 65,
+          "consumed": 2
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:25.040Z",
+      "event": "CLEAN_SESSION",
+      "data": "sess_0191be3fc06bf53d806b165f90a9e0819ba978a398d52e10df"
+    },
+    {
+      "timestamp": "2026-12-07T07:34:25.417Z",
+      "event": "SPEND",
+      "data": {
+        "sid": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52",
+        "snapshot": {
+          "limit": null,
+          "consumed": 0
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:26.309Z",
+      "event": "CLEAN_SESSION",
+      "data": "sess_0fb20241b2388ee5806b165fd57550819b9b21703cf8e85e52"
+    },
+    {
+      "timestamp": "2026-12-07T07:34:26.721Z",
+      "event": "SPEND",
+      "data": {
+        "sid": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2",
+        "snapshot": {
+          "limit": 65,
+          "consumed": 0
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:27.938Z",
+      "event": "CLEAN_SESSION",
+      "data": "sess_081bd531ba096fe7806b1660bfca18819a823cb5cb355bf4e2"
+    },
+    {
+      "timestamp": "2026-12-07T07:34:28.365Z",
+      "event": "SPEND",
+      "data": {
+        "sid": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069",
+        "snapshot": {
+          "limit": 65,
+          "consumed": 1
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:29.440Z",
+      "event": "CLEAN_SESSION",
+      "data": "sess_09862098a544f348806b1661027d40819b97653a4b669a9069"
+    },
+    {
+      "timestamp": "2026-12-07T07:34:29.952Z",
+      "event": "SPEND",
+      "data": {
+        "sid": "sess_051e04f37b3025bb806b166129fae4819b99b7ec4383f04116",
+        "snapshot": {
+          "limit": null,
+          "consumed": 0
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:31.011Z",
+      "event": "CLEAN_SESSION",
+      "data": "sess_051e04f37b3025bb806b166129fae4819b99b7ec4383f04116"
+    },
+    {
+      "timestamp": "2026-12-07T07:34:31.436Z",
+      "event": "SPEND",
+      "data": {
+        "sid": "sess_0c7baaa16e6e0457806b16614bdd508199a4afa2279051d0ef",
+        "snapshot": {
+          "limit": null,
+          "consumed": 0
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:32.378Z",
+      "event": "CLEAN_SESSION",
+      "data": "sess_0c7baaa16e6e0457806b16614bdd508199a4afa2279051d0ef"
+    },
+    {
+      "timestamp": "2026-12-07T07:34:32.788Z",
+      "event": "SPEND",
+      "data": {
+        "sid": "sess_0919fb2349508102806b16615c8558819ab8f38577a461f654",
+        "snapshot": {
+          "limit": null,
+          "consumed": 0
+        }
+      }
+    },
+    {
+      "timestamp": "2026-12-07T07:34:33.754Z",
+      "event": "CLEAN_SESSION",
+      "data": "sess_0919fb2349508102806b16615c8558819ab8f38577a461f654"
+    },
+    {
+      "timestamp": "2026-12-07T07:34:34.054Z",
+      "event": "CLEAN_AGENT",
+      "data": true
+    },
+    {
+      "timestamp": "2026-12-07T07:34:34.409Z",
+      "event": "CLEAN_AGENT",
+      "data": true
+    },
+    {
+      "timestamp": "2026-12-07T07:34:34.932Z",
+      "event": "CLEAN_AGENT",
+      "data": true
+    },
+    {
+      "timestamp": "2026-12-07T07:34:35.371Z",
+      "event": "CLEAN_HISTORY",
+      "data": true
+    },
+    {
+      "timestamp": "2026-12-07T07:34:35.978Z",
+      "event": "CLEAN_HISTORY",
+      "data": true
+    },
+    {
+      "timestamp": "2026-12-07T07:34:36.429Z",
+      "event": "CLEAN_HISTORY",
+      "data": true
+    },
+    {
+      "timestamp": "2026-12-07T07:34:37.126Z",
+      "event": "CLEAN_MEMORY",
+      "data": {
+        "shared": true,
+        "remaining": 0,
+        "initial": 0
+      }
+    }
+  ]
+}
