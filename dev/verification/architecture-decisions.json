@@ -8197,6 +8197,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Actual merged-tree app test on existing project Vercel sandbox, real PostgreSQL, Chromium 158 official Playwright 1.65.0 and native API emulator; 26 passed, 4 failed, 20 project-scope skips, duration 5.7m. Native app MCP route session scopes, widget edit and spec patch passed, Interactables create/edit/update/reload/restore passed, both desktop/mobile glow A/B and mobile latency passed. Failures: routine resume expected Conversation with Leo log; hosted computer CSV text hidden desktop and mobile; rich widget Total:5 hidden before expansion, so isolated popover cannot certify actual expansion. Browser OS dependency setup first attempt failed launch, corrected environment before reported run. No test weakening. Native test-first phase remains open. Current Managed Agents OutputText contains text/type only; no invented source annotations. Existing actual production read-only usage evidence documented separately. Keep draft pending exact-head independent review."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Dec7 upstream-only controls executed successfully against locally main c3c7a97 integrated tree: native Card/Table/Chart direct render; native widget registry seeding reset version (3 uninterrupted vs 2 seeded), exact spec state seed preserves version 3. Three new tests and existing five passed (8/8), TypeScript clean. Exact verified Git blob 35fd12f468095c2b7984282eeb022d4e824564bd; tests do not alter production behavior. Local merged tree ab4a0904f37eeea888aed1f4f46ca44b57ce0330 passed architecture gate 108 candidates; sandbox expired before final GitHub transfer. Current published branch retains earlier main parent; no latest-main merge claim. Full evidence in PR discussion."
         }
       ],
       "changes": [
@@ -8273,7 +8277,7 @@
         {
           "id": "artifact:src/application/generative-ui.test.ts",
           "before": "b776615232504c86a663774c5e6cad2f8a6e6131c6cabbb48929df19e52883da",
-          "after": "178f7e203c91443b129b47128b3c79aefa65e882bd852bc51a694015f1542f14"
+          "after": "38a25f79a253048c08732d84c048491685ca63dd499eeed4dbb06582fe267592"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",

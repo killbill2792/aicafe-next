@@ -52,3 +52,45 @@ it("advertises the native browser preview schema as a nonblocking function",()=>
  const upstream=createPresentationTools().preview_widget;
  expect(previewWidgetTool).toMatchObject({type:"function",name:upstream.name,parameters:upstream.inputSchema,description:upstream.description,async:true,defer_loading:true});
 });
+
+// Upstream-only controls: no AI Cafe renderer or history adapter participates.
+// Keep these scoped to the installed library contract, not model prompt routing.
+it("renders the native default card, table and SVG chart directly",async()=>{
+  const {renderToStaticMarkup}=await import("react-dom/server");
+  const {defaultGenerativeUILibrary:library,renderGenerativeUI}=await import("@assistant-ui/generative-ui/react");
+  const render=(node:unknown)=>renderToStaticMarkup(renderGenerativeUI(node,library));
+  expect(render({_type:"Card",title:"Inventory",children:[{_type:"Fact",label:"Cups",value:"42"}]})).toContain("42");
+  const table=render({_type:"Table",columns:[{label:"Item"},{label:"Count"}],rows:[["Cups","42"]]});
+  expect(table).toContain("<table");expect(table).toContain("Cups");expect(table).toContain("42");
+  const chart=render({_type:"Chart",variant:"bar",data:[{label:"Cups",value:42},{label:"Lids",value:30}]});
+  expect(chart).toContain("<svg");expect(chart).toContain("Cups: 42");
+});
+
+it("compares native registry seeding against uninterrupted state before replacing saved-call restoration",async()=>{
+  const {createWidgetRegistry,createWidgetTools}=await import("generative-frame/tools");
+  const registry=createWidgetRegistry(),tools=createWidgetTools({registry});
+  expect(await tools.show_widget.execute({title:"stock",widget_code:"<p>10</p>"})).toMatchObject({ok:true,version:1});
+  expect(await tools.edit_widget.execute({title:"stock",edits:[{old_string:"10",new_string:"20"}]})).toMatchObject({ok:true,version:2});
+  const seeded=createWidgetRegistry(registry.list()),restored=createWidgetTools({registry:seeded});
+  const patch={title:"stock",edits:[{old_string:"20",new_string:"30"}]};
+  const [a,b]=await Promise.all([tools.edit_widget.execute(patch),restored.edit_widget.execute(patch)]);
+  expect(registry.get("stock")?.code).toBe(seeded.get("stock")?.code);
+  // Pinned 0.0.12 seed accepts code/title, not prior version. Reevaluate
+  // this negative control on a pin upgrade; do not lose version parity.
+  expect(a).toMatchObject({ok:true,version:3});
+  expect(b).toMatchObject({ok:true,version:2});
+});
+
+it("uses the upstream spec state option to preserve version and next patch exactly",async()=>{
+  const {catalog}=toSpecCatalog(employeeComponentSchemas);
+  // Use the native option's type directly; no second representation.
+  const source:NonNullable<NonNullable<Parameters<typeof createSpecTools>[1]>["specs"]>=new Map();
+  const tools=createSpecTools(catalog,{specs:source});
+  expect(await tools.render_spec.execute({title:"stock",spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Count",value:"10"}}}}})).toMatchObject({ok:true});
+  expect(await tools.render_spec.execute({title:"stock",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"20"})})).toMatchObject({ok:true});
+  const seeded=new Map(structuredClone([...source]));
+  const resumed=createSpecTools(catalog,{specs:seeded});
+  const patch={title:"stock",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"30"})};
+  expect(await resumed.render_spec.execute(patch)).toEqual(await tools.render_spec.execute(patch));
+  expect([...seeded]).toEqual([...source]);expect(source.get("stock")?.version).toBe(3);
+});
