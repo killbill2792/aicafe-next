@@ -7455,6 +7455,14 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Owner requested CSS-only static/rotating comparison before selection. Local Chromium 144 isolated control: 2 paired runs per profile, 3.6s each, 45 text updates per run, 4x throttled mobile. Desktop static/rotating task 106/180ms, paint 10.2/50.6ms; mobile 355/688ms, paint 39.8/216ms. 0px composer shift, no >25ms frame intervals, reduced motion disables rotation, Stop trial-click and disabled Send checks passed. Actual app baseline bc5bb75 run 47764150244: 27 passed, 1 unrelated widget panel-state failure. New test-only candidate injection in existing Playwright journey (not shipped), native running attr observed, actual streaming fixture with reasoning, tool, commentary, final text; capture CSS state, screenshots and CDP task/style/layout metrics. Exact-head A/B not yet executed. Two changed development artifacts' fingerprints calculated using repository gate's canonical SHA-256 contract and verified against previous CI-accepted digests; no gate change."
+        },
+        {
+          "path": "src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "observation": "Owner requested equal native Stop/steer sizing. Reuse existing Button icon-lg size (40px) and supported responsive class max-md:size-11 (44px), same rounded-full, equal 16px glyphs for send, resume, cancel and steer. Existing disabled condition, aui.composer.send({steer:true}), native primitives and running attribute are untouched; no new component, state or transport. Upstream https://www.assistant-ui.com/docs/guides/styling and https://www.assistant-ui.com/docs/elements/composer. No new CSS shipped for animation."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Owner asked to optimize rotation before selecting. Native CSS steps(64,end)/steps(32,end) candidates plus decorative CSS offset-path pseudo-element, confined to existing browser A/B fixture. Native running state remains sole start/end authority; reduced-motion media query, native actionability and matching rendered dimensions asserted. Isolated Chromium paired 3.6s / 45 text updates: desktop static/continuous/20fps/10fps task ms 136.5/209.8/179.2/175.7, paint ms 10.5/58.6/30.5/19.2; mobile 4x task 512.3/800.3/823.8/789.2, paint 51.8/254.3/144.5/108.7. All 0px composer shift. Stepping reduces painting but not overall mobile task time. Motion-path and full app results separate; candidate not shipped. Exact prior artifact fingerprints verified against ledger; only existing paint-related classes and dev-only tests modified; native transport call expression unchanged. CI must independently validate exact head."
         }
       ],
       "changes": [
@@ -7481,7 +7489,7 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": "b8bf903deab9587269ec83b9beca6774502c555f38622ed90df9842ebb5eff02",
-          "after": "1ef61a4e6f307fefc1d7db2e7fdebfce9081e96dcea9bafb6d81748033968b46"
+          "after": "8c945d07f64c79ed7f11a4dde50f59d13a3d55230dfbd3a8937d33e0c14a8217"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
@@ -7496,7 +7504,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "209ee4afea6616f835d0bacec8ba015b4f5405ccea981081645636a5baf0bdb8"
+          "after": "730f997529ec57b634fc50f320f5b7191a4701d6cd0d3ec87cb00b792730efe4"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7641,7 +7649,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
           "before": null,
-          "after": "cd72d05c6416030b43c7c06e9ab22b6880203222fdd2021d4667b7c0b674cbba"
+          "after": "55f59752366ef65031ba4adc8df860ac067028d752d44e46bf249f3c4734723b"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",

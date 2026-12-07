@@ -655,8 +655,8 @@ const ComposerAction: FC = () => {
               side="bottom"
               type="button"
               variant="default"
-              size="icon"
-              className="aui-composer-send size-7 rounded-full"
+              size="icon-lg"
+              className="aui-composer-send size-10 max-md:size-11 rounded-full"
               aria-label="Send"
             >
               <ArrowUpIcon className="aui-composer-send-icon size-4" />
@@ -670,8 +670,8 @@ const ComposerAction: FC = () => {
               side="bottom"
               type="button"
               variant="default"
-              size="icon"
-              className="aui-composer-resume size-7 rounded-full"
+              size="icon-lg"
+              className="aui-composer-resume size-10 max-md:size-11 rounded-full"
               aria-label="Resume generating"
             >
               <PlayIcon className="aui-composer-resume-icon size-4" />
@@ -689,15 +689,15 @@ const ComposerAction: FC = () => {
             <Button
               type="button"
               variant="default"
-              size="icon"
-              className="aui-composer-cancel size-7 rounded-full"
+              size="icon-lg"
+              className="aui-composer-cancel size-10 max-md:size-11 rounded-full"
               aria-label={isSending ? "Cancel sending" : "Stop"}
             >
-              <SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" />
+              <SquareIcon className="aui-composer-cancel-icon size-4 fill-current" />
             </Button>
           </ComposerPrimitive.Cancel>
         </AuiIf>
-        <AuiIf condition={s => s.thread.isRunning && s.thread.capabilities.cancel}><Button type="button" size="icon" aria-label="Send direction" disabled={!canSteer} onClick={() => aui.composer.send({steer:true})}><ArrowUpIcon /></Button></AuiIf>
+        <AuiIf condition={s => s.thread.isRunning && s.thread.capabilities.cancel}><Button type="button" size="icon-lg" className="size-10 max-md:size-11 rounded-full" aria-label="Send direction" disabled={!canSteer} onClick={() => aui.composer.send({steer:true})}><ArrowUpIcon className="size-4" /></Button></AuiIf>
       </div>
     </div>
   );

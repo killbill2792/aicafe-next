@@ -862,13 +862,17 @@ test("compares static and rotating composer glow during native streaming",async(
   await cdp.send("Performance.enable");
   const metrics=async()=>Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map(m=>[m.name,m.value]));
   const rotationCss='@property --glow-angle {syntax:"<angle>";inherits:false;initial-value:0deg} @keyframes glow-orbit {to {--glow-angle:360deg}} @media (prefers-reduced-motion:no-preference) {.aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]{border-color:transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--glow-angle),var(--emp),transparent 30%,color-mix(in oklab,var(--emp) 50%,white) 55%,transparent 80%,var(--emp)) border-box;animation:glow-orbit 3.2s linear infinite}}';
-  const modes=desktop(testInfo)?["static","rotating","reduced"]:["rotating","static","reduced"];
+  // Lower angular update rates use the native CSS timing function, not timers.
+  const motionPathCss='@keyframes glow-travel {to {offset-distance:100%}} @media (prefers-reduced-motion:no-preference) {.aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]{position:relative} .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]::before{content:"";position:absolute;left:0;top:0;width:46px;height:2px;border-radius:999px;background:linear-gradient(90deg,transparent,color-mix(in oklab,var(--emp) 55%,white),transparent);box-shadow:0 0 8px 2px color-mix(in oklab,var(--emp) 65%,transparent);pointer-events:none;offset-path:inset(0 round 22px);offset-distance:0%;offset-anchor:center;animation:glow-travel 3.2s linear infinite}}';
+  const modes=desktop(testInfo)?["static","rotating","stepped20","stepped10","motionpath","reduced"]:["motionpath","stepped10","stepped20","rotating","static","reduced"];
+  test.setTimeout(120000);
   const results=[];
   try{
     if(!desktop(testInfo)) await cdp.send("Emulation.setCPUThrottlingRate",{rate:4});
     for(const mode of modes){
       await page.emulateMedia({reducedMotion:mode==="reduced"?"reduce":"no-preference"});
-      const style=mode==="static"?null:await page.addStyleTag({content:rotationCss});
+      const candidate=mode==="motionpath"||mode==="reduced"?motionPathCss:mode==="stepped20"?rotationCss.replace("3.2s linear infinite","3.2s steps(64,end) infinite"):mode==="stepped10"?rotationCss.replace("3.2s linear infinite","3.2s steps(32,end) infinite"):rotationCss;
+      const style=mode==="static"?null:await page.addStyleTag({content:candidate});
       await composer.fill("Fixture glow benchmark "+mode);
       const before=await metrics();
       // Browser instrumentation only: sample existing native running attribute,
@@ -893,14 +897,28 @@ test("compares static and rotating composer glow during native streaming",async(
       });
       await composer.press("Enter");
       await expect(shell).toHaveAttribute("data-running","true");
-      await expect(shell).toHaveCSS("animation-name",mode==="rotating"?"glow-orbit":"none");
-      await expect(page.getByRole("button",{name:"Stop",exact:true})).toBeVisible();
-      await page.getByRole("button",{name:"Stop",exact:true}).click({trial:true});
+      await expect(shell).toHaveCSS("animation-name",["rotating","stepped20","stepped10"].includes(mode)?"glow-orbit":"none");
+      await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName)).toBe(mode==="motionpath"?"glow-travel":"none");
+      const stop=page.getByRole("button",{name:"Stop",exact:true});
+      const steer=page.getByRole("button",{name:"Send direction",exact:true});
+      await expect(stop).toBeVisible();
+      await expect(steer).toBeVisible();
+      await expect(steer).toBeDisabled();
+      const [stopBox,steerBox]=await Promise.all([stop.boundingBox(),steer.boundingBox()]);
+      expect(stopBox.width).toBeGreaterThanOrEqual(40);
+      expect(steerBox.width).toBe(stopBox.width);
+      expect(steerBox.height).toBe(stopBox.height);
+      await stop.click({trial:true});
       await page.screenshot({path:path.join(shots,testInfo.project.name+"-glow-"+mode+"-running.png")});
       await expect(page.getByText("Glow benchmark complete "+mode,{exact:false}).last()).toBeVisible({timeout:30000});
       await expect(shell).not.toHaveAttribute("data-running","true");
       await expect(shell).toHaveCSS("animation-name","none");
-      await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
+      await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName)).toBe("none");
+      const send=page.getByRole("button",{name:"Send",exact:true});
+      await expect(send).toBeVisible();
+      const sendBox=await send.boundingBox();
+      expect(sendBox.width).toBe(stopBox.width);
+      expect(sendBox.height).toBe(stopBox.height);
       await expect.poll(()=>page.evaluate(()=>window.__glowMeasurement.finished)).not.toBeNull();
       const after=await metrics();
       const observed=await page.evaluate(()=>{const d=window.__glowMeasurement;d.stopped=true;return d;});

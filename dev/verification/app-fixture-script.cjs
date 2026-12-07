@@ -71,7 +71,7 @@ function respond({ agent, session, input, answer, text, present, generated, reas
   if(input.includes("UI latency follow-up ")) return [text("assistant","FollowupLatencyReply: The fixture received your next message.")];
   // Identical deterministic streaming workload for the three presentation-only test variants.
   if(input.includes("Fixture glow benchmark ")) {
-    const mode=input.match(/Fixture glow benchmark (static|rotating|reduced)/)?.[1]??"unknown";
+    const mode=input.match(/Fixture glow benchmark (static|rotating|stepped20|stepped10|motionpath|reduced)/)?.[1]??"unknown";
     return [reasoning("Fixture glow reasoning summary"),generated("employee_profile",{}, {name:"Fixture employee"}),text("assistant","Fixture checking inventory","commentary"),text("assistant",("Inventory coverage is stable and replenishment quantities reflect recent usage. Review cold brew and oat milk before the morning rush. ").repeat(6)+"Glow benchmark complete "+mode)];
   }
   if(input.includes("Fixture native widget report")) return [
