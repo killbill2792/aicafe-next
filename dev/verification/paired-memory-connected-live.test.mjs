@@ -1,5 +1,6 @@
 import {it,expect} from "vitest";
 import {z} from "zod";
+import {configurePairedMemory,peerNames} from "./paired-memory-config.mjs";
 import {randomUUID,createHmac} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import OpenAI from "openai";
@@ -24,10 +25,9 @@ for(const arm of ["default","custom"])it("matched production workforce — "+arm
  const functionTools=[{type:"function",async:false,defer_loading:true,...promptUserTool,parameters:{...promptUserTool.parameters}}];
  const managed=new ManagedAgents(client,"gpt-6-luna",url.toString(),functionTools,undefined,nativeWorkforceSkillTemplateId,employeeInstructions,{spendLimitCents:65});
  // Test transport only: actual grant-checked Workforce peer methods execute in this same process. Both arms use identical native deferred function definitions obtained from production MCP; all other calls remain production MCP. No product change.
- const originalLearningTools=managed.learningTools.bind(managed);managed.learningTools=(tools,stores)=>originalLearningTools(tools,stores).map(t=>arm==="default"&&t.type==="memory"?((({instructions,...rest})=>rest)(t)):t);
  const workforce=new Workforce(managed,store,e.AICAFE_EMPLOYEE_GRANT_SECRET,undefined,true);
- let allowedMcp=[];const peerNames=new Set(["ask_coworker","coworker_result"]);const baseTools=managed.sessionTools.bind(managed);managed.sessionTools=async(...args)=>(await baseTools(...args)).map(t=>t.type==="mcp"&&t.server_label==="aicafe"?{...t,allowed_tools:allowedMcp}:t);
- const actualCreate=managed.createSession.bind(managed);managed.createSession=async cfg=>{const mem=cfg.tools.find(t=>t.type==="memory");const mcp=cfg.tools.find(t=>t.type==="mcp"&&t.server_label==="aicafe");assert(mem&&Boolean(mem.instructions)===(arm==="custom"),"pre_create_arm_mismatch");assert(mcp&&Array.isArray(mcp.allowed_tools)&&[...peerNames].every(n=>!mcp.allowed_tools.includes(n))&&[...peerNames].every(n=>cfg.tools.some(t=>t.type==="function"&&t.name===n&&t.defer_loading)),"peer_transport_not_isolated");log("CREATE_CONFIG",{kind:cfg.metadata.kind,guidance:mem.instructions?"custom":"default",nativeToolSearch:cfg.tools.some(t=>t.type==="tool_search"),deferredPeers:2});const ss=await actualCreate(cfg);const actual=ss.agent.tools.find(t=>t.type==="memory");assert(actual&&Boolean(actual.instructions)===(arm==="custom"),"provider_config_mismatch");return ss;};
+ let allowedMcp=[];configurePairedMemory(managed,arm,()=>allowedMcp,log);
+
  const ids=[randomUUID(),randomUUID(),randomUUID()],roles=["operations","finance","general_manager"],employees=new Map(),sessions=new Map(),seen=new Set(),turnSeen=new Set(),handled=new Set(),seenInv=new Set(),memoryInitial=new Map();
  const testId=randomUUID(),subject="acceptance-opening-rehearsal-"+testId,canary="orchid ledger "+randomUUID().slice(0,8),token=id=>id+"."+createHmac("sha256",e.AICAFE_EMPLOYEE_GRANT_SECRET).update(id).digest("base64url");
  let owner,root,record,nextRecord,oracleItem,phase="preflight",fatal,cleanupError,sharedStore,primary,follow,recall,transfer,privateTurn,changed=false,changeDue=0,changeValue,clarifications=0,privateCalls=0,peerCalls=0;const cursors=new Map(),finished=new Set();
