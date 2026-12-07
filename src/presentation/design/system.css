@@ -791,4 +791,4 @@ fieldset.plain:disabled{opacity:.6}
 /* CanvasSplit's registry recipe is an embedded 320px preview. Its semantic
    slots participate in the owner's existing full-height responsive grid.
    Do not introduce another scroll container or a containing block for mobile panes. */
-.app .owner-canvas,.app .owner-canvas>div,.app .owner-canvas-thread,.app .owner-canvas-document{display:contents}
+

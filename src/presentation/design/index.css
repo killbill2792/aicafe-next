@@ -16,6 +16,14 @@
 @import "tw-animate-css";
 @import "tw-shimmer";
 
+/* The owner shell already owns the full-height grid. The registry CanvasSplit
+ * demo wrappers must not establish a second flex layout inside that grid.
+ * Keep this existing adapter in the utilities layer so native flex utilities
+ * cannot override display:contents. */
+@layer utilities {
+  .app .owner-canvas,.app .owner-canvas>div,.app .owner-canvas-thread,.app .owner-canvas-document{display:contents}
+}
+
 @source "../assistant-ui";
 
 /* The default border colour shadcn's setup gives its components (Tailwind's `border` takes the text colour
