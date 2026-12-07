@@ -7385,6 +7385,10 @@
         {
           "path": "src/ai/managed-agents.test.ts",
           "observation": "Test official SDK session tool replacement preserving MCP credential and unrelated tools, rejecting unknown origin. New owner-app journey exercises actual upstream document create, edit, update, reload and restore; exact-head run 47729253462 stopped at architecture inventory, not test completion."
+        },
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "d73c289 adapts the upstream toJSONSchema return to a record with object spread; no schema synthesis or change in capability. The exact fingerprint is the only difference from the previously reviewed 94 candidates. Run 47729526789 stopped at the architecture gate."
         }
       ],
       "changes": [
@@ -7631,7 +7635,7 @@
         {
           "id": "artifact:src/presentation/conversation-runtime.tsx",
           "before": "9cc1d2584fca0a32a45f7cdb7fb488c36e81226c73e3462fb0384ef4a2e4d7fc",
-          "after": "4a35a7da62d4856e4c846ea9896d0140b71f08ecfd04bbed3af298e895f25b13"
+          "after": "edeff564f4ea3bca564df36e3849bb890bac1ebddc6037ea93ff1f7d03605caf"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
