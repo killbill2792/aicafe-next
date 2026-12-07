@@ -7443,13 +7443,31 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Same run Interactables trace shows successful full native version restore (both title Fixture stock draft and body First version), while assertion incorrectly selects revised title. Assert latest editable restored original title and body. Rich journey now follows up in an existing thread so fixture streams events; capture actual reasoning, commentary/tool and final-answer screenshots, pending/answered owner prompt, restored draft. Official Playwright trace on for successful journeys as well; existing assertions retained. Native Interactables version semantics: https://www.assistant-ui.com/docs/tools/interactables. 47750641508 emitted exact fingerprints but stopped at stale architecture ledger, no pass claimed."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Owner authorized paint-only theme integration and explicitly rejected custom scroll, reasoning and streaming behavior. Upstream styling guide https://www.assistant-ui.com/docs/guides/styling and state hook https://www.assistant-ui.com/docs/api-reference/hooks/state support mapping CSS variables and exposing native state as data attributes. Reviewed pinned UI/UX Pro Max skill 968fb3156775cd86f2b2be8652fa25971b9ecacd. Reuse resolveLook from existing avatar, same root and same native composer; color/background/border-color/box-shadow only; static rather than animated glow; no layout, wrapper, stream, tool, runtime, event, reasoning or persistence edits. Local Chromium CSS control: unchanged composer bounding box on running attribute toggle, gradient and glow rendered, Stop trial-click passed, disabled Send remained disabled and unpainted. Isolated CSS control, not full app. Previous head c9ef578 run 47750755001 deterministic pass, 27 browser passes, one unrelated widget panel open-state failure; no baseline-green claim."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Extend existing streaming journey with employee accent matching avatar, gradient, native running-state glow, light/dark screenshots and selection restoration; desktop/mobile latency journey retains all original behavioral assertions plus gradient. Architecture principle explicitly prohibits duplicate interaction behavior. Inventory from 47763971611, stopped at stale ledger; exact-head browser acceptance pending."
         }
       ],
       "changes": [
         {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66",
+          "after": "64f9c3c2f3e3785a6750d3047001cec84f567689d8478623d63c48aa13fcf772"
+        },
+        {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
           "after": "27636069bcc26843e8b86fd87bb4b7673cd40db0f6f81bce87ed8b713dbcbcf4"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66",
+          "after": "64f9c3c2f3e3785a6750d3047001cec84f567689d8478623d63c48aa13fcf772"
         },
         {
           "id": "artifact:app/api/employee-mcp/route.ts",
@@ -7474,7 +7492,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "dd7bde5cf4129d27161a68e4dfef7a4fd831036bf6cc4b43e92500980ffb40b0"
+          "after": "ca84dbe8a98ecc1b8099a8c5984ab32679018faa1c9f3eb7be7ed01646902e02"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7619,7 +7637,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
           "before": null,
-          "after": "27a3407f85225ff611658db5faae8ff5eb72d420a0729a2a6d162759a067e4f6"
+          "after": "cd72d05c6416030b43c7c06e9ab22b6880203222fdd2021d4667b7c0b674cbba"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
@@ -7699,7 +7717,7 @@
         {
           "id": "artifact:src/presentation/design/index.css",
           "before": "072c03a95dc4a16210d0fcc9b95240deea66debdfeabb5ffea870492c773ebc7",
-          "after": "fcb758772b00f317cdde0f1f71d6284a868909f9f282f3915e22ff69308f09a4"
+          "after": "92a536129bb4a808375c2eca9a13fe84b33f11541c5de32d5f2bc100098584be"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
@@ -7714,7 +7732,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": "907ec65177127af0b71bfb83daaa8827fb7a7ee9c6ac258eddc0ec71a3dd3b2e",
-          "after": "72da50f9b18f683052a6e43ac94deff7aecdc091f17915ac1490f636086c9a8c"
+          "after": "a2ebc10ce8f1ffde8553594a2a0013ea0fc643b1dfb2d196a82309024e3211c1"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
@@ -7944,7 +7962,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/index.css",
           "before": "09fde01f0308c896ec39b4a5a3246cfb66fd03c20fbe4030d12c2a325a8205c6",
-          "after": "dbd1f434c890398c8c90050eee60abd110ef762d2cddcdc5b9831e29ee0521bc"
+          "after": "1cc60da839e5654c16069b995bf7bd223270a9337dd0a537f12b86c3294e45bf"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
