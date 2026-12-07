@@ -18,6 +18,7 @@ const workforceSkillTemplate = "fixture-professional-skills-template";
 const workforceSkillRefs = ["experiential-learning","finance","general-management","operations","people-management","revenue-growth"].map(name => ({type:"skill_reference",skill_id:"fixture-"+name,version:"1",name:"cafe-"+name,description:"Recorded professional Skill"}));
 
 function pgBin(name) {
+  if (process.env.PR45_TEST_PG_BIN) return path.join(process.env.PR45_TEST_PG_BIN,name);
   for (const dir of ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/local/bin", "/usr/bin"]) {
     if (fs.existsSync(path.join(dir, name))) return path.join(dir, name);
   }
@@ -46,9 +47,18 @@ async function startPostgres() {
   const db = new Client({ host: "127.0.0.1", port, user: "postgres", database: "aicafe_app_fixture" });
   await db.connect();
   // Run the shared transaction-scoped revocation proof before fixture roles exist.
+  if (process.env.PR45_TEST_PG_BIN && !fs.existsSync(pgBin("psql"))) {
+    // Same transaction-scoped SQL proof, using the existing pg client where
+    // the test-only binary package does not include the psql front end.
+    const sql=fs.readFileSync(path.join(root,"supabase/tests/employee_pos_reader_revocation.sql"),"utf8")
+      .split("\n").filter(line=>!line.startsWith("\\set ")).map(line=>line.startsWith("\\ir ")
+        ? fs.readFileSync(path.resolve(root,"supabase/tests",line.slice(4)),"utf8") : line).join("\n");
+    await db.query(sql);
+  } else {
   execFileSync(pgBin("psql"), ["-X", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
     "-p", String(port), "-U", "postgres", "-d", "aicafe_app_fixture",
     "-f", path.join(root, "supabase/tests/employee_pos_reader_revocation.sql")], { stdio: "inherit" });
+  }
   await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
   // The owner browser fixture uses stock PostgreSQL. The separate workforce regression
   // loads upstream PGMQ and exercises the entire revocation migration chain.
@@ -1024,7 +1034,7 @@ async function verifyHostedTaskSecurity(app,{bearer,ids}) {
   log("PASS");
 }
 
-module.exports = { startApp, seed, verifyEmployeeMcp, verifyHostedTaskSecurity, ownerEmail, ownerPassword, businessId };
+module.exports = { startPostgres, startApp, seed, verifyEmployeeMcp, verifyHostedTaskSecurity, ownerEmail, ownerPassword, businessId };
 
 if (require.main === module) {
   (async () => {
