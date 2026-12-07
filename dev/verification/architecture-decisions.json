@@ -7423,6 +7423,10 @@
         {
           "path": "src/presentation/managed-conversation-adapter.ts",
           "observation": "ddb4471 uses the narrowed native item after function-result handling, resolving the TS2345 reported by run 47737560434. Run 47737801467 emitted the refreshed architecture fingerprints but did not reach tests; no pass claimed."
+        },
+        {
+          "path": "dev/verification/owner-app.config.cjs",
+          "observation": "Existing pinned Playwright 1.65.0 browser fixture uses official list reporter printFailuresInline and retain-on-failure traces. Prior exact-head owner-app run 47737918564 timed out at 25 minutes after repeated failures with no final trace summary; diagnostics preserve assertion details without modifying tests, timeouts, browser runtime, product or authorization. Architecture inventory from 47741534414; no test pass claimed."
         }
       ],
       "changes": [
@@ -7445,6 +7449,11 @@
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
           "after": "7babb8f367f4ac23738da0be69450160a66c2facf234f9433092b24e5ef3c47e"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.config.cjs",
+          "before": "4f2891d8ea3d7a7c32663751dc45a9890834532649613a93871a1296f64c61c2",
+          "after": "afc7008c6d115cceab6e755af72c44121106e500c694164b7ca8142417a64d9f"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
