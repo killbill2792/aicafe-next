@@ -89,8 +89,13 @@ it("uses the upstream spec state option to preserve version and next patch exact
   expect(await tools.render_spec.execute({title:"stock",spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Count",value:"10"}}}}})).toMatchObject({ok:true});
   expect(await tools.render_spec.execute({title:"stock",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"20"})})).toMatchObject({ok:true});
   const seeded=new Map(structuredClone([...source]));
+  const connectedState=new Map(structuredClone([...source]));
+  const connected=createPresentationTools(connectedState);
   const resumed=createSpecTools(catalog,{specs:seeded});
   const patch={title:"stock",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"30"})};
-  expect(await resumed.render_spec.execute(patch)).toEqual(await tools.render_spec.execute(patch));
+  const expected=await tools.render_spec.execute(patch);
+  expect(await resumed.render_spec.execute(patch)).toEqual(expected);
+  expect(await connected.render_spec.execute(patch)).toEqual(expected);
+  expect([...connectedState]).toEqual([...source]);
   expect([...seeded]).toEqual([...source]);expect(source.get("stock")?.version).toBe(3);
 });

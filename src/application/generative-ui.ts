@@ -45,14 +45,16 @@ import type { AgentSessionItem } from "../ai/managed-agents";
 import { createSpecTools, specGuidanceModule, SPEC_TOOL_RESULTS_RULE } from "generative-frame/spec/tools";
 import { chartTool, diagrammaticGuidance } from "./diagrammatic";
 export { checkedChart, chartTool } from "./diagrammatic";
-export function createPresentationTools() {
+// Accept native spec state, including its version; never seed a widget registry from a lossy code-only list.
+// Saved native calls remain the source of truth until an authoritative spec snapshot exists.
+export function createPresentationTools(specs: NonNullable<NonNullable<Parameters<typeof createSpecTools>[1]>["specs"]> = new Map()) {
   const { catalog } = toSpecCatalog(employeeComponentSchemas);
   // Use the upstream binding rule rather than copying authorized tool results into specs.
   const specOptions = { customRules: [SPEC_TOOL_RESULTS_RULE] };
   return createWidgetTools({
     guidance: { cdnOrigins: [], connectOrigins: [], fontOrigins: [], fontStyleOrigins: [], allowEval: false },
     modules: [specGuidanceModule(catalog, specOptions), diagrammaticGuidance],
-    extraTools: { ...createSpecTools(catalog, specOptions), render_chart: chartTool },
+    extraTools: { ...createSpecTools(catalog, { ...specOptions, specs }), render_chart: chartTool },
   });
 }
 
