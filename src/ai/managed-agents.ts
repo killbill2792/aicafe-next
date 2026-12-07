@@ -286,11 +286,10 @@ export class ManagedAgents {
       && updated.agent.tools.some(tool => tool.type === "history" && tool.store_id === stores.history);
   }
 
-  async createSession(input: ConversationInput) {
-    const tools = this.withNativeDiscovery(input.hosted === false
-      ? input.tools.filter(tool => tool.type !== "computer_use")
-      : input.tools.some(tool => tool.type === "computer_use")
-        ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
+  // Provisioning has a native idempotency key; session creation does not.
+  // The caller reserves its existing receipt before this operation and marks
+  // session dispatch only after the environment has been confirmed.
+  async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata">) {
     const hosted = { type: "openai_hosted" as const, desktop: { enabled: true }, network: { access: "enabled" as const },
       ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
       ...(input.files?.length ? { files: input.files } : {}) };
@@ -301,13 +300,21 @@ export class ManagedAgents {
     // operator-configured size on the supported inline native path.
     const receipt = [input.metadata.business_id, input.metadata.employee_id,
       input.metadata.kind, input.metadata.requester, input.metadata.request];
-    const environment = input.hosted === false ? { type: "none" as const }
+    return input.hosted === false ? { type: "none" as const }
       : !this.sessionOptions.containerSize && receipt.every(Boolean)
       ? { type: "openai_hosted" as const, environment_id: (await this.api.environments.create({
           environment: hosted,
           "Idempotency-Key": "aicafe-env-" + createHash("sha256").update(JSON.stringify(receipt)).digest("hex"),
         }, { maxRetries: 0 })).id }
       : { ...hosted, ...(this.sessionOptions.containerSize ? { container_size: this.sessionOptions.containerSize } : {}) };
+  }
+
+  async createSession(input: ConversationInput, prepared?: Awaited<ReturnType<ManagedAgents["prepareSessionEnvironment"]>>) {
+    const tools = this.withNativeDiscovery(input.hosted === false
+      ? input.tools.filter(tool => tool.type !== "computer_use")
+      : input.tools.some(tool => tool.type === "computer_use")
+        ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
+    const environment = prepared ?? await this.prepareSessionEnvironment(input);
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, multi_agent: { enabled: true }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault

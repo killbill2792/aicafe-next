@@ -166,6 +166,13 @@ function emulator() {
   const subscribers = new Map();
   const reconnectProofs = new Map();
   let webhook;
+  let loseEnvironmentAcknowledgement=false, heldHostedInput;
+  const holdNextHostedInput=()=>{
+    let release;
+    const gate={entered:false,wait:new Promise(resolve=>{release=resolve;}),release:()=>release()};
+    heldHostedInput=gate;
+    return gate;
+  };
   const handoffProof = { rootCalls:0, inputKeys:[], resultKeys:[], deliveries:[], childIds:[] };
   const signDelivery=(sessionId,type)=>{
     const webhookId=id("evt"), timestamp=String(now());
@@ -183,7 +190,7 @@ function emulator() {
     const deliver=async(attempt=0)=>{
       try{
         const res=await replay();
-        handoffProof.deliveries.push({type,status:res.status});
+        handoffProof.deliveries.push({type,sessionId,status:res.status});
         if(!res.ok&&attempt<4)setTimeout(()=>void deliver(attempt+1),500);
       }catch{if(attempt<4)setTimeout(()=>void deliver(attempt+1),500);}
     };
@@ -460,6 +467,10 @@ function emulator() {
       const envId=id("env");
       environments.set(envId,{configuration});
       environmentKeys.set(key,envId);
+      if(loseEnvironmentAcknowledgement){
+        loseEnvironmentAcknowledgement=false;
+        return send(503,{error:{message:"Synthetic lost environment acknowledgement"}});
+      }
       return send(200,{id:envId,status:"ready"});
     }
     if (p === "/agents/sessions" && req.method === "POST") {
@@ -688,9 +699,16 @@ function emulator() {
           }
           if(s.metadata.aicafe_hosted_parent&&input.startsWith("Delegated native task (")){
             if(!nativeKey)return send(400,{error:{message:"Expected native child idempotency"}});
+            const held=heldHostedInput;
+            if(held){heldHostedInput=undefined;held.entered=true;await held.wait;}
             (s.handoffKeys??=new Set()).add(nativeKey);handoffProof.inputKeys.push(nativeKey);
             s.privateSignIn=input.includes("Fixture on-demand browser private");
-            const turn=id("turn");s.items.push(...messages.map(m=>({...m,turn_id:turn})));s.turns.push({id:turn,status:"waiting",subagent_id:null});
+            const turn=id("turn");s.items.push(...messages.map(m=>({...m,turn_id:turn})));s.turns.push({id:turn,status:held?"in_progress":"waiting",subagent_id:null});
+            if(held){
+              s.status="in_progress";s.required=[];
+              emit(s.id,{type:"agent.session.turn.in_progress",turn_id:turn,turn:{id:turn,subagent_id:null}});
+              continue;
+            }
             if(!s.browserApproved){
               s.status="requires_action";s.required=[{type:"computer_use_approval_request",request_id:id("req"),turn_id:turn,request:{type:"browser_origin_access",origin:"https://reports.example.test",reason:"Read reports"}}];
               emit(s.id,{type:"agent.session.requires_action",session:sessionView(s)});
@@ -748,7 +766,9 @@ function emulator() {
     send(404, { error: { message: "Emulator route not implemented: " + req.method + " " + p } });
   };
   return { handler, sessions, automations, agents, vaults, credentials, memoryStores, historyStores,
-    signDelivery,
+    signDelivery, holdNextHostedInput,
+    loseNextEnvironmentAck:()=>{loseEnvironmentAcknowledgement=true;},
+    environmentCount:()=>environments.size,
     setWebhook:(url,secret)=>{webhook={url,secret};} };
 }
 
@@ -960,6 +980,47 @@ async function verifyHostedTaskSecurity(app,{bearer,ids}) {
   const send=async (id,task="Fixture on-demand browser first")=>{const r=await call(route(id),{key:crypto.randomUUID(),content:[{type:"input_text",text:task}]});assert.equal(r.status,202,await r.clone().text());return until(()=>[...api.sessions.values()].find(s=>s.metadata.aicafe_hosted_parent===id&&s.required?.length),"child approval");};
   const hook=(sessionId,type="agent.session.action_required",bad=false)=>{const replay=api.signDelivery(sessionId,type);return ()=>replay(bad);};
   const proof=()=>fetch(app.agents.url.replace(/\/v1$/,"")+"/fixture/hosted-task-proof").then(r=>r.json());
+  // Environment create may succeed while its acknowledgement is lost. The
+  // session receipt must stay reserved, and the native key must resume it.
+  const nativeCount=api.environmentCount(), sessionCount=api.sessions.size;
+  const recoveredRequest={requestId:crypto.randomUUID(),title:"Lost native environment acknowledgement",input:"Fixture ordinary recovery",hosted:true};
+  const createPath="/api/workforce/"+ids.Luna+"/conversations";
+  api.loseNextEnvironmentAck();
+  assert.equal((await call(createPath,recoveredRequest)).status,502);
+  assert.equal(api.environmentCount(),nativeCount+1);
+  assert.equal(api.sessions.size,sessionCount);
+  const reserved=(await app.pg.db.query("select dispatched,native_id from aicafe_workforce.work_requests where business_id=$1 and request_id=$2",[businessId,recoveredRequest.requestId])).rows[0];
+  assert.deepEqual(reserved,{dispatched:false,native_id:null});
+  const recovered=await call(createPath,recoveredRequest);
+  assert.equal(recovered.status,201,await recovered.clone().text());
+  assert.equal(api.environmentCount(),nativeCount+1);
+  assert.equal(api.sessions.size,sessionCount+1);
+  const created=await recovered.json();
+  const replayed=await call(createPath,recoveredRequest);
+  assert.equal(replayed.status,201);assert.equal((await replayed.json()).id,created.id);
+  log("lost environment acknowledgement recovered with same native key, one session");
+  // Hold acceptance of the already-sent native child input until the parent
+  // cancellation and its idle webhook have both completed. The child starts
+  // silently in progress, so only post-dispatch reconciliation can stop it.
+  const racingRoot=await create("Cancellation during native POST");
+  const gate=api.holdNextHostedInput();
+  const raceProof=await proof();
+  try{
+    const sent=await call(route(racingRoot),{key:crypto.randomUUID(),content:[{type:"input_text",text:"Fixture on-demand browser race"}]});
+    assert.equal(sent.status,202);
+    await until(()=>gate.entered,"native POST entered before cancellation");
+    const racingChild=[...api.sessions.values()].find(s=>s.metadata.aicafe_hosted_parent===racingRoot);
+    assert(racingChild);assert.equal(racingChild.status,"idle");
+    const idleDeliveries=()=>proof().then(p=>p.deliveries.filter(d=>d.sessionId===racingRoot&&d.type==="agent.session.idle"&&d.status===204).length);
+    const beforeIdle=await idleDeliveries();
+    assert.equal((await call(route(racingRoot)+"/cancel",{})).status,202);
+    await until(async()=>await idleDeliveries()>beforeIdle,"parent idle webhook acknowledged before child acceptance");
+    assert.equal(racingChild.status,"idle");
+    gate.release();
+    await until(()=>racingChild.status==="idle"&&racingChild.turns.at(-1)?.status==="cancelled","post-dispatch native cancellation");
+    assert.equal((await proof()).resultKeys.length,raceProof.resultKeys.length);
+    log("cancellation races native input acceptance; post-dispatch child cancelled");
+  }finally{gate.release();}
   const root=await create("Security replay probe"), child=await send(root);
   const before=await proof();assert.equal(before.children.filter(c=>c.parent===root).length,1);
   const invalid=await hook(root,"agent.session.action_required",true)();assert.equal(invalid.status,401);log("invalid webhook signature rejected");
