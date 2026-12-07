@@ -14,12 +14,10 @@ const routine = z.discriminatedUnion("type", [
   z.object({ type: z.literal("once"), name: text, run_at: z.number().int().positive(), instructions: text }),
   z.object({ type: z.literal("periodic"), name: text, expression: text, timezone: text, instructions: text }),
 ]);
-const lesson = z.object({ topic: text, lesson: text, source: text });
 const appearance = z.object({
   kind: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable(),
 });
-const changeLesson = z.object({ revision: z.number().int().positive(), replacement: lesson.optional() });
 
 async function input<T>(request: Request, schema: z.ZodType<T>) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
@@ -238,25 +236,12 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (operation === "routines") return await schedules(request, workforce, owner, employee, child);
     if (operation === "lessons") {
-      if (workforce.nativeLearning) {
-        if (request.method === "GET" && !child) return json({ lessons: await workforce.nativeLessons(owner, id) });
-        if (request.method === "PATCH" && child) {
-          const { revision, scope, replacement } = await input(request, z.object({
-            revision: z.number().int().positive(), scope: z.enum(["private", "cafe"]), replacement: z.object({ content: text }).optional(),
-          }));
-          return json(await workforce.reviseNativeLesson(owner, id, child, scope, revision, replacement?.content));
-        }
-      }
-      if (!workforce.nativeLearning && request.method === "GET" && !child) {
-        return await workforce.withEmployeeRead(owner, id, async (current, connection) =>
-          json({ lessons: await workforce.store.lessons(current, connection) }));
-      }
-      if (!workforce.nativeLearning && request.method === "PATCH" && uuid.safeParse(child).success) {
-        const { revision, replacement } = await input(request, changeLesson);
-        const result = await workforce.withEmployeeRead(owner, id, (current, connection) =>
-          workforce.store.reviseLesson(current, child, revision, "owner", replacement, connection));
-        if (!result) throw new AccessError(409, "That lesson has already changed or is unavailable.");
-        return json(replacement ? result : { id: child, revision: result.revision, retired: true });
+      if (request.method === "GET" && !child) return json({ lessons: await workforce.nativeLessons(owner, id) });
+      if (request.method === "PATCH" && child) {
+        const { revision, scope, replacement } = await input(request, z.object({
+          revision: z.number().int().positive(), scope: z.enum(["private", "cafe"]), replacement: z.object({ content: text }).optional(),
+        }));
+        return json(await workforce.reviseNativeLesson(owner, id, child, scope, revision, replacement?.content));
       }
     }
     throw new AccessError(404, "Employee operation unavailable.");

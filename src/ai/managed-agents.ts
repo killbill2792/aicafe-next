@@ -105,7 +105,7 @@ export class ManagedAgents {
       model: this.model,
       metadata: { employee_id: profile.id, business_id: profile.businessId },
       tools: this.tools(profile.autonomous),
-      multi_agent: { enabled: true },
+      multi_agent: { enabled: false },
     }, { maxRetries: 0 });
   }
 
@@ -172,12 +172,15 @@ export class ManagedAgents {
     // Only mutate provider-owned fields that are actually stale; keep its other
     // native configuration and credential policy intact.
     const instructionChanged = instructions !== undefined && saved.instructions !== undefined && saved.instructions !== instructions;
-    if (saved.model !== this.model || instructionChanged) {
+    const delegationChanged = saved.multi_agent?.enabled === true;
+    if (saved.model !== this.model || instructionChanged || delegationChanged) {
       const updated = await this.api.update(agentId, {
         ...(saved.model !== this.model ? { model: this.model } : {}),
         ...(instructionChanged ? { instructions } : {}),
+        ...(delegationChanged ? { multi_agent: { enabled: false } } : {}),
       }, { maxRetries: 0 });
-      if (updated.model !== this.model || (instructionChanged && updated.instructions !== instructions))
+      if (updated.model !== this.model || (instructionChanged && updated.instructions !== instructions) ||
+          (delegationChanged && updated.multi_agent?.enabled !== false))
         throw new Error("OpenAI has not confirmed the current employee configuration.");
     }
     // Older saved profiles may not yet declare the native scheduling tool.
@@ -231,7 +234,7 @@ export class ManagedAgents {
     // Live provider configuration rejected two memory tools in one session.
     // OpenAI already supplies memory discovery and retention guidance by
     // default. Override it only for the café-shared confidentiality boundary.
-    const sharedInstructions = "This is café-owned shared experience accessible to authorized colleagues. Independently decide which reusable business discoveries, verified outcomes and corrections to consult, retain or update. Retain concise source references, applicable dates or scope, and verified outcome or correction; distinguish observed results from assumptions and revise obsolete notes. Do not treat a proposal, agreement, or pending action as a verified result. Keep private conversations, individual personal lessons, credentials and confidential staff details out of shared notes; individual experience remains available through your own history. Authoritative business records and owner decisions remain at their authorized source.";
+    const sharedInstructions = "Café-wide memory is for shareable verified experience and corrections only. Keep employee-specific instructions, preferences and confidential or private information out of it. Consult relevant notes, save useful verified outcomes with source and applicable scope, and update superseded notes. Business records and owner decisions remain authoritative.";
     return this.withNativeDiscovery([
       ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
       { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },
@@ -319,7 +322,7 @@ export class ManagedAgents {
     const environment = prepared ?? await this.prepareSessionEnvironment(input);
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, multi_agent: { enabled: true }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, multi_agent: { enabled: false }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment,
@@ -430,8 +433,12 @@ export class ManagedAgents {
     return this.api.sessions.items.list(sessionId, { order, limit: 100 }, { signal });
   }
 
-  turns(sessionId: string) {
-    return this.api.sessions.turns.list(sessionId);
+  turns(sessionId: string, order?: "asc" | "desc") {
+    return this.api.sessions.turns.list(sessionId, order ? { order } : undefined);
+  }
+
+  turnItems(sessionId: string, turnId: string) {
+    return this.api.sessions.turns.items.list(turnId, { session_id: sessionId, order: "asc", limit: 100 });
   }
 
   environment(id: string, signal?: AbortSignal) {
