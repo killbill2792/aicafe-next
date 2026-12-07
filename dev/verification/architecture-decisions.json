@@ -7415,6 +7415,10 @@
         {
           "path": "dev/verification/app-fixture.cjs",
           "observation": "Initial synthetic async turn can remain active during independent work, without waiting for browser result. Adapter test verifies result during active turn and rejects mismatched turn. Run 47735887076 emitted 101 exact fingerprints then failed architecture gate before tests; no exact-head test pass asserted."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "98eeaa2 corrects the event type against OpenAI Node SDK v7.65.0 AgentSessionTurnItemAddedEvent.item (AgentSessionItem), whereas item.done is AgentOutputItem and excludes function_call_output. The previous run 47736046404 failed TypeScript; fixture now emits the input item on the native added event. Exact architecture inventory from run 47737366830; test results not yet established."
         }
       ],
       "changes": [
@@ -7436,7 +7440,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
-          "after": "13b24593626217f2bcee3eca0ff24545e19e40e2f14ba1564cfcbe6fcc2e2f7e"
+          "after": "7babb8f367f4ac23738da0be69450160a66c2facf234f9433092b24e5ef3c47e"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -7461,7 +7465,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "e581772364acf492bf0978d083850e83d16d5fbd328eb63283288010a43ab480",
-          "after": "7b473dc8001f1493c8a2ee4229384e841b319447f0bc4ee191cecbe575e29c58"
+          "after": "3e9e832999dd637beb8ab1637ba0c0b29e2183d357bd9dd80bee58d084e51010"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -7471,7 +7475,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "054b300e0efff2b2b67f1f8202002bb3df88ad8df6b3472782ec4c214ce1c4cf",
-          "after": "e3cf99ba1f97df266acae2685d34f2b2130f267181610bd9e7f342e249e362e5"
+          "after": "7839e7a76f8a5bc0bcd6ac8cd9ab440d03f5de4ddd201a960cbe62af3e360584"
         },
         {
           "id": "artifact:src/application/generative-ui.test.ts",
@@ -7681,12 +7685,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "edae74c6e37f58b0e9b40e0a3c4a29eba8d75d7d4eee198cfc311dab575c364c"
+          "after": "0f9a438b6aaf74c3185d60423c73016187fbc4b99570c53abd32c4f2f8eb0455"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "4ad1a202249a04d8c83ceabc180fe8b6e02dbe561a7c00006ef8c2a9c5c562f0"
+          "after": "fc4c6316f0676cf6ef157212fa30ba03a042aa9687a7730c784b45dcf6336a5d"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -7834,11 +7838,6 @@
           "after": "2d11d6284ffd7f5c017f1b2f6ecca34a7e69475bb94e3c046bfa85d245de1b53"
         },
         {
-          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
-          "before": "8ea7673c5a6da8a8394a7b08b9ef746dd47bd90dedcd18c0aa8ea3aba69972c1",
-          "after": "d1a07c3ec2dd33a61dd88eb4e65b570a474148241bef12d915df1a5f4fa8378a"
-        },
-        {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
           "after": "bd1bad10b9f51848fa1273888388049179adc97ffd4b1ea5c9aba263b579bb0a"
@@ -7846,7 +7845,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "406f93e985311cb6eacdac7bd738b5b89d21ef22f392019f7f3ab0540520562a",
-          "after": "27c88b626cd2fbcc35004255a8a554a38427c2b5aae401bfbf313bda3aad75ad"
+          "after": "ff28d1fcee3967c50dec63437681a30993a12956e0d1f2a7233920b5d50b8c09"
         },
         {
           "id": "public-interface:src/application/generative-ui.ts",
