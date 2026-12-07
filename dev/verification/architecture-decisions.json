@@ -7427,6 +7427,14 @@
         {
           "path": "dev/verification/owner-app.config.cjs",
           "observation": "Existing pinned Playwright 1.65.0 browser fixture uses official list reporter printFailuresInline and retain-on-failure traces. Prior exact-head owner-app run 47737918564 timed out at 25 minutes after repeated failures with no final trace summary; diagnostics preserve assertion details without modifying tests, timeouts, browser runtime, product or authorization. Architecture inventory from 47741534414; no test pass claimed."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Retrieved actual failed browser artifact 16025259905 from 47737918564: Home screenshot shows a ~68px clipped strip; native Playwright error logs show header intercepting clicks on suggestion, employee picker and Send. Existing CanvasSplit display:contents adapter in app layer lost to upstream utility flex, causing nested preview layout. Move existing rule into utilities layer, retaining upstream CanvasSplit and owner grid. Local Chromium 144 + Python Playwright isolated cascade control reproduced main height 0 then 900px after moving rule; native trial button interaction passed. This is not exact-product browser execution."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "New exact desktop layout assertion compares main and rail height, plus native Playwright trial click on actual Home decision, before screenshots. Existing test assertions untouched; not yet verified on exact head. 47742141633 produced current architecture fingerprints then stopped at gate."
         }
       ],
       "changes": [
@@ -7458,7 +7466,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "caf89549382d7a4696d9109653d111c0c16cc9152ba0e3ccd0f37cfa8f6806e7"
+          "after": "accc91edd8f003518aa97fce2c260dc5dbeb9d78fba01c13272e2ed24a4baa45"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7681,9 +7689,14 @@
           "after": "2c15c2c0a39ae24e639cbb7ca7a1cd42a6c875a5d19e20f8e59a90681da8beef"
         },
         {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "072c03a95dc4a16210d0fcc9b95240deea66debdfeabb5ffea870492c773ebc7",
+          "after": "fcb758772b00f317cdde0f1f71d6284a868909f9f282f3915e22ff69308f09a4"
+        },
+        {
           "id": "artifact:src/presentation/design/system.css",
           "before": "d8253e96215fc184cba60f4f1fa740c41115820275c8b53b2ad8c74c90a9c5d1",
-          "after": "516d3b978b1b70093b114675f799d03816c5df3728a463573e1f6ff397a00d92"
+          "after": "f6407f33ce8e559f489a4fc9e60ae75da900e5280d2bec7d09b9071a68abeaa1"
         },
         {
           "id": "artifact:src/presentation/documents.tsx",
@@ -7921,9 +7934,14 @@
           "after": null
         },
         {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "09fde01f0308c896ec39b4a5a3246cfb66fd03c20fbe4030d12c2a325a8205c6",
+          "after": "dbd1f434c890398c8c90050eee60abd110ef762d2cddcdc5b9831e29ee0521bc"
+        },
+        {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
-          "after": "a961c81d0ca1bd0234df64dc9df90937ad79632a687cb86fc8cf65980a86a997"
+          "after": "6225e54ca3a3a12453ba76b1b8881e0deeb868d346f300979c63fc6eb9994f6c"
         },
         {
           "id": "wire-format:src/integration/business-mcp.ts",
