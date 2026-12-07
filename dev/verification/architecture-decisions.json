@@ -7435,6 +7435,14 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "New exact desktop layout assertion compares main and rail height, plus native Playwright trial click on actual Home decision, before screenshots. Existing test assertions untouched; not yet verified on exact head. 47742141633 produced current architecture fingerprints then stopped at gate."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Run 47742267448: 26 browser passes, two failures. Downloaded artifact 16026164764 with actual DOM snapshots/traces: widget opens with total 5 but closes to a reset iframe; native Element.moveBefore preserves iframe state only when both nodes are connected (https://developer.mozilla.org/en-US/docs/Web/API/Element/moveBefore). Return portal host during old React layout-effect cleanup before its later sibling panel is deleted; no new widget state or renderer. Exact-head verification required."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Same run Interactables trace shows successful full native version restore (both title Fixture stock draft and body First version), while assertion incorrectly selects revised title. Assert latest editable restored original title and body. Rich journey now follows up in an existing thread so fixture streams events; capture actual reasoning, commentary/tool and final-answer screenshots, pending/answered owner prompt, restored draft. Official Playwright trace on for successful journeys as well; existing assertions retained. Native Interactables version semantics: https://www.assistant-ui.com/docs/tools/interactables. 47750641508 emitted exact fingerprints but stopped at stale architecture ledger, no pass claimed."
         }
       ],
       "changes": [
@@ -7461,12 +7469,12 @@
         {
           "id": "artifact:dev/verification/owner-app.config.cjs",
           "before": "4f2891d8ea3d7a7c32663751dc45a9890834532649613a93871a1296f64c61c2",
-          "after": "afc7008c6d115cceab6e755af72c44121106e500c694164b7ca8142417a64d9f"
+          "after": "c063558263fb7385a262e041ed2c1cce4ca710391305c949a10f1075f9f8fbc8"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "accc91edd8f003518aa97fce2c260dc5dbeb9d78fba01c13272e2ed24a4baa45"
+          "after": "dd7bde5cf4129d27161a68e4dfef7a4fd831036bf6cc4b43e92500980ffb40b0"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -7721,7 +7729,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b",
-          "after": "b3a94d6b47128617cf3651f4a9c238ca7e63a09291274b3b6f6d65edc82857b2"
+          "after": "315285b6ab96573b47efc2bbbf19dbfbe0eb9b9a73b177618ea747dddff267f5"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
