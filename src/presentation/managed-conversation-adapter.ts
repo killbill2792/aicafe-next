@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
-  type ThreadMessageLike, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot,
+  type ThreadMessageLike, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot, type Unstable_InteractableSnapshotEntry,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
@@ -131,16 +131,37 @@ function readQuote(text: string): { quote?: string; text: string } {
   return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), text: lines.slice(end + 1).join("\n") };
 }
 
+// Managed Sessions stores input content, not Assistant UI's custom metadata.
+// Invert only the separate canonical native snapshot block, and verify the
+// round trip with the upstream formatter; native Interactables folds history.
+function readNativeSnapshots(text: string): Unstable_InteractableSnapshotEntry[] | undefined {
+  try {
+    return text.split("\n").map(line => {
+      const full = /^\[Current state of "(.*)" \(id: ("(?:[^"\\]|\\.)*")\): (.+)\]$/.exec(line);
+      const partial = /^\[State of "(.*)" \(id: ("(?:[^"\\]|\\.)*")\) changed — updated fields: (.+); fields not listed are unchanged\]$/.exec(line);
+      const match = full ?? partial;
+      if (!match) throw new Error("Not a native snapshot");
+      const entry: Unstable_InteractableSnapshotEntry = {
+        name:match[1], id:JSON.parse(match[2]), state:JSON.parse(match[3]), ...(partial ? {partial:true} : {}),
+      };
+      if (unstable_formatInteractableSnapshot(entry) !== line) throw new Error("Not canonical");
+      return entry;
+    });
+  } catch { return undefined; }
+}
+
 function userMessage(item: Extract<ConversationItem, { type: "message" }>): ThreadMessageLike {
   const content: ThreadPart[] = [];
   const attachments: ThreadAttachment[] = [];
   let quote: string | undefined;
+  let snapshots: Unstable_InteractableSnapshotEntry[] | undefined;
   item.content.forEach((part, index) => {
     const id = `${item.id}:${index}`;
     if (part.type === "input_image") {
       attachments.push({ id, type: "image", name: "Image", contentType: "image/*", status: { type: "complete" }, content: [{ type: "image", image: part.image_url }] });
       return;
     }
+    if (index > 0 && index === item.content.length - 1 && (snapshots = readNativeSnapshots(part.text))) return;
     const file = fileEnvelope.exec(part.text);
     if (file) {
       attachments.push({ id, type: "document", name: unescapeName(file[1]), contentType: "text/plain", status: { type: "complete" }, content: [{ type: "text", text: part.text }] });
@@ -152,7 +173,7 @@ function userMessage(item: Extract<ConversationItem, { type: "message" }>): Thre
   });
   return {
     id: item.id, role: "user", content, attachments,
-    metadata: { runId: item.turn_id, ...(quote !== undefined ? { custom: { quote: { text: quote, messageId: "" } } } : {}) },
+    metadata: { runId: item.turn_id, ...((quote !== undefined || snapshots) ? { custom: { ...(quote !== undefined ? {quote:{text:quote,messageId:""}} : {}), ...(snapshots ? {interactables:snapshots} : {}) } } : {}) },
   };
 }
 
