@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
-  type ThreadMessageLike,
+  type ThreadMessageLike, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
@@ -425,6 +425,14 @@ export function conversationInput(message: Pick<AppendMessage, "content" | "atta
     const first = content.findIndex((part) => part.type === "input_text" && !fileEnvelope.test(part.text));
     if (first === -1) content.unshift({ type: "input_text", text: quotedInput(quote, "") });
     else content[first] = { type: "input_text", text: quotedInput(quote, (content[first] as { text: string }).text) };
+  }
+  // Assistant UI stamps thread-scoped snapshots at explicit send time. Its
+  // documented other-backend adapter uses the native formatter, not a second
+  // state schema. Managed Sessions takes user input text/image only.
+  const snapshots = unstable_getInteractableSnapshots(message);
+  if (content.length && snapshots?.length) {
+    const context = snapshots.map(unstable_formatInteractableSnapshot).join("\n");
+    content.push({ type: "input_text", text: context });
   }
   return content;
 }

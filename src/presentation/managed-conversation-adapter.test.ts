@@ -334,3 +334,19 @@ it("passes original document bytes to native hosted files, not extracted text in
   expect(content).toEqual([{type:"input_text",text:"Summarize this"},{type:"input_text",text:`<attachment name="Sales report.pdf">\nOriginal file in the hosted workspace: /workspace/${mounted.name}\n</attachment>`}]);
   expect(toAssistantMessages({...initial,items:[{id:"u",turn_id:"t",type:"message",role:"user",phase:null,status:"completed",content}]} )[0]).toMatchObject({attachments:[{name:"Sales report.pdf"}]});
 });
+
+import { unstable_formatInteractableSnapshot } from "@assistant-ui/react";
+it("carries native Interactables snapshots in the same explicit Managed Sessions input, without an extra turn", () => {
+  const snapshots = [
+    {id:"draft-1",name:"draft",state:{quantity:3}},
+    {id:"draft-2",name:"draft",state:{quantity:5},partial:true},
+  ];
+  const metadata = {custom:{interactables:snapshots}};
+  const content = conversationInput({content:[{type:"text",text:"Review my changes"}],attachments:[],metadata} as never);
+  expect(content).toEqual([
+    {type:"input_text",text:"Review my changes"},
+    {type:"input_text",text:snapshots.map(unstable_formatInteractableSnapshot).join("\n")},
+  ]);
+  expect(conversationInput({content:[],attachments:[],metadata} as never)).toEqual([]);
+  expect(conversationInput({content:[{type:"text",text:"Next"}],attachments:[],metadata:{custom:{}}} as never)).toEqual([{type:"input_text",text:"Next"}]);
+});

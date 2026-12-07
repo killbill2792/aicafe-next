@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AssistantRuntimeProvider, MessageNotSentError, AuiConfig, Suggestions, Tools, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, MessageNotSentError, AuiConfig, Suggestions, Tools, unstable_Interactables, useAui, useAuiState, useRemoteThreadListRuntime } from "@assistant-ui/react";
 import { generativeToolkit } from "./rich";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
@@ -114,6 +114,7 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
   });
 
   const config = AuiConfig({
+    unstable_interactables: unstable_Interactables(),
     tools: Tools({ toolkit: generativeToolkit }),
     suggestions: Suggestions([
       { title: "What needs me?", label: "A quick status", prompt: "What needs my attention right now?" },
