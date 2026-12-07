@@ -367,14 +367,14 @@ it("only a live native preview is client-owned; saved or MCP calls cannot execut
 
 import { unstable_getInteractableVersions } from "@assistant-ui/react";
 it("restores native Interactables history from a saved Managed Sessions input without a second state store",()=>{
- const create:ConversationItem={type:"function_call",id:"create",call_id:"draft",turn_id:"t1",name:"document",status:"completed",arguments:{title:"Stock",markdown:"First"},output:{success:true}};
- const snapshots=[{id:"draft",name:"document",state:{markdown:"Owner edit"},partial:true}];
+ const create:ConversationItem={type:"function_call",id:"create",call_id:"draft",turn_id:"t1",name:"document_draft",status:"completed",arguments:{title:"Stock",markdown:"First"},output:{success:true}};
+ const snapshots=[{id:"draft",name:"document_draft",state:{markdown:"Owner edit"},partial:true}];
  const content=conversationInput({content:[{type:"text",text:"Revise"}],attachments:[],metadata:{custom:{interactables:snapshots}}} as never);
  const user:ConversationItem={type:"message",id:"owner",turn_id:"t2",role:"user",status:"completed",phase:null,content};
- const update:ConversationItem={type:"function_call",id:"update",call_id:"update-call",turn_id:"t2",name:"update_document",status:"completed",arguments:{id:"draft",title:"Revised"},output:{success:true,id:"draft"}};
+ const update:ConversationItem={type:"function_call",id:"update",call_id:"update-call",turn_id:"t2",name:"update_document_draft",status:"completed",arguments:{id:"draft",title:"Revised"},output:{success:true,id:"draft"}};
  const messages=toAssistantMessages({...initial,items:[create,user,update]}).map(message=>({...message,content:typeof message.content==="string"?[]:message.content}));
  expect(messages.find(message=>message.role==="user")).toMatchObject({content:[{type:"text",text:"Revise"}],metadata:{custom:{interactables:snapshots}}});
- expect(unstable_getInteractableVersions(messages,"draft","document").map(version=>({state:version.state,origin:version.origin}))).toEqual([
+ expect(unstable_getInteractableVersions(messages,"draft","document_draft").map(version=>({state:version.state,origin:version.origin}))).toEqual([
  {state:{title:"Stock",markdown:"First"},origin:"create"},
  {state:{title:"Stock",markdown:"Owner edit"},origin:"user-edit"},
  {state:{title:"Revised",markdown:"Owner edit"},origin:"update"},

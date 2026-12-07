@@ -402,3 +402,24 @@ it("delegates deferred function discovery to native tool search without duplicat
     expect(tools).toContainEqual(prompt);
   }
 });
+
+
+it("adds the native document update tool without replacing credentials or unrelated capabilities", async () => {
+  const mcp = {type:"mcp",server_label:"aicafe",credential_id:"cred",transport:{type:"http",server_url:"https://fixture.test/mcp"}};
+  const native = {id:"session-id",agent:{tools:[mcp,{type:"web_search"},{type:"computer_use"}]}};
+  const update = {name:"update_document_draft" as const,description:"Update editable document",parameters:{type:"object",properties:{id:{type:"string"},markdown:{type:"string"}}}};
+  const requests: unknown[] = [];
+  const client = new OpenAI({apiKey:"k",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async (_url,init)=>{
+    requests.push(JSON.parse(String(init?.body)));
+    return Response.json(native);
+  }});
+  const agents = new ManagedAgents(client,"m","https://fixture.test/mcp");
+  type Session = Parameters<typeof agents.updateDocumentTool>[0];
+  await agents.updateDocumentTool(native as unknown as Session,update,"scope","x-scope");
+  expect(requests).toEqual([{agent:{tools:[
+    {...mcp,transport:{...mcp.transport,headers:{"x-scope":"scope"}}},
+    {type:"web_search"},{type:"computer_use"},{...update,type:"function",async:true,defer_loading:true}
+  ]}}]);
+  await expect(agents.updateDocumentTool({...native,agent:{tools:[{...mcp,server_label:"unknown"}]}} as unknown as Session,update,"scope","x-scope")).rejects.toThrow("Cannot safely preserve");
+  expect(requests).toHaveLength(1);
+});

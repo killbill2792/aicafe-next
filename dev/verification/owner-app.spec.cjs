@@ -922,3 +922,37 @@ test("native chart renders and exports without using the hosted computer",async(
   expect(previewResponse.request().postDataJSON().output).toMatchObject({ok:true,blank:false,width:320,errors:[]});
   await expect(page.getByText("Fixture independent work continued.",{exact:true})).toBeVisible();
 });
+
+
+test("native Interactables document: create, owner edit, employee update, reload and restore",async({page},testInfo)=>{
+  test.skip(!desktop(testInfo));
+  test.setTimeout(120000);
+  await signIn(page);
+  const composer=page.locator(".aui-composer-root textarea");
+  // Establish an ordinary conversation before the async frontend call.
+  await composer.fill("Hello");
+  await composer.press("Enter");
+  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+  const created=page.waitForResponse(r=>r.url().endsWith("/tool-results")&&r.request().method()==="POST");
+  await composer.fill("Fixture editable document");
+  await composer.press("Enter");
+  expect((await created).status()).toBe(202);
+  const draft=page.locator(".document-workspace").filter({hasText:"Fixture stock draft"});
+  await draft.getByRole("button",{name:"Edit draft"}).click();
+  await draft.getByRole("textbox",{name:"Edit document draft"}).fill("Owner revised version");
+  await draft.getByRole("button",{name:"Preview",exact:true}).click();
+  await expect(draft.getByText("Owner revised version",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+  const submitted=page.waitForRequest(r=>r.method()==="POST"&&/\/api\/managed-conversations\/[^/]+$/.test(new URL(r.url()).pathname));
+  const updated=page.waitForResponse(r=>r.url().endsWith("/tool-results")&&r.request().method()==="POST");
+  await composer.fill("Fixture revise editable document");
+  await composer.press("Enter");
+  expect((await submitted).postDataJSON().documentTool).toMatchObject({name:"update_document_draft",parameters:{properties:{id:expect.any(Object),markdown:expect.any(Object)}}});
+  expect((await updated).status()).toBe(202);
+  const revised=page.locator(".document-workspace").filter({hasText:"Fixture revised stock draft"});
+  await expect(revised.getByText("Owner revised version",{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(revised.getByText("Owner revised version",{exact:true})).toBeVisible({timeout:30000});
+  await page.getByRole("button",{name:"Restore this version"}).first().click();
+  await expect(revised.getByText("First version",{exact:true})).toBeVisible();
+});

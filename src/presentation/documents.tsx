@@ -49,7 +49,7 @@ export function DocumentWorkspace({title, byline, markdown, plainText, onDraftCh
       <button className="chip-btn" disabled={editing} onClick={()=>void exportTables("csv")}>CSV</button>
       <button className="chip-btn" aria-label="Copy document" onClick={()=>void navigator.clipboard.writeText(draft).then(()=>setMessage("Copied"),()=>setMessage("Copy unavailable"))}>Copy</button>
     </div>
-    {editing && <><p className="foot">{onDraftChange ? "Your edits are shared with your employee on your next message." : "Local draft. Download to retain your edits; the original conversation remains unchanged."}</p><textarea aria-label="Edit document draft" value={draft} onChange={event=>setDraft(event.target.value)} rows={14} className="document-editor" /></>}
+    {editing && <><p className="foot">{onDraftChange ? "Your edits are shared with your employee on your next message." : "Local draft. Download to retain your edits; the original conversation remains unchanged."}</p><textarea aria-label="Edit document draft" readOnly={readOnly} value={draft} onChange={event=>setDraft(event.target.value)} rows={14} className="document-editor" /></>}
     <article className="doc printable-document" ref={report} hidden={editing}><h1>{title}</h1>{byline && <div className="byline">{byline}</div>}{plainText ? <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{draft}</pre> : <TextMessagePartProvider text={draft}><MarkdownText smooth={false}/></TextMessagePartProvider>}</article>
     {message && <p role="status" className="foot">{message}</p>}
   </div>;

@@ -213,7 +213,7 @@ function emulator() {
       s.turns.push({ id: childTurn, status: "completed", subagent_id: child });
       return [{ type: "send_subagent_input_call", id: id("call"), turn_id: turn, status: "completed", sender_agent_id: s.agentId, recipient_agent_id: child, content: [{ type: "input_text", text: "Inspect the reserve quantity" }] }, text(childTurn, "assistant", value, "final_answer")];
     };
-    return { turn, items: script.respond({ agent, session: s, input, answer, task, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), generated: (...a) => generated(turn,...a), reasoning: (...a) => reasoning(turn,...a), prompt: (...a) => prompt(turn, ...a), preview: args => ({...prompt(turn,args),name:"preview_widget"}), approve: (...a) => approvalRequest(turn, ...a) }) };
+    return { turn, items: script.respond({ agent, session: s, input, answer, task, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), generated: (...a) => generated(turn,...a), reasoning: (...a) => reasoning(turn,...a), prompt: (...a) => prompt(turn, ...a), preview: args => ({...prompt(turn,args),name:"preview_widget"}), document: (name,args) => ({...prompt(turn,args),name}), approve: (...a) => approvalRequest(turn, ...a) }) };
   }
 
   function completeTurn(s, input, { stream, answer }) {
@@ -222,7 +222,7 @@ function emulator() {
     const { turn, items: scripted } = reply(s, input, answer, continuing ? last.id : undefined);
     const pendingApproval = scripted.find((item) => item.type === "__approval");
     const items = scripted.filter((item) => item.type !== "__approval");
-    const preview = items.some(item=>item.type==="function_call"&&item.name==="preview_widget");
+    const preview = items.some(item=>item.type==="function_call"&&["preview_widget","document_draft","update_document_draft"].includes(item.name));
     if (!continuing) s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
     s.status = "in_progress"; s.active = now(); s.required = [];
     s.turns.at(-1).status = "in_progress";
@@ -475,7 +475,7 @@ function emulator() {
             const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
             s.items.push(result);
             s.required = (s.required ?? []).filter(action => action.call_id !== event.call_id);
-            if(call.name==="preview_widget"){emit(s.id,{type:"agent.session.turn.item.done",item:result});continue;}
+            if(["preview_widget","document_draft","update_document_draft"].includes(call.name)){emit(s.id,{type:"agent.session.turn.item.done",item:result});continue;}
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             continue;
           }
