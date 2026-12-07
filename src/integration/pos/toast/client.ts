@@ -4,7 +4,7 @@ import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {decryptToken,encryptToken} from "../security/tokenCrypto";
 
-export type ToastFailure = "invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"not_configured"|"too_many_payments";
+export type ToastFailure = "invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"pagination_invalidated"|"not_configured"|"too_many_payments";
 export class ToastApiError extends Error {
   constructor(public readonly category:ToastFailure, public readonly status?:number, public readonly retryAt?:string, public readonly toastCode?:string, public readonly toastMessage?:string) {
     super("Toast request failed: "+category);
@@ -307,6 +307,8 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
         }
         continue;
       }
+      if(res.status===409&&new URL(path,origin).searchParams.has("pageToken"))
+        throw new ToastApiError("pagination_invalidated",409);
       if(res.status===429) {
         const retryAt=toastRetryAt(res);
         await saveRetryAfter(retryAt, pinned);
@@ -333,10 +335,10 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
           rawMessage:undefined;
         throw new ToastApiError(generic.category,generic.status,generic.retryAt,toastCode,toastMessage);
       }
-      const nextPageToken=res.headers.get("Toast-Next-Page-Token");
+      const fixedPage=path.split("?",1)[0]==="/orders/v2/ordersBulk";
+      const nextPageToken=fixedPage?null:res.headers.get("Toast-Next-Page-Token");
       if(nextPageToken==="")throw new ToastApiError("invalid_response");
-      const nextPageQuery=path.split("?",1)[0]==="/orders/v2/ordersBulk"
-        ?toastNextPageQuery(res.headers.get("Link"),origin,path):null;
+      const nextPageQuery=fixedPage?toastNextPageQuery(res.headers.get("Link"),origin,path):null;
       opts.onResponse?.({status:res.status,nextPageToken,nextPageQuery});
       const raw=await res.json().catch(()=>{throw new ToastApiError("invalid_response");});
       const parsed=schema.safeParse(raw);

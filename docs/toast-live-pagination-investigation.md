@@ -9,12 +9,13 @@ Both reports observed repeated first-page reads. The #35 diagnostic also could n
 
 ## Authoritative provider behavior
 
-- Toast Configuration API and Kitchen API paginated reads use `pageToken` and the `Toast-Next-Page-Token` response header. Absence of the header means the provider has no next page. The old configuration `page`/`pageSize` parameters are deprecated and removed.
+- Toast Configuration API and Kitchen API paginated reads use `pageToken` and the `Toast-Next-Page-Token` response header. Absence of the header means the provider has no next page. The old configuration `page`/`pageSize` parameters are deprecated and removed. If configuration changes during pagination, Toast returns HTTP 409; restart from the first page without `pageToken` rather than combining pages from different snapshots.
 - Toast Orders `/ordersBulk` uses fixed-size `page`/`pageSize` pagination and a `Link` response header. The continuation is the link with `rel=next`; this endpoint does not expose a `last` link or total-result-count header. Page length is not a completion signal.
 - Toast's published historical modified-date range and rate limits remain authoritative. This change does not add a page-count cap or alter the existing credential, location, grant, or rate-limit fences.
 
 References:
 - https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html
+- https://doc.toasttab.com/doc/relnotes/devPortalApiChangeLog.html
 - https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/
 - https://doc.toasttab.com/doc/devguide/apiRateLimiting.html
 - https://doc.toasttab.com/openapi/configuration/operation/menuItemsGet/
@@ -22,7 +23,7 @@ References:
 
 ## Implementation in the existing connector
 
-- `client.ts` preserves the opaque token header and parses only `ordersBulk` `Link rel=next`. It validates the same trusted origin, exact endpoint path, unchanged filters, next page number and page size; only query fields are returned to the caller. It never follows a provider URL.
+- `client.ts` preserves the opaque token header and parses only `ordersBulk` `Link rel=next`. It validates the same trusted origin, exact endpoint path, unchanged filters, next page number and page size; only query fields are returned to the caller. It never follows a provider URL. A token-page HTTP 409 is surfaced as `pagination_invalidated`; the caller is told to restart from page one without the token, and the connector does not silently combine snapshots.
 - `live-read.server.ts` advertises the actual endpoint pagination scheme, returns `nextPageToken` or `nextPageQuery`, and reports `hasMore`. It rejects the obsolete page parameters for token-paginated APIs and rejects page tokens for `ordersBulk`.
 - `business-mcp.ts` returns native MCP `structuredContent` for `toast_read` while retaining the serialized JSON text result for backwards-compatible MCP clients.
 - `retainProviderPayload` remains the existing recursive provider-payload preservation/redaction boundary. No truncation, arbitrary result-size cap, copied canonical schema, new storage layer, second runtime, or agent-side pagination loop is introduced.

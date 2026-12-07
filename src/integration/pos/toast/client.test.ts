@@ -157,6 +157,21 @@ describe("Toast token cache and read-only client",()=>{
     });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it("surfaces Toast's 409 page-token invalidation without silently mixing pages",async()=>{
+    const {db}=fakeDB();
+    let pageCalls=0;
+    vi.mocked(fetch).mockImplementation(async(url:string)=>{
+      if(url.includes("/authentication/"))
+        return Response.json({token:{accessToken:"access",expiresIn:3600}});
+      pageCalls++;
+      return Response.json({message:"Configuration changed"},{status:409});
+    });
+    const client=createToastClient(db,"00000000-0000-4000-8000-000000000051");
+    await expect(client.request("/config/v2/menuItems?pageToken=opaque-next",restaurant,z.unknown(),{
+      pinCredential:true,
+    })).rejects.toMatchObject({category:"pagination_invalidated",status:409});
+    expect(pageCalls).toBe(1);
+  });
   it("detects rotated credentials and a revoked resource scope without provider traffic",async()=>{
     const {db,credentials,counts}=fakeDB();
     const client=createToastClient(db,"00000000-0000-4000-8000-000000000001");

@@ -125,8 +125,12 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
           paginationMode:operation.page?(operation.endpoint==="orders/v2/ordersBulk"?"fixed-page-link":"page-token"):null,
           payload:retainProviderPayload(payload)};
       }catch(error){
-        if(error instanceof ToastApiError)throw new ToolFailure("Toast API "+error.category+
-          (error.status?" (HTTP "+error.status+")":"")+(error.retryAt?"; retry after "+error.retryAt:""));
+        if(error instanceof ToastApiError){
+          if(error.category==="pagination_invalidated")
+            throw new ToolFailure("Toast API pagination_invalidated (HTTP 409): configuration changed during page-token pagination; restart this operation from the first page without pageToken.");
+          throw new ToolFailure("Toast API "+error.category+
+            (error.status?" (HTTP "+error.status+")":"")+(error.retryAt?"; retry after "+error.retryAt:""));
+        }
         throw error;
       }
     }
