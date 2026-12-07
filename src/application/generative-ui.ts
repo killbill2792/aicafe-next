@@ -56,6 +56,13 @@ export function createPresentationTools() {
   });
 }
 
+// Same native preview schema; execution belongs to the owner browser.
+export const previewWidgetTool = (() => {
+  const tool = createPresentationTools().preview_widget;
+  return { type: "function" as const, name: tool.name, description: tool.description,
+    parameters: tool.inputSchema, async: true, defer_loading: true };
+})();
+
 export const presentationScopeHeader = "x-aicafe-presentation-scope";
 
 /** Use the unmodified native format-selection guidance, loading the large

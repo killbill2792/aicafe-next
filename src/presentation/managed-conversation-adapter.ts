@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  pendingPrompt, pendingPreview, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -171,8 +171,10 @@ function assistantParts(
     const toolName = type === "mcp_call" && server_label !== "aicafe"
       ? `${server_label}/${name ?? type}` : name ?? type;
     const prompt = type === "function_call" && name === "prompt_user";
-    const result = output === undefined && prompt && call_id ? answered[call_id] : output;
-    const missingResult = result === undefined && !prompt && status !== "in_progress";
+    const preview = type === "function_call" && name === "preview_widget" && item.turn_id === activeTurnId && status !== "incomplete";
+    const client = prompt || preview;
+    const result = output === undefined && client && call_id ? answered[call_id] : output;
+    const missingResult = result === undefined && !client && status !== "in_progress";
     const promptState = prompt && result === undefined && status !== "in_progress"
       ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : "prompt_pending") : "prompt_closed"
       : undefined;
@@ -181,10 +183,10 @@ function assistantParts(
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
       // Provider calls never execute again as browser tools. Owner prompts
       // remain human tool results, not automatically executed tools.
-      ...(!prompt ? { providerExecuted: true } : {}),
+      ...(!client ? { providerExecuted: true } : {}),
       ...(widget && widgetSnapshots === null ? {artifact:"widget_state_loading"} : {}),
       ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
-      ...(result !== undefined || (!prompt && status !== "in_progress") ? { result: result ?? null } : {}),
+      ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
       ...(promptState ? { artifact: promptState } : missingResult && !(widget && widgetSnapshots === null) ? { artifact: "native_result_unavailable" } : {}),
       ...(messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] })
@@ -674,7 +676,7 @@ export function useManagedConversation(
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
-    if (!call || !pendingPrompt(call, history.activeTurnId, history.promptActions)) throw new Error("This question is no longer waiting for an answer.");
+    if (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))) throw new Error("This question is no longer waiting for an answer.");
     const response = await fetchAuthorized(endpoint + "/tool-results", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -746,6 +748,12 @@ export function useManagedConversation(
     isDisabled: options.disabled,
     isSendDisabled: options.sendDisabled || (!!id && !connected) || submitting || (!!pending && !nativeUserArrived),
     activeRunId: history.activeTurnId,
+    // Use Assistant UI's own frontend invocation tracker. Only the exact
+    // provider function call may execute locally; MCP/backend calls never do.
+    unstable_enableToolInvocations: !!id && active && connected && !options.disabled,
+    unstable_isClientToolCall: part => part.toolName === "preview_widget" &&
+      history.items.some(item => item.type === "function_call" && item.name === "preview_widget" &&
+        item.call_id === part.toolCallId && item.turn_id === history.activeTurnId && item.output === undefined),
     adapters: {
       ...adapters, threadList: options.threadList,
       ...(id && visible.feedback !== undefined ? {

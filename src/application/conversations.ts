@@ -5,7 +5,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { presentTool, promptUserTool } from "./generative-ui";
-import { pendingPrompt } from "./conversation-contract";
+import { pendingPrompt, pendingPreview } from "./conversation-contract";
 import type {
   ConversationApproval, ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError,
@@ -573,7 +573,7 @@ export async function managedConversationRequest(request: Request, path: string[
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
       const { callId, turnId, output } = decoded.data;
       const history = await conversationHistory(workforce, session.id, request.signal);
-      if (!history.items.some((item) => pendingPrompt(item, history.activeTurnId, history.promptActions) && item.call_id === callId && item.turn_id === turnId)) {
+      if (!history.items.some((item) => (pendingPrompt(item, history.activeTurnId, history.promptActions) || pendingPreview(item, history.activeTurnId)) && "call_id" in item && item.call_id === callId && item.turn_id === turnId)) {
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       }
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });

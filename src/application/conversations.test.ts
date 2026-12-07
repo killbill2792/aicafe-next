@@ -456,3 +456,22 @@ it("does not discard a native streamed screenshot when saved history already has
     { type: "agent.session.turn.item.done", item: { id: "browser", screenshot: image_url } },
   ]);
 });
+
+it("accepts a native preview result only for the current pending function, not a stale or unrelated call", async()=>{
+ const session={id:"preview-session",status:"in_progress",environment:{type:"none"},agent:{tools:[{type:"function",name:"preview_widget",async:true}]},required_actions:[]};
+ const turn={id:"preview-turn",status:"in_progress",subagent_id:null};
+ const owner={businessId:"fixture-business",userId:"fixture-owner"};
+ const employee={id:"fixture-employee",state:"active"};
+ const call={type:"function_call",id:"preview-item",call_id:"preview-call",turn_id:turn.id,name:"preview_widget",status:"completed",arguments:{widget_code:"<p>Preview</p>"}};
+ const saved:unknown[]=[call];
+ const result={ok:true,blank:false,errors:[]};
+ const submitToolResult=vi.fn(async()=>{saved.push({type:"function_call_output",id:"output",call_id:call.call_id,turn_id:turn.id,status:"completed",error:null,output:JSON.stringify(result)});});
+ const workforce={conversation:async()=>({session,employee}),agents:{session:async()=>session,async *items(){yield* saved;},async *turns(){yield turn;}},submitToolResult} as unknown as Parameters<typeof conversationHistory>[0];
+ vi.mocked(authorized).mockResolvedValue({owner,workforce} as Awaited<ReturnType<typeof authorized>>);
+ const send=(callId:string)=>managedConversationRequest(new Request("https://example.test/tool-results",{method:"POST",body:JSON.stringify({callId,turnId:turn.id,output:result})}),[session.id,"tool-results"]);
+ expect((await send("unrelated")).status).toBe(409);
+ turn.status="completed";expect((await send(call.call_id)).status).toBe(409);
+ turn.status="in_progress";expect((await send(call.call_id)).status).toBe(202);
+ expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner,employee.id,session.id,{callId:call.call_id,turnId:turn.id,output:JSON.stringify(result)});
+ expect((await send(call.call_id)).status).toBe(409);
+});

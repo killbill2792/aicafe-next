@@ -2,7 +2,7 @@ import {expect,it} from "vitest";
 import {buildPresentParameters} from "@assistant-ui/generative-ui/react";
 import {toSpecCatalog} from "@assistant-ui/generative-ui/spec";
 import {createSpecTools,specGuidanceModule,SPEC_TOOL_RESULTS_RULE} from "generative-frame/spec/tools";
-import {createPresentationTools,employeeComponentSchemas,presentTool,promptUserTool,presentationInstructions,restorePresentationTools,ownerPresentationObjective} from "./generative-ui";
+import {createPresentationTools,employeeComponentSchemas,presentTool,promptUserTool,presentationInstructions,restorePresentationTools,ownerPresentationObjective,previewWidgetTool} from "./generative-ui";
 import {buildWidgetInstructions} from "generative-frame/tools";
 import type {AgentSessionItem} from "../ai/managed-agents";
 it("uses upstream present and prompt schemas without a second grammar",()=>{
@@ -46,4 +46,9 @@ it("replays native completed widget and spec calls across requests, including re
   async function* empty(){}
   const other=await restorePresentationTools(empty());
   expect(await other.edit_widget.execute(edit)).toMatchObject({ok:false});
+});
+
+it("advertises the native browser preview schema as a nonblocking function",()=>{
+ const upstream=createPresentationTools().preview_widget;
+ expect(previewWidgetTool).toMatchObject({type:"function",name:upstream.name,parameters:upstream.inputSchema,description:upstream.description,async:true,defer_loading:true});
 });

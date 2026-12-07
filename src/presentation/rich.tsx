@@ -107,6 +107,12 @@ const widgets = createWidgetToolkit({
   spec: createSpecToolkit(catalog, { components, toolResults: true }),
   extraTools: { render_chart: chartTool },
 });
+// Import the native frontend preview executor only. All other entries keep
+// their existing backend ownership; reuse the same native widget registry.
+const { toolkit: previewToolkit } = createWidgetToolkit({
+  registry: widgets.registry, execution: "frontend", previewScreenshot: false,
+  widget: { opaqueOrigin: true, csp: { cdnOrigins: [], connectOrigins: [], frameOrigins: [], allowEval: false }, maxHeight: 720 },
+});
 const presentEntry = generative.present({ display: "standalone" });
 type PresentProps = React.ComponentProps<NonNullable<typeof presentEntry.render>>;
 function PresentSurface(props: PresentProps) {
@@ -177,6 +183,7 @@ function ComputerActivityLink() {
 export const generativeToolkit = defineToolkit({
   // Presented UI is an answer in its own right, so it renders on its own surface, not inside the working steps.
   ...expandedWidgets,
+  preview_widget: previewToolkit.preview_widget!,
   computer_use_call: { type: "backend", render: ComputerActivityLink },
   command_execution: { type: "backend", render: ComputerActivityLink },
   render_chart: chartEntry,

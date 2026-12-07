@@ -350,3 +350,14 @@ it("carries native Interactables snapshots in the same explicit Managed Sessions
   expect(conversationInput({content:[],attachments:[],metadata} as never)).toEqual([]);
   expect(conversationInput({content:[{type:"text",text:"Next"}],attachments:[],metadata:{custom:{}}} as never)).toEqual([{type:"input_text",text:"Next"}]);
 });
+
+it("only a live native preview is client-owned; saved or MCP calls cannot execute again",()=>{
+ const item:ConversationItem={type:"function_call",id:"preview-item",call_id:"preview-call",turn_id:"t1",name:"preview_widget",status:"completed",arguments:{widget_code:"<p>Preview</p>"}};
+ const history:ConversationHistory={...initial,status:"in_progress",activeTurnId:"t1",items:[item]};
+ const live=(toAssistantMessages(history)[0].content as Array<Record<string,unknown>>)[0];
+ expect(live).toMatchObject({toolName:"preview_widget",toolCallId:"preview-call"});
+ expect(live.providerExecuted).not.toBe(true);
+ expect(live).not.toHaveProperty("result");
+ expect(toAssistantMessages({...history,status:"idle",activeTurnId:undefined})).toMatchObject([{content:[{providerExecuted:true}]}]);
+ expect(toAssistantMessages({...history,items:[{...item,type:"mcp_call",server_label:"aicafe"}]})).toMatchObject([{content:[{providerExecuted:true}]}]);
+});

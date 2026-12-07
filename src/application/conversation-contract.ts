@@ -92,6 +92,14 @@ export function pendingPrompt(item: ConversationItem, activeTurnId: string | und
     && (actions !== undefined ? actions.some(action => action.callId === item.call_id && action.turnId === item.turn_id) : item.turn_id === activeTurnId);
 }
 
+/** Pure browser preview may return only while its native call is still live.
+ * Async native tools do not block the employee when the owner is absent. */
+export function pendingPreview(item: ConversationItem, activeTurnId: string | undefined): boolean {
+  return item.type === "function_call" && item.name === "preview_widget" &&
+    item.status === "completed" && !!item.call_id && !!item.arguments &&
+    item.output === undefined && item.turn_id === activeTurnId;
+}
+
 export type ConversationEvent =
   | { type: "aicafe.session.snapshot"; history: ConversationHistory }
   | { type: "aicafe.stream.interrupted" }
