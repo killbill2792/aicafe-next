@@ -8513,6 +8513,10 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "Independent P1 findings: reserve receipt before native idempotent environment preparation, mark dispatch only once environment confirmed; revalidate exact pending call before and after native child input, cancel stale accepted work. Existing fixture deterministically exercises lost environment ack and root cancellation before held POST accepted; application security and desktop/mobile pass. No new state or scheduler; independent fresh review and actual external acceptance remain required."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Protected preview with real provider and disposable PostgreSQL: dpl_B9fzVBBemUND6y9yhVsbcHt1UMnD isolated the HTTP 400 session vault_ids must match prewarmed environment vault_ids. Pinned SDK EnvironmentCreateParams exposes top-level vault_ids; pass existing employee business vault to standalone create, without changing inline or none paths. Corrected native attachment and delegated dispatch returned 204 in dpl_JUqgFnpUYHa3sajzt3jmJMZYScCE. Fixture now rejects mismatched vault lists; focused SDK test and typecheck passed. This is native attachment parity, not a new vault or permission layer."
         }
       ],
       "changes": [
@@ -8549,7 +8553,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "5e5713c1cc0faafdb5179cf9ca3ce48a2f091f93ea1b9f9ed5b1691613f98960",
-          "after": "a1313ffd606a20f128bbd3edf1f14fbf228c6e5e2158095a2332b6ba0cb54368"
+          "after": "ee598bdf6c329ab682ac12bb753cf43dd210fa0b45de2d9f3a56ddfcabdf418d"
         },
         {
           "id": "artifact:dev/verification/owner-app.config.cjs",
@@ -8584,12 +8588,12 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "04b10155ab0e8d1592ca3ea61dd9f840562a3f6ba4773ccf56035f3b2ff79cb7",
-          "after": "df3cba3a1b3f3ef39df019bff1c2291d424f8eac5757503fe64bb33771c09a86"
+          "after": "1bff779daa2a658538d21eb8fd721b9040bf8da7213cb872070a197410747b3e"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "3ad797d43162b6dd000669c4c14eb729f1f9633226bb6724ae2b75862d1c4999",
-          "after": "a0e8f5d34cf60fa27c8aac3529ea682e4477c48532c1a21183bc0675ca9c3eb2"
+          "after": "333cdd114f16f49e08d88e5f60896b05154332e64f91fd62eae860f6cfd23e9c"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -8624,7 +8628,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4e87341e53ba7f0d6750bab2a132d61a8ba1a9f73fa33f18cba3dd29bb951981",
-          "after": "96be7ccd90cc18da3f4d19e257dadae1867bfa14327fec1f6643874fb68bcfa8"
+          "after": "2b15519ef03692e20e7740b812476ca1c03b4185ecd460bdaaa57e2f06df3a00"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -9074,7 +9078,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "d3d9ff31dedb7238f7a7b08158e6d114387b5cf64bfb0bfd6f82b37bb6de130f",
-          "after": "e8a3f9a8114cc32dc162978a557bc3ab552ac63d66f416c8200f95ca098f1a5e"
+          "after": "14b153bf1521d0e619f437252ead53dcb17696564840b92bfb013d51daa34b33"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",

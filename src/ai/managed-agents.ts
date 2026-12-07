@@ -289,7 +289,7 @@ export class ManagedAgents {
   // Provisioning has a native idempotency key; session creation does not.
   // The caller reserves its existing receipt before this operation and marks
   // session dispatch only after the environment has been confirmed.
-  async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata">) {
+  async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata" | "businessVault">) {
     const hosted = { type: "openai_hosted" as const, desktop: { enabled: true }, network: { access: "enabled" as const },
       ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
       ...(input.files?.length ? { files: input.files } : {}) };
@@ -303,7 +303,9 @@ export class ManagedAgents {
     return input.hosted === false ? { type: "none" as const }
       : !this.sessionOptions.containerSize && receipt.every(Boolean)
       ? { type: "openai_hosted" as const, environment_id: (await this.api.environments.create({
+          // Native attachment requires identical vault_ids in both requests.
           environment: hosted,
+          ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
           "Idempotency-Key": "aicafe-env-" + createHash("sha256").update(JSON.stringify(receipt)).digest("hex"),
         }, { maxRetries: 0 })).id }
       : { ...hosted, ...(this.sessionOptions.containerSize ? { container_size: this.sessionOptions.containerSize } : {}) };

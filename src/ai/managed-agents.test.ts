@@ -482,11 +482,13 @@ it("attaches a native suspendable environment using the existing scoped dispatch
     }});
   const agents=new ManagedAgents(api,"gpt-6-luna","https://fixture.test/mcp",[],undefined,"fixture-six-skills");
   const metadata={business_id:"business",employee_id:"employee",kind:"conversation",requester:"owner",request:"request"};
-  const input={agentId:"employee",tools:[{type:"web_search" as const}],metadata,input:"Check evidence",files:[{type:"inline" as const,path:"/workspace/test.txt",data:"eA=="}]};
+  const input={agentId:"employee",tools:[{type:"web_search" as const}],metadata,businessVault:{vaultId:"vault-native",credentialId:"credential-native"},input:"Check evidence",files:[{type:"inline" as const,path:"/workspace/test.txt",data:"eA=="}]};
   await agents.createSession(input);
   expect(calls.map(c=>c.path)).toEqual(["/v1/agents/environments","/v1/agents/sessions"]);
   expect(calls[0].key).toMatch(/^aicafe-env-[a-f0-9]{64}$/);
   expect(calls[0].body.environment).toEqual({type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"},environment_template_id:"fixture-six-skills",files:input.files});
+  expect(calls[0].body.vault_ids).toEqual(["vault-native"]);
+  expect(calls[1].body.vault_ids).toEqual(calls[0].body.vault_ids);
   expect(calls[1].body.environment).toEqual({type:"openai_hosted",environment_id:"env-native"});
   expect(calls[1].body.metadata).toEqual(metadata);
   await agents.createSession(input);

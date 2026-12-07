@@ -461,11 +461,11 @@ function emulator() {
       const earlier = environmentKeys.get(key);
       if (earlier) {
         const saved = environments.get(earlier);
-        if (JSON.stringify(saved.configuration) !== JSON.stringify(configuration)) return send(409, {error:{message:"Conflicting environment receipt"}});
+        if (JSON.stringify(saved.configuration) !== JSON.stringify(configuration) || JSON.stringify(saved.vaultIds) !== JSON.stringify(body.vault_ids ?? [])) return send(409, {error:{message:"Conflicting environment receipt"}});
         return send(200,{id:earlier,status:"ready"});
       }
       const envId=id("env");
-      environments.set(envId,{configuration});
+      environments.set(envId,{configuration,vaultIds:body.vault_ids ?? []});
       environmentKeys.set(key,envId);
       if(loseEnvironmentAcknowledgement){
         loseEnvironmentAcknowledgement=false;
@@ -487,6 +487,7 @@ function emulator() {
         return send(400,{error:{message:"Expected native no-environment root and deferred hosted tool"}});
       const prepared=body.environment.environment_id ? environments.get(body.environment.environment_id) : undefined;
       if (s.hosted && !prepared) return send(400,{error:{message:"Expected standalone native environment attachment"}});
+      if (prepared && JSON.stringify(prepared.vaultIds) !== JSON.stringify(s.vaultIds)) return send(400,{error:{message:"session vault_ids must match the prewarmed environment vault_ids"}});
       const environment = prepared?.configuration;
       if (s.hosted && environment.environment_template_id !== workforceSkillTemplate) {
         return send(400, { error: { message: "Expected deployment-configured native professional Skills template" } });
