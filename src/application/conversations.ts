@@ -205,21 +205,10 @@ export async function conversationHistory(
     if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
     if (latestTurn && !delegations.length) break;
   }
-  const parentByAgent = new Map<string, NativeTraceItem>();
-  for (const call of delegations) {
-    if (agentsByTurn.get(call.turn_id) !== null) continue;
-    for (const agent of call.recipient_agent_ids ?? (call.recipient_agent_id ? [call.recipient_agent_id] : [])) {
-      if (!parentByAgent.has(agent)) parentByAgent.set(agent, call);
-    }
-  }
-  const items = messages.filter((item) => {
-    if (item.type !== "message") return true;
-    const agent = agentsByTurn.get(item.turn_id);
-    const parent = agent ? parentByAgent.get(agent) : undefined;
-    if (!parent) return true;
-    (parent.messages ??= []).push(item);
-    return false;
-  });
+  // Keep the provider's items and relationships intact. The native UI
+  // converter consumes the same shape during streaming and saved history.
+  const subagentTurns = Object.fromEntries([...agentsByTurn].filter((entry): entry is [string, string] => entry[1] !== null));
+  const items = messages;
   if (scope) {
     const peers = new Map<string, ConversationMessage[]>();
     for (const item of items) {
@@ -253,7 +242,7 @@ export async function conversationHistory(
     : session.status;
   const executionError = sessionError(session.error);
   const mcpApps=scope?.mcpApps&&session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe")?await scope.mcpApps(session):undefined;
-  return { status, activeTurnId, latestTurn, ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+  return { status, activeTurnId, latestTurn, ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
 }
 
@@ -298,13 +287,11 @@ function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEv
       };
     }
     case "agent.session.turn.in_progress":
-      if (!event.turn.subagent_id) return { type: event.type, turn_id: event.turn_id };
-      return;
+      return { type: event.type, turn_id: event.turn_id, ...(event.turn.subagent_id ? { subagent_id: event.turn.subagent_id } : {}) };
     case "agent.session.turn.completed":
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
-      if (!event.turn.subagent_id) return { type: event.type, turn: nativeTurn(event.turn) };
-      return;
+      return { type: event.type, turn: nativeTurn(event.turn), ...(event.turn.subagent_id ? { subagent_id: event.turn.subagent_id } : {}) };
     case "agent.session.requires_action":
       return { type: event.type, ...requiredActions(event.session) };
     case "agent.session.failed":

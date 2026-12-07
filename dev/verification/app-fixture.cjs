@@ -327,15 +327,17 @@ function emulator() {
     let delay = 250;
     for (const item of items) {
       const at = delay;
+      const childTurn = s.turns.find(value => value.id === item.turn_id && value.subagent_id);
+      if (childTurn) setTimeout(() => emit(s.id, {type:"agent.session.turn.in_progress",turn_id:childTurn.id,turn:{...childTurn,status:"in_progress"}}), at);
       if (item.type === "message" && item.role === "assistant" && item.phase !== "commentary") {
         const full = item.content[0].text;
         const words = full.split(/(?<= )/);
         setTimeout(() => emit(s.id, { type: "agent.session.turn.item.added", item: { ...item, status: "in_progress", content: [] } }), at);
-        words.forEach((w, i) => setTimeout(() => emit(s.id, { type: "agent.session.turn.output_text.delta", turn_id: turn, item_id: item.id, content_index: 0, delta: w }), at + 40 + i * 35));
+        words.forEach((w, i) => setTimeout(() => emit(s.id, { type: "agent.session.turn.output_text.delta", turn_id: item.turn_id, item_id: item.id, content_index: 0, delta: w }), at + 40 + i * 35));
         delay = at + 80 + words.length * 35;
         setTimeout(() => {
           s.items.push(item);
-          emit(s.id, { type: "agent.session.turn.output_text.done", turn_id: turn, item_id: item.id, content_index: 0, text: full });
+          emit(s.id, { type: "agent.session.turn.output_text.done", turn_id: item.turn_id, item_id: item.id, content_index: 0, text: full });
           emit(s.id, { type: "agent.session.turn.item.done", item });
         }, delay);
       } else {

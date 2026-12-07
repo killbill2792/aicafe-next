@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
-  WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
-  type ThreadMessageLike, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot, type Unstable_InteractableSnapshotEntry,
+  WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, unstable_convertExternalMessages, unstable_createExternalMessageConversionCache, type Unstable_ExternalMessageConversionCache, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
+  type ThreadMessageLike, type ThreadMessage, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot, type Unstable_InteractableSnapshotEntry,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
@@ -164,11 +164,13 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
       return { ...history, items: upsert(history.items, { ...item, content }) };
     }
     case "agent.session.turn.in_progress":
+      if (event.subagent_id) return { ...history, subagentTurns: { ...history.subagentTurns, [event.turn_id]: event.subagent_id } };
       return { ...history, status: "in_progress", activeTurnId: event.turn_id,
         latestTurn: { id: event.turn_id, status: "in_progress" }, executionError: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.turn.completed":
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
+      if (event.subagent_id) return { ...history, subagentTurns: { ...history.subagentTurns, [event.turn.id]: event.subagent_id } };
       if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
       return { ...history, items: withoutPreviews(history.items), activeTurnId: undefined, latestTurn: event.turn, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.idle":
@@ -194,7 +196,6 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
 
 type ThreadPart = Exclude<ThreadMessageLike["content"], string>[number];
 type ThreadAttachment = NonNullable<ThreadMessageLike["attachments"]>[number];
-type Turn = { id: string; turnId: string; parts: ThreadPart[]; pendingApproval: boolean; feedbackItemId?: string };
 
 /** Text files travel as text: Assistant UI's `SimpleTextAttachmentAdapter` wraps each in this envelope, and the
  * managed session stores it as ordinary input text. Reading the envelope back restores the attachment. */
@@ -270,6 +271,7 @@ function assistantParts(
   promptActions: ConversationHistory["promptActions"],
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
   mcpApps?: Readonly<Record<string,string>>,
+  nested?: readonly ThreadMessage[],
 ): ThreadPart[] {
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
   if (item.type !== "message") {
@@ -297,8 +299,7 @@ function assistantParts(
       ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
       ...(promptState ? { artifact: promptState } : missingResult && !(widget && widgetSnapshots === null) ? { artifact: "native_result_unavailable" } : {}),
-      ...(messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] })
-        .map((message, index) => fromThreadMessageLike(message, `${id}:${index}`, { type: "complete", reason: "unknown" })) } : {}),
+      ...(nested?.length ? { messages: nested } : messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] }) } : {}),
     }];
   }
   return item.content.filter(Boolean).map((part): ThreadPart =>
@@ -329,92 +330,103 @@ export function toAssistantMessages(
   answeredPrompts: Readonly<Record<string, unknown>> = {},
   feedback: readonly ConversationFeedback[] = [],
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
-): ThreadMessageLike[] {
-  const order: Array<ThreadMessageLike | Turn> = [];
-  const userTurns = new Set(history.items.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id));
-  // Assistant UI keys messages by ID. Interleaved child-turn events must not
-  // split the root turn: the saved native task projection nests those events.
-  // Only a new owner input within the same turn starts another message segment.
-  const current = new Map<string, Turn>();
-  const turnFor = (_id: string, turnId: string) => {
-    const existing = current.get(turnId);
-    if (existing) return existing;
-    const segment = order.filter(entry => "parts" in entry && entry.turnId === turnId).length;
-    const turn: Turn = { id: "turn:" + turnId + (segment ? ":" + segment : ""), turnId, parts: [], pendingApproval: false };
-    current.set(turnId, turn);
-    order.push(turn);
-    return turn;
-  };
+  conversionCache?: Unstable_ExternalMessageConversionCache,
+): ThreadMessage[] {
+  // Translate the provider's delegation relationship into Assistant UI's
+  // native nested tool messages. No separate live/saved grouping or turn store.
+  const children = history.subagentTurns ?? {};
+  const parentByAgent = new Map<string, string>();
   for (const item of history.items) {
-    if (item.type === "message" && item.role === "user") {
-      order.push(userMessage(item));
-      current.delete(item.turn_id);
-      continue;
-    }
-    const turn = turnFor(item.id, item.turn_id);
-    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps));
-    if (history.promptActions !== undefined && pendingPrompt(item, history.activeTurnId, history.promptActions) && answeredPrompts[item.call_id] === undefined) turn.pendingApproval = true;
-    // A turn may begin with a tool or reasoning item; the feedback API accepts only a completed native assistant message.
-    if (item.type === "message" && item.role === "assistant" && item.status === "completed"
-      && item.phase !== "commentary" && item.content.some((part) => part.type === "output_text" && part.text.trim())) {
-      turn.feedbackItemId = item.id;
+    if (children[item.turn_id] || (item.type !== "send_subagent_input_call" && item.type !== "wait_for_subagents_call")) continue;
+    for (const agent of item.recipient_agent_ids ?? (item.recipient_agent_id ? [item.recipient_agent_id] : [])) {
+      if (!parentByAgent.has(agent)) parentByAgent.set(agent, item.id);
     }
   }
+  const nested = new Map<string, ConversationItem[]>();
+  const rootItems = history.items.filter(item => {
+    const parent = parentByAgent.get(children[item.turn_id]);
+    if (!parent) return true;
+    const items = nested.get(parent) ?? [];
+    items.push(item);
+    nested.set(parent, items);
+    return false;
+  });
+
+  const userTurns = new Set(rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id));
+  const seenTurns = new Set<string>();
+  const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
+    if (item.type === "message" && item.role === "user") return [userMessage(item)];
+    const childItems = nested.get(item.id);
+    const parts = assistantParts(item, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps,
+      childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots));
+    if (!parts.length) return [];
+    // The first message uses the provider turn identity, stable even if the
+    // first saved item arrives late. Later native item IDs remain available
+    // for genuine new owner inputs; Assistant UI decides where to join.
+    const id = seenTurns.has(item.turn_id) ? item.id : "turn:" + item.turn_id;
+    seenTurns.add(item.turn_id);
+    const feedbackItemId = item.type === "message" && item.status === "completed" && item.phase !== "commentary"
+      && item.content.some(part => part.type === "output_text" && part.text.trim()) ? item.id : undefined;
+    return [{ id, role:"assistant", content:parts, metadata:{runId:item.turn_id, ...(feedbackItemId ? {custom:{feedbackItemId}} : {})} }];
+  });
+
+  // Required actions are provider evidence, not inferred from rendering.
+  const lastRow = (turnId: string) => rows.findLast(row => row.role === "assistant" && row.metadata?.runId === turnId);
+  const appendAction = (turnId: string, part?: ThreadPart) => {
+    const row = lastRow(turnId);
+    if (row && part) {
+      rows[rows.indexOf(row)] = {...row, content:[...row.content as ThreadPart[],part]};
+    } else if (!row) {
+      rows.push({id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
+    }
+  };
   for (const approval of history.approvals ?? []) {
-    const turn = [...order].reverse().find((entry): entry is Turn => "parts" in entry && entry.turnId === approval.turnId)
-      ?? turnFor("approval:" + approval.id, approval.turnId);
     const approved = answeredApprovals[approval.id];
-    turn.pendingApproval ||= approved === undefined;
-    // Browser auth and origin permissions use their separate native response event.
-    if (approval.computerRequest) continue;
-    turn.parts.push({
-      type: "tool-call", toolCallId: "approval:" + approval.id, toolName: approval.tool ?? "approval",
-      args: (approval.arguments ?? {}) as never,
-      ...(!approval.arguments ? { argsText: "" } : {}),
-      approval: { id: approval.id, prompt: approval.message, ...(approved === undefined ? {} : { approved }) },
+    appendAction(approval.turnId, approval.computerRequest ? undefined : {
+      type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.tool??"approval",
+      args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
+      approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
     });
   }
-  if (history.unsupportedActions) {
-    const last = order.at(-1);
-    const turn = last && "parts" in last ? last : turnFor("required-action", history.activeTurnId ?? "required-action");
-    turn.parts.push({ type: "tool-call", toolCallId: "required-action", toolName: "required_action", args: { count: history.unsupportedActions }, argsText: "" });
-  }
+  const nativeTurnId = history.activeTurnId ?? history.latestTurn?.id;
+  if (history.unsupportedActions) appendAction(nativeTurnId ?? "required-action", {
+    type:"tool-call",toolCallId:"required-action",toolName:"required_action",args:{count:history.unsupportedActions},argsText:"",
+  });
+
   const turnEnded = !history.activeTurnId && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
   const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded || !!history.executionError;
   const nativeError = history.latestTurn?.error ?? history.executionError;
-  const nativeDetail = nativeError ? [nativeError.code, nativeError.message !== nativeError.code ? nativeError.message : undefined].filter(Boolean).join(": ") : undefined;
-  const nativeTurnId = history.activeTurnId ?? history.latestTurn?.id;
-  if (ended && !(nativeTurnId
-    ? order.some(entry => "parts" in entry && entry.turnId === nativeTurnId)
-    : order.at(-1) && "parts" in order.at(-1)!)) {
-    turnFor("", nativeTurnId ?? "session");
-  }
+  const nativeDetail = nativeError ? [nativeError.code,nativeError.message!==nativeError.code?nativeError.message:undefined].filter(Boolean).join(": ") : undefined;
+  if (ended && !(nativeTurnId ? lastRow(nativeTurnId) : rows.at(-1)?.role === "assistant")) appendAction(nativeTurnId ?? "session");
+
+  // Upstream owns joins, actual user boundaries, tool result association and
+  // normalized message parts. The connector supplies only provider status.
   const running = history.status === "in_progress" && nativeTurnRunning(history);
+  const messages = unstable_convertExternalMessages(rows, convertThreadMessage, running, {}, conversionCache);
   const activeIndex = nativeTurnId
-    ? order.reduce((index, entry, position) => "parts" in entry && entry.turnId === nativeTurnId ? position : index, -1)
-    : order.length - 1;
-  return order.map((entry, index): ThreadMessageLike => {
-    if (!("parts" in entry)) return entry;
+    ? messages.findLastIndex(message => message.role === "assistant" && message.metadata.runId === nativeTurnId)
+    : messages.length - 1;
+  return messages.map((message,index) => {
+    if (message.role !== "assistant") return message;
+    const runId = message.metadata.runId;
     const isCurrent = index === activeIndex;
+    const pendingApproval = message.content.some(part => part.type === "tool-call" &&
+      (part.approval && part.approval.approved === undefined || part.artifact === "prompt_pending" && part.result === undefined))
+      || (isCurrent && history.approvals?.some(approval => approval.turnId === runId && answeredApprovals[approval.id] === undefined));
     const status: MessageStatus = isCurrent && ended
       ? history.status === "budget_reached"
-        ? { type: "incomplete", reason: "length", error: nativeDetail ?? "Work paused at this session's OpenAI spending limit." }
+        ? { type:"incomplete",reason:"length",error:nativeDetail??"Work paused at this session's OpenAI spending limit." }
         : turnEnded && history.latestTurn?.status === "cancelled"
-          ? { type: "incomplete", reason: "cancelled" }
-          : { type: "incomplete", reason: "error", error: nativeDetail ?? (history.status === "failed"
-              ? "Managed execution failed. Your saved conversation is still available."
-              : "The latest turn failed. Saved work is still available.") }
-      : entry.pendingApproval ? { type: "requires-action", reason: "tool-calls" }
-      : isCurrent && running ? { type: "running" }
-      : { type: "complete", reason: "unknown" };
+          ? {type:"incomplete",reason:"cancelled"}
+          : {type:"incomplete",reason:"error",error:nativeDetail??(history.status==="failed"?"Managed execution failed. Your saved conversation is still available.":"The latest turn failed. Saved work is still available.")}
+      : pendingApproval ? {type:"requires-action",reason:"tool-calls"}
+      : isCurrent && running ? {type:"running"} : {type:"complete",reason:"unknown"};
     const feedbackItemId = status.type === "complete" && !(isCurrent && history.status === "requires_action")
-      ? entry.feedbackItemId : undefined;
-    const saved = feedback.find((rating) => rating.messageId === feedbackItemId);
-    return { id: entry.id, role: "assistant", content: entry.parts, status, metadata: {
-      runId: entry.turnId,
-      custom: { ...(feedbackItemId ? { feedbackItemId } : {}), ...(!userTurns.has(entry.turnId) && status.type === "complete" ? { proactive: true } : {}) },
-      ...(saved ? { submittedFeedback: { type: saved.rating, ...(saved.comment ? { comment: saved.comment } : {}) } } : {}),
-    } };
+      ? message.metadata.custom.feedbackItemId : undefined;
+    const saved = feedback.find(rating => rating.messageId === feedbackItemId);
+    return {...message,status,metadata:{...message.metadata,custom:{
+      ...(feedbackItemId?{feedbackItemId}:{}),...(!userTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
+      ...(saved?{submittedFeedback:{type:saved.rating,...(saved.comment?{comment:saved.comment}:{})}}:{})}};
   });
 }
 
@@ -850,15 +862,15 @@ export function useManagedConversation(
 
   // The native external store renders the host message array. Keep the local
   // row outside provider history, with the upstream optimistic metadata.
-  const messages = useMemo(() => [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null).map(message => {
+  const conversionCache = useMemo(() => unstable_createExternalMessageConversionCache(), [id]);
+  const messages = useMemo(() => [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null, conversionCache).map(message => {
       if (message.role !== "user" || !message.id) return message;
       const alias = message.id === echoedId ? pending?.id : ids[message.id];
       return alias ? { ...message, id: alias } : message;
-    }) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
-    [id, history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots, echoedId, pending, ids, nativeUserArrived]);
-  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
+    }) : []), ...(pending && !nativeUserArrived ? [fromThreadMessageLike(pending.message,pending.id,{type:"complete",reason:"unknown"})] : [])],
+    [id, history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots, echoedId, pending, ids, nativeUserArrived, conversionCache]);
+  const runtime = useExternalStoreRuntime({
     messages,
-    convertMessage: convertThreadMessage,
     isLoading: !!id && active && !visible.seenSnapshot && !failure && !visible.reconnecting,
     isRunning: !!id && nativeTurnRunning(history),
     extras,

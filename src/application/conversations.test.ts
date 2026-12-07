@@ -143,7 +143,8 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((data) => JSON.parse(data.slice(6)));
   expect(frames).toEqual([
-    { type: "aicafe.session.snapshot", history: { status: "idle", latestTurn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Provider error detail" } }, items: [], artifacts: [], approvals: [], unsupportedActions: 0 } },
+    { type: "aicafe.session.snapshot", history: { status: "idle", subagentTurns: {subagent:"helper"}, latestTurn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Provider error detail" } }, items: [], artifacts: [], approvals: [], unsupportedActions: 0 } },
+    { type: "agent.session.turn.completed", turn: {id:"subagent",status:"completed"}, subagent_id:"helper" },
     { type: "agent.session.requires_action", approvals: [{ id: "request", turnId: "root", tool: "query_business",
       server: "aicafe", message: "Approve the query?", arguments: { sql: "select 1" } }], unsupportedActions: 0 },
     { type: "agent.session.turn.failed", turn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Provider error detail" } } },
@@ -302,7 +303,7 @@ it("preserves native execution items and keeps provider-only fields private", as
   expect(JSON.stringify(items)).not.toContain('"private"');
 });
 
-it("groups native child turns and only the receipt-authorized coworker transcript", async () => {
+it("preserves native child relationships and only the receipt-authorized coworker transcript", async () => {
   const childMessage = { id: "child-text", type: "message", turn_id: "child", role: "assistant", phase: "final_answer",
     status: "completed", content: [{ type: "output_text", text: "Native child result" }] };
   const peerMessage = { ...childMessage, id: "peer-text", turn_id: "peer-turn", content: [{ type: "output_text", text: "Coworker result" }] };
@@ -332,13 +333,16 @@ it("groups native child turns and only the receipt-authorized coworker transcrip
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
   const scope = { readPeer: readPeerSession } as unknown as NonNullable<Parameters<typeof conversationHistory>[3]>;
-  const { items } = await conversationHistory(workforce, "parent", undefined, scope);
+  const { items, subagentTurns } = await conversationHistory(workforce, "parent", undefined, scope);
+  expect(subagentTurns).toEqual({child:"agent-2"});
   expect(items).toMatchObject([
-    { id: "wait", messages: [childMessage] },
+    { id: "wait", recipient_agent_ids:["agent-2"] },
+    childMessage,
     { id: "authorized", messages: [peerMessage] },
     { id: "unrelated" },
   ]);
-  expect(items[2]).not.toHaveProperty("messages");
+  expect(items[0]).not.toHaveProperty("messages");
+  expect(items[3]).not.toHaveProperty("messages");
   expect(readPeerSession.mock.calls.map(([id]) => id)).toEqual(["authorized", "unrelated"]);
 });
 

@@ -108,3 +108,14 @@ it("uses the upstream spec state option to preserve version and next patch exact
   expect([...connectedState]).toEqual([...source]);
   expect([...seeded]).toEqual([...source]);expect(source.get("stock")?.version).toBe(3);
 });
+
+it("forwards the native Interactables create definition using the same upstream schema formatter as updates", async () => {
+  const {unstable_interactableTool}=await import("@assistant-ui/react");
+  const {toJSONSchema}=await import("assistant-stream");
+  const {documentComponent,documentDraftTool}=await import("./generative-ui");
+  const native=unstable_interactableTool({description:documentDraftTool.description,stateSchema:documentComponent.properties,render:()=>null});
+  expect(native.parameters).toBe(documentComponent.properties);
+  expect(documentDraftTool.parameters).toEqual(toJSONSchema(native.parameters!));
+  expect(documentDraftTool.description).toBe(native.description);
+  expect(await (native.execute as () => Promise<unknown>)()).toEqual({success:true});
+});

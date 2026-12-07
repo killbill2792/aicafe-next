@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toJSONSchema } from "assistant-stream";
 import {
   JSONGenerativeUI, buildPresentParameters, defaultGenerativeUILibrary, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
@@ -72,7 +73,7 @@ export const previewWidgetTool = (() => {
 export const documentDraftTool = {
   type: "function" as const, name: "document_draft",
   description: documentComponent.description + " An editable draft for the owner and employee to revise together.",
-  parameters: z.toJSONSchema(documentComponent.properties),
+  parameters: {...toJSONSchema(documentComponent.properties)},
   async: true, defer_loading: true,
 };
 

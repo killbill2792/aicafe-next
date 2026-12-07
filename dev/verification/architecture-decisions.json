@@ -8322,6 +8322,22 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Final actual application Chromium repeated desktop journeys, 6/6 passed: original frame identity from before local action through saved interaction and expansion; complete native Interactables create/edit/update/reload/restore 3/3. Production build/typecheck and 222 unit tests passed. No paid inference or new runtime."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Replace manual Turn accumulator and segment numbering with installed native unstable_convertExternalMessages and native cache. Provider turn ID anchors root; real owner input boundary joins/splits upstream; native nested tool messages. Independent controls and exact-app 10/10 browser repetitions including #39 recovery."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Preserve native child turn identity and authorized raw items consistently in snapshots and stream, remove saved-only custom nesting. Existing recipient correlation and receipt-authorized peer reads preserved; live repeated subagent correlation still unverified."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Direct native Interactables parameter/description control: use upstream assistant-stream toJSONSchema for same native shared state schema on create and update, no extra app formatter restriction. 76 focused tests passed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Native converter 10/10 repeated app browser tests; final native schema formatter production build and affected document journey 1/1 passed; typecheck, 76 focused tests, 123-candidate architecture evidence gate passed."
         }
       ],
       "changes": [
@@ -8333,7 +8349,7 @@
         {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "144f650d1539285bb9a8a4730db450ad21dd9d2d9cdda8888043d22e9cdeba60"
+          "after": "de28c5ae26cab35362869843328f942f1f22bb3287199ec67103c51ebc865874"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -8353,7 +8369,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "5e5713c1cc0faafdb5179cf9ca3ce48a2f091f93ea1b9f9ed5b1691613f98960",
-          "after": "f8e6ed29fe6743576d78793d36e275b85c4a604cc22882cc2f2a33a87e8a8299"
+          "after": "148016d9dd8da8fd6800e6cd1ef2fc9020fc92a9b8dfce708701b33abb31da73"
         },
         {
           "id": "artifact:dev/verification/owner-app.config.cjs",
@@ -8368,7 +8384,7 @@
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "144f650d1539285bb9a8a4730db450ad21dd9d2d9cdda8888043d22e9cdeba60"
+          "after": "de28c5ae26cab35362869843328f942f1f22bb3287199ec67103c51ebc865874"
         },
         {
           "id": "artifact:package-lock.json",
@@ -8393,27 +8409,27 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "e581772364acf492bf0978d083850e83d16d5fbd328eb63283288010a43ab480",
-          "after": "3e9e832999dd637beb8ab1637ba0c0b29e2183d357bd9dd80bee58d084e51010"
+          "after": "e35ab608e82eadb38216332f24882cee3f4dded920c651df162e7efaad51a7aa"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "de2c6adcc3a7a6bfae13534d2667baf0f2df5b825f13afe8d86e8bb780d38fbc",
-          "after": "16ecb3418c5b53968333534c9eee72e5b5b7ae11469417e2ce7ea2ed8d5c980d"
+          "after": "822dca5c1a752b58dd1e672015b53813a4b27b3295dcaa864d2077043d10706f"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "1e53a66c379dffc349e930548ee67319f26aa3b2bc65742292466cac2946228e",
-          "after": "47146a1c621433cbf182a15df339d6c3e8bd2827da90fa26be3def2694cf79be"
+          "after": "046cd9fce3bc419bbd238ffdeaf56ea014d0bac28524764571f00c75cc41ca63"
         },
         {
           "id": "artifact:src/application/generative-ui.test.ts",
           "before": "b776615232504c86a663774c5e6cad2f8a6e6131c6cabbb48929df19e52883da",
-          "after": "286d09e9f234104d2cf3b9eb5ccd40508ccad0112da2cefd22cf704b55be9782"
+          "after": "e7190378a27230ad9e9bd3ac8973d43d300a88f6119a3ed12ab0bc5ea7aae8db"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed",
-          "after": "f967d8570aed00869290dea339e2c02ed7078f852a0ed2b34f3907dbaa66865d"
+          "after": "4b4e9d3d6694026b831cd64f291d45dbc271ba812dfc69915e16c665a549b4de"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -8633,12 +8649,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "e585ab8c162ab98b38a1f19445c3e86252998c84d74dfb18f1ceeb64573fecb2",
-          "after": "202f2382653c88cd7565c30ecb59c7b7754e785030209cac9b05f4ac4545b44a"
+          "after": "68dfbfb273984f00458c5872bd6e9d064d73264240fc2a979a0a8400bb3b38ca"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "605873ace878eba33d088da2cb152bd3568f2948df05f19b59a97bb6f36ae5ad",
-          "after": "e85cfe7c5fb805f5111d7928629ce6daba05dc0afc5040ce249cd3cdc9d5d446"
+          "after": "9211a289da576f6bea944c740d6d64006a0e1f05670a266ecf400ab3290d1796"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -8691,9 +8707,19 @@
           "after": "fcf7ae1f5e06171be8ad8e979a9617d791952fff57b09c032cebfe99cb68c4d2"
         },
         {
+          "id": "external-interface:application:@assistant-ui/react",
+          "before": null,
+          "after": "1eb919319e8329501b1116d3d569352b20ed72e0b7c019411d2f0ba1960e53da"
+        },
+        {
           "id": "external-interface:application:@modelcontextprotocol/sdk/types.js",
           "before": "7efa7a1d8c5d1549046a54b1bbfc948baca097e0094a5cd27f275169fdca4998",
           "after": "6770e14b63fb4d4b5ff9f4ed91210cb4bbb6e326b23544722ffdd6c1583d3fd8"
+        },
+        {
+          "id": "external-interface:application:assistant-stream",
+          "before": null,
+          "after": "2cceef6813a404e048da8fc8a7b6ea6273cd255e2e71d865780bf8e7d679125b"
         },
         {
           "id": "external-interface:application:generative-frame/tools",
@@ -8823,7 +8849,7 @@
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
           "before": "8ea7673c5a6da8a8394a7b08b9ef746dd47bd90dedcd18c0aa8ea3aba69972c1",
-          "after": "b8ab57833ce337be9269bc420c94c8b54cc4f41e10c63c348301f323979890db"
+          "after": "d1a07c3ec2dd33a61dd88eb4e65b570a474148241bef12d915df1a5f4fa8378a"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
@@ -8833,12 +8859,12 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "406f93e985311cb6eacdac7bd738b5b89d21ef22f392019f7f3ab0540520562a",
-          "after": "ff28d1fcee3967c50dec63437681a30993a12956e0d1f2a7233920b5d50b8c09"
+          "after": "88ff32151fedccd95bff2c5fbf88dd3ee2f9847c8d63f7ff1c4adc060c048bf5"
         },
         {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6",
-          "after": "2d43fca1edf7882b039c01c74126686cbf81f0a0c2c1b5bcdff57db065d99c91"
+          "after": "140a239be39b13058e8df8bf6084da7244d1ddf2b312ae2e8c1ee74b50ccc943"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
