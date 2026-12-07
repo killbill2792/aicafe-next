@@ -22,6 +22,7 @@ it("real provider through the actual staged application connector with disposabl
  cpSync(dirname(dirname(binary.initdb)),join(pgBinRoot,"native"),{recursive:true,verbatimSymlinks:true});
  process.env.LD_LIBRARY_PATH=join(pgBinRoot,"native","lib")+(process.env.LD_LIBRARY_PATH?":"+process.env.LD_LIBRARY_PATH:"");
  process.env.PR45_TEST_PG_BIN=join(pgBinRoot,"native","bin");
+ process.env.LC_ALL="C";process.env.LANG="C";
  for(const name of ["initdb","pg_ctl","postgres"])chmodSync(join(process.env.PR45_TEST_PG_BIN,name),0o755);
  log("preflight",{binary:existsSync(binary.initdb),uid:process.getuid(),preview:true});
  let pg,store,employee,agentId;
