@@ -7191,6 +7191,11 @@
           "name": "Assistant UI MCP Apps and official MCP SDK",
           "reference": "https://www.assistant-ui.com/docs/tools/mcp-apps",
           "result": "Use native McpAppRenderer and McpAppsRemoteHost, the existing official MCP server registry, SDK discovery and resource operations. Managed Sessions lacks app metadata; the minimal bridge derives it from the authorized catalog and binds requests to a saved call and existing owner/employee authorization. No arbitrary URL, new credential, renderer, service or state store. App callbacks restricted to explicitly visible read-only tools; write effects remain subject to existing native approval flow."
+        },
+        {
+          "name": "OpenAI native asynchronous function events and Assistant UI frontend tool invocation",
+          "reference": "https://developers.openai.com/blog/time-awareness-and-async-input-for-personal-agents",
+          "result": "Native async call is emitted on completed function-call event, not blocking required_actions; return result by original call_id and turn_id while the run is active. Use existing Assistant UI ExternalStoreRuntime invocation tracker and existing authorized result endpoint. Forward native output events to the original call without a second executor, queue, lifecycle, or late-result workaround."
         }
       ],
       "ownership": "Assistant UI owns presentation and native registry/execution semantics, OpenAI owns conversation and saved items, existing business MCP/grant and dispatch receipt own authorization. No additional storage or service. Existing widget interaction endpoint preserves state per native call including edits. #39 recovery remains distinct.",
@@ -7398,6 +7403,18 @@
         {
           "path": "src/integration/business-mcp.test.ts",
           "observation": "Native SDK resource fixture exercises discovery, read and explicitly app-visible read-only invocation, foreign resources and write rejection. This is not a live app or browser acceptance result. Run 47731552929 stopped at the architecture gate."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "0b8d6f9 forwards the native function_call_output event with the same owner-visible output projection as saved history, preserving native call/turn identity. Previously it was dropped until idle snapshot; no new provider endpoint."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Reuse pendingPreview for native tracker admission and apply provider-confirmed result to the matching original call while independent work continues. No new runtime or state store."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Initial synthetic async turn can remain active during independent work, without waiting for browser result. Adapter test verifies result during active turn and rejects mismatched turn. Run 47735887076 emitted 101 exact fingerprints then failed architecture gate before tests; no exact-head test pass asserted."
         }
       ],
       "changes": [
@@ -7419,7 +7436,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
-          "after": "a8a035645472a42753d12b8a3ef82cb064004634fe78ecfa3d54554b5d0eb166"
+          "after": "13b24593626217f2bcee3eca0ff24545e19e40e2f14ba1564cfcbe6fcc2e2f7e"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -7444,7 +7461,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "e581772364acf492bf0978d083850e83d16d5fbd328eb63283288010a43ab480",
-          "after": "c68e4ab7a41b38935f1f2093db4c5dbd85c89a43fef6908024b2db4d2011cad1"
+          "after": "7b473dc8001f1493c8a2ee4229384e841b319447f0bc4ee191cecbe575e29c58"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -7454,7 +7471,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "054b300e0efff2b2b67f1f8202002bb3df88ad8df6b3472782ec4c214ce1c4cf",
-          "after": "ce0fa873755553bfd12156d397ab34201a12c3b2635ecf96107a9188adf56ea2"
+          "after": "e3cf99ba1f97df266acae2685d34f2b2130f267181610bd9e7f342e249e362e5"
         },
         {
           "id": "artifact:src/application/generative-ui.test.ts",
@@ -7664,12 +7681,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "eb387e0da172f6f94e7ffe6597cad12251a704c578c6a6ee6d044593c5748c8e"
+          "after": "edae74c6e37f58b0e9b40e0a3c4a29eba8d75d7d4eee198cfc311dab575c364c"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "d3c2fd7540ab8960d942e20ae54935c954343b2830a0ad399b0bbd93d849c96f"
+          "after": "4ad1a202249a04d8c83ceabc180fe8b6e02dbe561a7c00006ef8c2a9c5c562f0"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -7817,6 +7834,11 @@
           "after": "2d11d6284ffd7f5c017f1b2f6ecca34a7e69475bb94e3c046bfa85d245de1b53"
         },
         {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "8ea7673c5a6da8a8394a7b08b9ef746dd47bd90dedcd18c0aa8ea3aba69972c1",
+          "after": "d1a07c3ec2dd33a61dd88eb4e65b570a474148241bef12d915df1a5f4fa8378a"
+        },
+        {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
           "after": "bd1bad10b9f51848fa1273888388049179adc97ffd4b1ea5c9aba263b579bb0a"
@@ -7824,7 +7846,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "406f93e985311cb6eacdac7bd738b5b89d21ef22f392019f7f3ab0540520562a",
-          "after": "0cacb50089d747ec5d27682df99f0035c46fe396b82fcb664cc97fe0b3034f62"
+          "after": "27c88b626cd2fbcc35004255a8a554a38427c2b5aae401bfbf313bda3aad75ad"
         },
         {
           "id": "public-interface:src/application/generative-ui.ts",
