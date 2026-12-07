@@ -58,6 +58,10 @@ async function main() {
     await owner("/api/workforce/initialize","POST");
     const {employees}=await owner("/api/workforce");
     assert.equal(employees.length,5);
+    const standing=[...app.agents.api.automations.values()].filter(a=>a.name==="Standing responsibilities");
+    assert.equal(standing.length,5,"One native standing automation per authorized employee, even after initialization retry");
+    assert.equal(new Set(standing.map(a=>a.target.session_id)).size,5);
+    assert.ok(standing.every(a=>a.type==="periodic"&&a.status==="active"));
     await verifyEmployeeMcp(app);
     const worker=employees.find(e=>e.name==="Luna"),peer=employees.find(e=>e.name==="Alex");
     assert.ok(worker&&peer);

@@ -122,7 +122,7 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
   expect(calls[2].body).toMatchObject({ environment: { files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }] } });
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
-  expect(calls[2].body.agent).toEqual({ model: "configured-model", tools: [
+  expect(calls[2].body.agent).toEqual({ model: "configured-model", multi_agent: { enabled: true }, tools: [
     { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
       credential_id: "cred-1", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
     { type: "web_search" }, { type: "automations" }, connector, { type: "computer_use", include_screenshots: true },

@@ -184,6 +184,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
     let deliveryReads = 0;
     let routineStatus = "active";
+    const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
     const skills = ["general", "finance", "operations", "people", "growth", "experience"].map(name => ({
       type: "skill_reference", skill_id: "fixture-skill-" + name, version: "1", name, description: name,
     }));
@@ -214,6 +215,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
           expect(body.spend_control).toEqual({ limit: 100 });
           expect(body.agent.instructions).toContain("Investigate verified outcomes");
+          expect(body.agent.multi_agent).toEqual({ enabled: true });
+          expect(body.agent.tools.some((tool: {type:string}) => tool.type === "automations")).toBe(true);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
           sessions.push(session);
@@ -225,9 +228,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           target: { type: "existing_session", session_id: sessions[0].id, instructions: "Review the outcome" },
         });
         if (method === "GET" && path === "/v1/agents/automations/native-routine") return Response.json(routine());
-        if (method === "GET" && path === "/v1/agents/automations") return Response.json({
-          data: new URL(String(request)).searchParams.get("session_id") === sessions[0]?.id ? [routine()] : [], has_more: false,
-        });
+        if (method === "POST" && path === "/v1/agents/automations") {
+          expect(body.type).toBe("periodic");
+          expect(body.target.type).toBe("existing_session");
+          expect(body.target.instructions).toContain("unresolved commitments");
+          const auto = { ...body, id: "standing-" + (standing.size + 1), status: "active" };
+          standing.set(auto.id, auto);
+          return Response.json(auto);
+        }
+        const standingMatch = /^\/v1\/agents\/automations\/(standing-\d+)(?:\/(pause|resume))?$/.exec(path);
+        if (standingMatch) {
+          const auto = standing.get(standingMatch[1]);
+          if (!auto) return Response.json({error:{message:"not found"}},{status:404});
+          if (method === "POST" && standingMatch[2]) auto.status = standingMatch[2] === "pause" ? "paused" : "active";
+          return Response.json(auto);
+        }
+        if (method === "GET" && path === "/v1/agents/automations") {
+          const sessionId = new URL(String(request)).searchParams.get("session_id");
+          return Response.json({data: [...standing.values()].filter(auto=>auto.target.session_id===sessionId).map(auto=>auto as unknown)
+            .concat(sessionId===sessions[0]?.id ? [routine()] : []), has_more:false});
+        }
         if (method === "POST" && path === "/v1/agents/automations/native-routine/pause") {
           routineStatus = "paused";
           return Response.json(routine());
@@ -256,6 +276,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       {containerSize:"small",promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
     const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
     for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
+    expect(standing.size).toBe(3);
+    expect(new Set([...standing.values()].map(auto=>auto.target.session_id)).size).toBe(3);
+    await workforce.provision(principal, ids[0], profile);
+    expect(standing.size).toBe(3);
+    expect(sessions).toHaveLength(3);
     const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
     const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
     expect(memory(0)).toBe(memory(1));
@@ -304,6 +329,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // pause/activation path with a legacy standing session and one existing routine.
     const predecessor = sessions[0].id;
     const priorMemory = memory(0), priorHistory = history(0);
+    const originalStanding = [...standing.values()].find(auto=>auto.target.session_id===predecessor)!;
+    await workforce.changeState(principal, ids[0], "paused");
+    expect(originalStanding.status).toBe("paused");
+    await workforce.changeState(principal, ids[0], "active");
+    expect(originalStanding.status).toBe("active");
+    expect(standing.size).toBe(3);
+    expect(routineStatus).toBe("paused"); // separate follow-up not revived
     sessions[0].environment = { type: "none" };
     sessions[0].agent.model = "legacy-model";
     await workforce.changeState(principal, ids[0], "paused");
@@ -336,6 +368,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // receipt and learning references, without blindly repeating a turn.
     const failed = sessions[6];
     failed.status = "failed";
+    // Native provider pauses schedules when the target becomes permanently failed.
+    for (const auto of standing.values()) if (auto.target.session_id === failed.id) auto.status = "paused";
     const beforeRecovery = sessions.length;
     const recovered = await workforce.changeState(principal, ids[0], "active");
     expect(sessions).toHaveLength(beforeRecovery + 1);

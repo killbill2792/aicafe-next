@@ -148,7 +148,7 @@ export class ManagedAgents {
     catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
   }
 
-  async sessionTools(agentId: string, instructions?: string): Promise<AgentToolParam[]> {
+  async sessionTools(agentId: string, instructions?: string, autonomous?: boolean): Promise<AgentToolParam[]> {
     const saved = await this.api.retrieve(agentId);
     // Session tool overrides replace the whole native list. Only the verified
     // AI Cafe service origin receives this employee's business credential.
@@ -176,7 +176,10 @@ export class ManagedAgents {
       if (updated.model !== this.model || (instructionChanged && updated.instructions !== instructions))
         throw new Error("OpenAI has not confirmed the current employee configuration.");
     }
-    return this.withFunctionTools(tools);
+    // Older saved profiles may not yet declare the native scheduling tool.
+    // Preserve all other tools and use the authorized employee capability.
+    return this.withFunctionTools(autonomous === true && !tools.some(tool => tool.type === "automations")
+      ? [...tools, { type: "automations" }] : autonomous === false ? tools.filter(tool => tool.type !== "automations") : tools);
   }
 
   // Only the configured frontend function contract is owned by this app.
@@ -224,7 +227,7 @@ export class ManagedAgents {
     // Live provider configuration rejected two memory tools in one session.
     // OpenAI already supplies memory discovery and retention guidance by
     // default. Override it only for the café-shared confidentiality boundary.
-    const sharedInstructions = "This is café-owned shared experience accessible to authorized colleagues. Independently decide which reusable business discoveries, verified outcomes and corrections to consult, retain or update. Preserve relevant evidence and distinguish verified results from assumptions. Keep private conversations, individual personal lessons, credentials and confidential staff details out of shared notes; individual experience remains available through your own history. Authoritative business records and owner decisions remain at their authorized source.";
+    const sharedInstructions = "This is café-owned shared experience accessible to authorized colleagues. Independently decide which reusable business discoveries, verified outcomes and corrections to consult, retain or update. Retain concise source references, applicable dates or scope, and verified outcome or correction; distinguish observed results from assumptions and revise obsolete notes. Do not treat a proposal, agreement, or pending action as a verified result. Keep private conversations, individual personal lessons, credentials and confidential staff details out of shared notes; individual experience remains available through your own history. Authoritative business records and owner decisions remain at their authorized source.";
     return this.withNativeDiscovery([
       ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
       { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },
@@ -284,7 +287,7 @@ export class ManagedAgents {
       ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, multi_agent: { enabled: true }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },
