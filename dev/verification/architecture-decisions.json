@@ -7463,6 +7463,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Owner asked to optimize rotation before selecting. Native CSS steps(64,end)/steps(32,end) candidates plus decorative CSS offset-path pseudo-element, confined to existing browser A/B fixture. Native running state remains sole start/end authority; reduced-motion media query, native actionability and matching rendered dimensions asserted. Isolated Chromium paired 3.6s / 45 text updates: desktop static/continuous/20fps/10fps task ms 136.5/209.8/179.2/175.7, paint ms 10.5/58.6/30.5/19.2; mobile 4x task 512.3/800.3/823.8/789.2, paint 51.8/254.3/144.5/108.7. All 0px composer shift. Stepping reduces painting but not overall mobile task time. Motion-path and full app results separate; candidate not shipped. Exact prior artifact fingerprints verified against ledger; only existing paint-related classes and dev-only tests modified; native transport call expression unchanged. CI must independently validate exact head."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Completed isolated CSS motion-path paired Chromium 144 control, same 3.6s/45 updates, two alternating runs per profile, larger equal buttons 40px desktop /44px mobile. Desktop static vs motion-path mean task 137.0/169.2ms, paint 10.6/8.2ms, 90/90 paint events; throttled mobile task 820.8/890.9ms, paint 72.6/48.8ms, 90/90 paint events. All 0px composer shift, p95 frame interval 16.7–16.8ms, reduced motion and stop trial click passed, equal dimensions in control. Unlike the conic gradient, moving highlight avoids additional paint events in this control; task overhead remains. Different paired benchmark than stepped variants; not cross-run directly comparable. CSS pseudo-element requires positioning context, so retain static production glow until actual app evidence and owner visual preference support adoption. Test-only candidate uses native browser offset-path/offset-distance and prefers-reduced-motion; no app JS animation. No live model or physical iPhone tested."
         }
       ],
       "changes": [
