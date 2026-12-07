@@ -7117,62 +7117,776 @@
       ]
     },
     {
-      "id": "team1-preserve-streamed-prefix-across-reconnect",
-      "title": "Keep shown text visible while native saved progress catches up",
-      "owner": "presentation",
+      "id": "team4-recorded-learning-test-scope",
+      "title": "Native cafe experiential Skill and real cross-session learning acceptance",
+      "owner": "development",
       "disposition": "non-material",
-      "rationale": "Provider saved text is always stored verbatim in the existing mounted projection. First snapshot provenance comes from the actual renewed stream; a compatible previously displayed preview may be retained only as transient rendering metadata, never as saved text or a freshness token. Saved progress updates the saved value; ordinary snapshots, authoritative item/text completion, failure, cancellation and terminal outcomes discard previews. No extra runtime store, wire contract, provider read, resend or dependency. OpenAI 7.65.0 events specify append deltas and full-text completion; event IDs are unique, not a documented saved-history ordering token. Assistant UI Core 0.3.38 consumes host-owned message arrays; Claude pinned example similarly separates preview from authoritative message. No monotonic saved-history assumption. The existing authorized server saved-part read now forwards any changed observed text (including shorter, divergent or empty), rather than requiring a prefix extension; native content_part.done uses the existing full-text completion projection. No additional provider request or public contract. Once a recovery preview exists, a later incompatible saved observation releases it immediately, including a contraction that is still a prefix of the older live text. This is a conservative rendering choice, not a claim of saved-read freshness; all observed provider values remain unchanged.",
+      "rationale": "Owner #7436816425 directs #35 to consume the existing #43 shared knowledge contract, not implement another memory runtime. Native Skill guidance and test-only real MCP/owner HTTP/PostgreSQL acceptance add no provider, schema, product API, authority, runtime dependency or workflow. Preserve exact scope and all checks; recorded tool choices and provider HTTP are not autonomous model evidence. Fix the observed initdb path failure through version-independent discovery in the existing test launcher. Combined draft against current main: the shared scope JSON fingerprint is covered once in the provisional #43 ledger entry, with the union of exact test paths; no change to #43 branch. Scope unchanged: additional test coverage for watchdog AW-43-01 and source/evidence boundaries in native Skill; no new runtime or provider authority. Reconcile against exact #43 green migration and source-link/paging contract 0ba216d; apply only Team 5's proven owner test correction. No product UI edit or test bypass.",
       "evidence": [
         {
-          "path": "src/presentation/managed-conversation-adapter.ts",
-          "observation": "Private reconnect provenance and preview metadata keep native saved text intact even when shorter; rendering is compatible preview only while active. Existing update call and stream/runtime authority are unchanged. Terminal events clear preview even if the text/item completion event was missed. Later incompatible saved observations, including another renewal, clear the hold without waiting for terminal events."
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Actual #43 MCP and owner HTTP, independent app-role PostgreSQL revision history, fresh sessions, cross-role transfer, replacement, selective/unfiltered measured response sizes. Recorded choices; no live inference."
         },
         {
-          "path": "src/presentation/managed-conversation-adapter.test.ts",
-          "observation": "Unit checks assert saved text and displayed preview separately, ordinary refresh, progress, non-prefix replacement, content indices, terminal completion, failure/cancellation with missing text/item completion, authoritative shorter full text, and fresh-context saved state. New discriminators cover active-turn shorter, divergent and empty saved observations after a retained preview, including another recovery snapshot."
+          "path": "tests/cognitive-learning/acceptance.test.ts",
+          "observation": "Existing Vitest discovery and pinned official OpenAI SDK multipart Skill upload and template reference with recorded HTTP."
         },
         {
-          "path": "dev/verification/app-fixture.cjs",
-          "observation": "Provider emulator records real subscription renewal, saved reads while subscribed and input calls before deduplication. Additional saved-only mode emits a later shorter saved observation, then idle without output_text.done or item.done; records terminal-event count and settled item reads."
+          "path": "skills/workforce/cafe-experiential-learning/SKILL.md",
+          "observation": "Native Skill source only; existing provider environment template remains the single delivery path, not activated in production."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Retain #43 base declarations and ten exact #35 test paths; no audit exclusion."
+        },
+        {
+          "path": "docs/handoffs/team4.md",
+          "observation": "Separates new acceptance from actual hosted model competence and records exact CI failure."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Extends observed 0c54329 CI 219/219 baseline with released concept IDs, explicit oat unknown, private lexical recall/non-disclosure, accumulated irrelevant and competing records through actual MCP, serialized byte measurements and revoked grant HTTP denial. New exact-head execution required."
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Prior exact head d858e7d run 47592059656 passed desktop and mobile Chromium real provider recovery, and intercepted mobile WebKit regression; 7/7 jobs, 220/220 application tests, 41/41 verification. Extended existing journey to active-turn contraction plus missing terminal text/item events, retaining all prior assertions. Both provider modes now match the existing selected mobile WebKit suite without workflow edits. New exact-head execution pending."
+          "observation": "Exact #27 proven hunk 631d3de only; menu hidden, composer focus and successful create POST, all original DOM/reply checks retained. #35 47589532535 failed at same Maya title timeout; no product UI changes."
         },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Consume #43 0ba216d (7/7 CI 47596450743), require registered migration rather than test DDL, verify structured source links, historical/current reference lookup, isolated source scope, complete paged competing results and replacement. Synthetic source refs only; #27 independently validates actual vendor GUIDs."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Exact main 083e190 contains the final #43 ledger; reconcile immutable baseline entry and record #35-only scope delta. CI 47681123979 detected the historical mutation and uncovered scope artifact, not a product test failure."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cognitive-learning/shared-knowledge-handoff.md",
+          "before": null,
+          "after": "bad21095a07d7a61c4f590c2c3f3a9b025a1148f38172913b6564f6db4f4679e"
+        },
+        {
+          "id": "architecture-proposal:docs/handoffs/team4.md",
+          "before": null,
+          "after": "71271f301b4e0b7e1e06ad221c6fb048cced045304fb99ee356ef982cccb44c3"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "4290712ef11c0623b8fb2f0145229f976ef4244d09f4450362ac88a5b76ce2e1",
+          "after": "6607c8a75576a15d947243c7f781a7ac44f49034e182ae72a3465db65db28b83"
+        },
+        {
+          "id": "artifact:docs/cognitive-learning/shared-knowledge-handoff.md",
+          "before": null,
+          "after": "bad21095a07d7a61c4f590c2c3f3a9b025a1148f38172913b6564f6db4f4679e"
+        },
+        {
+          "id": "artifact:docs/handoffs/team4.md",
+          "before": null,
+          "after": "71271f301b4e0b7e1e06ad221c6fb048cced045304fb99ee356ef982cccb44c3"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/acceptance.test.ts",
+          "before": null,
+          "after": "6e3d4c12a55df2f0ec026ee377841835f752acae63e322881c48108325dd6dae"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": null,
+          "after": "50d9c7531b82da4cb97126bdef3b864513b0372237e58e861cc9774717b26ecc"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-evidence.check.cjs",
+          "before": null,
+          "after": "23f4cbe6ac7745a825d81f1a3c7708489ebc1acac39e8a4c60aad9b88a3cd9e8"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-lifecycle.cjs",
+          "before": null,
+          "after": "18623b886a63c6f9b9420dec94ec118d90b0f13a4a2b779a8cee74053daf9993"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-policy.check.cjs",
+          "before": null,
+          "after": "23801b38c359a47defdac62cd42b45e3a0f4f2d5e49c7958cb80513bdd0a4577"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-policy.cjs",
+          "before": null,
+          "after": "91d361da0ce2954b74be33e073dd5f7669092f04cd425bd5e3f44c834742f995"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-vendor.check.cjs",
+          "before": null,
+          "after": "81268f59869019d564361d5d1d447dbb4d715bab78aff5f3a418c4d4cce96818"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-vendor.cjs",
+          "before": null,
+          "after": "5c2df951e2cd555fc2705c7550708a9fdf749b39e545a332b43a506f53daf1b9"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/shared-knowledge-evidence.check.cjs",
+          "before": null,
+          "after": "c6a5864c96cc384b17c8676b7206f09904feb994a24d8d4b3e6760ecef9289e3"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/shared-knowledge-evidence.cjs",
+          "before": null,
+          "after": "388609c76641d789b06c14771224f8c1388b3df69e14c2c17f4884ca993e3429"
+        }
+      ]
+    },
+    {
+      "id": "team4-native-sdk-memory-history-pin-dec6",
+      "title": "Upgrade existing official OpenAI SDK to typed native memory and history release",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "managed-tools-and-delegation"
+      ],
+      "necessity": "Owner requests native replacement of application-owned learning capabilities. Installed v7.65.0 lacks typed memory/history; v7.70.0 introduces them and delayed turn usage helper, v7.71.0 is verified latest. Use maintained SDK before adding or replacing memory behavior; independent live native baseline already showed history transfer and note creation but not corrected-outcome persistence.",
+      "ownership": "AI infrastructure uses its existing official SDK dependency. Application identity/grants and existing #43 and private lesson store remain unchanged pending parity and cutover. No additional memory engine, provider, database schema, scheduler, task routing or production activation.",
+      "replacementImpact": "Exact same dependency updated, unchanged Node engine/peer dependency contract. v7.70 breaking organization external-storage provider type is not used by ManagedAgents; full CI including existing SDK transport, owner-app and platform tests required. Existing feature behavior stays unchanged. Test native store binding through same session adapter. A native note store has no author ACL or store delete exposed; a native history store has list-only enrollment and project scope. Do not cut over or duplicate existing data until proven.",
+      "authorization": "Owner direct Dec 6 native-first request, #35 sole learning implementation owner, #27 independent outcome acceptance. No new paid calls, secrets, production deployments, migrations or data deletion. No merge before parity and independent review.",
+      "nativeAlternatives": [
+        {
+          "name": "Official OpenAI Node v7.70.0 and v7.71.0",
+          "reference": "https://github.com/openai/openai-node/releases/tag/v7.70.0",
+          "result": "Official release adds memory/history and waitForTurnUsage. v7.71.0 tag agent types blob 45479b5b377dcded0b85dfd2e57c335ca06aa618 has both persisted and per-session store_id configuration; package metadata blob 577381876f2a14f17e34b994e141811f9e45df51 unchanged peer contract, Apache-2.0. Latest release confirmed by GitHub API."
+        },
+        {
+          "name": "Native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Direct note search/read/write and CAS correction, native history search with session/item references. Notes API lacks authoritative contributor/effective-time/owner protection; project-scoped stores and built-in reads require current-grant isolation and retention verification. No custom wrapper or shared unscoped transcript."
+        },
+        {
+          "name": "Native delayed usage helper",
+          "reference": "https://github.com/openai/openai-node/blob/v7.71.0/src/lib/beta/agents/turn-usage.ts",
+          "result": "Exact source blob 0cb3f05cc4f9f16c9342d4543bb718f8b672607e supports bounded retrieval of first available finished-turn usage; #27 should use this in existing acceptance before deletion, no custom poller."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "package.json",
+          "observation": "Pin official OpenAI dependency exactly 7.71.0; no other manifest change."
+        },
+        {
+          "path": "package-lock.json",
+          "observation": "Lock update only root OpenAI pin and package version/resolved/integrity. Exact tagged official package metadata agrees with three independent published npm lock entries (mirotalksfu a7507a2, SlackONOS b535165, bot-bouncer de8c235); npm registry inaccessible from chat. CI locked npm installation must validate tarball integrity before trusting candidate."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Existing recorded provider HTTP transport test uses actual typed SDK native memory/history creation and attachment, not a model emulator as competence evidence."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:package-lock.json",
+          "before": "0c5b089f3b6a4745d6914ebe5b6ba530ad1fb44364f7c7cbe91b86838fb1e5a9",
+          "after": "68ad831865052dc3e1532e8c2c2f136610ab81f95349d98c0d077674daa133b6"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "4340a32834bb141520ee789d1407395762743a764f1d6e938cb7cc895892573e",
+          "after": "b573268c8ef940a97ef7a43c51fd3739c5a860aeaa1695b0a006cc9c7d32107b"
+        },
+        {
+          "id": "runtime-dependency:package.json:openai",
+          "before": "bc9ab672ca8509b3fd5961655b2a2358c8ed697b7e8eb49b40ba50e2949b0876",
+          "after": "c2053d6f04de95eec68926942492d28cbc26d3dc0ea9bf3487e91f264ab7f76f"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "7482eb4bebbeed41fa0bad93cdc3af76942e987cb167086a1882243d51752d84",
+          "after": "4dd9c16d8e4a54f034a4de3c184486fbc6f68df9f6570fc6bae009be5ac605c4"
+        }
+      ]
+    },
+    {
+      "id": "team4-native-scoped-learning-cutover-dec6",
+      "title": "Use native scoped memory, history and professional learning instructions",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "necessity": "Owner requests full native replacement. SDK 7.71.0 passed all seven prior jobs. Actual synthetic provider configuration HLY2Tk8YrzKLKBZofkFacCJWc9uk: note create/update rev1→2, stale CAS 409, foreign store note ID 404; one memory plus history accepted idle, duplicate memory tool 400, native detach accepted. One native memory per session; existing direct owner conversations private and standing/peer work café shared, separate per-employee and scope histories. No duplicate AI writes after explicit cutover. Prior unmerged Carry standing learning responsibility into native employee sessions: Prior outcome-only native test had six Skills but zero retained shared records or follow-ups. Source inspection found existing employeeInstructions omitted continuing improvement and the createSession request inherited saved-agent instructions, which can be stale. Product objective and native session configuration are the minimal candidate; not a proof of causal root cause or autonomous competence.",
+      "ownership": "OpenAI owns all new learning content and history. Existing application grant/receipt path records native IDs only; existing receipt table constraint extends to memory/history. Preserve authoritative business facts and current-grant access; shared native notes are not authorization. Existing data not migrated or removed yet.",
+      "replacementImpact": "Native cutover config defaults off until isolated application and privacy/revocation/migration parity. When enabled suppress legacy private lesson and café experience write tools; retain existing café record read/owner authority. Owner learning panel reads/updates/deletes actual native notes. Existing active sessions and queued work require safe native rebind; no dual write, no data copy, no production activation. Separate histories prevent automatic sharing of private transcripts. Native memory scope limitation and owner correction protection remain verification gates.",
+      "authorization": "Owner Dec 6 direct implementation instruction. No production deploy, migration, paid inference or vendor writes. Synthetic no-input live configuration check only; exact-head CI and independent review before merge.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Use explicit native store IDs, note CAS and history, no custom memory service. Actual duplicate memory 400 requires distinct session scopes."
+        },
+        {
+          "name": "Native scheduled subagents",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations#keep-repeated-work-out-of-the-main-context",
+          "result": "Use native multi_agent already enabled; professional instruction encourages substantial recurring independent investigations and concise verified main result. No new scheduler."
+        },
+        {
+          "name": "Native PTC",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling#agents-api",
+          "result": "Native generated code enabled by default; guidance to aggregate complete relevant authorized pages, no forced sequence."
+        },
+        {
+          "name": "Pinned OpenAI Node SDK native session override",
+          "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/sessions/sessions.ts",
+          "result": "Exact fetched blob 4743805d07059917efbe7ddc1f55a9a9d5d8c634 defines optional instructions override at create, not session update. Use it rather than a message rewrite, forced tool call or background learner."
+        },
+        {
+          "name": "Native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Official docs describe note and history stores, store_id and revisions. Pinned agent tool type source blob 9749a905d1af8f337eb968fb58acb336a97527a7 lacks memory/history discriminators. Actual Luna entitlement and scope parity unverified; do not add untyped tool or duplicate #43."
+        },
+        {
+          "name": "Native automations and Skills",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Existing app already enables automations for autonomous employees and uses optional native environment Skill template; no scheduler or Skill loader added. Live reference use and follow-through require independent acceptance."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Direct SDK store operations, native notes and typed memory/history tools; no content persistence. Actual provider acceptance evidence in isolated preview https://vercel.com/stylits-projects/aicafe-next/HLY2Tk8YrzKLKBZofkFacCJWc9uk."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Scope-specific native IDs, existing receipt/authorization protocol, proper native learning instructions, owner-managed notes and provider detachment/restore. Native active/queued revocation and role/tenant isolation not certified by no-input test."
+        },
+        {
+          "path": "supabase/migrations/20261206200000_workforce_native_learning_receipts.sql",
+          "observation": "Only extends existing native dispatch receipt kinds, no new table or content column. Migration candidate not applied to production."
+        },
+        {
+          "path": "skills/workforce/cafe-experiential-learning/SKILL.md",
+          "observation": "Remove fixed legacy memory tool names; retain reusable professional guidance and source integrity. Versioned Skill must be published and verified before cutover."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Native cutover hides old AI write surfaces server-side; existing protected café records remain readable. No production cutover until owner facts separated and old data reviewed."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Existing canonical product objective amended; configured ManagedAgents receives the same objective through its constructor."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Native session create passes the optional objective without replacing tools, vault, browser, files or environment template."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Extend existing recorded SDK transport test for objective preservation with and without template. Does not prove live model learning."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "CI 47681419862 passed architecture gate but TypeScript TS1005 at line 23 found missing comma in objective array; repaired syntax and updated exact artifact fingerprint; fresh CI required."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Extend existing recorded SDK transport test with native memory/history store create and explicit same-store attachment across two fresh sessions using typed v7.71.0 API. Does not establish actual storage, scope, model behavior or revocation."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend the same PostgreSQL/SDK integration with owner pause, confirmed old routine pause, native scope detachment and reattachment, hosted successor receipt/pointer, retained predecessor, and idempotent activation. Synthetic provider response only; exact-head execution pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "30c7795578a1f6ba8f73fc0691e07fdc2972524ad6134964c7623fed96fdad93",
+          "after": "c7af708f951acf2a5a9078dc8f8c8a7a39edab7b256213734f6da90ca08ace2e"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "be191427757ea6c5b008b8cac1de642b729fe7e3e9ce3baaedeb1c36c8c7f1dc",
+          "after": "9fc86b9e0036f28760280590731147dc598dd5f7bed6c7073467777ec6e7d325"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "7bfcbb098c492b816a82229332002bfb66302460ec900bd7a27cc972a25429c6",
+          "after": "5065ec9baf01da3bb9d74243cc57361cb9ceef7623b756df7ee5e87d252d0e6b"
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "e86f58c158c0f00441fc793f371daf9497b61ef7ab604c66da4b2b2ee366d879",
+          "after": "e23ac6d6df15482e9cb562058b3ad6465ef3914b7e128863958589a591c291c1"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261206200000_workforce_native_learning_receipts.sql",
+          "before": null,
+          "after": "654a9f2d12e960518310cd3c52fe2843ef86468fa61537dc9043298ee094d774"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "380e7b349dcd7e16848cb25a6c2492695565a65a93ff2b693df7fe1252cc9cfa",
+          "after": "9929646284e7d9b9a8f25cc51845d2195200db903262e60d072ecd1b1226760c"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "645dc9a96d8d22f2dddef577ae2f5bd5702e872e828161bad652f84b1b31f208",
+          "after": "4883db91f2f86a8fcb6bbd33b5ad19d0b9e883f5c5b48e4dfb933723ecc7901f"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "0ea35da27ea7e8b5caade850bb19be48177bdf3d02e3dc042c35e1201758796d",
+          "after": "e93d820d61296b0393b598469cedb6b574dc6ee1cc4973af3843a477c826b7b9"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261206200000_workforce_native_learning_receipts.sql",
+          "before": null,
+          "after": "654a9f2d12e960518310cd3c52fe2843ef86468fa61537dc9043298ee094d774"
+        },
+        {
+          "id": "transport:src/presentation/work.tsx",
+          "before": null,
+          "after": "ceedb4c3dd61e21f7090ffd1b09663a01bf5f59cb8931ec286fe5a5bce5299f3"
+        }
+      ]
+    },
+    {
+      "id": "team4-remove-prescriptive-instructions-dec6",
+      "title": "Native capability access and reconciliation of stale employee configuration",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "necessity": "Owner explicitly directs removal of prescribed tools and database-specific learning instructions. Actual scoped native API audit of five paused employees: saved instructions PostgreSQL/SQL lexical markers; all five standing sessions Astra, none hosted environment, no memory/history or Skills, eager function; subagents/automations already native. Vercel lacks template and cutover vars. Source and docs still pointed at Supabase memory. Native PTC and private memory guidance default; give mission, current role/objectives and actual authorization rather than prescribe methods.",
+      "ownership": "OpenAI native saved-agent and session settings, memory/history, Skills and tool discovery; business application owns only current role/objectives, grant and scope. Native default private memory; concise shared scope context only. Supabase authoritative facts, auth and provider reference receipts, not AI intelligence. Node builtin deep equality compares current function schemas without inventing a validator or tool router.",
+      "replacementImpact": "Remove redundant profile lookup/routing directions and repeated objective input; current saved instructions on fresh session, owner edit, and existing mutable idle session function/model reconciliation preserve unrelated tools and credential policy. Correct architecture and manuals; legacy write tools remain behind transition until safe cutover, no data deletion or production activation. Current actual production env and existing immutable session instructions/hosted environment need separate authorized successor transition; no silent recreation. Preserve current owner-authoritative facts and native source connections.",
+      "authorization": "Owner Dec 6 requests complete native capability audit and implementation, not production resumption or deletion. Actual read-only scoped native API and counts under existing trace runbook; synthetic SDK recorded transport tests. No model calls or production mutations.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native configuration",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "Saved updates affect new sessions; existing native session update model/tools only, not instructions/environment. Reconcile supported mutable settings without replacing existing history."
+        },
+        {
+          "name": "OpenAI native memory defaults",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Private memory uses default recall/save/update guidance; custom shared scope privacy context only. No second memory engine."
+        },
+        {
+          "name": "OpenAI native programmatic tool calling",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling#agents-api",
+          "result": "Enabled by default; no app-selected sequence. Native subagents, automations and hosted network remain available within authorization."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/native-workforce-capability-audit-dec6.md",
+          "observation": "Observed read-only config and scoped DB counts; actual preview audit https://vercel.com/stylits-projects/aicafe-next/3G8AQxGAKjFLRGArvmAU2JbbDT4E. Five saved agents and standing sessions, not all historical conversations. No sensitive content published."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Use native SDK updates, deferred function tool search, default private memory, preserve current MCP scopes. No new model-facing schema or orchestration."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Recorded old PostgreSQL instructions and stale session model/function; assert exact SDK update and preservation of unrelated native tools and credentials, no redundant update on next message. Not live inference."
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "Align authoritative design with owner native memory direction; distinguish Supabase business data and actual permission boundary from tool selection. Cutover evidence still required."
+        },
+        {
+          "path": "docs/native-workforce-capability-audit-dec6.md",
+          "observation": "Actual native version-content download matched all six Skill bundles and created pinned desktop/network template envtmpl_6b15c3e4942081918f3f9a56f4aa46da; no production activation. Hosted Luna no-input configuration accepts deferred functions and tool_search, readback omits tool_search as typed. Reinclude native declaration on every complete list replacement, avoid repeated writes. See native preview logs linked in audit."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "0fa9c202 enables the byte-verified six-Skill native template and native learning in configured runtime by default and provides hosted standing successor path after predecessor idle/routines paused. Owner Dec 6 12:36 clarifies existing five employees and old schedules/history are disposable development test state, not required migration targets. No need to carry old test history/routines into clean acceptance; use fresh native sessions and scopes, cancel/retire old test schedules safely without replay, preserve actual owner business data and grants. This records the current code and acceptance direction, not an executed destructive reset. Native receipt migration and clean fixture verification still required."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66",
+          "after": "90df029001795935c00cd4485a7a393331d8b55e70ed092ba95d992c1e718c1c"
+        },
+        {
+          "id": "architecture-proposal:docs/native-workforce-capability-audit-dec6.md",
+          "before": null,
+          "after": "fac3b93dac5dae38bcda602b005165ad8a751b49dffbd890ff87d57337cb97d6"
+        },
+        {
+          "id": "architecture-proposal:docs/workforce/operating-manuals.md",
+          "before": "6c60f4f111e4481448e46b5fa3e7bf671212639eb5aa43b5b79445e90b6bff09",
+          "after": "8588e8755118a3c2550562286b35f0e80fedff6059dc372e9b0b50657d2e7a85"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "1b14cb7a34d3647ff6e4ae964f4f076f4f9a0bc74207f4eb0989025c1deb5e66",
+          "after": "90df029001795935c00cd4485a7a393331d8b55e70ed092ba95d992c1e718c1c"
+        },
+        {
+          "id": "artifact:docs/native-workforce-capability-audit-dec6.md",
+          "before": null,
+          "after": "fac3b93dac5dae38bcda602b005165ad8a751b49dffbd890ff87d57337cb97d6"
+        },
+        {
+          "id": "artifact:docs/workforce/operating-manuals.md",
+          "before": "6c60f4f111e4481448e46b5fa3e7bf671212639eb5aa43b5b79445e90b6bff09",
+          "after": "8588e8755118a3c2550562286b35f0e80fedff6059dc372e9b0b50657d2e7a85"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "cd527a9f36eeb83bb51f59b2e6a228e3474892ebcedae4fcfa5bdcf39c6f1649",
+          "after": "5bd840f787db556752b0859e9aa8cab79e0a94b36b4e178d181bf344db1cb3d6"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/roster.ts",
+          "before": "b7890714cacd63db32b76a486fa706a247ecebd6c5b2d06c9937d45799acd146",
+          "after": "3c4f973c7c157548d0cdc8fc43f0e850c8d5978859de10210ca39f06153b97bd"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": null,
+          "after": "7188f26cb7ffa3cf95530dfd619c4e39ecc16650ac6fd0b3d64bb2832e1a00c5"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "37a6207724930edbceff0ebec509e0bdab4e1d61aaa07b6fb7824c4909b397d6",
+          "after": "04b10155ab0e8d1592ca3ea61dd9f840562a3f6ba4773ccf56035f3b2ff79cb7"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733",
+          "after": "26752e0ddf7639dcbcd85858ae912c035b75a052532bd68a530a9c78c79d4b15"
+        },
+        {
+          "id": "external-interface:ai:node:util",
+          "before": null,
+          "after": "cbb91395087b813b8dc3553023c56456f77529973e82fdae0ef3e570d5f8554a"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934",
+          "after": "72290a9254ca76b2cb4977df5987687b1b26af2e606d128447ecf45385114705"
+        },
+        {
+          "id": "runtime-env:application:AICAFE_WORKFORCE_SKILL_TEMPLATE_ID",
+          "before": "b9da521b65c64b942b85af0a7ca656b9df8297dd78d6b961066f361732375513",
+          "after": null
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": null,
+          "after": "ed8d6cbaa7c3c4416cb8bd06bd8982097510d8f90a87c043d0968153985a6037"
+        }
+      ]
+    },
+    {
+      "id": "team4-native-integrated-lifecycle-dec6",
+      "title": "Native interaction and automatic shared memory with individual history",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "necessity": "Owner rejects manual learning selection. OpenAI memory/history guide supports independent shared memory and history bindings; actual two-memory-tool configuration rejected. Default workforce sessions attach shared cafe memory and individual history, allowing autonomous learning without owner mode selection. Existing shared store lock makes parallel roster initialization contend; serialize initial resource provisioning only. The owner requests genuinely separate private notes with agent-directed selection, and action verification through human-executed changes rather than Toast write access. Current OpenAI notes CRUD and official scoped-tool example support a thin native API adapter where the provider rejects a second attached memory tool. Permanent native session failures require successor creation rather than reusing a terminal current-template session. Native session budget is not a reason to silently create another session. Owner requires native-first minimum. No live evidence that the private-note adapter is necessary, so remove it from active candidate rather than retain speculative extra model-facing schema. Document distinct editable-note semantics and preserve historical native resources. Native invocation ID/session ID and completed schedule status close display/inspection gap; terminal conversation uses existing new chat navigation. Owner explicitly requires recurring native work on authorized activation; #27 actual failure 7467627098 demonstrates that merely enabling the tool is insufficient. Use OpenAI documented periodic scheduling and native delegation, preserve the previously tested separately editable private native notes.",
+      "ownership": "OpenAI owns pending actions, input events, memory and history; app owns actual scope/grant checks and opaque references. Existing private native note stores are preserved but simultaneous separate private notes remain unproven.",
+      "replacementImpact": "Remove manual selector, request parameter and digest dimension; no app memory router or new storage. Keep configured runtime native only and historical authorization tests. Native memory instructions specify confidentiality and verified business knowledge, not prescribed call order. No production change; independent parity required. Native private notes use the same authenticated employee MCP, native provider CRUD/pagination/CAS and existing receipt, not legacy SQL or a new engine. The professional responsibility clarifies owner-assisted actions and verified outcomes. No assertion that private information cannot leak through model output. Reuse existing explicit owner activation and predecessor-linked dispatch receipts; no new retry daemon, scheduling engine or transcript mirror. Remove previously proposed private_notes adapter and lazy creation, preserve owner access to existing native notes, no content deletion. No additional tool/router or task-state service. Same-employee new conversations reuse native history/shared notes. No fabricated business completion or new-session auto-replay. No custom scheduling engine, polling, task router, new store or hardcoded task workflow. Existing native schedule receipt/controls and scoped memory/history remain. Default cadence is an editable product choice, not provider guidance or a production change.",
+      "authorization": "Owner Dec 6 instruction; no production deploy, destructive change, paid inference or premature merge. Independent review and live acceptance required.",
+      "nativeAlternatives": [
+        {
+          "name": "Native session events",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Use pending call and turn IDs without full transcript read; native messages steer or start turns."
+        },
+        {
+          "name": "Native memory/history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Explicit scoped store ID; actual duplicate memory tool rejection requires separate session scopes, no transcript promotion."
+        },
+        {
+          "name": "OpenAI native notes endpoints and scoped tool example",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "One built-in memory per session verified; separate individual store reached by scoped direct native note API, lazy creation. No semantic search across that store is claimed."
+        },
+        {
+          "name": "Palantir decision-feedback design",
+          "reference": "https://www.palantir.com/docs/foundry/logic/faq#how-can-an-llm-learn-from-feedback",
+          "result": "Use current native session, owner prompt, automation, source readback and memory; no new action engine or Toast write."
+        },
+        {
+          "name": "OpenAI native failed session recovery",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
+          "result": "Fix cause; terminal failed session requires successor. A failed turn in a usable idle session is different. Check actual completed effects before retry; preserve prior native history and memory."
+        },
+        {
+          "name": "Documented shared native memory and independent history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history#reuse-memory-with-a-new-history-store",
+          "result": "Native minimum selected; remove speculative adapter. History is not editable private notes; prove required individual learning and privacy before claiming parity."
+        },
+        {
+          "name": "Native invocation reference and session inspection",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Use native id/session_id, not invented task status or timestamp matching; native completion is delivery only."
+        },
+        {
+          "name": "Native periodic schedules and agent-created followups",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "One developer-created existing-session standing routine on explicit activation; agent manages its own same-session follow-ups natively. Native multi_agent for repeated work, concise results. Actual natural invocation and outcome learning require independent live evidence."
+        }
+      ],
+      "evidence": [
         {
           "path": "src/application/conversations.ts",
-          "observation": "Existing offset-less delta reconciliation preserves the exact authorized saved text on a changed read instead of assuming append-only saved snapshots; pinned native content_part.done supplies full text via existing output_text.done projection."
+          "observation": "Native pending action lookup and native result dispatch."
         },
         {
-          "path": "src/application/conversations.test.ts",
-          "observation": "Existing actual managed-conversation request test now checks unchanged, extending, shorter, divergent and empty saved results and both native completion variants. No additional provider read."
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Recheck grant after model/tool reconciliation before dispatch."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Owner scope bound to native receipt digest; configured runtime native only."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Existing browser fixture uses recorded SDK native stores, asserts no SQL lessons or old tools; no live model claimed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Recorded handoff approval and denial; no real effect claimed."
+        },
+        {
+          "path": ".gitattributes",
+          "observation": "LF native Skill source checkout; exact hash remains asserted."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Recorded native scope reuse and conflicting retry checks; real PostgreSQL, not live model."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "New owner, peer and standing sessions automatically use one cafe memory and separate employee history; serial starter provisioning avoids collision on the existing nonblocking shared resource lock. Exact CI still required."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Native guidance delegates retention and correction decisions to Luna. No per-note ACL claim; private history is not private editable notes."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Recorded provider integration asserts same cafe memory and distinct employee history; no scope-selection UI or API."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Previous configured-app test called retired employee_lessons and failed; new recorded native SDK and real HTTP fixture checks scoped store attachment, note correction CAS, later session and replacement reuse, owner business fact relationship lookup, revoked MCP grant and no legacy SQL AI writes. Existing historical PG and policy/vendor oracle tests remain. Does not prove live agent behavior; no claim of equivalent old synthetic token metrics."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "One grant-bound private_notes adapter exposes documented native OpenAI note list/retrieve/create/update/delete; no model-selected store IDs or content storage. Official data analyst personal/team scope example and current notes endpoints support the chosen integration pattern, not a turnkey native second memory tool."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Reuses existing current employee authorization, resource receipt and lifecycle lock; only creates private native memory store on first write; explicitly owns human-executed action follow-through. No Toast write, workflow engine or new permission."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Recorded SDK transport and real application/MCP test for private note isolation and CAS; actual mixed-scope confidentiality and model recall remain unverified."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "OpenAI terminal session failure requires a new session after cause fixed. Existing explicit owner activation now uses predecessor-linked native successor for failed hosted standing work, preserves prior work and scoped learning, and does not evade native spending limit."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing recorded SDK/real PostgreSQL integration extends prior successor test to permanently failed hosted session and repeated activation, budget stop, and no duplicate stores. Live recovery remains unverified."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Removed speculative private_notes tool schema and adapter because OpenAI native shared memory plus individual history is the supported minimum and recorded CRUD did not establish incremental behavioral necessity. Preserve existing separately scoped native notes for owner access. Independent live personal recall and non-disclosure remain acceptance gates, not assumed equivalent."
+        },
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Routine detail maps native invocation ID and session ID only when equal to its authorized existing-session target; a completed delivery is not completion of work."
+        },
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "Existing work view reflects native completed one-time schedules, links to receiving conversation, and labels idle work as recent activity rather than business success. No invented turn ID or status engine."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Terminal failed conversations preserve native saved work and use existing same-employee new conversation navigation rather than blind resubmission. Budget-reached does not silently create a successor."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing recorded app browser routine journey checks native receipt and receiving session navigation before pause/resume; fresh exact-head CI required."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Actual #27 blind live failure: normal question returned pending delivery with no native followup. Activation previously created a single native session, not periodic work. Establish one native periodic existing-session schedule using existing receipt/authorization/pause paths, with editable daily 9 AM Pacific product default. Explicit activation resumes only its standing routine; confirmed deleted schedule not silently recreated."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Official native automation tool already permits independent create/list/get/update/pause/resume/delete of agent-created schedules in its session. New session overrides explicitly enable native multi_agent, ensure automations for authorized autonomous employee, use documented delegation guidance and evidence-backed native memory. No extra runtime tool or memory service."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Recorded real PG/SDK fixture verifies one native periodic routine per standing session, activation retries, pause/resume, separate follow-up remaining paused, successor and budget guard. Exact CI required; not autonomous behavior proof."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Real HTTP/PG/native SDK fixture verifies five unique native periodic standing schedules after initialization retry; restored prior tested private-note CRUD and scope isolation. No regression by removing private access before equivalent native substitute."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.gitattributes",
+          "before": null,
+          "after": "3f0e68f5c2e9aca02b8a1adfff581e477d93602297a72a120dc485b72088b3c2"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "b8bf903deab9587269ec83b9beca6774502c555f38622ed90df9842ebb5eff02",
+          "after": "df1647b980fd6733208a888f01fa81bacd29930745333a8d48070361309898ec"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
+          "after": "004c8b4b8d0e9bbe8c93d0e4b1bb3a874ab9ac1937527b7a0a300aec33113ad9"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
+          "after": "f0daee02af4c0985fccbb1ecbe74724c145258f7593f76885f344e49ee222613"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "a4450c69becf991952a73175f94f715f5703390f5eda1f4b4e54498b0039d3fe",
+          "after": "3ad797d43162b6dd000669c4c14eb729f1f9633226bb6724ae2b75862d1c4999"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "49391861137c5e82a223d9faf1fb5aad3c59f14bfd2c740b5bac956ddc29eb6b",
+          "after": "7e1a7f144495604305af84da5c414ab05b76c7d31271d6b36ad9907b68424bc2"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "054b300e0efff2b2b67f1f8202002bb3df88ad8df6b3472782ec4c214ce1c4cf",
+          "after": "d03c56f8f3b5d51016243aaac9c19d5275dc3e126dd12e16e5716be3c7ebc167"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "4fb279bef542055e0e4788b0fea8e3cd4c27f88f995423911d5034d0da3bf452",
+          "after": "c662ed0b8e2510cca8b2723515cb2eba30bf1504cc75173c7a63c8f8b43ca311"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
+          "after": "4e87341e53ba7f0d6750bab2a132d61a8ba1a9f73fa33f18cba3dd29bb951981"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
+          "after": "08526d4962190968ffd2377066c3aab91a939f4b12849f88fc8c3280c6570f27"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "c2bd07b03e60dd91bf0910361192a6c15f39233c9036c4577a56a37c43c75b90",
+          "after": "828f902553a4756dc5a76d7047b279a9280825b11b4b8b2a87cebe42c930fea4"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "7c01f09eb5c8ae3c36d727289df02b18a1da610e5156f2b633b0dcbe73ebb96d",
+          "after": "e34e0a3e1f7eeefbacb7a876ebb083e3a419b033af51d66511faf656a34e8871"
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "678e9837e746c2d91e8e70b85906ab5da4937108d905ede4c9296cebea712fdb",
+          "after": "246d0d688507817193123096b27bf44889f3bab7eed7895f0266466e7f719ebe"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "4e546b466193190ded7a36e08fdb375cf32cde60a27d2dd44b0dc1e25859ba6b",
+          "after": "96a3926cecd69c78abc72d792ec287925c5ef7d3bf3461882621a8466aae0642"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "0266c8bef4bb65f22f040766ce3c752a7efab6f6206a718d6f6e23d3b35a28aa",
+          "after": "d3d9ff31dedb7238f7a7b08158e6d114387b5cf64bfb0bfd6f82b37bb6de130f"
+        },
+        {
+          "id": "unclassified-artifact:.gitattributes",
+          "before": null,
+          "after": "d49bacd67e52c367b161ce39945e3696f83e8ee5f67a00d10bd1200943c0a4b9"
+        }
+      ]
+    },
+    {
+      "id": "team1-native-recovery-baseline-dec7",
+      "title": "Reconcile reconnect correction with current main and execute upstream-only recovery baseline",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Reconcile only PR39's existing changes with main (including PR35 and native OpenAI 7.71.0). The changed server projection forwards observed saved values and native completion; the existing presentation preview remains transient and not a freshness token. No new product behavior beyond the already reviewed PR scope. The new test exercises actual pinned native packages with synthetic transport and imports no application code; it is not a live provider experiment. Current OpenAI SDK exposes separate live stream and item listing without a saved-history cursor; Assistant UI Core consumes host messages. Independent review and actual CI still needed.",
+      "evidence": [
+        {
+          "path": "src/presentation/native-recovery-baseline.test.ts",
+          "observation": "Native External Store same-ID shorter update and direct native managed session stream/list/renewal are tested separately from application code. Synthetic responses do not establish hosted timing; CI pending."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Existing preview logic retained pending actual native baseline; provider text is stored verbatim. First-renewal shorter-prefix ambiguity remains explicitly open."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Reconciled PR39 emulator observations without deleting main's memory/history emulation. No additional product code."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Retain both native reconnect browser modes and current main owner journeys; exact-head execution required."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
-          "before": "3580aedf0c82e6e0ae3e4ff639af222656d974dc580b6f265ee97b4793e4f076",
-          "after": "17953fd4720c32c10322f333dded8a8392c55a69ec78490e3c5cf7dede997a10"
+          "before": "004c8b4b8d0e9bbe8c93d0e4b1bb3a874ab9ac1937527b7a0a300aec33113ad9",
+          "after": "fc2bdd1c2ab2b199b9eb21b98738c948317bdac7dfbac66a036d3b52bb4736be"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "f0daee02af4c0985fccbb1ecbe74724c145258f7593f76885f344e49ee222613",
+          "after": "6ae41a87fe3c0c894ac5797ad425380e00529e439e56818237ba98983bf01433"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "7e1a7f144495604305af84da5c414ab05b76c7d31271d6b36ad9907b68424bc2",
+          "after": "de2c6adcc3a7a6bfae13534d2667baf0f2df5b825f13afe8d86e8bb780d38fbc"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "d03c56f8f3b5d51016243aaac9c19d5275dc3e126dd12e16e5716be3c7ebc167",
+          "after": "1e53a66c379dffc349e930548ee67319f26aa3b2bc65742292466cac2946228e"
         },
         {
           "id": "artifact:dev/verification/owner-app.setup.cjs",
           "before": "696538a520e33778d28bc6e6bae44e625ed41186bf81a60ec396745b494a2b3e",
           "after": "768424929425817a3efe8e96adb6c0495feef2f535a10e718308e371cecbd31b"
-        },
-        {
-          "id": "artifact:dev/verification/owner-app.spec.cjs",
-          "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "8f4a7b1859618f14a877b5fea0417da5e64fccdb394964d33310f3cc974a42bd"
-        },
-        {
-          "id": "artifact:src/application/conversations.test.ts",
-          "before": "49391861137c5e82a223d9faf1fb5aad3c59f14bfd2c740b5bac956ddc29eb6b",
-          "after": "c822a523dc6c30d36122f5f1af00fcfe7add78e9352eb549afbb821d0d046bc2"
-        },
-        {
-          "id": "artifact:src/application/conversations.ts",
-          "before": "054b300e0efff2b2b67f1f8202002bb3df88ad8df6b3472782ec4c214ce1c4cf",
-          "after": "dd0105bd15b9c27f203e36397018cfa9fa8ab8869c768b43d665c36a61e3f506"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
@@ -7183,6 +7897,16 @@
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
           "after": "fa934d1d388e9fb016182950be1ea5de3e22aab60ece0d92a4e6094867c77bf6"
+        },
+        {
+          "id": "artifact:src/presentation/native-recovery-baseline.test.ts",
+          "before": null,
+          "after": "3a59f14de4027b5c7e348f564d92ed964e75976a31d566a5bd5c318b34eb2793"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "6607c8a75576a15d947243c7f781a7ac44f49034e182ae72a3465db65db28b83",
+          "after": "fa254499f61a27d39879365c4c1df48970d82788f7acbcead48c98dffd3234bf"
         }
       ]
     }

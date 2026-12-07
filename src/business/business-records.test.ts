@@ -147,6 +147,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201084500_workforce_provision_reader_credentials.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201180000_workforce_widget_interactions.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261206013711_cafe_knowledge.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261206200000_workforce_native_learning_receipts.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -171,6 +172,218 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
+  });
+
+  it("uses shared native learning and individual histories across ordinary conversations and standing work without legacy MCP writes", async () => {
+    const principal = { businessId, userId: "ca350000-0000-4000-8000-000000000001" };
+    const foreign = { businessId: otherBusiness, userId: "ca350000-0000-4000-8000-000000000002" };
+    const ids = ["ca351000-0000-4000-8000-000000000001", "ca351000-0000-4000-8000-000000000002", "ca351000-0000-4000-8000-000000000003"];
+    const secret = "native-learning-fixture";
+    await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [businessId, principal.userId, otherBusiness, foreign.userId]);
+    // Emulated provider resources; only IDs/metadata are stored by the real application database.
+    const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
+    let deliveryReads = 0;
+    let routineStatus = "active";
+    const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
+    const skills = ["general", "finance", "operations", "people", "growth", "experience"].map(name => ({
+      type: "skill_reference", skill_id: "fixture-skill-" + name, version: "1", name, description: name,
+    }));
+    const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
+      agent: { id: string; model: string; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
+    const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const path = new URL(String(request)).pathname;
+        const method = init?.method ?? "GET";
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        const resource = /^\/v1\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?$/.exec(path);
+        if (resource) {
+          if (method === "POST" && !resource[2]) {
+            const id = resource[1] + "_" + (resources.size + 1);
+            const value = { id, metadata: body.metadata };
+            resources.set(id, value);
+            return Response.json(value);
+          }
+          if (method === "GET" && resource[2]) return Response.json(resources.get(resource[2]));
+          if (method === "GET") return Response.json({ data: [...resources.values()].filter(item => item.id.startsWith(resource[1])), has_more: false });
+        }
+        if (path === "/v1/agents" && method === "POST") return Response.json({ id: "native-agent-" + body.metadata.employee_id });
+        if (path === "/v1/agents/sessions" && method === "POST") {
+          const session = { id: "native-learning-session-" + (sessions.length + 1), status: "idle", metadata: body.metadata,
+            agent: { ...body.agent, id: body.agent_id }, environment: { ...body.environment, id: "fixture-environment", skills } };
+          expect(body.environment.environment_template_id).toBe("fixture-six-skills");
+          expect(body.environment.container_size).toBe("small");
+          expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
+          expect(body.spend_control).toEqual({ limit: 100 });
+          expect(body.agent.instructions).toContain("Investigate verified outcomes");
+          expect(body.agent.multi_agent).toEqual({ enabled: true });
+          expect(body.agent.tools.some((tool: {type:string}) => tool.type === "automations")).toBe(true);
+          expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
+          expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
+          sessions.push(session);
+          return Response.json(session);
+        }
+        if (method === "GET" && path === "/v1/agents/environments/templates/fixture-six-skills") return Response.json({ id: "fixture-six-skills", skills });
+        const routine = () => ({
+          id: "native-routine", type: "once", name: "Synthetic scheduled review", status: routineStatus,
+          target: { type: "existing_session", session_id: sessions[0].id, instructions: "Review the outcome" },
+        });
+        if (method === "GET" && path === "/v1/agents/automations/native-routine") return Response.json(routine());
+        if (method === "POST" && path === "/v1/agents/automations") {
+          expect(body.type).toBe("periodic");
+          expect(body.target.type).toBe("existing_session");
+          expect(body.target.instructions).toContain("unresolved commitments");
+          const auto = { ...body, id: "standing-" + (standing.size + 1), status: "active" };
+          standing.set(auto.id, auto);
+          return Response.json(auto);
+        }
+        const standingMatch = /^\/v1\/agents\/automations\/(standing-\d+)(?:\/(pause|resume))?$/.exec(path);
+        if (standingMatch) {
+          const auto = standing.get(standingMatch[1]);
+          if (!auto) return Response.json({error:{message:"not found"}},{status:404});
+          if (method === "POST" && standingMatch[2]) auto.status = standingMatch[2] === "pause" ? "paused" : "active";
+          return Response.json(auto);
+        }
+        if (method === "GET" && path === "/v1/agents/automations") {
+          const sessionId = new URL(String(request)).searchParams.get("session_id");
+          return Response.json({data: [...standing.values()].filter(auto=>auto.target.session_id===sessionId).map(auto=>auto as unknown)
+            .concat(sessionId===sessions[0]?.id ? [routine()] : []), has_more:false});
+        }
+        if (method === "POST" && path === "/v1/agents/automations/native-routine/pause") {
+          routineStatus = "paused";
+          return Response.json(routine());
+        }
+        if (method === "GET" && path === "/v1/agents/automations/native-routine/invocations") {
+          deliveryReads++;
+          const query = new URL(String(request)).searchParams;
+          expect(query.get("limit")).toBe("1");
+          expect(query.get("order")).toBe("desc");
+          return Response.json({ data: [{ id: "native-delivery", automation_id: "native-routine", status: "completed",
+            created_at: 1796518800, scheduled_at: 1796518800, session_id: sessions[0].id, source: { type: "automation" } }], has_more: false });
+        }
+        if (method === "GET" && path === "/v1/agents/sessions") return Response.json({
+          data: sessions.filter(s => s.agent.id === new URL(String(request)).searchParams.get("agent_id")), has_more: false,
+        });
+        if (path.startsWith("/v1/agents/sessions/")) {
+          const session = sessions.find(s => s.id === path.split("/").at(-1));
+          if (!session) throw Error("Unknown fixture session");
+          if (method === "POST") Object.assign(session.agent, body.agent);
+          return Response.json(session);
+        }
+        if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool, {type:"automations"}] });
+        throw Error("Unexpected native learning fixture route " + path);
+      } });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, "fixture-six-skills", undefined,
+      {containerSize:"small",promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
+    const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
+    for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
+    expect(standing.size).toBe(3);
+    expect(new Set([...standing.values()].map(auto=>auto.target.session_id)).size).toBe(3);
+    await workforce.provision(principal, ids[0], profile);
+    expect(standing.size).toBe(3);
+    expect(sessions).toHaveLength(3);
+    const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
+    const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
+    expect(memory(0)).toBe(memory(1));
+    expect(memory(0)).not.toBe(memory(2));
+    expect(history(0)).not.toBe(history(1));
+    expect(history(0)).not.toBe(history(2));
+    const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));
+    await start(0, 1);
+    await start(0, 2);
+    await start(1, 3);
+    expect(memory(3)).toBe(memory(4));
+    expect(history(3)).toBe(history(4));
+    expect(memory(3)).toBe(memory(0));
+    expect(memory(3)).toBe(memory(5));
+    expect(history(3)).toBe(history(0));
+    expect(history(3)).not.toBe(history(5));
+    expect(sessions[3].metadata.aicafe_learning_scope).toBe("cafe");
+    expect(sessions[0].metadata.aicafe_learning_scope).toBe("cafe");
+    expect(resources.size).toBe(5);
+    const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
+    const tools = await workforce.tools(token);
+    expect(tools).not.toBeNull();
+    const listing = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+      method: "POST", headers: {"Content-Type":"application/json", Accept:"application/json, text/event-stream"},
+      body: JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{}}),
+    }), tools!);
+    const names = (await listing.json()).result.tools.map((tool: {name:string}) => tool.name);
+    expect(names).toContain("cafe_knowledge");
+    for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
+    const receipts = await admin.query("select native_id from aicafe_workforce.work_requests where kind in ('memory','history') and recipient_id = any($1::uuid[])", [ids]);
+    expect(receipts.rows).toHaveLength(resources.size);
+    expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
+    await expect(workforce.createConversation(foreign, ids[0], "Denied", "Denied", false, "ca352000-0000-4000-8000-000000000099")).rejects.toMatchObject({status:404});
+    expect(sessions).toHaveLength(6);
+    const auth = vi.spyOn(ownerHttp,"authorized").mockResolvedValue({ owner: principal, workforce, membership: new Membership("https://fixture.test","fixture-key",businessId), token:"fixture-token" });
+    try {
+      const get = (employeeId: string) => workforceRequest(new Request("https://fixture.test/api/workforce/"+employeeId+"/routines/native-routine"),
+        [employeeId,"routines","native-routine"]);
+      const visible = await get(ids[0]);
+      expect(visible.status).toBe(200);
+      expect(await visible.json()).toMatchObject({ latestDelivery: { id: "native-delivery", sessionId: sessions[0].id, status: "completed", source: "automation", scheduledAt: 1796518800 } });
+      expect((await get(ids[1])).status).toBe(404);
+      expect(deliveryReads).toBe(1);
+    } finally { auth.mockRestore(); }
+    // Native environments cannot be changed after creation. Exercise the real owner
+    // pause/activation path with a legacy standing session and one existing routine.
+    const predecessor = sessions[0].id;
+    const priorMemory = memory(0), priorHistory = history(0);
+    const originalStanding = [...standing.values()].find(auto=>auto.target.session_id===predecessor)!;
+    await workforce.changeState(principal, ids[0], "paused");
+    expect(originalStanding.status).toBe("paused");
+    await workforce.changeState(principal, ids[0], "active");
+    expect(originalStanding.status).toBe("active");
+    expect(standing.size).toBe(3);
+    expect(routineStatus).toBe("paused"); // separate follow-up not revived
+    sessions[0].environment = { type: "none" };
+    sessions[0].agent.model = "legacy-model";
+    await workforce.changeState(principal, ids[0], "paused");
+    expect(routineStatus).toBe("paused");
+    expect(sessions[0].agent.tools.some(tool => tool.type === "memory" || tool.type === "history")).toBe(false);
+    const activated = await workforce.changeState(principal, ids[0], "active");
+    expect(sessions).toHaveLength(7);
+    expect(activated.work_session_id).toBe(sessions[6].id);
+    expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor });
+    expect(sessions[6].agent.model).toBe("fixture-model");
+    expect(sessions[6].environment).toMatchObject({ type: "openai_hosted", skills });
+    expect(memory(6)).toBe(priorMemory);
+    expect(history(6)).toBe(priorHistory);
+    expect(resources.size).toBe(5);
+    expect(sessions[0].id).toBe(predecessor);
+    expect(routineStatus).toBe("paused");
+    expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
+    expect(sessions).toHaveLength(7);
+    // An ordinary owner conversation can contribute directly to café learning.
+    const beforeShared = sessions.length;
+    const sharedRequest = "ca352000-0000-4000-8000-000000000098";
+    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
+    expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("cafe");
+    expect(memory(beforeShared)).toBe(memory(1));
+    expect(history(beforeShared)).toBe(history(6));
+    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
+    expect(sessions).toHaveLength(beforeShared + 1);
+    // A permanently failed native session with *current* hosted configuration
+    // must not be reused. Explicit owner activation uses the same successor
+    // receipt and learning references, without blindly repeating a turn.
+    const failed = sessions[6];
+    failed.status = "failed";
+    // Native provider pauses schedules when the target becomes permanently failed.
+    for (const auto of standing.values()) if (auto.target.session_id === failed.id) auto.status = "paused";
+    const beforeRecovery = sessions.length;
+    const recovered = await workforce.changeState(principal, ids[0], "active");
+    expect(sessions).toHaveLength(beforeRecovery + 1);
+    expect(recovered.work_session_id).toBe(sessions[beforeRecovery].id);
+    expect(sessions[beforeRecovery].metadata.aicafe_predecessor).toBe(failed.id);
+    expect(memory(beforeRecovery)).toBe(priorMemory);
+    expect(history(beforeRecovery)).toBe(priorHistory);
+    expect(failed.status).toBe("failed");
+    expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(recovered.work_session_id);
+    expect(sessions).toHaveLength(beforeRecovery + 1);
+    // Recovery is not permission to evade a native session spending limit.
+    sessions[beforeRecovery].status = "budget_reached";
+    await expect(workforce.changeState(principal, ids[0], "active")).rejects.toMatchObject({ status: 409 });
+    expect(sessions).toHaveLength(beforeRecovery + 1);
   });
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {
@@ -1730,7 +1943,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.edit(owner, requester, { ...profile, objectives: assignment });
     const tools = (await workforce.tools(tokens.get(requester)!))!;
     expect(await tools.profile()).toMatchObject({ role: profile.role, objectives: assignment });
-    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, input: expect.stringContaining(profile.objectives) });
+    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, agent: { instructions: expect.stringContaining(profile.objectives) } });
+    expect(starts[0].input).not.toContain(profile.objectives);
     expect(await tools.coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
 
     // These calls exercise the provider boundary. Model-selected delegation and scheduling are live acceptance.
