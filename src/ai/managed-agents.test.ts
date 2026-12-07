@@ -114,7 +114,7 @@ it("uses native session authorization, automations and input idempotency", async
     "/v1/agents", "/v1/agents/agent-id", "/v1/agents/sessions", "/v1/agents/sessions/session-id", "/v1/agents/automations",
     "/v1/agents/sessions/session-id", "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events",
   ]);
-  expect(calls[0].body).toMatchObject({ name: "Luna", model: "configured-model", multi_agent: { enabled: true } });
+  expect(calls[0].body).toMatchObject({ name: "Luna", model: "configured-model", multi_agent: { enabled: false } });
   expect(calls[0].body.tools).toEqual(expect.arrayContaining([{ type: "automations" }, { type: "web_search" }]));
   expect(calls[0].body.tools).not.toEqual(expect.arrayContaining([{ type: "programmatic_tool_calling", enabled: false }]));
   expect(JSON.stringify(calls[0].body)).not.toContain("employee-token");
@@ -122,7 +122,7 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
   expect(calls[2].body).toMatchObject({ environment: { files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }] } });
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
-  expect(calls[2].body.agent).toEqual({ model: "configured-model", multi_agent: { enabled: true }, tools: [
+  expect(calls[2].body.agent).toEqual({ model: "configured-model", multi_agent: { enabled: false }, tools: [
     { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
       credential_id: "cred-1", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
     { type: "web_search" }, { type: "automations" }, connector, { type: "computer_use", include_screenshots: true },
@@ -429,9 +429,11 @@ it("reconciles stale saved instructions and idle session function discovery with
   const agents = new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp", [currentFunction]);
   const tools = await agents.sessionTools("saved", "Own café outcomes.");
   expect(tools).toEqual(expect.arrayContaining([currentFunction, { type: "tool_search" }]));
+  await agents.sessionTools("saved", "Own café outcomes.");
+  expect(writes.filter(call => call.path === "/v1/agents/saved")).toHaveLength(1);
   await agents.steer("session", [{ type: "input_text", text: "Continue" }], "native-event-key");
   await agents.steer("session", [{ type: "input_text", text: "Next" }], "native-event-key-2");
-  expect(writes[0]).toEqual({ path: "/v1/agents/saved", body: { model: "gpt-6-luna", instructions: "Own café outcomes." } });
+  expect(writes[0]).toEqual({ path: "/v1/agents/saved", body: { model: "gpt-6-luna", instructions: "Own café outcomes.", multi_agent: { enabled: false } } });
   expect(writes[1]).toMatchObject({ path: "/v1/agents/sessions/session", body: { agent: { model: "gpt-6-luna",
     tools: [credentialMcp, ...unrelated, currentFunction, { type: "tool_search" }] } } });
   expect(writes.filter(call => call.path === "/v1/agents/sessions/session")).toHaveLength(1);

@@ -101,7 +101,7 @@ export class ManagedAgents {
       model: this.model,
       metadata: { employee_id: profile.id, business_id: profile.businessId },
       tools: this.tools(profile.autonomous),
-      multi_agent: { enabled: true },
+      multi_agent: { enabled: false },
     }, { maxRetries: 0 });
   }
 
@@ -168,12 +168,15 @@ export class ManagedAgents {
     // Only mutate provider-owned fields that are actually stale; keep its other
     // native configuration and credential policy intact.
     const instructionChanged = instructions !== undefined && saved.instructions !== undefined && saved.instructions !== instructions;
-    if (saved.model !== this.model || instructionChanged) {
+    const delegationChanged = saved.multi_agent?.enabled === true;
+    if (saved.model !== this.model || instructionChanged || delegationChanged) {
       const updated = await this.api.update(agentId, {
         ...(saved.model !== this.model ? { model: this.model } : {}),
         ...(instructionChanged ? { instructions } : {}),
+        ...(delegationChanged ? { multi_agent: { enabled: false } } : {}),
       }, { maxRetries: 0 });
-      if (updated.model !== this.model || (instructionChanged && updated.instructions !== instructions))
+      if (updated.model !== this.model || (instructionChanged && updated.instructions !== instructions) ||
+          (delegationChanged && updated.multi_agent?.enabled !== false))
         throw new Error("OpenAI has not confirmed the current employee configuration.");
     }
     // Older saved profiles may not yet declare the native scheduling tool.
@@ -287,7 +290,7 @@ export class ManagedAgents {
       ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, multi_agent: { enabled: true }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, multi_agent: { enabled: false }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },
