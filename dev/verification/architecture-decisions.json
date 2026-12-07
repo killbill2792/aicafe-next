@@ -7451,6 +7451,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Extend existing streaming journey with employee accent matching avatar, gradient, native running-state glow, light/dark screenshots and selection restoration; desktop/mobile latency journey retains all original behavioral assertions plus gradient. Architecture principle explicitly prohibits duplicate interaction behavior. Inventory from 47763971611, stopped at stale ledger; exact-head browser acceptance pending."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Owner requested CSS-only static/rotating comparison before selection. Local Chromium 144 isolated control: 2 paired runs per profile, 3.6s each, 45 text updates per run, 4x throttled mobile. Desktop static/rotating task 106/180ms, paint 10.2/50.6ms; mobile 355/688ms, paint 39.8/216ms. 0px composer shift, no >25ms frame intervals, reduced motion disables rotation, Stop trial-click and disabled Send checks passed. Actual app baseline bc5bb75 run 47764150244: 27 passed, 1 unrelated widget panel-state failure. New test-only candidate injection in existing Playwright journey (not shipped), native running attr observed, actual streaming fixture with reasoning, tool, commentary, final text; capture CSS state, screenshots and CDP task/style/layout metrics. Exact-head A/B not yet executed. Two changed development artifacts' fingerprints calculated using repository gate's canonical SHA-256 contract and verified against previous CI-accepted digests; no gate change."
         }
       ],
       "changes": [
@@ -7477,7 +7481,7 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": "b8bf903deab9587269ec83b9beca6774502c555f38622ed90df9842ebb5eff02",
-          "after": "604a2e16b2f83a0265ac57c8c4a1d48e2bb1f952a2ebb5cfe81a45b93e1b9537"
+          "after": "1ef61a4e6f307fefc1d7db2e7fdebfce9081e96dcea9bafb6d81748033968b46"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
@@ -7492,7 +7496,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
-          "after": "ca84dbe8a98ecc1b8099a8c5984ab32679018faa1c9f3eb7be7ed01646902e02"
+          "after": "209ee4afea6616f835d0bacec8ba015b4f5405ccea981081645636a5baf0bdb8"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
