@@ -167,18 +167,22 @@ function emulator() {
   const reconnectProofs = new Map();
   let webhook;
   const handoffProof = { rootCalls:0, inputKeys:[], resultKeys:[], deliveries:[], childIds:[] };
+  const signDelivery=(sessionId,type)=>{
+    const webhookId=id("evt"), timestamp=String(now());
+    const payload=JSON.stringify({id:webhookId,object:"event",type,created_at:Number(timestamp),data:{id:sessionId}});
+    const signature=crypto.createHmac("sha256",Buffer.from(webhook.secret.slice(6),"base64")).update(webhookId+"."+timestamp+"."+payload).digest("base64");
+    return (invalid=false)=>fetch(webhook.url,{method:"POST",headers:{"content-type":"application/json","webhook-id":webhookId,"webhook-timestamp":timestamp,"webhook-signature":"v1,"+(invalid?"invalid":signature)},body:payload});
+  };
   const emit = (sessionId, event) => {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
     const session=sessions.get(sessionId);
     if(!webhook || !session || !(session.metadata.aicafe_hosted_parent || session.tools.some(t=>t.name==="run_hosted_task")))return;
     const type=event.type==="agent.session.requires_action"?"agent.session.action_required":event.type==="agent.session.idle"?"agent.session.idle":null;
     if(!type)return;
-    const webhookId=id("evt"), timestamp=String(now());
-    const payload=JSON.stringify({id:webhookId,object:"event",type,created_at:Number(timestamp),data:{id:sessionId}});
-    const signature=crypto.createHmac("sha256",Buffer.from(webhook.secret.slice(6),"base64")).update(webhookId+"."+timestamp+"."+payload).digest("base64");
+    const replay=signDelivery(sessionId,type);
     const deliver=async(attempt=0)=>{
       try{
-        const res=await fetch(webhook.url,{method:"POST",headers:{"content-type":"application/json","webhook-id":webhookId,"webhook-timestamp":timestamp,"webhook-signature":"v1,"+signature},body:payload});
+        const res=await replay();
         handoffProof.deliveries.push({type,status:res.status});
         if(!res.ok&&attempt<4)setTimeout(()=>void deliver(attempt+1),500);
       }catch{if(attempt<4)setTimeout(()=>void deliver(attempt+1),500);}
@@ -595,7 +599,7 @@ function emulator() {
             if (!s.hosted || !asked || asked.request.type !== event.response.type) return send(409, { error: { message: "No matching computer request" } });
             const turn = asked.turn_id;
             if (event.response.type === "browser_origin_access" && event.response.decision === "approve") {
-              if(s.metadata.aicafe_hosted_parent){
+              if(s.metadata.aicafe_hosted_parent && !s.privateSignIn){
                 s.browserApproved=true;s.required=[];
                 const observed={type:"computer_use_call",id:id("cu"),turn_id:turn,title:"Public reports tab",status:"completed",output:null};
                 s.items.push(observed,text(turn,"assistant","Public report verified.","final_answer"));
@@ -685,6 +689,7 @@ function emulator() {
           if(s.metadata.aicafe_hosted_parent&&input.startsWith("Delegated native task (")){
             if(!nativeKey)return send(400,{error:{message:"Expected native child idempotency"}});
             (s.handoffKeys??=new Set()).add(nativeKey);handoffProof.inputKeys.push(nativeKey);
+            s.privateSignIn=input.includes("Fixture on-demand browser private");
             const turn=id("turn");s.items.push(...messages.map(m=>({...m,turn_id:turn})));s.turns.push({id:turn,status:"waiting",subagent_id:null});
             if(!s.browserApproved){
               s.status="requires_action";s.required=[{type:"computer_use_approval_request",request_id:id("req"),turn_id:turn,request:{type:"browser_origin_access",origin:"https://reports.example.test",reason:"Read reports"}}];
@@ -743,6 +748,7 @@ function emulator() {
     send(404, { error: { message: "Emulator route not implemented: " + req.method + " " + p } });
   };
   return { handler, sessions, automations, agents, vaults, credentials, memoryStores, historyStores,
+    signDelivery,
     setWebhook:(url,secret)=>{webhook={url,secret};} };
 }
 
@@ -940,7 +946,85 @@ async function verifyEmployeeMcp(app) {
   }
 }
 
-module.exports = { startApp, seed, verifyEmployeeMcp, ownerEmail, ownerPassword, businessId };
+// Same application and disposable database as the staged owner journey.
+// Run after the browser tests because the final membership revocation is destructive to this fixture.
+async function verifyHostedTaskSecurity(app,{bearer,ids}) {
+  const assert=require("node:assert/strict");
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const log=(name,extra={})=>console.log("Hosted task security: "+JSON.stringify({name,...extra}));
+  async function until(fn,label){for(let i=0;i<100;i++){const v=await fn();if(v)return v;await sleep(200)}throw Error("Timeout: "+label);}
+  const api=app.agents.api;
+  const call=async(path,body,auth=bearer)=>fetch(app.url+path,{method:body===undefined?"GET":"POST",headers:{"content-type":"application/json",...(auth?{authorization:"Bearer "+auth}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const route=id=>"/api/managed-conversations/"+id;
+  const create=async title=>{const r=await call("/api/workforce/"+ids.Luna+"/conversations",{requestId:crypto.randomUUID(),title,input:"Fixture ordinary on-demand conversation security",hosted:false});assert.equal(r.status,201,await r.clone().text());const {id}=await r.json();await until(()=>api.sessions.get(id)?.status==="idle","root idle");assert.equal(api.sessions.get(id).hosted,false);return id;};
+  const send=async (id,task="Fixture on-demand browser first")=>{const r=await call(route(id),{key:crypto.randomUUID(),content:[{type:"input_text",text:task}]});assert.equal(r.status,202,await r.clone().text());return until(()=>[...api.sessions.values()].find(s=>s.metadata.aicafe_hosted_parent===id&&s.required?.length),"child approval");};
+  const hook=(sessionId,type="agent.session.action_required",bad=false)=>{const replay=api.signDelivery(sessionId,type);return ()=>replay(bad);};
+  const proof=()=>fetch(app.agents.url.replace(/\/v1$/,"")+"/fixture/hosted-task-proof").then(r=>r.json());
+  const root=await create("Security replay probe"), child=await send(root);
+  const before=await proof();assert.equal(before.children.filter(c=>c.parent===root).length,1);
+  const invalid=await hook(root,"agent.session.action_required",true)();assert.equal(invalid.status,401);log("invalid webhook signature rejected");
+  const approval={requestId:child.required[0].request_id,response:{type:"browser_origin_access",decision:"approve"}};
+  const unauthorized=await call(route(child.id)+"/computer-approval",approval,null);assert.equal(unauthorized.status,401);
+  const invalidBearer=await call(route(child.id)+"/computer-approval",approval,"invalid");assert.equal(invalidBearer.status,401);
+  assert.equal(child.status,"requires_action");log("unauthenticated approval rejected");
+  const replay=hook(root);
+  const duplicates=await Promise.all([replay(),replay(),replay()]);
+  assert(duplicates.every(r=>r.status===204));const after=await proof();
+  assert.equal(after.children.filter(c=>c.parent===root).length,1);assert.equal(after.inputKeys.length,before.inputKeys.length);
+  log("duplicate pending webhook does not dispatch twice");
+  const valid=await call(route(child.id)+"/computer-approval",approval);assert.equal(valid.status,202,await valid.clone().text());
+  await until(()=>api.sessions.get(root).status==="idle","root settled");
+  const complete=await proof();assert.equal(complete.resultKeys.length,before.resultKeys.length+1);
+  const late=hook(child.id,"agent.session.idle");assert.equal((await late()).status,204);assert.equal((await late()).status,204);
+  assert.equal((await proof()).resultKeys.length,complete.resultKeys.length);
+  const stale=await call(route(child.id)+"/computer-approval",approval);assert.equal(stale.status,409);
+  log("duplicate terminal webhook and stale approval rejected");
+  const cancelRoot=await create("Cancellation probe"), cancelChild=await send(cancelRoot);
+  assert.equal((await call(route(cancelRoot)+"/cancel",{})).status,202);
+  await until(()=>cancelChild.status==="idle"&&cancelChild.turns.at(-1).status==="cancelled","delegated child cancellation");
+  const cancelled=await proof();assert.equal(cancelled.resultKeys.length,complete.resultKeys.length);
+  assert.equal((await hook(cancelChild.id,"agent.session.idle")()).status,204);
+  assert.equal((await proof()).resultKeys.length,cancelled.resultKeys.length);
+  log("cancelled parent cancels native child; no stale result");
+  const privateRoot=await create("Private browser probe"),privateChild=await send(privateRoot,"Fixture on-demand browser private");
+  const origin={requestId:privateChild.required[0].request_id,response:{type:"browser_origin_access",decision:"approve"}};
+  assert.equal((await call(route(privateRoot)+"/computer-approval",origin)).status,409);
+  assert.equal((await call(route(privateChild.id)+"/computer-approval",origin)).status,202);
+  await until(()=>privateChild.required?.[0]?.request.type==="browser_authentication","delegated native authentication");
+  const authentication={requestId:privateChild.required[0].request_id,response:{type:"browser_authentication",action:"submit",selected_option:"email",fields:[{field_id:"code",value:"fixture-otp-1234"}]}};
+  assert.equal((await call(route(privateChild.id)+"/computer-approval",{...authentication,response:{...authentication.response,selected_option:"wrong"}})).status,400);
+  assert.equal((await call(route(privateChild.id)+"/computer-approval",authentication,null)).status,401);
+  assert.equal((await call(route(privateChild.id)+"/computer-approval",authentication)).status,202);
+  await until(()=>api.sessions.get(privateRoot).status==="idle"&&privateChild.artifacts?.length,"delegated native artifact");
+  const artifact=await call(route(privateChild.id)+"/artifacts/"+privateChild.artifacts[0].id);
+  assert.equal(artifact.status,200);assert.equal(await artifact.text(),"item,total\ncoffee,42\n");
+  assert.equal((await call(route(privateChild.id)+"/artifacts/"+privateChild.artifacts[0].id,undefined,null)).status,401);
+  assert(!JSON.stringify([privateChild.items,api.sessions.get(privateRoot).items]).includes("fixture-otp-1234"));
+  log("delegated sign-in and authorized artifact delivery");
+  const afterPrivate=await proof();
+  assert.equal(afterPrivate.resultKeys.length,cancelled.resultKeys.length+1);
+  const revokedRoot=await create("Revocation probe"),revokedChild=await send(revokedRoot);
+  const req={requestId:revokedChild.required[0].request_id,response:{type:"browser_origin_access",decision:"approve"}};
+  await app.pg.db.query("update public.memberships set can_see_profit=false where business_id=$1",[businessId]);
+  const rejected=await call(route(revokedChild.id)+"/computer-approval",req);assert([401,403,404,409].includes(rejected.status),String(rejected.status));
+  const revoke=hook(revokedChild.id);
+  let settled=false;
+  for(let i=0;i<5;i++){
+    const response=await revoke();
+    log("revocation diagnostic",{attempt:i+1,http:response.status,root:api.sessions.get(revokedRoot).status,child:revokedChild.status,learning:revokedChild.tools.filter(t=>["memory","history"].includes(t.type)).map(t=>t.type),workforce:[...api.sessions.values()].filter(s=>s.metadata.employee_id===ids.Luna).map(s=>({kind:s.metadata.kind,state:s.status,learning:s.tools.filter(t=>["memory","history"].includes(t.type)).length}))});
+    if(response.status===204){settled=true;break;}
+    assert.equal(response.status,503);
+    await sleep(400);
+  }
+  assert(settled,"Revocation webhook did not settle");
+  await until(()=>revokedChild.status==="idle"&&revokedChild.turns.at(-1).status==="cancelled","revoked child cancellation");
+  assert.equal((await proof()).resultKeys.length,afterPrivate.resultKeys.length);
+  assert([...api.sessions.values()].filter(s=>s.metadata.employee_id===ids.Luna).every(s=>s.status==="idle"&&!s.tools.some(t=>["memory","history"].includes(t.type))));
+  log("revoked owner denied and signed lifecycle cancels delegated child");
+  log("PASS");
+}
+
+module.exports = { startApp, seed, verifyEmployeeMcp, verifyHostedTaskSecurity, ownerEmail, ownerPassword, businessId };
 
 if (require.main === module) {
   (async () => {

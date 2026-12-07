@@ -8505,6 +8505,10 @@
         {
           "path": "docs/native-conversation-ui-parity-dec6.md",
           "observation": "Live native offline required-action/result/idempotency control and two staged app browser journeys passed; opt-in, live webhook/auth/cancel/revoke/artifact/routine acceptance remains open."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Exact runtime staged app security fixture: native SDK signature validation, duplicate pending/terminal webhook, unauthorized and stale approvals, cancellation, delegated private sign-in/artifact authorization, membership revocation and native memory/history detachment. 2 desktop/mobile passed and security teardown passed; only existing fixture/CI updated, live provider delivery remains blocked. No product code or flag activation."
         }
       ],
       "changes": [
@@ -8516,7 +8520,12 @@
         {
           "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "b7837aad78ee0e1776caa72a902e5259ee877a186c96be6f8cddea91a2543e1b"
+          "after": "8d6f0a883ea790ce78018a83d371adab209a8ba6f0f9922277cd16a98d3348b6"
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "f205e8d4443204b2e65915f206170d1afecbff7d6d9a380b6cba5b8bf14e1736",
+          "after": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -8536,12 +8545,17 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "5e5713c1cc0faafdb5179cf9ca3ce48a2f091f93ea1b9f9ed5b1691613f98960",
-          "after": "ee114862afe7bf006d7025aca4a3b370b036d719f68afe0ea1ed27dc33073a42"
+          "after": "1a3e90f7b4a5aff593ca5451cec5c295418d9ed5975a5b149c9048a11366d3c7"
         },
         {
           "id": "artifact:dev/verification/owner-app.config.cjs",
           "before": "4f2891d8ea3d7a7c32663751dc45a9890834532649613a93871a1296f64c61c2",
           "after": "c063558263fb7385a262e041ed2c1cce4ca710391305c949a10f1075f9f8fbc8"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.setup.cjs",
+          "before": "768424929425817a3efe8e96adb6c0495feef2f535a10e718308e371cecbd31b",
+          "after": "2c6cad01b7dd5f4c5dfbca911eca333a39a73515c81d6b5b1f3c1a3e834b8f57"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -8551,7 +8565,7 @@
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
           "before": null,
-          "after": "b7837aad78ee0e1776caa72a902e5259ee877a186c96be6f8cddea91a2543e1b"
+          "after": "8d6f0a883ea790ce78018a83d371adab209a8ba6f0f9922277cd16a98d3348b6"
         },
         {
           "id": "artifact:package-lock.json",
