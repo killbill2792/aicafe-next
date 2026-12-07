@@ -259,6 +259,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
       allowUnverified?: boolean;
       deadlineAt?: number;
       pinCredential?: boolean;
+      paginationMode?: "page-token" | "fixed-page-link";
       stockSearchGuids?: string[];
       onResponse?: (meta: ToastResponseMetadata) => void;
     } = {}
@@ -307,7 +308,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
         }
         continue;
       }
-      if(res.status===409&&new URL(path,origin).searchParams.has("pageToken"))
+      if(res.status===409&&opts.paginationMode==="page-token")
         throw new ToastApiError("pagination_invalidated",409);
       if(res.status===429) {
         const retryAt=toastRetryAt(res);

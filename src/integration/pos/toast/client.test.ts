@@ -167,8 +167,8 @@ describe("Toast token cache and read-only client",()=>{
       return Response.json({message:"Configuration changed"},{status:409});
     });
     const client=createToastClient(db,"00000000-0000-4000-8000-000000000051");
-    await expect(client.request("/config/v2/menuItems?pageToken=opaque-next",restaurant,z.unknown(),{
-      pinCredential:true,
+    await expect(client.request("/config/v2/menuItems",restaurant,z.unknown(),{
+      pinCredential:true,paginationMode:"page-token",
     })).rejects.toMatchObject({category:"pagination_invalidated",status:409});
     expect(pageCalls).toBe(1);
   });
