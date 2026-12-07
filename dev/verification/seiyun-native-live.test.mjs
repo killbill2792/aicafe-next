@@ -25,6 +25,7 @@ it("one natural owner question, current production MCP, native follow-through",a
  const managed=new ManagedAgents(client,"gpt-6-luna",url.toString(),[{type:"function",async:false,defer_loading:true,...promptUserTool,parameters:{...promptUserTool.parameters}}],undefined,nativeWorkforceSkillTemplateId,employeeInstructions,{spendLimitCents:65});
  // Isolate native test notes/history; use actual app-issued scoped production MCP credential.
  // Native MCP allowed_tools is a test read-only safety boundary, not an analytical policy.
+ const workforce=new Workforce(managed,store,e.AICAFE_EMPLOYEE_GRANT_SECRET,undefined,false);
  const create=managed.createSession.bind(managed);
  let owner,employee,session,mid,hid,firstId,agentId,phase="preflight",fatal,cleanupError;
  const eid=randomUUID(),run="seiyun-native-acceptance-"+eid,seen=new Set(),invSeen=new Set(),handled=new Set(),turnSeen=new Set();
