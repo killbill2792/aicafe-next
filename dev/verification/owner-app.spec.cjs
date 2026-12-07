@@ -829,6 +829,164 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   await capture(page,"conversation-latency",testInfo);
 });
 
+test("mobile composer remains focused and streamed text stays visible across a reconnect", async ({ page }, testInfo) => {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  const turn = "recorded-reconnect";
+  const shown = "I checked the stock ledger.";
+  const final = "I checked the stock ledger. The delivery is tomorrow.";
+  const message = (text, fields) => ({
+    type: "message", id: "recorded-answer", turn_id: turn, role: "assistant", status: "in_progress",
+    phase: "final_answer", content: [{ type: "output_text", text }], ...fields,
+  });
+  const snapshot = (text) => ({
+    type: "aicafe.session.snapshot", history: { status: "in_progress", activeTurnId: turn, items: [message(text)], artifacts: [] },
+  });
+  const savedText = {
+    type: "aicafe.session.saved_text", item_id: "recorded-answer", turn_id: turn, content_index: 0,
+    text: "I checked the stock",
+  };
+  let connections = 0;
+  let releaseSnapshot, releaseFinal;
+  const resumeSnapshot = new Promise(resolve => { releaseSnapshot = resolve; });
+  const resumeFinal = new Promise(resolve => { releaseFinal = resolve; });
+  await page.route("**/api/managed-conversations/*/events", async route => {
+    let events;
+    switch (++connections) {
+      case 1:
+        events = [snapshot(shown)];
+        break;
+      case 2:
+        await resumeSnapshot;
+        events = [snapshot("I checked"), savedText, {
+          type: "agent.session.turn.item.done", item: message("Supplier confirmation is pending.", {
+            id: "recorded-progress", status: "completed", phase: "commentary",
+          }),
+        }];
+        break;
+      default:
+        await resumeFinal;
+        events = [
+          { ...savedText, type: "agent.session.turn.output_text.done", text: final },
+          { type: "agent.session.turn.item.done", item: message(final, { status: "completed" }) },
+          { type: "agent.session.turn.completed", turn: { id: turn, status: "completed" } },
+        ];
+    }
+    await route.fulfill({ contentType: "text/event-stream", body: events.map(event => `data: ${JSON.stringify(event)}\n\n`).join("") });
+  });
+
+  try {
+    await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+    const reply = page.locator(".msg-ai .bubble").first();
+    const composer = page.getByRole("textbox", { name: "Message Luna" });
+    await expect(reply).toHaveText(shown);
+    const firstBubble = await reply.elementHandle();
+    await composer.fill("Please also check the invoice");
+    await expect(composer).toBeFocused();
+
+    releaseSnapshot();
+    await expect(page.getByText("Supplier confirmation is pending.")).toBeVisible();
+    await expect(reply).toHaveText(shown, { timeout: 5_000 });
+    expect(await reply.evaluate((node, first) => node === first, firstBubble)).toBe(true);
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue("Please also check the invoice");
+    await noHorizontalScroll(page);
+
+    releaseFinal();
+    await expect(reply).toHaveText(final);
+    await expect(page.getByText(final, { exact: true })).toHaveCount(1);
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue("Please also check the invoice");
+    await capture(page, "stream-reconnect", testInfo);
+  } finally {
+    releaseSnapshot();
+    releaseFinal();
+  }
+});
+
+for (const mode of ["native-completion", "saved-only", "missing-item"]) {
+test("mobile composer remains stable: streamed text stays visible through the real native reconnect route and accepts a shorter completion (" + mode + ")", async ({ page, browser, request }, testInfo) => {
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
+  const composer = page.getByRole("textbox", { name: "Message Luna" });
+  const label = mode + "-" + testInfo.project.name + "-" + Date.now();
+  const input = "UI native reconnect proof " + label;
+  const prefix = "Reconnect " + label + ": I checked";
+  const corrected = prefix + " the stock";
+  const shown = corrected + " ledger.";
+  const finalText = mode === "missing-item" ? shown + " Delivery is due tomorrow." : mode === "saved-only" ? prefix : corrected;
+  const marker = "Supplier confirmation is pending (" + label + ").";
+  const readProof = async () => {
+    const response = await request.get(process.env.OWNER_APP_AGENTS + "/fixture/reconnect-proof?label=" + encodeURIComponent(label));
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  const streamPath = /\/api\/managed-conversations\/[^/]+\/events$/;
+  let connections = 0;
+  page.on("request", request => {
+    if (request.method() === "GET" && streamPath.test(new URL(request.url()).pathname)) connections++;
+  });
+  await composer.fill(input);
+  await composer.press("Enter");
+  const reply = page.getByText(shown, { exact: true });
+  await expect(reply).toBeVisible({ timeout: 15000 });
+  const first = await reply.elementHandle();
+  await composer.fill("Please also check the invoice");
+  await expect(composer).toBeFocused();
+  await expect(page.getByText(marker, { exact: true })).toBeVisible({ timeout: 15000 });
+  expect(connections).toBeGreaterThanOrEqual(1);
+  const proof = await readProof();
+  expect(proof.initialSubscriptions).toBeGreaterThanOrEqual(1);
+  expect(proof.disconnected).toBe(true);
+  expect(proof.renewedSubscriptions).toBeGreaterThanOrEqual(1);
+  expect(proof.snapshotReads).toBeGreaterThanOrEqual(1);
+  if (mode === "missing-item") {
+    expect(proof.missingSnapshotReads).toBeGreaterThanOrEqual(1);
+    expect(proof.progressReads).toBe(0);
+  } else expect(proof.progressReads).toBeGreaterThanOrEqual(1);
+  expect(proof.inputs).toBe(1);
+  await expect(reply).toBeVisible();
+  expect(await reply.evaluate((node, original) => node === original, first)).toBe(true);
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("Please also check the invoice");
+  await expect(page.getByText(finalText, { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(reply).toHaveCount(0);
+  if (mode === "saved-only") {
+    // The shorter observed value must appear while the turn is still active,
+    // not merely after terminal replacement.
+    expect(await readProof()).toMatchObject({ correctionEmitted: true, completed: false, terminalTextEvents: 0, inputs: 1 });
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0, { timeout: 15000 });
+  await expect(page.getByText(finalText, { exact: true })).toHaveCount(1);
+  await expect(composer).toHaveValue("Please also check the invoice");
+  await noHorizontalScroll(page);
+  await capture(page, "native-stream-reconnect-" + mode, testInfo);
+  await expect.poll(async () => (await readProof()).settledReads).toBeGreaterThanOrEqual(1);
+  expect(await readProof()).toMatchObject({ completed: true, inputs: 1, terminalTextEvents: mode === "saved-only" ? 0 : 2 });
+  const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const second = await other.newPage();
+    await signIn(second);
+    await second.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+    await expect(second.getByText(finalText, { exact: true })).toHaveCount(1, { timeout: 30000 });
+    await expect(second.getByText(shown, { exact: true })).toHaveCount(0);
+    await expect(second.getByText(input, { exact: true })).toHaveCount(1);
+  } finally {
+    await other.close();
+  }
+  expect((await readProof()).inputs).toBe(1);
+});
+}
+
 test("native chart renders and exports without using the hosted computer",async({page},testInfo)=>{
   test.skip(!desktop(testInfo));
   await signIn(page);

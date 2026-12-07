@@ -24,18 +24,84 @@ function upsert(items: ConversationItem[], item: ConversationItem) {
   return index === -1 ? [...items, item] : items.map((entry, i) => i === index ? item : entry);
 }
 
-export function applyConversationEvent(history: ConversationHistory, event: ConversationEvent): ConversationHistory {
+// Local presentation metadata only; neither field is part of the provider/wire contract.
+type ReconnectEvent = ConversationEvent & { recoverySnapshot?: true };
+type TextPreview = { type: "output_text"; text: string; reconnectPreview?: string };
+function previewText(part: { type: string; text?: string } | undefined): string | undefined {
+  return part?.type === "output_text" ? (part as TextPreview).reconnectPreview ?? part.text : undefined;
+}
+function heldText(part: { type: string } | undefined): string | undefined {
+  return part?.type === "output_text" ? (part as TextPreview).reconnectPreview : undefined;
+}
+function withPreview(text: string, preview: string | undefined): TextPreview {
+  // Compatibility determines whether the preview can remain visually stable,
+  // not which text is authoritative. The saved text is always stored verbatim.
+  return { type: "output_text", text, ...(text && preview && preview.length > text.length && preview.startsWith(text) ? { reconnectPreview: preview } : {}) };
+}
+// Empty saved text with a held preview is reserved for a live item absent
+// from the recovery listing. It is not evidence of a persisted empty part.
+function unpublishedPreview(part: { type: string; text?: string } | undefined) {
+  return part?.type === "output_text" && part.text === "" && heldText(part) !== undefined;
+}
+function withoutPreviews(items: ConversationItem[]): ConversationItem[] {
+  return items.flatMap(item => {
+    if (item.type !== "message" || item.role !== "assistant" ||
+        !item.content.some(part => heldText(part) !== undefined)) return [item];
+    const content = item.content.filter(part => !unpublishedPreview(part)).map(part =>
+      heldText(part) !== undefined && part.type === "output_text"
+        ? { type: "output_text" as const, text: part.text } : part);
+    return content.length ? [{ ...item, content }] : [];
+  });
+}
+
+export function applyConversationEvent(history: ConversationHistory, event: ReconnectEvent, recoverySnapshot = event.recoverySnapshot === true): ConversationHistory {
   switch (event.type) {
     case "aicafe.session.snapshot": {
-      if (!event.history.environment) return event.history;
+      const saved = event.history;
+      const continuingTurn = recoverySnapshot && saved.activeTurnId !== undefined && saved.activeTurnId === history.activeTurnId;
+      if (!saved.environment && !continuingTurn) return saved;
+      const previousItems = new Map(history.items.map(item => [item.id, item]));
       // OpenAI may omit screenshot bytes from history. Preserve only images already
       // received by this authorized, mounted session; never persist them in storage.
-      return { ...event.history, environment: { ...event.history.environment, status: event.history.environment.status ?? history.environment?.status, resetCount: event.history.environment.resetCount ?? history.environment?.resetCount },
-        items: event.history.items.map(item => {
-          if (item.type !== "computer_use_call" || item.screenshot) return item;
-          const previous = history.items.find(old => old.id === item.id && old.type === "computer_use_call");
-          return previous?.type === "computer_use_call" && typeof previous.screenshot === "string" ? { ...item, screenshot: previous.screenshot } : item;
-        }) };
+      const environment = saved.environment && {
+        ...saved.environment,
+        status: saved.environment.status ?? history.environment?.status,
+        resetCount: saved.environment.resetCount ?? history.environment?.resetCount,
+      };
+      // Direct native recovery observed a live message absent from items.list.
+      // Keep only its mounted active-turn text preview, not a fabricated saved value.
+      const unpublished = continuingTurn ? history.items.flatMap(item =>
+        item.type === "message" && item.role === "assistant" && item.status === "in_progress" &&
+        item.turn_id === saved.activeTurnId && !saved.items.some(value => value.id === item.id) &&
+        item.content.some(part => previewText(part))
+          ? [{ ...item, content: item.content.map(part => part.type === "output_text"
+              ? { type: "output_text" as const, text: "", reconnectPreview: previewText(part) }
+              : part) }]
+          : []) : [];
+      return { ...saved,
+        ...(environment ? { environment } : {}),
+        items: [...saved.items.map(item => {
+          const previous = previousItems.get(item.id);
+          if (saved.environment && item.type === "computer_use_call" && !item.screenshot &&
+            previous?.type === "computer_use_call" && typeof previous.screenshot === "string") {
+            return { ...item, screenshot: previous.screenshot };
+          }
+          if (continuingTurn && item.type === "message" && item.role === "assistant" &&
+            item.turn_id === saved.activeTurnId && item.status === "in_progress" &&
+            previous?.type === "message" && previous.role === "assistant" &&
+            previous.turn_id === item.turn_id && previous.status === "in_progress") {
+            return { ...item, content: item.content.map((part, index) => {
+              // Keep the saved value as the source of truth. Only the mounted
+              // active-turn rendering may display the previous compatible preview.
+              const prior = previous.content[index];
+              const preview = heldText(prior);
+              return part?.type === "output_text" ? withPreview(part.text,
+                preview && prior?.type === "output_text" && !part.text.startsWith(prior.text)
+                  ? undefined : previewText(prior)) : part;
+            }) };
+          }
+          return item;
+        }), ...unpublished] };
     }
     case "agent.session.environment.reset":
       return history.environment ? { ...history, environment: { ...history.environment, resetCount: event.resetCount, status: "pending" } } : history;
@@ -70,10 +136,24 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
       } as const;
       const content = [...item.content];
       const previous = content[event.content_index];
+      // A renewed delta can skip text emitted while disconnected. Do not
+      // concatenate it to an unpublished preview; native full text settles it.
+      if (event.type === "agent.session.turn.output_text.delta" && unpublishedPreview(previous)) return history;
+      if (event.type === "aicafe.session.saved_text") {
+        // saved_text is the observed provider value, possibly shorter or
+        // divergent. It is not a native completion or a terminal item.
+        if (!existing || existing.role !== "assistant" || existing.turn_id !== event.turn_id ||
+          existing.status !== "in_progress" ||
+          (history.latestTurn?.id === event.turn_id && ["completed", "failed", "cancelled"].includes(history.latestTurn.status))) return history;
+      }
       const text = event.type === "agent.session.turn.output_text.delta" && previous?.type === "output_text"
         ? previous.text + event.text
         : event.text;
-      content[event.content_index] = { type: "output_text", text };
+      // Once recovery has observed saved text, a later incompatible saved
+      // observation invalidates the preview, even if it fits the older live text.
+      content[event.content_index] = withPreview(text,
+        event.type === "aicafe.session.saved_text" && history.activeTurnId === event.turn_id &&
+          previous?.type === "output_text" && text.startsWith(previous.text) ? heldText(previous) : undefined);
       return { ...history, items: upsert(history.items, { ...item, content }) };
     }
     case "agent.session.turn.in_progress":
@@ -83,14 +163,14 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
       if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
-      return { ...history, activeTurnId: undefined, latestTurn: event.turn, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), activeTurnId: undefined, latestTurn: event.turn, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.idle":
       // The session event triggers a saved-state refresh. The known root
       // turn and its required actions remain visible until native evidence changes.
       if (nativeTurnRunning(history)) return history;
-      return { ...history, status: "idle", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), status: "idle", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.failed":
-      return { ...history, status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "error":
       // A stream error does not establish the turn outcome; recover saved state.
       return history;
@@ -99,7 +179,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Conv
     case "agent.session.requires_action":
       return { ...history, status: "requires_action", approvals: event.approvals, promptActions: event.promptActions, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
-      return { ...history, status: "budget_reached", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), status: "budget_reached", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     default:
       return history;
   }
@@ -187,7 +267,7 @@ function assistantParts(
   }
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
-      : { type: "text", text: part.text });
+      : { type: "text", text: item.status === "in_progress" && item.turn_id === activeTurnId ? previewText(part) ?? part.text : part.text });
 }
 
 export function matchingNativeInput(history: ConversationHistory, known: ReadonlySet<string>, content: ConversationInput["content"]) {
@@ -526,7 +606,12 @@ export function useManagedConversation(
             showAccessFailure();
             return;
           }
-          for await (const event of readConversationEvents(response)) {
+          let firstSnapshot = true;
+          for await (const received of readConversationEvents(response)) {
+            // Provenance comes from this actual connection, not from text equality.
+            const event: ReconnectEvent = received.type === "aicafe.session.snapshot" && firstSnapshot
+              ? { ...received, recoverySnapshot: true } : received;
+            if (received.type === "aicafe.session.snapshot") firstSnapshot = false;
             if (signal.aborted) return;
             if (event.type === "error") {
               providerError = true;
