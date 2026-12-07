@@ -232,10 +232,23 @@ export class ManagedAgents {
     ]);
   }
 
+  async nativeNotePage(storeId: string, query: { after?: string; limit?: number }) {
+    const page = await this.api.memoryStores.notes.list(storeId, query);
+    return { data: page.data, has_more: page.has_more };
+  }
+
+  readNativeNote(storeId: string, noteId: string) {
+    return this.api.memoryStores.notes.retrieve(noteId, { store_id: storeId });
+  }
+
+  createNativeNote(storeId: string, note: { path: string; content: string }) {
+    return this.api.memoryStores.notes.create(storeId, note, { maxRetries: 0 });
+  }
+
   async nativeNotes(storeId: string) {
     const notes = [];
     for await (const item of this.api.memoryStores.notes.list(storeId)) {
-      notes.push(await this.api.memoryStores.notes.retrieve(item.id, { store_id: storeId }));
+      notes.push(await this.readNativeNote(storeId, item.id));
     }
     return notes;
   }

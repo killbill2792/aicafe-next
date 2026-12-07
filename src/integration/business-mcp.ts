@@ -25,8 +25,18 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
   return configuredToastLiveRead(businessId);
 }
 
+// Direct provider note operations, not a second memory/search implementation.
+const privateNoteRequest = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("list"), after: z.string().min(1).optional(), limit: z.number().int().positive().optional() }),
+  z.object({ operation: z.literal("read"), note_id: z.string().min(1) }),
+  z.object({ operation: z.literal("create"), path: z.string().min(1), content: z.string() }),
+  z.object({ operation: z.literal("update"), note_id: z.string().min(1), expected_revision: z.number().int().nonnegative(), content: z.string() }),
+  z.object({ operation: z.literal("delete"), note_id: z.string().min(1), expected_revision: z.number().int().nonnegative() }),
+]);
+
 export type EmployeeTools = {
   nativeLearning?: boolean;
+  privateNotes?: (request: z.infer<typeof privateNoteRequest>) => Promise<unknown>;
   toast?: ToastLiveTools;
   knowledge?: CafeKnowledgeTools;
   releaseResponse: (response: Response) => Promise<Response>;
@@ -142,6 +152,13 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
       },
       annotations: { readOnlyHint: true },
     }, input => result(() => toast.read(input)));
+  }
+  if (tools.privateNotes) {
+    const privateNotes = tools.privateNotes;
+    server.registerTool("private_notes", {
+      description: "Access your individual OpenAI memory notes, separate from shared café memory. Decide when personal working experience is useful to retain or recall. List returns native note paths, IDs and revisions without contents; use the last returned ID as after to continue a page. Read only the relevant note. Create a note with a meaningful path; use the current revision for update or deletion. If a create result is uncertain, check the existing notes rather than blindly retrying. Keep private content out of shared notes.",
+      inputSchema: { request: privateNoteRequest },
+    }, ({ request }) => result(() => privateNotes(request)));
   }
   if (!tools.nativeLearning) {
   server.registerTool("employee_lessons", {
