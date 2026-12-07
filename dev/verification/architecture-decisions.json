@@ -8731,6 +8731,18 @@
         {
           "path": "src/ai/managed-agents.ts",
           "observation": "Protected preview with real provider and disposable PostgreSQL: dpl_B9fzVBBemUND6y9yhVsbcHt1UMnD isolated the HTTP 400 session vault_ids must match prewarmed environment vault_ids. Pinned SDK EnvironmentCreateParams exposes top-level vault_ids; pass existing employee business vault to standalone create, without changing inline or none paths. Corrected native attachment and delegated dispatch returned 204 in dpl_JUqgFnpUYHa3sajzt3jmJMZYScCE. Fixture now rejects mismatched vault lists; focused SDK test and typecheck passed. This is native attachment parity, not a new vault or permission layer."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Owner Dec 7 explicitly requested removing unsupported 32,000-character hosted task cap. Native schema derives from the same validator; remove only max(32000), preserving nonempty task shape, authorization, receipt and native limits."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Extend existing hosted security acceptance with a >32,000-character task and exact intact delegated input. Concurrent retry of the held native input uses the same pending fixture acceptance keyed to session and native idempotency key; preserve all cancellation assertions. Exact runtime verification pending."
+        },
+        {
+          "path": "dev/verification/architecture-audit.cjs",
+          "observation": "Actual CI 47933946220 emitted 133 candidates against merged #48 main ff7495e; refreshed the unmerged #45 decision using those hashes, with only the two changed raw artifacts recalculated using the repository canonical hash contract verified against prior digests. Historical merged #48 decision unchanged. Full exact-head CI pending."
         }
       ],
       "changes": [
@@ -8767,7 +8779,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "5e5713c1cc0faafdb5179cf9ca3ce48a2f091f93ea1b9f9ed5b1691613f98960",
-          "after": "ee598bdf6c329ab682ac12bb753cf43dd210fa0b45de2d9f3a56ddfcabdf418d"
+          "after": "eecc7e90af8b5c9943390734c6fb308d9049b69ef137120d5835f1ec27b83365"
         },
         {
           "id": "artifact:dev/verification/owner-app.config.cjs",
@@ -8801,13 +8813,13 @@
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
-          "before": "04b10155ab0e8d1592ca3ea61dd9f840562a3f6ba4773ccf56035f3b2ff79cb7",
-          "after": "1bff779daa2a658538d21eb8fd721b9040bf8da7213cb872070a197410747b3e"
+          "before": "df16acca1044313c9b901b448ade077faa3f8f7b002d6a6c7bf6c450d4f88b43",
+          "after": "c13299ed566873ee6315f96fb3b20823a9ab7fca45bac192e089a6da77fb6db8"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
-          "before": "3ad797d43162b6dd000669c4c14eb729f1f9633226bb6724ae2b75862d1c4999",
-          "after": "333cdd114f16f49e08d88e5f60896b05154332e64f91fd62eae860f6cfd23e9c"
+          "before": "09dde899e2205b343458d1cae31e17f51df6aa6ed6c493a2f838aa1a33096136",
+          "after": "1266ade774be52eeab5e8a15d6a5bcc36e9658ccd02c7db0d1ae65119f5a7c3c"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -8841,8 +8853,8 @@
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "4e87341e53ba7f0d6750bab2a132d61a8ba1a9f73fa33f18cba3dd29bb951981",
-          "after": "2b15519ef03692e20e7740b812476ca1c03b4185ecd460bdaaa57e2f06df3a00"
+          "before": "7298212c3adc86b6dbe68678c3a035b384e20e064e1052e4f49658e0aec83faa",
+          "after": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -8851,18 +8863,18 @@
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "08526d4962190968ffd2377066c3aab91a939f4b12849f88fc8c3280c6570f27",
-          "after": "5b3dc15196ae0be65df7f4174ffc77378ad0af4cbee332cb93bb6cfcaf6b7363"
+          "before": "3ad6a4765ac18adb3d958cda20f0739b3ab7ae1f55fb9dc2b5354d7ea03f3ae9",
+          "after": "89906a01d787cdf5b034e0015a08ce0847f9c4e91c4fa2ac5fd3ab4e3b3a0289"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
-          "before": "f3478129111d6d8ba7a218feb12e09d173687e95fc71575d557f868c275d384e",
-          "after": "65f9fc5025b48135ca0093e4d6118be695376a8ae293fbe03ffdd71b4e4ce0d2"
+          "before": "4379a3e5ceea4c5c931b6d02c0426dfde71f8d4c7b53848bd9f5b6b8d52f916a",
+          "after": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
-          "before": "d8ff46225cdecb0ae51484f535f69bf2bf4a43c7e3ebf6005ad49d28b30d7db5",
-          "after": "d2680a117f2411ca3f8c1691b357b66431665c14001333c0a2e19e3baf13a4ea"
+          "before": "0636d192ebfaf7fb9f006a66e7658e87862730a05b9c9b5a512734fb6d6474d4",
+          "after": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/agent-status.aui.tsx",
@@ -9266,8 +9278,8 @@
         },
         {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
-          "before": "246d0d688507817193123096b27bf44889f3bab7eed7895f0266466e7f719ebe",
-          "after": "f4140d1da07063c451f8c3aff4ec916dee4257af6eaaf669bd5804388c2010ca"
+          "before": "23872895bc95a579da99fdfb34b9ba3bedfd5f60e17bb4ced0389ea615460dee",
+          "after": "7048841ce4275130743ba22e7ccb7885893cb24d2792804afec68b64946b0eaa"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
@@ -9291,8 +9303,8 @@
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
-          "before": "d3d9ff31dedb7238f7a7b08158e6d114387b5cf64bfb0bfd6f82b37bb6de130f",
-          "after": "14b153bf1521d0e619f437252ead53dcb17696564840b92bfb013d51daa34b33"
+          "before": "07ac3e6d17a687660ef713a0f051bd2a1751a845a70dd3007e78a094036d6505",
+          "after": "eca4d5f1a8d79268003e3c0531b2b999a33a3390bc43641d073b7f6965dad8cd"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
@@ -9311,8 +9323,8 @@
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
-          "before": "1bc917b2c5bafbdcb9c901a468b112b49aabfcea5e4be9344df8531ce44e93de",
-          "after": "2dde9c038baf60ceae9754190d2d6d300aa5d1189cf7b45e4a8aaae8807d14aa"
+          "before": "b5af3571b96726d9d2dc11279061cef8b94eb312b95ee44c04b1cddaa191067c",
+          "after": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",

@@ -700,8 +700,18 @@ function emulator() {
           }
           if(s.metadata.aicafe_hosted_parent&&input.startsWith("Delegated native task (")){
             if(!nativeKey)return send(400,{error:{message:"Expected native child idempotency"}});
-            const held=heldHostedInput;
-            if(held){heldHostedInput=undefined;held.entered=true;await held.wait;}
+            const gate=heldHostedInput;
+            const held=gate&&(!gate.entered||(gate.key===nativeKey&&gate.sessionId===s.id))?gate:undefined;
+            if(held){
+              if(held.entered){
+                // A concurrent retry of the same native input must share its pending acceptance.
+                await held.wait;
+                if(s.handoffKeys?.has(nativeKey))continue;
+                throw Error("Held native input was not accepted");
+              }
+              held.entered=true;held.key=nativeKey;held.sessionId=s.id;
+              await held.wait;heldHostedInput=undefined;
+            }
             (s.handoffKeys??=new Set()).add(nativeKey);handoffProof.inputKeys.push(nativeKey);
             s.privateSignIn=input.includes("Fixture on-demand browser private");
             const turn=id("turn");s.items.push(...messages.map(m=>({...m,turn_id:turn})));s.turns.push({id:turn,status:held?"in_progress":"waiting",subagent_id:null});
@@ -1022,7 +1032,14 @@ async function verifyHostedTaskSecurity(app,{bearer,ids}) {
     assert.equal((await proof()).resultKeys.length,raceProof.resultKeys.length);
     log("cancellation races native input acceptance; post-dispatch child cancelled");
   }finally{gate.release();}
-  const root=await create("Security replay probe"), child=await send(root);
+  const root=await create("Security replay probe");
+  const longTask="Fixture on-demand browser first\n"+"Detailed source material. ".repeat(1500)+"END-OF-SOURCE";
+  assert(longTask.length>32000);
+  const hostedTool=api.sessions.get(root).tools.find(t=>t.name==="run_hosted_task");
+  assert(hostedTool);assert.equal(hostedTool.parameters.properties.task.maxLength,undefined);
+  const child=await send(root,longTask);
+  assert(child.items.some(item=>item.type==="message"&&item.role==="user"&&item.content.some(part=>part.type==="input_text"&&part.text.endsWith("\n"+longTask))));
+  log("Long hosted task accepted intact without arbitrary character cap");
   const before=await proof();assert.equal(before.children.filter(c=>c.parent===root).length,1);
   const invalid=await hook(root,"agent.session.action_required",true)();assert.equal(invalid.status,401);log("invalid webhook signature rejected");
   const approval={requestId:child.required[0].request_id,response:{type:"browser_origin_access",decision:"approve"}};

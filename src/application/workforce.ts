@@ -38,7 +38,7 @@ const presentationRequest = z.object({ kind: z.enum(["work", "conversation", "pe
 // The native function is discovered only when needed; OpenAI owns the pending
 // call and its result. A hosted task runs in a separate provider session because
 // the provider does not permit changing an environment:none session's environment.
-const hostedTaskArguments = z.object({ task: z.string().trim().min(1).max(32000) }).strict();
+const hostedTaskArguments = z.object({ task: z.string().trim().min(1) }).strict();
 export const hostedTaskTool = {
   type: "function" as const, name: "run_hosted_task", defer_loading: true,
   description: "Use the authorized hosted execution session for interactive website browsing, necessary code/file generation, or professional Skills that require a workspace. Reuses its browser and files. Ordinary questions, web search, native presentation and service-origin MCP do not need it. Website permissions and sign-in are handled by the owner through native approvals.",
