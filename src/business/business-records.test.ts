@@ -32,6 +32,13 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
   const original = options?.fetch;
   return new OpenAI({ ...options, fetch: async (request, init) => {
     const path = new URL(String(request)).pathname;
+    if (path === "/v1/agents/environments" && init?.method === "POST") {
+      const key = new Headers(init.headers).get("idempotency-key");
+      expect(key).toMatch(/^aicafe-env-[a-f0-9]{64}$/);
+      const body = JSON.parse(String(init.body));
+      expect(body.environment.type).toBe("openai_hosted");
+      return Response.json({ id: "env_" + key!.slice(-64), status: "pending" });
+    }
     if (path.includes("/vaults")) {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       if (init?.method === "GET") return Response.json({ data: [], has_more: false });
@@ -1380,6 +1387,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await store.setState(connection, employee, "active");
     });
     let decisions = 0;
+    let pending = true;
+    let foreign = false;
     let acknowledgeStall!: () => void;
     let finishSend!: () => void;
     const dispatching = new Promise<void>((resolve) => { acknowledgeStall = resolve; });
@@ -1387,8 +1396,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
+        if (init?.method === "GET") {
+          expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session");
+          return Response.json({ id: "native-session", agent: { id: "native-buying-agent" },
+            metadata: { business_id: foreign ? "another-business" : businessId, employee_id: id, kind: "conversation" },
+            required_actions: pending ? [{ type: "mcp_approval_request", request_id: "native-approval", turn_id: "native-turn", request: { type: "mcp_tool_call", name: "save_lesson", server_label: "aicafe", arguments: {}, message: "Save a lesson?" } }] : [] });
+        }
         expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session/events");
-        expect(JSON.parse(String(init?.body)).events[0].request_id).toBe("native-approval");
+        expect(JSON.parse(String(init?.body)).events).toEqual([{type:"agent.session.input.mcp_approval_request_result",request_id:"native-approval",response:{type:"mcp_tool_call",decision:"approve"}}]);
         await admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]);
         if (++decisions === 2) {
           acknowledgeStall();
@@ -1401,6 +1416,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       store, "disposable-secret");
     const answer = () => workforce.answerApproval(owner, id, "native-session", "native-approval", "approve");
     await answer();
+    pending = false;
+    await expect(answer()).rejects.toMatchObject({ status: 409 });
+    pending = true;
+    foreign = true;
+    await expect(answer()).rejects.toMatchObject({ status: 404 });
+    foreign = false;
+    expect(decisions).toBe(1);
     const inFlight = expect(answer()).rejects.toMatchObject({ status: 403 });
     try {
       await dispatching;
@@ -1992,7 +2014,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(starts[2]).toMatchObject({
       agent_id: `agent_${colleague}`, input: expect.stringContaining(assignment),
       agent: { tools: expect.arrayContaining([expect.objectContaining({ server_label: "aicafe",
-        credential_id: expect.any(String), transport: { type: "http", server_url: "https://fixture.test/mcp" } })]) },
+        credential_id: expect.any(String), transport: { type: "http", server_url: "https://fixture.test/mcp", headers: { "x-aicafe-presentation-scope": expect.any(String) } } })]) },
     });
     expect(starts[2].vault_ids).toEqual(starts[1].vault_ids);
     expect(starts[2].vault_ids).not.toEqual(starts[0].vault_ids);

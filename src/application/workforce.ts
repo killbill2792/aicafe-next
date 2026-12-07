@@ -1,13 +1,13 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
-import { promptUserTool } from "./generative-ui";
+import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn, type LearningScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
-import { connectLiveToast, ToolFailure, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
+import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
-import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot } from "./conversation-contract";
+import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
 
 export class AccessError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -34,6 +34,16 @@ const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIErro
   && !!error.status && [400, 401, 403, 404, 422, 429].includes(error.status);
 const delegatedOwner = (employee: Employee): Owner => ({ businessId: employee.business_id, userId: employee.authorized_by });
 const scope = (employee: Employee) => ({ business_id: employee.business_id, employee_id: employee.id });
+const presentationRequest = z.object({ kind: z.enum(["work", "conversation", "peer"]), requesterId: z.uuid(), id: z.uuid() });
+// The native function is discovered only when needed; OpenAI owns the pending
+// call and its result. A hosted task runs in a separate provider session because
+// the provider does not permit changing an environment:none session's environment.
+const hostedTaskArguments = z.object({ task: z.string().trim().min(1) }).strict();
+export const hostedTaskTool = {
+  type: "function" as const, name: "run_hosted_task", defer_loading: true,
+  description: "Use the authorized hosted execution session for interactive website browsing, necessary code/file generation, or professional Skills that require a workspace. Reuses its browser and files. Ordinary questions, web search, native presentation and service-origin MCP do not need it. Website permissions and sign-in are handled by the owner through native approvals.",
+  parameters: z.toJSONSchema(hostedTaskArguments),
+};
 const threadSummary = (session: AgentSession, employee: Employee): ConversationThread => ({
   id: session.id, title: session.metadata.title, employee: employeeDisplay(employee),
   kind: session.metadata.kind === "work" ? "work" : "conversation",
@@ -65,10 +75,18 @@ export class Workforce {
     private readonly liveToast?: (businessId: string) => Promise<ToastLiveTools>,
     /** Explicit cutover only after data migration, scope and revocation acceptance; no dual writes. */
     readonly nativeLearning = false,
+    /** Enable new no-executor roots only after native lifecycle webhook acceptance. */
+    private readonly nativeHostedTasks = false,
   ) {}
 
   private token(id: string) {
     return id + "." + createHmac("sha256", this.grantSecret).update(id).digest("base64url");
+  }
+
+  // Bind the existing receipt to this employee. The native service-origin MCP
+  // header is encrypted by OpenAI and is not an agent-written tool argument.
+  private presentationSignature(employee: Employee, payload: string) {
+    return createHmac("sha256", this.grantSecret).update(JSON.stringify(["presentation", employee.business_id, employee.id, payload])).digest();
   }
 
   private digest(token: string) {
@@ -541,6 +559,150 @@ export class Workforce {
     return owner ? this.stopRevokedOwner(owner, employee_id) : true;
   }
 
+  /**
+   * Native required-action/idle webhook connector. The existing conversation
+   * receipt identifies the hosted session; the native input and turn identify
+   * its result. No stream consumer, queue, or secondary execution state.
+   */
+  async reconcileHostedTask(sessionId: string) {
+    if (!this.nativeHostedTasks) return true;
+    const changed = await this.sessionIfPresent(sessionId);
+    if (!changed || changed.metadata.kind !== "conversation") return true;
+    const parentId = changed.metadata.aicafe_hosted_parent || changed.id;
+    const parent = parentId === changed.id ? changed : await this.sessionIfPresent(parentId);
+    if (!parent || parent.environment?.type !== "none" ||
+        !parent.agent.tools?.some(tool => tool.type === "function" && tool.name === hostedTaskTool.name)) return true;
+    const { business_id, employee_id } = parent.metadata;
+    if (!z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
+    const owner = await this.store.ownerOfNativeEmployee(parent.agent.id, business_id, employee_id);
+    if (!owner) return true;
+    const admitted = await this.employeeAuthority(owner, employee_id, true).catch(error => {
+      if (error instanceof AccessError && [403,404,409].includes(error.status)) return undefined;
+      throw error;
+    });
+    if (!admitted) return true; // the existing revocation handler owns cancellation
+    this.verifyNativeSession(owner, admitted.employee, parent);
+    if (parent.metadata.requester !== owner.userId) return true;
+    const authorize = (connection: WorkforceConnection) => this.checkEmployeeAuthority(connection, owner, admitted, true);
+    const revalidate = () => this.transaction(authorize).then(() => {});
+    const request: WorkRequest = { businessId: business_id, kind: "conversation", requesterId: owner.userId,
+      id: starterId(owner, "hosted-task:" + parent.id) };
+    const receipt = await this.transaction(async connection => {
+      await authorize(connection);
+      return this.store.workRequest(connection, request);
+    });
+    const action = parent.required_actions?.find(action => action.type === "function_call" && action.name === hostedTaskTool.name);
+    const verifyChild = (child: AgentSession) => {
+      this.verifyNativeSession(owner, admitted.employee, child);
+      if (child.metadata.aicafe_hosted_parent !== parent.id || child.metadata.request !== request.id ||
+          child.metadata.requester !== owner.userId || child.environment?.type !== "openai_hosted")
+        throw missing();
+      return child;
+    };
+    if (changed.id !== parent.id) {
+      verifyChild(changed);
+      if (receipt?.native_id && receipt.native_id !== changed.id) return true;
+    }
+    if (!action || action.type !== "function_call") {
+      // A cancelled/finished root must not leave its delegated browser working.
+      if (receipt?.native_id && ["idle", "failed", "budget_reached"].includes(parent.status)) {
+        const child = await this.sessionIfPresent(receipt.native_id);
+        if (child && ["in_progress","requires_action"].includes(verifyChild(child).status)) {
+          await revalidate();
+          await this.agents.cancel(child.id);
+        }
+      }
+      return true;
+    }
+    let args: unknown = action.arguments;
+    if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = null; } }
+    const task = hostedTaskArguments.safeParse(args);
+    const checkedParent = async () => {
+      const latest = await this.agents.session(parent.id);
+      this.verifyNativeSession(owner, admitted.employee, latest);
+      await revalidate();
+      return latest;
+    };
+    const matchesAction = (latest: AgentSession) => latest.required_actions?.some(current =>
+      current.type === "function_call" && current.name === hostedTaskTool.name &&
+      current.call_id === action.call_id && current.turn_id === action.turn_id);
+    const pending = async () => matchesAction(await checkedParent());
+    const result = async (output: unknown) => {
+      if (!await pending()) return true;
+      await this.agents.submitToolResult(parent.id, { callId: action.call_id, turnId: action.turn_id, output: JSON.stringify(output) },
+        this.digest("hosted-result:" + parent.id + ":" + action.call_id));
+      return true;
+    };
+    if (!task.success) return result({status:"failed",error:"Invalid hosted task arguments."});
+    if (!await pending()) return true;
+    const child = verifyChild(await this.requestedSession(request, admitted.employee, {
+      digest: this.digest("hosted-task:" + parent.id), title: "Hosted task · " + (parent.metadata.title ?? "Conversation").slice(0, 100),
+      hosted: true, hostedParent: parent.id,
+    }, authorize));
+    if (["in_progress","requires_action"].includes(child.status)) return true;
+    // The actual delegated input includes its opaque native call/turn identity.
+    // It is not injected into the root conversation as a fake owner message.
+    const text = "Delegated native task (" + action.turn_id + "/" + action.call_id + "):\n" + task.data.task;
+    let turnId: string | undefined;
+    const output = new Map<string, string[]>();
+    for await (const item of this.agents.items(child.id, undefined, "desc")) {
+      if (item.type === "message" && item.role === "user" && item.content.some(part => part.type === "input_text" && part.text === text)) {
+        turnId = item.turn_id;
+        break;
+      }
+      if (item.type === "message" && item.role === "assistant" && item.phase === "final_answer" && item.status === "completed") {
+        const parts = item.content.flatMap(part => part.type === "output_text" ? [part.text] : []);
+        output.set(item.turn_id, [...parts, ...(output.get(item.turn_id) ?? [])]);
+      }
+    }
+    if (turnId) {
+      for await (const turn of this.agents.turns(child.id)) {
+        if (turn.id !== turnId || turn.subagent_id) continue;
+        if (["completed","failed","cancelled"].includes(turn.status))
+          return result({status:turn.status,sessionId:child.id,answer:turn.status === "completed" ? (output.get(turnId) ?? []).join("\n") : ""});
+        return true;
+      }
+      return false; // native turn indexing is not yet confirmed; webhook retries
+    }
+    if (child.status === "failed" || child.status === "budget_reached")
+      return result({status:"failed",sessionId:child.id,error:"Hosted session is unavailable."});
+    if (!await pending()) return true;
+    try {
+      await this.agents.steer(child.id, [{type:"input_text",text}], this.digest("hosted-input:" + parent.id + ":" + action.call_id), async () => {
+        if (!await pending()) throw new AccessError(409, "The delegated native call is no longer pending.");
+      });
+    } catch (error) {
+      // An uncertain native input may have been accepted after cancellation.
+      // If the call is still pending the provider webhook must retry.
+      if (await pending()) throw error;
+    }
+    // The parent can become idle between the last validation and the native
+    // POST. Its idle webhook might have observed the child before acceptance.
+    // Use native session/turn state after dispatch; never cancel a later call's
+    // active turn simply because the original call is no longer pending.
+    const latestParent = await checkedParent();
+    if (matchesAction(latestParent)) return true;
+    const latestChild = verifyChild(await this.agents.session(child.id));
+    if (!["in_progress","requires_action"].includes(latestChild.status)) return true;
+    const nextCall = latestParent.required_actions?.some(current => current.type === "function_call" && current.name === hostedTaskTool.name);
+    if (nextCall || !["idle","failed","budget_reached"].includes(latestParent.status)) {
+      const active = (await this.agents.turns(child.id)).data.find(turn => !turn.subagent_id && ["in_progress","waiting"].includes(turn.status));
+      if (!active) return false; // provider has not indexed the current turn yet
+      let delegatedInput: string | undefined;
+      for await (const item of this.agents.items(child.id, undefined, "desc")) {
+        if (item.turn_id === active.id && item.type === "message" && item.role === "user") {
+          delegatedInput = item.content.find(part => part.type === "input_text")?.text;
+          break;
+        }
+      }
+      if (!delegatedInput) return false;
+      if (delegatedInput !== text) return true; // another native call owns the child
+    }
+    await revalidate();
+    await this.agents.cancel(child.id);
+    return true;
+  }
+
   async *employeeSessionIds(employee: Employee, connection?: WorkforceConnection) {
     if (!employee.agent_id) return;
     const ids = new Set<string>();
@@ -794,7 +956,7 @@ export class Workforce {
   private async requestedSession(
     request: WorkRequest,
     employee: Employee,
-    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[]; predecessor?: string },
+    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[]; predecessor?: string; hosted?: boolean; hostedParent?: string },
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>,
   ) {
     const agentId = employee.agent_id;
@@ -826,22 +988,45 @@ export class Workforce {
     if (this.nativeLearning) tools = this.agents.learningTools(tools, await this.learningResources(employee, learningScope, verifyRequester));
     const businessVault = await this.businessVault(employee, verifyRequester);
     const owner = delegatedOwner(employee);
+    // Reserve the existing assignment before the independently idempotent
+    // native environment request. A lost environment acknowledgement has not
+    // dispatched a session: retry the same receipt/key, not a session lookup.
     await this.transaction(async (connection) => {
       await verifyRequester(connection);
       await this.dispatchEmployee(connection, owner, employee.id);
-      await this.markDispatched(connection, request, employee.id, assignment.digest, receipt !== undefined);
+      const current = await this.store.workRequest(connection, request);
+      if (current) {
+        if (current.recipient_id !== employee.id || current.input_digest !== assignment.digest || current.dispatched) throw conflict();
+      } else if (!await this.store.reserveRequest(connection, request, employee.id, assignment.digest)) throw conflict();
+    });
+    let environment;
+    try {
+      environment = await this.agents.prepareSessionEnvironment({ metadata, hosted: assignment.hosted, files: assignment.files, businessVault });
+    } catch {
+      // No native session create was attempted. Leave the non-dispatched
+      // receipt recoverable with the same provider environment idempotency key.
+      throw new AccessError(502, "The provider did not confirm the environment. Reuse the same request ID.");
+    }
+    await this.transaction(async (connection) => {
+      await verifyRequester(connection);
+      await this.dispatchEmployee(connection, owner, employee.id);
+      await this.markDispatched(connection, request, employee.id, assignment.digest, true);
     });
     let session;
     try {
       // The committed receipt prevents duplicate dispatch and lets revocation
       // reconcile the native session even if the provider response is lost.
+      const payload = Buffer.from(JSON.stringify({ kind: request.kind, requesterId: request.requesterId, id: request.id })).toString("base64url");
+      const binding = payload + "." + this.presentationSignature(employee, payload).toString("base64url");
       session = await this.agents.createSession({
-        agentId, tools, businessVault,
-        metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
-        instructions: this.responsibility(employee),
-        input: assignment.input,
+        agentId, tools: tools.map(tool => tool.type === "mcp" && tool.server_label === "aicafe" && tool.transport.type === "http"
+          ? { ...tool, transport: { ...tool.transport, headers: { ...tool.transport.headers, [presentationScopeHeader]: binding } } } : tool).concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
+          .concat(assignment.hosted === false ? [hostedTaskTool] : []),
+        businessVault, instructions: [this.responsibility(employee), await presentationInstructions()].join("\n\n"),
+        metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
+        input: assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
-      });
+      }, environment);
     } catch (error) {
       if (error instanceof OpenAI.APIError) {
         const safeField = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_.\[\]-]{1,128}$/.test(value) ? value : undefined;
@@ -869,17 +1054,32 @@ export class Workforce {
     const employee = await this.employee(owner, employeeId);
     return this.requestedSession({
       businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
-    }, employee, { input, title, files, digest: this.digest(JSON.stringify(files?.length ? [input, title, hosted, files] : [input, title, hosted])) },
+    }, employee, { input, title, files, hosted: !this.nativeHostedTasks || hosted || !!files?.length, digest: this.digest(JSON.stringify(files?.length ? [input, title, hosted, files] : [input, title, hosted])) },
     (connection) => this.verifyOwner(connection, owner));
   }
 
-  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string) {
+  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool) {
     return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
-      if (this.nativeLearning) {
-        const session = await this.agents.session(sessionId);
-        this.verifyNativeSession(owner, employee, session);
-        await this.restoreNativeLearning(employee, session, revalidate);
+      if (!documentTool && !this.nativeLearning) return this.agents.steer(sessionId, input, key, revalidate);
+      const session = await this.agents.session(sessionId);
+      this.verifyNativeSession(owner, employee, session);
+      if (this.nativeLearning) await this.restoreNativeLearning(employee, session, revalidate);
+      if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate);
+      if (session.metadata.kind !== "conversation" || !session.agent.tools.some(tool => tool.type === "function" && tool.name === documentDraftTool.name))
+        throw new AccessError(409, "This conversation has no native editable document capability.");
+      const drafts = new Set<string>();
+      let hasDraft = false;
+      for await (const item of this.agents.items(sessionId)) {
+        if (item.type === "function_call" && item.name === documentDraftTool.name && item.status === "completed") drafts.add(item.call_id);
+        if (item.type === "function_call_output" && drafts.has(item.call_id) && item.status === "completed" && item.error == null) { hasDraft = true; break; }
       }
+      if (!hasDraft) throw new AccessError(409, "No confirmed editable document exists in this conversation.");
+      const binding = presentationRequest.safeParse({kind:session.metadata.kind,requesterId:session.metadata.requester,id:session.metadata.request});
+      if (!binding.success) throw new AccessError(409, "The native session scope cannot be restored.");
+      const payload = Buffer.from(JSON.stringify(binding.data)).toString("base64url");
+      await revalidate();
+      await this.agents.updateDocumentTool(session, documentTool, payload + "." + this.presentationSignature(employee, payload).toString("base64url"), presentationScopeHeader);
+      await revalidate();
       return this.agents.steer(sessionId, input, key, revalidate);
     });
   }
@@ -890,7 +1090,17 @@ export class Workforce {
   }
 
   answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
-    return this.submitOwnerInput(owner, employeeId, () => this.agents.answerApproval(sessionId, requestId, decision));
+    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+      const session = await this.agents.session(sessionId);
+      this.verifyNativeSession(owner, employee, session);
+      // The provider's current required_actions is authoritative; never resolve
+      // a stale approval or an approval belonging to a different native session.
+      if (!session.required_actions.some(action => action.type === "mcp_approval_request" && action.request_id === requestId)) {
+        throw new AccessError(409, "This approval is no longer waiting.");
+      }
+      await revalidate();
+      return this.agents.answerApproval(sessionId, requestId, decision);
+    });
   }
 
   async answerComputerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, response: ComputerApprovalResponse) {
@@ -1037,6 +1247,7 @@ export class Workforce {
         id: session.id, title: session.metadata.title, employee: employeeDisplay(employee),
         kind: session.metadata.kind === "work" ? "work" : "conversation",
         status: session.status, createdAt: session.created_at, lastActiveAt: session.last_active_at,
+        ...(session.metadata.aicafe_hosted_parent ? { hostedParent: session.metadata.aicafe_hosted_parent } : {}),
       });
       const sessions = indexed.filter(session => this.catalogSession(owner, employee, session)).map(session => {
         observed.add(session.id);
@@ -1083,6 +1294,34 @@ export class Workforce {
     const { session, employee, ownerVersion } = await this.conversation(owner, id, signal);
     return this.withEmployeeEvidence(owner, employee.id,
       (current, readPeer, deliver) => read(session, current, readPeer, deliver), undefined, { employee, ownerVersion });
+  }
+
+  private async nativeAppTools(session:AgentSession,employee:Employee) {
+    if(!ready(employee)||session.agent.id!==employee.agent_id||session.metadata.business_id!==employee.business_id||session.metadata.employee_id!==employee.id||
+      !session.agent.tools.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe"&&tool.transport.type==="http"&&tool.transport.server_url===this.agents.businessMcpUrl&&!!tool.credential_id)) return null;
+    const binding=presentationRequest.safeParse({kind:session.metadata.kind,requesterId:session.metadata.requester,id:session.metadata.request});
+    if(!binding.success)return null;
+    const payload=Buffer.from(JSON.stringify(binding.data)).toString("base64url");
+    return this.tools(this.token(employee.id),payload+"."+this.presentationSignature(employee,payload).toString("base64url"));
+  }
+
+  /** Call only inside the existing owner evidence boundary. */
+  async nativeMcpApps(session:AgentSession,employee:Employee) {
+    const tools=await this.nativeAppTools(session,employee);
+    return tools?businessMcpAppCatalog(tools):{};
+  }
+
+  mcpAppRequest(owner:Owner,id:string,method:string,params:Record<string,unknown>,signal?:AbortSignal) {
+    return this.readConversation(owner,id,async(session,employee)=>{
+      const tools=await this.nativeAppTools(session,employee);
+      if(!tools||typeof params.serverId!=="string")throw missing();
+      for await(const item of this.agents.items(session.id,signal,"desc")){
+        if(item.id!==params.serverId)continue;
+        if(item.type!=="mcp_call"||item.server_label!=="aicafe"||item.status!=="completed"||item.error!=null)break;
+        return businessMcpAppResponse(tools,item.name,method,params);
+      }
+      throw missing();
+    },signal);
   }
 
   conversationThread(owner: Owner, id: string, signal?: AbortSignal) {
@@ -1148,7 +1387,7 @@ export class Workforce {
     for await (const item of this.agents.items(session.id,signal,"desc")) {
       if (item.id!==snapshot.toolCallId) continue;
       found=item.type==="mcp_call" && item.server_label==="aicafe" && item.status==="completed" && !item.error &&
-        ((item.name==="show_widget" && snapshot.interaction.payload.type==="widgetState") ||
+        (((item.name==="show_widget" || item.name==="edit_widget") && snapshot.interaction.payload.type==="widgetState") ||
          (item.name==="render_spec" && snapshot.interaction.payload.type==="setState"));
       break;
     }
@@ -1197,7 +1436,7 @@ export class Workforce {
       throw missing();
   }
 
-  async tools(bearer: string): Promise<EmployeeTools | null> {
+  async tools(bearer: string, presentationBinding?: string | null): Promise<EmployeeTools | null> {
     const id = bearer.split(".")[0];
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
     const digest = this.digest(bearer);
@@ -1205,6 +1444,16 @@ export class Workforce {
     // fences a pause/resume or membership revoke/regrant within this request.
     const admitted = await this.store.grant(id, digest);
     if (!ready(admitted)) return null;
+    let presentation: z.infer<typeof presentationRequest> | undefined;
+    if (presentationBinding != null) {
+      const [payload, signature, extra] = presentationBinding.split(".");
+      if (!payload || !signature || extra !== undefined || payload.length > 1024) return null;
+      const received = Buffer.from(signature, "base64url");
+      const expected = this.presentationSignature(admitted, payload);
+      if (received.length !== expected.length || !timingSafeEqual(received, expected)) return null;
+      try { presentation = presentationRequest.parse(JSON.parse(Buffer.from(payload, "base64url").toString())); }
+      catch { return null; }
+    }
     const peerReads = new Set<string>();
     const check = (employee: Awaited<ReturnType<WorkforceStore["grant"]>> | undefined) => {
       if (!ready(employee) || employee.authorization_version !== admitted.authorization_version)
@@ -1216,6 +1465,26 @@ export class Workforce {
       this.store.withGrant(id, digest, (employee, connection) => run(check(employee), connection));
     const toast = this.liveToast;
     return {
+      ...(presentation ? { presentationHistory: async () => {
+        const request = { ...presentation!, businessId: admitted.business_id };
+        const receipt = await withCurrent((employee, connection) => this.store.workRequest(connection, request));
+        if (!receipt?.dispatched || receipt.recipient_id !== admitted.id) throw new ToolFailure("This conversation is unavailable.");
+        const metadata = { ...scope(admitted), kind: request.kind, requester: request.requesterId, request: request.id };
+        let session: AgentSession | undefined;
+        if (receipt.native_id) session = await this.agents.session(receipt.native_id);
+        else {
+          // The first tool can arrive before the create acknowledgement. Use the
+          // existing native metadata lookup; never pick an ambiguous session.
+          for await (const candidate of this.agents.sessions(admitted.agent_id, metadata)) {
+            if (session) throw new ToolFailure("The conversation has not been uniquely confirmed.");
+            session = candidate;
+          }
+        }
+        if (!session || session.agent.id !== admitted.agent_id || !Object.entries(metadata).every(([key, value]) => session!.metadata[key] === value))
+          throw new ToolFailure("The conversation has not been confirmed.");
+        await current();
+        return this.agents.items(session.id);
+      } } : {}),
       nativeLearning: this.nativeLearning,
       ...(this.nativeLearning ? { privateNotes: async (request: Parameters<NonNullable<EmployeeTools["privateNotes"]>>[0]) => {
         // Never accept a store/employee ID from the model. Resolve the native
@@ -1272,7 +1541,7 @@ export class Workforce {
             throw new ToolFailure("This handoff is unavailable.");
         return response;
       }),
-      profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives })),
+      profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives, presentationObjective: ownerPresentationObjective })),
       knowledge: {
         discover: query => withCurrent((employee, connection) =>
           this.store.cafeKnowledge(employee.business_id, query, connection)),
@@ -1398,6 +1667,7 @@ export function configuredWorkforce() {
         ? connectLiveToast
         : undefined,
       nativeLearning,
+      env.AICAFE_NATIVE_ON_DEMAND_HOSTED === "1" && !!env.OPENAI_WEBHOOK_SECRET,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),
   };

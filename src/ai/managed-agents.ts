@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type {
   AgentSession,
@@ -32,12 +33,15 @@ export type HostedInputFile = { type: "inline"; path: string; data: string };
 
 type ConversationInput = {
   agentId: string;
+  /** Native additional session instructions; do not replace saved agent instructions. */
+  instructions?: string;
   tools: AgentToolParam[];
   businessVault?: { vaultId: string; credentialId: string };
   metadata: Record<string, string>;
-  instructions?: string;
   input?: string | AgentInput;
   files?: HostedInputFile[];
+  /** Native no-executor sessions retain service-origin tools. */
+  hosted?: boolean;
 };
 
 /** Optional provider-native limits; unset fields retain OpenAI defaults. */
@@ -285,18 +289,43 @@ export class ManagedAgents {
       && updated.agent.tools.some(tool => tool.type === "history" && tool.store_id === stores.history);
   }
 
-  createSession(input: ConversationInput) {
-    const tools = this.withNativeDiscovery(input.tools.some(tool => tool.type === "computer_use")
-      ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
+  // Provisioning has a native idempotency key; session creation does not.
+  // The caller reserves its existing receipt before this operation and marks
+  // session dispatch only after the environment has been confirmed.
+  async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata" | "businessVault">) {
+    const hosted = { type: "openai_hosted" as const, desktop: { enabled: true }, network: { access: "enabled" as const },
+      ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
+      ...(input.files?.length ? { files: input.files } : {}) };
+    // Standalone native environments suspend when idle. The provider's
+    // idempotency key uses the existing scoped dispatch receipt, not a new
+    // environment registry or an application idle timer.
+    // The standalone API has no container_size parameter: keep an explicit
+    // operator-configured size on the supported inline native path.
+    const receipt = [input.metadata.business_id, input.metadata.employee_id,
+      input.metadata.kind, input.metadata.requester, input.metadata.request];
+    return input.hosted === false ? { type: "none" as const }
+      : !this.sessionOptions.containerSize && receipt.every(Boolean)
+      ? { type: "openai_hosted" as const, environment_id: (await this.api.environments.create({
+          // Native attachment requires identical vault_ids in both requests.
+          environment: hosted,
+          ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
+          "Idempotency-Key": "aicafe-env-" + createHash("sha256").update(JSON.stringify(receipt)).digest("hex"),
+        }, { maxRetries: 0 })).id }
+      : { ...hosted, ...(this.sessionOptions.containerSize ? { container_size: this.sessionOptions.containerSize } : {}) };
+  }
+
+  async createSession(input: ConversationInput, prepared?: Awaited<ReturnType<ManagedAgents["prepareSessionEnvironment"]>>) {
+    const tools = this.withNativeDiscovery(input.hosted === false
+      ? input.tools.filter(tool => tool.type !== "computer_use")
+      : input.tools.some(tool => tool.type === "computer_use")
+        ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
+    const environment = prepared ?? await this.prepareSessionEnvironment(input);
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, multi_agent: { enabled: false }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
-      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" },
-        ...(this.sessionOptions.containerSize ? { container_size: this.sessionOptions.containerSize } : {}),
-        ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
-        ...(input.files?.length ? { files: input.files } : {}) },
+      environment,
       ...(this.sessionOptions.promptCacheTtl ? { prompt_cache_options: { ttl: this.sessionOptions.promptCacheTtl } } : {}),
       ...(this.sessionOptions.spendLimitCents !== undefined ? { spend_control: { limit: this.sessionOptions.spendLimitCents } } : {}),
       metadata: input.metadata,
@@ -372,6 +401,26 @@ export class ManagedAgents {
     return this.api.sessions.list({ metadata, ...pagination }, { signal });
   }
 
+  async updateDocumentTool(session: AgentSession, tool: { name: "update_document_draft"; description: string; parameters: Record<string, unknown> }, binding: string, header: string) {
+    const definition = { ...tool, type: "function" as const, async: true, defer_loading: true };
+    const existing = session.agent.tools.find(item => item.type === "function" && item.name === definition.name);
+    if (existing?.type === "function" && existing.description === definition.description &&
+        JSON.stringify(existing.parameters) === JSON.stringify(definition.parameters) && existing.async === true) return;
+    // Native update replaces the full tool list. Reconstitute only our known
+    // service-origin MCP transport; unknown write-only credentials cannot be
+    // safely round-tripped. Never change saved agent tools.
+    const tools: AgentToolParam[] = session.agent.tools.filter(item => item.type !== "function" || item.name !== definition.name).map(item => {
+      if (item.type !== "mcp") return item;
+      if (item.server_label !== "aicafe" || item.transport.type !== "http" || item.transport.server_url !== this.businessMcpUrl || !item.credential_id)
+        throw new Error("Cannot safely preserve the session's MCP tool configuration.");
+      return { ...item, transport: { ...item.transport, headers: {
+        ...(this.stagingMcp ? { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } : {}),
+        [header]: binding,
+      } } };
+    });
+    await this.api.sessions.update(session.id, { agent: { tools: [...tools, definition] } }, { maxRetries: 0 });
+  }
+
   updateSessionMetadata(id: string, metadata: Record<string, string>) {
     return this.api.sessions.update(id, { metadata }, { maxRetries: 0 });
   }
@@ -445,8 +494,9 @@ export class ManagedAgents {
   }
 
   /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
-  submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }) {
+  submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string) {
     return this.api.sessions.events.create(sessionId, {
+      ...(key ? { "Idempotency-Key": key } : {}),
       events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],
     }, { maxRetries: 0 });
   }

@@ -76,11 +76,15 @@ export type ConversationHistory = {
   activeTurnId?: string;
   environment?: { type: "openai_hosted"; desktop: boolean; status?: string; resetCount?: number };
   latestTurn?: ConversationTurn;
+  /** Native turn ID → subagent ID, from the provider turn list and lifecycle events. */
+  subagentTurns?: Record<string, string>;
   executionError?: NativeExecutionError;
   approvals?: ConversationApproval[];
   /** Native pending human function calls; absent only for historical async sessions. */
   promptActions?: { callId: string; turnId: string }[];
   unsupportedActions?: number;
+  /** Resource URIs discovered from the authorized native MCP tool catalog. */
+  mcpApps?: Record<string,string>;
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
 };
@@ -92,11 +96,23 @@ export function pendingPrompt(item: ConversationItem, activeTurnId: string | und
     && (actions !== undefined ? actions.some(action => action.callId === item.call_id && action.turnId === item.turn_id) : item.turn_id === activeTurnId);
 }
 
+/** Pure browser preview may return only while its native call is still live.
+ * Async native tools do not block the employee when the owner is absent. */
+export function isBrowserPresentationTool(name: string | null | undefined) {
+  return name === "preview_widget" || name === "document_draft" || name === "update_document_draft";
+}
+export function pendingPreview(item: ConversationItem, activeTurnId: string | undefined): boolean {
+  return item.type === "function_call" && isBrowserPresentationTool(item.name) &&
+    item.status === "completed" && !!item.call_id && !!item.arguments &&
+    item.output === undefined && item.turn_id === activeTurnId;
+}
+
 export type ConversationEvent =
   | { type: "aicafe.session.snapshot"; history: ConversationHistory }
   | { type: "aicafe.stream.interrupted" }
   | { type: "aicafe.stream.access_revoked"; status: 401 | 403 }
-  | { type: "agent.session.turn.item.added" | "agent.session.turn.item.done"; item: ConversationItem }
+  | { type: "agent.session.turn.item.added"; item: ConversationItem | (Pick<Extract<AgentSessionItem, { type: "function_call_output" }>, "type" | "id" | "turn_id" | "call_id"> & { output: unknown; failed: boolean }) }
+  | { type: "agent.session.turn.item.done"; item: ConversationItem }
   | {
       type: "agent.session.turn.output_text.delta" | "agent.session.turn.output_text.done" | "aicafe.session.saved_text";
       item_id: string;
@@ -107,15 +123,18 @@ export type ConversationEvent =
   | { type: "agent.output.command_execution_output.delta"; item_id: string; turn_id: string; delta: string }
   | { type: "aicafe.environment.status"; status: string }
   | { type: "agent.session.environment.reset"; resetCount: number }
-  | { type: "agent.session.turn.in_progress"; turn_id: string }
-  | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn }
+  | { type: "agent.session.turn.in_progress"; turn_id: string; subagent_id?: string }
+  | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn; subagent_id?: string }
   | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number; promptActions?: ConversationHistory["promptActions"] }
   | { type: "agent.session.failed"; error?: NativeExecutionError }
   | { type: "error" | "agent.session.environment.failed"; error: NativeExecutionError }
   | { type: "agent.session.idle" | "agent.session.budget_reached" };
 
+// The native Assistant UI-generated definition, not a second update schema.
+export type FrontendDocumentTool = { name: "update_document_draft"; description: string; parameters: Record<string, unknown> };
 export type ConversationInput = {
   key: string;
+  documentTool?: FrontendDocumentTool;
   content: Array<
     { type: "input_text"; text: string } | { type: "input_image"; image_url: string }
   >;

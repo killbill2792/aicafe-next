@@ -1,8 +1,13 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectLiveToast, serveBusinessMcp, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
+import { connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
+import { createPresentationTools } from "../application/generative-ui";
+import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
+import { Workforce } from "../application/workforce";
+import type { WorkforceStore } from "../business/workforce-store";
+import { createHmac } from "node:crypto";
 
 vi.mock("server-only", () => ({}));
 
@@ -83,6 +88,60 @@ describe("business MCP over the official HTTP transport", () => {
         { _type: "Chart", variant: "bar", data: [{ label: "Mon", value: 4 }, { label: "Tue", value: 6 }] },
       ] };
       expect(await client.callTool({ name: "present", arguments: tree })).toMatchObject({ content: [{ type: "text", text: "Shown to the owner." }] });
+      // Exercise the real MCP transport, not a scripted browser-only widget event.
+      // The model sees upstream tool descriptions and the exact native executor output.
+      const native = createPresentationTools();
+      for (const tool of [native.read_me, native.show_widget, native.render_spec, native.render_chart]) {
+        expect(listed.find(entry => entry.name === tool.name)?.description).toBe(tool.description);
+      }
+      const read = { modules: ["spec"] };
+      expect(await client.callTool({ name: "read_me", arguments: read })).toMatchObject({
+        content: [{ type: "text", text: await native.read_me.execute(read) }],
+      });
+      const spec = { title: "fixture_native_transport", spec: { root: "fact", elements: { fact: { type: "Fact", props: { label: "Stock", value: "9 L" } } } } };
+      const result = await native.render_spec.execute(spec);
+      expect(result.ok).toBe(true);
+      expect(await client.callTool({ name: "render_spec", arguments: spec })).toMatchObject({
+        content: [{ type: "text", text: JSON.stringify(result) }],
+      });
+      const widget = { title: "fixture_native_widget", widget_code: "<p>Native widget</p>" };
+      expect(await client.callTool({ name: "show_widget", arguments: widget })).toMatchObject({
+        content: [{ type: "text", text: JSON.stringify(await native.show_widget.execute(widget)) }],
+      });
+      const chart = { spec: { type: "column", title: "Stock", items: [{ label: "Oat milk", value: 9 }] } };
+      expect(await client.callTool({ name: "render_chart", arguments: chart })).toMatchObject({
+        content: [{ type: "text", text: JSON.stringify(await native.render_chart.execute(chart)) }],
+      });
+      // The unbound legacy request must not advertise editing. A verified scope
+      // replays its own provider items through the same official MCP transport.
+      expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["edit_widget"]));
+      expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["preview_widget"]));
+      const saved: AgentSessionItem[] = [];
+      let historyReads=0;
+      const scoped = new Client({name:"scoped-native-presentation",version:"1.0.0"});
+      await scoped.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {fetch: async (url, options)=>{
+        const request=new Request(url,options);
+        return request.method==="POST"?serveBusinessMcp(request,{...tools,presentationHistory:async()=> {historyReads++; return (async function*(){yield* saved;})();}}):new Response(null,{status:405});
+      }}));
+      try {
+        expect((await scoped.listTools()).tools.map(t=>t.name)).toContain("edit_widget");
+        // Discovery and the native read-only guidance/chart tools must not
+        // load the provider transcript. Only stateful native executors need it.
+        expect(historyReads).toBe(0);
+        expect(await scoped.callTool({name:"read_me",arguments:{modules:["spec"]}})).toMatchObject({content:[{type:"text",text:await native.read_me.execute({modules:["spec"]})}]});
+        expect(await scoped.callTool({name:"render_chart",arguments:chart})).toMatchObject({content:[{type:"text",text:JSON.stringify(await native.render_chart.execute(chart))}]});
+        expect(historyReads).toBe(0);
+        const call=async(name:string,args:Record<string,unknown>)=>{
+          const output=await scoped.callTool({name,arguments:args});
+          saved.push({type:"mcp_call",server_label:"aicafe",name,status:"completed",arguments:JSON.stringify(args),output:JSON.stringify(output),error:null} as AgentSessionItem);
+          return output;
+        };
+        expect(await call("show_widget",widget)).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":1')}]});
+        expect(await call("edit_widget",{title:widget.title,edits:[{old_string:"Native widget",new_string:"Updated widget"}]})).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":2')}]});
+        expect(await call("render_spec",spec)).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":1')}]});
+        expect(await call("render_spec",{title:spec.title,patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"12 L"})})).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":2')}]});
+        expect(historyReads).toBe(4);
+      } finally {await scoped.close();}
       profileFailure = undefined;
       revokeAfterProfile = true;
       const blocked = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
@@ -338,4 +397,91 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(await callToast(alderTools,"toast_read",order)).toEqual({error:expect.stringContaining("not_configured")});
   expect(providerRequests).toHaveLength(10);
   expect(archiveQuery).not.toHaveBeenCalled();
-}, 30_000);
+}, 20_000); // Two native bulk page requests each observe Toast's five-second throttle.
+
+it("binds presentation replay to the existing authenticated employee and exact native receipt",async()=>{
+  const employeeId="11111111-1111-4111-8111-111111111111";
+  const businessId="22222222-2222-4222-8222-222222222222";
+  const requesterId="33333333-3333-4333-8333-333333333333";
+  const id="44444444-4444-4444-8444-444444444444";
+  const employee={id:employeeId,business_id:businessId,agent_id:"agent-1",state:"active",authorization_version:"1"};
+  const request={kind:"conversation",requesterId,id};
+  const metadata={business_id:businessId,employee_id:employeeId,kind:request.kind,requester:requesterId,request:id};
+  let current:typeof employee|undefined=employee;
+  let receipt={dispatched:true,recipient_id:employeeId,native_id:"session-1" as string|null};
+  let providerSession={id:"session-1",agent:{id:"agent-1"},metadata};
+  const items=vi.fn(async function*(){});
+  const sessions=vi.fn(async function*(){yield providerSession;});
+  const store={grant:async()=>current,withGrant:async(_id:unknown,_digest:unknown,run:(e:typeof employee|undefined,c:unknown)=>unknown)=>run(current,{}),workRequest:vi.fn(async()=>receipt)};
+  const agents={session:vi.fn(async()=>providerSession),sessions,items};
+  const secret="fixture-presentation-grant";
+  const workforce=new Workforce(agents as unknown as ManagedAgents,store as unknown as WorkforceStore,secret);
+  const payload=Buffer.from(JSON.stringify(request)).toString("base64url");
+  const signature=createHmac("sha256",secret).update(JSON.stringify(["presentation",businessId,employeeId,payload])).digest("base64url");
+  const binding=payload+"."+signature;
+  const bearer=employeeId+".fixture";
+  const scoped=await workforce.tools(bearer,binding);
+  expect(scoped?.presentationHistory).toBeDefined();
+  await scoped!.presentationHistory!();
+  expect(items).toHaveBeenCalledWith("session-1");
+  expect((await workforce.tools(bearer))?.presentationHistory).toBeUndefined();
+  expect(await workforce.tools(bearer,binding+"invalid")).toBeNull();
+  // Receipt recipient, native session metadata and live grant are independent fences.
+  receipt={...receipt,recipient_id:requesterId};
+  await expect(scoped!.presentationHistory!()).rejects.toThrow("unavailable");
+  receipt={...receipt,recipient_id:employeeId};
+  providerSession={...providerSession,metadata:{...metadata,request:"wrong"}};
+  await expect(scoped!.presentationHistory!()).rejects.toThrow("confirmed");
+  providerSession={...providerSession,metadata};
+  receipt={...receipt,native_id:null};
+  await scoped!.presentationHistory!();
+  expect(sessions).toHaveBeenCalledWith("agent-1",metadata);
+  current={...employee,authorization_version:"2"};
+  await expect(scoped!.presentationHistory!()).rejects.toThrow("revoked");
+});
+
+// Disposable native MCP Apps resource control. Production MCP remains
+// restricted to its configured business tools; this adds no public route.
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { z } from "zod";
+it("discovers MCP App metadata and reads its matching UI resource through the official MCP client",async()=>{
+ const server=new McpServer({name:"native-ui-control",version:"1.0.0"});
+ const uri="ui://fixture/stock";
+ server.registerResource("fixture-stock",uri,{mimeType:"text/html;profile=mcp-app"},async()=>({contents:[{uri,mimeType:"text/html;profile=mcp-app",text:"<p>Fixture stock</p>"}]}));
+ server.registerTool("fixture_stock",{description:"Read the fixture stock",inputSchema:z.object({}),_meta:{ui:{resourceUri:uri}}},async()=>({content:[{type:"text",text:"Fixture stock"}]}));
+ const [clientTransport,serverTransport]=InMemoryTransport.createLinkedPair();
+ const client=new Client({name:"native-ui-control-client",version:"1.0.0"});
+ try{
+   await server.connect(serverTransport);await client.connect(clientTransport);
+   const tools=await client.listTools();
+   expect(tools.tools.find(tool=>tool.name==="fixture_stock")?._meta).toMatchObject({ui:{resourceUri:uri}});
+   expect((await client.listResources()).resources).toContainEqual(expect.objectContaining({uri,mimeType:"text/html;profile=mcp-app"}));
+   expect(await client.readResource({uri})).toMatchObject({contents:[{uri,mimeType:"text/html;profile=mcp-app",text:"<p>Fixture stock</p>"}]});
+   await expect(client.readResource({uri:"ui://foreign/stock"})).rejects.toThrow();
+ }finally{await client.close();await server.close();}
+});
+
+it("native MCP app host discovers and reads the registered resource, with explicit read-only app tool scope",async()=>{
+ const uri="ui://fixture/stock";
+ const factory=()=>{
+   const server=new McpServer({name:"native-app-host-fixture",version:"1.0.0"});
+   registerAppResource(server,"stock",uri,{},async()=>({contents:[{uri,mimeType:RESOURCE_MIME_TYPE,text:"<p>Stock</p>"}]}));
+   registerAppTool(server,"stock",{_meta:{ui:{resourceUri:uri}}},async()=>({content:[{type:"text",text:"Stock"}]}));
+   server.registerTool("legacy",{_meta:{"ui/resourceUri":uri}},async()=>({content:[]}));
+   server.registerTool("invalid",{_meta:{ui:{resourceUri:"https://example.invalid/not-an-app"}}},async()=>({content:[]}));
+   server.registerTool("invalid_visibility",{annotations:{readOnlyHint:true},_meta:{ui:{visibility:["app","unknown"]}}},async()=>{throw Error("Must not run")});
+   server.registerTool("refresh",{annotations:{readOnlyHint:true},_meta:{ui:{visibility:["app"]}}},async()=>({content:[{type:"text",text:"Updated stock"}]}));
+   server.registerTool("mutate",{_meta:{ui:{visibility:["app"]}}},async()=>{throw Error("Must not run")});
+   return server;
+ };
+ expect(await discoverMcpApps(factory())).toEqual({stock:uri,legacy:uri});
+ const read=await nativeMcpAppResponse(factory(),"stock","mcp-apps/read-resource",{uri});
+ expect(await read.json()).toEqual({uri,mimeType:"text/html;profile=mcp-app",html:"<p>Stock</p>"});
+ expect((await nativeMcpAppResponse(factory(),"stock","mcp-apps/read-resource",{uri:"ui://other/private"})).status).toBe(403);
+ expect((await nativeMcpAppResponse(factory(),"foreign","mcp-apps/read-resource",{uri})).status).toBe(404);
+ expect((await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"mutate"})).status).toBe(403);
+ expect((await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"invalid_visibility"})).status).toBe(403);
+ expect(await (await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"refresh"})).json()).toMatchObject({content:[{type:"text",text:"Updated stock"}]});
+});

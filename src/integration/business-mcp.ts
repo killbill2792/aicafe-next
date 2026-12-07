@@ -1,7 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
+import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
-import { presentTool, createPresentationTools } from "../application/generative-ui";
+import { presentTool, createPresentationTools, restorePresentationTools } from "../application/generative-ui";
 
 
 /** The vocabulary schema as the MCP SDK takes it; the SDK publishes it back as JSON Schema with its recursion intact. */
@@ -33,6 +38,8 @@ const privateNoteRequest = z.discriminatedUnion("operation", [
 ]);
 
 export type EmployeeTools = {
+  /** Only present for a verified native session binding. */
+  presentationHistory?: () => Promise<Parameters<typeof restorePresentationTools>[0]>;
   nativeLearning?: boolean;
   privateNotes?: (request: z.infer<typeof privateNoteRequest>) => Promise<unknown>;
   toast?: ToastLiveTools;
@@ -128,7 +135,7 @@ async function result(work: () => Promise<unknown>, structured = false) {
   }
 }
 
-export async function serveBusinessMcp(request: Request, tools: EmployeeTools): Promise<Response> {
+function businessMcpServer(tools: EmployeeTools): McpServer {
   const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" });
   server.registerTool("employee_profile", {
     description: "Read your current name, responsibilities and operating objectives.",
@@ -203,17 +210,29 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   // Managed Sessions retain the native tool arguments and results. The MCP
   // server never executes widget JavaScript or requests another AI model.
   const presentations = createPresentationTools();
-  for (const tool of [presentations.read_me, presentations.show_widget, presentations.render_spec, presentations.render_chart]) {
+  for (const tool of [presentations.read_me, presentations.show_widget, presentations.render_spec, presentations.render_chart,
+    ...(tools.presentationHistory ? [presentations.edit_widget] : [])]) {
     server.registerTool(tool.name, {
       description: tool.description,
       inputSchema: z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]),
       annotations: { readOnlyHint: true },
     }, async args => {
       // The MCP SDK validates the schema specific to this upstream executor.
-      const result = await tool.execute(args as never);
-      return { content: [{ type: "text" as const, text: typeof result === "string" ? result : JSON.stringify(result) }] };
+      if (tools.presentationHistory && (tool.name === "show_widget" || tool.name === "edit_widget" || tool.name === "render_spec")) {
+        return result(async () => {
+          const restored = await restorePresentationTools(await tools.presentationHistory!());
+          return restored[tool.name as "show_widget" | "edit_widget" | "render_spec"].execute(args as never);
+        });
+      }
+      const output = await tool.execute(args as never);
+      return { content: [{ type: "text" as const, text: typeof output === "string" ? output : JSON.stringify(output) }] };
     });
   }
+  return server;
+}
+
+export async function serveBusinessMcp(request: Request, tools: EmployeeTools): Promise<Response> {
+  const server = businessMcpServer(tools);
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
   try {
@@ -229,4 +248,87 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
   } finally {
     await server.close();
   }
+}
+
+/** The native host uses the same SDK registry and grant as the employee MCP.
+ * No resource or tool is accepted from model-produced arguments or URLs. */
+async function withMcpClient<T>(server: McpServer, run: (client: Client) => Promise<T>): Promise<T> {
+  const [clientTransport,serverTransport]=InMemoryTransport.createLinkedPair();
+  const client=new Client({name:"ai-cafe-owner-mcp-apps",version:"1.0.0"});
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    return await run(client);
+  } finally { await client.close(); await server.close(); }
+}
+
+function appUri(tool: Tool): string | undefined {
+  // The native MCP Apps SDK validates both current and legacy metadata.
+  // Malformed declarations remain ordinary tool results, not loadable apps.
+  try { return getToolUiResourceUri(tool); } catch { return undefined; }
+}
+async function listedTools(client:Client) {
+  const tools:Tool[]=[];
+  let cursor:string|undefined;
+  do { const page=await client.listTools(cursor?{cursor}:undefined); tools.push(...page.tools); cursor=page.nextCursor; } while(cursor);
+  return tools;
+}
+
+/** Native tool discovery, not a duplicate app manifest. */
+export function discoverMcpApps(server:McpServer) {
+  return withMcpClient(server,async client=>{
+    if(!client.getServerCapabilities()?.resources) return {};
+    return Object.fromEntries((await listedTools(client)).flatMap(tool=>{
+      const uri=appUri(tool); return uri?[[tool.name,uri]]:[];
+    })) as Record<string,string>;
+  });
+}
+
+/** Upstream McpAppsRemoteHost HTTP envelope. The caller has already proved
+ * this source tool was called in the authorized native conversation.
+ * App-visible reads are allowed; business effects remain native agent actions
+ * with their existing approval and authorization boundary. */
+export function nativeMcpAppResponse(server:McpServer,sourceName:string,method:string,params:Record<string,unknown>) {
+  return withMcpClient(server,async client=>{
+    const tools=await listedTools(client);
+    const uri=tools.find(tool=>tool.name===sourceName);
+    const resourceUri=uri&&appUri(uri);
+    if(!resourceUri) return Response.json({error:"No native UI resource for this call."},{status:404});
+    if(method==="tools/call"){
+      const target=tools.find(tool=>tool.name===params.name);
+      const meta=McpUiToolMetaSchema.safeParse(target?._meta?.ui);
+      if(!target||target.annotations?.readOnlyHint!==true||!meta.success||!meta.data.visibility?.includes("app"))
+        return Response.json({error:"This tool is not an authorized app read."},{status:403});
+      // SDK validates the actual registered input schema; never execute a browser-defined tool.
+      const args=params.arguments;
+      if(args!==undefined&&(!args||typeof args!=="object"||Array.isArray(args)))return Response.json({error:"Invalid arguments."},{status:400});
+      return Response.json(await client.callTool({name:target.name,arguments:args as Record<string,unknown>|undefined}));
+    }
+    if(method==="resources/list"){
+      const resources=[];
+      let cursor:string|undefined;
+      do {const page=await client.listResources(cursor?{cursor}:undefined);resources.push(...page.resources.filter(resource=>resource.uri===resourceUri));cursor=page.nextCursor;}while(cursor);
+      return Response.json({resources});
+    }
+    if(method!=="mcp-apps/read-resource"&&method!=="resources/read")return Response.json({error:"Unsupported MCP App method."},{status:400});
+    if(params.uri!==resourceUri)return Response.json({error:"Resource outside this native app."},{status:403});
+    const resource=await client.readResource({uri:resourceUri});
+    const match=resource.contents.find(content=>content.uri===resourceUri&&content.mimeType===RESOURCE_MIME_TYPE&&"text" in content);
+    if(!match||!("text" in match))return Response.json({error:"Native UI resource unavailable."},{status:404});
+    if(method==="resources/read")return Response.json({contents:[match]});
+    // Native Assistant UI owns the iframe and protocol. Do not grant ambient
+    // network/storage access to app HTML; preserve the existing product CSP.
+    return Response.json({uri:resourceUri,mimeType:RESOURCE_MIME_TYPE,html:match.text});
+  });
+}
+
+export async function businessMcpAppCatalog(tools:EmployeeTools) {
+  const catalog=await discoverMcpApps(businessMcpServer(tools));
+  await tools.releaseResponse(new Response(null,{status:204}));
+  return catalog;
+}
+
+export async function businessMcpAppResponse(tools:EmployeeTools,sourceName:string,method:string,params:Record<string,unknown>) {
+  const response=await nativeMcpAppResponse(businessMcpServer(tools),sourceName,method,params);
+  return tools.releaseResponse(response);
 }

@@ -1,42 +1,27 @@
 "use client";
 
-import { TextMessagePartProvider, defineToolkit, useAuiState, useAui } from "@assistant-ui/react";
-import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState, useAui } from "@assistant-ui/react";
+import { Component, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { download, safeName } from "./file-export";
-import { createPortal } from "react-dom";
 import { Maximize2, Monitor } from "lucide-react";
+import { MarkdownText } from "./assistant-ui/elements/markdown-text";
+import { styledGenerativeUILibrary } from "./assistant-ui/elements/generative-ui";
+import { CollapsibleRoot, CollapsibleTrigger, CollapsibleContent } from "./assistant-ui/elements/collapsible-root";
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { createWidgetToolkit } from "generative-frame/assistant-ui";
 import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
-import { MarkdownTextPrimitive, type MarkdownTextPrimitiveProps } from "@assistant-ui/react-markdown";
 import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
-import remarkGfm from "remark-gfm";
-import { checkedChart, chartTool, documentComponent } from "../application/generative-ui";
+import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
+import { DocumentWorkspace } from "./documents";
 
-const markdownComponents: MarkdownTextPrimitiveProps["components"] = {
-  table: ({ node: _node, ...props }) => (
-    <div className="table-scroll" role="region" aria-label="Table" tabIndex={0}><table {...props} /></div>
-  ),
-  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-};
-
-/** Markdown inside a message part (streams smoothly). */
-export function MessageMarkdown() {
-  return <MarkdownTextPrimitive className="prose" remarkPlugins={[remarkGfm]} components={markdownComponents} />;
-}
-
-/** Markdown for any text outside a message part, such as documents. */
-export function Markdown({ text }: { text: string }) {
-  return (
-    <TextMessagePartProvider text={text}>
-      <MarkdownTextPrimitive className="prose" remarkPlugins={[remarkGfm]} components={markdownComponents} smooth={false} />
-    </TextMessagePartProvider>
-  );
+/** Use the same maintained Markdown renderer inside and outside conversations. */
+export function Markdown({text}:{text:string}) {
+  return <TextMessagePartProvider text={text}><MarkdownText smooth={false}/></TextMessagePartProvider>;
 }
 
 function DocumentLink({ title, byline, markdown }: { title?: string; byline?: string; markdown?: string }) {
@@ -55,8 +40,20 @@ function DocumentLink({ title, byline, markdown }: { title?: string; byline?: st
  * The vocabulary the owner's client renders: Assistant UI's default generative UI library, plus `Document`, which
  * opens beside the conversation. The names and schemas are the ones employees are given (`generative-ui.ts`).
  */
+const NativeMap = styledGenerativeUILibrary.Map!;
+const MapSummary = defaultGenerativeUILibrary.Map!.render;
+const MapGraphic = NativeMap.render;
+
 export const ownerComponentLibrary = {
   ...defaultGenerativeUILibrary,
+  Diagram: styledGenerativeUILibrary.Diagram!,
+  Map: { ...NativeMap, render: (props: React.ComponentProps<typeof MapGraphic>) => (
+    <CollapsibleRoot>
+      <MapSummary {...props}/>
+      <CollapsibleTrigger className="chip-btn">Load map from OpenStreetMap</CollapsibleTrigger>
+      <CollapsibleContent><MapGraphic {...props}/></CollapsibleContent>
+    </CollapsibleRoot>
+  ) },
   Document: { ...documentComponent, render: (props: { title?: string; byline?: string; markdown?: string }) => <DocumentLink {...props} /> },
 } satisfies GenerativeUILibrary;
 
@@ -67,7 +64,7 @@ export const ownerComponentLibrary = {
  */
 export const ownerAnswers: ActionRegistry = { dispatch: (action) => action, has: () => true };
 
-const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, actions: ownerAnswers });
+const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, actions: ownerAnswers, imageOrigins: [] });
 
 const promptUser = generative.promptUser();
 const RenderPrompt = promptUser.render;
@@ -94,35 +91,47 @@ function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt
   </fieldset>;
 }
 
-/** Move the same mounted upstream renderer into the existing workspace.
- * A stable portal host retains the React state when the view is expanded.
- */
+/** Keep the native renderer and its iframe in the same DOM parent. The
+ * browser's top layer and CSS anchor position it over the existing canvas.
+ * No portal, frame relocation, second render or state copy is needed. */
 function ExpandablePresentation({ toolCallId, title, children }: { toolCallId: string; title: string; children: ReactNode }) {
   const nav = useNav();
   const id = useAuiState(s => s.threadListItem.remoteId);
-  const inline = useRef<HTMLDivElement>(null);
-  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const expanded = nav.panel?.kind === "generated" && nav.panel.conversationId === id && nav.panel.toolCallId === toolCallId;
-  useEffect(() => { const node = document.createElement("div"); setHost(node); return () => node.remove(); }, []);
   useLayoutEffect(() => {
-    const target = expanded ? document.getElementById("generated-content-panel") : inline.current;
-    if (target && host && host.parentElement !== target) {
-      const move = (target as HTMLElement & {moveBefore?: (node:Node, before:Node|null)=>void}).moveBefore;
-      if (move && host.isConnected) move.call(target, host, null); else target.appendChild(host);
-    }
-  }, [expanded, host]);
-  return <div className="generated-presentation">
-    {id && !expanded && <button className="chip-btn generated-open" type="button" aria-label="Open generated content" onClick={() => nav.openPanel({kind:"generated", conversationId:id, toolCallId, title})}><Maximize2 size={14} /> Open</button>}
-    <div ref={inline} />
-    {host ? createPortal(children, host) : null}
+    const element = surface.current;
+    if (!expanded || !element) return;
+    element.setAttribute("popover", "manual");
+    element.showPopover();
+    return () => {
+      if (element.matches(":popover-open")) element.hidePopover();
+      element.removeAttribute("popover");
+    };
+  }, [expanded]);
+  return <div ref={surface} className="generated-presentation">
+    {id && !expanded && <button className="chip-btn generated-open" type="button" aria-label="Open generated content" onClick={() => {
+      if (!surface.current || typeof surface.current.showPopover !== "function") {
+        nav.toast("This browser cannot expand the content. It remains available here.");
+        return;
+      }
+      nav.openPanel({kind:"generated", conversationId:id, toolCallId, title});
+    }}><Maximize2 size={14} /> Open</button>}
+    {children}
   </div>;
 }
-const { catalog, components } = toSpecCatalog(ownerComponentLibrary);
+const { catalog, components } = toSpecCatalog(ownerComponentLibrary, { imageOrigins: [] });
 const widgets = createWidgetToolkit({
   execution: "backend", display: "standalone", widgetId: false, renderReport: false,
   widget: { opaqueOrigin: true, csp: { cdnOrigins: [], connectOrigins: [], frameOrigins: [], allowEval: false }, maxHeight: 720 },
-  spec: createSpecToolkit(catalog, { components }),
+  spec: createSpecToolkit(catalog, { components, toolResults: true }),
   extraTools: { render_chart: chartTool },
+});
+// Import the native frontend preview executor only. All other entries keep
+// their existing backend ownership; reuse the same native widget registry.
+const { toolkit: previewToolkit } = createWidgetToolkit({
+  registry: widgets.registry, execution: "frontend", previewScreenshot: false,
+  widget: { opaqueOrigin: true, csp: { cdnOrigins: [], connectOrigins: [], frameOrigins: [], allowEval: false }, maxHeight: 720 },
 });
 const presentEntry = generative.present({ display: "standalone" });
 type PresentProps = React.ComponentProps<NonNullable<typeof presentEntry.render>>;
@@ -144,7 +153,7 @@ function SavedWidgetSurface({props,Renderer}:{props:PresentProps;Renderer:React.
   </ExpandablePresentation>;
 }
 const expandedWidgets = Object.fromEntries(Object.entries(widgets.toolkit).map(([name, entry]) => {
-  if (!["show_widget", "render_spec"].includes(name) || !entry || typeof entry !== "object" || !("render" in entry) || typeof entry.render !== "function") return [name, entry];
+  if (!["show_widget", "edit_widget", "render_spec"].includes(name) || !entry || typeof entry !== "object" || !("render" in entry) || typeof entry.render !== "function") return [name, entry];
   const Renderer = entry.render as React.ComponentType<PresentProps>;
   return [name, { ...entry, render: (props: PresentProps) => <SavedWidgetSurface props={props} Renderer={Renderer} /> }];
 })) as typeof widgets.toolkit;
@@ -194,8 +203,21 @@ function ComputerActivityLink() {
 export const generativeToolkit = defineToolkit({
   // Presented UI is an answer in its own right, so it renders on its own surface, not inside the working steps.
   ...expandedWidgets,
+  preview_widget: previewToolkit.preview_widget!,
+  document_draft: unstable_interactableTool({
+    description:documentDraftTool.description,
+    stateSchema:documentComponent.properties,
+    render:({state,setState,version,streaming}) => {
+      const readOnly=streaming || (version ? !version.isLatest : false);
+      const shown=readOnly && version ? version.state : state;
+      return <div>
+        <DocumentWorkspace title={shown.title??"Document"} byline={shown.byline} markdown={shown.markdown??""} readOnly={readOnly}
+          {...(!readOnly ? {onDraftChange:(markdown:string)=>setState(previous=>({...previous,markdown}))} : {})}/>
+        {version && !version.isLatest && <button className="chip-btn" onClick={version.restore}>Restore this version</button>}
+      </div>;
+    },
+  }),
   computer_use_call: { type: "backend", render: ComputerActivityLink },
-  command_execution: { type: "backend", render: ComputerActivityLink },
   render_chart: chartEntry,
   present: { ...presentEntry, render: PresentSurface },
   prompt_user: { ...promptUser, render: OwnerPrompt },

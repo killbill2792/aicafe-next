@@ -9,7 +9,9 @@ import { ComputerUse } from "./assistant-ui/elements/computer-use";
 import { TerminalBlock } from "./assistant-ui/elements/terminal-block";
 import { ToolTimeline } from "./assistant-ui/elements/tool-timeline";
 import type { ComputerApprovalResponse, ConversationApproval, NativeTraceItem, WorkspaceFile } from "../application/conversation-contract";
-import type { ManagedConversation } from "./managed-conversation-adapter";
+import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
+import { useAccount, useWorkspace } from "./workspace-data";
+import { useAuiState } from "@assistant-ui/react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { PermissionGrant } from "./assistant-ui/elements/permission-grant";
 import { FileTree, type FileTreeNode } from "./assistant-ui/elements/file-tree";
@@ -95,8 +97,29 @@ export function workspaceNodes(files: readonly WorkspaceFile[]): FileTreeNode[] 
 /** Read the selected mounted native session; opening the pane does not provision another computer. */
 export function HostedComputerWorkspace({ conversationId, employee }: { conversationId: string; employee: EmployeeSummary }) {
   const managed = useManagedConversationView(conversationId);
+  const selected = useAuiState(s => s.threadListItem.remoteId ?? s.threadListItem.id);
+  const data = useWorkspace();
+  if (managed) return <HostedComputerContent managed={managed} employee={employee} />;
+  if (data.conversations.some(c => c.id === conversationId && c.hostedParent === selected && c.employee.id === employee.id))
+    return <DelegatedComputerWorkspace conversationId={conversationId} employee={employee} />;
+  return <div className="panel-body" role="status">Opening computer workspace…</div>;
+}
+
+// The pinned native store exposes the selected main Thread only. Reuse the
+// existing provider adapter for this separately authorized execution session,
+// not another AssistantRuntimeProvider or a second message renderer.
+function DelegatedComputerWorkspace({ conversationId, employee }: { conversationId: string; employee: EmployeeSummary }) {
+  const account = useAccount(), data = useWorkspace();
+  const { view } = useManagedConversation(conversationId, account.fetch, { active: true, disabled: employee.state !== "active" });
+  useEffect(() => {
+    if (view.connected) data.observeNativeHistory(conversationId, view.history);
+  }, [conversationId, view.connected, view.history, data.observeNativeHistory]);
+  useEffect(() => () => data.releaseNativeHistory(conversationId), [conversationId, data.releaseNativeHistory]);
+  return <HostedComputerContent managed={view} employee={employee} />;
+}
+
+function HostedComputerContent({ managed, employee }: { managed: ManagedConversation; employee: EmployeeSummary }) {
   const [activityOpen, setActivityOpen] = useState(true);
-  if (!managed) return <div className="panel-body" role="status">Opening computer workspace…</div>;
   const { history } = managed;
   const actions = history.items.filter((item): item is NativeTraceItem => item.type === "computer_use_call" || item.type === "command_execution");
   const browser = actions.filter(item => item.type === "computer_use_call").at(-1);

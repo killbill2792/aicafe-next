@@ -7,8 +7,7 @@ import {
   type ReasoningMessagePartComponent,
   type ReasoningGroupComponent,
 } from "@assistant-ui/react";
-// Adapted: render with the app's own MarkdownTextPrimitive wiring rather than vendoring the registry's markdown element.
-import { MessageMarkdown as MarkdownText } from "../../rich";
+import { MarkdownText } from "./markdown-text";
 import {
   ANIMATION_DURATION,
   ReasoningRoot as ReasoningRootBase,
@@ -63,7 +62,8 @@ const ReasoningRoot = forwardRef<
   );
 });
 
-const ReasoningImpl: ReasoningMessagePartComponent = () => <MarkdownText />;
+const ReasoningImpl: ReasoningMessagePartComponent = ({ unstable_redacted }) =>
+  unstable_redacted ? null : <MarkdownText />;
 
 const ReasoningGroupImpl: ReasoningGroupComponent = ({
   children,

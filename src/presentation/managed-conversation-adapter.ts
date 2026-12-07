@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
-  WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
-  type ThreadMessageLike,
+  WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, unstable_convertExternalMessages, unstable_createExternalMessageConversionCache, type Unstable_ExternalMessageConversionCache, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
+  type ThreadMessageLike, type ThreadMessage, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot, type Unstable_InteractableSnapshotEntry,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  pendingPrompt, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  pendingPrompt, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
+
+// ExternalStoreRuntime invalidates its native conversion cache when this callback changes.
+const convertThreadMessage = (message: ThreadMessageLike) => message;
 
 type BrowserFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -114,6 +117,10 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
       return { ...history, items: upsert(history.items, { ...item, output: (typeof item.output === "string" ? item.output : "") + event.delta }) };
     }
     case "agent.session.turn.item.added": {
+      const item = event.item;
+      if (item.type === "function_call_output") return { ...history, items: history.items.map(call =>
+        call.type === "function_call" && call.call_id === item.call_id && call.turn_id === item.turn_id
+          ? { ...call, output: item.output, failed: item.failed } : call) };
       const existing = history.items.find(item => item.id === event.item.id);
       if (existing) {
         if (existing.type === "command_execution" && event.item.type === "command_execution" && existing.status === "in_progress") {
@@ -121,7 +128,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
         }
         return history;
       }
-      return { ...history, items: upsert(history.items, event.item) };
+      return { ...history, items: upsert(history.items, item) };
     }
     case "agent.session.turn.item.done":
       return { ...history, items: upsert(history.items, event.item) };
@@ -157,11 +164,13 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
       return { ...history, items: upsert(history.items, { ...item, content }) };
     }
     case "agent.session.turn.in_progress":
+      if (event.subagent_id) return { ...history, subagentTurns: { ...history.subagentTurns, [event.turn_id]: event.subagent_id } };
       return { ...history, status: "in_progress", activeTurnId: event.turn_id,
         latestTurn: { id: event.turn_id, status: "in_progress" }, executionError: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.turn.completed":
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
+      if (event.subagent_id) return { ...history, subagentTurns: { ...history.subagentTurns, [event.turn.id]: event.subagent_id } };
       if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
       return { ...history, items: withoutPreviews(history.items), activeTurnId: undefined, latestTurn: event.turn, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
     case "agent.session.idle":
@@ -187,7 +196,6 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
 
 type ThreadPart = Exclude<ThreadMessageLike["content"], string>[number];
 type ThreadAttachment = NonNullable<ThreadMessageLike["attachments"]>[number];
-type Turn = { id: string; turnId: string; parts: ThreadPart[]; pendingApproval: boolean; feedbackItemId?: string };
 
 /** Text files travel as text: Assistant UI's `SimpleTextAttachmentAdapter` wraps each in this envelope, and the
  * managed session stores it as ordinary input text. Reading the envelope back restores the attachment. */
@@ -208,16 +216,37 @@ function readQuote(text: string): { quote?: string; text: string } {
   return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), text: lines.slice(end + 1).join("\n") };
 }
 
+// Managed Sessions stores input content, not Assistant UI's custom metadata.
+// Invert only the separate canonical native snapshot block, and verify the
+// round trip with the upstream formatter; native Interactables folds history.
+function readNativeSnapshots(text: string): Unstable_InteractableSnapshotEntry[] | undefined {
+  try {
+    return text.split("\n").map(line => {
+      const full = /^\[Current state of "(.*)" \(id: ("(?:[^"\\]|\\.)*")\): (.+)\]$/.exec(line);
+      const partial = /^\[State of "(.*)" \(id: ("(?:[^"\\]|\\.)*")\) changed — updated fields: (.+); fields not listed are unchanged\]$/.exec(line);
+      const match = full ?? partial;
+      if (!match) throw new Error("Not a native snapshot");
+      const entry: Unstable_InteractableSnapshotEntry = {
+        name:match[1], id:JSON.parse(match[2]), state:JSON.parse(match[3]), ...(partial ? {partial:true} : {}),
+      };
+      if (unstable_formatInteractableSnapshot(entry) !== line) throw new Error("Not canonical");
+      return entry;
+    });
+  } catch { return undefined; }
+}
+
 function userMessage(item: Extract<ConversationItem, { type: "message" }>): ThreadMessageLike {
   const content: ThreadPart[] = [];
   const attachments: ThreadAttachment[] = [];
   let quote: string | undefined;
+  let snapshots: Unstable_InteractableSnapshotEntry[] | undefined;
   item.content.forEach((part, index) => {
     const id = `${item.id}:${index}`;
     if (part.type === "input_image") {
       attachments.push({ id, type: "image", name: "Image", contentType: "image/*", status: { type: "complete" }, content: [{ type: "image", image: part.image_url }] });
       return;
     }
+    if (index > 0 && index === item.content.length - 1 && (snapshots = readNativeSnapshots(part.text))) return;
     const file = fileEnvelope.exec(part.text);
     if (file) {
       attachments.push({ id, type: "document", name: unescapeName(file[1]), contentType: "text/plain", status: { type: "complete" }, content: [{ type: "text", text: part.text }] });
@@ -229,7 +258,7 @@ function userMessage(item: Extract<ConversationItem, { type: "message" }>): Thre
   });
   return {
     id: item.id, role: "user", content, attachments,
-    metadata: { runId: item.turn_id, ...(quote !== undefined ? { custom: { quote: { text: quote, messageId: "" } } } : {}) },
+    metadata: { runId: item.turn_id, ...((quote !== undefined || snapshots) ? { custom: { ...(quote !== undefined ? {quote:{text:quote,messageId:""}} : {}), ...(snapshots ? {interactables:snapshots} : {}) } } : {}) },
   };
 }
 
@@ -241,6 +270,8 @@ function assistantParts(
   activeTurnId: string | undefined,
   promptActions: ConversationHistory["promptActions"],
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
+  mcpApps?: Readonly<Record<string,string>>,
+  nested?: readonly ThreadMessage[],
 ): ThreadPart[] {
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
   if (item.type !== "message") {
@@ -248,21 +279,27 @@ function assistantParts(
     const toolName = type === "mcp_call" && server_label !== "aicafe"
       ? `${server_label}/${name ?? type}` : name ?? type;
     const prompt = type === "function_call" && name === "prompt_user";
-    const result = output === undefined && prompt && call_id ? answered[call_id] : output;
-    const missingResult = result === undefined && !prompt && status !== "in_progress";
+    const preview = type === "function_call" && isBrowserPresentationTool(name) && item.turn_id === activeTurnId && status !== "incomplete";
+    const client = prompt || preview;
+    const result = output === undefined && client && call_id ? answered[call_id] : output;
+    const missingResult = result === undefined && !client && status !== "in_progress";
     const promptState = prompt && result === undefined && status !== "in_progress"
       ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : "prompt_pending") : "prompt_closed"
       : undefined;
-    const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "render_spec");
+    const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
+    const appUri=type==="mcp_call"&&server_label==="aicafe"&&name&&status==="completed"&&!failed&&mcpApps&&Object.hasOwn(mcpApps,name)&&mcpApps[name];
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
+      // Provider calls never execute again as browser tools. Owner prompts
+      // remain human tool results, not automatically executed tools.
+      ...(!client ? { providerExecuted: true } : {}),
+      ...(appUri ? {mcp:{app:{resourceUri:appUri,serverId:id}}}:{}),
       ...(widget && widgetSnapshots === null ? {artifact:"widget_state_loading"} : {}),
       ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
-      ...(result !== undefined || (!prompt && status !== "in_progress") ? { result: result ?? null } : {}),
+      ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
       ...(promptState ? { artifact: promptState } : missingResult && !(widget && widgetSnapshots === null) ? { artifact: "native_result_unavailable" } : {}),
-      ...(messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] })
-        .map((message, index) => fromThreadMessageLike(message, `${id}:${index}`, { type: "complete", reason: "unknown" })) } : {}),
+      ...(nested?.length ? { messages: nested } : messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] }) } : {}),
     }];
   }
   return item.content.filter(Boolean).map((part): ThreadPart =>
@@ -293,89 +330,103 @@ export function toAssistantMessages(
   answeredPrompts: Readonly<Record<string, unknown>> = {},
   feedback: readonly ConversationFeedback[] = [],
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
-): ThreadMessageLike[] {
-  const order: Array<ThreadMessageLike | Turn> = [];
-  const userTurns = new Set(history.items.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id));
-  let current: Turn | undefined;
-  const turnFor = (_id: string, turnId: string) => {
-    if (current?.turnId !== turnId) {
-      // The root turn identity is independent of which streamed or saved item arrives first.
-      const segment = order.filter(entry => "parts" in entry && entry.turnId === turnId).length;
-      current = { id: "turn:" + turnId + (segment ? ":" + segment : ""), turnId, parts: [], pendingApproval: false };
-      order.push(current);
-    }
-    return current;
-  };
+  conversionCache?: Unstable_ExternalMessageConversionCache,
+): ThreadMessage[] {
+  // Translate the provider's delegation relationship into Assistant UI's
+  // native nested tool messages. No separate live/saved grouping or turn store.
+  const children = history.subagentTurns ?? {};
+  const parentByAgent = new Map<string, string>();
   for (const item of history.items) {
-    if (item.type === "message" && item.role === "user") {
-      order.push(userMessage(item));
-      current = undefined;
-      continue;
-    }
-    const turn = turnFor(item.id, item.turn_id);
-    turn.parts.push(...assistantParts(item as Exclude<ConversationItem, { role: "user" }>, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots));
-    if (history.promptActions !== undefined && pendingPrompt(item, history.activeTurnId, history.promptActions) && answeredPrompts[item.call_id] === undefined) turn.pendingApproval = true;
-    // A turn may begin with a tool or reasoning item; the feedback API accepts only a completed native assistant message.
-    if (item.type === "message" && item.role === "assistant" && item.status === "completed"
-      && item.phase !== "commentary" && item.content.some((part) => part.type === "output_text" && part.text.trim())) {
-      turn.feedbackItemId = item.id;
+    if (children[item.turn_id] || (item.type !== "send_subagent_input_call" && item.type !== "wait_for_subagents_call")) continue;
+    for (const agent of item.recipient_agent_ids ?? (item.recipient_agent_id ? [item.recipient_agent_id] : [])) {
+      if (!parentByAgent.has(agent)) parentByAgent.set(agent, item.id);
     }
   }
+  const nested = new Map<string, ConversationItem[]>();
+  const rootItems = history.items.filter(item => {
+    const parent = parentByAgent.get(children[item.turn_id]);
+    if (!parent) return true;
+    const items = nested.get(parent) ?? [];
+    items.push(item);
+    nested.set(parent, items);
+    return false;
+  });
+
+  const userTurns = new Set(rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id));
+  const seenTurns = new Set<string>();
+  const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
+    if (item.type === "message" && item.role === "user") return [userMessage(item)];
+    const childItems = nested.get(item.id);
+    const parts = assistantParts(item, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps,
+      childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots));
+    if (!parts.length) return [];
+    // The first message uses the provider turn identity, stable even if the
+    // first saved item arrives late. Later native item IDs remain available
+    // for genuine new owner inputs; Assistant UI decides where to join.
+    const id = seenTurns.has(item.turn_id) ? item.id : "turn:" + item.turn_id;
+    seenTurns.add(item.turn_id);
+    const feedbackItemId = item.type === "message" && item.status === "completed" && item.phase !== "commentary"
+      && item.content.some(part => part.type === "output_text" && part.text.trim()) ? item.id : undefined;
+    return [{ id, role:"assistant", content:parts, metadata:{runId:item.turn_id, ...(feedbackItemId ? {custom:{feedbackItemId}} : {})} }];
+  });
+
+  // Required actions are provider evidence, not inferred from rendering.
+  const lastRow = (turnId: string) => rows.findLast(row => row.role === "assistant" && row.metadata?.runId === turnId);
+  const appendAction = (turnId: string, part?: ThreadPart) => {
+    const row = lastRow(turnId);
+    if (row && part) {
+      rows[rows.indexOf(row)] = {...row, content:[...row.content as ThreadPart[],part]};
+    } else if (!row) {
+      rows.push({id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
+    }
+  };
   for (const approval of history.approvals ?? []) {
-    const turn = [...order].reverse().find((entry): entry is Turn => "parts" in entry && entry.turnId === approval.turnId)
-      ?? turnFor("approval:" + approval.id, approval.turnId);
     const approved = answeredApprovals[approval.id];
-    turn.pendingApproval ||= approved === undefined;
-    // Browser auth and origin permissions use their separate native response event.
-    if (approval.computerRequest) continue;
-    turn.parts.push({
-      type: "tool-call", toolCallId: "approval:" + approval.id, toolName: approval.tool ?? "approval",
-      args: (approval.arguments ?? {}) as never,
-      ...(!approval.arguments ? { argsText: "" } : {}),
-      approval: { id: approval.id, prompt: approval.message, ...(approved === undefined ? {} : { approved }) },
+    appendAction(approval.turnId, approval.computerRequest ? undefined : {
+      type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.tool??"approval",
+      args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
+      approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
     });
   }
-  if (history.unsupportedActions) {
-    const last = order.at(-1);
-    const turn = last && "parts" in last ? last : turnFor("required-action", history.activeTurnId ?? "required-action");
-    turn.parts.push({ type: "tool-call", toolCallId: "required-action", toolName: "required_action", args: { count: history.unsupportedActions }, argsText: "" });
-  }
+  const nativeTurnId = history.activeTurnId ?? history.latestTurn?.id;
+  if (history.unsupportedActions) appendAction(nativeTurnId ?? "required-action", {
+    type:"tool-call",toolCallId:"required-action",toolName:"required_action",args:{count:history.unsupportedActions},argsText:"",
+  });
+
   const turnEnded = !history.activeTurnId && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
   const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded || !!history.executionError;
   const nativeError = history.latestTurn?.error ?? history.executionError;
-  const nativeDetail = nativeError ? [nativeError.code, nativeError.message !== nativeError.code ? nativeError.message : undefined].filter(Boolean).join(": ") : undefined;
-  const nativeTurnId = history.activeTurnId ?? history.latestTurn?.id;
-  if (ended && !(nativeTurnId
-    ? order.some(entry => "parts" in entry && entry.turnId === nativeTurnId)
-    : order.at(-1) && "parts" in order.at(-1)!)) {
-    turnFor("", nativeTurnId ?? "session");
-  }
+  const nativeDetail = nativeError ? [nativeError.code,nativeError.message!==nativeError.code?nativeError.message:undefined].filter(Boolean).join(": ") : undefined;
+  if (ended && !(nativeTurnId ? lastRow(nativeTurnId) : rows.at(-1)?.role === "assistant")) appendAction(nativeTurnId ?? "session");
+
+  // Upstream owns joins, actual user boundaries, tool result association and
+  // normalized message parts. The connector supplies only provider status.
   const running = history.status === "in_progress" && nativeTurnRunning(history);
+  const messages = unstable_convertExternalMessages(rows, convertThreadMessage, running, {}, conversionCache);
   const activeIndex = nativeTurnId
-    ? order.reduce((index, entry, position) => "parts" in entry && entry.turnId === nativeTurnId ? position : index, -1)
-    : order.length - 1;
-  return order.map((entry, index): ThreadMessageLike => {
-    if (!("parts" in entry)) return entry;
+    ? messages.findLastIndex(message => message.role === "assistant" && message.metadata.runId === nativeTurnId)
+    : messages.length - 1;
+  return messages.map((message,index) => {
+    if (message.role !== "assistant") return message;
+    const runId = message.metadata.runId;
     const isCurrent = index === activeIndex;
+    const pendingApproval = message.content.some(part => part.type === "tool-call" &&
+      (part.approval && part.approval.approved === undefined || part.artifact === "prompt_pending" && part.result === undefined))
+      || (isCurrent && history.approvals?.some(approval => approval.turnId === runId && answeredApprovals[approval.id] === undefined));
     const status: MessageStatus = isCurrent && ended
       ? history.status === "budget_reached"
-        ? { type: "incomplete", reason: "length", error: nativeDetail ?? "Work paused at this session's OpenAI spending limit." }
+        ? { type:"incomplete",reason:"length",error:nativeDetail??"Work paused at this session's OpenAI spending limit." }
         : turnEnded && history.latestTurn?.status === "cancelled"
-          ? { type: "incomplete", reason: "cancelled" }
-          : { type: "incomplete", reason: "error", error: nativeDetail ?? (history.status === "failed"
-              ? "Managed execution failed. Your saved conversation is still available."
-              : "The latest turn failed. Saved work is still available.") }
-      : entry.pendingApproval ? { type: "requires-action", reason: "tool-calls" }
-      : isCurrent && running ? { type: "running" }
-      : { type: "complete", reason: "unknown" };
+          ? {type:"incomplete",reason:"cancelled"}
+          : {type:"incomplete",reason:"error",error:nativeDetail??(history.status==="failed"?"Managed execution failed. Your saved conversation is still available.":"The latest turn failed. Saved work is still available.")}
+      : pendingApproval ? {type:"requires-action",reason:"tool-calls"}
+      : isCurrent && running ? {type:"running"} : {type:"complete",reason:"unknown"};
     const feedbackItemId = status.type === "complete" && !(isCurrent && history.status === "requires_action")
-      ? entry.feedbackItemId : undefined;
-    const saved = feedback.find((rating) => rating.messageId === feedbackItemId);
-    return { id: entry.id, role: "assistant", content: entry.parts, status, metadata: {
-      runId: entry.turnId,
-      custom: { ...(feedbackItemId ? { feedbackItemId } : {}), ...(!userTurns.has(entry.turnId) && status.type === "complete" ? { proactive: true } : {}) },
-      ...(saved ? { submittedFeedback: { type: saved.rating, ...(saved.comment ? { comment: saved.comment } : {}) } } : {}),
-    } };
+      ? message.metadata.custom.feedbackItemId : undefined;
+    const saved = feedback.find(rating => rating.messageId === feedbackItemId);
+    return {...message,status,metadata:{...message.metadata,custom:{
+      ...(feedbackItemId?{feedbackItemId}:{}),...(!userTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
+      ...(saved?{submittedFeedback:{type:saved.rating,...(saved.comment?{comment:saved.comment}:{})}}:{})}};
   });
 }
 
@@ -463,8 +514,8 @@ async function postSubmission(fetchAuthorized: BrowserFetch, endpoint: string, i
   if (!response.ok) throw new Error("Managed input was not confirmed.");
 }
 
-export function submitConversationInput(fetchAuthorized: BrowserFetch, endpoint: string, content: ConversationInput["content"], storage: SubmissionStorage) {
-  const input = { key: crypto.randomUUID(), content };
+export function submitConversationInput(fetchAuthorized: BrowserFetch, endpoint: string, content: ConversationInput["content"], storage: SubmissionStorage, documentTool?: FrontendDocumentTool) {
+  const input = { key: crypto.randomUUID(), content, ...(documentTool ? {documentTool} : {}) };
   storage.setItem(submissionStorageKey(endpoint), JSON.stringify([...pendingSubmissions(endpoint, storage), input]));
   return postSubmission(fetchAuthorized, endpoint, input, storage);
 }
@@ -500,6 +551,14 @@ export function conversationInput(message: Pick<AppendMessage, "content" | "atta
     if (first === -1) content.unshift({ type: "input_text", text: quotedInput(quote, "") });
     else content[first] = { type: "input_text", text: quotedInput(quote, (content[first] as { text: string }).text) };
   }
+  // Assistant UI stamps thread-scoped snapshots at explicit send time. Its
+  // documented other-backend adapter uses the native formatter, not a second
+  // state schema. Managed Sessions takes user input text/image only.
+  const snapshots = unstable_getInteractableSnapshots(message);
+  if (content.length && snapshots?.length) {
+    const context = snapshots.map(unstable_formatInteractableSnapshot).join("\n");
+    content.push({ type: "input_text", text: context });
+  }
   return content;
 }
 
@@ -514,6 +573,7 @@ export type ManagedConversationOptions = {
   /** Starts a new conversation from the composer when no conversation is open. */
   start?: (content: ConversationInput["content"], files?: File[]) => Promise<void>;
   localId?: string;
+  documentTool?: () => FrontendDocumentTool | undefined;
 };
 
 export function useManagedConversation(
@@ -741,11 +801,11 @@ export function useManagedConversation(
   }
 
   const send = (content: ConversationInput["content"]) =>
-    submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage));
+    submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage, options.documentTool?.()));
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
-    if (!call || !pendingPrompt(call, history.activeTurnId, history.promptActions)) throw new Error("This question is no longer waiting for an answer.");
+    if (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))) throw new Error("This question is no longer waiting for an answer.");
     const response = await fetchAuthorized(endpoint + "/tool-results", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -802,19 +862,27 @@ export function useManagedConversation(
 
   // The native external store renders the host message array. Keep the local
   // row outside provider history, with the upstream optimistic metadata.
-  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages: [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null).map(message => {
+  const conversionCache = useMemo(() => unstable_createExternalMessageConversionCache(), [id]);
+  const messages = useMemo(() => [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null, conversionCache).map(message => {
       if (message.role !== "user" || !message.id) return message;
       const alias = message.id === echoedId ? pending?.id : ids[message.id];
       return alias ? { ...message, id: alias } : message;
-    }) : []), ...(pending && !nativeUserArrived ? [pending.message] : [])],
-    convertMessage: (message) => message,
+    }) : []), ...(pending && !nativeUserArrived ? [fromThreadMessageLike(pending.message,pending.id,{type:"complete",reason:"unknown"})] : [])],
+    [id, history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots, echoedId, pending, ids, nativeUserArrived, conversionCache]);
+  const runtime = useExternalStoreRuntime({
+    messages,
     isLoading: !!id && active && !visible.seenSnapshot && !failure && !visible.reconnecting,
     isRunning: !!id && nativeTurnRunning(history),
     extras,
     isDisabled: options.disabled,
     isSendDisabled: options.sendDisabled || (!!id && !connected) || submitting || (!!pending && !nativeUserArrived),
     activeRunId: history.activeTurnId,
+    // Use Assistant UI's own frontend invocation tracker. Only the exact
+    // provider function call may execute locally; MCP/backend calls never do.
+    unstable_enableToolInvocations: !!id && active && connected && !options.disabled,
+    unstable_isClientToolCall: part => isBrowserPresentationTool(part.toolName) &&
+      history.items.some(item => item.type === "function_call" && item.name === part.toolName &&
+        item.call_id === part.toolCallId && pendingPreview(item, history.activeTurnId)),
     adapters: {
       ...adapters, threadList: options.threadList,
       ...(id && visible.feedback !== undefined ? {

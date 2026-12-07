@@ -143,7 +143,8 @@ it("uses the saved and live root turn outcome when the native session is idle", 
   const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((data) => JSON.parse(data.slice(6)));
   expect(frames).toEqual([
-    { type: "aicafe.session.snapshot", history: { status: "idle", latestTurn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Provider error detail" } }, items: [], artifacts: [], approvals: [], unsupportedActions: 0 } },
+    { type: "aicafe.session.snapshot", history: { status: "idle", subagentTurns: {subagent:"helper"}, latestTurn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Provider error detail" } }, items: [], artifacts: [], approvals: [], unsupportedActions: 0 } },
+    { type: "agent.session.turn.completed", turn: {id:"subagent",status:"completed"}, subagent_id:"helper" },
     { type: "agent.session.requires_action", approvals: [{ id: "request", turnId: "root", tool: "query_business",
       server: "aicafe", message: "Approve the query?", arguments: { sql: "select 1" } }], unsupportedActions: 0 },
     { type: "agent.session.turn.failed", turn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Provider error detail" } } },
@@ -302,7 +303,7 @@ it("preserves native execution items and keeps provider-only fields private", as
   expect(JSON.stringify(items)).not.toContain('"private"');
 });
 
-it("groups native child turns and only the receipt-authorized coworker transcript", async () => {
+it("preserves native child relationships and only the receipt-authorized coworker transcript", async () => {
   const childMessage = { id: "child-text", type: "message", turn_id: "child", role: "assistant", phase: "final_answer",
     status: "completed", content: [{ type: "output_text", text: "Native child result" }] };
   const peerMessage = { ...childMessage, id: "peer-text", turn_id: "peer-turn", content: [{ type: "output_text", text: "Coworker result" }] };
@@ -332,13 +333,16 @@ it("groups native child turns and only the receipt-authorized coworker transcrip
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
   const scope = { readPeer: readPeerSession } as unknown as NonNullable<Parameters<typeof conversationHistory>[3]>;
-  const { items } = await conversationHistory(workforce, "parent", undefined, scope);
+  const { items, subagentTurns } = await conversationHistory(workforce, "parent", undefined, scope);
+  expect(subagentTurns).toEqual({child:"agent-2"});
   expect(items).toMatchObject([
-    { id: "wait", messages: [childMessage] },
+    { id: "wait", recipient_agent_ids:["agent-2"] },
+    childMessage,
     { id: "authorized", messages: [peerMessage] },
     { id: "unrelated" },
   ]);
-  expect(items[2]).not.toHaveProperty("messages");
+  expect(items[0]).not.toHaveProperty("messages");
+  expect(items[3]).not.toHaveProperty("messages");
   expect(readPeerSession.mock.calls.map(([id]) => id)).toEqual(["authorized", "unrelated"]);
 });
 
@@ -472,4 +476,43 @@ it("does not discard a native streamed screenshot when saved history already has
     { type: "aicafe.session.snapshot", history: { items: [{ id: "browser", status: "completed" }] } },
     { type: "agent.session.turn.item.done", item: { id: "browser", screenshot: image_url } },
   ]);
+});
+
+it("accepts a native preview result only for the current pending function, not a stale or unrelated call", async()=>{
+ const session={id:"preview-session",status:"in_progress",environment:{type:"none"},agent:{tools:[{type:"function",name:"preview_widget",async:true}]},required_actions:[]};
+ const turn={id:"preview-turn",status:"in_progress",subagent_id:null};
+ const owner={businessId:"fixture-business",userId:"fixture-owner"};
+ const employee={id:"fixture-employee",state:"active"};
+ const call={type:"function_call",id:"preview-item",call_id:"preview-call",turn_id:turn.id,name:"preview_widget",status:"completed",arguments:{widget_code:"<p>Preview</p>"}};
+ const saved:unknown[]=[call];
+ const result={ok:true,blank:false,errors:[]};
+ const submitToolResult=vi.fn(async()=>{saved.push({type:"function_call_output",id:"output",call_id:call.call_id,turn_id:turn.id,status:"completed",error:null,output:JSON.stringify(result)});});
+ const workforce={conversation:async()=>({session,employee}),agents:{session:async()=>session,async *items(){yield* saved;},async *turns(){yield turn;}},submitToolResult} as unknown as Parameters<typeof conversationHistory>[0];
+ vi.mocked(authorized).mockResolvedValue({owner,workforce} as Awaited<ReturnType<typeof authorized>>);
+ const send=(callId:string)=>managedConversationRequest(new Request("https://example.test/tool-results",{method:"POST",body:JSON.stringify({callId,turnId:turn.id,output:result})}),[session.id,"tool-results"]);
+ expect((await send("unrelated")).status).toBe(409);
+ turn.status="completed";expect((await send(call.call_id)).status).toBe(409);
+ turn.status="in_progress";expect((await send(call.call_id)).status).toBe(202);
+ expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner,employee.id,session.id,{callId:call.call_id,turnId:turn.id,output:JSON.stringify(result)});
+ expect((await send(call.call_id)).status).toBe(409);
+});
+
+it("discovers native MCP App metadata only for actual successful authorized provider calls", async()=>{
+  const mcpApps=vi.fn(async()=>({stock:"ui://fixture/stock"}));
+  const scope={readPeer:async()=>undefined,mcpApps};
+  let calls:unknown[]=[];
+  const workforce={agents:{
+    session:async()=>({id:"s",status:"idle",environment:{type:"none"},agent:{tools:[{type:"mcp",server_label:"aicafe"}]}}),
+    async *items(){yield* calls;},
+    async *turns(){yield {id:"root",status:"completed",subagent_id:null};},
+  }} as unknown as Parameters<typeof conversationHistory>[0];
+  const call={type:"mcp_call",id:"stock",turn_id:"root",name:"stock",server_label:"aicafe",status:"completed",arguments:{},output:{content:[{type:"text",text:"Stock"}]},error:null};
+  for(const items of [[],[{...call,status:"in_progress"}],[{...call,error:"failed"}],[{...call,server_label:"foreign"}]]){
+    calls=items;
+    expect((await conversationHistory(workforce,"s",undefined,scope)).mcpApps).toBeUndefined();
+  }
+  expect(mcpApps).not.toHaveBeenCalled();
+  calls=[call];
+  expect((await conversationHistory(workforce,"s",undefined,scope)).mcpApps).toEqual({stock:"ui://fixture/stock"});
+  expect(mcpApps).toHaveBeenCalledTimes(1);
 });

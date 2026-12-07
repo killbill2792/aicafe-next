@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import {
@@ -21,7 +22,7 @@ it("connects native tool activity received on the stream to Assistant UI parts",
     status: "completed" as const, recipient_agent_ids: ["delegate"] };
   const history = applyConversationEvent(initial, { type: "agent.session.turn.item.done", item });
   expect(toAssistantMessages(history)).toMatchObject([{ content: [{
-    type: "tool-call", toolCallId: "wait", toolName: "wait_for_subagents_call",
+    type: "tool-call", toolCallId: "wait", toolName: "wait_for_subagents_call", providerExecuted: true,
     args: { recipient_agent_ids: ["delegate"] },
   }] }]);
   expect(toAssistantMessages({ ...history, items: [{ ...item, messages: [completed] }] })).toMatchObject([{
@@ -63,6 +64,7 @@ it("projects one proactive lifecycle with text, a widget, a question, browser ac
   deliver({ type: "agent.session.idle" });
   expect(toAssistantMessages(history)[0]).toMatchObject({ id: "turn:t1", status: { type: "requires-action" } });
   expect(toAssistantMessages(history)[0].content).toContainEqual(expect.objectContaining({ toolName: "prompt_user", toolCallId: "stock-call" }));
+  expect((toAssistantMessages(history)[0].content as readonly Record<string,unknown>[]).find(part => part.toolCallId === "stock-call")).not.toHaveProperty("providerExecuted");
 
   deliver({ type: "agent.session.turn.in_progress", turn_id: "t1" });
   deliver({ type: "agent.session.turn.item.done", item: browser });
@@ -76,7 +78,8 @@ it("projects one proactive lifecycle with text, a widget, a question, browser ac
   expect(history.items).toEqual(items);
   expect(history.artifacts).toEqual(artifacts);
   expect(history.status).toBe("idle");
-  const [reply] = toAssistantMessages(history);
+  const cache = unstable_createExternalMessageConversionCache();
+  const [reply] = toAssistantMessages(history, {}, {}, [], undefined, cache);
   expect(reply).toMatchObject({ id: "turn:t1", metadata: { custom: { proactive: true } } });
   expect(reply.content).toEqual(expect.arrayContaining([
     expect.objectContaining({ toolName: "computer_use_call", args: expect.objectContaining({ title: "Supplier stock" }) }),
@@ -86,7 +89,7 @@ it("projects one proactive lifecycle with text, a widget, a question, browser ac
   deliver({ type: "agent.session.turn.in_progress", turn_id: "t2" });
   deliver({ type: "agent.session.turn.cancelled", turn: { id: "t2", status: "cancelled" } });
   deliver({ type: "agent.session.idle" });
-  expect(toAssistantMessages(history)).toMatchObject([reply, { id: "turn:t2", status: { type: "incomplete", reason: "cancelled" } }]);
+  expect(toAssistantMessages(history, {}, {}, [], undefined, cache)).toMatchObject([reply, { id: "turn:t2", status: { type: "incomplete", reason: "cancelled" } }]);
 });
 
 it("reuses the native input key when retrying an ambiguous send after reload", async () => {
@@ -123,7 +126,9 @@ it("shows native commentary as text and an accepted answer on its prompt until s
   ]);
   const prompt: ConversationItem = { id: "native-item-1", call_id: "call_1", type: "function_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Approve" } };
   const [waiting] = toAssistantMessages({ ...initial, status: "in_progress", activeTurnId: "t2", items: [prompt] });
-  expect(waiting.content).toEqual([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user", args: { _type: "Button", label: "Approve" }, artifact: "prompt_ready" }]);
+  expect(waiting.content).toMatchObject([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user", args: { _type: "Button", label: "Approve" }, argsText: JSON.stringify(prompt.arguments), artifact: "prompt_ready" }]);
+  expect(waiting.content[0]).not.toHaveProperty("providerExecuted");
+  expect(waiting.content[0]).not.toHaveProperty("result");
   const [accepted] = toAssistantMessages({ ...initial, items: [prompt] }, {}, { call_1: { type: "approve" } });
   expect(accepted.content).toMatchObject([{ toolCallId: "call_1", result: { type: "approve" } }]);
   // The saved native result wins over the local record.
@@ -413,7 +418,8 @@ it("projects native blocking owner actions onto Assistant UI without treating an
   expect(toAssistantMessages(waiting)[0]).toMatchObject({ id: "turn:root", status: { type: "requires-action", reason: "tool-calls" }, content: [{ toolCallId: "call", args: prompt.arguments }] });
   expect(toAssistantMessages(waiting)[0].content).toMatchObject([{ artifact: "prompt_pending" }]);
   const idle = applyConversationEvent(waiting, { type: "agent.session.idle" });
-  expect(toAssistantMessages(idle)).toEqual(toAssistantMessages(waiting));
+  const cache = unstable_createExternalMessageConversionCache();
+  expect(toAssistantMessages(idle, {}, {}, [], undefined, cache)).toEqual(toAssistantMessages(waiting, {}, {}, [], undefined, cache));
   const ended = applyConversationEvent(idle, { type: "agent.session.turn.cancelled", turn: { id: "root", status: "cancelled" } });
   expect(ended.promptActions).toEqual([]);
   expect(toAssistantMessages(ended)[0].content).toMatchObject([{ artifact: "prompt_closed" }]);
@@ -434,7 +440,8 @@ it("keeps earlier answers complete and uses the same native turn identity before
   history = applyConversationEvent(history, { type: "agent.session.turn.completed", turn: { id: "t2", status: "completed" } });
   expect(nativeTurnRunning(history)).toBe(false);
   expect(toAssistantMessages(history).at(-1)).toMatchObject({ id: "turn:t2", status: { type: "complete" } });
-  expect(toAssistantMessages(applyConversationEvent(history, { type: "agent.session.idle" }))).toEqual(toAssistantMessages(history));
+  const cache = unstable_createExternalMessageConversionCache();
+  expect(toAssistantMessages(applyConversationEvent(history, { type: "agent.session.idle" }), {}, {}, [], undefined, cache)).toEqual(toAssistantMessages(history, {}, {}, [], undefined, cache));
 });
 
 it("reconciles genuine native input, not unrelated user items", () => {
@@ -463,4 +470,102 @@ it("passes original document bytes to native hosted files, not extracted text in
   const content = conversationInput({content:[{type:"text",text:"Summarize this"}],attachments:[attachment]} as never);
   expect(content).toEqual([{type:"input_text",text:"Summarize this"},{type:"input_text",text:`<attachment name="Sales report.pdf">\nOriginal file in the hosted workspace: /workspace/${mounted.name}\n</attachment>`}]);
   expect(toAssistantMessages({...initial,items:[{id:"u",turn_id:"t",type:"message",role:"user",phase:null,status:"completed",content}]} )[0]).toMatchObject({attachments:[{name:"Sales report.pdf"}]});
+});
+
+import { unstable_formatInteractableSnapshot } from "@assistant-ui/react";
+it("carries native Interactables snapshots in the same explicit Managed Sessions input, without an extra turn", () => {
+  const snapshots = [
+    {id:"draft-1",name:"draft",state:{quantity:3}},
+    {id:"draft-2",name:"draft",state:{quantity:5},partial:true},
+  ];
+  const metadata = {custom:{interactables:snapshots}};
+  const content = conversationInput({content:[{type:"text",text:"Review my changes"}],attachments:[],metadata} as never);
+  expect(content).toEqual([
+    {type:"input_text",text:"Review my changes"},
+    {type:"input_text",text:snapshots.map(unstable_formatInteractableSnapshot).join("\n")},
+  ]);
+  expect(conversationInput({content:[],attachments:[],metadata} as never)).toEqual([]);
+  expect(conversationInput({content:[{type:"text",text:"Next"}],attachments:[],metadata:{custom:{}}} as never)).toEqual([{type:"input_text",text:"Next"}]);
+});
+
+it("only a live native preview is client-owned; saved or MCP calls cannot execute again",()=>{
+ const item:ConversationItem={type:"function_call",id:"preview-item",call_id:"preview-call",turn_id:"t1",name:"preview_widget",status:"completed",arguments:{widget_code:"<p>Preview</p>"}};
+ const history:ConversationHistory={...initial,status:"in_progress",activeTurnId:"t1",items:[item]};
+ const content=toAssistantMessages(history)[0].content;
+ if(typeof content==="string") throw new Error("Expected native tool part");
+ const live=content[0];
+ if(live.type!=="tool-call") throw new Error("Expected native tool call");
+ expect(live).toMatchObject({toolName:"preview_widget",toolCallId:"preview-call"});
+ expect(live).not.toHaveProperty("providerExecuted", true);
+ expect(live).not.toHaveProperty("result");
+ const output={type:"function_call_output" as const,id:"output",call_id:"preview-call",turn_id:"t1",output:{ok:true},failed:false};
+ const continued=applyConversationEvent(history,{type:"agent.session.turn.item.added",item:output});
+ expect(continued.activeTurnId).toBe("t1");
+ expect(continued.items).toEqual([{...item,output:{ok:true},failed:false}]);
+ expect(toAssistantMessages(continued)).toMatchObject([{content:[{result:{ok:true}}]}]);
+ expect(applyConversationEvent(history,{type:"agent.session.turn.item.added",item:{...output,turn_id:"other"}}).items).toEqual([item]);
+ expect(toAssistantMessages({...history,status:"idle",activeTurnId:undefined})).toMatchObject([{content:[{providerExecuted:true}]}]);
+ expect(toAssistantMessages({...history,items:[{...item,type:"mcp_call",server_label:"aicafe"}]})).toMatchObject([{content:[{providerExecuted:true}]}]);
+});
+
+import { unstable_getInteractableVersions } from "@assistant-ui/react";
+it("restores native Interactables history from a saved Managed Sessions input without a second state store",()=>{
+ const create:ConversationItem={type:"function_call",id:"create",call_id:"draft",turn_id:"t1",name:"document_draft",status:"completed",arguments:{title:"Stock",markdown:"First"},output:{success:true}};
+ const snapshots=[{id:"draft",name:"document_draft",state:{markdown:"Owner edit"},partial:true}];
+ const content=conversationInput({content:[{type:"text",text:"Revise"}],attachments:[],metadata:{custom:{interactables:snapshots}}} as never);
+ const user:ConversationItem={type:"message",id:"owner",turn_id:"t2",role:"user",status:"completed",phase:null,content};
+ const update:ConversationItem={type:"function_call",id:"update",call_id:"update-call",turn_id:"t2",name:"update_document_draft",status:"completed",arguments:{id:"draft",title:"Revised"},output:{success:true,id:"draft"}};
+ const messages=toAssistantMessages({...initial,items:[create,user,update]}).map(message=>({...message,content:typeof message.content==="string"?[]:message.content}));
+ expect(messages.find(message=>message.role==="user")).toMatchObject({content:[{type:"text",text:"Revise"}],metadata:{custom:{interactables:snapshots}}});
+ expect(unstable_getInteractableVersions(messages,"draft","document_draft").map(version=>({state:version.state,origin:version.origin}))).toEqual([
+ {state:{title:"Stock",markdown:"First"},origin:"create"},
+ {state:{title:"Stock",markdown:"Owner edit"},origin:"user-edit"},
+ {state:{title:"Revised",markdown:"Owner edit"},origin:"update"},
+ ]);
+ // A single ordinary owner message is never treated as a metadata block.
+ expect(toAssistantMessages({...initial,items:[{...user,content:[content[1]]}]} )[0]).toMatchObject({content:[{type:"text",text:content[1].type==="input_text"?content[1].text:""}]});
+});
+
+it("native MCP Apps metadata originates in the trusted catalog and is bound to the saved call",()=>{
+ const item:ConversationItem={type:"mcp_call",id:"native-app-item",turn_id:"app-turn",server_label:"aicafe",name:"stock",status:"completed",arguments:{},output:"Stock"};
+ const history:ConversationHistory={...initial,items:[item],mcpApps:{stock:"ui://fixture/stock"}};
+ expect(toAssistantMessages(history)).toMatchObject([{content:[{mcp:{app:{resourceUri:"ui://fixture/stock",serverId:"native-app-item"}}}]}]);
+ expect(toAssistantMessages({...history,items:[{...item,server_label:"external"}]})[0].content).not.toEqual(expect.arrayContaining([expect.objectContaining({mcp:expect.anything()})]));
+ expect(toAssistantMessages({...history,mcpApps:{}})[0].content).not.toEqual(expect.arrayContaining([expect.objectContaining({mcp:expect.anything()})]));
+});
+
+it("keeps the native root message and widget identity across interleaved child events and saved task nesting", () => {
+  const owner: ConversationItem = { id:"owner", type:"message", turn_id:"root", role:"user", phase:null, status:"completed", content:[{type:"input_text",text:"Stock report"}] };
+  const task: ConversationItem = { id:"delegate", type:"send_subagent_input_call", turn_id:"root", status:"completed", sender_agent_id:"parent", recipient_agent_id:"child-agent" };
+  const child: ConversationItem = { id:"child-message", type:"message", turn_id:"child-turn", role:"assistant", phase:"final_answer", status:"completed", content:[{type:"output_text",text:"Child result"}] };
+  const widget: ConversationItem = { id:"widget", type:"mcp_call", server_label:"aicafe", turn_id:"root", status:"completed", name:"show_widget", arguments:{title:"stock",widget_code:"<p>Stock</p>"}, output:{ok:true} };
+  const secondTask: ConversationItem = {...task,id:"delegate-2",recipient_agent_id:"child-agent-2"};
+  const secondChild: ConversationItem = {...child,id:"child-message-2",turn_id:"child-turn-2",content:[{type:"output_text",text:"Second child result"}]};
+  let live: ConversationHistory = {...initial,status:"in_progress",activeTurnId:"root",items:[owner,task,secondTask]};
+  live = applyConversationEvent(live,{type:"agent.session.turn.in_progress",turn_id:child.turn_id,subagent_id:"child-agent"});
+  live = applyConversationEvent(live,{type:"agent.session.turn.in_progress",turn_id:secondChild.turn_id,subagent_id:"child-agent-2"});
+  for (const item of [child,widget,secondChild]) live=applyConversationEvent(live,{type:"agent.session.turn.item.done",item});
+  live = applyConversationEvent(live,{type:"agent.session.turn.completed",turn:{id:child.turn_id,status:"completed"},subagent_id:"child-agent"});
+  expect(live.activeTurnId).toBe("root");
+  expect(live.status).toBe("in_progress");
+  const before = toAssistantMessages(live);
+  const after = toAssistantMessages({...live,status:"idle",activeTurnId:undefined});
+  const containingWidget = (messages: ReturnType<typeof toAssistantMessages>) => messages.find(message=>Array.isArray(message.content)&&message.content.some(part=>part.type==="tool-call"&&part.toolCallId==="widget"));
+  for (const messages of [before,after]) {
+    expect(containingWidget(messages)).toMatchObject({id:"turn:root"});
+    expect(messages).toHaveLength(2);
+    expect(messages[1].content).toMatchObject([
+      {toolCallId:"delegate",messages:[{content:[{type:"text",text:"Child result"}]}]},
+      {toolCallId:"delegate-2",messages:[{content:[{type:"text",text:"Second child result"}]}]},
+      {toolCallId:"widget"},
+    ]);
+  }
+  // Assistant UI itself separates a genuine new user input in the same turn,
+  // using the next native item ID rather than app-calculated segment numbering.
+  const steer: ConversationItem = {...owner,id:"steer",content:[{type:"input_text",text:"Include reserve"}]};
+  expect(toAssistantMessages({...live,items:[owner,task,secondTask,child,steer,widget,secondChild]}).map(message=>message.id)).toEqual(["owner","turn:root","steer","widget"]);
+  // An earlier item becoming visible in the saved snapshot cannot change the
+  // root identity selected for the previously mounted widget.
+  const early: ConversationItem = {...child,id:"root-progress",turn_id:"root",phase:"commentary"};
+  expect(containingWidget(toAssistantMessages({...live,items:[owner,early,task,secondTask,child,widget,secondChild]}))).toMatchObject({id:"turn:root"});
 });

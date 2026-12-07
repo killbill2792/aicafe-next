@@ -2,6 +2,7 @@
 
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant-ui/elements/canvas-split";
 import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
 import { Icon } from "./icons";
@@ -13,11 +14,13 @@ import { HostedComputerWorkspace } from "./hosted-computer";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
-import { ThreadListItemPrimitive, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
+import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime } from "./conversation-runtime";
 import type { ConversationSummary } from "../application/workspace-contract";
-import { Ambient, EmployeeMark, NavContext, hashToView, timeGroup, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
+import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
+import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
+import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
 
 export type { Account } from "./workspace-data";
 export type OwnerSession =
@@ -100,108 +103,52 @@ function initials(name: string | null | undefined) {
   return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "AI").slice(0, 2)).toUpperCase();
 }
 
-/** A conversation in the sidebar: a native thread-list item, marked unread when it changed since last seen. */
+/** Business identity and destructive-action confirmation plug into the maintained list row. */
 function ConversationItem() {
-  const data = useWorkspace();
-  const nav = useNav();
-  const aui = useAui();
-  const id = useAuiState((s) => s.threadListItem.remoteId);
-  const title = useAuiState((s) => s.threadListItem.title);
-  const archived = useAuiState((s) => s.threadListItem.status === "archived");
-  const custom = useAuiState((s) => s.threadListItem.custom);
-  const [renaming, setRenaming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [name, setName] = useState("");
-  const conversation = data.conversations.find((c) => c.id === id);
-  const employee = data.employees.find((e) => e.id === custom?.employeeId);
-  const kind = custom?.kind;
-  const open = nav.view.name === "thread" && nav.view.id === id;
-  const lastActiveAt = useAuiState(s => { const date = s.threadListItem.lastMessageAt; return date ? date.getTime() / 1000 : undefined; });
-  const unread = !!id && !!lastActiveAt && (data.seen[id] ?? 0) < lastActiveAt && !open;
-  if (!id) return null;
-  return (
-    <ThreadListItemPrimitive.Root className="conv-row">
-      <ThreadListItemPrimitive.Trigger className={"conv-item" + (unread ? " unread" : "")} aria-current={open ? "page" : undefined}>
-        {employee ? <EmployeeMark employee={employee} size={24} /> : <span />}
-        <span className="t">{kind === "work" && conversation ? data.titleOf(conversation) : <ThreadListItemPrimitive.Title fallback="Conversation" />}</span>
-        {unread && <span className="dot" aria-label="unread" />}
-      </ThreadListItemPrimitive.Trigger>
-      {kind === "conversation" && <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild><button className="icon-btn conv-actions" aria-label={"Actions for " + (title ?? "conversation")}><Icon n="more" sm /></button></DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content className="menu-pop" align="end" sideOffset={6} aria-label="Conversation actions">
-            <DropdownMenu.Item className="menu-item" onSelect={() => { setName(title ?? ""); setRenaming(true); }}>Rename</DropdownMenu.Item>
-            {archived
-              ? <DropdownMenu.Item className="menu-item" onSelect={() => aui.threadListItem.unarchive()}>Unarchive</DropdownMenu.Item>
-              : <DropdownMenu.Item className="menu-item" onSelect={() => aui.threadListItem.archive()}>Archive</DropdownMenu.Item>}
-            <DropdownMenu.Item className="menu-item danger" onSelect={() => setDeleting(true)}>Delete</DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>}
-      <Dialog.Root open={renaming} onOpenChange={setRenaming}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="modal small" aria-describedby={undefined}>
-            <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) { aui.threadListItem.rename(name.trim()); setRenaming(false); } }}>
-              <Dialog.Title className="h">Rename conversation</Dialog.Title>
-              <input className="field-input" aria-label="Conversation name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoFocus />
-              <div className="btnrow"><Dialog.Close asChild><button type="button" className="btn">Cancel</button></Dialog.Close><button className="btn primary" disabled={!name.trim()}>Save</button></div>
-            </form>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-      <AlertDialog.Root open={deleting} onOpenChange={setDeleting}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="scrim" />
-          <AlertDialog.Content className="modal small">
-            <AlertDialog.Title className="h">Delete this conversation?</AlertDialog.Title>
-            <AlertDialog.Description>It is removed for good, for you and for {employee?.name ?? "the employee"}.</AlertDialog.Description>
-            <div className="btnrow">
-              <AlertDialog.Cancel asChild><button className="btn">Cancel</button></AlertDialog.Cancel>
-              <AlertDialog.Action asChild><button className="btn danger" onClick={() => aui.threadListItem.delete()}>Delete</button></AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
-    </ThreadListItemPrimitive.Root>
-  );
+  const data=useWorkspace();
+  const nav=useNav();
+  const aui=useAui();
+  const item=useAuiState(s=>s.threadListItem);
+  const [deleting,setDeleting]=useState(false);
+  const id=item.remoteId;
+  const employee=data.employees.find(e=>e.id===item.custom?.employeeId);
+  const conversation=data.conversations.find(c=>c.id===id);
+  const open=nav.view.name==="thread"&&nav.view.id===id;
+  const lastActiveAt=item.lastMessageAt?.getTime();
+  const unread=!!id&&!!lastActiveAt&&(data.seen[id]??0)<lastActiveAt/1000&&!open;
+  if(!id)return null;
+  return <>
+    <ThreadListItem leading={employee&&<EmployeeMark employee={employee} size={24}/>}
+      titleContent={item.custom?.kind==="work"&&conversation?data.titleOf(conversation):undefined}
+      trailing={unread&&<span className="dot" aria-label="unread"/>} active={open}
+      canManage={item.custom?.kind==="conversation"} actionLabel={"Actions for "+(item.title??"conversation")} onDelete={()=>setDeleting(true)}/>
+    <AlertDialog.Root open={deleting} onOpenChange={setDeleting}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="scrim"/>
+        <AlertDialog.Content className="modal small">
+          <AlertDialog.Title className="h">Delete this conversation?</AlertDialog.Title>
+          <AlertDialog.Description>It is removed for good, for you and for {employee?.name??"the employee"}.</AlertDialog.Description>
+          <div className="btnrow"><AlertDialog.Cancel asChild><button className="btn">Cancel</button></AlertDialog.Cancel><AlertDialog.Action asChild><button className="btn danger" onClick={()=>aui.threadListItem.delete()}>Delete</button></AlertDialog.Action></div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  </>;
 }
-
 function ConversationList() {
-  const aui = useAui();
-  const items = useAuiState((s) => s.threads.threadItems);
-  const threadIds = useAuiState(s => s.threads.threadIds);
-  const archived = useAuiState((s) => s.threads.archivedThreadIds);
-  const hasMore = useAuiState((s) => s.threads.hasMore);
-  const loadError = useAuiState((s) => s.threads.loadError);
-  const groups = useMemo(() => {
-    const itemsById = new Map(items.map(item => [item.id, item]));
-    const grouped = new Map<string, number[]>(["Today", "Yesterday", "Previous 7 days", "Earlier"].map(label => [label, []]));
-    threadIds.forEach((id, index) => {
-      const item = itemsById.get(id);
-      if (item?.status !== "regular" || !item.remoteId) return;
-      const date = item.lastMessageAt;
-      grouped.get(timeGroup(date ? date.getTime() / 1000 : undefined))?.push(index);
-    });
-    return [...grouped];
-  }, [threadIds, items]);
-  // A visible tab can discover sessions created elsewhere or while it was closed.
-  useEffect(() => {
-    const wake = () => { if (document.visibilityState === "visible") void aui.threads.reload(); };
-    document.addEventListener("visibilitychange", wake);
-    return () => document.removeEventListener("visibilitychange", wake);
-  }, [aui]);
-  return <ThreadListPrimitive.Root aria-label="Conversations">
-    {groups.map(([g, indices]) => indices.length > 0 && (
-      <div key={g}>
-        <div className="sect"><span>{g}</span></div>
-        {indices.map(index => <ThreadListPrimitive.ItemByIndex key={threadIds[index]} index={index} components={{ ThreadListItem: ConversationItem }} />)}
-      </div>
-    ))}
-    {archived.length > 0 && <div><div className="sect"><span>Archived</span></div><ThreadListPrimitive.Items archived>{() => <ConversationItem />}</ThreadListPrimitive.Items></div>}
-    {hasMore && <ThreadListPrimitive.LoadMore className="nav-item">Load more conversations</ThreadListPrimitive.LoadMore>}
-    {loadError != null && <button className="nav-item" onClick={() => void aui.threads.reload()}>Retry conversation list</button>}
-  </ThreadListPrimitive.Root>;
+  const aui=useAui();
+  const archived=useAuiState(s=>s.threads.archivedThreadIds);
+  const hasMore=useAuiState(s=>s.threads.hasMore);
+  const loadError=useAuiState(s=>s.threads.loadError);
+  useEffect(()=>{
+    const wake=()=>{if(document.visibilityState==="visible")void aui.threads.reload();};
+    document.addEventListener("visibilitychange",wake);
+    return()=>document.removeEventListener("visibilitychange",wake);
+  },[aui]);
+  return <ThreadList Item={ConversationItem} persistedOnly showNew={false} footer={<>
+    {archived.length>0&&<div><div className="sect">Archived</div><ThreadListPrimitive.Items archived>{()=> <ConversationItem/>}</ThreadListPrimitive.Items></div>}
+    {hasMore&&<ThreadListPrimitive.LoadMore className="nav-item">Load more conversations</ThreadListPrimitive.LoadMore>}
+    {loadError!=null&&<button className="nav-item" onClick={()=>void aui.threads.reload()}>Retry conversation list</button>}
+  </>}/>;
 }
 
 function Shell() {
@@ -307,7 +254,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           </div>
           <div className="rail-scroll">
             <nav className="nav" aria-label="Main">
-              <ThreadListPrimitive.New className="nav-item" aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListPrimitive.New>
+              <ThreadListNew className="nav-item" aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListNew>
               <button className="nav-item" onClick={() => { setSearch(true); setDrawer(false); }}><Icon n="search" />Search<span className="kbd only-desktop">⌘K</span></button>
               <button className="nav-item" onClick={() => go({ name: "work" })} aria-current={view.name === "work" ? "page" : undefined}><Icon n="work" />Work{needsCount > 0 && <span className="count attn">{needsCount}</span>}</button>
               <button className="nav-item" onClick={() => go({ name: "connections" })} aria-current={view.name === "connections" ? "page" : undefined}><Icon n="plug" />Connections</button>
@@ -324,6 +271,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           <div className="rail-foot"><button className="me" onClick={() => { setSettings(true); setDrawer(false); }}><span className="av-me">{initials(account.email?.split("@")[0])}</span><span style={{ minWidth: 0 }}><b>{account.email ?? "Owner"}</b><small>Settings and account</small></span></button></div>
         </aside>
 
+        <CanvasSplit className="owner-canvas"><CanvasSplitThread className="owner-canvas-thread">
         <main className={"main" + (view.name === "home" && !draft ? " home-view" : "")}>
           {view.name === "home" && !draft && account.preferences.ambient !== false && <Ambient />}
           <header className={"topbar" + (view.name !== "home" && !isThread ? " lined" : "") + (isThread ? " float" : "") + (panel ? " narrow" : "")}>
@@ -351,9 +299,10 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {view.name === "employee" && <Profile id={view.id} />}
           {view.name === "connections" && <Connections />}
         </main>
+        </CanvasSplitThread>
 
-        {panel && (!(panel.kind === "computer" || panel.kind === "generated") || (isThread && conversation?.id === panel.conversationId)) && (
-          <aside className={"panel" + (panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "generated" ? "Generated content" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
+        {panel && (!(panel.kind === "computer" || panel.kind === "generated") || (isThread && (conversation?.id === panel.conversationId || (panel.kind === "computer" && data.conversations.some(c => c.id === panel.conversationId && c.hostedParent === conversation?.id && c.employee.id === threadEmployee?.id))))) && (
+          <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "generated" ? "Generated content" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
             <div className="panel-h">
               <button className="icon-btn only-mobile" aria-label="Back" onClick={() => setPanel(null)}><Icon n="arrowleft" /></button>
               <div className="t"><b>{panel.kind === "document" || panel.kind === "generated" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
@@ -366,8 +315,9 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail />}
             {panel.kind === "computer" && threadEmployee && <HostedComputerWorkspace key={panel.conversationId} conversationId={panel.conversationId} employee={threadEmployee} />}
-          </aside>
+          </aside></CanvasSplitDocument>
         )}
+        </CanvasSplit>
 
         {settings && <Settings close={() => setSettings(false)} />}
         {search && <Search close={() => setSearch(false)} />}
@@ -495,50 +445,26 @@ function Settings({ close }: { close: () => void }) {
 function Search({ close }: { close: () => void }) {
   const data = useWorkspace();
   const nav = useNav();
-  const [q, setQ] = useState("");
-  const [sel, setSel] = useState(0);
-  type Item = { g: string; label: string; sub?: string; run: () => void; employee?: (typeof data.employees)[number]; ic?: string };
-  const items: Item[] = useMemo(() => {
-    const all: Item[] = [
-      ...data.conversations.map((c) => ({ g: "Conversations", label: data.titleOf(c), sub: c.employee.name, run: () => nav.go({ name: "thread", id: c.id }), ic: "compose" })),
-      ...data.employees.map((e) => ({ g: "Team", label: e.name, sub: e.role, run: () => nav.go({ name: "employee", id: e.id }), employee: e })),
-      { g: "Go to", label: "Work", run: () => nav.go({ name: "work" }), ic: "work" },
-      { g: "Go to", label: "Team", run: () => nav.go({ name: "team" }), ic: "users" },
-      { g: "Go to", label: "Connections", run: () => nav.go({ name: "connections" }), ic: "plug" },
-      { g: "Go to", label: "Settings", run: () => nav.openSettings(), ic: "sliders" },
-    ];
-    const needle = q.toLowerCase();
-    return all.filter((i) => (i.label + " " + (i.sub ?? "")).toLowerCase().includes(needle)).slice(0, 14);
-  }, [q, data.conversations, data.employees, nav]);
-  function key(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(x + 1, items.length - 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(x - 1, 0)); }
-    else if (e.key === "Enter" && items[sel]) { items[sel].run(); close(); }
-  }
-  let last: string | null = null;
-  return (
-    <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
-      <Dialog.Portal>
+  const [query, setQuery] = useState("");
+  const [activeId, setActiveId] = useState("");
+  // Product destinations only. The maintained registry owns filtering, active option and keyboard behavior.
+  const commands: (PaletteCommand & { run: () => void })[] = [
+    ...data.conversations.map(c => ({ id: "conversation:" + c.id, group: "Conversations", label: data.titleOf(c), description: c.employee.name, leading: <Icon n="compose" sm />, keys: [], run: () => nav.go({ name: "thread", id: c.id }) })),
+    ...data.employees.map(e => ({ id: "employee:" + e.id, group: "Team", label: e.name, description: e.role, leading: <EmployeeMark employee={e} size={22} />, keys: [], run: () => nav.go({ name: "employee", id: e.id }) })),
+    { id: "work", group: "Go to", label: "Work", leading: <Icon n="work" sm />, keys: [], run: () => nav.go({ name: "work" }) },
+    { id: "team", group: "Go to", label: "Team", leading: <Icon n="users" sm />, keys: [], run: () => nav.go({ name: "team" }) },
+    { id: "connections", group: "Go to", label: "Connections", leading: <Icon n="plug" sm />, keys: [], run: () => nav.go({ name: "connections" }) },
+    { id: "settings", group: "Go to", label: "Settings", leading: <Icon n="sliders" sm />, keys: [], run: () => nav.openSettings() },
+  ];
+  return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
+    <Dialog.Portal>
       <Dialog.Overlay className="scrim" />
-      <Dialog.Content className="palette" aria-describedby={undefined}>
+      <Dialog.Content className="palette aui-kit" aria-describedby={undefined}>
         <Dialog.Title asChild><VisuallyHidden.Root>Search</VisuallyHidden.Root></Dialog.Title>
-        <input id="palette-q" placeholder="Search conversations, people and pages" value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} onKeyDown={key} role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={items[sel] ? "palette-" + sel : undefined} />
-        <ul id="palette-list" role="listbox">
-          {items.flatMap((it, i) => {
-            const heading = it.g !== last ? [<li key={"g" + i} className="grp" role="presentation">{it.g}</li>] : [];
-            last = it.g;
-            return [...heading, (
-              <li key={i} role="presentation">
-                <button id={"palette-" + i} role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onClick={() => { it.run(); close(); }}>
-                  {it.employee ? <EmployeeMark employee={it.employee} size={22} /> : <Icon n={it.ic ?? "compose"} sm />}{it.label}{it.sub && <small>{it.sub}</small>}
-                </button>
-              </li>
-            )];
-          })}
-          {!items.length && <li className="grp">No matches for “{q}”</li>}
-        </ul>
+        <CommandPalette className="max-w-none border-0" commands={commands} query={query} activeId={activeId}
+          onQueryChange={value => { setQuery(value); setActiveId(""); }} onActiveChange={setActiveId}
+          onRun={id => { commands.find(command => command.id === id)?.run(); close(); }} />
       </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
+    </Dialog.Portal>
+  </Dialog.Root>;
 }

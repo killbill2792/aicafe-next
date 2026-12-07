@@ -8257,6 +8257,1161 @@
           "after": "0205884db6f388c7edd7f0af1309a19faad844b2c1064ad143a385686698c2fc"
         }
       ]
+    },
+    {
+      "id": "presentation-native-parity-pr45",
+      "title": "Consolidate presentation on maintained Assistant UI registry and native generative bindings",
+      "owner": "presentation",
+      "necessity": "Existing custom generic Working footer, nested task markup, image URL lifecycle, unstable converter and missing native spec result binding duplicate or omit installed Assistant UI behavior. Current owner explicitly assigns the complete native-first implementation lifecycle to #45.",
+      "nativeAlternatives": [
+        {
+          "name": "Installed Assistant UI runtime and maintained registry",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/d74944a521694360c1e7109959be33283cf1ccab/packages/ui/src/components/react/assistant-ui/elements",
+          "result": "Use native GroupedParts indicator, TaskGroup/TaskCard and maintained reasoning/tool-group semantics, with native runtime selectors and stable converter."
+        },
+        {
+          "name": "Generative Frame native backend result bindings",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
+          "result": "Enable toolResults and upstream SPEC_TOOL_RESULTS_RULE on existing backend toolkit. No extra store, tool execution or custom rule."
+        },
+        {
+          "name": "Native original-file attachment lifecycle",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/d74944a521694360c1e7109959be33283cf1ccab/packages/ui/src/components/react/assistant-ui/hooks/use-attachment-src.ts",
+          "result": "Reuse upstream object URL lifetime hook with existing scalar selectors, avoiding new dependency and preserving authorized hosted file access."
+        },
+        {
+          "name": "Maintained command palette, thread grouping and Markdown image privacy",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/d74944a521694360c1e7109959be33283cf1ccab/packages/ui/src/components/react/assistant-ui",
+          "result": "Use registry search and keyboard/ARIA behavior, native runtime thread grouping and day rollover, upstream canPreload/hostOf image origin guard. Keep owner destination metadata and business-only draft suppression."
+        },
+        {
+          "name": "OpenAI native additional session instructions",
+          "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/sessions/sessions.ts#L535-L539",
+          "result": "Deliver one owner-defined presentation outcome through native create-session additional instructions; same objective surfaced through existing live employee_profile for older sessions, without changing their stored role objectives. No prompt routing, extra grammar or model choice rules. Full buildWidgetInstructions currently unconditionally mentions edit_widget; no unsupported advertised tool."
+        },
+        {
+          "name": "Native generative tool discovery and actions",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
+          "result": "Official MCP client compares actual discovered tool descriptions and native read_me, render_spec, show_widget and chart executor outputs. Native bindState, calc, sendMessage and imageOrigins used without another state store."
+        },
+        {
+          "name": "Native Managed Sessions service-origin MCP headers and saved items",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Use the existing per-session encrypted HTTP headers alongside vault credentials. Bind the already-issued dispatch receipt to the employee using existing grant secret, authenticate first, resolve exact native receipt/metadata, use native items pagination; no new credentials store, database, route or execution loop."
+        },
+        {
+          "name": "Generative Frame native registry and answer guidance",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
+          "result": "Replay only completed presentation calls via native executors into a fresh native registry per authorized tool request. Native buildWidgetInstructions with modules:[] loads catalog on demand; no custom answer selection rules."
+        },
+        {
+          "name": "Maintained registry Thread and ThreadList control",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/d640d5107d1e12d90047768d2bc6ff6ffbfd0e4b/packages/ui/src/components/react/assistant-ui/elements",
+          "result": "Use stock compatible registry Thread and current ThreadList with upstream Radix helpers and existing design tokens, adapting import paths and existing Markdown wiring only. Control renders both using installed runtime before replacing production components. No new package, state engine, service or workflow."
+        },
+        {
+          "name": "Native task selectors and maintained Markdown privacy",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/d74944a521694360c1e7109959be33283cf1ccab/packages/ui/src/components/react/assistant-ui/elements",
+          "result": "Use registry AgentStatus/TaskTray on runtime thread.tasks, and maintained MarkdownText with explicit empty remote image origin policy. No duplicate task store, custom image gate, or dependency upgrade."
+        },
+        {
+          "name": "Native Interactables snapshot transport",
+          "reference": "https://www.assistant-ui.com/docs/tools/interactables#send-the-tools-and-state-to-the-model",
+          "result": "Use the installed scope and exported native snapshot readers/formatter at the existing explicit input boundary. No custom state engine or generic dynamic tool upload. Current session tools replacement, browser-only execution and version rehydration need separate evidence before full parity."
+        },
+        {
+          "name": "Native external-store frontend invocation tracker and Generative Frame preview",
+          "reference": "https://www.assistant-ui.com/docs/api-reference/external-store/runtime",
+          "result": "Opt into runtime-owned execution only for matching native preview function call on active authorized thread; reuse native browser preview toolkit and native asynchronous function result route. Backend/old calls remain provider-owned. Only new owner conversation sessions advertise preview. No separate browser executor, scheduler or state store."
+        },
+        {
+          "name": "Native Interactables document lifecycle and Managed Sessions tool update",
+          "reference": "https://www.assistant-ui.com/docs/tools/interactables",
+          "result": "Reuse unstable_interactableTool, native generated update definition, snapshot formatter and version fold. Existing owner input supplies only the mounted document update definition; native session update preserves unrelated tools and reconstitutes known MCP scope headers. No separate document version store or tool executor. Unknown MCP credentials are not rewritten."
+        },
+        {
+          "name": "Assistant UI MCP Apps and official MCP SDK",
+          "reference": "https://www.assistant-ui.com/docs/tools/mcp-apps",
+          "result": "Use native McpAppRenderer and McpAppsRemoteHost, the existing official MCP server registry, SDK discovery and resource operations. Managed Sessions lacks app metadata; the minimal bridge derives it from the authorized catalog and binds requests to a saved call and existing owner/employee authorization. No arbitrary URL, new credential, renderer, service or state store. App callbacks restricted to explicitly visible read-only tools; write effects remain subject to existing native approval flow."
+        },
+        {
+          "name": "OpenAI native asynchronous function events and Assistant UI frontend tool invocation",
+          "reference": "https://developers.openai.com/blog/time-awareness-and-async-input-for-personal-agents",
+          "result": "Native async call is emitted on completed function-call event, not blocking required_actions; return result by original call_id and turn_id while the run is active. Use existing Assistant UI ExternalStoreRuntime invocation tracker and existing authorized result endpoint. Forward native output events to the original call without a second executor, queue, lifecycle, or late-result workaround."
+        },
+        {
+          "name": "Maintained graphical registry and existing Radix disclosure",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/4f5bf89ce22879e53778e7f79ade80238cf05e11/packages/ui/src/components/react/assistant-ui/elements",
+          "result": "Direct package default Map/Diagram are text-only. Pinned upstream graphical registry rendered real SVG and pins; existing Radix disclosure blocked tile requests until owner click. No custom rendering engine."
+        },
+        {
+          "name": "Official MCP Apps extension SDK 1.7.5",
+          "reference": "https://github.com/modelcontextprotocol/ext-apps",
+          "result": "Compatible with existing SDK 1.32.2; upstream-only linked native client/server registered/read a real UI resource. Native URI parser, visibility schema and MIME constant replace local logic, preserve receipt-authorized read-only scope. No MCP SDK 2 migration or extra bridge."
+        }
+      ],
+      "ownership": "Assistant UI owns presentation and native registry/execution semantics, OpenAI owns conversation and saved items, existing business MCP/grant and dispatch receipt own authorization. No additional storage or service. Existing widget interaction endpoint preserves state per native call including edits. #39 recovery remains distinct.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "replacementImpact": "Replace custom nested task markup and generic Working footer; retain true sending, approval, pause and provider states. Native toolkit guidance changes only to document its actual existing result binding, and providerExecuted prevents frontend execution of provider-owned calls while preserving human prompts. Existing browser acceptance now exercises mixed parts, widget state and native draft submission. No package or workflow changes. Exact-head verification and independent review required. Native session instructions append one product objective only; model-facing upstream format selection is not duplicated. Actual provider selection and authorized history edit/preview, Interactables and MCP Apps transport remain unproven; owner must decide before adding any non-native connector. New scoped sessions receive native format guidance and native edit_widget; unscoped existing sessions retain original capabilities. State replays only native provider evidence, with exact version/ok reconciliation. The connector header is necessary solely because provider does not document an automatically trusted native session ID in each service-origin request. Keep no new state store or hard-coded model tool choice. Existing owner journey sends an actual follow-up and verifies native edit/spec replay and state after reload. Real remote MCP header propagation and new exact head still need proof; no production deployment. Graphical Map/Diagram now use pinned upstream registry and its required package dependencies. Retain existing Markdown and default summary; explicit native disclosure before third-party tiles. No new service or storage.",
+      "authorization": "Owner's explicit December 6 instruction in #45 conversation to own implementation lifecycle, exhaust native capabilities, keep connector minimal and test generative behavior. No production deployment or paid inference authorized.",
+      "evidence": [
+        {
+          "path": "docs/native-conversation-ui-parity-dec6.md",
+          "observation": "Initial source inventory, pinned versions, maintained registry comparisons, scope and unresolved compatibility."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Use native indicator and task grouping, maintained attachment source; preserve standalone approval and registered tool UI."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Stable converter identity and memoized projected messages; provider execution ownership flag, no wire/recovery modifications."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Use upstream exported SPEC_TOOL_RESULTS_RULE with existing createSpecTools and specGuidanceModule."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Enable native backend result binding option."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Earlier head 2c4fd90 passed deterministic and owner-app jobs in run 47695230688; later head must prove new mixed-part and widget journey, not yet verified."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Native rule and schema parity assertions."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Assert provider-owned calls and human prompt distinction."
+        },
+        {
+          "path": "src/presentation/assistant-ui/utils/task.shared.ts",
+          "observation": "Maintained registry shared task labels/state and timing; included in exact run 47696404139 inventory."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Run 47696552384 failed only expanded widget case after opening reasoning moved iframe offscreen; 26 browser cases passed; downloaded screenshot and accessibility context show correct bound spec, chart, reasoning, widget total 5. New test scrolls real host into view before real click, asserts blocked external image request until explicit action and native search no-match/ARIA behavior. No forced click or skipped assertion."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Replace handwritten search keyboard/ARIA and conversation grouping with maintained source, retaining owner navigation and dates."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Upstream image privacy slot, no third-party preloading; full width generated surface."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Run 47697775974 at 86f40d4 deterministic passed and 27 Chromium + one WebKit browser tests passed. Exact updated journey also tests nested native delegation, declarative binding/calculation and draft-only interaction with persisted state; latest head requires fresh CI."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Real official MCP transport parity test executes supported native tools and compares actual native results; browser fixture no longer sole evidence for tool surface. No live model choice inference claim."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Pass optional native agent.instructions in existing createSession; unchanged saved model, tools and authority. No provider instruction updates per turn."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Single owner-defined presentation objective passed at session creation and exposed in existing employee_profile, preserving role objectives. Coordination with #35/#27 necessary."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exact eca96cf run 47698805613 passed 218 app tests and expanded native chart/widget browser case, but two hosted-computer cases timed out at 5s waiting for shared fixture final text after added native events; 79c3d45 extends existing assertion to 30s without skipping or forcing action. Fresh CI required."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Owner-authorized live native API-only experiment https://vercel.com/stylits-projects/aicafe-next/6UXrTHhcC3kqxrMgfvssV3TZHTij uses exact pinned OpenAI 7.65.0, Assistant UI Generative UI 0.0.13 and Generative Frame 0.0.12. One inline disposable Luna session, native function declarations from getToolDeclarations, unmodified buildWidgetInstructions, native tool result events. Two completed turns: model chose read_me/show_widget, registry title bean_supplier_calculator v1; rebuilt native registry from saved successful function calls, exact equality; follow-up chose edit_widget, 5 native replacements, same title v2. Session deleted=true; provider cap 50 cents, consumed=0 at readback, turn usage unavailable; not a verified settled cost. This proves API/library interoperability and replay in a single authorized synthetic scope, not product wiring, preview, spec selection or autonomous offline execution. No new service, database or production changes. Existing request-local MCP integration still excludes edit until session-scoped authority and actual render mapping verified."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Use signed existing receipt identity in native MCP header, existing employee grant, exact session metadata, no additional database row or new route. Auth rechecked after provider read and before release; fail closed for missing/ambiguous scopes."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Official HTTP MCP client calls show/edit/spec across separate requests and verifies native versions. Exact scope/receipt and revocation tests; actual provider HTTP transport still needs live verification."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Native guidance byte equality, widget and spec replay including invalid spec repair, separate empty registry isolation."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exact previous head d94d35a run 47701031836 passed all seven jobs. New browser follow-up verifies native edits and spec patches and edited widget interaction after reload; must pass on new head."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Existing owner-app setup uses actual native session header and fixture vault credential via the official MCP HTTP client against the real app route; same-title isolation, native edit and patch, no extra workflow. Provider emulator, not live Managed Sessions transport."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Run 47705514276 passed typecheck and 220 tests; one existing peer-vault assertion needed to include the encrypted scope header. Updated exact expected transport while retaining the same credential/origin and delegation assertions."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Wait for a real successful widget-interactions POST before reload. Native toolkit state recording is asynchronous; do not weaken the persistence assertion or use a fixed sleep."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Owner-directed stock reference control using native useLocalRuntime and maintained Thread/ThreadList without AI Cafe wrappers or model calls. Run 47709304486 stopped at architecture fingerprints before the test; no control pass claimed."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Control run 47709436299 deterministic passed 222 tests including stock Thread and ThreadList render on installed native runtime, before app adoption."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Replace app-owned message renderer, composer shell and grouping with actual maintained registry Thread; business identity, native slash/mention adapters, owner status, artifact access and approvals remain extensions."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Replace app-owned row/menu/rename/grouping with maintained ThreadList and ThreadListItem, retaining only business identity, work-thread protection, confirmation and existing native archive/pagination."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing tests now target actual registry DOM slots and inline native rename, while preserving functional assertions. New exact-head browser verification pending."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Prior application adoption run 47710116293 all seven jobs passed. New independent controls for nested native task projection and maintained remote image gate precede app wiring; first run 47714857121 stopped at architecture inventory."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Run 47714958212 deterministic 224/224 and owner-app passed; stock TaskTray and Markdown privacy controls passed. New CanvasSplit control and expanded browser test must prove preserved widget state through expansion."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Remove bespoke Markdown component map and image consent implementation; reuse maintained MarkdownText for messages and external document rendering. Keep provider authorization, export, and stable host portal required for preserving mounted interactive state."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Use maintained CanvasSplit, CanvasSplitThread and CanvasSplitDocument for owner workspace; existing responsive layout and brand CSS, one mounted thread, owner route and secure pane controls retained."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Native TaskTray reads thread.tasks directly, using upstream AgentStatus visualization. No custom aggregation or scheduler."
+        },
+        {
+          "path": "src/presentation/assistant-ui/elements/markdown-text.tsx",
+          "observation": "Run 47715970352 typecheck failed on untyped img node and deleted renderer imports. ca7ea2b removes the unsupported prop destructuring and routes reasoning/task directly to maintained MarkdownText. Run 47717626736 advanced to exact architecture inventory gate; browser not yet executed."
+        },
+        {
+          "path": "src/presentation/assistant-ui/registry-control.test.tsx",
+          "observation": "Run 47717747621 passed 224 tests, failed one CanvasSplit assertion counting the root name substring twice. Corrected assertion counts root class attributes. Added native ConnectionState online/reconnecting control without fabricated server-run state."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Maintained ConnectionState displays the existing actual reconnect state; preserve specific provider issue details, no extra connection state machine."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "CanvasSplit inherits existing 860px mobile breakpoint and expanded panel width; design-only adjustments."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "42b88f8 uses native required_actions to confirm exact current MCP approval and tenant ownership before dispatch. Browser assertion checks real app POST /approvals and 202; same SDK event; no alternative approval system. Run 47722419910 stopped at architecture gate, not a test pass."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Combined browser run 47718039467 failed 10 journeys; registry sample CanvasSplit adds viewport containment, so existing full-height grid is restored using display:contents for the native slots. No second scroll container or app state; exact-head browser proof pending."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Native full/partial snapshot strings included in the same explicit input, no extra turn for empty input. Previous 74a42d9 deterministic passed; browser run cancelled by newer commit, not green. New run 47723487328 stopped at architecture gate."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Native preview result route control checks stale, unrelated and already-resulted call; actual browser executor still needs owner-app proof. 47724849956 stopped at architecture gate; prior 9512b60 deterministic passed but dependent jobs cancelled by next commit."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Native browser preview exercised by same owner journey with actual /tool-results POST; fixture keeps root turn doing independent work for 12 seconds regardless of browser availability; not a live provider test. c1de2e6 corrects type narrowing and adds native MCP App metadata control; first run 47725228032 stopped at architecture gate."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Official MCP in-memory client/server control registers a disposable native UI resource, discovers its actual tool metadata, reads resource and rejects a foreign URI. No production app or arbitrary MCP credential proxy. Latest test assertion uses runtime matcher rather than a type not exposed on ThreadMessageLike."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Test native version folding from provider-saved create, owner snapshot and update calls; canonical snapshot inversion supplies the upstream metadata format. Prior head 10a5281 passed 232 tests; owner-app cancelled by new commits, not a browser pass."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Test official SDK session tool replacement preserving MCP credential and unrelated tools, rejecting unknown origin. New owner-app journey exercises actual upstream document create, edit, update, reload and restore; exact-head run 47729253462 stopped at architecture inventory, not test completion."
+        },
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "d73c289 adapts the upstream toJSONSchema return to a record with object spread; no schema synthesis or change in capability. The exact fingerprint is the only difference from the previously reviewed 94 candidates. Run 47729526789 stopped at the architecture gate."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Native SDK resource fixture exercises discovery, read and explicitly app-visible read-only invocation, foreign resources and write rejection. This is not a live app or browser acceptance result. Run 47731552929 stopped at the architecture gate."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "0b8d6f9 forwards the native function_call_output event with the same owner-visible output projection as saved history, preserving native call/turn identity. Previously it was dropped until idle snapshot; no new provider endpoint."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Reuse pendingPreview for native tracker admission and apply provider-confirmed result to the matching original call while independent work continues. No new runtime or state store."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Initial synthetic async turn can remain active during independent work, without waiting for browser result. Adapter test verifies result during active turn and rejects mismatched turn. Run 47735887076 emitted 101 exact fingerprints then failed architecture gate before tests; no exact-head test pass asserted."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "98eeaa2 corrects the event type against OpenAI Node SDK v7.65.0 AgentSessionTurnItemAddedEvent.item (AgentSessionItem), whereas item.done is AgentOutputItem and excludes function_call_output. The previous run 47736046404 failed TypeScript; fixture now emits the input item on the native added event. Exact architecture inventory from run 47737366830; test results not yet established."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "ddb4471 uses the narrowed native item after function-result handling, resolving the TS2345 reported by run 47737560434. Run 47737801467 emitted the refreshed architecture fingerprints but did not reach tests; no pass claimed."
+        },
+        {
+          "path": "dev/verification/owner-app.config.cjs",
+          "observation": "Existing pinned Playwright 1.65.0 browser fixture uses official list reporter printFailuresInline and retain-on-failure traces. Prior exact-head owner-app run 47737918564 timed out at 25 minutes after repeated failures with no final trace summary; diagnostics preserve assertion details without modifying tests, timeouts, browser runtime, product or authorization. Architecture inventory from 47741534414; no test pass claimed."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Retrieved actual failed browser artifact 16025259905 from 47737918564: Home screenshot shows a ~68px clipped strip; native Playwright error logs show header intercepting clicks on suggestion, employee picker and Send. Existing CanvasSplit display:contents adapter in app layer lost to upstream utility flex, causing nested preview layout. Move existing rule into utilities layer, retaining upstream CanvasSplit and owner grid. Local Chromium 144 + Python Playwright isolated cascade control reproduced main height 0 then 900px after moving rule; native trial button interaction passed. This is not exact-product browser execution."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "New exact desktop layout assertion compares main and rail height, plus native Playwright trial click on actual Home decision, before screenshots. Existing test assertions untouched; not yet verified on exact head. 47742141633 produced current architecture fingerprints then stopped at gate."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Run 47742267448: 26 browser passes, two failures. Downloaded artifact 16026164764 with actual DOM snapshots/traces: widget opens with total 5 but closes to a reset iframe; native Element.moveBefore preserves iframe state only when both nodes are connected (https://developer.mozilla.org/en-US/docs/Web/API/Element/moveBefore). Return portal host during old React layout-effect cleanup before its later sibling panel is deleted; no new widget state or renderer. Exact-head verification required."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Same run Interactables trace shows successful full native version restore (both title Fixture stock draft and body First version), while assertion incorrectly selects revised title. Assert latest editable restored original title and body. Rich journey now follows up in an existing thread so fixture streams events; capture actual reasoning, commentary/tool and final-answer screenshots, pending/answered owner prompt, restored draft. Official Playwright trace on for successful journeys as well; existing assertions retained. Native Interactables version semantics: https://www.assistant-ui.com/docs/tools/interactables. 47750641508 emitted exact fingerprints but stopped at stale architecture ledger, no pass claimed."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Owner authorized paint-only theme integration and explicitly rejected custom scroll, reasoning and streaming behavior. Upstream styling guide https://www.assistant-ui.com/docs/guides/styling and state hook https://www.assistant-ui.com/docs/api-reference/hooks/state support mapping CSS variables and exposing native state as data attributes. Reviewed pinned UI/UX Pro Max skill 968fb3156775cd86f2b2be8652fa25971b9ecacd. Reuse resolveLook from existing avatar, same root and same native composer; color/background/border-color/box-shadow only; static rather than animated glow; no layout, wrapper, stream, tool, runtime, event, reasoning or persistence edits. Local Chromium CSS control: unchanged composer bounding box on running attribute toggle, gradient and glow rendered, Stop trial-click passed, disabled Send remained disabled and unpainted. Isolated CSS control, not full app. Previous head c9ef578 run 47750755001 deterministic pass, 27 browser passes, one unrelated widget panel open-state failure; no baseline-green claim."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Extend existing streaming journey with employee accent matching avatar, gradient, native running-state glow, light/dark screenshots and selection restoration; desktop/mobile latency journey retains all original behavioral assertions plus gradient. Architecture principle explicitly prohibits duplicate interaction behavior. Inventory from 47763971611, stopped at stale ledger; exact-head browser acceptance pending."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Owner requested CSS-only static/rotating comparison before selection. Local Chromium 144 isolated control: 2 paired runs per profile, 3.6s each, 45 text updates per run, 4x throttled mobile. Desktop static/rotating task 106/180ms, paint 10.2/50.6ms; mobile 355/688ms, paint 39.8/216ms. 0px composer shift, no >25ms frame intervals, reduced motion disables rotation, Stop trial-click and disabled Send checks passed. Actual app baseline bc5bb75 run 47764150244: 27 passed, 1 unrelated widget panel-state failure. New test-only candidate injection in existing Playwright journey (not shipped), native running attr observed, actual streaming fixture with reasoning, tool, commentary, final text; capture CSS state, screenshots and CDP task/style/layout metrics. Exact-head A/B not yet executed. Two changed development artifacts' fingerprints calculated using repository gate's canonical SHA-256 contract and verified against previous CI-accepted digests; no gate change."
+        },
+        {
+          "path": "src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "observation": "Owner requested equal native Stop/steer sizing. Reuse existing Button icon-lg size (40px) and supported responsive class max-md:size-11 (44px), same rounded-full, equal 16px glyphs for send, resume, cancel and steer. Existing disabled condition, aui.composer.send({steer:true}), native primitives and running attribute are untouched; no new component, state or transport. Upstream https://www.assistant-ui.com/docs/guides/styling and https://www.assistant-ui.com/docs/elements/composer. No new CSS shipped for animation."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Owner asked to optimize rotation before selecting. Native CSS steps(64,end)/steps(32,end) candidates plus decorative CSS offset-path pseudo-element, confined to existing browser A/B fixture. Native running state remains sole start/end authority; reduced-motion media query, native actionability and matching rendered dimensions asserted. Isolated Chromium paired 3.6s / 45 text updates: desktop static/continuous/20fps/10fps task ms 136.5/209.8/179.2/175.7, paint ms 10.5/58.6/30.5/19.2; mobile 4x task 512.3/800.3/823.8/789.2, paint 51.8/254.3/144.5/108.7. All 0px composer shift. Stepping reduces painting but not overall mobile task time. Motion-path and full app results separate; candidate not shipped. Exact prior artifact fingerprints verified against ledger; only existing paint-related classes and dev-only tests modified; native transport call expression unchanged. CI must independently validate exact head."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Completed isolated CSS motion-path paired Chromium 144 control, same 3.6s/45 updates, two alternating runs per profile, larger equal buttons 40px desktop /44px mobile. Desktop static vs motion-path mean task 137.0/169.2ms, paint 10.6/8.2ms, 90/90 paint events; throttled mobile task 820.8/890.9ms, paint 72.6/48.8ms, 90/90 paint events. All 0px composer shift, p95 frame interval 16.7–16.8ms, reduced motion and stop trial click passed, equal dimensions in control. Unlike the conic gradient, moving highlight avoids additional paint events in this control; task overhead remains. Different paired benchmark than stepped variants; not cross-run directly comparable. CSS pseudo-element requires positioning context, so retain static production glow until actual app evidence and owner visual preference support adoption. Test-only candidate uses native browser offset-path/offset-distance and prefers-reduced-motion; no app JS animation. No live model or physical iPhone tested."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Main 6063242 merged locally using native Git merge; preserve #35 OpenAI SDK 7.71.0, native memory/history/Skills, multi_agent, current responsibility, required_actions and pre-steer revalidation, plus #45 scoped presentation and async client results. First reconciled unit run caught three unnecessary history reads for blocking prompt rejects; native required_actions is authoritative unless the session has a native asynchronous browser presentation tool. Rerun TypeScript clean, 209 passed, 35 environment-specific skips across 34 files. No reasoning summary event work, owner explicitly deferred."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Actual merged-tree app test on existing project Vercel sandbox, real PostgreSQL, Chromium 158 official Playwright 1.65.0 and native API emulator; 26 passed, 4 failed, 20 project-scope skips, duration 5.7m. Native app MCP route session scopes, widget edit and spec patch passed, Interactables create/edit/update/reload/restore passed, both desktop/mobile glow A/B and mobile latency passed. Failures: routine resume expected Conversation with Leo log; hosted computer CSV text hidden desktop and mobile; rich widget Total:5 hidden before expansion, so isolated popover cannot certify actual expansion. Browser OS dependency setup first attempt failed launch, corrected environment before reported run. No test weakening. Native test-first phase remains open. Current Managed Agents OutputText contains text/type only; no invented source annotations. Existing actual production read-only usage evidence documented separately. Keep draft pending exact-head independent review."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Dec7 upstream-only controls executed successfully against locally main c3c7a97 integrated tree: native Card/Table/Chart direct render; native widget registry seeding reset version (3 uninterrupted vs 2 seeded), exact spec state seed preserves version 3. Three new tests and existing five passed (8/8), TypeScript clean. Exact verified Git blob 35fd12f468095c2b7984282eeb022d4e824564bd; tests do not alter production behavior. Local merged tree ab4a0904f37eeea888aed1f4f46ca44b57ce0330 passed architecture gate 108 candidates; sandbox expired before final GitHub transfer. Current published branch retains earlier main parent; no latest-main merge claim. Full evidence in PR discussion."
+        },
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Dec 7 direct pinned-package control previously proved createSpecTools(catalog,{specs}) preserves state/version; now the same seeded Map is passed to the application tool factory and tested against uninterrupted native execution. HTML widgets retain native saved-call replay because createWidgetRegistry(initial) resets the version. Exact-head execution is pending."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Integrate main #39 recovery tests without dropping PR #45 scenarios; use maintained Assistant UI markup and generic Conversation log with employee-specific composer. Keep stable node identity, focus, input, and exact final text assertions."
+        },
+        {
+          "path": "dev/verification/architecture-audit.cjs",
+          "observation": "Exact-head 108-candidate inventory measured on c46fb7859b0beacf4961198f53aa53784e19cfaa against main c3c7a97e48ade5b4cbac04dc86ceee869266b60b in Actions run 47846565627 (job 146723794500); ledger-only correction. No architectural gate skipped. Runtime/browser acceptance still pending."
+        },
+        {
+          "path": "docs/native-conversation-ui-parity-dec6.md",
+          "observation": "Dec 7 font A/B, standalone graphical and disclosure controls, exact CI and focused app outcomes recorded, including failed expanded widget acceptance."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Actual application graphical fixture passed: maintained diagram SVG, zero Leaflet/tile requests until owner action, two native pins. Existing expansion assertions strengthened to compare native frame identity; intermittent failure remains."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Pinned native defineCatalog lazy schemaCache reused; independent native tool registries preserved. Direct package benchmark and 13 focused application/official SDK tests recorded in parity report; no new state cache or provider token claim."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Removed temporary published widget debug instrumentation and console payload forwarding; prior exact-head browser 38 passed/1 failed/21 scoped skips, expansion remount remains unverified."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Pinned native external-store stable message ID contract; actual baseline DOM/ID probe identifies root turn split by interleaved child item, saved task nesting remounts widget. Existing projection preserves root ID, steering segments, and native state. Direct upstream control 3/3 same frame/state and 3/3 native Interactables creation; 222 unit tests passed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Preserve actual receipt and document lifecycle assertions, wait for native enabled Send; root reasoning locator instead of last child row; capture original iframe before local action. Full evidence in parity report."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Final actual application Chromium repeated desktop journeys, 6/6 passed: original frame identity from before local action through saved interaction and expansion; complete native Interactables create/edit/update/reload/restore 3/3. Production build/typecheck and 222 unit tests passed. No paid inference or new runtime."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Replace manual Turn accumulator and segment numbering with installed native unstable_convertExternalMessages and native cache. Provider turn ID anchors root; real owner input boundary joins/splits upstream; native nested tool messages. Independent controls and exact-app 10/10 browser repetitions including #39 recovery."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Preserve native child turn identity and authorized raw items consistently in snapshots and stream, remove saved-only custom nesting. Existing recipient correlation and receipt-authorized peer reads preserved; live repeated subagent correlation still unverified."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Direct native Interactables parameter/description control: use upstream assistant-stream toJSONSchema for same native shared state schema on create and update, no extra app formatter restriction. 76 focused tests passed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Native converter 10/10 repeated app browser tests; final native schema formatter production build and affected document journey 1/1 passed; typecheck, 76 focused tests, 123-candidate architecture evidence gate passed."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Pinned upstream MCP Apps metadata parser and schema replace local equivalents; native registration/transport tests cover actual resource, legacy/invalid URI, malformed visibility, and cross-resource denial."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Pinned Managed Sessions MCP item has no app URI. Native tool catalog discovery occurs only for completed successful eligible provider calls; regression proves zero needless reads. No new cache, routing engine or provider context injection. Browser repeat 5/6, later rich frame click open."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Actual screenshot and DOM paint probe: custom floating shell header overlapped native user bubble at y=75; normal flow removes overlay and compensating scroll inset, keeps native Thread viewport and state unchanged. Browser regression checks header/viewport non-overlap. Focused actual app 5 passed/3 scoped skips, fixture production build passed. Read-only artifact and hosted billing boundary documented separately."
+        },
+        {
+          "path": "src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "observation": "Installed Tailwind native border-0 control removes UA textarea border when Preflight omitted; apply native utility to existing ComposerPrimitive.Input and edit input. Actual desktop/mobile checks preserve single outer border and send lifecycle."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Native computer_use_call or authorization only opens existing browser viewer; remove terminal auto-open and custom command link, native tool fallback in chat. Actual app fixture 6/6 desktop/mobile tests passed, including command-only/browser-only and existing secure browser/artifact lifecycle. No new executor, classifier or browser stack."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Native standalone environment attachment uses existing scoped receipt idempotency, preserves native Skills/files, retains explicit container size inline because standalone API does not support it. Prior live suspend/resume and template file readback verified; app fixture 3/3 desktop, deterministic 233 pass, DB authorization 34 pass. Ordinary environment-free browser handoff not integrated; no new runtime or idle manager."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Main PR46 bulk pagination test uses two 5000ms native provider throttles; diagnostic unchanged assertions 10.9s. Specific 20s test budget, all assertions and production limits retained."
+        },
+        {
+          "path": "docs/native-conversation-ui-parity-dec6.md",
+          "observation": "Live native offline required-action/result/idempotency control and two staged app browser journeys passed; opt-in, live webhook/auth/cancel/revoke/artifact/routine acceptance remains open."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Exact runtime staged app security fixture: native SDK signature validation, duplicate pending/terminal webhook, unauthorized and stale approvals, cancellation, delegated private sign-in/artifact authorization, membership revocation and native memory/history detachment. 2 desktop/mobile passed and security teardown passed; only existing fixture/CI updated, live provider delivery remains blocked. No product code or flag activation."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Independent P1 findings: reserve receipt before native idempotent environment preparation, mark dispatch only once environment confirmed; revalidate exact pending call before and after native child input, cancel stale accepted work. Existing fixture deterministically exercises lost environment ack and root cancellation before held POST accepted; application security and desktop/mobile pass. No new state or scheduler; independent fresh review and actual external acceptance remain required."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Protected preview with real provider and disposable PostgreSQL: dpl_B9fzVBBemUND6y9yhVsbcHt1UMnD isolated the HTTP 400 session vault_ids must match prewarmed environment vault_ids. Pinned SDK EnvironmentCreateParams exposes top-level vault_ids; pass existing employee business vault to standalone create, without changing inline or none paths. Corrected native attachment and delegated dispatch returned 204 in dpl_JUqgFnpUYHa3sajzt3jmJMZYScCE. Fixture now rejects mismatched vault lists; focused SDK test and typecheck passed. This is native attachment parity, not a new vault or permission layer."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Owner Dec 7 explicitly requested removing unsupported 32,000-character hosted task cap. Native schema derives from the same validator; remove only max(32000), preserving nonempty task shape, authorization, receipt and native limits."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Extend existing hosted security acceptance with a >32,000-character task and exact intact delegated input. Concurrent retry of the held native input uses the same pending fixture acceptance keyed to session and native idempotency key; preserve all cancellation assertions. Exact runtime verification pending."
+        },
+        {
+          "path": "dev/verification/architecture-audit.cjs",
+          "observation": "Actual CI 47933946220 emitted 133 candidates against merged #48 main ff7495e; refreshed the unmerged #45 decision using those hashes, with only the two changed raw artifacts recalculated using the repository canonical hash contract verified against prior digests. Historical merged #48 decision unchanged. Full exact-head CI pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "90df029001795935c00cd4485a7a393331d8b55e70ed092ba95d992c1e718c1c",
+          "after": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3"
+        },
+        {
+          "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
+          "before": null,
+          "after": "81ace18ceaac5fcb82f23b9d95fe54db8cdb02f80af475f98d2fec0b56184497"
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "f205e8d4443204b2e65915f206170d1afecbff7d6d9a380b6cba5b8bf14e1736",
+          "after": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "90df029001795935c00cd4485a7a393331d8b55e70ed092ba95d992c1e718c1c",
+          "after": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3"
+        },
+        {
+          "id": "artifact:app/api/employee-mcp/route.ts",
+          "before": "1b2bfb290dbe1d4b232e9ced3cf4ca008f4f15b75bf3dacbae60b6232fadd78e",
+          "after": "3f105cbe951c7b665923ec0484255faadfd4cbd8d1bb28646136735822c5c578"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "df1647b980fd6733208a888f01fa81bacd29930745333a8d48070361309898ec",
+          "after": "d9c472408821b7bda8900c80619fa0223ca39675c34219b60ad2b6cb336a20a9"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "5e5713c1cc0faafdb5179cf9ca3ce48a2f091f93ea1b9f9ed5b1691613f98960",
+          "after": "eecc7e90af8b5c9943390734c6fb308d9049b69ef137120d5835f1ec27b83365"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.config.cjs",
+          "before": "4f2891d8ea3d7a7c32663751dc45a9890834532649613a93871a1296f64c61c2",
+          "after": "c063558263fb7385a262e041ed2c1cce4ca710391305c949a10f1075f9f8fbc8"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.setup.cjs",
+          "before": "768424929425817a3efe8e96adb6c0495feef2f535a10e718308e371cecbd31b",
+          "after": "2c6cad01b7dd5f4c5dfbca911eca333a39a73515c81d6b5b1f3c1a3e834b8f57"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "194d3140dd942e5ab484d79a6090caff0eca634f95a85900b22636e152977abb",
+          "after": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129"
+        },
+        {
+          "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
+          "before": null,
+          "after": "81ace18ceaac5fcb82f23b9d95fe54db8cdb02f80af475f98d2fec0b56184497"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "68ad831865052dc3e1532e8c2c2f136610ab81f95349d98c0d077674daa133b6",
+          "after": "b1b6eb0c157e962ef507ec40439c3f1c620fc5dfb2f243d50b379788adccb128"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "b573268c8ef940a97ef7a43c51fd3739c5a860aeaa1695b0a006cc9c7d32107b",
+          "after": "3f02d0b6f898be60b143199ad05a0566637e915a54b7458afa2ed98fc800ecc4"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "df16acca1044313c9b901b448ade077faa3f8f7b002d6a6c7bf6c450d4f88b43",
+          "after": "c13299ed566873ee6315f96fb3b20823a9ab7fca45bac192e089a6da77fb6db8"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "09dde899e2205b343458d1cae31e17f51df6aa6ed6c493a2f838aa1a33096136",
+          "after": "1266ade774be52eeab5e8a15d6a5bcc36e9658ccd02c7db0d1ae65119f5a7c3c"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "e581772364acf492bf0978d083850e83d16d5fbd328eb63283288010a43ab480",
+          "after": "e35ab608e82eadb38216332f24882cee3f4dded920c651df162e7efaad51a7aa"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "de2c6adcc3a7a6bfae13534d2667baf0f2df5b825f13afe8d86e8bb780d38fbc",
+          "after": "3ff7fefc90e1427ab161d917980758529dc8076d4da336d207075e7c7538a9e9"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "1e53a66c379dffc349e930548ee67319f26aa3b2bc65742292466cac2946228e",
+          "after": "46f4d61cc8e7e40493fe7f0cc760b1ed825312a21f756bc38bc5f6e62baf39aa"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.test.ts",
+          "before": "b776615232504c86a663774c5e6cad2f8a6e6131c6cabbb48929df19e52883da",
+          "after": "e7190378a27230ad9e9bd3ac8973d43d300a88f6119a3ed12ab0bc5ea7aae8db"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "01244ba3ba7002a3099db99793325eae36555bfbca4ae22d75cb0c22a3de6aed",
+          "after": "4b4e9d3d6694026b831cd64f291d45dbc271ba812dfc69915e16c665a549b4de"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "abe4fa470a1ea82d7d203b0a42778d324ced93a30411bdebaa91e38c3eb66a2e",
+          "after": "95c0bb0986993ee56ddda03791347db6645c99775296c39b47e026ef266e11aa"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "7298212c3adc86b6dbe68678c3a035b384e20e064e1052e4f49658e0aec83faa",
+          "after": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "c7af708f951acf2a5a9078dc8f8c8a7a39edab7b256213734f6da90ca08ace2e",
+          "after": "ec6cad32fcc8b949c785f50763ad19081db9d9078cbbbe1281c99eb6aa353439"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "3ad6a4765ac18adb3d958cda20f0739b3ab7ae1f55fb9dc2b5354d7ea03f3ae9",
+          "after": "89906a01d787cdf5b034e0015a08ce0847f9c4e91c4fa2ac5fd3ab4e3b3a0289"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "4379a3e5ceea4c5c931b6d02c0426dfde71f8d4c7b53848bd9f5b6b8d52f916a",
+          "after": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "0636d192ebfaf7fb9f006a66e7658e87862730a05b9c9b5a512734fb6d6474d4",
+          "after": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/agent-status.aui.tsx",
+          "before": null,
+          "after": "5f1bc3d2d70d5f9c3776302991e525c86784a9efb384e8b3b5a43b7a4e272152"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/agent-status.tsx",
+          "before": null,
+          "after": "a1a73ae9f71d8c7c9980274ae78fc22b33890c35c2351779d9a691a08a2f244b"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/attachment-state.ts",
+          "before": null,
+          "after": "607332c365b300a49a435236dae3ff67e45d2f1ce9b99b35333fc6629edbc89c"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/attachment.aui.tsx",
+          "before": null,
+          "after": "515a9aea0267f95caaa40b0658843b81729cd834b136647b2b87dd7a96530b38"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/canvas-split.tsx",
+          "before": null,
+          "after": "df2304f285293777ca59be45d640edd2f1c8311dc9b7fc967b909adae564b581"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/command-palette.tsx",
+          "before": null,
+          "after": "07045c2f16b1b4cf3946b5f9b53b43409deb0c600d7fda9e1a98fabd4798a345"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/connection-state.tsx",
+          "before": null,
+          "after": "d11a24139c65ae3f312de80e539221ae7a99187a1cfe9321b373686639662c6f"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/file.tsx",
+          "before": null,
+          "after": "18a454335f07e31e0add1598fd2adbf5fd15aad99092a3c9f26604536f87b647"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/follow-up-suggestions.aui.tsx",
+          "before": null,
+          "after": "644042c94b34d0ed013192ec22eb6bc72d384dca001de1d925947e1821e1c1cd"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/generative-ui.tsx",
+          "before": null,
+          "after": "8a67d973971b89da6da9ecf9a99ac269ef23e58c4cacd99f5a516850ebb665c8"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/geo-map.tsx",
+          "before": null,
+          "after": "27723d170fb9029b6b192d860881e203bdc653cd9caac2e619dcc577ea4f018b"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/image.tsx",
+          "before": null,
+          "after": "1fbf651b7fa12d36eb19e7e6d2eb49e5d227f2c92297aed43b9e22a9c850a1bd"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/markdown-text.tsx",
+          "before": null,
+          "after": "529c9edbd6d1b7df2757913ff4d4306741ff07d07d688c0379a4639dbd522384"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/media-player.tsx",
+          "before": null,
+          "after": "12033be556916953c55a826a26987703496e4751532a772b3ad8259c9a46ded1"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/mermaid-diagram.tsx",
+          "before": null,
+          "after": "2d3b289981953a8c4b481d0e3e06760e2fff6b396cc3c4d6095bc6499ce3b961"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/reasoning.aui.tsx",
+          "before": "e4d5fd90ac893fd5218ca13a9abeacd804a6d9a0293fbcb07a1aeb166d31a787",
+          "after": "41177be649520c0289f00a79c2e452b2e84246db8f7ea58d1f8026a15eb62078"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/task-card.aui.tsx",
+          "before": null,
+          "after": "ea7fe8e96d34bce46fa4ec9e215cfd144e49c81ccc150e146c87936468a5e826"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/task-card.tsx",
+          "before": null,
+          "after": "fc8accda1e435347a5b29f5b951e09e33b8fafeb9484c5072a34ea80316e5ffc"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread-list.aui.tsx",
+          "before": null,
+          "after": "42a795cb1483a3dfc3d6ab1a4dfeb7ba54630494ef0ee842f69f8f4bdc876a2b"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": null,
+          "after": "6f896045070453d2b5ddafdebad7c16587066d0d0e3211ba152fb43ad0923531"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
+          "before": "53c60190a9d5eaea2d0a2404e1763493909f9fc9b739b3fb510abe60f4ed4f97",
+          "after": "598dcabc44e3b3022d7e6a14f65b8c6e8546b5ef127c13d9775314666ef7d7c0"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/tool-group.aui.tsx",
+          "before": "34826ab1d4dc894aaea05c2a6763f41dd3226f4284d794041874d132b6282c01",
+          "after": "bfa8610c5830d30f2a86a0a73508540e7aa9cfe81e5843ef34b7e1fbfc803b71"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/tooltip-icon-button.tsx",
+          "before": null,
+          "after": "55888640d451eed0b566cc745ffd90cc8b0e78acc85e274be30943cc665cc0f3"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/hooks/use-attachment-src.ts",
+          "before": null,
+          "after": "623a755cc073a0428704d954f1b34600f884451991c650bddfc0b016d6ff3864"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/registry-control.test.tsx",
+          "before": null,
+          "after": "dc2ca4d0c314a9307a67c16a48f17d8f90ae9cfc5495bba3fd3b68dc0c00e01d"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/avatar.tsx",
+          "before": null,
+          "after": "d7f0287d4cc1955b8588d9e16cc6ff0f8e61b318e685ed7ed579efa6ce2b90d9"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/dialog.tsx",
+          "before": null,
+          "after": "1016bd169fbbd0b1e8068ac8c93188cd08a6b50a462dff0e55677f70466e7dd5"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/input.tsx",
+          "before": null,
+          "after": "484fb793467ac26735823da9d3b177679fe203677da1131905cfba3235e062f2"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/popover.tsx",
+          "before": null,
+          "after": "418d53a474b1e3161faebcd4449a2254bf6686da5b7bfab052dc5c44e83157c2"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/skeleton.tsx",
+          "before": null,
+          "after": "11b0cf21e293fd1ba7577a5500c3d8b85fb24380b06a10a5fb3d0f1dfe298477"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/ui/tooltip.tsx",
+          "before": null,
+          "after": "c33337fcc779c07999e5e3157af03175d8ac41271178ef156a189d0201afc0ed"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/utils/href.ts",
+          "before": null,
+          "after": "ad16096727385321bfcfe0dd763f3233c2316b61565ca4a9d298afd73e1119ff"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/utils/task.shared.ts",
+          "before": null,
+          "after": "dc4f29fcf0359fbec3c4b0a91be0ad6772812eca4dc9c89775773685065daf81"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/utils/task.ts",
+          "before": null,
+          "after": "c44a3c6ce0744a2e44bd76ec5111ee94b13d71fd6158028c941c996850dddadc"
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "9cc1d2584fca0a32a45f7cdb7fb488c36e81226c73e3462fb0384ef4a2e4d7fc",
+          "after": "2c15c2c0a39ae24e639cbb7ca7a1cd42a6c875a5d19e20f8e59a90681da8beef"
+        },
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "072c03a95dc4a16210d0fcc9b95240deea66debdfeabb5ffea870492c773ebc7",
+          "after": "92a536129bb4a808375c2eca9a13fe84b33f11541c5de32d5f2bc100098584be"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "d8253e96215fc184cba60f4f1fa740c41115820275c8b53b2ad8c74c90a9c5d1",
+          "after": "8fb870637a0940a08a733156f73b1aaa64cc4c75662a8324c0031921d623271d"
+        },
+        {
+          "id": "artifact:src/presentation/documents.tsx",
+          "before": "f6b28d5779ccb620f08d0c5529bd5c94aa5196de94c7c08b0c76cad959556c12",
+          "after": "39220adeb75db60f9c22d477e5cc2c936203c113069ed6b6e3946cd87ee8ca75"
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "907ec65177127af0b71bfb83daaa8827fb7a7ee9c6ac258eddc0ec71a3dd3b2e",
+          "after": "a2ebc10ce8f1ffde8553594a2a0013ea0fc643b1dfb2d196a82309024e3211c1"
+        },
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "275e5bd2e6fa3451144452868c07843317a58da948c92bdb3bdb7d8d0595e348",
+          "after": "9ebc812147295f073ff8cac41ca0295f485ee227a9c4ad0a4505e38f32cdab13"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "e585ab8c162ab98b38a1f19445c3e86252998c84d74dfb18f1ceeb64573fecb2",
+          "after": "68dfbfb273984f00458c5872bd6e9d064d73264240fc2a979a0a8400bb3b38ca"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "605873ace878eba33d088da2cb152bd3568f2948df05f19b59a97bb6f36ae5ad",
+          "after": "9211a289da576f6bea944c740d6d64006a0e1f05670a266ecf400ab3290d1796"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "0469d3657b429ef13d9b5dbb98273a06f81dd5c55088421fb6dfea7136f3016b",
+          "after": "fe78823705d4f4b26b4b52b65849dbd865288b8c327426bdda2a44c77747b921"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "828f902553a4756dc5a76d7047b279a9280825b11b4b8b2a87cebe42c930fea4",
+          "after": "fc3bf1fc4cf3e69b3bffbb4be8c0ae92374c7c3f0b302e5cfcd58cdc72dc66cf"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "a27d4f9e75e6c61b2579fbf4cdfa0fa5cbff454332599cbc4b59a91c4f038b2f",
+          "after": "19209a0c4e3638a702ef7376af20213b659683277bf85fc982091f987541597b"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "49345fef9597bb4c62811a08935048f13df4e385355ba40659b406704c1e3815",
+          "after": "66628a08683804eed6c7348f2a08c9cdc46ea6eb332d044ca3ba0dafcb6e84e1"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "e34e0a3e1f7eeefbacb7a876ebb083e3a419b033af51d66511faf656a34e8871",
+          "after": "3091e6711e35b9033065ee0f135c18e61126eb17e41fec3f69074597298bb2b9"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "5461fc22a50125e203e19e77c82d792c46212b9e0668beee3328fcffb15fe342",
+          "after": "8f8457819102b79e983f368c52f649cd68460bad000bc9a105091096e7832fde"
+        },
+        {
+          "id": "cross-block-use:integration->src/application/generative-ui.ts",
+          "before": "b1de902ddcdf6c3a01d334ba557096ad5b855205c95fb3fb3d261a6b9cee7ad2",
+          "after": "3d7361cf26a0258bd244b1de41853b0d2c27b7833b7b1f7633c4bf679463c741"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "1eb70db9992c1fb7636912b823bd6931ae5e7cfeaf35f5d22ed7b8172901701c",
+          "after": "baf27cafdbea3e08d3553cec0d4911d94ae626c637d3fcefbe0ec06d862e7d00"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/generative-ui.ts",
+          "before": "5224989f2b62f85167d93a0e8c98bbd21b10377b302a686624ad5d5cf774b7f7",
+          "after": "1767be50e220d484adf73e21efdc8d326066b5ee6556b527d6ee3037d2682a99"
+        },
+        {
+          "id": "endpoint:app/api/employee-mcp/route.ts",
+          "before": "67786e6193b3dab24d8239a6816afddb00a53ec3da2cbf809f829737dbdf3787",
+          "after": "4ec5a121ae0ac3b1f86354bbd9c17ea0c244df3b3265f9ac1c7839de59a5464b"
+        },
+        {
+          "id": "external-interface:ai:node:crypto",
+          "before": null,
+          "after": "398d0703dc75e52a2dc153e515fc3e028140505fdd751c5f3b0652b67876308a"
+        },
+        {
+          "id": "external-interface:application:@assistant-ui/generative-ui/react",
+          "before": "03c9ac73043ec6713fcaf56b740671d937665f4cf8caacbafec41f66d88e69b8",
+          "after": "fcf7ae1f5e06171be8ad8e979a9617d791952fff57b09c032cebfe99cb68c4d2"
+        },
+        {
+          "id": "external-interface:application:@assistant-ui/react",
+          "before": null,
+          "after": "1eb919319e8329501b1116d3d569352b20ed72e0b7c019411d2f0ba1960e53da"
+        },
+        {
+          "id": "external-interface:application:@modelcontextprotocol/sdk/types.js",
+          "before": "7efa7a1d8c5d1549046a54b1bbfc948baca097e0094a5cd27f275169fdca4998",
+          "after": "6770e14b63fb4d4b5ff9f4ed91210cb4bbb6e326b23544722ffdd6c1583d3fd8"
+        },
+        {
+          "id": "external-interface:application:assistant-stream",
+          "before": null,
+          "after": "2cceef6813a404e048da8fc8a7b6ea6273cd255e2e71d865780bf8e7d679125b"
+        },
+        {
+          "id": "external-interface:application:generative-frame/tools",
+          "before": "992c9e4bb164ad52f77da0380b57944e3f994df120e3e4d9f3fa48717b6b1dd2",
+          "after": "f926899b40a2c2aa13bf5c0f4df7893b05b53a276e1a8ed46f7475418e2bc669"
+        },
+        {
+          "id": "external-interface:application:react-dom/server",
+          "before": null,
+          "after": "28fc910fe33090f63dfb5765dc31aa500d626cbf78035838e6aa26b30548e3cb"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/ext-apps/app-bridge",
+          "before": null,
+          "after": "f6ead334b47ef5ff48b9b12da9348c5c00c10980a9698310080e30015891d67d"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/ext-apps/server",
+          "before": null,
+          "after": "d455acee74c47d67b92ec8d20d132aa73d3c34f02fd4eb5a73b23c4e0d6318ee"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/client/index.js",
+          "before": null,
+          "after": "1ace988befb370d075ddb1fd4253a9f302b6fed5766289b461dadf1b1064c33e"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/inMemory.js",
+          "before": null,
+          "after": "4687ae94ca78cbcc9010d1711b8cdb2912c598563ad2b32c6ebb4c8ff9e8e2c4"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/types.js",
+          "before": null,
+          "after": "9abd0242d1bc5bf70b45186c31666db0204d4c930d2d4b7d70a8f85e6653487b"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/generative-ui/react",
+          "before": "482ec0192fe50b1f5d2ee61ff653b7f75f003de6b3e37db7ce30bc4ec23aaa84",
+          "after": "0a8254bf176b945050cbc07d91fe53aff64b7c54c29a314b30f6ac8dffd9424d"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "c6920321cf8c0e3c82e956aa84e8def90abbf747fcb91082105e5df64b4e03c2",
+          "after": "0be8b068f5299ccf2db5cd484151136e2c228407e026b811e74e043ee869c16a"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react-markdown",
+          "before": "cea5ed5d704404f009b3d66b5195b7926664f7714516f7d3c041d2bde3f2fed1",
+          "after": "db981733d0ddc1aa2742cabb15a0a9930226776c0cf8cede8d684ba0e1bf040a"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react-markdown/styles/dot.css",
+          "before": null,
+          "after": "71d58ec231a4b71f0d6700a8a7e5e063e24a5308f935a8aff837fce394a67f61"
+        },
+        {
+          "id": "external-interface:presentation:assistant-stream",
+          "before": "9634b62818d25ee18f182bf36baaf332e4847e22b09c2cc8c117ed3a7cd127a0",
+          "after": "1fb4a35e82cb037e1934865b9d85b552f26352c6c14f056392748124e7529ceb"
+        },
+        {
+          "id": "external-interface:presentation:beautiful-mermaid",
+          "before": null,
+          "after": "cfd0be108786a2e2f1f0f05c7a1860aa5c9f8afe741393cda77452c54cd2fde8"
+        },
+        {
+          "id": "external-interface:presentation:class-variance-authority",
+          "before": "b200907465916f444775cd4d6020d84beec000d3d29a5130517e309fb0d02831",
+          "after": "9b227e15d0c697632991f47c2785ff4654dbf55bd39f0716198d6998010dd8b6"
+        },
+        {
+          "id": "external-interface:presentation:leaflet",
+          "before": null,
+          "after": "ad57870ac84afa52d7516c497bbb0b6eba0d6580c9337fbd36ff5c6e62485aea"
+        },
+        {
+          "id": "external-interface:presentation:leaflet/dist/leaflet.css",
+          "before": null,
+          "after": "94325cf79b457b27bf94bd58d96b13b192ffef353e7f57f01ff35a88666b2b2e"
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "9cb25c8ecdd5a928a15fa1e0febf386c565780451622adaf9de6697931362913",
+          "after": "7be6f53021ea6741e1e4a16a22b4b6e9d03dd9d3f6d286da8acc34a06540f456"
+        },
+        {
+          "id": "external-interface:presentation:radix-ui",
+          "before": "608698fc4f7c2f073536cc725a664384cf11d7445e25f3ebf75cdd6c6fb0a566",
+          "after": "530b26cab561d1afd34fbf8e9a225408c96d95205bf731e4b6950309d82921b0"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "9111c04a8eac39a83e4caa50b40b6c60b31779d8b39db11945403b4a5dde9914",
+          "after": "3dee3697027e37dcffc733f77dea3ca7914695800c6a92340a06ccc62bf6befc"
+        },
+        {
+          "id": "external-interface:presentation:react-dom",
+          "before": "3317e507255efce9b63a996bf3bdea7c0bf2740245b2e40aba684a421c3e0072",
+          "after": "a944c548eb221e14776102a0946c17e6f4a2bc8db30483e0211964dc02421e46"
+        },
+        {
+          "id": "external-interface:presentation:react-dom/server",
+          "before": null,
+          "after": "b847035cbe8b2e5be1b64d24adb128e7f46c39395932f0e93db6bfe25d6b10da"
+        },
+        {
+          "id": "external-interface:presentation:remark-gfm",
+          "before": "82b69401552a938dd494e374b5b74bc094c2d764081283f0d3a8035a5a24a962",
+          "after": "2c6790f63da2c3573ce1d186bc6b340e7ea2956c5505a404c79b5181f3f8a624"
+        },
+        {
+          "id": "external-interface:presentation:vitest",
+          "before": "6d4a2fd0375d0e72a51f99f6a456d778b845c5159b254201709798326f1862c4",
+          "after": "9c364d44f7d5df534e17d9e58ee39959c08c17c36695efd63fa4c17b123a0f4f"
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "23872895bc95a579da99fdfb34b9ba3bedfd5f60e17bb4ced0389ea615460dee",
+          "after": "7048841ce4275130743ba22e7ccb7885893cb24d2792804afec68b64946b0eaa"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "96a3926cecd69c78abc72d792ec287925c5ef7d3bf3461882621a8466aae0642",
+          "after": "8627dab330f6462ae7f62be73c4d7e76b014957a4e7d904d9feba7abea1da4e0"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/assistant-ui/elements/media-player.tsx",
+          "before": null,
+          "after": "2d11d6284ffd7f5c017f1b2f6ecca34a7e69475bb94e3c046bfa85d245de1b53"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/assistant-ui/elements/mermaid-diagram.tsx",
+          "before": null,
+          "after": "15a65f0c0943229a4c9bc6577b5141601fe52357791b7ded67030b59600de6e3"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "8ea7673c5a6da8a8394a7b08b9ef746dd47bd90dedcd18c0aa8ea3aba69972c1",
+          "after": "d1a07c3ec2dd33a61dd88eb4e65b570a474148241bef12d915df1a5f4fa8378a"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "07ac3e6d17a687660ef713a0f051bd2a1751a845a70dd3007e78a094036d6505",
+          "after": "eca4d5f1a8d79268003e3c0531b2b999a33a3390bc43641d073b7f6965dad8cd"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "406f93e985311cb6eacdac7bd738b5b89d21ef22f392019f7f3ab0540520562a",
+          "after": "88ff32151fedccd95bff2c5fbf88dd3ee2f9847c8d63f7ff1c4adc060c048bf5"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "7858b93f5058f6a6296b5659d2e681165415b0b69da0dfbd217dc39d6a1ffbe6",
+          "after": "140a239be39b13058e8df8bf6084da7244d1ddf2b312ae2e8c1ee74b50ccc943"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "4883db91f2f86a8fcb6bbd33b5ad19d0b9e883f5c5b48e4dfb933723ecc7901f",
+          "after": "acc6c7e12b9bf96e765164e5fb260db3129db1d3acbd7c2e510949e639dc6e80"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "b5af3571b96726d9d2dc11279061cef8b94eb312b95ee44c04b1cddaa191067c",
+          "after": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "df799bdbf72caeebc0b6143202af97ab32d571e3bdd880701c3f7f455451817d",
+          "after": "dd86a016b4514c99cec017650e83e724ac29062a2ec47afc251841ddb1f7e212"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/ext-apps",
+          "before": null,
+          "after": "08fdde3fd35b200648983f088615b3ccdd49997aa89f256281c7f269b06f4396"
+        },
+        {
+          "id": "runtime-dependency:package.json:beautiful-mermaid",
+          "before": null,
+          "after": "8d2bcdeacf25517c294c45a1ff266684a6364a42976d5c45a6ac70173899d78a"
+        },
+        {
+          "id": "runtime-dependency:package.json:leaflet",
+          "before": null,
+          "after": "626c814e4a45ca3515f9c51c2048c968f67418d7cda87eadda2907edc0033678"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "4dd9c16d8e4a54f034a4de3c184486fbc6f68df9f6570fc6bae009be5ac605c4",
+          "after": "ab609f186b60679ade1751354ebd0e699303c97318faa3a4c21ed0b1bb2e2d9f"
+        },
+        {
+          "id": "transport:src/application/generative-ui.test.ts",
+          "before": "27baa993b24b222ed787025df39181a61ca95837220add38a39e327d4240b330",
+          "after": "9c4aafff3e76beae13ddb422688172bd367e5eff1bccbd9541492fae03c395ea"
+        },
+        {
+          "id": "transport:src/application/generative-ui.ts",
+          "before": null,
+          "after": "f3ed780e28624379805e2ef51ad32789b93033d5248c783ed2bb4caec96efd30"
+        },
+        {
+          "id": "transport:src/integration/business-mcp.ts",
+          "before": "2e5ada5f4b2def36a9cbc41263465f17840720af5100c1522cb277ce3d1c88ed",
+          "after": "96675b8843f05a923a8faf6473051b0e0fe903d0e57afd56083c6c6f741ad507"
+        },
+        {
+          "id": "transport:src/presentation/assistant-ui/elements/image.tsx",
+          "before": null,
+          "after": "8aa88c7bee12ae56d88988e2c1d7390dcc0f7af9ae2ce13a0d9a8fc1d749767b"
+        },
+        {
+          "id": "transport:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": null,
+          "after": "1c4fea8ba659616885845e1767f376360ebb7ad09dc335c129e5ccf0d473a402"
+        },
+        {
+          "id": "transport:src/presentation/assistant-ui/utils/href.ts",
+          "before": null,
+          "after": "4d54efebc698bcd6b6b73cb331376caa3e63f1469da9344544c95f8fe08a33e7"
+        },
+        {
+          "id": "transport:src/presentation/conversation-runtime.tsx",
+          "before": null,
+          "after": "775140fc64a68bbe4a4bad0e0e54492370950de4aa3720fefeec649b7a472385"
+        },
+        {
+          "id": "transport:src/presentation/thread.tsx",
+          "before": "8f84cddfe35059f1943a367bf5d5a8e5b0e5b327b9de25514f54a9de8bfba818",
+          "after": null
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "09fde01f0308c896ec39b4a5a3246cfb66fd03c20fbe4030d12c2a325a8205c6",
+          "after": "1cc60da839e5654c16069b995bf7bd223270a9337dd0a537f12b86c3294e45bf"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
+          "after": "94535e1d13c2c2a71100cdc9927fc42c25d7585210dd4b92b3a27b98793b463b"
+        },
+        {
+          "id": "wire-format:src/presentation/assistant-ui/elements/file.tsx",
+          "before": null,
+          "after": "549033fbbc1f8561313da15f1470e0b74179ab405426cad8b6eabd272c88e30a"
+        },
+        {
+          "id": "wire-format:src/presentation/assistant-ui/elements/image.tsx",
+          "before": null,
+          "after": "a957be4dc0de4029d95c66eb87d50b684bf6b7a621ae792cfaf8548050c6e167"
+        }
+      ]
     }
   ]
 }

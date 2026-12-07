@@ -2,10 +2,10 @@ import { z } from "zod";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
-import { AccessError, type Workforce, type EvidenceDelivery } from "./workforce";
+import { AccessError, hostedTaskTool, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { presentTool, promptUserTool } from "./generative-ui";
-import { pendingPrompt } from "./conversation-contract";
+import { pendingPrompt, pendingPreview, isBrowserPresentationTool } from "./conversation-contract";
 import type {
   ConversationApproval, ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError,
@@ -14,6 +14,7 @@ import type {
 const submittedInput = z.object({
   key: z.string().min(1),
   content: conversationInputParts,
+  documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
 const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
 const computerApprovalInput = z.object({
@@ -158,7 +159,7 @@ function requiredActions(session: AgentSession) {
         computerRequest: request });
     } else if (action.type === "function_call" && action.name === promptUserTool.name) {
       promptActions.push({ callId: action.call_id, turnId: action.turn_id });
-    } else unsupportedActions++;
+    } else if (action.type !== "function_call" || action.name !== hostedTaskTool.name) unsupportedActions++;
   }
   const blocking = session.agent?.tools?.some(tool => tool.type === "function" && tool.name === promptUserTool.name && tool.async !== true);
   return { approvals, unsupportedActions, ...(blocking || promptActions.length ? { promptActions } : {}) };
@@ -166,7 +167,7 @@ function requiredActions(session: AgentSession) {
 
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
-  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined> },
+  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>> },
 ): Promise<ConversationHistory> {
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
@@ -204,21 +205,10 @@ export async function conversationHistory(
     if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
     if (latestTurn && !delegations.length) break;
   }
-  const parentByAgent = new Map<string, NativeTraceItem>();
-  for (const call of delegations) {
-    if (agentsByTurn.get(call.turn_id) !== null) continue;
-    for (const agent of call.recipient_agent_ids ?? (call.recipient_agent_id ? [call.recipient_agent_id] : [])) {
-      if (!parentByAgent.has(agent)) parentByAgent.set(agent, call);
-    }
-  }
-  const items = messages.filter((item) => {
-    if (item.type !== "message") return true;
-    const agent = agentsByTurn.get(item.turn_id);
-    const parent = agent ? parentByAgent.get(agent) : undefined;
-    if (!parent) return true;
-    (parent.messages ??= []).push(item);
-    return false;
-  });
+  // Keep the provider's items and relationships intact. The native UI
+  // converter consumes the same shape during streaming and saved history.
+  const subagentTurns = Object.fromEntries([...agentsByTurn].filter((entry): entry is [string, string] => entry[1] !== null));
+  const items = messages;
   if (scope) {
     const peers = new Map<string, ConversationMessage[]>();
     for (const item of items) {
@@ -251,7 +241,12 @@ export async function conversationHistory(
     ? session.required_actions?.length ? "requires_action" : "in_progress"
     : session.status;
   const executionError = sessionError(session.error);
-  return { status, activeTurnId, latestTurn,
+  // The pinned Managed Sessions call item has no UI resource metadata.
+  // Discover the native MCP catalog only when an actual saved call can render an app.
+  const mcpApps=scope?.mcpApps&&session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe")&&
+    items.some(item=>item.type==="mcp_call"&&item.server_label==="aicafe"&&item.status==="completed"&&!item.failed)
+    ?await scope.mcpApps(session):undefined;
+  return { status, activeTurnId, latestTurn, ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
 }
 
@@ -259,8 +254,12 @@ function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEv
   switch (event.type) {
     case "agent.session.turn.item.added":
     case "agent.session.turn.item.done": {
+      if (event.type === "agent.session.turn.item.added" && event.item.type === "function_call_output" && event.item.status !== "in_progress") {
+        const { id, turn_id, call_id, error, output } = event.item;
+        return { type: event.type, item: { type: "function_call_output", id, turn_id, call_id, output: error == null ? functionOutput(output) ?? null : null, failed: error != null } };
+      }
       const item = visibleItem(event.item, undefined, hosted);
-      if (item) return { type: event.type, item };
+      if (item) return event.type === "agent.session.turn.item.added" ? { type: event.type, item } : { type: event.type, item };
       return;
     }
     case "agent.output.command_execution_output.delta":
@@ -292,13 +291,11 @@ function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEv
       };
     }
     case "agent.session.turn.in_progress":
-      if (!event.turn.subagent_id) return { type: event.type, turn_id: event.turn_id };
-      return;
+      return { type: event.type, turn_id: event.turn_id, ...(event.turn.subagent_id ? { subagent_id: event.turn.subagent_id } : {}) };
     case "agent.session.turn.completed":
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
-      if (!event.turn.subagent_id) return { type: event.type, turn: nativeTurn(event.turn) };
-      return;
+      return { type: event.type, turn: nativeTurn(event.turn), ...(event.turn.subagent_id ? { subagent_id: event.turn.subagent_id } : {}) };
     case "agent.session.requires_action":
       return { type: event.type, ...requiredActions(event.session) };
     case "agent.session.failed":
@@ -374,7 +371,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         // Subscribe before reading persisted state. The provider does not replay deltas.
         const stream = await workforce.agents.subscribe(id, signal);
         const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
-          (_employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer }),
+          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee) }),
           history => emit({ type: "aicafe.session.snapshot", history }));
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
@@ -445,7 +442,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
             await workforce.withEmployeeEvidence(owner, employeeId,
-              (_employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer }),
+              (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee) }),
               history => emit({ type: "aicafe.session.snapshot", history }));
           }
           if (event.type === "agent.session.failed" || event.type === "error") break;
@@ -526,6 +523,12 @@ export async function managedConversationRequest(request: Request, path: string[
         return json(await workforce.saveWidgetInteraction(owner,id,input.data,request.signal));
       }
     }
+    if(operation==="mcp-apps"&&request.method==="POST"){
+      const body=await request.json().catch(()=>null);
+      const params=object(body?.params);
+      if(typeof body?.method!=="string"||!params)throw new AccessError(400,"Invalid native MCP App request.");
+      return await workforce.mcpAppRequest(owner,id,body.method,params,request.signal);
+    }
     if (operation === "feedback") {
       if (request.method === "GET") return json({ feedback: await workforce.conversationFeedback(owner, id, request.signal) });
       if (request.method === "POST") {
@@ -551,7 +554,7 @@ export async function managedConversationRequest(request: Request, path: string[
           const page = await workforce.agents.environmentFiles(session.environment.id, new URL(request.url).searchParams.get("page") ?? undefined, request.signal);
           return json({ files: page.data.map(file => ({ path: file.path, size: file.size_bytes })), next: page.next ?? undefined });
         }
-        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer }));
+        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer, mcpApps: native=>workforce.nativeMcpApps(native,employee) }));
         throw new AccessError(404, "Conversation unavailable.");
       }, request.signal);
     }
@@ -581,16 +584,12 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = toolResult.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
       const { callId, turnId, output } = decoded.data;
-      // Current native blocking functions expose pending IDs in required_actions.
-      // Do not replay items, artifacts and delegated history merely to answer.
       const pending = requiredActions(session).promptActions;
-      if (pending !== undefined) {
-        if (!pending.some(action => action.callId === callId && action.turnId === turnId))
+      if (!pending?.some(action => action.callId === callId && action.turnId === turnId)) {
+        if (pending !== undefined && !session.agent?.tools?.some(tool => tool.type === "function" && tool.async === true && isBrowserPresentationTool(tool.name)))
           throw new AccessError(409, "This question is no longer waiting for an answer.");
-      } else {
-        // Historical asynchronous prompt contracts have no blocking action list.
         const history = await conversationHistory(workforce, session.id, request.signal);
-        if (!history.items.some(item => pendingPrompt(item, history.activeTurnId, history.promptActions) && item.call_id === callId && item.turn_id === turnId))
+        if (!history.items.some(item => (pendingPreview(item, history.activeTurnId) || (pending === undefined && pendingPrompt(item, history.activeTurnId, history.promptActions))) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
           throw new AccessError(409, "This question is no longer waiting for an answer.");
       }
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
@@ -611,7 +610,7 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = submittedInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid message.");
-      await workforce.submitConversation(owner, employee.id, session.id, decoded.data.content, decoded.data.key);
+      await workforce.submitConversation(owner, employee.id, session.id, decoded.data.content, decoded.data.key, ...(decoded.data.documentTool ? [decoded.data.documentTool] as const : []));
       return new Response(null, { status: 202, headers: noCache });
     }
     throw new AccessError(404, "Conversation unavailable.");

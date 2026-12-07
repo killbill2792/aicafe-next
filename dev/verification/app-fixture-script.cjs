@@ -65,14 +65,52 @@ function answered(output) {
   return `Thanks. I'll go ahead with **${output?.choice ?? "that"}** and update you here once it's done.`;
 }
 
-function respond({ agent, session, input, answer, text, present, generated, prompt, approve }) {
+function respond({ agent, session, input, answer, text, present, generated, reasoning, task, prompt, preview, document, approve }) {
   const name = agent?.name;
+  if(input==="Fixture terminal only" || input==="Fixture browser only") {
+    const {id,turn_id}=text("assistant","");
+    const terminal=input==="Fixture terminal only";
+    return [terminal
+      ? {type:"command_execution",id,turn_id,command:"printf synthetic",cwd:"/workspace",duration_ms:10,exit_code:0,output:"synthetic",status:"completed"}
+      : {type:"computer_use_call",id,turn_id,title:"Synthetic website",output:null,status:"completed"},
+      text("assistant",terminal?"Terminal-only report ready.":"Browser-only task ready.")];
+  }
   if(input.includes("UI latency first ")) return [text("assistant","FirstLatencyReply: The fixture received your first message.")];
   if(input.includes("UI latency follow-up ")) return [text("assistant","FollowupLatencyReply: The fixture received your next message.")];
+  // Identical deterministic streaming workload for the three presentation-only test variants.
+  if(input.includes("Fixture glow benchmark ")) {
+    const mode=input.match(/Fixture glow benchmark (static|rotating|stepped20|stepped10|motionpath|reduced)/)?.[1]??"unknown";
+    return [reasoning("Fixture glow reasoning summary"),generated("employee_profile",{}, {name:"Fixture employee"}),text("assistant","Fixture checking inventory","commentary"),text("assistant",("Inventory coverage is stable and replenishment quantities reflect recent usage. Review cold brew and oat milk before the morning rush. ").repeat(6)+"Glow benchmark complete "+mode)];
+  }
+  if(input.includes("Fixture graphical registry")) return [
+    present({_type:"Card",title:"Fixture graphical registry",children:[
+      {_type:"Diagram",code:"flowchart TD\n A[Inventory] --> B[Order]",title:"Synthetic stock"},
+      {_type:"Map",places:[{label:"Fixture café",lat:37.77,lng:-122.42},{label:"Fixture supplier",lat:37.78,lng:-122.41}],route:true}
+    ]}),
+    text("assistant","Graphical registry ready.")
+  ];
   if(input.includes("Fixture native widget report")) return [
+    reasoning("Fixture public reasoning summary"),
+    ...task("Fixture delegated stock analysis"),
+    text("assistant","Fixture progress commentary","commentary"),
+    generated("employee_profile",{}, {name:"Fixture source stock"}),
+    generated("render_spec",{title:"fixture_bound_result",spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Native bound result",value:{$state:"/tools/employee_profile/0/name"}}}}}}),
+    generated("render_spec",{title:"fixture_interactive_spec",spec:{root:"card",state:{reserve:false},elements:{card:{type:"Card",props:{title:"Order quantity"},children:["reserve","quantity","send"]},reserve:{type:"Checkbox",props:{label:"Include reserve",defaultChecked:{$bindState:"/reserve"}}},quantity:{type:"Fact",props:{label:"Calculated order",value:{$calc:"${/reserve} ? 15 : 10"}}},send:{type:"Button",props:{label:"Use order quantity"},on:{press:{action:"sendMessage",params:{text:{$calc:"${/reserve} ? 'Fixture spec quantity 15' : 'Fixture spec quantity 10'"}}}}}}}}),
     generated("render_chart",{spec:{type:"column",title:"Fixture chart",items:[{label:"Coffee",value:42},{label:"Tea",value:12}]}}),
-    generated("show_widget",{title:"fixture_local_state",widget_code:'<style>body{font:16px system-ui}</style><p id="total">Total: 0</p><button id="add">Add locally</button><script>let total=0;document.getElementById("add").onclick=()=>{total+=5;document.getElementById("total").textContent="Total: "+total;genframe.setState({total})}</script>'}),
-    text("assistant","Fixture chart and widget ready.")
+    generated("show_widget",{title:"fixture_local_state",widget_code:'<style>body{font:16px system-ui}</style><p id="total">Total: 0</p><button id="add">Add locally</button><button id="ask">Ask with selection</button><script>let total=genframe.state?.total??0;const display=()=>{document.getElementById("total").textContent="Total: "+total};display();document.getElementById("add").onclick=()=>{total+=5;display();genframe.setState({total})};document.getElementById("ask").onclick=()=>sendPrompt("Fixture widget selection "+total)</script>'}),
+    text("assistant","Fixture chart and widget ready.\n\n![Fixture external image](https://example.invalid/native-image.png)")
+  ];
+  if(input.includes("Fixture editable document")) return [document("document_draft",{title:"Fixture stock draft",markdown:"First version"}),text("assistant","Fixture draft created.")];
+  if(input.includes("Fixture revise editable document")) {
+    const call=session.items.find(item=>item.type==="function_call"&&item.name==="document_draft");
+    if(!call||!session.tools.some(tool=>tool.type==="function"&&tool.name==="update_document_draft")||!input.includes("Owner revised version")) throw new Error("Native update definition or owner state missing");
+    return [document("update_document_draft",{id:call.call_id,title:"Fixture revised stock draft"}),text("assistant","Fixture draft revised.")];
+  }
+  if(input.includes("Fixture preview native widget")) return [preview({widget_code:"<p>Native preview fixture</p>",width:320}),text("assistant","Fixture independent work continued.")];
+  if(input.includes("Fixture revise native presentation")) return [
+    generated("edit_widget",{title:"fixture_local_state",edits:[{old_string:'"Total: "+total',new_string:'"Updated total: "+total'}]},{ok:true,title:"fixture_local_state",version:2,applied:1}),
+    generated("render_spec",{title:"fixture_bound_result",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/label",value:"Updated native bound result"})},{ok:true,title:"fixture_bound_result",version:2,elementCount:1,issues:[],feedback:""}),
+    text("assistant","Fixture native presentation revised.")
   ];
   // The owner's answer to a native approval request, as the employee reads it.
   if (answer?.approval) {
