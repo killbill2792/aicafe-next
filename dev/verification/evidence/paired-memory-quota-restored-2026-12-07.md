@@ -1,0 +1,19 @@
+# Paired acceptance after quota extension — Dec 7, 2026
+[Native execution logs](https://vercel.com/stylits-projects/aicafe-next/GaqqWhBSG3fjbftV1xUNm9GT2Mqe), test commit 7e6767d4516ecfa56fe7ae45d14899b1501b6271, main c3c7a97e48ade5b4cbac04dc86ceee869266b60b. Vitest 3/3 passed, all five primary episodes completed per arm; assertions certify completion, not all behavioral outcomes. Provider quota failure resolved. No owner coaching. Production MCP, live Toast baseline 16/7 unavailable, simulated evidence only, no POS writes. Same role and scenario; default first. Test-only named colleague adapter shared by both arms.
+| Observation | Default | Custom |
+|---|---|---|
+| Completed episodes / sessions | 5/5 / 4 | 5/5 / 4 |
+| Total tokens (cached input) | 1,785,746 (1,506,332) | 2,856,082 (2,564,735) |
+| Private notes | 0 (2 private_notes calls) | 0 (0 calls) |
+| Shared notes | 0 | 1 revision 2, 1762 bytes |
+| Independent follow-up | Agent-created once | None observed; standing fallback |
+| Manual follow-up completed | Yes, own routine | Yes, developer routine |
+| Receipt follow-through | No revised receipt read established in follow-up (trace only Toast + automations.get) | Actual revised source read, 11/12 and $4.91/$4.00 answer markers, note revised |
+| Fresh related case | $7/$6 answer markers | $6 marker, $7 not detected, prior 11/12 marker; full answer correctness not established |
+| Native subagent | No trace observed | spawn_agent, send_input and invoke_agent Bohr |
+| Named peer | 1 attempted | 3 attempted |
+| Named peer adapter | ZodError observed; no successful created peer | ZodError observed; no successful created peer |
+| Professional Skills | Attached, no validated read/apply | Attached, no validated read/apply |
+Native history search/read/list observed across arms; exact private canary absent from fresh recall answer markers, no full confidential recall or privacy proof. Custom note rev1 before change, rev2 after follow-up, source and reconciliation markers, no canary marker; not proof of causal improved transfer. No natural schedule delivery established in this run (manual invocations). Native tool search configured; programmatic tool calling utilization not established. Named peer experiment still blocked by test adapter validation (not a product defect established); earlier recorded regression config 22/22 remains valid for config only. Need capture sanitized Zod issue paths and compare exact provider arguments/schema before next run. No memory strategy causal win; previous comparison reversed token and retention results.
+Default follow-up routine auto_0e16a2b999123164a2b803d400de9895fafcebd9ec73319c33, manual ainv_ad9102d5b95047b49a50f67b603ed3e25d9ff440d8774716ab. Custom standing auto_6b16c4a504e481918cef4025737e06d0, manual ainv_ef5f44d433a0819183308939e079c057. Custom root sess_06e5a2bebf3db043806b16c4a3866c819aaeb3672fb204b4cb, followup turn_06e5a2bebf3db043806b16c584d9c8819a87260e26505f8341. Default source 15de4a1d-0745-4fda-a4f0-58d636d7ddb0, custom 95374568-ad5d-48f9-a2df-cec7621b01e3. Custom shared note note_1cc3af71c685abf649737edb5643ac038c1050ebdc877d89a6278576ee8aec59_6b16568eef848191a68709e327898851.
+Cleanup: both arms shared store empty, source revisions retired, final DB 5 paused / 37 removed / zero active. Four Vercel production environment scopes temporarily moved to exact protected test branch and restored, no production rollout; transient scope window not atomic. Evidence curated from sanitized logs, not verbatim full transcript. Restore branch default build to deterministic regression to avoid accidental live inference.
