@@ -75,6 +75,7 @@ import {
   useRef,
   useState,
   type ComponentType,
+  type CSSProperties,
   type FC,
   type PropsWithChildren,
   type ReactNode,
@@ -183,6 +184,7 @@ const taskAwareGroupBy = (
 export type ThreadProps = {
   components?: ThreadComponents | undefined;
   autoFocus?: boolean | undefined;
+  style?: CSSProperties;
 };
 
 const EMPTY_COMPONENTS: ThreadComponents = {};
@@ -227,19 +229,21 @@ const ThreadHistorySkeleton: FC = () => (
 export const Thread: FC<ThreadProps> = ({
   components = EMPTY_COMPONENTS,
   autoFocus = true,
+  style,
 }) => {
   const isEmpty = useAuiState(isNewChatView);
 
   return (
     <ThreadComponentsContext.Provider value={components}>
-      <ThreadRoot isEmpty={isEmpty} autoFocus={autoFocus} />
+      <ThreadRoot isEmpty={isEmpty} autoFocus={autoFocus} style={style} />
     </ThreadComponentsContext.Provider>
   );
 };
 
-const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
+const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean; style?: CSSProperties }> = ({
   isEmpty,
   autoFocus,
+  style,
 }) => {
   const { Welcome = ThreadWelcome, WelcomeContent, BeforeMessages, AfterMessages, BeforeComposer, AfterComposer, BelowComposer, hideComposer } = useContext(ThreadComponentsContext);
 
@@ -252,6 +256,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
           "color-mix(in oklab, var(--color-muted) 30%, transparent)",
         ["--composer-radius" as string]: "var(--r-lg, 1rem)",
         ["--composer-padding" as string]: "8px",
+        ...style,
       }}
     >
       <ThreadPrimitive.Viewport
@@ -551,12 +556,14 @@ const ThreadSuggestionItem: FC = () => {
 const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
   const { composerLabel, composerPlaceholder, ComposerTriggers } = useContext(ThreadComponentsContext);
   const history = unstable_useComposerInputHistory();
+  const running = useAuiState((s) => s.thread.isRunning);
   return (
     <ComposerPrimitive.TriggerPopoverRoot>
     <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
       <ComposerPrimitive.AttachmentDropzone asChild>
         <div
           data-slot="aui_composer-shell"
+          data-running={running ? "true" : undefined}
           className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]"
         >
           <ComposerPrimitive.Quote className="composer-quote"><ComposerPrimitive.QuoteText /><ComposerPrimitive.QuoteDismiss aria-label="Remove quote">×</ComposerPrimitive.QuoteDismiss></ComposerPrimitive.Quote>

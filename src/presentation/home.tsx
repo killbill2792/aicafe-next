@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode, type CSSProperties } from "react";
 import { Icon } from "./icons";
+import { resolveLook } from "./avatar";
 import { Thread, type ThreadComponents } from "./assistant-ui/elements/thread.aui";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary } from "./rich";
@@ -98,7 +99,9 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   }[summary.kind];
   const gaps = data.decisions.unchecked.length;
 
-  return <Thread autoFocus={showingHome && !top} components={{
+  // Same employee appearance as the existing avatar, passed to the native root as a visual token only.
+  const style = selected ? { "--emp": resolveLook(selected.id, selected.appearance, nav.family).accent } as CSSProperties : undefined;
+  return <Thread style={style} autoFocus={showingHome && !top} components={{
     ...components,
     WelcomeContent: showingHome ? <div className="home">
       <h1 className="greet">{greeting()}</h1>

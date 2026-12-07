@@ -126,6 +126,11 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await expect(page.locator('[data-aui="root"] table')).toContainText("Espresso bar");
   await expect.poll(() => streamPaths().length).toBe(1);
   const lunaStream = streamPaths()[0];
+  const root=page.locator(".aui-thread-root");
+  const employeeTone=()=>root.evaluate(el=>getComputedStyle(el).getPropertyValue("--emp").trim());
+  const lunaAccent=await employeeTone();
+  expect(lunaAccent).toMatch(/^#[0-9a-f]{6}$/i);
+  const shell=page.locator('[data-slot="aui_composer-shell"]');
   // Native commentary is visible as ordinary assistant text, without opening a reasoning disclosure.
   await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
@@ -135,15 +140,30 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await expect(page.locator(".working-pill", { hasText: "Working…" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(1);
+  await expect(shell).toHaveAttribute("data-running","true");
+  await expect(shell).not.toHaveCSS("box-shadow","none");
+  await expect(page.locator(".aui-user-message-content").last()).toHaveCSS("background-image",/linear-gradient/);
+  await expect(page.getByRole("button",{name:"Stop",exact:true})).toHaveCSS("background-image",/linear-gradient/);
+  await page.screenshot({path:path.join(shots,`${testInfo.project.name}-theme-running.png`)});
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I'll post what I find here", { timeout: 20_000 });
   await expect(page.locator(".working-pill")).toHaveCount(0, { timeout: 20_000 });
+  await expect(shell).not.toHaveAttribute("data-running","true");
   await capture(page, "thread-light", testInfo);
+  await page.emulateMedia({colorScheme:"dark"});
+  await expect(root).toHaveCSS("background-color","rgb(0, 0, 0)");
+  expect(await employeeTone()).toBe(lunaAccent);
+  await capture(page,"thread-dark",testInfo);
+  await page.emulateMedia({colorScheme:"light"});
   await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
   await expect(page.locator(".title-pill")).toContainText("Leo");
   await expect.poll(() => streamPaths().length === 1 && streamPaths()[0] !== lunaStream).toBe(true);
+  const avatarAccent=await page.locator(".title-pill .mark").evaluate(el=>getComputedStyle(el).getPropertyValue("--hue").trim());
+  expect(avatarAccent).toMatch(/^#[0-9a-f]{6}$/i);
+  expect(await employeeTone()).toBe(avatarAccent);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect.poll(streamPaths).toEqual([lunaStream]);
+  expect(await employeeTone()).toBe(lunaAccent);
   await expect(page.locator("[data-slot=aui_message-text]", { hasText: "I'll post what I find here" })).toBeVisible();
   await page.reload();
   await expect(page.locator("[data-slot=aui_user-message-root]", { hasText: "pastry waste" })).toBeVisible({ timeout: 30_000 });
@@ -822,6 +842,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
     await page.setViewportSize({width:390,height:590});
     await expect.poll(aligned).toBe(true);
   }
+  await expect(page.locator(".aui-user-message-content").last()).toHaveCSS("background-image",/linear-gradient/);
   await noHorizontalScroll(page);
   await testInfo.attach("owner-ui-latency",{body:JSON.stringify(measurements,null,2),contentType:"application/json"});
   await capture(page,"conversation-latency",testInfo);

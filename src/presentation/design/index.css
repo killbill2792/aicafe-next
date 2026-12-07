@@ -24,6 +24,29 @@
   .app .owner-canvas,.app .owner-canvas>div,.app .owner-canvas-thread,.app .owner-canvas-document{display:contents}
 }
 
+/* Appearance only. Native components retain their DOM, dimensions, scrolling,
+ * indicators and execution. A static glow changes paint, not layout or motion.
+ * Keep employee accents legible with white text, including light custom colours. */
+@layer utilities {
+  .aui-thread-root {
+    --employee-tone: color-mix(in oklab, var(--emp, var(--accent)) 65%, black);
+    --employee-tone: oklch(from var(--emp, var(--accent)) min(l, 0.48) c h);
+    --employee-gradient: linear-gradient(180deg, color-mix(in oklab, var(--employee-tone) 90%, white), var(--employee-tone));
+    background-color: var(--bg);
+  }
+  .aui-thread-root .aui-thread-viewport-footer { background-color: var(--bg); }
+  .aui-thread-root .aui-user-message-content,
+  .aui-thread-root :is(.aui-composer-send, .aui-composer-cancel, button[aria-label="Send direction"]):enabled {
+    background-image: var(--employee-gradient);
+    color: white;
+  }
+  .aui-thread-root [data-slot="aui_composer-shell"] { background-color: var(--surface); }
+  .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"] {
+    border-color: color-mix(in oklab, var(--emp, var(--accent)) 70%, var(--line));
+    box-shadow: 0 0 32px -8px color-mix(in oklab, var(--emp, var(--accent)) 55%, transparent);
+  }
+}
+
 @source "../assistant-ui";
 
 /* The default border colour shadcn's setup gives its components (Tailwind's `border` takes the text colour
