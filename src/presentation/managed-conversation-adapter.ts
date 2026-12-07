@@ -202,7 +202,7 @@ function assistantParts(
       : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
-    const appUri=type==="mcp_call"&&server_label==="aicafe"&&name&&status==="completed"&&!failed&&mcpApps?.[name];
+    const appUri=type==="mcp_call"&&server_label==="aicafe"&&name&&status==="completed"&&!failed&&mcpApps&&Object.hasOwn(mcpApps,name)&&mcpApps[name];
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
       // Provider calls never execute again as browser tools. Owner prompts
       // remain human tool results, not automatically executed tools.

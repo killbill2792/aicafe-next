@@ -523,7 +523,7 @@ export async function managedConversationRequest(request: Request, path: string[
       const body=await request.json().catch(()=>null);
       const params=object(body?.params);
       if(typeof body?.method!=="string"||!params)throw new AccessError(400,"Invalid native MCP App request.");
-      return workforce.mcpAppRequest(owner,id,body.method,params,request.signal);
+      return await workforce.mcpAppRequest(owner,id,body.method,params,request.signal);
     }
     if (operation === "feedback") {
       if (request.method === "GET") return json({ feedback: await workforce.conversationFeedback(owner, id, request.signal) });

@@ -7186,6 +7186,11 @@
           "name": "Native Interactables document lifecycle and Managed Sessions tool update",
           "reference": "https://www.assistant-ui.com/docs/tools/interactables",
           "result": "Reuse unstable_interactableTool, native generated update definition, snapshot formatter and version fold. Existing owner input supplies only the mounted document update definition; native session update preserves unrelated tools and reconstitutes known MCP scope headers. No separate document version store or tool executor. Unknown MCP credentials are not rewritten."
+        },
+        {
+          "name": "Assistant UI MCP Apps and official MCP SDK",
+          "reference": "https://www.assistant-ui.com/docs/tools/mcp-apps",
+          "result": "Use native McpAppRenderer and McpAppsRemoteHost, the existing official MCP server registry, SDK discovery and resource operations. Managed Sessions lacks app metadata; the minimal bridge derives it from the authorized catalog and binds requests to a saved call and existing owner/employee authorization. No arbitrary URL, new credential, renderer, service or state store. App callbacks restricted to explicitly visible read-only tools; write effects remain subject to existing native approval flow."
         }
       ],
       "ownership": "Assistant UI owns presentation and native registry/execution semantics, OpenAI owns conversation and saved items, existing business MCP/grant and dispatch receipt own authorization. No additional storage or service. Existing widget interaction endpoint preserves state per native call including edits. #39 recovery remains distinct.",
@@ -7389,6 +7394,10 @@
         {
           "path": "src/presentation/conversation-runtime.tsx",
           "observation": "d73c289 adapts the upstream toJSONSchema return to a record with object spread; no schema synthesis or change in capability. The exact fingerprint is the only difference from the previously reviewed 94 candidates. Run 47729526789 stopped at the architecture gate."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Native SDK resource fixture exercises discovery, read and explicitly app-visible read-only invocation, foreign resources and write rejection. This is not a live app or browser acceptance result. Run 47731552929 stopped at the architecture gate."
         }
       ],
       "changes": [
@@ -7435,7 +7444,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "e581772364acf492bf0978d083850e83d16d5fbd328eb63283288010a43ab480",
-          "after": "71d7e8b906369d5c561051e0e3b227a1dccbbc8b88b12f2deaf243aad0851781"
+          "after": "c68e4ab7a41b38935f1f2093db4c5dbd85c89a43fef6908024b2db4d2011cad1"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -7445,7 +7454,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "054b300e0efff2b2b67f1f8202002bb3df88ad8df6b3472782ec4c214ce1c4cf",
-          "after": "e603b9ebc8be008d0f04717513f9774102c966d0f3d29828ddaca549f878d7ce"
+          "after": "4633a0b9798b5f620c07f00d536d7efcbda9e6709194b55288bc6c5a04ebf82d"
         },
         {
           "id": "artifact:src/application/generative-ui.test.ts",
@@ -7460,7 +7469,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "aba9927244effdd57c51d1833b8a2a1da237d9851bd18b0fce5d6af25e23c7de",
-          "after": "39cb9181a734db0b8f2fae6ffde9173080749972d807250baffc1f5f7569a882"
+          "after": "c0fde35c6e3f23ae858b4a6ec7d02f9bce3564e29d8dcbb1cdad829d809baedb"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -7470,12 +7479,12 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "5af253a82eddc670168e833f27a974733bf119ae5c1643bc08564a57ba8dc88f",
-          "after": "127d271ac4837dbdb2701c77b2df746c37141363516c505d47c8cea850728889"
+          "after": "1b3e7c0fb80bcdbe979c0c426a25d68397a2992b6fb5a516480798742fef277f"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "438b50c6996a50991d9d42d3455d29ba43b759d0d005064cb71cfcc441481733",
-          "after": "1204a382c4dd1d76bb5f8bbf8abcc62beac650b27a7c8dca70aeff5c9cecf3d1"
+          "after": "31ed3c952f32ec4ab81aad2c5db32b1684dc0c1a0826bddb358fbfc2a24725e6"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/agent-status.aui.tsx",
@@ -7635,7 +7644,7 @@
         {
           "id": "artifact:src/presentation/conversation-runtime.tsx",
           "before": "9cc1d2584fca0a32a45f7cdb7fb488c36e81226c73e3462fb0384ef4a2e4d7fc",
-          "after": "edeff564f4ea3bca564df36e3849bb890bac1ebddc6037ea93ff1f7d03605caf"
+          "after": "2c15c2c0a39ae24e639cbb7ca7a1cd42a6c875a5d19e20f8e59a90681da8beef"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
@@ -7655,12 +7664,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "45e92aa11105f74237a456cd9a4cdd39a57f4b1795dce9d89fd362f193c82ff2",
-          "after": "333d4a4d9ea9bce162228cca4a9e5a182bd5aab2703a3d6dfba92b5e17756b5a"
+          "after": "eb387e0da172f6f94e7ffe6597cad12251a704c578c6a6ee6d044593c5748c8e"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9637dde71cbcf7b24f6bac4ad6cc9800eb29b4363820c1473d6f0e04b9962ebb",
-          "after": "dca51a91b576f721895fe7df7e4f224cf918f6b4a7649be91edba8b53b3c6298"
+          "after": "5a7d8838ca393de7a559e64129d51a3f3a1fdd118c547e07bbec3feca884d9a3"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -7681,6 +7690,11 @@
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
           "before": "7c01f09eb5c8ae3c36d727289df02b18a1da610e5156f2b633b0dcbe73ebb96d",
           "after": "87d582b8af36ce76a38c1cac06893027f8582338e9c3d0ac439bacbc8092db1e"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "5461fc22a50125e203e19e77c82d792c46212b9e0668beee3328fcffb15fe342",
+          "after": "8f8457819102b79e983f368c52f649cd68460bad000bc9a105091096e7832fde"
         },
         {
           "id": "cross-block-use:integration->src/application/generative-ui.ts",
@@ -7711,6 +7725,21 @@
           "id": "external-interface:application:generative-frame/tools",
           "before": "992c9e4bb164ad52f77da0380b57944e3f994df120e3e4d9f3fa48717b6b1dd2",
           "after": "05e448f25e431cfb5326835013d9fd274439d931e55f0a34191da946cb712bd7"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/client/index.js",
+          "before": null,
+          "after": "1ace988befb370d075ddb1fd4253a9f302b6fed5766289b461dadf1b1064c33e"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/inMemory.js",
+          "before": null,
+          "after": "4687ae94ca78cbcc9010d1711b8cdb2912c598563ad2b32c6ebb4c8ff9e8e2c4"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/types.js",
+          "before": null,
+          "after": "9abd0242d1bc5bf70b45186c31666db0204d4c930d2d4b7d70a8f85e6653487b"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/react",
@@ -7795,7 +7824,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "406f93e985311cb6eacdac7bd738b5b89d21ef22f392019f7f3ab0540520562a",
-          "after": "dc6ca7e648eb347f2e4e7b84d1a83f759def1306bdf367fb5f0f7dfba0179850"
+          "after": "0cacb50089d747ec5d27682df99f0035c46fe396b82fcb664cc97fe0b3034f62"
         },
         {
           "id": "public-interface:src/application/generative-ui.ts",
@@ -7805,7 +7834,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "ecb2be5d1b40cde79a2c4fb225492befa868dcd84094afc461f88448dab82934",
-          "after": "98aa9817a702f98ce71b3d7be7bfa9d07279405f976ec94fbeaca7fdbab2bd28"
+          "after": "ee732d3481ec76c9ae58118cf0b5cebe197eb7052ae13498d64f92338509158b"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
@@ -7825,7 +7854,7 @@
         {
           "id": "transport:src/integration/business-mcp.ts",
           "before": "2e5ada5f4b2def36a9cbc41263465f17840720af5100c1522cb277ce3d1c88ed",
-          "after": "a8bc4f62de3e9b9282852192279778e1ff2b9f05f74636ec369b346bff2b3a8d"
+          "after": "96675b8843f05a923a8faf6473051b0e0fe903d0e57afd56083c6c6f741ad507"
         },
         {
           "id": "transport:src/presentation/assistant-ui/elements/image.tsx",
@@ -7843,6 +7872,11 @@
           "after": "4d54efebc698bcd6b6b73cb331376caa3e63f1469da9344544c95f8fe08a33e7"
         },
         {
+          "id": "transport:src/presentation/conversation-runtime.tsx",
+          "before": null,
+          "after": "775140fc64a68bbe4a4bad0e0e54492370950de4aa3720fefeec649b7a472385"
+        },
+        {
           "id": "transport:src/presentation/thread.tsx",
           "before": "8f84cddfe35059f1943a367bf5d5a8e5b0e5b327b9de25514f54a9de8bfba818",
           "after": null
@@ -7851,6 +7885,11 @@
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "51c40b474d3dce7d33bad136e4f6e8fb27d791c15c72531cceae019c8623ba09",
           "after": "a961c81d0ca1bd0234df64dc9df90937ad79632a687cb86fc8cf65980a86a997"
+        },
+        {
+          "id": "wire-format:src/integration/business-mcp.ts",
+          "before": null,
+          "after": "0eff4b30981fc0e64c951b43de45dbeba066201921427477aa305634b111a724"
         },
         {
           "id": "wire-format:src/presentation/assistant-ui/elements/file.tsx",
