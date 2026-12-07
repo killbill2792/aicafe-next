@@ -103,7 +103,7 @@ it("real provider through the actual staged application connector with disposabl
   expect(stopped).toBe(true);
   for(const id of sessions){const s=await native(id);expect(s.status).toBe("idle");expect(s.agent.tools.some(t=>t.type==="memory"||t.type==="history")).toBe(false);}
   log("revocation",{stopped,learningDetached:true});log("PASS",{rootTurns:4,hostedChildren:1,originApprovals,computerCalls:computerCount});
- }catch(e){failure=e;log("ERROR",{phase,...safe(e)});}
+ }catch(e){failure=e;log("ERROR",{phase,...safe(e),...(phase==="db"?{diagnostic:String(e.stderr??e.message).slice(0,350)}:{})});}
  finally{
   vi.restoreAllMocks();
   if(pg){

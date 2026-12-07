@@ -33,10 +33,16 @@ async function startPostgres() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aicafe-pg-"));
   const port = await freePort();
   // PostgreSQL refuses to run as root; containers that run as root use the postgres account.
-  const asServer = (bin, args) => process.getuid?.() === 0
-    ? execFileSync("runuser", ["-u", "postgres", "--", bin, ...args], { stdio: "ignore" })
-    : execFileSync(bin, args, { stdio: "ignore" });
-  if (process.getuid?.() === 0) execFileSync("chown", ["postgres", dir]);
+  const embedded=!!process.env.PR45_TEST_PG_BIN;
+  const asServer = (bin, args) => embedded
+    ? execFileSync(bin,args,{cwd:"/tmp",...(process.getuid?.()===0?{uid:65534,gid:65534}:{}),stdio:["ignore","pipe","pipe"]})
+    : process.getuid?.() === 0
+      ? execFileSync("runuser", ["-u", "postgres", "--", bin, ...args], { stdio: "ignore" })
+      : execFileSync(bin, args, { stdio: "ignore" });
+  if (process.getuid?.() === 0) {
+    if(embedded)fs.chownSync(dir,65534,65534);
+    else execFileSync("chown", ["postgres", dir]);
+  }
   asServer(pgBin("initdb"), ["-D", path.join(dir, "data"), "-U", "postgres", "--auth=trust", "-E", "UTF8"]);
   asServer(pgBin("pg_ctl"), ["-D", path.join(dir, "data"), "-l", path.join(dir, "log"), "-o", `-p ${port} -k ${dir} -c listen_addresses=127.0.0.1`, "-w", "start"]);
   const { Client } = require(path.join(root, "node_modules/pg"));
