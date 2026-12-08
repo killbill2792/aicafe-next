@@ -342,6 +342,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(memory(3)).not.toBe(memory(5));
     expect(history(3)).not.toBe(history(0));
     expect(history(3)).not.toBe(history(5));
+    expect([0, 1, 2, 3, 4, 5].map(i => resources.get(memory(i))?.metadata.scope))
+      .toEqual(["work", "work", "work", "private", "private", "private"]);
+    expect(sessions.every(session => !session.agent.tools.find(tool => tool.type === "memory")?.instructions)).toBe(true);
     expect(sessions[3].metadata).toMatchObject({ aicafe_memory_scope: "private", aicafe_history_scope: "private" });
     expect(sessions[0].metadata).toMatchObject({ aicafe_memory_scope: "work", aicafe_history_scope: "shared" });
     expect(resources.size).toBe(9);

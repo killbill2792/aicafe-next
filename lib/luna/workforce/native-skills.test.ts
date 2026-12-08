@@ -241,11 +241,10 @@ it("preserves explicitly configured native memory and history stores across fres
   expect(nativeTools.filter(t => t.type === "memory")).toHaveLength(1);
   expect(nativeTools.filter(t => t.type === "history")).toHaveLength(1);
   expect(nativeTools.find(t => t.type === "memory")).toEqual({ type: "memory", store_id: memory.id });
-  const sharedMemory = agents.learningTools(tools, { memory: memory.id, history: history.id, memoryScope: "cafe", historyScope: "cafe" }).find(t => t.type === "memory");
-  expect(sharedMemory).toMatchObject({ store_id: memory.id, instructions: expect.stringContaining("employee-specific instructions, preferences and confidential or private information out of it") });
-  expect(sharedMemory).toMatchObject({ instructions: expect.stringContaining("shareable verified experience and corrections only") });
+  expect(nativeTools.find(t => t.type === "memory")).not.toHaveProperty("instructions");
   const personalWorkTools = agents.learningTools(tools, { memory: memory.id, history: history.id, memoryScope: "work", historyScope: "shared" });
   expect(personalWorkTools.find(t => t.type === "memory")).toEqual({ type: "memory", store_id: memory.id });
+  expect(personalWorkTools.find(t => t.type === "memory")).not.toHaveProperty("instructions");
   expect(personalWorkTools.find(t => t.type === "history")).toEqual({ type: "history", store_id: history.id });
 });
 

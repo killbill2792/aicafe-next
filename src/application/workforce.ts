@@ -3,7 +3,7 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
-import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn, type LearningScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
+import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn, type LearningScope, type MemoryScope, type HistoryScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
@@ -35,7 +35,7 @@ const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIErro
 const delegatedOwner = (employee: Employee): Owner => ({ businessId: employee.business_id, userId: employee.authorized_by });
 const scope = (employee: Employee) => ({ business_id: employee.business_id, employee_id: employee.id });
 const presentationRequest = z.object({ kind: z.enum(["work", "conversation", "peer"]), requesterId: z.uuid(), id: z.uuid() });
-function sessionLearningScopes(kind: string): { memory: LearningScope; history: LearningScope } {
+function sessionLearningScopes(kind: string): { memory: MemoryScope; history: HistoryScope } {
   if (kind === "conversation") return { memory: "private", history: "private" };
   if (kind === "work") return { memory: "work", history: "shared" };
   if (kind === "peer") return { memory: "work", history: "work" };
@@ -849,6 +849,8 @@ export class Workforce {
 
   private learningIdentity(employee: Employee, learningScope: LearningScope, kind: LearningStoreKind) {
     const owner = delegatedOwner(employee);
+    // Café-scoped memory is legacy business-shared memory; café-scoped history
+    // remains employee-specific. Only the explicit shared history scope is cross-employee.
     const shared = (kind === "memory" && learningScope === "cafe") || (kind === "history" && learningScope === "shared");
     const metadata: Record<string, string> = shared
       ? { business_id: employee.business_id, scope: learningScope, resource: kind }
@@ -885,7 +887,7 @@ export class Workforce {
     return this.agents.verifyLearningStore(kind, resource.id, metadata);
   }
 
-  private async learningResources(employee: Employee, memoryScope: LearningScope, historyScope: LearningScope,
+  private async learningResources(employee: Employee, memoryScope: MemoryScope, historyScope: HistoryScope,
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>): Promise<LearningStores> {
     const owner = delegatedOwner(employee);
     const result = await this.store.lock([employee.business_id, employee.id], async connection => {
