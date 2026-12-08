@@ -9928,12 +9928,12 @@
         {
           "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
-          "after": "9c7fca1a83f49073b045c976b50f0b47e37cfaf6d9822e90c6e3c128c13a333d"
+          "after": "f1953bcf84846fc1784d2558dec49c6cdc8b1d4a03c8bbdb932e029e01232ab6"
         },
         {
           "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
-          "after": "9c7fca1a83f49073b045c976b50f0b47e37cfaf6d9822e90c6e3c128c13a333d"
+          "after": "f1953bcf84846fc1784d2558dec49c6cdc8b1d4a03c8bbdb932e029e01232ab6"
         }
       ]
     },
@@ -9944,7 +9944,7 @@
       "disposition": "material",
       "necessity": "The production investigation recorded 337,117 logical input tokens, including 84,386 uncached tokens, a 26,820-byte Toast operations catalogue and a 65,539-byte menu-items response. The application also appended the full employee responsibility text to each session even though the same text was already stored on the saved agent; OpenAI explicitly appends session instructions to saved base instructions. Conversation reuse must remain within the existing native Agents API session rather than create a second Responses API transcript owner.",
       "ownership": "OpenAI Managed Agents owns saved employee instructions, per-session additional instructions, durable session history, native compaction, prompt caching and deferred tool discovery. The official MCP SDK exposes read-only Toast operations; the existing thin Toast connector remains responsible only for verified location/permission checks, provider request semantics, pagination and complete source payload preservation.",
-      "replacementImpact": "Replace the model-facing toast_operations catalogue result and toast_read arbitrary endpoint selector with fixed read-only operation tools discovered through native MCP tool search. Remove the duplicate saved responsibility from each session's appended instructions; repair missing saved-agent base instructions before session creation and append only session-specific presentation guidance. Keep the same native session and send only new message events; no previous_response_id, transcript replay, custom cache, compactor, tool router or second state store. Remove generic PTC coaching repeated across Toast tool descriptions because native PTC/tool discovery are already available; keep provider contracts and complete source records.",
+      "replacementImpact": "The model-facing toast_operations catalogue result and generic toast_read endpoint selector are replaced by fixed read-only Toast MCP tools discovered through the Agents API's native MCP discovery. The application no longer returns the 26,820-byte operation catalogue as a tool result. The menu-item collection contract instructs the model to inspect returned fields before requesting individual detail records, while preserving complete provider payloads and pagination. Saved employee responsibility remains on the saved agent as base instructions; each session appends only session-specific presentation guidance, avoiding a repeated responsibility block. Existing native deferred function discovery, tool_search, session state and prompt caching remain in use.",
       "authorization": "Owner/CTO explicitly directed implementation in PR #53 on 2026-12-08. No production data, credentials, database schema, or live business records were changed.",
       "capabilities": [
         "managed-sessions-and-history",
@@ -9953,56 +9953,62 @@
       ],
       "nativeAlternatives": [
         {
-          "name": "OpenAI Agents API saved agents and sessions",
-          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
-          "result": "Use saved-agent instructions as the reusable base and append only session-specific presentation guidance; the native session retains conversation history and compaction."
-        },
-        {
-          "name": "OpenAI native MCP tool discovery",
-          "reference": "https://developers.openai.com/api/docs/guides/tools-connectors-mcp",
-          "result": "The Agents API discovers MCP tools on demand; fixed endpoint tools avoid returning the complete 26.8 KB operation catalogue as a tool result."
+          "name": "OpenAI Agents API native MCP discovery",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-tool-search",
+          "result": "The Agents API automatically discovers MCP tools on supported models/providers; MCP tools are deferred natively and do not require a custom catalogue result or an app-owned MCP tool_search wrapper. The Responses API defer_loading instructions do not apply to Agents API MCP servers."
         },
         {
           "name": "OpenAI Programmatic Tool Calling",
           "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling",
-          "result": "Native programmatic execution remains available by default for eligible multi-tool work; no custom executor or repeated generic routing instructions are introduced."
+          "result": "Agents API PTC is enabled by default and can invoke MCP tools. It is appropriate for a bounded predictable join/aggregation when the program can return a smaller structured result; use a specific stage, exact eligible tools, output shape and stop/failure conditions. Generic PTC coaching is not sufficient. This PR does not claim PTC was selected on the incident."
+        },
+        {
+          "name": "OpenAI Agents API session configuration",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "Saved-agent instructions are reusable base instructions; session-level instructions are appended for that session. Native sessions retain their history and should not be replaced with a custom transcript replay path."
         }
       ],
       "evidence": [
-        {
-          "path": "docs/issue-21-token-usage-findings-dec8.md",
-          "observation": "Production request/session/turn identifiers, 337,117 logical input tokens, cached and uncached breakdown, oversized Toast operation/menu result sizes, and native-only reduction gates."
-        },
-        {
-          "path": "docs/native-openai-trace-audit.md",
-          "observation": "Recorded production sessions and eager/deferred tool-definition evidence; confirms saved instructions and prompt/tool configuration must be checked against the actual session."
-        },
-        {
-          "path": "src/application/workforce.ts",
-          "observation": "Before: saved employee responsibility text was appended again to every new session alongside presentation guidance. After: only presentation guidance is appended."
-        },
-        {
-          "path": "src/ai/managed-agents.ts",
-          "observation": "Existing native session message events send only new input. Missing saved-agent instructions are now reconciled once before session creation; existing provider session history is not replaced."
-        },
-        {
-          "path": "src/integration/business-mcp.ts",
-          "observation": "The old catalogue/selector is replaced by separately named read-only Toast MCP tools; repeated generic PTC coaching is removed from every tool description."
-        },
-        {
-          "path": "src/integration/pos/toast/live-read.server.ts",
-          "observation": "Existing Toast location, credential, permission, pagination, response retention and authorization fences remain the sole provider connector boundary."
-        },
-        {
-          "path": "src/ai/managed-agents.test.ts",
-          "observation": "Regression verifies only new user messages are submitted to one native session and a null saved-agent instruction field is repaired."
-        },
-        {
-          "path": "src/business/business-records.test.ts",
-          "observation": "Actual Workforce session creation fixture asserts that session-specific presentation instructions do not repeat the saved role/objectives."
-        }
+        "Production trace R13851e43e3 / session sess_0c7f3d96e83606e5806b17474f5ec8819a9eb7a75fee469736 / root turn turn_0c7f3d96e83606e5806b174752eab0819ab0158ade15e72921 recorded 337,117 logical input tokens, including 252,731 cached and 84,386 uncached input tokens.",
+        "The prior causal audit observed 58 toast_read calls, 32 repeated argument sets, approximately 2.78 MB of serialized Toast results, a 26,820-byte toast_operations result, a 65,539-byte config/v2/menuItems result, repeated menu-item detail reads, and one failed menus/v3/menus attempt. Exact per-request attribution remains pending the OpenAI Platform export.",
+        "The new MCP server registers 74 fixed read-only Toast operations from the existing verified endpoint inventory; toast_locations no longer returns the operation catalogue. Existing provider request, authorization, pagination and complete-payload handling remain in the connector.",
+        "Workforce session creation reconciles saved-agent responsibility instructions and passes only presentationInstructions() as session-level instructions. The business-records regression test asserts that saved responsibility is not duplicated in the session-level field.",
+        "ManagedAgents.createSession no longer defaults to re-sending the generic employeeInstructions block; native saved-agent instructions remain the reusable base. Existing session history is preserved; steer sends only the new input.",
+        "The configured prompt_user, preview_widget and document-draft function definitions use native defer_loading and tool_search. Production session readback for the exact incident must still confirm that historical eager prompt_user schemas were not retained in the incident session.",
+        "The previous native PTC probes did not select an exec/program item on the inventory task. PTC remains a provider capability, not a demonstrated reduction for this incident.",
+        "No production token reduction is claimed until the same read-only question is rerun after merge and the resulting OpenAI request usage is exported."
       ],
       "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "0205884db6f388c7edd7f0af1309a19faad844b2c1064ad143a385686698c2fc",
+          "after": "80a61e2d73f3e65494e1199e7bbbb0d93d60dcd52c2e101a13cdb814a6558ed3"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "c13299ed566873ee6315f96fb3b20823a9ab7fca45bac192e089a6da77fb6db8",
+          "after": "0ceb68429e0c317c9881c8967d5db904824d6fa56b83774d40a629d42c59562d"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "1266ade774be52eeab5e8a15d6a5bcc36e9658ccd02c7db0d1ae65119f5a7c3c",
+          "after": "4a98c3cc7a14f3b058520985227d78197a9e59b11311e3ec0ca6048c620c3641"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
+          "after": "8eb48969e55639f748e80dd829b200a4f88747e5b63b42b8f64d2f082ffbc84a"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
+          "after": "76f92ee1b13812c52ff9d282f4952dcfbc48dcce41a4e99d4278d1214fd24c1f"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2",
+          "after": "d88f94339fc4c115c50a96fac36aa32bc307b955ebafc701feefe3c20e25b190"
+        },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1",
@@ -10014,19 +10020,14 @@
           "after": "cc96165c45ed35778034742362a18da830236449fece3a1d0641b23f0086cbb2"
         },
         {
-          "id": "artifact:src/integration/pos/toast/readOperations.ts",
-          "before": "e139f1bb56fa290ec04cc252370f832c7dcd3539e0a3ffe4a742a26f1bfe7709",
-          "after": "98d4eb38864e090045d45d1a99642205059cef5b109a982e64cf3972ea91cb9d"
-        },
-        {
           "id": "artifact:src/integration/pos/toast/live-read.test.ts",
           "before": "7f8a817def3b74d64a9c763eee9168a6c8ab43c3c573955482bc15956c5f8601",
           "after": "ce8d2aeef3c9084565f1f1e831119a58c50338d3093c91e5d8ef50bb5ae90bfe"
         },
         {
-          "id": "artifact:src/integration/business-mcp.test.ts",
-          "before": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2",
-          "after": "927820ecbf5b65823e0924f5df7246cc18167229398d7d659c8c89228b47fce9"
+          "id": "artifact:src/integration/pos/toast/readOperations.ts",
+          "before": "e139f1bb56fa290ec04cc252370f832c7dcd3539e0a3ffe4a742a26f1bfe7709",
+          "after": "98d4eb38864e090045d45d1a99642205059cef5b109a982e64cf3972ea91cb9d"
         },
         {
           "id": "artifact:tests/business-intelligence/evidence.test.mjs",
@@ -10034,29 +10035,14 @@
           "after": "62fb8f04f77ff23bed61fd95109b35dbe1014c2cd1dfe70a724d66bd731762e4"
         },
         {
-          "id": "artifact:src/application/workforce.ts",
-          "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "c8d41c3c0606ca360d4329a01f482c166e7675078d7bf7fba602c2bc898c0a17"
-        },
-        {
-          "id": "artifact:src/ai/managed-agents.ts",
-          "before": "1266ade774be52eeab5e8a15d6a5bcc36e9658ccd02c7db0d1ae65119f5a7c3c",
-          "after": "8592e4d72922951a8ad0f8bb57d545a92829eb1fd2c108b4d6df842154592c18"
-        },
-        {
-          "id": "artifact:src/ai/managed-agents.test.ts",
-          "before": "c13299ed566873ee6315f96fb3b20823a9ab7fca45bac192e089a6da77fb6db8",
-          "after": "44e3a7996f66661be6707938e98b9d25b1a6d14fd2a28d89ce00b6749f573dbe"
-        },
-        {
-          "id": "artifact:src/business/business-records.test.ts",
-          "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
-          "after": "76f92ee1b13812c52ff9d282f4952dcfbc48dcce41a4e99d4278d1214fd24c1f"
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "8627dab330f6462ae7f62be73c4d7e76b014957a4e7d904d9feba7abea1da4e0",
+          "after": "5f6aee1db40e2959667e8d040b9518c934529bbd5ffe292b683052210aad0208"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "eca4d5f1a8d79268003e3c0531b2b999a33a3390bc43641d073b7f6965dad8cd",
-          "after": "4eefa6cee21ece79f76857af71f2d977b199e0a2994cf205f5276d3e94297c94"
+          "after": "b1fdb2874e5aa11e16bc3fc16532ded9a98480c3164c0af7571f96f915c8feec"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
