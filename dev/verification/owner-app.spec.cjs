@@ -1442,7 +1442,7 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   expect((await proof()).children).toHaveLength(before.children.length);
   await expect(page.getByRole("button",{name:"Open computer",exact:true})).toHaveCount(0);
   const rootUrl=page.url();
-  const fixtureBase=process.env.OWNER_APP_AGENTS.replace(/\\/v1$/, "");
+  const fixtureBase=process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "");
   const armed=await request.post(fixtureBase+"/fixture/require-owner-disconnect",{data:{root}});
   expect(armed.status()).toBe(204);
   const handoffResponse=page.waitForResponse(response=>
