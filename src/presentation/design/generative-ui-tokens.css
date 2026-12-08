@@ -26,9 +26,7 @@
   --chart-5: var(--fg-3);
 }
 [data-aui="root"] { --accent: var(--hover); }
-.aui-thread-root [data-aui="root"], .aui-thread-root [data-gf-spec] {
-  --chart-1: var(--primary);
-}
+.aui-thread-root { --chart-1: var(--primary); }
 
 /* 2. The entry's own theme variables (success and warning colours, the Card panel fill), light and dark. */
 [data-aui="root"] {
