@@ -18,6 +18,8 @@ const workforceSkillTemplate = "fixture-professional-skills-template";
 const workforceSkillRefs = ["experiential-learning","finance","general-management","operations","people-management","revenue-growth"].map(name => ({type:"skill_reference",skill_id:"fixture-"+name,version:"1",name:"cafe-"+name,description:"Recorded professional Skill"}));
 
 function pgBin(name) {
+  const embedded = path.join(root, 'node_modules/@embedded-postgres/linux-x64/native/bin', name);
+  if (fs.existsSync(embedded)) return embedded;
   for (const dir of ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/local/bin", "/usr/bin"]) {
     if (fs.existsSync(path.join(dir, name))) return path.join(dir, name);
   }
@@ -1105,7 +1107,7 @@ async function verifyHostedTaskSecurity(app,{bearer,ids}) {
   log("PASS");
 }
 
-module.exports = { startApp, seed, verifyEmployeeMcp, verifyHostedTaskSecurity, ownerEmail, ownerPassword, businessId };
+module.exports = { startPostgres, startSupabase, ownerId, startApp, seed, verifyEmployeeMcp, verifyHostedTaskSecurity, ownerEmail, ownerPassword, businessId };
 
 if (require.main === module) {
   (async () => {
