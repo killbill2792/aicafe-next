@@ -9435,13 +9435,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "CI 47959324131 native control passed on desktop/mobile; app held first send lacks native cancellation/indicator. Retire six injected CSS benchmark modes; verify shipped motion path and reduced motion, root theme aliases, stable geometry and native button hit target. Preserve other journeys. New head untested."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Remove redundant browser-intercepted SSE reconnect test, retain all three real provider-route recovery cases with focus, draft, stable node and fresh reader checks. Assert actual iframe native theme changes in place. Native indicator still required before receipt; active cancellation separately verified."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129",
-          "after": "ab0578e84aedbab3c3e13b0d90842418b524ff3a57cb4837c05eab24ee0d5db4"
+          "after": "f381f00a6c22c80596fef06ebc961d10c1cac2d5219dc119dd4d663724253b11"
         }
       ]
     },
@@ -9502,6 +9506,10 @@
         {
           "path": "src/presentation/design/system.css",
           "observation": "Remove 27 old selector/property/keyframe lines; shared prose img remains; active native glow untouched."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Remove unreferenced ExternalStore threadList option and extras. The outer RemoteThreadListRuntime owns list and pagination. Common tool result transport used by both native tool UI and Home, preserving exact provider call and turn checks. Native pending assistant placeholder derives from existing real submitting flag; expose session-wide cancel only for known native running history. Pinned OpenAI 7.71.0 agents.ts SessionInputParamAgentSessionInputCancel has no turn_id. No deferred cancellation, no extra state, no claim pre-ack stop works."
         }
       ],
       "changes": [
@@ -9513,7 +9521,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "9211a289da576f6bea944c740d6d64006a0e1f05670a266ecf400ab3290d1796",
-          "after": "acb81917eb4d30976e4d8ef0bb79dd9b32993a74263b2ac3cac86de1d34ded11"
+          "after": "76744c417bb3a45125cc672205e8ec643425d7fa039fddf7a53bab04a04de33c"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -9588,6 +9596,46 @@
           "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
           "before": "9a9ad6570cd80b4d474fb16f2dbf7631034d68028ce57b5ac623fb4a3ce29855",
           "after": "ec2c66230c82aff2114024587e7cc1b6070b7700124227a11bfde1b6d7737f34"
+        }
+      ]
+    },
+    {
+      "id": "native-owner-transport-and-catalog-reuse-dec7",
+      "title": "Reuse the authorized native result transport and confirmed employee read",
+      "owner": "presentation",
+      "necessity": "Both Home and in-thread tool result callers POST identical native call and turn identity to same authorized endpoint; no second serialization path needed. Catalog failure was fetching the employee list again after a successful independent employee read.",
+      "ownership": "Native OpenAI result and session identity remain authoritative; one transport helper in existing presentation adapter; Home still performs its own catalog scope and confirmation.",
+      "replacementImpact": "Delete duplicated result request construction and redundant successful employee fetch on catalog failure; preserve fresh employee read if original read failed, existing authorization and two distinct contexts. No new dependency or product runtime.",
+      "authorization": "Owner expressly requested remove confirmed redundancy; no production deployment or merge until exact checks.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Pinned ExternalStoreRuntime onAddToolResult",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/%40assistant-ui/core%400.3.38/packages/core/src/runtimes/external-store/external-store-thread-runtime-core.ts",
+          "result": "Native handler forwards result to adapter; Home outside selected thread uses identical authorized transport, not fake native call."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Reuse confirmed employee response on separate catalog failure, retry only when no successful response. Both native thread and Home use same result transport, retain distinct acknowledgment projection until saved native result."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "e10aac8c0377feccca2d7876efd27dc726cda0e94cfdb84397183959c010d6c7",
+          "after": "0c404806382ef17ac1bfea60ec856a5a3f52e769725ff98127472677a61dfb91"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "02a6b12dd545facbdf8ba98119c439d0c1f7911852fa9f2b278406843867e126",
+          "after": "7e486d6427a023edd8ef4d9b381b1c8c6e2d2913204fc12c78a6a763f1d76992"
         }
       ]
     }
