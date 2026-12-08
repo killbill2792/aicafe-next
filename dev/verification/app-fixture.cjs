@@ -883,10 +883,12 @@ async function seed(app) {
   // Seed provider-owned fixture notes through the actual SDK, not Supabase.
   const OpenAI = require("openai").default;
   const sdk = new OpenAI({apiKey:"fixture-key",baseURL:app.agents.url,maxRetries:0});
-  const cafeMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "cafe" && store.metadata.business_id === businessId);
-  if (!cafeMemory) throw Error("The native café memory was not attached");
+  const workMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "work" && store.metadata.employee_id === ids.Luna);
+  const privateMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "private" && store.metadata.employee_id === ids.Luna);
+  if (!workMemory || !privateMemory) throw Error("Native employee and owner-private memories were not attached");
   for (const [path,content] of [["sales.md","Count card tips separately from sales"],["banking.md","Bank deposits land two working days after Square payouts"]])
-    await sdk.beta.agents.memoryStores.notes.create(cafeMemory.id,{path,content});
+    await sdk.beta.agents.memoryStores.notes.create(workMemory.id,{path,content});
+  await sdk.beta.agents.memoryStores.notes.create(privateMemory.id,{path:"owner-private.md",content:"Synthetic owner-only preference: keep this note out of shared work history."});
   const {rows:[legacy]}=await app.pg.db.query("select count(*)::int as total from aicafe_workforce.lessons");
   if (legacy.total !== 0) throw Error("Native owner journey must not write Supabase lessons");
   // Some work is still running when the owner opens the app.
@@ -919,8 +921,8 @@ async function verifyEmployeeMcp(app) {
       assert.ok(tools.some(tool => tool.name === "employee_profile"));
       assert.ok(!tools.some(tool => tool.name === "query_business"));
       assert.ok(!tools.some(tool => tool.name === "edit_widget"), "Legacy unbound MCP transport must not advertise stateful edits");
-      for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"])
-        assert.ok(!tools.some(tool => tool.name === name), "Legacy AI memory tool must not be exposed: "+name);
+      for (const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes","remember_cafe_knowledge","revise_cafe_knowledge"])
+        assert.ok(!tools.some(tool => tool.name === name), "Unbound MCP must not expose private-note or shared-write tools: "+name);
       for (const name of ["employee_profile"]) {
         const result = await client.callTool({ name, arguments: {} });
         assert.equal(result.isError ?? false, false, `Authorized ${name} must be available`);
@@ -952,7 +954,11 @@ async function verifyEmployeeMcp(app) {
       await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),{
         requestInit:{headers:{...tool.transport.headers,Authorization:"Bearer "+credential.auth.token}}
       }));
-      assert.ok((await client.listTools()).tools.some(t=>t.name==="edit_widget"));
+      const scopedNames=(await client.listTools()).tools.map(t=>t.name);
+      assert.ok(scopedNames.includes("edit_widget"));
+      assert.ok(scopedNames.includes("remember_cafe_knowledge"));
+      assert.ok(scopedNames.includes("revise_cafe_knowledge"));
+      assert.ok(!scopedNames.includes("private_notes"));
     }
     const execute=async(index,name,args)=>{
       const s=scopedSessions[index];
@@ -969,7 +975,22 @@ async function verifyEmployeeMcp(app) {
     const spec={root:"fact",elements:{fact:{type:"Fact",props:{label:"Stock",value:"10"}}}};
     assert.equal((await execute(0,"render_spec",{title,spec})).version,1);
     assert.equal((await execute(0,"render_spec",{title,patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"15"})})).version,2);
-    console.log("Native presentation MCP: real app route, separate session scopes, widget edit and spec patch passed");
+    const ownerSession=[...app.agents.api.sessions.values()].find(s=>s.metadata.kind==="conversation");
+    assert.ok(ownerSession,"Owner-private conversation fixture exists");
+    const ownerTool=ownerSession.tools.find(t=>t.type==="mcp"&&t.server_label==="aicafe");
+    const ownerCredential=app.agents.api.credentials.get(ownerTool.credential_id);
+    const ownerClient=new Client({name:"native-owner-private-scope",version:"1.0.0"});
+    try {
+      await ownerClient.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),{
+        requestInit:{headers:{...ownerTool.transport.headers,Authorization:"Bearer "+ownerCredential.auth.token}}
+      }));
+      const ownerNames=(await ownerClient.listTools()).tools.map(t=>t.name);
+      assert.ok(ownerNames.includes("cafe_knowledge"));
+      assert.ok(!ownerNames.includes("remember_cafe_knowledge"));
+      assert.ok(!ownerNames.includes("revise_cafe_knowledge"));
+      assert.ok(!ownerNames.includes("private_notes"));
+    } finally { await ownerClient.close(); }
+    console.log("Native presentation MCP: work-only shared knowledge writes, owner-private read-only scope, widget edit and spec patch passed");
   } finally {
     for(const client of clients) await client.close();
     // These are disposable provider fixture items, not production records.
