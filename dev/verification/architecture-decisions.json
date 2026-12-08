@@ -9740,7 +9740,7 @@
           "observation": "Extend existing native SDK fetch fixture: concurrent distinct owners, exact bearer and selected workspace, one auth/membership/profile sequence per owner, unauthorized workspace rejection, current RLS simulation after revoke. Existing disposable PG fixtures only update mock return shape."
         },
         {
-          "path": "dev/verification/architecture-decisions.json",
+          "path": "dev/verification/architecture-audit.cjs",
           "observation": "CI 47968258731 exact-head inventory emitted 21 final base-to-head candidates. Reconciled intermediate unmerged decisions to actual main-to-final digests, assigned shared business-records test once to the last decision (covers routine and client acceptance), preserved every merged historical decision. No product source, test assertion or gate changes. Fresh CI required."
         }
       ],
