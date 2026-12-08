@@ -7,6 +7,7 @@ import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { presentTool, createPresentationTools, restorePresentationTools } from "../application/generative-ui";
+import { TOAST_LIVE_READ_OPERATIONS, TOAST_READ_REQUEST_CONTRACTS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
 
 
 /** The vocabulary schema as the MCP SDK takes it; the SDK publishes it back as JSON Schema with its recursion intact. */
@@ -14,13 +15,12 @@ const presentSchema = z.fromJSONSchema(presentTool.parameters as Parameters<type
 
 export type ToastLiveInput = {
   restaurantId: string;
-  operation: string;
   entityId?: string;
   query?: Record<string, string>;
 };
 export type ToastLiveTools = {
-  operations: () => Promise<unknown>;
-  read: (input: ToastLiveInput) => Promise<unknown>;
+  locations: () => Promise<unknown>;
+  read: (operation: string, input: ToastLiveInput) => Promise<unknown>;
 };
 
 export async function connectLiveToast(businessId: string): Promise<ToastLiveTools> {
@@ -135,6 +135,21 @@ async function result(work: () => Promise<unknown>, structured = false) {
   }
 }
 
+function toastReadDescription(operation: ToastReadOperation) {
+  const contract = TOAST_READ_REQUEST_CONTRACTS[operation.endpoint];
+  const providerContract = contract ? ` Provider request contract: ${JSON.stringify(contract)}.` : "";
+  const pagination = operation.page
+    ? operation.endpoint === "orders/v2/ordersBulk"
+      ? " Follow nextPageQuery from the provider Link rel=next response exactly; no nextPageQuery means terminal even when the page is full."
+      : " Follow nextPageToken unchanged as query.pageToken; no nextPageToken means terminal."
+    : "";
+  const menuItems = operation.endpoint === "config/v2/menuItems"
+    ? " The collection preserves the provider MenuItem records; inspect them before requesting individual detail records, and request details only when a required field is absent."
+    : "";
+  const entity = operation.scope === "id" ? " Requires the provider entity GUID as entityId." : "";
+  return `Read live, read-only Toast ${operation.endpoint} for a verified restaurant. Preserve original provider fields under payload and return native continuation metadata.${entity}${providerContract}${pagination}${menuItems} Official Toast reference: ${operation.doc}.`;
+}
+
 function businessMcpServer(tools: EmployeeTools): McpServer {
   const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" });
   server.registerTool("employee_profile", {
@@ -143,20 +158,21 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   }, () => result(tools.profile));
   if (tools.toast) {
     const toast = tools.toast;
-    server.registerTool("toast_operations", {
-      description: "Discover verified Toast restaurant locations and official read-only Toast API operations. These are live provider capabilities, not stored POS records.",
+    server.registerTool("toast_locations", {
+      description: "List verified Toast restaurant GUIDs and location metadata available to this employee. Individual read-only Toast operations are discovered natively on demand.",
       annotations: { readOnlyHint: true },
-    }, () => result(toast.operations));
-    server.registerTool("toast_read", {
-      description: "Retrieve one live, read-only Toast API response for a verified restaurant. The result preserves the original provider payload and exposes its native continuation: nextPageQuery for ordersBulk Link rel=next, or nextPageToken for page-token endpoints (pass the token unchanged as pageToken). No continuation means this provider response is terminal; page fullness alone does not determine completion. Payment/authentication secrets are removed.",
-      inputSchema: {
-        restaurantId: z.uuid(),
-        operation: z.string().min(1),
-        entityId: z.uuid().optional(),
-        query: z.record(z.string(), z.string()).optional(),
-      },
-      annotations: { readOnlyHint: true },
-    }, input => result(() => toast.read(input), true));
+    }, () => result(toast.locations, true));
+    for (const operation of TOAST_LIVE_READ_OPERATIONS) {
+      server.registerTool(toastReadToolName(operation.endpoint), {
+        description: toastReadDescription(operation),
+        inputSchema: {
+          restaurantId: z.uuid(),
+          ...(operation.scope === "id" ? { entityId: z.uuid() } : {}),
+          query: z.record(z.string(), z.string()).optional(),
+        },
+        annotations: { readOnlyHint: true },
+      }, input => result(() => toast.read(operation.endpoint, input), true));
+    }
   }
   if (tools.privateNotes) {
     const privateNotes = tools.privateNotes;

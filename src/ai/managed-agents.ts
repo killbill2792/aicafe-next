@@ -171,7 +171,7 @@ export class ManagedAgents {
     // Saved instructions and model may predate the current employee contract.
     // Only mutate provider-owned fields that are actually stale; keep its other
     // native configuration and credential policy intact.
-    const instructionChanged = instructions !== undefined && saved.instructions !== undefined && saved.instructions !== instructions;
+    const instructionChanged = instructions !== undefined && saved.instructions !== instructions;
     const delegationChanged = saved.multi_agent?.enabled === true;
     if (saved.model !== this.model || instructionChanged || delegationChanged) {
       const updated = await this.api.update(agentId, {

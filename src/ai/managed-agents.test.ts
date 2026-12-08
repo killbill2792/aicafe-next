@@ -136,6 +136,31 @@ it("uses native session authorization, automations and input idempotency", async
     request_id: "native-approval", response: { type: "mcp_tool_call", decision: "deny" } }] });
 });
 
+it("continues one native session with only new messages and never resends transcript history", async () => {
+  const events: Record<string, unknown>[] = [];
+  const sessionId = "native-state-session";
+  const client = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      const path = new URL(String(request)).pathname;
+      if (init?.method === "GET" && path.endsWith("/" + sessionId))
+        return Response.json({ id: sessionId, status: "idle", agent: { model: "configured-model", tools: [] } });
+      if (init?.method === "POST" && path.endsWith("/events")) {
+        events.push(JSON.parse(String(init.body)));
+        return new Response(null, { status: 202 });
+      }
+      throw new Error("Unexpected native session request " + path);
+    },
+  });
+  const agents = new ManagedAgents(client, "configured-model", "https://cafe.test/api/employee-mcp");
+  await agents.steer(sessionId, [{ type: "input_text", text: "What changed in today's sales?" }], "turn-one");
+  await agents.steer(sessionId, [{ type: "input_text", text: "And what explains the margin?" }], "turn-two");
+  expect(events).toEqual([
+    { events: [{ type: "agent.session.input.message", input: [{ role: "user", content: [{ type: "input_text", text: "What changed in today's sales?" }] }] }] },
+    { events: [{ type: "agent.session.input.message", input: [{ role: "user", content: [{ type: "input_text", text: "And what explains the margin?" }] }] }] },
+  ]);
+});
+
 it("never attaches the business credential to a changed MCP origin", async () => {
   const client = new OpenAI({
     apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -195,6 +220,26 @@ it("saves Assistant UI's prompt_user as a blocking native function tool and retu
   await agents.submitToolResult("session-id", { callId: "call_1", turnId: "turn_1", output: '{"label":"Yes"}' });
   expect(bodies[0].tools).toEqual(expect.arrayContaining([promptUser]));
   expect(bodies[1]).toEqual({ events: [{ type: "agent.session.input.tool_result", call_id: "call_1", turn_id: "turn_1", success: true, output: '{"label":"Yes"}' }] });
+});
+
+it("restores missing saved employee instructions before appending session-only instructions", async () => {
+  const mcp = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/mcp" } };
+  const saved = { id: "agent-id", model: "m", instructions: null as string | null, tools: [mcp] };
+  const writes: Record<string, unknown>[] = [];
+  const api = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (_request, init) => {
+      if (init?.method === "GET") return Response.json(saved);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      writes.push(body);
+      Object.assign(saved, body);
+      return Response.json(saved);
+    },
+  });
+  const agents = new ManagedAgents(api, "m", "https://cafe.test/mcp");
+  await agents.sessionTools("agent-id", "Current role and owner-assigned responsibilities.");
+  expect(writes).toEqual([{ instructions: "Current role and owner-assigned responsibilities." }]);
+  expect(saved.instructions).toBe("Current role and owner-assigned responsibilities.");
 });
 
 it("adds the configured function tools to sessions of employees saved before they existed", async () => {

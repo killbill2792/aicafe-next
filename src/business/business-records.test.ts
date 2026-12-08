@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
 import * as workforceRuntime from "../application/workforce";
+import { presentationInstructions } from "../application/generative-ui";
 import { managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
 import * as ownerHttp from "../application/http";
@@ -1780,11 +1781,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let cancels = 0;
     let indexed = false;
     let providerReads = 0;
+    const sessionBodies: Record<string, unknown>[] = [];
+    const expectedPresentationInstructions = await presentationInstructions();
+    const savedInstructions = [
+      workforceRuntime.employeeInstructions,
+      "Your role is Sales (Sales lead).",
+      "Current owner-assigned responsibilities:",
+      "Look for trends in sales.",
+    ].join("\n")
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
-        if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
+        if (isSavedAgentRead(path, init?.method)) return Response.json({
+          id: "owner-agent-" + operation, model: "fixture-model", instructions: savedInstructions,
+          tools: [businessTool],
+        });
         if (!path.endsWith("/sessions") && init?.method === "POST") {
           cancels++;
           await expect(admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]))
@@ -1794,7 +1806,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         if (init?.method === "POST") {
           starts++;
-          expect(JSON.parse(String(init.body)).metadata).toMatchObject(session.metadata);
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          sessionBodies.push(body);
+          expect(body.metadata).toMatchObject(session.metadata);
           return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
         }
         providerReads++;
@@ -1810,6 +1824,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const start = () => workforce.createConversation(owner, id, "Review the latest sales.", "Daily sales", false, requestId);
 
     await expect(start()).rejects.toMatchObject({ status: 502 });
+    expect(sessionBodies).toHaveLength(1);
+    expect((sessionBodies[0].agent as Record<string, unknown>).instructions).toBe(expectedPresentationInstructions);
+    expect((sessionBodies[0].agent as Record<string, unknown>).instructions).not.toContain(savedInstructions);
     if (operation === "retry") {
       await expect(start()).rejects.toMatchObject({ status: 409 });
       await expect(workforce.createConversation(owner, id, "Different assignment.", "Daily sales", false, requestId))
