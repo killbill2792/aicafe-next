@@ -326,7 +326,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.provision(principal, ids[0], profile);
     expect(standing.size).toBe(3);
     expect(sessions).toHaveLength(3);
-    const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
+    const memory = (i: number): string => {
+      const storeId = sessions[i].agent.tools.find(tool => tool.type === "memory")?.store_id;
+      if (!storeId) throw new Error("Native learning session has no memory store.");
+      return storeId;
+    };
     const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
     expect(memory(0)).not.toBe(memory(1));
     expect(memory(0)).not.toBe(memory(2));
