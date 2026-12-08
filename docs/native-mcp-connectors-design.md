@@ -1,6 +1,6 @@
 # Native MCP connector design: Google Workspace, Meta via Composio, and Square
 
-**Status:** design for CTO approval only  
+**Status:** CTO-approved architecture; Google implementation proceeds in a separate implementation PR. This PR records the approved design and provider contracts only.  
 **Date:** 2026-12-08  
 **Scope:** Google (Gmail, Drive and the other official Google MCP products), Composio (Facebook + Instagram, Hobby/free plan only), and Square  
 **Implementation:** none in this PR. No application code, migrations, deployment, production access, OAuth connection, or secret change.
@@ -15,7 +15,7 @@ The small amount of AI Cafe code, after approval, should only:
 2. Complete the provider's native OAuth consent flow where required.
 3. Put credentials in the existing OpenAI Vault or pass an encrypted session-only header.
 4. Attach the remote MCP server to the existing employee agent/session with an explicit tool allowlist.
-5. Persist only the native resource IDs needed to resume the connection, using the existing idempotent workforce receipt path.
+5. Persist connection/session/credential IDs through the existing idempotent `aicafe_workforce.work_requests` receipt path. For each provider object intentionally retained, reuse the existing universal source archive: one current row per source object in `public.external_records`, keyed by business, provider, source account, entity, and the exact provider-native ID. Append observed revisions through the existing `external_record_changes` path. Do not add provider-specific tables or duplicate the same object in another store.
 
 **Read-only first.** No send, publish, edit, delete, create, payment, order, campaign, or other write action is exposed in the first implementation. Where the remote provider cannot guarantee read-only access at the authorization layer, the connector remains disabled until that is proven.
 
@@ -26,7 +26,8 @@ The existing code already has the right native boundary:
 - `src/application/workforce.ts::businessVault` provisions an employee's OpenAI Vault and MCP credential.
 - `src/ai/managed-agents.ts` attaches the existing vault through `vault_ids` and connects native MCP tools to Managed Agents sessions.
 - `aicafe_workforce.work_requests` already records native resource IDs using a deterministic request key, an input digest, dispatch state, and `native_id`. Its existing `credential` receipt kind is used for credentials. The table's unique key and dispatch/reconciliation path prevent duplicate native resources after retries.
-- `src/integration/business-mcp.ts` is AI Cafe's own business MCP server. Toast's live read path is already implemented through the Toast integration, including its native pagination and structured result handling.
+- `src/integration/business-mcp.ts` is AI Cafe's own business MCP server. Toast's live read path already reuses the universal source archive and its native pagination/structured-result handling.
+- The existing universal source archive (`external_records`, `external_record_changes`, `external_resources`, `external_sync_checkpoints`, and `external_commit_page`) is the only object-retention path. It already represents source objects and revisions across providers; reuse it rather than creating Google/Meta/Square tables.
 
 **Do not add these external providers to `business-mcp.ts`.** Do not create a second MCP host or route every provider call through our server. Add the provider's remote MCP definition to the existing OpenAI agent/session tool list.
 
@@ -34,7 +35,7 @@ OpenAI's native MCP connection fields already cover the needed transport: `serve
 
 The existing `work_requests` receipt remains the only local native-resource reference ledger. Use a deterministic request ID derived from business, employee, provider, and endpoint; bind the provider configuration/scopes in `input_digest`; reconcile an uncertain response instead of blindly creating another resource. If a distinct receipt kind is needed, extend the existing kind constraint only; do not add a provider-specific table.
 
-**No business object mirroring in phase 1.** Google file/thread IDs, Meta Page/Instagram/media IDs, and Square object IDs remain source-native IDs in MCP results and conversation history. Do not copy the content into Supabase. If a later, separately approved requirement needs object sync, first prove that the existing external-record/change model covers it; do not add `google_*`, `meta_*`, or `square_*` tables.
+**One source record per retained object; no provider mirrors or duplicate tables.** Reuse the existing universal `public.external_records` archive. Its source identity is `(business_id, provider, source_account, entity, source_key)`, with `source_key` equal to the provider's stable native object ID (for example, Gmail thread/message ID, Drive file ID, Meta Page/media ID, or Square object ID). Keep one current record for that source object; route revisions through the existing `external_record_changes`/`external_commit_page` contract and source checkpoint. Preserve the original provider payload and unknown fields subject to the existing payload-retention/redaction policy. Do not create `google_*`, `meta_*`, or `square_*` tables, normalized duplicates, or a second change log. Provider-native IDs remain authoritative; AI Cafe's `source_key` is only the existing archive identity.
 
 ## 3. Google: official Google MCP servers
 
@@ -260,19 +261,20 @@ The hosted endpoint's OAuth metadata was reachable without credentials; an unaut
 
 ## 6. IDs, change handling, and duplication policy
 
-| Provider | What we keep locally | Native IDs that remain with the provider | Change handling |
+| Provider | Existing local record/receipt | Provider-native source ID (authoritative key) | Change handling |
 |---|---|---|---|
-| Google | OpenAI Vault ID and one OpenAI credential ID per enabled Google MCP endpoint, stored through existing workforce receipts. No Gmail/Drive/Docs/Sheets/Slides/Calendar/Chat/Tasks/People content. | Gmail `threadId`/`messageId`; Drive `fileId`; Docs `documentId`; Sheets `spreadsheetId`; Slides `presentationId`; Calendar `calendarId`/`eventId`; Chat `spaces/{id}`/`messageId`; Tasks `taskListId`/`taskId`; People contact resource name. | Read live on demand. Use provider `pageToken`/`nextPageToken`; do not poll or mirror. Drive search can repeat file IDs across page boundaries, so deduplicate within the current result by native file ID only. |
-| Meta / Composio | Stable opaque Composio `user_id` and one Composio `session_id` receipt per enabled employee session. Composio retains connected-account identity and OAuth tokens. No post, message, audience, or insight copy. | Facebook Page ID, Instagram user ID, media ID, and any future approved ad-account ID. | Read live on demand. Reuse/update the existing Composio session with its native version/ID; no trigger or polling. Owner disconnects through Composio/provider consent. |
-| Square | OpenAI Vault ID and one Square MCP OAuth credential ID in the existing receipt path. No Square transaction/catalog/customer copies. | Merchant, location, catalog object, order, payment, customer, team-member, and other Square resource IDs. | Read live on demand. Use Square's native cursor/version/pagination fields. No webhook subscription or background sync in phase 1. |
+| Google | One `external_records` row per retained object, with the exact Google native object ID as `source_key`; Vault/credential IDs in the existing workforce receipts. No provider-specific tables. | Gmail `threadId`/`messageId`; Drive `fileId`; Docs `documentId`; Sheets `spreadsheetId`; Slides `presentationId`; Calendar `calendarId`/`eventId`; Chat `spaces/{id}`/`messageId`; Tasks `taskListId`/`taskId`; People contact resource name. | Use Google-native page/change tokens and the existing source checkpoint/archive writer. Upsert the same source object by its native ID; append revisions through `external_record_changes`. Deduplicate repeated IDs by the same archive key, not by a second local identity. |
+| Meta / Composio | One `external_records` row per retained Page/account/media/insight object, keyed by its exact Meta ID; Composio `user_id`/`session_id` in existing workforce receipts. Composio retains OAuth tokens and connected-account identity. No provider-specific tables. | Facebook Page ID, Instagram user ID, media ID, and any future approved ad-account ID. | Use only Meta/Composio-native IDs and any native change/version fields returned by the action; update the same source record and append revisions through the existing archive writer. No duplicate rows for retries or repeated reads. |
+| Square | One `external_records` row per retained Square object, keyed by its exact Square object ID; Vault/credential IDs in existing workforce receipts. No provider-specific tables. | Merchant, location, catalog object, order, payment, customer, team-member, and other Square resource IDs. | Use Square-native cursor/version fields and the existing archive checkpoint/revision writer. Reconcile the same object by its native ID and append revisions without creating duplicate object rows. |
 
 General rules:
 
-- No external business-object table and no provider-specific table.
-- No local access/refresh tokens, Composio API key, or Square client secret.
-- No local duplicate of provider pagination, schema validation, rate limiting, retries, OAuth refresh, or provider data change tracking.
+- No new object, revision, checkpoint, or provider-specific table. Reuse `external_records`, `external_record_changes`, `external_resources`, `external_sync_checkpoints`, and `external_commit_page`.
+- One current source record per `(business_id, provider, source_account, entity, source_key)`; `source_key` is the exact provider-native object ID. Updates use the existing change relation; never create a second row or table for the same object.
+- No local access/refresh tokens, Composio API key, Square client secret, or custom token-refresh implementation.
+- Provider-hosted MCP and the provider's maintained SDK own authentication, OAuth refresh, tool schemas, pagination, and provider rate-limit behavior. OpenAI Vault or Composio stores/uses credentials through its native contract. AI Cafe only binds native connection IDs and feeds authorized source observations into the existing archive path.
 - Credential/session creation uses the existing deterministic workforce receipt, digest, and reconciliation path. On reconnect/rotation, update or replace the existing native credential/session reference; do not create a second one blindly.
-- If a future requirement needs webhook/delta sync, first audit the existing external-record/change model and prove its uniqueness/update semantics for that provider. That is a separate approval, not part of this connector design.
+- Use provider-native change/version/cursor fields when available and the existing archive checkpoint/revision writer. Do not introduce a custom poller, webhook engine, retry queue, or rate limiter.
 
 ## 7. How this supports the Grok-style employee without duplicating it
 
@@ -308,7 +310,7 @@ The tests used disposable Vercel Cloud Sandboxes as API/stdio runners, not Verce
 1. **Google:** approve the first enabled products (recommended: Gmail + Drive; add other endpoints only when requested), provide an owner-approved Google OAuth client/account through the approved secure path, and confirm restricted-scope consent requirements. Keep the Google Cloud project on Standard Tier.
 2. **Composio:** provide an existing Hobby project/API key through approved secret management; approve an owner test Facebook Page and Instagram Business/Creator account; verify that managed OAuth can be narrowed to read-only scopes. Keep ads reporting disabled until `ads_read` is confirmed. Accept the Hobby plan's no-DPA/no-ZDR/no-Firewall limitation and its test-only data boundary.
 3. **Square:** approve the redirect hostname allowlist and owner sandbox/test account; verify that the hosted MCP consent can grant read-only permissions only. If not, keep Square disconnected.
-4. **Architecture:** approve reuse of the existing per-employee OpenAI Vault and `work_requests` receipts, with no new provider tables and no new local MCP server.
+4. **Approved architecture:** reuse the existing per-employee OpenAI Vault and `work_requests` receipts; retain provider objects only in the existing universal source archive (one row per object keyed by the source ID, revisions in the existing change relation); no provider-specific tables, custom auth/token refresh, or second local MCP server. Google implementation proceeds independently first.
 5. **Only after approval:** implement the minimum connector bootstrap; search the entire repository for every duplicate provider/auth/pagination/rate-limit path and remove any replaced custom path; show the complete file/function inventory and remaining exceptions; measure before/after tokens for each changed flow; request `@codex review` after that inventory is empty; fix findings; then require all CI green on the exact head before any merge or production acceptance.
 
 ## 10. Sources
