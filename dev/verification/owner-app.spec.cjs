@@ -523,8 +523,22 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const answer = page.getByRole("button", { name: "Tuesday", exact: true });
   await expect(answer).toBeEnabled();
-  await page.locator(".aui-composer-root").getByRole("button", { name: "Stop", exact: true }).click();
+  let release,posts=0;
+  const gate=new Promise(resolve=>{release=resolve});
+  const cancelRoute="**/api/managed-conversations/*/cancel";
+  const hold=async route=>{if(route.request().method()==="POST"){posts++;await gate;}await route.continue();};
+  await page.route(cancelRoute,hold);
+  const stop=page.locator(".aui-composer-root").getByRole("button",{name:"Stop",exact:true});
+  const clicked=Date.now();
+  try{
+    await stop.click();
+    await expect.poll(()=>posts).toBe(1);
+    console.log("AICAFE_CANCEL_PENDING "+JSON.stringify({requestMs:Date.now()-clicked,stillEnabled:await stop.isEnabled().catch(()=>false)}));
+  }finally{release();}
   await expect(answer).toBeDisabled();
+  console.log("AICAFE_CANCEL_SETTLED "+JSON.stringify({elapsedMs:Date.now()-clicked,posts}));
+  expect(posts).toBe(1);
+  await page.unroute(cancelRoute,hold);
   await expect(page.getByText("This question has closed.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Ask again in chat" })).toHaveCount(0);
   await page.reload();
@@ -803,6 +817,71 @@ test("native terminal stays in chat and browser activity opens its existing pane
   await capture(page,"browser-native-auto-open",testInfo);
 });
 
+
+// Native reference: use installed Assistant UI primitives/runtime without the
+// AI Cafe adapter, thread promotion, indicators or any paid provider request.
+// The existing Vite dependency bundles this disposable page for Playwright only.
+test("native conversation reference preserves nodes and cancels the adapter", async ({page}, testInfo) => {
+  const directory=fs.mkdtempSync(path.join(path.resolve(__dirname,"../../.next"),"native-reference-"));
+  try {
+    const entry=path.join(directory,"entry.jsx");
+    fs.writeFileSync(entry,`import React from "react";
+import {createRoot} from "react-dom/client";
+import {AssistantRuntimeProvider,useLocalRuntime,ThreadPrimitive,MessagePrimitive,ComposerPrimitive,AuiIf,useAuiState} from "@assistant-ui/react";
+const adapter={async *run({abortSignal}) {
+  window.nativeRuns=(window.nativeRuns||0)+1;
+  if(window.nativeRuns===1) {
+    await new Promise(resolve=>{ if(abortSignal.aborted) resolve(); else abortSignal.addEventListener("abort",resolve,{once:true}); });
+    window.nativeAborts=(window.nativeAborts||0)+1;
+    return;
+  }
+  yield {content:[{type:"text",text:"Reference reply"}]};
+}};
+function Row(){
+  const role=useAuiState(s=>s.message.role);
+  const text=useAuiState(s=>s.message.content.filter(p=>p.type==="text").map(p=>p.text).join(""));
+  return <MessagePrimitive.Root data-role={role}>{text}</MessagePrimitive.Root>;
+}
+function App(){
+  const runtime=useLocalRuntime(adapter);
+  return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root data-reference="thread">
+    <ThreadPrimitive.Viewport turnAnchor="top" data-reference="viewport"><ThreadPrimitive.Messages>{()=> <Row/>}</ThreadPrimitive.Messages>
+      <ThreadPrimitive.ViewportFooter><ComposerPrimitive.Root data-reference="composer"><ComposerPrimitive.Input aria-label="Message"/>
+      <AuiIf condition={s=>!s.composer.canCancel}><ComposerPrimitive.Send>Send</ComposerPrimitive.Send></AuiIf>
+      <AuiIf condition={s=>s.composer.canCancel}><ComposerPrimitive.Cancel>Stop</ComposerPrimitive.Cancel></AuiIf>
+      </ComposerPrimitive.Root></ThreadPrimitive.ViewportFooter>
+    </ThreadPrimitive.Viewport></ThreadPrimitive.Root></AssistantRuntimeProvider>;
+}
+createRoot(document.getElementById("root")).render(<App/>);`);
+    const {build}=await import("vite");
+    const output=await build({configFile:false,logLevel:"error",build:{write:false,minify:false,lib:{entry,formats:["iife"],name:"NativeConversationReference"}}});
+    const bundle=(Array.isArray(output)?output:[output]).flatMap(result=>result.output).find(item=>item.type==="chunk"&&item.isEntry);
+    expect(bundle).toBeTruthy();
+    await page.route("http://native-reference.test/**",route=>route.request().url().endsWith("/control.js")
+      ?route.fulfill({contentType:"application/javascript",body:bundle.code})
+      :route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><style>body{margin:0;font:16px sans-serif}[data-reference=viewport]{height:90vh;overflow:auto}[data-reference=composer]{position:sticky;bottom:0;background:white}</style></head><body><div id="root"></div><script src="/control.js"></script></body></html>'}));
+    await page.goto("http://native-reference.test/");
+    const input=page.getByRole("textbox",{name:"Message"});
+    await expect(input).toBeVisible();
+    await page.evaluate(()=>{window.referenceNodes=[...document.querySelectorAll("[data-reference]")];});
+    await input.fill("Reference first input");
+    await page.getByRole("button",{name:"Send",exact:true}).click();
+    await expect(page.getByText("Reference first input",{exact:true})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Stop",exact:true})).toBeEnabled();
+    const start=Date.now();
+    await page.getByRole("button",{name:"Stop",exact:true}).click();
+    await expect.poll(()=>page.evaluate(()=>window.nativeAborts||0)).toBe(1);
+    await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
+    const cancelledMs=Date.now()-start;
+    await input.fill("Reference continuation");
+    await page.getByRole("button",{name:"Send",exact:true}).click();
+    await expect(page.getByText("Reference reply",{exact:true})).toBeVisible();
+    const result=await page.evaluate(()=>({sameNodes:window.referenceNodes.every((node,index)=>node===document.querySelectorAll("[data-reference]")[index]),runs:window.nativeRuns,aborts:window.nativeAborts}));
+    console.log("NATIVE_CONTINUITY_REFERENCE "+JSON.stringify({browser:testInfo.project.name,cancelledMs,...result}));
+    expect(result).toEqual({sameNodes:true,runs:2,aborts:1});
+  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+});
+
 test("mobile composer remains responsive across first and follow-up sends", async ({page}, testInfo) => {
   await page.goto(url() + "/");
   await page.fill("#email", ownerEmail);
@@ -831,12 +910,22 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
     await page.locator(".aui-composer-root textarea").fill(prompt);
     await page.evaluate(({prompt,reply})=>{
       // Record only synthetic fixture text, never production messages.
-      const m={started:0,bubble:null,thread:null,indicator:null,nativeWorking:null,reply:null,release:null};
+      const m={started:0,bubble:null,thread:null,indicator:null,nativeWorking:null,reply:null,release:null,genericSending:false,skeletonSeen:false,rootReplaced:false,viewportReplaced:false,composerReplaced:false,userReplaced:false,scrollMin:null,scrollMax:null};
+      let root,viewport,composer,user;
       window.__ownerLatency=m;
       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden";
       function sample(){
         const elapsed=performance.now()-m.started;
-        if(m.bubble===null&&[...document.querySelectorAll("[data-slot=aui_user-message-root]")].some(el=>visible(el)&&el.textContent.includes(prompt))) m.bubble=elapsed;
+        const currentUser=[...document.querySelectorAll("[data-slot=aui_user-message-root]")].find(el=>visible(el)&&el.textContent.includes(prompt));
+        if(m.bubble===null&&currentUser){m.bubble=elapsed;user=currentUser;}
+        if(user&&currentUser!==user)m.userReplaced=true;
+        const currentRoot=document.querySelector(".thread-root"),currentViewport=document.querySelector("[data-slot=aui_thread-viewport]"),currentComposer=document.querySelector(".aui-composer-root textarea");
+        if(root&&root!==currentRoot)m.rootReplaced=true;
+        if(viewport&&viewport!==currentViewport)m.viewportReplaced=true;
+        if(composer&&composer!==currentComposer)m.composerReplaced=true;
+        if(currentViewport){const y=currentViewport.scrollTop;m.scrollMin=m.scrollMin===null?y:Math.min(m.scrollMin,y);m.scrollMax=m.scrollMax===null?y:Math.max(m.scrollMax,y);}
+        if(document.querySelector('.working-pill[role="status"]')?.textContent==="Sending…")m.genericSending=true;
+        if([...document.querySelectorAll('[role="status"]')].some(el=>visible(el)&&el.textContent.includes("Opening conversation")))m.skeletonSeen=true;
         if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
         const status=document.querySelector('.working-pill[role="status"]');
         const native=document.querySelector('[data-slot="aui_assistant-message-indicator"]');
@@ -849,6 +938,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
         if(!event.target.closest('button[aria-label="Send"]')) return;
         document.removeEventListener("click",mark,true);
         m.started=performance.now();
+        root=document.querySelector(".thread-root");viewport=document.querySelector("[data-slot=aui_thread-viewport]");composer=document.querySelector(".aui-composer-root textarea");
         requestAnimationFrame(sample);
       },true);
     },{prompt,reply});
@@ -875,6 +965,8 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
     const measured=await page.evaluate(()=>window.__ownerLatency);
     const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured.bubble),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
     console.log("OWNER_UI_LATENCY "+JSON.stringify(result));
+    Object.assign(result,{genericSending:measured.genericSending,skeletonSeen:measured.skeletonSeen,rootReplaced:measured.rootReplaced,viewportReplaced:measured.viewportReplaced,composerReplaced:measured.composerReplaced,userReplaced:measured.userReplaced,scrollMin:measured.scrollMin,scrollMax:measured.scrollMax});
+    console.log("AICAFE_CONTINUITY "+JSON.stringify(result));
     measurements.push(result);
     expect(measured.started).toBeGreaterThan(0);
     expect(measured.bubble).not.toBeNull();
@@ -907,6 +999,12 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   await noHorizontalScroll(page);
   await testInfo.attach("owner-ui-latency",{body:JSON.stringify(measurements,null,2),contentType:"application/json"});
   await capture(page,"conversation-latency",testInfo);
+  // Evaluate only after both rounds and evidence capture; a failure does not hide the other phase.
+  for(const result of measurements){
+    expect.soft(result.genericSending, result.phase+" duplicate Sending indicator").toBe(false);
+    expect.soft(result.rootReplaced||result.viewportReplaced||result.composerReplaced||result.userReplaced, result.phase+" DOM continuity").toBe(false);
+    expect.soft(result.skeletonSeen,result.phase+" opening skeleton after send").toBe(false);
+  }
 });
 
 // Test-only A/B: do not ship the candidate CSS or change native runtime behavior.
