@@ -26,7 +26,7 @@ export async function authorized(request: Request) {
   const access = await membership.authorize(token, selection?.data);
   if (access === "unauthenticated") throw new AccessError(401, "Sign in to continue.");
   if (access === "forbidden") throw new AccessError(403, "This account cannot access the owner workforce.");
-  return { workforce, owner: access, membership, token };
+  return { workforce, ...access };
 }
 
 export function failure(error: unknown) {
