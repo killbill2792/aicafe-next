@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseRoutineAction, routineApprovalId, routineToolName } from "./routines";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
@@ -157,6 +158,14 @@ function requiredActions(session: AgentSession) {
       approvals.push({ id: action.request_id, turnId: action.turn_id, tool: request.type, server,
         message: request.reason ?? (request.type === "browser_origin_access" ? "Allow website access?" : "Sign in to continue."),
         computerRequest: request });
+    } else if (action.type === "function_call" && action.name === routineToolName) {
+      const parsed = parseRoutineAction(action.arguments);
+      if (session.metadata?.kind === "conversation" && parsed.success && parsed.data.action.operation === "create" && parsed.data.action.schedule.type === "periodic") {
+        const schedule = parsed.data.action.schedule;
+        approvals.push({ id: routineApprovalId(action.turn_id, action.call_id), turnId: action.turn_id, tool: routineToolName,
+          server: "aicafe", message: `Add recurring routine “${schedule.name}”? Schedule: ${schedule.expression} (${schedule.timezone}). ${schedule.instructions}`,
+          arguments: schedule });
+      }
     } else if (action.type === "function_call" && action.name === promptUserTool.name) {
       promptActions.push({ callId: action.call_id, turnId: action.turn_id });
     } else if (action.type !== "function_call" || action.name !== hostedTaskTool.name) unsupportedActions++;

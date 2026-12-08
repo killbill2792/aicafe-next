@@ -248,7 +248,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.spend_control).toEqual({ limit: 100 });
           expect(body.agent.instructions).toContain("Investigate verified outcomes");
           expect(body.agent.multi_agent).toEqual({ enabled: false });
-          expect(body.agent.tools.some((tool: {type:string}) => tool.type === "automations")).toBe(true);
+          expect(body.agent.tools.some((tool: {type:string}) => tool.type === "automations")).toBe(false);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
           sessions.push(session);
@@ -306,7 +306,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (method === "POST") Object.assign(session.agent, body.agent);
           return Response.json(session);
         }
-        if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool, {type:"automations"}] });
+        if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
         throw Error("Unexpected native learning fixture route " + path);
       } });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, "fixture-six-skills", undefined,
@@ -1708,7 +1708,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = operation === "retry" ? "99999999-9999-4999-8999-999999999999" : "88888888-8888-4888-8888-888888888888";
     const session = {
       id: "native-ongoing-" + operation, status: "in_progress", metadata: {} as Record<string, string>,
-      agent: { model: "fixture-model", tools: [{ type: "automations" }] },
+      agent: { model: "fixture-model", tools: [] },
     };
     let starts = 0;
     let indexed = false;
@@ -1716,7 +1716,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
-        if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: [businessTool, { type: "automations" }] });
+        if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
         if (path.endsWith(`/${session.id}/events`)) {
           session.status = "idle";
           return new Response(null, { status: 202 });
@@ -1879,11 +1879,132 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("connects native required actions to one authorized routine creation, including denial, retries and delegated follow-ups", async () => {
+    const id = "33663333-2222-4333-8333-333333333338";
+    const agentId = "native-routine-agent";
+    const standing = "native-routine-standing";
+    const sessionId = "native-routine-conversation";
+    await store.lock(id, async connection => {
+      let employee = await store.reserve(connection, owner, id, {
+        name: "Routine lead", role: "Operations", objectives: "Verify deliveries", autonomous: true,
+      }, id);
+      employee = await store.providerReference(connection, employee, "agent_id", agentId);
+      employee = await store.providerReference(connection, employee, "work_session_id", standing);
+      await store.setState(connection, employee, "active");
+    });
+    const periodic = {type:"periodic",name:"Verify deliveries",expression:"0 9 * * 1",timezone:"America/New_York",instructions:"Check delivery receipts"};
+    const once = {type:"once",name:"Check delivery",run_at:1801999000,instructions:"Verify this receipt"};
+    const call = (callId: string, schedule: unknown) => ({type:"function_call",name:"manage_routine",turn_id:"turn",call_id:callId,arguments:JSON.stringify({action:{operation:"create",schedule}})});
+    let actions = [call("approve",periodic)];
+    let kind = "conversation";
+    let workRequestId: string | undefined;
+    let predecessor: string | undefined;
+    let loseResult = false;
+    let rejectCreate = false;
+    const created: Array<Record<string,any>> = [];
+    const results: any[] = [];
+    const client = fixtureOpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async(request,init)=>{
+      const path = new URL(String(request)).pathname;
+      if (path.endsWith("/events")) {
+        const event = JSON.parse(String(init?.body)).events[0];
+        results.push(event);
+        if (loseResult) return Response.json({error:{message:"Lost result"}},{status:503});
+        actions = actions.filter(action=>action.call_id!==event.call_id);
+        return new Response(null,{status:202});
+      }
+      if (path.endsWith("/automations") && init?.method === "POST") {
+        if (rejectCreate) return Response.json({error:{message:"Invalid schedule"}},{status:400});
+        const item = {id:"native-auto-"+created.length,status:"active",...JSON.parse(String(init.body))};
+        created.push(item);
+        return Response.json(item);
+      }
+      if (path.endsWith("/automations")) return Response.json({data:created,has_more:false});
+      if (path.includes("/automations/")) {
+        const item = created.find(item=>path.endsWith("/"+item.id));
+        return item ? Response.json(item) : Response.json({error:{message:"Missing routine"}},{status:404});
+      }
+      if (path.endsWith("/"+sessionId)) return Response.json({id:sessionId,status:"requires_action",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
+      if (path.endsWith("/"+standing)) return Response.json({id:standing,status:"idle",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind:"work",business_id:businessId,employee_id:id}});
+      throw Error("Unexpected native route "+path);
+    }});
+    const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
+    const answer = (callId: string, decision: "approve" | "deny") => workforce.answerApproval(owner,id,sessionId,"routine:turn:"+callId,decision);
+    await workforce.reconcileRoutineAction(sessionId);
+    expect(created).toHaveLength(0);
+    loseResult = true;
+    await expect(answer("approve","approve")).rejects.toThrow();
+    expect(created).toHaveLength(1);
+    await expect(answer("approve","deny")).rejects.toMatchObject({status:409});
+    loseResult = false;
+    await answer("approve","approve");
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({type:"periodic",target:{type:"existing_session",session_id:standing,instructions:periodic.instructions}});
+    await expect(answer("approve","approve")).rejects.toMatchObject({status:409});
+    actions = [call("dismiss",periodic)];
+    loseResult = true;
+    await expect(answer("dismiss","deny")).rejects.toThrow();
+    await expect(answer("dismiss","approve")).rejects.toMatchObject({status:409});
+    loseResult = false;
+    await answer("dismiss","deny");
+    expect(created).toHaveLength(1);
+    kind = "peer";
+    actions = [call("background-periodic",periodic)];
+    await workforce.reconcileRoutineAction(sessionId);
+    expect(created).toHaveLength(1);
+    actions = [call("one-time",once)];
+    await workforce.reconcileRoutineAction(sessionId);
+    expect(created).toHaveLength(2);
+    expect(created[1]).toMatchObject({type:"once",target:{type:"existing_session",session_id:standing,instructions:once.instructions}});
+    await workforce.reconcileRoutineAction(sessionId);
+    expect(created).toHaveLength(2);
+    expect(results.at(-1)).toMatchObject({type:"agent.session.input.tool_result",call_id:"one-time"});
+    rejectCreate = true;
+    actions = [call("rejected-create",once)];
+    await workforce.reconcileRoutineAction(sessionId);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
+    expect(created).toHaveLength(2);
+    actions = [{...call("deleted-routine",once),arguments:JSON.stringify({action:{operation:"stop",id:"missing"}})}];
+    await workforce.reconcileRoutineAction(sessionId);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
+    // First native action can arrive before the standing successor is bound.
+    rejectCreate = false;
+    kind = "work";
+    workRequestId = "33663333-2222-4333-8333-333333333339";
+    predecessor = standing;
+    const request = {businessId,kind:"work" as const,requesterId:owner.userId,id:workRequestId};
+    await store.lock(id, async connection => {
+      await store.reserveRequest(connection,request,id,"standing successor");
+      await store.dispatchRequest(connection,request);
+    });
+    actions = [call("early-successor",once)];
+    const resultCount = results.length;
+    expect(await workforce.reconcileRoutineAction(sessionId)).toBe(false);
+    expect(results).toHaveLength(resultCount);
+    expect(created).toHaveLength(2);
+    await store.lock(id, async connection => {
+      await store.recordRequest(connection,request,sessionId);
+      const e = await store.employee(owner,id,connection);
+      await store.providerReference(connection,e!,"work_session_id",sessionId);
+    });
+    expect(await workforce.reconcileRoutineAction(sessionId)).toBe(true);
+    expect(created).toHaveLength(3);
+    expect(created[2]).toMatchObject({target:{type:"existing_session",session_id:sessionId}});
+    // An obsolete work session may not dispatch a new routine to its successor.
+    await store.lock(id, async connection => {
+      const e = await store.employee(owner,id,connection);
+      await store.providerReference(connection,e!,"work_session_id","newer-standing-session");
+    });
+    actions = [call("retired-work",once)];
+    expect(await workforce.reconcileRoutineAction(sessionId)).toBe(true);
+    expect(created).toHaveLength(3);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
+  });
+
   it("reconciles an accepted native routine before a retry or pause can create duplicate work", async () => {
     const id = "33663333-2222-4333-8333-333333333336";
     const requestId = "33663333-2222-4333-8333-333333333337";
     const session = {
-      id: "native-delivery-terms", status: "idle", agent: { model: "fixture-model", tools: [{ type: "automations" }] },
+      id: "native-delivery-terms", status: "idle", agent: { model: "fixture-model", tools: [] },
       metadata: { kind: "work", business_id: businessId, employee_id: id },
     };
     await store.lock(id, async (connection) => {
@@ -2068,7 +2189,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
     expect(starts[2].vault_ids).toEqual(starts[1].vault_ids);
     expect(starts[2].vault_ids).not.toEqual(starts[0].vault_ids);
-    expect(savedTools.get(colleague)).toEqual(expect.arrayContaining([{ type: "automations" }]));
+    expect(savedTools.get(colleague)).not.toContainEqual({ type: "automations" });
     expect(await tools.coworkerResult("session_3")).toEqual({ status: "in_progress", messages: [] });
     expect(turnReads).toBe(0);
     peerCompleted = true;
