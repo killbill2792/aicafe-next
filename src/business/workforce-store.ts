@@ -71,7 +71,7 @@ const requestKeys = (request: WorkRequest) => [request.businessId, request.kind,
 export class Membership {
   constructor(private readonly url: string, private readonly key: string, private readonly defaultBusinessId?: string) {}
 
-  async authorize(bearer: string, requestedBusinessId?: string): Promise<Owner | "unauthenticated" | "forbidden"> {
+  async authorize(bearer: string, requestedBusinessId?: string): Promise<{ owner: Owner; business: () => Promise<BusinessProfile | null> } | "unauthenticated" | "forbidden"> {
     const supabase = createClient(this.url, this.key, {
       global: { headers: { Authorization: `Bearer ${bearer}` } },
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -92,19 +92,19 @@ export class Membership {
     // configured default is permitted only if membership independently proves it.
     const selected = eligible.length === 1 ? eligible[0]
       : eligible.find(row => row.business_id === this.defaultBusinessId && !requestedBusinessId);
-    return selected ? { userId: data.user.id, businessId: selected.business_id } : "forbidden";
-  }
-
-  /** Reads the business profile with the owner's own row-level access. */
-  async business(bearer: string, owner: Owner): Promise<BusinessProfile | null> {
-    const supabase = createClient(this.url, this.key, {
-      global: { headers: { Authorization: `Bearer ${bearer}` } },
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
-    const { data, error } = await supabase.from("businesses")
-      .select("name, timezone, currency").eq("id", owner.businessId).maybeSingle();
-    if (error) throw error;
-    return data ?? null;
+    if (!selected) return "forbidden";
+    const businessId = selected.business_id;
+    return {
+      owner: { userId: data.user.id, businessId },
+      // Reuse this request's authenticated SDK client and selected business.
+      // The profile query still uses the caller's native Supabase RLS.
+      business: async () => {
+        const { data, error } = await supabase.from("businesses")
+          .select("name, timezone, currency").eq("id", businessId).maybeSingle();
+        if (error) throw error;
+        return data ?? null;
+      },
+    };
   }
 }
 
