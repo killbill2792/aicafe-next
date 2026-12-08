@@ -1468,5 +1468,7 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   await send("Fixture ordinary follow-up");
   await expect.poll(async()=> (await proof()).rootCalls).toBe(afterSecond.rootCalls);
   expect((await proof()).children.filter(c=>c.parent===root)).toHaveLength(1);
+  await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:false})).toBeVisible({timeout:30000});
+  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
   await capture(page,"on-demand-parent-completed",testInfo);
 });
