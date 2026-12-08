@@ -25,15 +25,24 @@
 }
 
 /* Appearance only. Native components retain their DOM, dimensions, scrolling,
- * indicators and execution. A static glow changes paint, not layout or motion.
+ * indicators and execution. Native motion-path glow changes paint, not layout.
  * Keep employee accents legible with white text, including light custom colours. */
 @layer utilities {
   .aui-thread-root {
     --employee-tone: color-mix(in oklab, var(--emp, var(--accent)) 65%, black);
     --employee-tone: oklch(from var(--emp, var(--accent)) min(l, 0.48) c h);
     --employee-gradient: linear-gradient(180deg, color-mix(in oklab, var(--employee-tone) 90%, white), var(--employee-tone));
+    --color-primary: var(--employee-tone);
+    --color-primary-foreground: white;
+    --color-ring: var(--employee-tone);
     background-color: var(--bg);
   }
+  :root[data-theme="dark"] .aui-thread-root { --color-primary: var(--emp, var(--accent)); --color-primary-foreground: black; --color-ring: var(--color-primary); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .aui-thread-root { --color-primary: var(--emp, var(--accent)); --color-primary-foreground: black; --color-ring: var(--color-primary); }
+  }
+  .aui-thread-root .aui-md-blockquote { border-inline-start-color: var(--color-primary); }
+  .aui-thread-root .aui-md-table thead { background: color-mix(in oklab, var(--color-primary) 9%, var(--surface)); }
   .aui-thread-root .aui-thread-viewport-footer { background-color: var(--bg); }
   .aui-thread-root .aui-user-message-content,
   .aui-thread-root :is(.aui-composer-send, .aui-composer-cancel, button[aria-label="Send direction"]):enabled {
@@ -44,6 +53,19 @@
   .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"] {
     border-color: color-mix(in oklab, var(--emp, var(--accent)) 70%, var(--line));
     box-shadow: 0 0 32px -8px color-mix(in oklab, var(--emp, var(--accent)) 55%, transparent);
+  }
+  @keyframes glow-travel { to { offset-distance: 100%; } }
+  @supports (offset-path: inset(0 round 22px)) {
+    @media (prefers-reduced-motion: no-preference) {
+      .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"] { position: relative; }
+      .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]::before {
+        content: ""; position: absolute; left: 0; top: 0; width: 46px; height: 2px; border-radius: 999px;
+        background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--emp, var(--accent)) 55%, white), transparent);
+        box-shadow: 0 0 8px 2px color-mix(in oklab, var(--emp, var(--accent)) 65%, transparent);
+        pointer-events: none; offset-path: inset(0 round 22px); offset-distance: 0%; offset-anchor: center;
+        animation: glow-travel 3.2s linear infinite;
+      }
+    }
   }
 }
 
