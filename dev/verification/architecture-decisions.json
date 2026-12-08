@@ -146,7 +146,7 @@
       "id": "pr9-ai",
       "title": "Managed employee execution and session-local scheduling",
       "owner": "ai",
-      "necessity": "Use saved agents, async native sessions, input idempotency, cancellations, native automations and encrypted inline session MCP credentials through OpenAI’s maintained client. The application needs no execution loop, queue, or scheduler.",
+      "necessity": "Use saved agents, async native sessions, input idempotency, cancellations, native automations and encrypted inline session MCP credentials through OpenAI\u2019s maintained client. The application needs no execution loop, queue, or scheduler.",
       "nativeAlternatives": [
         {
           "name": "OpenAI saved agents and native automations",
@@ -729,7 +729,7 @@
         {
           "name": "OpenAI signed session webhooks",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks",
-          "result": "OpenAI retries its own deliveries. A session that started before revocation may emit no further in-progress event. Use the SDK’s native webhook verification and parsing. In-progress and action-required events independently recheck membership and the native queue handles redelivery."
+          "result": "OpenAI retries its own deliveries. A session that started before revocation may emit no further in-progress event. Use the SDK\u2019s native webhook verification and parsing. In-progress and action-required events independently recheck membership and the native queue handles redelivery."
         }
       ],
       "ownership": "Supabase owns committed membership changes, durable delivery, the secret and redelivery timing. The application rechecks the grant, requests native cleanup and acknowledges the scoped message after confirmation. OpenAI owns actual pauses, cancellation and employee scheduling.",
@@ -1607,7 +1607,7 @@
       "id": "native-owner-prompt-lifecycle-and-capability-audit",
       "title": "Carry native execution and nested transcripts to Assistant UI",
       "owner": "application",
-      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable. PR #11 vendors the official Assistant UI registry stylesheet, and the workspace still has CSS selectors for the removed handwritten cards. Assistant UI infers pending tool rendering from the message status and disables ordinary composer sends during a run without its queue. The provider can finish prompt arguments while the turn continues, and accepts immediate steering. PR #11 also brought native tool cards that need the authorized MCP result and approval arguments. The former wire discarded native kinds and delegation. Owner approval, steering and session-start connections could prevent revocation while OpenAI acknowledged the request. Live migration verification also exposed immutable Supabase PUBLIC pg_net grants, which violate the scoped SQL reader boundary. Durable revocation must retain native queue leases without database HTTP credentials. The latest review also requires first-page receipt reconciliation, removal of the agent-create 10s abort and both signed lifecycle events. Credential-free Vercel network preflight reproduced SELF_SIGNED_CERT_IN_CHAIN on both regional Supabase session pooler hosts; direct IPv6 connection was unreachable. Supplying the published Supabase Root 2021 CA verified both pooler hostnames with TLS 1.3. The pinned pg driver also demonstrably lets URL sslmode override an explicit CA, requiring a narrow connection configuration correction. Live staged owner sign-in on 9ef1e43 reached a confirmed empty team (zero production employee rows). The existing editable roster and native create endpoint were disconnected: templates appeared only in the manual Add employee dialog. The agreed initial team must be provisioned at workspace startup. A repeat of the full actual PostgreSQL regression exposed an intermittent employee recovery lock conflict after connection destruction. Explicitly await PostgreSQL native pg_advisory_unlock_all before returning, retaining connection destruction as disconnect fallback. Live owner authentication on 8136dfd created all five native employee identities, but session creation was definitively rejected and startup then hid the independently persisted employee catalog. Preserve the saved team on startup failure, separate explicit setup retry from catalog polling, and capture safe provider status, parameter, code and request ID. The production MCP route returns 404 and the candidate is protected, so staged native tool access requires Vercel machine authentication instead of browser cookies. Live diagnostic on ce0e33f confirmed authenticated MCP initialize and tools/list HTTP 200, nine tools, saved agent retrieval 200, then session create HTTP 400 (req_d60c05f259cf4d649482cf334236b44c): agents must not include MCP authorization; provide credentials through session vault_ids. The official Vault and MCP guides and pinned OpenAI 7.65.0 SDK support native per-employee Vaults and static bearer credentials bound to exact MCP URLs. No per-employee owner configuration. Live native traces confirmed all five Vault-backed standing sessions and two Leo conversation sessions were created. Standing work calls failed with MCP HTTP 503; Leo conversation turns failed with internal_error. Database catalog showed all 12 allowed workforce connections idle, and Supavisor/PostgreSQL logs confirmed 129/62 connection-limit failures for the workforce role at 00:02–00:05 UTC. Default pg pools across suspended Vercel functions stranded session-pooler connections. Further live logs confirmed Supavisor max-client exhaustion, PostgreSQL statement timeouts including the permission scan, and Vercel 300-second event stream termination. The client unnecessarily awaited an entire workspace refresh before returning the native conversation ID and withheld the thread view when the aggregate catalog failed. Owner requested removal of the redundant direct thread lookup introduced by the previous fix. Native thread metadata is now the single selected-thread source, including the existing draft lifecycle. Business profile and employee data render without waiting for cross-team decision reconciliation. The overview uses the OpenAI owner-scoped SDK paginator instead of enumerating agents individually. Native structured turn and stream errors flow to the existing Assistant UI error primitive, and outdated mobile CSS is corrected.",
+      "necessity": "PR #11 adds native function results, but the reply endpoint accepts unchecked call IDs, the workspace treats ended turns as answerable. PR #11 vendors the official Assistant UI registry stylesheet, and the workspace still has CSS selectors for the removed handwritten cards. Assistant UI infers pending tool rendering from the message status and disables ordinary composer sends during a run without its queue. The provider can finish prompt arguments while the turn continues, and accepts immediate steering. PR #11 also brought native tool cards that need the authorized MCP result and approval arguments. The former wire discarded native kinds and delegation. Owner approval, steering and session-start connections could prevent revocation while OpenAI acknowledged the request. Live migration verification also exposed immutable Supabase PUBLIC pg_net grants, which violate the scoped SQL reader boundary. Durable revocation must retain native queue leases without database HTTP credentials. The latest review also requires first-page receipt reconciliation, removal of the agent-create 10s abort and both signed lifecycle events. Credential-free Vercel network preflight reproduced SELF_SIGNED_CERT_IN_CHAIN on both regional Supabase session pooler hosts; direct IPv6 connection was unreachable. Supplying the published Supabase Root 2021 CA verified both pooler hostnames with TLS 1.3. The pinned pg driver also demonstrably lets URL sslmode override an explicit CA, requiring a narrow connection configuration correction. Live staged owner sign-in on 9ef1e43 reached a confirmed empty team (zero production employee rows). The existing editable roster and native create endpoint were disconnected: templates appeared only in the manual Add employee dialog. The agreed initial team must be provisioned at workspace startup. A repeat of the full actual PostgreSQL regression exposed an intermittent employee recovery lock conflict after connection destruction. Explicitly await PostgreSQL native pg_advisory_unlock_all before returning, retaining connection destruction as disconnect fallback. Live owner authentication on 8136dfd created all five native employee identities, but session creation was definitively rejected and startup then hid the independently persisted employee catalog. Preserve the saved team on startup failure, separate explicit setup retry from catalog polling, and capture safe provider status, parameter, code and request ID. The production MCP route returns 404 and the candidate is protected, so staged native tool access requires Vercel machine authentication instead of browser cookies. Live diagnostic on ce0e33f confirmed authenticated MCP initialize and tools/list HTTP 200, nine tools, saved agent retrieval 200, then session create HTTP 400 (req_d60c05f259cf4d649482cf334236b44c): agents must not include MCP authorization; provide credentials through session vault_ids. The official Vault and MCP guides and pinned OpenAI 7.65.0 SDK support native per-employee Vaults and static bearer credentials bound to exact MCP URLs. No per-employee owner configuration. Live native traces confirmed all five Vault-backed standing sessions and two Leo conversation sessions were created. Standing work calls failed with MCP HTTP 503; Leo conversation turns failed with internal_error. Database catalog showed all 12 allowed workforce connections idle, and Supavisor/PostgreSQL logs confirmed 129/62 connection-limit failures for the workforce role at 00:02\u201300:05 UTC. Default pg pools across suspended Vercel functions stranded session-pooler connections. Further live logs confirmed Supavisor max-client exhaustion, PostgreSQL statement timeouts including the permission scan, and Vercel 300-second event stream termination. The client unnecessarily awaited an entire workspace refresh before returning the native conversation ID and withheld the thread view when the aggregate catalog failed. Owner requested removal of the redundant direct thread lookup introduced by the previous fix. Native thread metadata is now the single selected-thread source, including the existing draft lifecycle. Business profile and employee data render without waiting for cross-team decision reconciliation. The overview uses the OpenAI owner-scoped SDK paginator instead of enumerating agents individually. Native structured turn and stream errors flow to the existing Assistant UI error primitive, and outdated mobile CSS is corrected.",
       "nativeAlternatives": [
         {
           "name": "OpenAI async function calls",
@@ -2660,7 +2660,7 @@
       "id": "native-workforce-short-read-grants",
       "title": "Release workforce backends during read-only MCP operations",
       "owner": "business",
-      "necessity": "The earlier workforce connection exhaustion and repeated MCP failures require short-lived authorization and native pool reuse. AI Cafe owns the shared Supabase project; café owners use application authentication, not provider-admin credentials. Remove the single-café assumption from verified membership and native queue claims. Preserve independent employee grants, arbitrary scoped native SQL, and existing managed execution. Owner explicitly requested automatic internal reader provisioning without per-café configuration and a no-owner parallel test.",
+      "necessity": "The earlier workforce connection exhaustion and repeated MCP failures require short-lived authorization and native pool reuse. AI Cafe owns the shared Supabase project; caf\u00e9 owners use application authentication, not provider-admin credentials. Remove the single-caf\u00e9 assumption from verified membership and native queue claims. Preserve independent employee grants, arbitrary scoped native SQL, and existing managed execution. Owner explicitly requested automatic internal reader provisioning without per-caf\u00e9 configuration and a no-owner parallel test.",
       "nativeAlternatives": [
         {
           "name": "Supavisor transaction/session pooling",
@@ -2759,7 +2759,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Three independent employee MCP transport requests over disposable PostgreSQL with two distinct owner/café scopes, verifies scope reuse, native role creation, revoked grant and inaccessible Vault. Test written; exact-head CI not observed."
+          "observation": "Three independent employee MCP transport requests over disposable PostgreSQL with two distinct owner/caf\u00e9 scopes, verifies scope reuse, native role creation, revoked grant and inaccessible Vault. Test written; exact-head CI not observed."
         },
         {
           "path": "src/business/business-records.test.ts",
@@ -5799,7 +5799,7 @@
       "title": "Verify employee data boundaries with recorded provider responses",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Replace the old positive employee SQL expectations with permission-denial probes using fake café data, synthesize the provider response in the existing fixture, and record reproducible commands. These are development verification and handoff changes.",
+      "rationale": "Replace the old positive employee SQL expectations with permission-denial probes using fake caf\u00e9 data, synthesize the provider response in the existing fixture, and record reproducible commands. These are development verification and handoff changes.",
       "evidence": [
         {
           "path": "dev/verification/app-fixture.cjs",
@@ -5807,7 +5807,7 @@
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Owner journeys use the synthetic café label, existing composer controls and current working status surface."
+          "observation": "Owner journeys use the synthetic caf\u00e9 label, existing composer controls and current working status surface."
         },
         {
           "path": "docs/handoffs/team2.md",
@@ -6511,7 +6511,7 @@
       "title": "Align product and development documentation with the existing employee MCP access boundary",
       "owner": "integration",
       "disposition": "non-material",
-      "rationale": "Owner Rule 20 requests documentation-only correction of obsolete direct employee SQL guidance to the already approved and implemented #29/#30 employee MCP and independent ingestion boundary. No runtime, permission, native capability ownership, service, protocol or public contract changes are introduced. Café intelligence is an approved access surface, not a claim of additional delivered runtime functionality. Scoped employee SQL is explicitly pending; this change neither enables it nor grants any raw access.",
+      "rationale": "Owner Rule 20 requests documentation-only correction of obsolete direct employee SQL guidance to the already approved and implemented #29/#30 employee MCP and independent ingestion boundary. No runtime, permission, native capability ownership, service, protocol or public contract changes are introduced. Caf\u00e9 intelligence is an approved access surface, not a claim of additional delivered runtime functionality. Scoped employee SQL is explicitly pending; this change neither enables it nor grants any raw access.",
       "evidence": [
         {
           "path": "src/integration/business-mcp.test.ts",
@@ -6819,7 +6819,7 @@
     },
     {
       "id": "team4-cafe-knowledge-vertical-slice-dec5",
-      "title": "Business-owned café knowledge and source-backed native discovery",
+      "title": "Business-owned caf\u00e9 knowledge and source-backed native discovery",
       "owner": "integration",
       "disposition": "material",
       "capabilities": [
@@ -6829,7 +6829,7 @@
         "managed-tools-and-delegation",
         "managed-execution"
       ],
-      "necessity": "Owner instructions #7430254459 and #7434848994 require a shared café-owned scoped contract consumed by #35/#27, selective recall, correction history and useful café concepts. Existing employee-only lesson key cannot represent durable café ownership. Source-backed 42-concept projection replaces unrelated reference sample. Actual prior private PostgreSQL/MCP evidence retained; this new head has not passed integration.",
+      "necessity": "Owner instructions #7430254459 and #7434848994 require a shared caf\u00e9-owned scoped contract consumed by #35/#27, selective recall, correction history and useful caf\u00e9 concepts. Existing employee-only lesson key cannot represent durable caf\u00e9 ownership. Source-backed 42-concept projection replaces unrelated reference sample. Actual prior private PostgreSQL/MCP evidence retained; this new head has not passed integration.",
       "ownership": "Business block owns the single business-owned immutable knowledge relation in existing Supabase/PostgreSQL; private employee lessons remain private. Application derives tenant and actor inside current owner/employee grant transaction; integration publishes the official MCP tool interface, no separate runtime or delegation. Native Skills continue to deliver universal FoodOn references; vendor data remains with authorized live provider tools.",
       "replacementImpact": "Additive contract only: optional search on employee_lessons, cafe_knowledge/remember_cafe_knowledge/revise_cafe_knowledge, owner GET/POST/PATCH in existing workforce route. Exact DDL is a disposable fixture candidate pending migration-name generation and approved registration before merge; no production activation. No new dependency, provider, loader, scheduling, source synchronization or action authority. Future changes must preserve immutable evidence, RLS and current-grant response release.",
       "authorization": "Explicit owner/CTO scope #7425555705, #7428098723, #7430254459 and #7434848994; Team 4 single writer for this contract. No deployment, paid calls or merge. Independent exact-head review after CI and proper migration registration.",
@@ -6888,7 +6888,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Real disposable PostgreSQL and MCP server with synthetic two-café grant identities, owner correction, competing evidence, replacement, revocation and independent DB assertions. Execution pending."
+          "observation": "Real disposable PostgreSQL and MCP server with synthetic two-caf\u00e9 grant identities, owner correction, competing evidence, replacement, revocation and independent DB assertions. Execution pending."
         },
         {
           "path": "skills/workforce/cafe-operations/references/foodon-source.md",
@@ -6908,7 +6908,7 @@
         },
         {
           "path": "src/business/workforce-store.ts",
-          "observation": "One existing immutable café-owned record gains optional structured scoped source links; native PostgreSQL JSONB containment discovers exact from/to identifiers and returns competing evidence. No graph engine or vendor payload copy. CI pending."
+          "observation": "One existing immutable caf\u00e9-owned record gains optional structured scoped source links; native PostgreSQL JSONB containment discovers exact from/to identifiers and returns competing evidence. No graph engine or vendor payload copy. CI pending."
         },
         {
           "path": "src/business/business-records.test.ts",
@@ -7065,7 +7065,7 @@
     },
     {
       "id": "team4-cafe-native-method-reference-dec5",
-      "title": "Deliver source-attributed café activity and method reference in existing native Skill",
+      "title": "Deliver source-attributed caf\u00e9 activity and method reference in existing native Skill",
       "owner": "ai",
       "disposition": "non-material",
       "rationale": "A declarative universal reference in the existing canonical native Skill; no new service, loader, dependency, model-facing tool schema or authority. O*NET OnLine CC BY 4.0 occupational activity descriptions are adapted as an alternative to APQC; no proprietary APQC content copied. Existing #43 unmerged inventory updated for manifest and reference test; all main decisions preserved. Hosted version-set remains Team 6 coordinated and unverified.",
@@ -7321,9 +7321,9 @@
         "business-mcp",
         "business-auth-data-storage-sync"
       ],
-      "necessity": "Owner requests full native replacement. SDK 7.71.0 passed all seven prior jobs. Actual synthetic provider configuration HLY2Tk8YrzKLKBZofkFacCJWc9uk: note create/update rev1→2, stale CAS 409, foreign store note ID 404; one memory plus history accepted idle, duplicate memory tool 400, native detach accepted. One native memory per session; existing direct owner conversations private and standing/peer work café shared, separate per-employee and scope histories. No duplicate AI writes after explicit cutover. Prior unmerged Carry standing learning responsibility into native employee sessions: Prior outcome-only native test had six Skills but zero retained shared records or follow-ups. Source inspection found existing employeeInstructions omitted continuing improvement and the createSession request inherited saved-agent instructions, which can be stale. Product objective and native session configuration are the minimal candidate; not a proof of causal root cause or autonomous competence.",
+      "necessity": "Owner requests full native replacement. SDK 7.71.0 passed all seven prior jobs. Actual synthetic provider configuration HLY2Tk8YrzKLKBZofkFacCJWc9uk: note create/update rev1\u21922, stale CAS 409, foreign store note ID 404; one memory plus history accepted idle, duplicate memory tool 400, native detach accepted. One native memory per session; existing direct owner conversations private and standing/peer work caf\u00e9 shared, separate per-employee and scope histories. No duplicate AI writes after explicit cutover. Prior unmerged Carry standing learning responsibility into native employee sessions: Prior outcome-only native test had six Skills but zero retained shared records or follow-ups. Source inspection found existing employeeInstructions omitted continuing improvement and the createSession request inherited saved-agent instructions, which can be stale. Product objective and native session configuration are the minimal candidate; not a proof of causal root cause or autonomous competence.",
       "ownership": "OpenAI owns all new learning content and history. Existing application grant/receipt path records native IDs only; existing receipt table constraint extends to memory/history. Preserve authoritative business facts and current-grant access; shared native notes are not authorization. Existing data not migrated or removed yet.",
-      "replacementImpact": "Native cutover config defaults off until isolated application and privacy/revocation/migration parity. When enabled suppress legacy private lesson and café experience write tools; retain existing café record read/owner authority. Owner learning panel reads/updates/deletes actual native notes. Existing active sessions and queued work require safe native rebind; no dual write, no data copy, no production activation. Separate histories prevent automatic sharing of private transcripts. Native memory scope limitation and owner correction protection remain verification gates.",
+      "replacementImpact": "Native cutover config defaults off until isolated application and privacy/revocation/migration parity. When enabled suppress legacy private lesson and caf\u00e9 experience write tools; retain existing caf\u00e9 record read/owner authority. Owner learning panel reads/updates/deletes actual native notes. Existing active sessions and queued work require safe native rebind; no dual write, no data copy, no production activation. Separate histories prevent automatic sharing of private transcripts. Native memory scope limitation and owner correction protection remain verification gates.",
       "authorization": "Owner Dec 6 direct implementation instruction. No production deploy, migration, paid inference or vendor writes. Synthetic no-input live configuration check only; exact-head CI and independent review before merge.",
       "nativeAlternatives": [
         {
@@ -7376,7 +7376,7 @@
         },
         {
           "path": "src/integration/business-mcp.ts",
-          "observation": "Native cutover hides old AI write surfaces server-side; existing protected café records remain readable. No production cutover until owner facts separated and old data reviewed."
+          "observation": "Native cutover hides old AI write surfaces server-side; existing protected caf\u00e9 records remain readable. No production cutover until owner facts separated and old data reviewed."
         },
         {
           "path": "src/application/workforce.ts",
@@ -7928,7 +7928,7 @@
       "necessity": "PR #27 production acceptance and PR #35 Seiyun real-data evidence observed repeated first-page reads; #35 also recorded a roughly 65 KB serialized order result that its diagnostic could not parse. That does not prove Toast or MCP dropped fields. The existing Toast client retained the page-token header but discarded ordersBulk Link rel=next; operation discovery exposed only a boolean pagination flag and accepted obsolete page/pageSize parameters for token-paginated endpoints; toast_read returned text only. A material, additive connector contract is needed to expose the provider's actual continuation and native MCP structured content while retaining the full provider payload. ordersBulk has no last link or total-result-count header, so page fullness cannot establish completion.",
       "ownership": "Toast owns its page tokens, Link relations, source payload and snapshot invalidation. The existing Toast client validates provider continuations against the authorized origin, exact path and unchanged filters; the existing live-read layer retains credential-version, location and grant checks. The existing Business MCP server exposes structuredContent and compatibility text. OpenAI's managed Programmatic Tool Calling runtime owns any multi-call JavaScript processing; the application adds no pagination orchestrator or agent runtime.",
       "replacementImpact": "No new dependency, database, background job, storage layer, provider API or application runtime. The existing toast_read contract adds nextPageQuery, hasMore and paginationMode, preserves nextPageToken, and returns native MCP structuredContent while keeping the serialized JSON text for compatibility. Token APIs reject page/pageSize and ordersBulk rejects pageToken. The change adds no arbitrary page/result cap, no canonical copy of Toast payload schemas, no silent retry across changed snapshots, and no write path. Existing tenant, restaurant, credential rotation, rate-limit and post-response grant/release fences remain.",
-      "authorization": "Owner explicitly instructed end-to-end ownership of PR #46. Authorization covers the read-only Toast connector implementation, synthetic provider fixtures, live managed-model inference against synthetic café data only, and GitHub verification. Production access, real merchant data, secret extraction and production deployment are excluded. Independent review, exact-head Actions and direct authorized Toast sandbox evidence remain required before merge.",
+      "authorization": "Owner explicitly instructed end-to-end ownership of PR #46. Authorization covers the read-only Toast connector implementation, synthetic provider fixtures, live managed-model inference against synthetic caf\u00e9 data only, and GitHub verification. Production access, real merchant data, secret extraction and production deployment are excluded. Independent review, exact-head Actions and direct authorized Toast sandbox evidence remain required before merge.",
       "nativeAlternatives": [
         {
           "name": "Toast page-token and fixed-size pagination contracts",
@@ -8055,9 +8055,9 @@
         "managed-tools-and-delegation",
         "identity-and-session-mapping"
       ],
-      "necessity": "Owner requested removal-first, independent employee behavior after #35 and #47. Historical recurring-work subagent guidance was adopted from native automation documentation, not a measured saving. #47 live synthetic diagnostic demonstrated scheduled receipt reread and native note correction, fresh-session memory and natural colleague communication with multi_agent=false, no subagents. Long-term recurring context savings remain unproven. Separately the production catering run had 29 named peer sessions and zero native subagent turns; this change does not fix that custom fan-out. Keep native automation and optional provider capability, avoid introducing new orchestration. Owner requires retiring rather than patching custom orchestration. #48 changed newly created sessions and saved agents to native multi_agent=false, but existing hosted standing sessions could be reused with obsolete native enabled=true because existing eligibility only checked Skills/environment and memory scope. Native update cannot alter this field. Reuse the existing explicit owner activation successor, pause gate, receipts, memory and history; no new runtime. Production aggregate inspection on Dec 7 found zero legacy private lesson rows (including retired), two employee-authored and 68 owner-authored café knowledge revisions. Configured workforce already uses nativeLearning=true, so the private SQL tool and owner fallback were dead production paths. Existing native private notes/owner note operations and recorded application acceptance cover replacement, without introducing another store. Owner clarified employee-specific nonconfidential preferences are individual learning, not café-wide memory. Isolated live preview dpl_HQZHyfVbE7rwoMKjK1bN6xJyNzzR compared existing vs concise shared memory scope guidance: both wrote public quote and corrected to revision 2 without observed employee-specific/confidential note markers. Native individual default saved, recalled and applied employee-specific report preference in fresh session; wrong store lookup 404. No prompt-only confidentiality guarantee. Original coworker result enumerated complete session transcript, including unrelated later work; native original root-turn items endpoint eliminates that overbroad read.",
-      "ownership": "OpenAI remains sole agent runtime, scheduling, memory/history and configuration owner. App owns employee objectives and grant boundaries. Native multi_agent disabled on creation of saved agents and sessions and reconciled on existing saved agent when enabled. Native immutable existing sessions remain readable and unchanged; existing routines not silently migrated. OpenAI owns session configuration, execution, scheduling and memory. Existing application owns authorization and native resource identity. Add one eligibility condition to existing successor path; no new state, queue, engine, storage, tool or public interface. Native notes are the sole exposed employee-private learning authority. Existing private_notes bridge still connects one-store-limited sessions to scoped native notes. Preserve authoritative café evidence and historical schema; no SQL data writes or deletion. Native OpenAI owns scoped memory notes and original-turn items. Existing private_notes adapter is solely scoped native note access; no additional memory engine. Current dedicated peer session and grant/receipt are an application identity boundary, not a substitute for provider orchestration.",
-      "replacementImpact": "Remove only explicit subagent coaching from role and standing reminder. No memory scope or schema changes, no colleague transport replacement, no native tool removal except default subagent availability, no production activation, new runtime or dependency. Preserve existing history, professional Skills, native programmatic tool calling, automation, private notes and shared confidential boundary. Do not retire the latter or named peer assignments before actual product parity. Existing session instruction and multi_agent migration and old standing routine targets require separately verified successor transition without losing conversations or schedules. Only an explicit owner activation may transition older enabled standing work via the existing paused/idle gate. Preserve old session/history and paused routines, create one successor and one native standing reminder using existing receipts. No live migration, no implicit restart of old follow-ups, no budget reset. Existing conversations remain unchanged. Keep shared memory and private adapter and custom peer boundary until actual mixed-scope and messaging parity. Not a claim of completed agreed PR scope. Delete obsolete employee_lessons/remember_lesson/revise_lesson registrations, Workforce handlers and legacy owner GET/PATCH fallback. Preserve native private_notes, owner note revision, historical SQL storage methods for historical test evidence only, and cafe_knowledge source records and existing historical contribution tests. No DDL or production activation. Full same-session mixed-scope and authorized independent colleague reply parity remain unverified; do not remove those boundaries. Shorten existing shared-memory override to tested scope and evidence requirements, clarify employee-specific note semantics; preserve independent histories, shared café memory and private native note access together. Retrieve only original completed root-turn answer via provider-native turn items endpoint, excluding commentary and unrelated turn IDs. No new transport, scheduler, peer queue, data store or dependency. One-store limitation and busy independent messaging prevent safe full adapter/assignment retirement. Current peer sessions remain dedicated; no claim of persistent same-session communication parity.",
+      "necessity": "Owner requested removal-first, independent employee behavior after #35 and #47. Historical recurring-work subagent guidance was adopted from native automation documentation, not a measured saving. #47 live synthetic diagnostic demonstrated scheduled receipt reread and native note correction, fresh-session memory and natural colleague communication with multi_agent=false, no subagents. Long-term recurring context savings remain unproven. Separately the production catering run had 29 named peer sessions and zero native subagent turns; this change does not fix that custom fan-out. Keep native automation and optional provider capability, avoid introducing new orchestration. Owner requires retiring rather than patching custom orchestration. #48 changed newly created sessions and saved agents to native multi_agent=false, but existing hosted standing sessions could be reused with obsolete native enabled=true because existing eligibility only checked Skills/environment and memory scope. Native update cannot alter this field. Reuse the existing explicit owner activation successor, pause gate, receipts, memory and history; no new runtime. Production aggregate inspection on Dec 7 found zero legacy private lesson rows (including retired), two employee-authored and 68 owner-authored caf\u00e9 knowledge revisions. Configured workforce already uses nativeLearning=true, so the private SQL tool and owner fallback were dead production paths. Existing native private notes/owner note operations and recorded application acceptance cover replacement, without introducing another store. Owner clarified employee-specific nonconfidential preferences are individual learning, not caf\u00e9-wide memory. Isolated live preview dpl_HQZHyfVbE7rwoMKjK1bN6xJyNzzR compared existing vs concise shared memory scope guidance: both wrote public quote and corrected to revision 2 without observed employee-specific/confidential note markers. Native individual default saved, recalled and applied employee-specific report preference in fresh session; wrong store lookup 404. No prompt-only confidentiality guarantee. Original coworker result enumerated complete session transcript, including unrelated later work; native original root-turn items endpoint eliminates that overbroad read.",
+      "ownership": "OpenAI remains sole agent runtime, scheduling, memory/history and configuration owner. App owns employee objectives and grant boundaries. Native multi_agent disabled on creation of saved agents and sessions and reconciled on existing saved agent when enabled. Native immutable existing sessions remain readable and unchanged; existing routines not silently migrated. OpenAI owns session configuration, execution, scheduling and memory. Existing application owns authorization and native resource identity. Add one eligibility condition to existing successor path; no new state, queue, engine, storage, tool or public interface. Native notes are the sole exposed employee-private learning authority. Existing private_notes bridge still connects one-store-limited sessions to scoped native notes. Preserve authoritative caf\u00e9 evidence and historical schema; no SQL data writes or deletion. Native OpenAI owns scoped memory notes and original-turn items. Existing private_notes adapter is solely scoped native note access; no additional memory engine. Current dedicated peer session and grant/receipt are an application identity boundary, not a substitute for provider orchestration.",
+      "replacementImpact": "Remove only explicit subagent coaching from role and standing reminder. No memory scope or schema changes, no colleague transport replacement, no native tool removal except default subagent availability, no production activation, new runtime or dependency. Preserve existing history, professional Skills, native programmatic tool calling, automation, private notes and shared confidential boundary. Do not retire the latter or named peer assignments before actual product parity. Existing session instruction and multi_agent migration and old standing routine targets require separately verified successor transition without losing conversations or schedules. Only an explicit owner activation may transition older enabled standing work via the existing paused/idle gate. Preserve old session/history and paused routines, create one successor and one native standing reminder using existing receipts. No live migration, no implicit restart of old follow-ups, no budget reset. Existing conversations remain unchanged. Keep shared memory and private adapter and custom peer boundary until actual mixed-scope and messaging parity. Not a claim of completed agreed PR scope. Delete obsolete employee_lessons/remember_lesson/revise_lesson registrations, Workforce handlers and legacy owner GET/PATCH fallback. Preserve native private_notes, owner note revision, historical SQL storage methods for historical test evidence only, and cafe_knowledge source records and existing historical contribution tests. No DDL or production activation. Full same-session mixed-scope and authorized independent colleague reply parity remain unverified; do not remove those boundaries. Shorten existing shared-memory override to tested scope and evidence requirements, clarify employee-specific note semantics; preserve independent histories, shared caf\u00e9 memory and private native note access together. Retrieve only original completed root-turn answer via provider-native turn items endpoint, excluding commentary and unrelated turn IDs. No new transport, scheduler, peer queue, data store or dependency. One-store limitation and busy independent messaging prevent safe full adapter/assignment retirement. Current peer sessions remain dedicated; no claim of persistent same-session communication parity.",
       "authorization": "Owner Dec 7 request to verify existing reasons and native replacement before retirement; #47 owner-directed findings https://github.com/killbill2792/aicafe-next/pull/47#issuecomment-7492256167. No deployment, destructive change or paid inference in this slice. Dec 7 owner instruction to integrate proven native replacements in #48, retire unnecessary mechanisms and no new architecture project; prior #47 evidence and https://github.com/killbill2792/aicafe-next/pull/47#issuecomment-7493809839.",
       "nativeAlternatives": [
         {
@@ -8143,11 +8143,11 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Extend existing two-café real PostgreSQL / recorded native SDK fixture: only obsolete multi_agent flag on otherwise-current hosted session, owner pause/activate, one successor, same memory/history IDs, paused prior native routine, single new standing reminder and no duplicate on retry. Preserve previous legacy environment and failed/budget cases. Exact-head CI pending."
+          "observation": "Extend existing two-caf\u00e9 real PostgreSQL / recorded native SDK fixture: only obsolete multi_agent flag on otherwise-current hosted session, owner pause/activate, one successor, same memory/history IDs, paused prior native routine, single new standing reminder and no duplicate on retry. Preserve previous legacy environment and failed/budget cases. Exact-head CI pending."
         },
         {
           "path": "src/integration/business-mcp.ts",
-          "observation": "Remove three dormant private SQL MCP registrations and their handler interface; retain native private_notes bridge and authoritative café evidence."
+          "observation": "Remove three dormant private SQL MCP registrations and their handler interface; retain native private_notes bridge and authoritative caf\u00e9 evidence."
         },
         {
           "path": "src/application/workforce-http.ts",
@@ -8159,7 +8159,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Real disposable PostgreSQL/MCP test denies retired private SQL tool and confirms no matching legacy row; historical direct store tests kept. Production read-only count 0 legacy private rows; café evidence 2 employee and 68 owner revisions preserved."
+          "observation": "Real disposable PostgreSQL/MCP test denies retired private SQL tool and confirms no matching legacy row; historical direct store tests kept. Production read-only count 0 legacy private rows; caf\u00e9 evidence 2 employee and 68 owner revisions preserved."
         },
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
@@ -8179,7 +8179,7 @@
         },
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
-          "observation": "Extend existing owner HTTP/MCP/DB native journey with nonconfidential employee-only reporting preference, owner correction and stale denial, fresh conversation read, same-café peer denial and absence from shared notes."
+          "observation": "Extend existing owner HTTP/MCP/DB native journey with nonconfidential employee-only reporting preference, owner correction and stale denial, fresh conversation read, same-caf\u00e9 peer denial and absence from shared notes."
         },
         {
           "path": "src/business/business-records.test.ts",
@@ -8618,7 +8618,7 @@
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Completed isolated CSS motion-path paired Chromium 144 control, same 3.6s/45 updates, two alternating runs per profile, larger equal buttons 40px desktop /44px mobile. Desktop static vs motion-path mean task 137.0/169.2ms, paint 10.6/8.2ms, 90/90 paint events; throttled mobile task 820.8/890.9ms, paint 72.6/48.8ms, 90/90 paint events. All 0px composer shift, p95 frame interval 16.7–16.8ms, reduced motion and stop trial click passed, equal dimensions in control. Unlike the conic gradient, moving highlight avoids additional paint events in this control; task overhead remains. Different paired benchmark than stepped variants; not cross-run directly comparable. CSS pseudo-element requires positioning context, so retain static production glow until actual app evidence and owner visual preference support adoption. Test-only candidate uses native browser offset-path/offset-distance and prefers-reduced-motion; no app JS animation. No live model or physical iPhone tested."
+          "observation": "Completed isolated CSS motion-path paired Chromium 144 control, same 3.6s/45 updates, two alternating runs per profile, larger equal buttons 40px desktop /44px mobile. Desktop static vs motion-path mean task 137.0/169.2ms, paint 10.6/8.2ms, 90/90 paint events; throttled mobile task 820.8/890.9ms, paint 72.6/48.8ms, 90/90 paint events. All 0px composer shift, p95 frame interval 16.7\u201316.8ms, reduced motion and stop trial click passed, equal dimensions in control. Unlike the conic gradient, moving highlight avoids additional paint events in this control; task overhead remains. Different paired benchmark than stepped variants; not cross-run directly comparable. CSS pseudo-element requires positioning context, so retain static production glow until actual app evidence and owner visual preference support adoption. Test-only candidate uses native browser offset-path/offset-distance and prefers-reduced-motion; no app JS animation. No live model or physical iPhone tested."
         },
         {
           "path": "src/application/conversations.ts",
@@ -9597,7 +9597,7 @@
         },
         {
           "path": "src/presentation/design/index.css",
-          "observation": "Native upstream packages/diagrammatic/package.json at current upstream version 0.0.4 exports diagrammatic/shadcn.css; inspected src/shadcn.css maps --chart-1…5, foreground, border and background into data-dg tokens. Import existing native bridge once, and inherit --chart-1 from native conversation root. No custom chart style, new dependency or renderer. Actual package resolution and browser check pending."
+          "observation": "Native upstream packages/diagrammatic/package.json at current upstream version 0.0.4 exports diagrammatic/shadcn.css; inspected src/shadcn.css maps --chart-1\u20265, foreground, border and background into data-dg tokens. Import existing native bridge once, and inherit --chart-1 from native conversation root. No custom chart style, new dependency or renderer. Actual package resolution and browser check pending."
         },
         {
           "path": "src/presentation/design/index.css",
@@ -9897,6 +9897,121 @@
           "id": "wire-format:src/presentation/rich.tsx",
           "before": "a1c9fd206d8974f7ed4355fc1c2461796d872afb9991c8cfd4a2752e473ca55f",
           "after": null
+        }
+      ]
+    },
+    {
+      "id": "native-mcp-connectors-google-meta-square-dec8",
+      "title": "Use provider-hosted native MCP connectors with one universal source record per object",
+      "owner": "integration",
+      "disposition": "material",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "business-auth-data-storage-sync",
+        "identity-and-session-mapping",
+        "business-mcp"
+      ],
+      "necessity": "The CTO approved this architecture on 2026-12-08: Google uses Google's official hosted Workspace MCP, initially read-only Gmail and Drive; Composio is restricted to the facebook and instagram toolkits; Square uses Square's official hosted MCP. Google implementation is authorized as a separate, small PR stacked on this design branch. The system retains only one current row per retained provider object keyed by its exact source-native ID, reuses existing revision/checkpoint infrastructure, and avoids provider tables, local tokens, custom refresh, or duplicated MCP hosts.",
+      "ownership": "OpenAI Managed Agents owns session configuration and native MCP tool invocation. Google and Square hosted MCP services and their maintained provider SDKs own provider tool schemas, OAuth and token refresh; Composio owns Meta OAuth/session credentials through its hosted SDK. AI Cafe's existing workforce work_requests receipts own native connection/session/credential IDs. The existing universal external_records archive owns one current record per retained source object, keyed by business_id, provider, source_account, entity and exact source_key; external_record_changes and external_commit_page own observed revisions and source checkpointing. No provider-specific table or second auth/change engine.",
+      "replacementImpact": "PR #54 remains design/evidence only. Google implementation is a separate PR using the official Google-hosted Gmail and Drive MCP endpoints with explicit native read-only allowlists. Only the minimal Google OAuth consent start/callback, CSRF/PKCE validation, in-memory authorization-code exchange and OpenAI Vault/workforce receipt binding remain custom. No Google REST wrapper, tool-schema mirror, local token store, custom refresh, pagination, retry, poller or provider table. Composio is reserved for Facebook and Instagram using its hosted session SDK; Square uses the official hosted MCP and remains disconnected unless the OAuth grant is proven read-only. Reuse the universal external_records/external_record_changes/external_resources/external_sync_checkpoints/external_commit_page archive for any retained source objects. No production secret changes or owner-account connections are part of this architecture approval.",
+      "authorization": "CTO explicitly approved the design and authorized Google-first implementation in a separate stacked PR on 2026-12-08. This does not authorize production secret/key changes, OAuth client creation/rotation, live provider-account access, or deployment changes. If required owner OAuth configuration is absent, live acceptance must be reported blocked rather than changing secrets.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Managed Agents native remote MCP and Vault",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Selected as the existing session/tool host. Attach provider-hosted MCP endpoints and native credential references; do not create a second MCP runtime."
+        },
+        {
+          "name": "Google Workspace official hosted MCP servers",
+          "reference": "https://developers.google.com/workspace/guides/mcp",
+          "result": "Selected for Gmail, Drive, Docs, Sheets, Slides, Calendar, Chat, Tasks and People. The server owns tool schemas and provider request fields; enable only the explicit read-only allowlist."
+        },
+        {
+          "name": "Composio hosted MCP and @composio/core",
+          "reference": "https://docs.composio.dev/docs/sessions-via-mcp",
+          "result": "Selected only for Facebook and Instagram. Use its native session, tool filters and managed OAuth; no Google or Square toolkit."
+        },
+        {
+          "name": "Square official hosted MCP",
+          "reference": "https://developer.squareup.com/docs/mcp",
+          "result": "Selected at https://mcp.squareup.com/mcp. A custom thin connector is a fallback only if the hosted MCP is unavailable."
+        },
+        {
+          "name": "Existing universal external source archive",
+          "reference": "https://github.com/killbill2792/aicafe-next/blob/main/docs/pos-source-cutover.md",
+          "result": "Reuse the already deployed external_records source-object archive and external_record_changes revisions through external_commit_page. No provider-specific object tables or second checkpoint/change model."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/native-mcp-connectors-design.md",
+          "observation": "CTO-approved provider selection and Google-first sequence; exact Gmail/Drive native tool input fields and read-only allowlist; official /mcp/v1self compatibility rationale; minimal Google OAuth start/callback and OpenAI Vault mcp_oauth binding; Composio-only Meta and Square-hosted MCP boundaries; one source-native object row and existing revision/checkpoint policy."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Existing Managed Agents session accepts native MCP tools and OpenAI Vault IDs; no second agent runtime or custom MCP host is required for provider-hosted endpoints."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Existing businessVault provisions/reconciles native Vault and credential resources through the deterministic work_requests receipt path."
+        },
+        {
+          "path": "src/integration/pos/externalData/archive.server.ts",
+          "observation": "Existing external_records writer contract uses external_commit_page, provider-native source keys, checkpoint revisions, existing external_resources and external_sync_checkpoints; reuse rather than add provider tables."
+        },
+        {
+          "path": "docs/pos-source-cutover.md",
+          "observation": "The universal source archive is the existing source-of-truth foundation for provider/account/resource/stable key, original JSON, revisions, observation membership, checkpoint, permission and relationship metadata."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/native-mcp-connectors-design.md",
+          "before": null,
+          "after": "81298864a3b8be7ed163900d13412b590976dcb1632d7f76cc51b5005611e848"
+        },
+        {
+          "id": "artifact:docs/native-mcp-connectors-design.md",
+          "before": null,
+          "after": "81298864a3b8be7ed163900d13412b590976dcb1632d7f76cc51b5005611e848"
+        }
+      ]
+    },
+    {
+      "id": "owner-app-mobile-hosted-webhook-disconnect-dec8",
+      "title": "Make mobile hosted-handoff acceptance wait for server acknowledgement before disconnect",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "The failing mobile owner journey navigated to about:blank immediately after a click, before the browser POST to /api/managed-conversations/{id} was acknowledged. On mobile the navigation could abort the request, so the expected native action_required webhook and delegated child never existed. The test now waits for the actual 202 application response, arms a fixture-only disconnect barrier, navigates away, and only then releases the signed provider webhook. This proves server-side webhook dispatch after owner disconnection without changing production runtime behavior or weakening the assertion. The CI artifact upload includes both the repository-root default Playwright output (.next/owner-app-results) and the explicit third-run output (dev/verification/.next/owner-app-results), plus the screenshots directory, so failure traces/screenshots from all three invocations are retained.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The mobile and desktop test waits for the actual POST /api/managed-conversations/{root} response with status 202 before navigating away, then marks the page disconnected and still requires exactly one delegated child."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "The disposable OpenAI emulator holds only the test root's signed action_required delivery until the owner-disconnected fixture signal; the proof endpoint records that the page disconnected before webhook delivery."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "The always-run review artifact uploads .next/owner-app-screenshots, the default Playwright output .next/owner-app-results used by the first two invocations, and dev/verification/.next/owner-app-results used by the explicit on-demand third invocation."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
+          "after": "df87b14cc5995823d64e2ca77a9245fba28bde89bef6d65c1f27ce291c3c4f00"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "eecc7e90af8b5c9943390734c6fb308d9049b69ef137120d5835f1ec27b83365",
+          "after": "b74167204489244d4d200e8e33a2ef7b292787ec07240456b679ea44251a8c59"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "7888166d03a969bbfdda6dc446e7b6860cd1964f813168a3553171cb2ebce7f8",
+          "after": "524adf09d7c273064ed67f9eb12fe5b17f8d6f9ec3ff41c7c14446ec7859d6c2"
         }
       ]
     }
