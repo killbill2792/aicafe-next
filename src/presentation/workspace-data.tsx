@@ -7,7 +7,7 @@ import {
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
-import { conversationEndpoint } from "./managed-conversation-adapter";
+import { conversationEndpoint, postNativeToolResult } from "./managed-conversation-adapter";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -432,19 +432,20 @@ function useWorkspaceState(account: Account) {
   const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
+    let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
     try {
       // Business profile and employee data are independent of native thread state.
       const [workspace, initialTeam] = await Promise.all([
         request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
-      let team = initialTeam;
+      let team = confirmedTeam = initialTeam;
       setState((s) => ({ ...s, loaded: true, business: workspace.business, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
       if (!startup.current.attempted) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
           startup.current.failure = await initializeWorkspace(request);
-          team = await request<{ employees: EmployeeSummary[] }>(endpoints.employees);
+          team = confirmedTeam = await request<{ employees: EmployeeSummary[] }>(endpoints.employees);
           setState((s) => ({ ...s, employees: histories.current.catalogSuperseded() ? s.employees : team.employees, startupFailure: startup.current.failure }));
         }
       }
@@ -452,7 +453,9 @@ function useWorkspaceState(account: Account) {
       setState(s => ({ loaded: true, failure: null, startupFailure: startup.current.failure, ...read, employees: read.catalog === "confirmed" ? read.employees : s.employees, histories: histories.current.snapshot() }));
     } catch (error) {
       // A provider catalog outage must not hide the independently persisted employee list.
-      const team = await request<{ employees: EmployeeSummary[] }>(endpoints.employees).catch(() => null);
+      // The already confirmed employee read does not need repeating just
+      // because the independent conversation catalog failed.
+      const team = confirmedTeam ?? await request<{ employees: EmployeeSummary[] }>(endpoints.employees).catch(() => null);
       // Keep the last confirmed copy, but never present it as current.
       setState((s) => ({
         ...s, loaded: true, catalog: s.catalog === "unavailable" ? "unavailable" : "stale",
@@ -552,15 +555,14 @@ function useWorkspaceState(account: Account) {
       || !canAnswerDecision(conversationId, decisions, state.catalog)) {
       throw new Error("Refresh this decision before answering.");
     }
-    await request(conversationEndpoint(conversationId) + "/tool-results", {
-      method: "POST", json: { callId: call.call_id, turnId: call.turn_id, output },
-    });
+    const response = await postNativeToolResult(fetchAuthorized, conversationEndpoint(conversationId), call.call_id, call, output);
+    if (!response.ok) throw new Error("Your answer was not confirmed. Try again.");
     const conversation = state.conversations.find((c) => c.id === conversationId);
     if (conversation) flash(conversation.employee.id);
     // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
     setAcknowledged((current) => new Set(current).add(call.call_id));
     invalidate(conversationId);
-  }, [decisions, flash, invalidate, request, state.catalog, state.conversations]);
+  }, [decisions, flash, invalidate, fetchAuthorized, state.catalog, state.conversations]);
 
   const creating = useRef(new Map<string, string>());
   const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"], files?: File[]) => {

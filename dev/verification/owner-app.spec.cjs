@@ -53,7 +53,7 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await capture(page, "home-dark", testInfo);
 });
 
-test("answers a decision from home and sees it in the conversation", async ({ page }, testInfo) => {
+test("owner decision lifecycle: Home answer persists; ordinary chat cannot settle another native question", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   const deck = page.locator(".deck");
@@ -61,7 +61,22 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   const deckCard = deck.locator('[data-aui="card"]').first();
   await expect(deckCard).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(deckCard).toHaveCSS("padding-left", "0px");
-  await expect(deck.locator('[data-aui="button"]').first()).toHaveCSS("background-color", /rgb\(11, 11, 10\)|rgb\(244, 244, 242\)/);
+  const primaryButton = deck.locator('[data-aui="button"][data-aui-style="primary"]').first();
+  await expect(primaryButton).toBeVisible();
+  // Resolve the actual inherited native palette in the browser, including
+  // relative OKLCH colors, rather than assuming the retired ink background.
+  const themeColors = await primaryButton.evaluate(button => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--primary)";
+    probe.style.color = "var(--primary-foreground)";
+    button.append(probe);
+    const expected = {background: getComputedStyle(probe).backgroundColor, text: getComputedStyle(probe).color};
+    probe.remove();
+    const actual = getComputedStyle(button);
+    return {expected, actual:{background:actual.backgroundColor,text:actual.color}};
+  });
+  expect(themeColors.actual.background).toBe(themeColors.expected.background);
+  expect(themeColors.actual.text).toBe(themeColors.expected.text);
   const question = await deck.locator('[data-aui="card-title"]').first().textContent();
   await capture(page,"owner-question-pending",testInfo);
   await deck.locator('[data-aui="button"]').first().click();
@@ -81,11 +96,9 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
   await capture(page,"owner-question-answered",testInfo);
-});
-
-test("a chat reply leaves a decision open; only the owner's answer on it settles it", async ({ page }, testInfo) => {
-  test.skip(!desktop(testInfo));
-  await signIn(page);
+  // This phase needs the preceding confirmed answer; do not depend on another
+  // independently scheduled test mutating the shared provider fixture.
+  await page.goto(url() + "/");
   const waiting = async () => Number((await page.locator(".lede b").textContent()).match(/\d+|One/)?.[0].replace("One", "1") ?? 0);
   await expect.poll(waiting).toBe(2);
   const before = await waiting();
@@ -523,8 +536,22 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const answer = page.getByRole("button", { name: "Tuesday", exact: true });
   await expect(answer).toBeEnabled();
-  await page.locator(".aui-composer-root").getByRole("button", { name: "Stop", exact: true }).click();
+  let release,posts=0;
+  const gate=new Promise(resolve=>{release=resolve});
+  const cancelRoute="**/api/managed-conversations/*/cancel";
+  const hold=async route=>{if(route.request().method()==="POST"){posts++;await gate;}await route.continue();};
+  await page.route(cancelRoute,hold);
+  const stop=page.locator(".aui-composer-root").getByRole("button",{name:"Stop",exact:true});
+  const clicked=Date.now();
+  try{
+    await stop.click();
+    await expect.poll(()=>posts).toBe(1);
+    console.log("AICAFE_CANCEL_PENDING "+JSON.stringify({requestMs:Date.now()-clicked,stillEnabled:await stop.isEnabled().catch(()=>false)}));
+  }finally{release();}
   await expect(answer).toBeDisabled();
+  console.log("AICAFE_CANCEL_SETTLED "+JSON.stringify({elapsedMs:Date.now()-clicked,posts}));
+  expect(posts).toBe(1);
+  await page.unroute(cancelRoute,hold);
   await expect(page.getByText("This question has closed.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Ask again in chat" })).toHaveCount(0);
   await page.reload();
@@ -803,6 +830,73 @@ test("native terminal stays in chat and browser activity opens its existing pane
   await capture(page,"browser-native-auto-open",testInfo);
 });
 
+
+// Native reference: use installed Assistant UI primitives/runtime without the
+// AI Cafe adapter, thread promotion, indicators or any paid provider request.
+// The existing Vite dependency bundles this disposable page for Playwright only.
+test("native conversation reference preserves nodes and cancels the adapter", async ({page}, testInfo) => {
+  const directory=fs.mkdtempSync(path.join(path.resolve(__dirname,"../../.next"),"native-reference-"));
+  try {
+    const entry=path.join(directory,"entry.jsx");
+    fs.writeFileSync(entry,`import React from "react";
+import {createRoot} from "react-dom/client";
+import {AssistantRuntimeProvider,useLocalRuntime,ThreadPrimitive,MessagePrimitive,ComposerPrimitive,AuiIf,useAuiState} from "@assistant-ui/react";
+const adapter={async *run({abortSignal}) {
+  window.nativeRuns=(window.nativeRuns||0)+1;
+  if(window.nativeRuns===1) {
+    await new Promise(resolve=>{ if(abortSignal.aborted) resolve(); else abortSignal.addEventListener("abort",resolve,{once:true}); });
+    window.nativeAborts=(window.nativeAborts||0)+1;
+    return;
+  }
+  yield {content:[{type:"text",text:"Reference reply"}]};
+}};
+function Row(){
+  const role=useAuiState(s=>s.message.role);
+  const text=useAuiState(s=>s.message.content.filter(p=>p.type==="text").map(p=>p.text).join(""));
+  return <MessagePrimitive.Root data-role={role}>{text}</MessagePrimitive.Root>;
+}
+function App(){
+  const runtime=useLocalRuntime(adapter);
+  return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root data-reference="thread">
+    <ThreadPrimitive.Viewport turnAnchor="top" data-reference="viewport"><ThreadPrimitive.Messages>{()=> <Row/>}</ThreadPrimitive.Messages>
+      <ThreadPrimitive.ViewportFooter><ComposerPrimitive.Root data-reference="composer"><ComposerPrimitive.Input aria-label="Message"/>
+      <AuiIf condition={s=>!s.composer.canCancel}><ComposerPrimitive.Send>Send</ComposerPrimitive.Send></AuiIf>
+      <AuiIf condition={s=>s.composer.canCancel}><ComposerPrimitive.Cancel>Stop</ComposerPrimitive.Cancel></AuiIf>
+      </ComposerPrimitive.Root></ThreadPrimitive.ViewportFooter>
+    </ThreadPrimitive.Viewport></ThreadPrimitive.Root></AssistantRuntimeProvider>;
+}
+createRoot(document.getElementById("root")).render(<App/>);`);
+    const {build}=await import("vite");
+    const output=await build({configFile:false,logLevel:"error",define:{"process.env.NODE_ENV":JSON.stringify("production")},build:{write:false,minify:false,lib:{entry,formats:["iife"],name:"NativeConversationReference"}}});
+    const bundle=(Array.isArray(output)?output:[output]).flatMap(result=>result.output).find(item=>item.type==="chunk"&&item.isEntry);
+    expect(bundle).toBeTruthy();
+    page.on("pageerror",error=>console.log("NATIVE_REFERENCE_PAGE_ERROR "+error.message));
+    // Loopback is a secure context for native browser crypto, unlike an arbitrary HTTP host.
+    await page.route("http://localhost:41739/**",route=>route.request().url().endsWith("/control.js")
+      ?route.fulfill({contentType:"application/javascript",body:bundle.code})
+      :route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><style>body{margin:0;font:16px sans-serif}[data-reference=viewport]{height:90vh;overflow:auto}[data-reference=composer]{position:sticky;bottom:0;background:white}</style></head><body><div id="root"></div><script src="/control.js"></script></body></html>'}));
+    await page.goto("http://localhost:41739/");
+    const input=page.getByRole("textbox",{name:"Message"});
+    await expect(input).toBeVisible();
+    await page.evaluate(()=>{window.referenceNodes=[...document.querySelectorAll("[data-reference]")];});
+    await input.fill("Reference first input");
+    await page.getByRole("button",{name:"Send",exact:true}).click();
+    await expect(page.getByText("Reference first input",{exact:true})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Stop",exact:true})).toBeEnabled();
+    const start=Date.now();
+    await page.getByRole("button",{name:"Stop",exact:true}).click();
+    await expect.poll(()=>page.evaluate(()=>window.nativeAborts||0)).toBe(1);
+    await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
+    const cancelledMs=Date.now()-start;
+    await input.fill("Reference continuation");
+    await page.getByRole("button",{name:"Send",exact:true}).click();
+    await expect(page.getByText("Reference reply",{exact:true})).toBeVisible();
+    const result=await page.evaluate(()=>({sameNodes:window.referenceNodes.every((node,index)=>node===document.querySelectorAll("[data-reference]")[index]),runs:window.nativeRuns,aborts:window.nativeAborts}));
+    console.log("NATIVE_CONTINUITY_REFERENCE "+JSON.stringify({browser:testInfo.project.name,cancelledMs,...result}));
+    expect(result).toEqual({sameNodes:true,runs:2,aborts:1});
+  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+});
+
 test("mobile composer remains responsive across first and follow-up sends", async ({page}, testInfo) => {
   await page.goto(url() + "/");
   await page.fill("#email", ownerEmail);
@@ -831,16 +925,27 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
     await page.locator(".aui-composer-root textarea").fill(prompt);
     await page.evaluate(({prompt,reply})=>{
       // Record only synthetic fixture text, never production messages.
-      const m={started:0,bubble:null,thread:null,indicator:null,nativeWorking:null,reply:null,release:null};
+      const m={started:0,bubble:null,thread:null,indicator:null,nativeWorking:null,reply:null,release:null,genericSending:false,skeletonSeen:false,rootReplaced:false,viewportReplaced:false,composerReplaced:false,userReplaced:false,scrollMin:null,scrollMax:null};
+      let root,viewport,composer,user;
       window.__ownerLatency=m;
       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden";
       function sample(){
         const elapsed=performance.now()-m.started;
-        if(m.bubble===null&&[...document.querySelectorAll("[data-slot=aui_user-message-root]")].some(el=>visible(el)&&el.textContent.includes(prompt))) m.bubble=elapsed;
+        const currentUser=[...document.querySelectorAll("[data-slot=aui_user-message-root]")].find(el=>visible(el)&&el.textContent.includes(prompt));
+        if(m.bubble===null&&currentUser){m.bubble=elapsed;user=currentUser;}
+        if(user&&currentUser!==user)m.userReplaced=true;
+        const currentRoot=document.querySelector(".thread-root"),currentViewport=document.querySelector("[data-slot=aui_thread-viewport]"),currentComposer=document.querySelector(".aui-composer-root textarea");
+        if(root&&root!==currentRoot)m.rootReplaced=true;
+        if(viewport&&viewport!==currentViewport)m.viewportReplaced=true;
+        if(composer&&composer!==currentComposer)m.composerReplaced=true;
+        if(currentViewport){const y=currentViewport.scrollTop;m.scrollMin=m.scrollMin===null?y:Math.min(m.scrollMin,y);m.scrollMax=m.scrollMax===null?y:Math.max(m.scrollMax,y);}
+        if(["Sending…","Waiting for your input","Working…","Awaiting confirmation"].includes(document.querySelector('.working-pill[role="status"]')?.textContent))m.genericSending=true;
+        if([...document.querySelectorAll('[role="status"]')].some(el=>visible(el)&&el.textContent.includes("Opening conversation")) || (user&&visible(document.querySelector('[data-slot="aui_thread-history-skeleton"]'))))m.skeletonSeen=true;
         if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
-        const status=document.querySelector('.working-pill[role="status"]');
         const native=document.querySelector('[data-slot="aui_assistant-message-indicator"]');
-        if(m.indicator===null&&(visible(status)||visible(native))) m.indicator=elapsed;
+        const nativeCancel=document.querySelector('.aui-composer-root button[aria-label="Cancel sending"],.aui-composer-root button[aria-label="Stop"]');
+        // A custom pill cannot satisfy native submission/run evidence.
+        if(m.indicator===null&&(visible(nativeCancel)||visible(native))) m.indicator=elapsed;
         if(m.nativeWorking===null&&visible(native)) m.nativeWorking=elapsed;
         if(m.reply===null&&[...document.querySelectorAll("[data-slot=aui_assistant-message-root]")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
         if(elapsed<30000&&m.reply===null&&window.__ownerLatency===m) requestAnimationFrame(sample);
@@ -849,6 +954,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
         if(!event.target.closest('button[aria-label="Send"]')) return;
         document.removeEventListener("click",mark,true);
         m.started=performance.now();
+        root=document.querySelector(".thread-root");viewport=document.querySelector("[data-slot=aui_thread-viewport]");composer=document.querySelector(".aui-composer-root textarea");
         requestAnimationFrame(sample);
       },true);
     },{prompt,reply});
@@ -860,6 +966,8 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       await expect(page.locator(".thread-root")).toBeVisible();
       await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
       await expect(page.getByText("Working…",{exact:true})).toHaveCount(0);
+      // Native pending progress must be visible before receipt; a pending
+      // transport cannot safely expose provider session-wide cancellation.
       await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.indicator)).not.toBeNull();
       // Hold a full, known network delay after the POST arrived.
       await new Promise(resolve=>setTimeout(resolve,Math.max(0,delayMs-(Date.now()-arrival))));
@@ -875,6 +983,8 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
     const measured=await page.evaluate(()=>window.__ownerLatency);
     const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured.bubble),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
     console.log("OWNER_UI_LATENCY "+JSON.stringify(result));
+    Object.assign(result,{genericSending:measured.genericSending,skeletonSeen:measured.skeletonSeen,rootReplaced:measured.rootReplaced,viewportReplaced:measured.viewportReplaced,composerReplaced:measured.composerReplaced,userReplaced:measured.userReplaced,scrollMin:measured.scrollMin,scrollMax:measured.scrollMax});
+    console.log("AICAFE_CONTINUITY "+JSON.stringify(result));
     measurements.push(result);
     expect(measured.started).toBeGreaterThan(0);
     expect(measured.bubble).not.toBeNull();
@@ -907,11 +1017,16 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   await noHorizontalScroll(page);
   await testInfo.attach("owner-ui-latency",{body:JSON.stringify(measurements,null,2),contentType:"application/json"});
   await capture(page,"conversation-latency",testInfo);
+  // Evaluate only after both rounds and evidence capture; a failure does not hide the other phase.
+  for(const result of measurements){
+    expect.soft(result.genericSending, result.phase+" duplicate Sending indicator").toBe(false);
+    expect.soft(result.rootReplaced||result.viewportReplaced||result.composerReplaced||result.userReplaced, result.phase+" DOM continuity").toBe(false);
+    expect.soft(result.skeletonSeen,result.phase+" opening skeleton after send").toBe(false);
+  }
 });
 
-// Test-only A/B: do not ship the candidate CSS or change native runtime behavior.
-test("compares static and rotating composer glow during native streaming",async({page,browserName},testInfo)=>{
-  test.skip(browserName!=="chromium");
+// Verify the shipped motion-path candidate, not six injected alternatives.
+test("shipped composer glow rotates only while running and honors reduced motion",async({page},testInfo)=>{
   await signIn(page);
   const composer=page.locator(".aui-composer-root textarea");
   await composer.fill("Hello");
@@ -919,160 +1034,81 @@ test("compares static and rotating composer glow during native streaming",async(
   await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
   await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
   const shell=page.locator('[data-slot="aui_composer-shell"]');
-  const cdp=await page.context().newCDPSession(page);
-  await cdp.send("Performance.enable");
-  const metrics=async()=>Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map(m=>[m.name,m.value]));
-  const rotationCss='@property --glow-angle {syntax:"<angle>";inherits:false;initial-value:0deg} @keyframes glow-orbit {to {--glow-angle:360deg}} @media (prefers-reduced-motion:no-preference) {.aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]{border-color:transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--glow-angle),var(--emp),transparent 30%,color-mix(in oklab,var(--emp) 50%,white) 55%,transparent 80%,var(--emp)) border-box;animation:glow-orbit 3.2s linear infinite}}';
-  // Lower angular update rates use the native CSS timing function, not timers.
-  const motionPathCss='@keyframes glow-travel {to {offset-distance:100%}} @media (prefers-reduced-motion:no-preference) {.aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]{position:relative} .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]::before{content:"";position:absolute;left:0;top:0;width:46px;height:2px;border-radius:999px;background:linear-gradient(90deg,transparent,color-mix(in oklab,var(--emp) 55%,white),transparent);box-shadow:0 0 8px 2px color-mix(in oklab,var(--emp) 65%,transparent);pointer-events:none;offset-path:inset(0 round 22px);offset-distance:0%;offset-anchor:center;animation:glow-travel 3.2s linear infinite}}';
-  const modes=desktop(testInfo)?["static","rotating","stepped20","stepped10","motionpath","reduced"]:["motionpath","stepped10","stepped20","rotating","static","reduced"];
-  test.setTimeout(120000);
-  const results=[];
-  try{
-    if(!desktop(testInfo)) await cdp.send("Emulation.setCPUThrottlingRate",{rate:4});
-    for(const mode of modes){
-      await page.emulateMedia({reducedMotion:mode==="reduced"?"reduce":"no-preference"});
-      const candidate=mode==="motionpath"||mode==="reduced"?motionPathCss:mode==="stepped20"?rotationCss.replace("3.2s linear infinite","3.2s steps(64,end) infinite"):mode==="stepped10"?rotationCss.replace("3.2s linear infinite","3.2s steps(32,end) infinite"):rotationCss;
-      const style=mode==="static"?null:await page.addStyleTag({content:candidate});
-      await composer.fill("Fixture glow benchmark "+mode);
-      const before=await metrics();
-      // Browser instrumentation only: sample existing native running attribute,
-      // never set it or drive the production scroll/animation with JavaScript.
-      await page.evaluate(()=>{
-        const data={frames:[],started:null,finished:null,previous:null,shift:0,rect:null,stopped:false};
-        window.__glowMeasurement=data;
-        const sample=t=>{
-          if(data.stopped)return;
-          const shell=document.querySelector('[data-slot="aui_composer-shell"]');
-          const running=shell?.getAttribute("data-running")==="true";
-          if(running){
-            const b=shell.getBoundingClientRect();
-            if(data.started===null){data.started=t;data.rect={x:b.x,y:b.y,width:b.width,height:b.height};}
-            if(data.previous!==null)data.frames.push(t-data.previous);
-            data.previous=t;
-            for(const k of ["x","y","width","height"])data.shift=Math.max(data.shift,Math.abs(b[k]-data.rect[k]));
-          }else if(data.started!==null){data.finished=t;return;}
-          requestAnimationFrame(sample);
-        };
-        requestAnimationFrame(sample);
-      });
-      await composer.press("Enter");
-      await expect(shell).toHaveAttribute("data-running","true");
-      await expect(shell).toHaveCSS("animation-name",["rotating","stepped20","stepped10"].includes(mode)?"glow-orbit":"none");
-      await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName)).toBe(mode==="motionpath"?"glow-travel":"none");
-      const stop=page.getByRole("button",{name:"Stop",exact:true});
-      const steer=page.getByRole("button",{name:"Send direction",exact:true});
-      await expect(stop).toBeVisible();
-      await expect(steer).toBeVisible();
-      await expect(steer).toBeDisabled();
-      const [stopBox,steerBox]=await Promise.all([stop.boundingBox(),steer.boundingBox()]);
-      expect(stopBox.width).toBeGreaterThanOrEqual(40);
-      expect(steerBox.width).toBe(stopBox.width);
-      expect(steerBox.height).toBe(stopBox.height);
-      await stop.click({trial:true});
-      await page.screenshot({path:path.join(shots,testInfo.project.name+"-glow-"+mode+"-running.png")});
-      await expect(page.getByText("Glow benchmark complete "+mode,{exact:false}).last()).toBeVisible({timeout:30000});
-      await expect(shell).not.toHaveAttribute("data-running","true");
-      await expect(shell).toHaveCSS("animation-name","none");
-      await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName)).toBe("none");
-      const send=page.getByRole("button",{name:"Send",exact:true});
-      await expect(send).toBeVisible();
-      const sendBox=await send.boundingBox();
-      expect(sendBox.width).toBe(stopBox.width);
-      expect(sendBox.height).toBe(stopBox.height);
-      await expect.poll(()=>page.evaluate(()=>window.__glowMeasurement.finished)).not.toBeNull();
-      const after=await metrics();
-      const observed=await page.evaluate(()=>{const d=window.__glowMeasurement;d.stopped=true;return d;});
-      const sorted=observed.frames.slice().sort((a,b)=>a-b);
-      const result={mode,project:testInfo.project.name,elapsedMs:observed.finished-observed.started,frames:sorted.length,p95FrameMs:sorted[Math.floor((sorted.length-1)*.95)],slowFrames:sorted.filter(n=>n>25).length,composerShiftPx:observed.shift,taskMs:(after.TaskDuration-before.TaskDuration)*1000,styleMs:(after.RecalcStyleDuration-before.RecalcStyleDuration)*1000,layoutMs:(after.LayoutDuration-before.LayoutDuration)*1000};
-      console.log("OWNER_GLOW_AB "+JSON.stringify(result));results.push(result);
-      expect(sorted.length).toBeGreaterThan(0);
-      await noHorizontalScroll(page);
-      await page.screenshot({path:path.join(shots,testInfo.project.name+"-glow-"+mode+"-finished.png")});
-      await style?.evaluate(el=>el.remove());
+  for(const mode of ["motionpath","reduced"]){
+    await page.emulateMedia({reducedMotion:mode==="reduced"?"reduce":"no-preference"});
+    await composer.fill("Fixture glow benchmark "+mode);
+    await composer.press("Enter");
+    await expect(shell).toHaveAttribute("data-running","true");
+    const supports=await shell.evaluate(()=>CSS.supports("offset-path","inset(0 round 22px)"));
+    const animation=()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName);
+    await expect.poll(animation).toBe(mode==="motionpath"&&supports?"glow-travel":"none");
+    const stop=page.getByRole("button",{name:"Stop",exact:true});
+    const steer=page.getByRole("button",{name:"Send direction",exact:true});
+    await expect(stop).toBeVisible();
+    await expect(steer).toBeVisible();
+    await expect(steer).toBeDisabled();
+    const [stopBox,steerBox]=await Promise.all([stop.boundingBox(),steer.boundingBox()]);
+    expect(stopBox.width).toBeGreaterThanOrEqual(40);
+    expect(steerBox.width).toBe(stopBox.width);
+    expect(steerBox.height).toBe(stopBox.height);
+    await stop.click({trial:true});
+    const before=await shell.boundingBox();
+    if(mode==="motionpath"&&supports){
+      const initial=await shell.evaluate(el=>getComputedStyle(el,"::before").offsetDistance);
+      await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").offsetDistance)).not.toBe(initial);
     }
-    await testInfo.attach("native-glow-ab",{body:JSON.stringify(results,null,2),contentType:"application/json"});
-  }finally{await cdp.send("Emulation.setCPUThrottlingRate",{rate:1});await cdp.detach();}
-});
-
-test("mobile composer remains focused and streamed text stays visible across a reconnect", async ({ page }, testInfo) => {
-  await page.goto(url() + "/");
-  await page.fill("#email", ownerEmail);
-  await page.fill("#password", ownerPassword);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
-  const turn = "recorded-reconnect";
-  const shown = "I checked the stock ledger.";
-  const final = "I checked the stock ledger. The delivery is tomorrow.";
-  const message = (text, fields) => ({
-    type: "message", id: "recorded-answer", turn_id: turn, role: "assistant", status: "in_progress",
-    phase: "final_answer", content: [{ type: "output_text", text }], ...fields,
-  });
-  const snapshot = (text) => ({
-    type: "aicafe.session.snapshot", history: { status: "in_progress", activeTurnId: turn, items: [message(text)], artifacts: [] },
-  });
-  const savedText = {
-    type: "aicafe.session.saved_text", item_id: "recorded-answer", turn_id: turn, content_index: 0,
-    text: "I checked the stock",
-  };
-  let connections = 0;
-  let releaseSnapshot, releaseFinal;
-  const resumeSnapshot = new Promise(resolve => { releaseSnapshot = resolve; });
-  const resumeFinal = new Promise(resolve => { releaseFinal = resolve; });
-  await page.route("**/api/managed-conversations/*/events", async route => {
-    let events;
-    switch (++connections) {
-      case 1:
-        events = [snapshot(shown)];
-        break;
-      case 2:
-        await resumeSnapshot;
-        events = [snapshot("I checked"), savedText, {
-          type: "agent.session.turn.item.done", item: message("Supplier confirmation is pending.", {
-            id: "recorded-progress", status: "completed", phase: "commentary",
-          }),
-        }];
-        break;
-      default:
-        await resumeFinal;
-        events = [
-          { ...savedText, type: "agent.session.turn.output_text.done", text: final },
-          { type: "agent.session.turn.item.done", item: message(final, { status: "completed" }) },
-          { type: "agent.session.turn.completed", turn: { id: turn, status: "completed" } },
-        ];
-    }
-    await route.fulfill({ contentType: "text/event-stream", body: events.map(event => `data: ${JSON.stringify(event)}\n\n`).join("") });
-  });
-
-  try {
-    await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-    const reply = page.locator('[data-slot="aui_assistant-message-root"] .aui-md').first();
-    const composer = page.getByRole("textbox", { name: "Message Luna" });
-    await expect(reply).toHaveText(shown);
-    const firstBubble = await reply.elementHandle();
-    await composer.fill("Please also check the invoice");
-    await expect(composer).toBeFocused();
-
-    releaseSnapshot();
-    await expect(page.getByText("Supplier confirmation is pending.")).toBeVisible();
-    await expect(reply).toHaveText(shown, { timeout: 5_000 });
-    expect(await reply.evaluate((node, first) => node === first, firstBubble)).toBe(true);
-    await expect(composer).toBeFocused();
-    await expect(composer).toHaveValue("Please also check the invoice");
+    const after=await shell.boundingBox();
+    for(const key of ["x","y","width","height"]) expect(Math.abs(after[key]-before[key])).toBeLessThan(1);
+    await expect(page.getByText("Glow benchmark complete "+mode,{exact:false}).last()).toBeVisible({timeout:30000});
+    await expect(shell).not.toHaveAttribute("data-running","true");
+    await expect.poll(animation).toBe("none");
+    const send=page.getByRole("button",{name:"Send",exact:true});
+    await expect(send).toBeVisible();
+    const sendBox=await send.boundingBox();
+    expect(sendBox.width).toBe(stopBox.width);
+    expect(sendBox.height).toBe(stopBox.height);
     await noHorizontalScroll(page);
-
-    releaseFinal();
-    await expect(reply).toHaveText(final);
-    await expect(page.getByText(final, { exact: true })).toHaveCount(1);
-    await expect(composer).toBeFocused();
-    await expect(composer).toHaveValue("Please also check the invoice");
-    await capture(page, "stream-reconnect", testInfo);
-  } finally {
-    releaseSnapshot();
-    releaseFinal();
+    console.log("OWNER_SHIPPED_GLOW "+JSON.stringify({project:testInfo.project.name,mode,supports}));
   }
+  const theme=await page.evaluate(()=>{const s=getComputedStyle(document.documentElement);return {primary:s.getPropertyValue("--primary").trim(),brand:s.getPropertyValue("--accent").trim(),background:s.getPropertyValue("--background").trim(),surface:s.getPropertyValue("--surface").trim()};});
+  expect(theme.primary).toBe(theme.brand);
+  expect(theme.background).toBe(theme.surface);
+  // Exercise both explicit and system dark themes using the actual existing
+  // Coffee bean/dark custom accent. No alternative stylesheet is injected.
+  const contrast=async()=>page.locator(".aui-thread-root").evaluate(root=>{
+    const probe=document.createElement("span");
+    probe.style.backgroundColor="var(--primary)";
+    probe.style.color="var(--primary-foreground)";
+    root.append(probe);
+    const style=getComputedStyle(probe);
+    const canvas=document.createElement("canvas");canvas.width=canvas.height=1;
+    const ctx=canvas.getContext("2d");
+    const luminance=color=>{
+      ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);
+      const values=[...ctx.getImageData(0,0,1,1).data].slice(0,3).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+      return 0.2126*values[0]+0.7152*values[1]+0.0722*values[2];
+    };
+    const a=luminance(style.backgroundColor),b=luminance(style.color);probe.remove();
+    return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+  });
+  const prior=await page.locator(".aui-thread-root").evaluate(el=>{const value=el.style.getPropertyValue("--emp");el.style.setProperty("--emp","#1A1A1A");return value;});
+  try {
+    await page.emulateMedia({colorScheme:"dark"});
+    await expect.poll(contrast).toBeGreaterThanOrEqual(4.5);
+    await page.evaluate(()=>document.documentElement.setAttribute("data-theme","dark"));
+    await page.emulateMedia({colorScheme:"light"});
+    await expect.poll(contrast).toBeGreaterThanOrEqual(4.5);
+  } finally {
+    await page.evaluate(()=>document.documentElement.removeAttribute("data-theme"));
+    await page.locator(".aui-thread-root").evaluate((el,value)=>{if(value)el.style.setProperty("--emp",value);else el.style.removeProperty("--emp");},prior);
+    await page.emulateMedia({colorScheme:"light"});
+  }
+  await capture(page,"shipped-glow-and-theme",testInfo);
 });
 
+// The real reconnect route covers focus, draft, stable DOM identity, longer
+// and shorter authoritative completions, missing items and a fresh reader.
+// Do not duplicate this by substituting synthetic SSE at the browser.
 for (const mode of ["native-completion", "saved-only", "missing-item"]) {
 test("mobile composer remains stable: streamed text stays visible through the real native reconnect route and accepts a shorter completion (" + mode + ")", async ({ page, browser, request }, testInfo) => {
   await page.goto(url() + "/");
@@ -1215,6 +1251,13 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(spec).toContainText("Fixture source stock",{timeout:30000});
   await expect(chart).toBeVisible({timeout:30000});
   await expect(chart).toContainText("Coffee");
+  const nativeChartPalette=await chart.evaluate(svg=>{
+    const figure=svg.closest("[data-dg]")??svg;
+    const style=getComputedStyle(figure);
+    return {series:style.getPropertyValue("--dg-c1").trim(),token:style.getPropertyValue("--chart-1").trim()};
+  });
+  expect(nativeChartPalette.series).not.toBe("");
+  expect(nativeChartPalette.series).toBe(nativeChartPalette.token);
   const downloading=page.waitForEvent("download");
   await page.getByRole("button",{name:"SVG",exact:true}).click();
   expect((await downloading).suggestedFilename()).toBe("Fixture chart.svg");
@@ -1227,6 +1270,18 @@ test("native chart renders and exports without using the hosted computer",async(
   const frame=widget.frameLocator("iframe");
   await expect(frame.getByRole("button",{name:"Add locally"})).toBeVisible();
   const originalWidgetFrame=await (await widget.locator("iframe").elementHandle()).contentFrame();
+  // Native frame receives the app's actual theme, and updates it in place.
+  const frameRoot=frame.locator("html");
+  const frameBackground=()=>frameRoot.evaluate(el=>getComputedStyle(el).getPropertyValue("--color-background").trim());
+  const lightBackground=await frameBackground();
+  expect(lightBackground).not.toBe("");
+  const frameAccent=await frameRoot.evaluate(el=>getComputedStyle(el).getPropertyValue("--color-accent").trim());
+  expect(frameAccent).not.toBe("");
+  await page.emulateMedia({colorScheme:"dark"});
+  await expect.poll(frameBackground).not.toBe(lightBackground);
+  expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
+  await page.emulateMedia({colorScheme:"light"});
+  await expect.poll(frameBackground).toBe(lightBackground);
   await frame.getByRole("button",{name:"Add locally"}).click();
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
   const widgetSurface=widget.locator("xpath=ancestor::*[contains(@class, 'generated-presentation')][1]");
@@ -1271,6 +1326,13 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect.poll(()=>requests.length).toBe(1);
   await expect(reply.getByRole("img",{name:"Fixture external image"})).toBeVisible();
   await expect(reply.locator(".aui-md")).not.toHaveCount(0);
+  const answerTheme = await reply.evaluate(el => {
+    const style=getComputedStyle(el);
+    return {primary:style.getPropertyValue("--primary").trim(), foreground:style.getPropertyValue("--primary-foreground").trim(), employee:style.getPropertyValue("--emp").trim()};
+  });
+  expect(answerTheme.primary).not.toBe("");
+  expect(answerTheme.foreground).not.toBe("");
+  expect(answerTheme.employee).not.toBe("");
   await expect(reply.locator('[data-gf-spec="fixture_bound_result"]')).toHaveCount(1);
   await expect(reply.locator('[data-gf-widget="fixture_local_state"]')).toHaveCount(1);
   const reasoning=reply.locator('[data-slot="reasoning-trigger"]');

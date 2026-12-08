@@ -9412,6 +9412,370 @@
           "after": "a957be4dc0de4029d95c66eb87d50b684bf6b7a621ae792cfaf8548050c6e167"
         }
       ]
+    },
+    {
+      "id": "native-conversation-continuity-reference-dec7",
+      "title": "Compare native conversation lifecycle against deployed adapter",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Only extend the existing disposable browser test using installed Assistant UI primitives, LocalRuntime and existing Vite dependency. No production component, dependency, runtime, protocol, service, or authority changes.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Owner requested native reference first. Native-only control exercises pending generation, actual cancellation abort and next send; existing real-app fixture measures DOM identity, duplicate Sending label, scroll and held cancellation request across first/follow-up sends. No result claimed until exact-head browser run."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "After retaining test-only baseline at 0d4ca79, remove the status OR from the latency assertion. Only native composer Cancel sending/Stop or native message indicator satisfies pre-ack state; fail if a generic application pill appears. No passing result claimed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Baseline 47956400948: native-only control failed before composer mount; retry with explicit Vite production definition, loopback secure context, page error diagnostics. AI Cafe Chromium desktop/mobile reproduce generic indicator and opening skeleton while sampled DOM nodes stayed intact. Detect both skeletons after first echo."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "CI 47959324131 native control passed on desktop/mobile; app held first send lacks native cancellation/indicator. Retire six injected CSS benchmark modes; verify shipped motion path and reduced motion, root theme aliases, stable geometry and native button hit target. Preserve other journeys. New head untested."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Remove redundant browser-intercepted SSE reconnect test, retain all three real provider-route recovery cases with focus, draft, stable node and fresh reader checks. Assert actual iframe native theme changes in place. Native indicator still required before receipt; active cancellation separately verified."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exact b663151 CI 47963948837: 39 browser pass, two failures (obsolete ink button assertion and dependent subsequent test). Native pending progress first send 39/31ms desktop/mobile, one POST, no pill, skeleton or DOM remount. Shipped glow motion/reduced passed, actual iframe theme change/persistence journey passed. Combine the two dependent decision cases into one sequence, assert actual native primary/foreground values rather than hardcoded ink. Keep all owner-result and ordinary chat distinction assertions."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing chart journey now checks actual native --dg-c1 against inherited --chart-1, not merely visible chart."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing shipped glow/theme journey checks actual inherited primary foreground contrast >=4.5:1 for dark custom accent in both explicit and system-dark. Temporarily vary the existing employee CSS token; no alternative implementation inserted."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129",
+          "after": "cacdf68c5ae96194ed620c45befb9f736b77fc3a303ca3043de341cad57b324c"
+        }
+      ]
+    },
+    {
+      "id": "retire-generic-conversation-status-dec7",
+      "title": "Remove duplicate conversation status presentation",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Delete redundant Sending and Waiting for your input status projection. Existing native Composer and message/tool state retain ownership. Keep separate employee pause/resume business state. No transport, runtime, provider, dependency or contract changes.",
+      "evidence": [
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Historical #25 contract already assigns composer and tool/human state to Assistant UI. Merged #45 retained extra ConversationStatus. Remove generic labels and unused selectors, keep employee state only. Native cancel and task tray untouched. Candidate tests pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "fc3bf1fc4cf3e69b3bffbb4be8c0ae92374c7c3f0b302e5cfcd58cdc72dc66cf",
+          "after": "0d666c1c15afb7c82fd93a55cbb51b8b4d88d50c869d186798b07d4bd92b2a2b"
+        }
+      ]
+    },
+    {
+      "id": "retire-proven-ui-overlap-dec7",
+      "title": "Retire duplicate submission flag, opening fallback and obsolete composer rules",
+      "owner": "presentation",
+      "necessity": "Owner-app baseline reproduces Opening conversation on first send, not DOM replacement. starting was a nested subset of submitting, and the extras submitting was only read by removed indicator. Indexed searches for .composer.live, .composer.compact, msg-ai, msg-user and legacy classes returned only CSS or historical docs. Native registry uses .aui-composer-root and .aui-user-message-content.",
+      "ownership": "Assistant UI thread, composer and loading state authoritative. Retained ExternalStore guard covers actual POST and file upload, input key, first-input atomic create and text echo. Workspace retains real list failure and business navigation.",
+      "replacementImpact": "Remove extra loading overlay, redundant flag and unused extras field, legacy CSS. No new dependency, state or runtime; preserve native history loading for empty saved threads. Business catalog and compatibility paths not removed on overlap alone.",
+      "authorization": "Owner requested verified redundancy removal; no changes to auth, native execution, paid resources, idempotency. No merge/deploy until checks and independent review.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Pinned Assistant UI RemoteThreadList and ExternalStore",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/d640d5107d1e12d90047768d2bc6ff6ffbfd0e4b",
+          "result": "Existing onNew guard wraps start; native history loading makes generic opening fallback redundant."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "starting only true inside start, called within onNew submitting guard."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Retain actual send guard, text projection and native cancel; delete unused extras and nested option."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Remove application loading fallback reproduced in baseline; genuine list error controls remain."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Remove 27 old selector/property/keyframe lines; shared prose img remains; active native glow untouched."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Remove unreferenced ExternalStore threadList option and extras. The outer RemoteThreadListRuntime owns list and pagination. Common tool result transport used by both native tool UI and Home, preserving exact provider call and turn checks. Native pending assistant placeholder derives from existing real submitting flag; expose session-wide cancel only for known native running history. Pinned OpenAI 7.71.0 agents.ts SessionInputParamAgentSessionInputCancel has no turn_id. No deferred cancellation, no extra state, no claim pre-ack stop works."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "2c15c2c0a39ae24e639cbb7ca7a1cd42a6c875a5d19e20f8e59a90681da8beef",
+          "after": "2df7086404924f099b85b0fa78fa7a443cfc85809b2eb41e539055fb3994a276"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "9211a289da576f6bea944c740d6d64006a0e1f05670a266ecf400ab3290d1796",
+          "after": "76744c417bb3a45125cc672205e8ec643425d7fa039fddf7a53bab04a04de33c"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "66628a08683804eed6c7348f2a08c9cdc46ea6eb332d044ca3ba0dafcb6e84e1",
+          "after": "f333273db1469e202ace38d2df2682d42224f9c4e381dc786b89a3d0100aea2d"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "8fb870637a0940a08a733156f73b1aaa64cc4c75662a8324c0031921d623271d",
+          "after": "e111be6489a639df600eee791245218933ded854057e919482172d0f9d87e8e4"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "dd86a016b4514c99cec017650e83e724ac29062a2ec47afc251841ddb1f7e212",
+          "after": "0906f2e2bc0feca3f130a213acce9f3b95ed90b34d1737a5822c1cd0f5e64237"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "94535e1d13c2c2a71100cdc9927fc42c25d7585210dd4b92b3a27b98793b463b",
+          "after": "5da7675127c8c76ed96cbfa6b63145a258cedd3dbf6f1ae72e0cb2cbf31db962"
+        }
+      ]
+    },
+    {
+      "id": "native-glow-and-shared-theme-dec7",
+      "title": "Promote measured native CSS glow and share design tokens with existing renderers",
+      "owner": "presentation",
+      "necessity": "Owner reported static glow and neutral answers; earlier PR45 motion-path A/B remained test-only. Native frame theme reader reads document root, while previous aliases existed only inside generative root.",
+      "ownership": "Assistant UI and Generative Frame own render/execution; CSS only maps existing design tokens. Employee-scoped ordinary and structured answers use native utility variables; frame palette follows brand/light/dark. No new renderer, prompt, state or dependency.",
+      "replacementImpact": "Replace test-only experiment with production CSS and regression. Preserve reduced motion, neutral reading surfaces, semantic status colors, existing renderer and state.",
+      "authorization": "Owner requested styling corrections and test consolidation. Do not deploy or merge pending verification.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "CSS motion path and native theme propagation",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui#theme",
+          "result": "Use prior CSS candidate and native root token reader."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Promote measured motion-path; static fallback for reduced motion and unsupported browsers. Native utility primary and Markdown table/quote accents inherit employee color."
+        },
+        {
+          "path": "src/presentation/design/generative-ui-tokens.css",
+          "observation": "Expose root shadcn aliases without overwriting app brand accent; native structured surfaces inherit employee color. Actual frame rendering and contrast remain to be verified."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Tailwind @theme inline primary had referenced --ink while scoped --color-primary separately drove structured UI: native text-primary/bg-primary could remain neutral. Use existing inherited --primary/--primary-foreground/--ring as the common tokens for all Assistant UI utilities and structured UI. Native media player play affordances and seek use same tokens; no new player, no YouTube iframe authorization. Browser/third-party owned controls are not restyled."
+        },
+        {
+          "path": "src/presentation/design/generative-ui-tokens.css",
+          "observation": "Root token bridge declared once and inherited; employee-scoped native root supplies primary. Native spec/chart first series uses same token. Preserve neutral card background and semantic statuses. Pinned generative-ui 0.0.13 mediaVocabulary has Image, Divider, Diagram and Map, not YouTube. Generative Frame CSP frameOrigins empty; do not claim video embeds or grant broad frame origins."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Native upstream packages/diagrammatic/package.json at current upstream version 0.0.4 exports diagrammatic/shadcn.css; inspected src/shadcn.css maps --chart-1…5, foreground, border and background into data-dg tokens. Import existing native bridge once, and inherit --chart-1 from native conversation root. No custom chart style, new dependency or renderer. Actual package resolution and browser check pending."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Codex P2 e5da337 discussion_r4834809980: dark accent #1A1A1A with black foreground fails contrast. Normalize only the existing primary token with CSS relative OKLCH lightness floor and chroma cap plus native color-mix fallback for both system and explicit dark. No additional theme state or renderer."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "92a536129bb4a808375c2eca9a13fe84b33f11541c5de32d5f2bc100098584be",
+          "after": "f4e2acf2572b056af4ad2dae88c5cb5466c03531150f1fb26877b2ae49b1a4a4"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "1cc60da839e5654c16069b995bf7bd223270a9337dd0a537f12b86c3294e45bf",
+          "after": "b414774dc77cdc7b576fe87554fca20aabf7404630b7d6764ef61df340af6180"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "46bf5c1cbf3c411f93b746be611a4c369260bf6c353041fb4625555da723c5cb",
+          "after": "ac310028aa2c9f00ee00f3f4a08447d976f7bb4deaf92ff5b278cd14a01537fe"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "9a9ad6570cd80b4d474fb16f2dbf7631034d68028ce57b5ac623fb4a3ce29855",
+          "after": "aa6280182087194fba2f8f9036ed4b5f017a063b9ca025b6c11dec5fc0be8425"
+        }
+      ]
+    },
+    {
+      "id": "native-owner-transport-and-catalog-reuse-dec7",
+      "title": "Reuse the authorized native result transport and confirmed employee read",
+      "owner": "presentation",
+      "necessity": "Both Home and in-thread tool result callers POST identical native call and turn identity to same authorized endpoint; no second serialization path needed. Catalog failure was fetching the employee list again after a successful independent employee read.",
+      "ownership": "Native OpenAI result and session identity remain authoritative; one transport helper in existing presentation adapter; Home still performs its own catalog scope and confirmation.",
+      "replacementImpact": "Delete duplicated result request construction and redundant successful employee fetch on catalog failure; preserve fresh employee read if original read failed, existing authorization and two distinct contexts. No new dependency or product runtime.",
+      "authorization": "Owner expressly requested remove confirmed redundancy; no production deployment or merge until exact checks.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Pinned ExternalStoreRuntime onAddToolResult",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/%40assistant-ui/core%400.3.38/packages/core/src/runtimes/external-store/external-store-thread-runtime-core.ts",
+          "result": "Native handler forwards result to adapter; Home outside selected thread uses identical authorized transport, not fake native call."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Reuse confirmed employee response on separate catalog failure, retry only when no successful response. Both native thread and Home use same result transport, retain distinct acknowledgment projection until saved native result."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "e10aac8c0377feccca2d7876efd27dc726cda0e94cfdb84397183959c010d6c7",
+          "after": "0c404806382ef17ac1bfea60ec856a5a3f52e769725ff98127472677a61dfb91"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "02a6b12dd545facbdf8ba98119c439d0c1f7911852fa9f2b278406843867e126",
+          "after": "7e486d6427a023edd8ef4d9b381b1c8c6e2d2913204fc12c78a6a763f1d76992"
+        }
+      ]
+    },
+    {
+      "id": "retire-long-routine-read-fence-dec7",
+      "title": "Complete existing short authorization fence migration for native routine reads",
+      "owner": "application",
+      "necessity": "Historical #9 introduced shared row locks after real revoked membership and employee-grant races. #11/#12 relaxed selected provider paths after connection starvation; #13 merge 95157ae contained withEmployeeEvidence yet workforce-http.ts still held a withEmployeeRead transaction during native session pagination and routine fetch. Current routine list and detail still use it. No reason found in historical evidence to keep a remote-read lock after the #13 migration.",
+      "ownership": "Existing Workforce.withEmployeeEvidence admits owner/employee by row version, releases database connection for provider reads, and revalidates before delivering. Native OpenAI routine and session IDs remain authoritative. Owner mutations, local read lock and current grant/revocation checks preserved.",
+      "replacementImpact": "Replace only two remote read call sites; native employeeSessionIds uses existing short pool query when no connection supplied. No new authorization engine, table, pool, dependency or provider protocol. Existing routine write and revocation semantics unchanged. Exact regression evidence pending.",
+      "authorization": "Owner requested complete native consolidation. No database migration, production operation or merge.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Existing #13 PostgreSQL row-version evidence with OpenAI native reads",
+          "reference": "https://github.com/killbill2792/aicafe-next/pull/13",
+          "result": "Reuse the existing admission/delivery implementation rather than retain transaction through remote SDK calls."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "The two remote GET routes now call withEmployeeEvidence; local GET employee and routine mutation paths retain existing authority. Compare #13 merge 95157ae and current source. Existing employeeSessionIds accepts absent connection and store.employeeRequests uses pool.query; no long control transaction."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend existing real PostgreSQL and official SDK owner routine acceptance, not a new suite. During both list and detail provider reads, prove membership row available for exclusive NOWAIT, revoke/regrant in separate commits, reject stale response (403), then accept fresh read (200). No actual paid calls or production mutations. Exact-head test pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "c290581b99aae7bd67f8b9e6f778a40175dc7220e5aa504cd5029b9f4cdf6ff4",
+          "after": "f2d3fbdbcb5ba87094fe88c1a31ec1f05ce0536f41ba2af982fa4b3b3748cbdd"
+        }
+      ]
+    },
+    {
+      "id": "reuse-native-owner-supabase-client-dec7",
+      "title": "Retire duplicate authenticated Supabase client construction within owner requests",
+      "owner": "business",
+      "necessity": "The original #9/#11 source already had identical createClient configuration in Membership.authorize and Membership.business. The latter was not a second provider or a later replacement: it constructed another native SDK client with the same owner JWT for the business profile. No evidence of a separate security requirement or reason to recreate that client within one request.",
+      "ownership": "Supabase Auth and RLS retain authority. Membership keeps only immutable provider configuration; authorize constructs one native SDK instance per request and captures that instance and the already selected business for a lazy profile read. Employee grant and PostgreSQL fences remain distinct, unchanged.",
+      "replacementImpact": "Remove the second createClient and independent bearer/owner profile API. The existing owner request context returns its bound business read; no global authenticated client, new cache, dependency, schema, provider or token refresh logic. Existing RLS still applies on each profile request. Tests use concurrent distinct owner bearers, expected native request sequence and denial of stale profile after simulated membership revocation. Fixture checks do not certify deployed RLS behavior.",
+      "authorization": "Owner requested consolidation and verification before merge. No production configuration changes or deployment.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Native Supabase SDK caller-scoped authentication",
+          "reference": "https://supabase.com/docs/reference/javascript/initializing",
+          "result": "Keep existing native createClient authorization header and disabled persistence/auto-refresh; reuse only within the authorized request."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Before: two identical native createClient calls in Membership; after: one, selected-business closure, no caller-supplied owner or token accepted for the profile read. Exact transport inventory derived with TypeScript AST printer from all 48 actual pre-change transport expressions, verified against prior ledger hash; delete one identical occurrence to obtain new digest."
+        },
+        {
+          "path": "src/application/http.ts",
+          "observation": "Existing authorized(request) returns the request-scoped access with workforce, owner and business read."
+        },
+        {
+          "path": "src/application/workspace-http.ts",
+          "observation": "Existing workspace endpoint invokes the bound business read; no secondary native client."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend existing native SDK fetch fixture: concurrent distinct owners, exact bearer and selected workspace, one auth/membership/profile sequence per owner, unauthorized workspace rejection, current RLS simulation after revoke. Existing disposable PG fixtures only update mock return shape."
+        },
+        {
+          "path": "dev/verification/architecture-audit.cjs",
+          "observation": "CI 47968258731 exact-head inventory emitted 21 final base-to-head candidates. Reconciled intermediate unmerged decisions to actual main-to-final digests, assigned shared business-records test once to the last decision (covers routine and client acceptance), preserved every merged historical decision. No product source, test assertion or gate changes. Fresh CI required."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "9fc86b9e0036f28760280590731147dc598dd5f7bed6c7073467777ec6e7d325",
+          "after": "7ec2ad4bb58672ed98c62fd0ff322bbc2d8763243b0d77db7069053c4618521a"
+        },
+        {
+          "id": "artifact:src/application/http.ts",
+          "before": "4ebacd341f3d8fb3f5210830c03f3656928c295b1905659a32ffd94f2da88d6c",
+          "after": "6333b890a3a980cfac63fd369358abae9bc8231fbdf1b547d50c61ec4e5521a9"
+        },
+        {
+          "id": "artifact:src/application/workspace-http.ts",
+          "before": "587b5b9c5f051d9a7e992a7ec3899e480793074b1561604c45b91f7997ba4a0a",
+          "after": "613400a579d086c18792904aee2eca32a21302a3d4fa0c9b86a66a697f81aaeb"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "89906a01d787cdf5b034e0015a08ce0847f9c4e91c4fa2ac5fd3ab4e3b3a0289",
+          "after": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "e93d820d61296b0393b598469cedb6b574dc6ee1cc4973af3843a477c826b7b9",
+          "after": "c80c45493e061f4159477cc0305199f08f9d88a08466338cb529aa95c0af317b"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "9809d8dc88ff47efe2b59923b53af42764797dd20b1b761c1de2de45801b12b0",
+          "after": "6e6b2037da495bd12a0d1a0ee2b02b80834f32c9ec5cab4be7c6f3f340e576a9"
+        }
+      ]
     }
   ]
 }

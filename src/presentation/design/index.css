@@ -12,6 +12,7 @@
 @import "./system.css" layer(app);
 @import "./generative-ui.css" layer(app);
 @import "./generative-ui-tokens.css" layer(app);
+@import "diagrammatic/shadcn.css" layer(app);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "tw-animate-css";
 @import "tw-shimmer";
@@ -25,15 +26,33 @@
 }
 
 /* Appearance only. Native components retain their DOM, dimensions, scrolling,
- * indicators and execution. A static glow changes paint, not layout or motion.
+ * indicators and execution. Native motion-path glow changes paint, not layout.
  * Keep employee accents legible with white text, including light custom colours. */
 @layer utilities {
   .aui-thread-root {
     --employee-tone: color-mix(in oklab, var(--emp, var(--accent)) 65%, black);
     --employee-tone: oklch(from var(--emp, var(--accent)) min(l, 0.48) c h);
     --employee-gradient: linear-gradient(180deg, color-mix(in oklab, var(--employee-tone) 90%, white), var(--employee-tone));
+    --primary: var(--employee-tone);
+    --primary-foreground: white;
+    --ring: var(--employee-tone);
     background-color: var(--bg);
   }
+  :root[data-theme="dark"] .aui-thread-root { --primary: color-mix(in oklab, var(--emp, var(--accent)) 40%, white); --primary: oklch(from var(--emp, var(--accent)) max(l, 0.78) min(c, 0.14) h); --primary-foreground: black; --ring: var(--primary); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .aui-thread-root { --primary: color-mix(in oklab, var(--emp, var(--accent)) 40%, white); --primary: oklch(from var(--emp, var(--accent)) max(l, 0.78) min(c, 0.14) h); --primary-foreground: black; --ring: var(--primary); }
+  }
+  .aui-thread-root .aui-md-blockquote { border-inline-start-color: var(--primary); }
+  .aui-thread-root .aui-md-th { background-color: color-mix(in oklab, var(--primary) 9%, var(--surface)); }
+  /* The installed native media players keep their playback and privacy behavior.
+   * Theme their existing play surfaces, not browser-owned playback controls. */
+  .aui-thread-root [data-slot="audio-player"] button[aria-label^="Play"],
+  .aui-thread-root [data-slot="audio-player"] button[aria-label^="Pause"],
+  .aui-thread-root [data-slot="video-player"] button[aria-label^="Play"] > span {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .aui-thread-root [data-slot="audio-player"] input[type="range"] { accent-color: var(--primary); }
   .aui-thread-root .aui-thread-viewport-footer { background-color: var(--bg); }
   .aui-thread-root .aui-user-message-content,
   .aui-thread-root :is(.aui-composer-send, .aui-composer-cancel, button[aria-label="Send direction"]):enabled {
@@ -44,6 +63,19 @@
   .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"] {
     border-color: color-mix(in oklab, var(--emp, var(--accent)) 70%, var(--line));
     box-shadow: 0 0 32px -8px color-mix(in oklab, var(--emp, var(--accent)) 55%, transparent);
+  }
+  @keyframes glow-travel { to { offset-distance: 100%; } }
+  @supports (offset-path: inset(0 round 22px)) {
+    @media (prefers-reduced-motion: no-preference) {
+      .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"] { position: relative; }
+      .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]::before {
+        content: ""; position: absolute; left: 0; top: 0; width: 46px; height: 2px; border-radius: 999px;
+        background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--emp, var(--accent)) 55%, white), transparent);
+        box-shadow: 0 0 8px 2px color-mix(in oklab, var(--emp, var(--accent)) 65%, transparent);
+        pointer-events: none; offset-path: inset(0 round 22px); offset-distance: 0%; offset-anchor: center;
+        animation: glow-travel 3.2s linear infinite;
+      }
+    }
   }
 }
 
@@ -63,8 +95,8 @@
   --color-foreground: var(--fg);
   --color-popover: var(--surface);
   --color-popover-foreground: var(--fg);
-  --color-primary: var(--ink);
-  --color-primary-foreground: var(--on-ink);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--fill);
   --color-secondary-foreground: var(--fg);
   --color-muted: var(--raised);
@@ -74,7 +106,7 @@
   --color-destructive: var(--bad);
   --color-border: var(--line);
   --color-input: var(--line-strong);
-  --color-ring: var(--fg-3);
+  --color-ring: var(--ring);
 }
 
 /* `dark:` follows the app's theme: an explicit choice, else the system setting. */

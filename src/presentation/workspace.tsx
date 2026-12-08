@@ -289,9 +289,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {(view.name === "home" || view.name === "thread") && (
             <ThreadView conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft}
               showingHome={view.name === "home" && !draft} preselect={view.name === "home" ? view.employee : undefined}
-              fallback={<div className="col mgmt">{loadError != null
-                ? <div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div>
-                : <div role="status">Opening conversation…<div className="skeleton" style={{ height: 240, marginTop: 40 }} /></div>}</div>}
+              fallback={loadError != null ? <div className="col mgmt"><div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div></div> : null}
             />
           )}
           {view.name === "work" && <Work />}

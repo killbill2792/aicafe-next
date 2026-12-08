@@ -1,21 +1,18 @@
-/* How AI Cafe uses Assistant UI's generative UI stylesheet (generative-ui.css). Everything is scoped to the
- * generative UI root, so nothing here touches the rest of the app. */
-
-/* 1. Our design tokens, under the variable names the official stylesheet reads. */
-[data-aui="root"] {
+/* Shared design tokens for Assistant UI's official stylesheet and Generative Frame's
+ * native document-root theme reader. Keep our existing --accent brand token intact. */
+:root { --aui-brand-primary: var(--accent); }
+:root {
   --background: var(--surface);
   --foreground: var(--fg);
   --card: var(--surface);
   --card-foreground: var(--fg);
   --popover: var(--surface);
-  --primary: var(--ink);
+  --primary: var(--aui-brand-primary);
   --primary-foreground: var(--on-ink);
   --secondary: var(--fill);
   --secondary-foreground: var(--fg);
   --muted: var(--raised);
   --muted-foreground: var(--fg-2);
-  /* shadcn's --accent is a subtle hover fill; ours is the brand colour. Redefined here only, never elsewhere. */
-  --accent: var(--hover);
   --accent-foreground: var(--fg);
   --destructive: var(--bad);
   --border: var(--line);
@@ -28,6 +25,8 @@
   --chart-4: var(--series-b);
   --chart-5: var(--fg-3);
 }
+[data-aui="root"] { --accent: var(--hover); }
+.aui-thread-root { --chart-1: var(--primary); }
 
 /* 2. The entry's own theme variables (success and warning colours, the Card panel fill), light and dark. */
 [data-aui="root"] {
@@ -67,3 +66,6 @@
   --aui-card-padding: 0;
   --aui-panel: transparent;
 }
+
+/* Employee tint only in conversational cards; Home's existing nested-card rule remains intact. */
+.aui-thread-root [data-aui="root"] { --aui-panel: color-mix(in oklab, var(--primary) 7%, var(--surface)); }
