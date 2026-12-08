@@ -1,6 +1,6 @@
 # Native MCP connector design: Google Workspace, Meta via Composio, and Square
 
-**Status:** CTO-approved architecture; Google implementation proceeds in a separate implementation PR. This PR records the approved design and provider contracts only.  
+**Status:** Ready for CTO review; no implementation is authorized until explicit CTO approval. This PR records the proposed design and provider contracts only.  
 **Date:** 2026-12-08  
 **Scope:** Google (Gmail, Drive and the other official Google MCP products), Composio (Facebook + Instagram, Hobby/free plan only), and Square  
 **Implementation:** none in this PR. No application code, migrations, deployment, production access, OAuth connection, or secret change.
@@ -310,7 +310,7 @@ The tests used disposable Vercel Cloud Sandboxes as API/stdio runners, not Verce
 1. **Google:** approve the first enabled products (recommended: Gmail + Drive; add other endpoints only when requested), provide an owner-approved Google OAuth client/account through the approved secure path, and confirm restricted-scope consent requirements. Keep the Google Cloud project on Standard Tier.
 2. **Composio:** provide an existing Hobby project/API key through approved secret management; approve an owner test Facebook Page and Instagram Business/Creator account; verify that managed OAuth can be narrowed to read-only scopes. Keep ads reporting disabled until `ads_read` is confirmed. Accept the Hobby plan's no-DPA/no-ZDR/no-Firewall limitation and its test-only data boundary.
 3. **Square:** approve the redirect hostname allowlist and owner sandbox/test account; verify that the hosted MCP consent can grant read-only permissions only. If not, keep Square disconnected.
-4. **Approved architecture:** reuse the existing per-employee OpenAI Vault and `work_requests` receipts; retain provider objects only in the existing universal source archive (one row per object keyed by the source ID, revisions in the existing change relation); no provider-specific tables, custom auth/token refresh, or second local MCP server. Google implementation proceeds independently first.
+4. **Proposed architecture for approval:** reuse the existing per-employee OpenAI Vault and `work_requests` receipts; retain provider objects only in the existing universal source archive (one row per object keyed by the source ID, revisions in the existing change relation); no provider-specific tables, custom auth/token refresh, or second local MCP server. Only after explicit CTO approval, implement Google first in a separate small PR; split Composio/Meta and Square into separate PRs if either grows.
 5. **Only after approval:** implement the minimum connector bootstrap; search the entire repository for every duplicate provider/auth/pagination/rate-limit path and remove any replaced custom path; show the complete file/function inventory and remaining exceptions; measure before/after tokens for each changed flow; request `@codex review` after that inventory is empty; fix findings; then require all CI green on the exact head before any merge or production acceptance.
 
 ## 10. Sources
