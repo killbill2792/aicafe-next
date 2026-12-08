@@ -10219,6 +10219,63 @@
           "result": "Reuse existing approval projection and response route with Add/Dismiss options; generated presentation actions remain best effort and never authorize effects."
         }
       ]
+    },
+    {
+      "id": "pr51-production-standing-receipt-compatibility-dec8",
+      "title": "Preserve authorized standing routine across default objective revisions",
+      "owner": "application",
+      "disposition": "material",
+      "rationale": "Actual production activation returned 409 because the stable standing receipt contains the original default reminder digest. Existing native routine identity and owner edits must survive default changes.",
+      "necessity": "Repair production activation without deleting receipts, broadening routine authorization, or creating duplicate schedules.",
+      "ownership": "Existing application employee lock and owner authority own receipt reconciliation; native OpenAI owns the routine and execution.",
+      "replacementImpact": "Existing standing activation reuses the dispatched native receipt after exact target and metadata checks. Ordinary create/retry identity remains unchanged.",
+      "authorization": "Only explicit standing activation using the deterministic internal standing receipt key can reconcile the previous digest; employee recipient, exact session target, metadata and owner authority still verified.",
+      "capabilities": [
+        "managed-scheduling-and-recovery"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Native OpenAI existing automation resume",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Reuse native retrieve/resume of existing authorized schedule, rather than create new automation."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Existing locked owner-authorized routine path preserves dispatched receipt and verifies exact native metadata/target."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real-store regression covers no duplicate create, old digest retained, wrong native metadata rejected and ordinary create conflict maintained."
+        },
+        {
+          "path": "docs/native-initiative-acceptance.md",
+          "observation": "Production 409 observed after #51 deployment in dpl_57kLAuwdjri6fAG3VLWaxJp75RgM."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0a6da8c455a2a4b687a7c63bda24c5febcea98509b7b42935be2a585f74b63ff",
+          "after": "9131bff9912f83b82056c0b47b343b8192f3634554f1e2191ea52750f88c212f"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "17ddc4a7a14622d30f19fdec8aaa2f443fb7405b5337b279f2f1faacb56ee0f2",
+          "after": "bde4343860fa62d83847ff5d7a3f57b34acb49d2e4181d8c1d6493dd08d40cb8"
+        },
+        {
+          "id": "artifact:docs/native-initiative-acceptance.md",
+          "before": "11361f846104ab3f8d6bd50fafc3c3e7a168a6f4d5e1a14dedd23a44e7a6d0b0",
+          "after": "38effda3a7c78e9ab7fc19790d99c81555d02cf7702dbd9cca4fad1a9f38f911"
+        },
+        {
+          "id": "architecture-proposal:docs/native-initiative-acceptance.md",
+          "before": "11361f846104ab3f8d6bd50fafc3c3e7a168a6f4d5e1a14dedd23a44e7a6d0b0",
+          "after": "38effda3a7c78e9ab7fc19790d99c81555d02cf7702dbd9cca4fad1a9f38f911"
+        }
+      ]
     }
   ]
 }

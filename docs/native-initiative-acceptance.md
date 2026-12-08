@@ -27,3 +27,6 @@ The exact a9e64928 browser run passed the Add/Dismiss/reload and routine visibil
 
 ## Native standing activation boundary
 A native initial/successor work turn can emit a required action before the application's existing standing-session pointer is confirmed. A dispatched matching standing-work receipt now leaves that native action pending for the signed webhook retry until the standing pointer is bound; the same routine execution path then resolves it. An obsolete or unrecognized work session cannot direct new routines to a different standing session. This is receipt-based lifecycle reconciliation, not an additional scheduler or execution policy. The combined live test must separately observe delegation, delayed evidence, idle and due-root closure.
+
+## Production cutover compatibility (Dec 8)
+Real production backend activation after #51 merge failed before inference: the persisted standing routine receipt used an older default reminder digest. Explicit owner activation now reconciles the stable existing standing receipt against the exact provider target and recorded metadata/digest, rather than interpreting a changed default as a new create. Preserve the existing native routine and any owner edits; never loosen ordinary create/retry conflict protection or create a second standing schedule. Production acceptance must rerun after this correction.

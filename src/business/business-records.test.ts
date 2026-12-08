@@ -2058,6 +2058,44 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect({ creates, pauses }).toEqual({ creates: 1, pauses: 1 });
   });
 
+  it("resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts", async () => {
+    const id = "33663333-2222-4333-8333-333333333340";
+    const session = { id:"native-standing-compat", status:"idle", agent:{model:"fixture-model",tools:[]}, metadata:{kind:"work",business_id:businessId,employee_id:id} };
+    const bytes = createHash("sha1").update(Buffer.from(owner.businessId.replaceAll("-",""),"hex"))
+      .update("aicafe:starter:"+owner.userId.toLowerCase()+":standing-routine:"+session.id).digest().subarray(0,16);
+    bytes[6]=(bytes[6]&15)|80;bytes[8]=(bytes[8]&63)|128;
+    const h=bytes.toString("hex"), requestId=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join("-");
+    await store.lock(id, async connection => {
+      let employee=await store.reserve(connection,owner,id,{name:"Standing compatibility",role:"Operations",objectives:"Review current evidence.",autonomous:true},id);
+      employee=await store.providerReference(connection,employee,"agent_id","native-standing-compat-agent");
+      employee=await store.providerReference(connection,employee,"work_session_id",session.id);
+      await store.setState(connection,employee,"active");
+    });
+    let creates=0,resumes=0;let automation:any;
+    const timing={type:"periodic",name:"Standing responsibilities",expression:"0 9 * * *",timezone:"America/Los_Angeles"} as const;
+    const client=fixtureOpenAI({apiKey:"disposable-key",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async(request,init)=>{
+      const path=new URL(String(request)).pathname;
+      if(path.endsWith("/automations")&&init?.method==="POST"){creates++;automation={id:"native-standing-compat-auto",status:"active",...JSON.parse(String(init.body))};return Response.json(automation);}
+      if(path.endsWith("/resume")){resumes++;automation.status="active";return Response.json(automation);}
+      if(path.endsWith("/"+session.id))return Response.json(session);
+      if(path.endsWith("/"+automation?.id))return Response.json(automation);
+      return Response.json({data:[],has_more:false});
+    }});
+    const workforce=new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
+    await workforce.createRoutine(owner,id,requestId,timing,"Original default reminder");
+    automation.status="paused";
+    const originalDigest=automation.metadata.aicafe_request_digest;
+    await expect(workforce.createRoutine(owner,id,requestId,timing,"Changed default reminder")).rejects.toMatchObject({status:409});
+    const resume=()=>workforce.createRoutine(owner,id,requestId,timing,"Changed default reminder",{sessionId:session.id,resume:true});
+    const originalMetadata=automation.metadata;
+    automation.metadata={...originalMetadata,aicafe_request_digest:"unrelated"};
+    await expect(resume()).rejects.toMatchObject({status:404});
+    automation.metadata=originalMetadata;
+    expect(await resume()).toMatchObject({id:automation.id,status:"active",target:{instructions:"Original default reminder"}});
+    expect(automation.metadata.aicafe_request_digest).toBe(originalDigest);
+    expect({creates,resumes}).toEqual({creates:1,resumes:1});
+  });
+
   it.each(["employee", "owner membership"])("releases %s authorization while reading and fences stale results after revocation and restoration", async (authority) => {
     const id = authority === "employee" ? "33333333-2222-4333-8333-333333333334" : "33333333-2222-4333-8333-333333333335";
     const token = id + ".disposable-query";
