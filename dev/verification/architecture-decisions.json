@@ -10046,9 +10046,31 @@
         {
           "path": "docs/native-initiative-live-research.md",
           "observation": "Records the installed Assistant UI/OpenAI SDK versions, native present/action and automation contracts, limitations of synthetic earlier tests, and the evidence that motivated the existing endpoint reuse."
+        },
+        {
+          "path": "src/presentation/rich.test.tsx",
+          "observation": "Unit tests prove Add calls the existing routine endpoint with a deterministic request ID reused across retries, Dismiss never calls the endpoint, and incomplete proposals are rejected."
+        },
+        {
+          "path": "dev/verification/app-fixture-script.cjs",
+          "observation": "The disposable Agents API emulator returns native present tool calls for Add and Dismiss, including a real native routine payload; it does not simulate the application's action dispatch."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The real owner application, PostgreSQL and Agents API emulator are exercised in Chromium desktop/mobile and WebKit. The browser test loses the first Add acknowledgement after the server creates the routine, retries the same Add, verifies exactly one native routine, confirms no extra model turn, then verifies Dismiss creates no routine and both receipts survive reload."
         }
       ],
       "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "e461aa048a95ad740e3c36e9c689074ac403a3eaf19d78eeae92fb690be6b8cf",
+          "after": "1444c528919f99384f86b23eff9aa1caaaedce7f800d9818c6c8edf2d7e8c4b9"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "7888166d03a969bbfdda6dc446e7b6860cd1964f813168a3553171cb2ebce7f8",
+          "after": "5728855fe96baa305dde581ccb210298f4bdf21d121c39e309d6afa7f3cbf654"
+        },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "3ff7fefc90e1427ab161d917980758529dc8076d4da336d207075e7c7538a9e9",
@@ -10062,12 +10084,12 @@
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "4b4e9d3d6694026b831cd64f291d45dbc271ba812dfc69915e16c665a549b4de",
-          "after": "3494cb6c7dbe54fcd3af1a537edd246701dc1e35b2fc3b6eff6cb5dfa7506121"
+          "after": "b88a0b60f928815edd49bdeb5176b89a2e461116d3879abcff88241a3dc35207"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "c43d85bf76e8b4e63b3c07c9f0cd0a18a3414726b6b06ba6158e066d4f52897e"
+          "after": "b7d41c66d056848c36ac0f7be61eed7296dddd414010524735f037d4ad993888"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
@@ -10077,12 +10099,12 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "47bd8a6f0991f07ecc2f82036681ceba5a064a7ecb825fe12303f5eb6d06a389",
-          "after": "74622e68ccabc5b3fed013acd59b2ab5a2ad54d7a26d6fb6c1e9882cffff20e2"
+          "after": "d5b1c415d50b25959cc2654b3366249190571aafc987eae58fafa2a0c828f8df"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "1f58c0376c81e772d8ceedd0a0d18cbcef62bc1304d0684038b357f095581013",
-          "after": "37038a13879afa5b93fc7cefc3b57e2e831b65cdb6fa5284affdf12d8a9e97a8"
+          "after": "f4573f97ae3477dacf86afce654e9840634b972a7c6dd5a0b01c783ad7bddb8f"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
@@ -10092,7 +10114,7 @@
         {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "140a239be39b13058e8df8bf6084da7244d1ddf2b312ae2e8c1ee74b50ccc943",
-          "after": "a2181e51c7b73b1ba1fcf726a59ee886ab559d3492f5ab27b7c2e7beb9a290c7"
+          "after": "c74a5f00b22607cd549a2e9be75244125daf64c520ef42e0bc839c44208d95e5"
         },
         {
           "id": "transport:src/presentation/rich.tsx",
@@ -10103,7 +10125,7 @@
       "owner": "application",
       "necessity": "The prior exact-head Codex P1 established that the completed native present card's Add action returned an inert payload and never invoked the existing owner-authorized routine endpoint. Option B is required to make Add create the owner's selected routine without another model turn while Dismiss creates none.",
       "ownership": "Application owns current owner membership, employee authorization and idempotent work-request receipts; Assistant UI 0.0.13 owns native present rendering, action dispatch and interaction recording; OpenAI Managed Agents owns native automation scheduling and execution. This change connects those existing authorities without transferring ownership or creating a second scheduler.",
-      "replacementImpact": "Replace the inert present-action pass-through with a small dispatch bridge to the existing POST /api/workforce/:employeeId/routines route. Persist Add/Dismiss using the existing authorized widget-interactions route and table. Replace the broad global employee initiative wording and align the standing reminder/profile copy. Keep the native daily standing routine as the existing authorized wake-up for delegated work, and keep the native automations grant for already-delegated follow-ups; neither is a second custom initiative engine. No new route, database table, scheduler, approval engine, classifier or runtime is added.",
+      "replacementImpact": "Replace the inert present-action pass-through with a small dispatch bridge to the existing POST /api/workforce/:employeeId/routines route. Persist Add/Dismiss using the existing authorized widget-interactions route and table. Replace the broad global employee initiative wording and align the standing reminder/profile copy. Keep the native daily standing routine as the existing authorized wake-up for delegated work, and keep the native automations grant for already-delegated follow-ups; neither is a second custom initiative engine. No new route, database table, scheduler, approval engine, classifier or runtime is added. The integrated browser journey uses the real application and existing provider emulator to verify lost-response retry, one native schedule, no extra model turn, persisted Add/Dismiss receipts and reload behavior.",
       "authorization": "The bridge obtains employee identity from the selected native Assistant UI thread metadata and uses the authenticated workspace request transport. The existing routine endpoint rechecks owner membership, employee ownership/state and stable request receipt before calling the provider scheduler. Add uses a deterministic request UUID derived from employee, native tool-call identity and proposal; retries reuse the same receipt. Dismiss only records a bounded interaction on the matching completed native present call and never invokes routine creation. The provider's native automations grant has no documented create-only owner-approval switch; that limitation is explicit, and delegated agent-owned follow-ups remain available.",
       "capabilities": [
         "conversation-presentation",
