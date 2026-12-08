@@ -30,4 +30,5 @@ jobs:
         with:
           name: google-workspace-provider-lock
           path: infra/google-workspace/.terraform.lock.hcl
+          include-hidden-files: true
           if-no-files-found: error
