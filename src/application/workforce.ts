@@ -981,8 +981,8 @@ export class Workforce {
         return session;
       });
     }
-    const instructions = [this.responsibility(employee), await presentationInstructions()].join("\n\n");
-    let tools = await this.agents.sessionTools(agentId, instructions, employee.autonomous);
+    const instructions = await presentationInstructions();
+    let tools = await this.agents.sessionTools(agentId, this.responsibility(employee), employee.autonomous);
     // OpenAI supports a shared memory store and independent history together.
     // Ordinary workforce sessions use that native combination; the owner does not choose a learning mode.
     const learningScope: LearningScope = "cafe";
@@ -1023,7 +1023,7 @@ export class Workforce {
         agentId, tools: tools.map(tool => tool.type === "mcp" && tool.server_label === "aicafe" && tool.transport.type === "http"
           ? { ...tool, transport: { ...tool.transport, headers: { ...tool.transport.headers, [presentationScopeHeader]: binding } } } : tool).concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
           .concat(assignment.hosted === false ? [hostedTaskTool] : []),
-        businessVault,
+        businessVault, instructions,
         metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
         input: assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
