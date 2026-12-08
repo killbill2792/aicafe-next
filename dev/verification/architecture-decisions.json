@@ -9839,10 +9839,6 @@
         {
           "path": "docs/pos-source-cutover.md",
           "observation": "The universal source archive is the existing source-of-truth foundation for provider/account/resource/stable key, original JSON, revisions, observation membership, checkpoint, permission and relationship metadata."
-        },
-        {
-          "path": "dev/verification/architecture-decisions.json",
-          "observation": "This exact decision records both architecture-proposal and artifact fingerprints emitted by the exact PR-head architecture inventory."
         }
       ],
       "changes": [
