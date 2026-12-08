@@ -3,7 +3,7 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
-import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn, type LearningScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
+import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn, type LearningScope, type MemoryScope, type HistoryScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
@@ -35,6 +35,12 @@ const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIErro
 const delegatedOwner = (employee: Employee): Owner => ({ businessId: employee.business_id, userId: employee.authorized_by });
 const scope = (employee: Employee) => ({ business_id: employee.business_id, employee_id: employee.id });
 const presentationRequest = z.object({ kind: z.enum(["work", "conversation", "peer"]), requesterId: z.uuid(), id: z.uuid() });
+function sessionLearningScopes(kind: string): { memory: MemoryScope; history: HistoryScope } {
+  if (kind === "conversation") return { memory: "private", history: "private" };
+  if (kind === "work") return { memory: "work", history: "work" };
+  if (kind === "peer") return { memory: "work", history: "work" };
+  throw missing();
+}
 // The native function is discovered only when needed; OpenAI owns the pending
 // call and its result. A hosted task runs in a separate provider session because
 // the provider does not permit changing an environment:none session's environment.
@@ -196,22 +202,30 @@ export class Workforce {
           }
         }
         const candidates: Employee[] = [];
-        for (const { id } of roster) {
-          const employee = await this.store.employee(owner, id, connection);
-          if (!employee) continue;
-          if (employee.state === "provisioning" || (employee.state === "active" && employee.autonomous &&
-              (!employee.work_session_id || (this.nativeLearning && !(await this.store.workRequest(connection, {
-                businessId: owner.businessId, kind: "routine", requesterId: owner.userId,
-                id: starterId(owner, "standing-routine:" + employee.work_session_id),
-              }))?.native_id)))) candidates.push(employee);
+        for (const employee of await this.store.employees(owner, connection, true)) {
+          if (employee.state === "provisioning") {
+            candidates.push(employee);
+            continue;
+          }
+          if (employee.state !== "active" || !employee.autonomous) continue;
+          if (!employee.work_session_id) {
+            candidates.push(employee);
+            continue;
+          }
+          if (!this.nativeLearning) continue;
+          const routine = await this.store.workRequest(connection, {
+            businessId: owner.businessId, kind: "routine", requesterId: owner.userId,
+            id: starterId(owner, "standing-routine:" + employee.work_session_id),
+          });
+          const history = await this.store.workRequest(connection, this.learningIdentity(employee, "work", "history").request);
+          if (!routine?.native_id || !history?.native_id) candidates.push(employee);
         }
         return candidates;
       }));
     if (!pending) throw conflict();
-    // Use the existing native provisioning flow; it owns provider creation and recovery.
-    // All starter employees reference the same native café memory. The existing
-    // nonblocking resource lock rejects simultaneous creation for that café.
-    // Provision the initial roster in order; later work still runs independently.
+    // Use the existing native provisioning flow for starter setup and personal-scope
+    // reconciliation. Shared café facts remain in the business-owned cafe_knowledge contract.
+    // Provision in order; later work still runs independently.
     let failed: unknown;
     for (const employee of pending) {
       try { await this.provision(owner, employee.id, employee); }
@@ -252,6 +266,15 @@ export class Workforce {
       // session. Native session update cannot change its environment/Skills or multi_agent configuration.
       // Reuse the existing grant, pause reconciliation and dispatch receipts.
       if (!reconcile || !this.agents.workforceSkillsConfigured) {
+        if (this.nativeLearning) {
+          const prior = await this.sessionIfPresent(predecessor);
+          if (prior && prior.metadata.kind === "work") {
+            this.verifyNativeSession(owner, employee, prior);
+            await this.restoreNativeLearning(employee, prior, async () => {
+              await this.transaction(async connection => { await this.dispatchEmployee(connection, owner, id); });
+            });
+          }
+        }
         await this.ensureStandingRoutine(owner, employee);
         return employee;
       }
@@ -266,7 +289,7 @@ export class Workforce {
         if (prior.status === "budget_reached")
           throw new AccessError(409, "The standing session reached its spending limit. Resolve the native spending limit before continuing.");
         if (prior.status !== "failed" && prior.agent.multi_agent?.enabled !== true && await this.agents.hasCurrentHostedCapabilities(prior) &&
-            (!this.nativeLearning || prior.metadata.aicafe_learning_scope === "cafe")) {
+            (!this.nativeLearning || (prior.metadata.aicafe_memory_scope === "work" && (prior.metadata.aicafe_history_scope === "work" || prior.metadata.aicafe_history_scope === "shared")))) {
           const reconciled = await this.agents.ensureSessionModel(prior.id);
           await this.restoreNativeLearning(current, reconciled, async () => { await this.dispatchEmployee(connection, owner, id); });
           return { current, replace: false };
@@ -843,9 +866,11 @@ export class Workforce {
 
   private learningIdentity(employee: Employee, learningScope: LearningScope, kind: LearningStoreKind) {
     const owner = delegatedOwner(employee);
+    // Café-scoped memory is legacy business-shared memory. New work and personal
+    // histories are always employee-scoped; shared facts use cafe_knowledge.
     const shared = kind === "memory" && learningScope === "cafe";
     const metadata: Record<string, string> = shared
-      ? { business_id: employee.business_id, scope: "cafe", resource: kind }
+      ? { business_id: employee.business_id, scope: learningScope, resource: kind }
       : { ...scope(employee), owner_id: owner.userId, scope: learningScope, resource: kind };
     const request: WorkRequest = {
       businessId: owner.businessId, kind,
@@ -879,7 +904,7 @@ export class Workforce {
     return this.agents.verifyLearningStore(kind, resource.id, metadata);
   }
 
-  private async learningResources(employee: Employee, learningScope: LearningScope,
+  private async learningResources(employee: Employee, memoryScope: MemoryScope, historyScope: HistoryScope,
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>): Promise<LearningStores> {
     const owner = delegatedOwner(employee);
     const result = await this.store.lock([employee.business_id, employee.id], async connection => {
@@ -887,10 +912,10 @@ export class Workforce {
         await verifyRequester(connection);
         await this.dispatchEmployee(connection, owner, employee.id);
       });
-      const memory = await this.learningStoreReference(connection, employee, learningScope, "memory", authorize);
-      const history = await this.learningStoreReference(connection, employee, learningScope, "history", authorize);
+      const memory = await this.learningStoreReference(connection, employee, memoryScope, "memory", authorize);
+      const history = await this.learningStoreReference(connection, employee, historyScope, "history", authorize);
       await authorize();
-      return { memory, history, scope: learningScope };
+      return { memory, history, memoryScope, historyScope };
     });
     if (!result) throw conflict();
     return result;
@@ -907,7 +932,7 @@ export class Workforce {
   async nativeLessons(owner: Owner, id: string) {
     return this.withEmployeeEvidence(owner, id, async employee => {
       const result = [];
-      for (const learningScope of ["private", "cafe"] as const) {
+      for (const learningScope of ["private", "work", "cafe"] as const) {
         const receipt = await this.transaction(async connection => {
           await this.verifyOwner(connection, owner);
           return this.confirmedLearningStore(employee, learningScope, "memory", connection);
@@ -936,20 +961,59 @@ export class Workforce {
   }
 
   async restoreNativeLearning(employee: Employee, session: AgentSession, revalidate: () => Promise<void>) {
-    if (!this.nativeLearning || !session.metadata.aicafe_learning_scope) return;
-    const learningScope = session.metadata.aicafe_learning_scope;
-    if ((learningScope !== "private" && learningScope !== "cafe") || (session.metadata.kind !== "conversation" && learningScope !== "cafe") || session.agent.id !== employee.agent_id ||
-        session.metadata.business_id !== employee.business_id || session.metadata.employee_id !== employee.id) throw missing();
-    const refs = await this.transaction(async connection => {
-      const memory = await this.confirmedLearningStore(employee, learningScope, "memory", connection);
-      const history = await this.confirmedLearningStore(employee, learningScope, "history", connection);
-      if (!memory || !history) throw conflict();
-      return { memory, history };
-    });
-    const memory = await this.agents.verifyLearningStore("memory", refs.memory.id, refs.memory.metadata);
-    const history = await this.agents.verifyLearningStore("history", refs.history.id, refs.history.metadata);
+    if (!this.nativeLearning) return;
+    if (session.agent.id !== employee.agent_id || session.metadata.business_id !== employee.business_id
+        || session.metadata.employee_id !== employee.id) throw missing();
+    let memoryScope: MemoryScope;
+    let historyScope: HistoryScope;
+    let migrateScopes = false;
+    const rawMemoryScope = session.metadata.aicafe_memory_scope;
+    const rawHistoryScope = session.metadata.aicafe_history_scope;
+    if (rawMemoryScope || rawHistoryScope) {
+      // Older standing sessions used one business-shared history store. Never
+      // carry that mixed transcript into a personal history; attach a fresh
+      // employee-scoped store instead. The old provider resource is left intact.
+      if (session.metadata.kind === "work" && rawMemoryScope === "work" && rawHistoryScope === "shared") {
+        memoryScope = "work";
+        historyScope = "work";
+        migrateScopes = true;
+      } else {
+        if ((rawMemoryScope !== "private" && rawMemoryScope !== "work")
+            || (rawHistoryScope !== "private" && rawHistoryScope !== "work" && rawHistoryScope !== "cafe")) throw missing();
+        memoryScope = rawMemoryScope;
+        historyScope = rawHistoryScope;
+        const expected = sessionLearningScopes(session.metadata.kind);
+        const legacyConversationHistory = session.metadata.kind === "conversation" && memoryScope === "private" && historyScope === "cafe";
+        if (!legacyConversationHistory && (memoryScope !== expected.memory || historyScope !== expected.history)) throw missing();
+      }
+    } else {
+      const legacyScope = session.metadata.aicafe_learning_scope;
+      if (session.metadata.kind === "conversation" && (legacyScope === "private" || legacyScope === "cafe")) {
+        // Reuse the employee's private native note store and its existing
+        // employee-specific history; never copy a conversation transcript.
+        memoryScope = "private";
+        historyScope = legacyScope === "cafe" ? "cafe" : "private";
+      } else if (session.metadata.kind === "conversation") {
+        memoryScope = "private";
+        historyScope = "private";
+      } else if (session.metadata.kind === "work" || session.metadata.kind === "peer") {
+        // Pre-cutover work sessions receive personal stores, not the old
+        // cross-employee history attachment.
+        memoryScope = "work";
+        historyScope = "work";
+      } else {
+        throw missing();
+      }
+      migrateScopes = true;
+    }
+    const stores = await this.learningResources(employee, memoryScope, historyScope, async () => { await revalidate(); });
     await revalidate();
-    if (!await this.agents.restoreLearning(session, { memory, history, scope: learningScope })) throw conflict();
+    if (!await this.agents.restoreLearning(session, stores)) throw conflict();
+    if (migrateScopes) {
+      const metadata: Record<string, string> = { ...session.metadata, aicafe_memory_scope: memoryScope, aicafe_history_scope: historyScope };
+      delete metadata.aicafe_learning_scope;
+      await this.agents.updateSessionMetadata(session.id, metadata);
+    }
     await revalidate();
   }
 
@@ -982,10 +1046,10 @@ export class Workforce {
       });
     }
     let tools = await this.agents.sessionTools(agentId, this.responsibility(employee), employee.autonomous);
-    // OpenAI supports a shared memory store and independent history together.
-    // Ordinary workforce sessions use that native combination; the owner does not choose a learning mode.
-    const learningScope: LearningScope = "cafe";
-    if (this.nativeLearning) tools = this.agents.learningTools(tools, await this.learningResources(employee, learningScope, verifyRequester));
+    // Each native session gets one memory and one employee-specific history store.
+    // Shared café knowledge is a separate source-backed capability, never a transcript.
+    const learningScopes = this.nativeLearning ? sessionLearningScopes(request.kind) : undefined;
+    if (learningScopes) tools = this.agents.learningTools(tools, await this.learningResources(employee, learningScopes.memory, learningScopes.history, verifyRequester));
     const businessVault = await this.businessVault(employee, verifyRequester);
     const owner = delegatedOwner(employee);
     // Reserve the existing assignment before the independently idempotent
@@ -1023,7 +1087,7 @@ export class Workforce {
           ? { ...tool, transport: { ...tool.transport, headers: { ...tool.transport.headers, [presentationScopeHeader]: binding } } } : tool).concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
           .concat(assignment.hosted === false ? [hostedTaskTool] : []),
         businessVault, instructions: [this.responsibility(employee), await presentationInstructions()].join("\n\n"),
-        metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
+        metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(learningScopes ? { aicafe_memory_scope: learningScopes.memory, aicafe_history_scope: learningScopes.history } : {}) },
         input: assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
       }, environment);
@@ -1485,46 +1549,7 @@ export class Workforce {
         await current();
         return this.agents.items(session.id);
       } } : {}),
-      nativeLearning: this.nativeLearning,
-      ...(this.nativeLearning ? { privateNotes: async (request: Parameters<NonNullable<EmployeeTools["privateNotes"]>>[0]) => {
-        // Never accept a store/employee ID from the model. Resolve the native
-        // resource from the same current employee grant and receipt used elsewhere.
-        const call = async (storeId: string) => {
-          switch (request.operation) {
-            case "list": return this.agents.nativeNotePage(storeId, { after: request.after, limit: request.limit });
-            case "read": return this.agents.readNativeNote(storeId, request.note_id);
-            case "create": return this.agents.createNativeNote(storeId, { path: request.path, content: request.content });
-            case "update": return this.agents.reviseNativeNote(storeId, request.note_id, request.expected_revision, request.content);
-            case "delete": return this.agents.reviseNativeNote(storeId, request.note_id, request.expected_revision);
-          }
-        };
-        if (request.operation === "list" || request.operation === "read") {
-          const receipt = await withCurrent((employee, connection) => this.confirmedLearningStore(employee, "private", "memory", connection));
-          if (!receipt) {
-            if (request.operation === "list") return { data: [], has_more: false };
-            throw new ToolFailure("Private note unavailable.");
-          }
-          const storeId = await this.agents.verifyLearningStore("memory", receipt.id, receipt.metadata);
-          await current();
-          return call(storeId);
-        }
-        // Reuse the existing lifecycle lock for writes; no database transaction
-        // stays open during provider calls. Native revisions protect concurrent edits.
-        const value = await this.store.lock(id, async connection => {
-          const employee = await this.store.transaction(connection, () => current(connection));
-          const authorize = async () => { await this.store.transaction(connection, () => current(connection)); };
-          const receipt = await this.confirmedLearningStore(employee, "private", "memory", connection);
-          if (!receipt && request.operation !== "create") throw new ToolFailure("Private note unavailable.");
-          const storeId = receipt ? await this.agents.verifyLearningStore("memory", receipt.id, receipt.metadata)
-            : await this.learningStoreReference(connection, employee, "private", "memory", authorize);
-          await authorize();
-          const value = await call(storeId);
-          await authorize();
-          return value;
-        });
-        if (!value) throw new ToolFailure("Private note operation is awaiting employee authorization. Check current access before retrying.");
-        return value;
-      } } : {}),
+      sharedKnowledgeWrites: presentation?.kind === "work",
       ...(toast ? { toast: {
         operations: async () => {
           const employee = await current();

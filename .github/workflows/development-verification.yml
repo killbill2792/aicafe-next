@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  AICAFE_ARCH_BASE: ${{ github.event.pull_request.base.sha || '' }}
+  AICAFE_ARCH_BASE: origin/${{ github.event.pull_request.base.ref || 'main' }}
 concurrency:
   group: development-verification-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -40,7 +40,7 @@ jobs:
         id: scope
         shell: bash
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: origin/${{ github.event.pull_request.base.ref || 'main' }}
         run: |
           if [ -z "$BASE" ]; then
             echo "tool_changes=true" >> "$GITHUB_OUTPUT"

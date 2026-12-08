@@ -26,20 +26,11 @@ export type BusinessProfile = { name: string | null; timezone: string | null; cu
 type VersionedEmployee = Employee & { row_version: string };
 type GrantedEmployee = Employee & { authorization_version: string };
 export type EmployeeProfile = Pick<Employee, "name" | "role" | "objectives" | "autonomous">;
-export type Lesson = {
-  id: string;
-  topic: string;
-  lesson: string;
-  source: string;
-  revision: number;
-  author: "employee" | "owner";
-  updated_at: string;
-};
-export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
+export type KnowledgeContent = { topic: string; lesson: string; source: string };
 /** Source identities reference evidence, never a permission or copied vendor row. */
 export type KnowledgeReference = { system: string; scope: string; kind: string; id: string };
 export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference };
-export type CafeKnowledgeInput = Learning & {
+export type CafeKnowledgeInput = KnowledgeContent & {
   subject: string;
   conceptIds?: string[];
   links?: KnowledgeLink[];
@@ -433,59 +424,6 @@ export class WorkforceStore {
        for share of recipient`,
       [requester.business_id, requester.id, sessionId, requester.authorized_by],
     )).rowCount === 1;
-  }
-
-  /** Native lexical discovery within the existing private employee boundary.
-   * Omitted search preserves the original complete recall contract. */
-  async lessons(employee: Employee, connection: Pool | PoolClient = this.pool, search?: string) {
-    return (await connection.query<Lesson>(
-      `select id, topic, lesson, source, revision, author, updated_at
-       from aicafe_workforce.lessons
-       where business_id = $1 and employee_id = $2 and revoked_at is null
-         and ($3::text is null or
-           to_tsvector('simple', topic || ' ' || lesson || ' ' || source)
-           @@ websearch_to_tsquery('simple', $3))
-       order by case when $3::text is not null then
-         ts_rank(to_tsvector('simple', topic || ' ' || lesson || ' ' || source),
-                 websearch_to_tsquery('simple', $3)) end desc nulls last,
-         updated_at, id`,
-      [employee.business_id, employee.id, search ?? null],
-    )).rows;
-  }
-
-  async remember(employee: Employee, id: string, learning: Learning, connection: Pool | PoolClient = this.pool) {
-    const result = await connection.query<Lesson>(
-      `insert into aicafe_workforce.lessons (business_id, employee_id, id, topic, lesson, source, author)
-       values ($1, $2, $3, $4, $5, $6, 'employee')
-       on conflict (business_id, employee_id, id) do nothing
-       returning id, topic, lesson, source, revision, author, updated_at`,
-      [employee.business_id, employee.id, id, learning.topic, learning.lesson, learning.source],
-    );
-    return result.rows[0];
-  }
-
-  async reviseLesson(employee: Employee, id: string, revision: number, author: Lesson["author"], learning?: Learning,
-    connection: Pool | PoolClient = this.pool) {
-    const scope = [employee.business_id, employee.id, id, revision, author];
-    const result = learning
-      ? await connection.query<Lesson>(
-        `update aicafe_workforce.lessons
-         set topic = $6, lesson = $7, source = $8, author = $5,
-             revision = revision + 1, updated_at = now()
-         where business_id = $1 and employee_id = $2 and id = $3 and revision = $4
-           and revoked_at is null and ($5 = 'owner' or author = 'employee')
-         returning id, topic, lesson, source, revision, author, updated_at`,
-        [...scope, learning.topic, learning.lesson, learning.source],
-      )
-      : await connection.query<Lesson>(
-        `update aicafe_workforce.lessons
-         set revoked_at = now(), author = $5, revision = revision + 1, updated_at = now()
-         where business_id = $1 and employee_id = $2 and id = $3 and revision = $4
-           and revoked_at is null and ($5 = 'owner' or author = 'employee')
-         returning id, topic, lesson, source, revision, author, updated_at`,
-        scope,
-      );
-    return result.rows[0];
   }
 
   // Only call inside an existing current-grant or current-owner transaction.

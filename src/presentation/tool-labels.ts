@@ -6,9 +6,10 @@
 const labels: Record<string, string> = {
   employee_profile: "Reading their own role",
   query_business: "Looking at the business records",
-  employee_lessons: "Recalling what they've learned",
-  remember_lesson: "Saving a lesson",
-  revise_lesson: "Updating a lesson",
+  cafe_knowledge: "Checking café knowledge",
+  remember_cafe_knowledge: "Saving a café finding",
+  revise_cafe_knowledge: "Correcting a café finding",
+  toast_read: "Checking current café data",
   list_coworkers: "Checking who can help",
   ask_coworker: "Asking a colleague",
   run_hosted_task: "Using hosted execution",

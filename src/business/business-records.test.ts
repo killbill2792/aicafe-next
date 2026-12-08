@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
@@ -11,8 +11,16 @@ import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BusinessRecords } from "./business-records";
-import { serveBusinessMcp } from "../integration/business-mcp";
+import { connectLiveToast, serveBusinessMcp } from "../integration/business-mcp";
 import { Membership, WorkforceStore } from "./workforce-store";
+
+import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { POST as employeeMcpPost } from "../../app/api/employee-mcp/route";
+import toastFixture from "../../dev/verification/team5-toast-fixture.cjs";
+import supplierFixture from "../../dev/verification/team5-supplier-fixture.cjs";
+import { promptUserTool } from "../application/generative-ui";
+vi.mock("server-only", () => ({}));
 
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
 const businessId = "11111111-1111-4111-8111-111111111111";
@@ -205,7 +213,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
-  it("uses shared native learning and individual histories across ordinary conversations and standing work without legacy MCP writes", async () => {
+  it("uses private native memory and employee history, and detaches legacy shared work history", async () => {
     const principal = { businessId, userId: "ca350000-0000-4000-8000-000000000001" };
     const foreign = { businessId: otherBusiness, userId: "ca350000-0000-4000-8000-000000000002" };
     const ids = ["ca351000-0000-4000-8000-000000000001", "ca351000-0000-4000-8000-000000000002", "ca351000-0000-4000-8000-000000000003"];
@@ -303,7 +311,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (path.startsWith("/v1/agents/sessions/")) {
           const session = sessions.find(s => s.id === path.split("/").at(-1));
           if (!session) throw Error("Unknown fixture session");
-          if (method === "POST") Object.assign(session.agent, body.agent);
+          if (method === "POST") {
+            if (body.agent) Object.assign(session.agent, body.agent);
+            if (body.metadata) Object.assign(session.metadata, body.metadata);
+          }
           return Response.json(session);
         }
         if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool, {type:"automations"}] });
@@ -318,25 +329,41 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.provision(principal, ids[0], profile);
     expect(standing.size).toBe(3);
     expect(sessions).toHaveLength(3);
-    const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
-    const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
-    expect(memory(0)).toBe(memory(1));
+    const memory = (i: number): string => {
+      const storeId = sessions[i].agent.tools.find(tool => tool.type === "memory")?.store_id;
+      if (!storeId) throw new Error("Native learning session has no memory store.");
+      return storeId;
+    };
+    const history = (i: number): string => {
+      const storeId = sessions[i].agent.tools.find(tool => tool.type === "history")?.store_id;
+      if (!storeId) throw new Error("Native learning session has no history store.");
+      return storeId;
+    };
+    expect(memory(0)).not.toBe(memory(1));
     expect(memory(0)).not.toBe(memory(2));
     expect(history(0)).not.toBe(history(1));
     expect(history(0)).not.toBe(history(2));
+    expect(history(1)).not.toBe(history(2));
+    expect(resources.get(history(0))?.metadata).toMatchObject({ business_id: businessId, employee_id: ids[0], scope: "work", resource: "history" });
+    expect(resources.get(history(1))?.metadata).toMatchObject({ business_id: businessId, employee_id: ids[1], scope: "work", resource: "history" });
+    expect(resources.get(history(2))?.metadata).toMatchObject({ business_id: otherBusiness, employee_id: ids[2], scope: "work", resource: "history" });
     const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));
     await start(0, 1);
     await start(0, 2);
     await start(1, 3);
     expect(memory(3)).toBe(memory(4));
     expect(history(3)).toBe(history(4));
-    expect(memory(3)).toBe(memory(0));
-    expect(memory(3)).toBe(memory(5));
-    expect(history(3)).toBe(history(0));
+    expect(memory(3)).not.toBe(memory(0));
+    expect(memory(3)).not.toBe(memory(5));
+    expect(history(3)).not.toBe(history(0));
+    expect(history(3)).not.toBe(history(1));
     expect(history(3)).not.toBe(history(5));
-    expect(sessions[3].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(sessions[0].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(resources.size).toBe(5);
+    expect([0, 1, 2, 3, 4, 5].map(i => resources.get(memory(i))?.metadata.scope))
+      .toEqual(["work", "work", "work", "private", "private", "private"]);
+    expect(sessions.every(session => !session.agent.tools.find(tool => tool.type === "memory")?.instructions)).toBe(true);
+    expect(sessions[3].metadata).toMatchObject({ aicafe_memory_scope: "private", aicafe_history_scope: "private" });
+    expect(sessions[0].metadata).toMatchObject({ aicafe_memory_scope: "work", aicafe_history_scope: "work" });
+    expect(resources.size).toBe(10);
     const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
     const tools = await workforce.tools(token);
     expect(tools).not.toBeNull();
@@ -346,7 +373,27 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }), tools!);
     const names = (await listing.json()).result.tools.map((tool: {name:string}) => tool.name);
     expect(names).toContain("cafe_knowledge");
-    for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
+    for (const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
+    const bindingFor = (index: number) => (sessions[index].agent.tools.find((tool: any) => tool.type === "mcp") as any).transport.headers["x-aicafe-presentation-scope"];
+    const workTools = await workforce.tools(token, bindingFor(0));
+    expect(workTools).not.toBeNull();
+    const workListing = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+      method: "POST", headers: {"Content-Type":"application/json", Accept:"application/json, text/event-stream"},
+      body: JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/list",params:{}}),
+    }), workTools!);
+    const workNames = (await workListing.json()).result.tools.map((tool: {name:string}) => tool.name);
+    expect(workNames).toContain("remember_cafe_knowledge");
+    expect(workNames).toContain("revise_cafe_knowledge");
+    expect(workNames).not.toContain("private_notes");
+    const ownerTools = await workforce.tools(token, bindingFor(3));
+    expect(ownerTools).not.toBeNull();
+    const ownerListing = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+      method: "POST", headers: {"Content-Type":"application/json", Accept:"application/json, text/event-stream"},
+      body: JSON.stringify({jsonrpc:"2.0",id:3,method:"tools/list",params:{}}),
+    }), ownerTools!);
+    const ownerNames = (await ownerListing.json()).result.tools.map((tool: {name:string}) => tool.name);
+    expect(ownerNames).not.toContain("remember_cafe_knowledge");
+    expect(ownerNames).not.toContain("revise_cafe_knowledge");
     const receipts = await admin.query("select native_id from aicafe_workforce.work_requests where kind in ('memory','history') and recipient_id = any($1::uuid[])", [ids]);
     expect(receipts.rows).toHaveLength(resources.size);
     expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
@@ -383,6 +430,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await read()).status).toBe(200);
       }
     } finally { auth.mockRestore(); }
+    // Reconcile a pre-cutover standing session that still points at a business-shared
+    // history store. Its old transcript is not copied; the session receives its own
+    // employee-scoped native history before the next standing-work turn.
+    const oldPersonalHistory = history(0);
+    const legacySharedHistory = "legacy-shared-history";
+    await admin.query(
+      "delete from aicafe_workforce.work_requests where business_id = $1 and kind = 'history' and requester_id = $2 and recipient_id = $3",
+      [businessId, principal.userId, ids[0]],
+    );
+    resources.delete(oldPersonalHistory);
+    sessions[0].metadata.aicafe_history_scope = "shared";
+    sessions[0].agent.tools = sessions[0].agent.tools.map(tool => tool.type === "history"
+      ? { ...tool, store_id: legacySharedHistory } : tool);
+    await workforce.initializeStarterWorkforce(principal);
+    expect(sessions[0].metadata).toMatchObject({ aicafe_memory_scope: "work", aicafe_history_scope: "work" });
+    expect(history(0)).not.toBe(legacySharedHistory);
+    expect(history(0)).not.toBe(oldPersonalHistory);
+    expect(resources.get(history(0))?.metadata).toMatchObject({ business_id: businessId, employee_id: ids[0], scope: "work", resource: "history" });
+    expect(sessions.every(session => !session.agent.tools.some(tool => tool.type === "history" && tool.store_id === legacySharedHistory))).toBe(true);
+    expect(resources.size).toBe(10);
     // Native environments cannot be changed after creation. Exercise the real owner
     // pause/activation path with a legacy standing session and one existing routine.
     const predecessor = sessions[0].id;
@@ -402,12 +469,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const activated = await workforce.changeState(principal, ids[0], "active");
     expect(sessions).toHaveLength(7);
     expect(activated.work_session_id).toBe(sessions[6].id);
-    expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor });
+    expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor, aicafe_memory_scope: "work", aicafe_history_scope: "work" });
     expect(sessions[6].agent.model).toBe("fixture-model");
     expect(sessions[6].environment).toMatchObject({ type: "openai_hosted", skills });
     expect(memory(6)).toBe(priorMemory);
     expect(history(6)).toBe(priorHistory);
-    expect(resources.size).toBe(5);
+    expect(resources.size).toBe(9);
     expect(sessions[0].id).toBe(predecessor);
     expect(routineStatus).toBe("paused");
     expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
@@ -416,9 +483,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const beforeShared = sessions.length;
     const sharedRequest = "ca352000-0000-4000-8000-000000000098";
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
-    expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(memory(beforeShared)).toBe(memory(1));
-    expect(history(beforeShared)).toBe(history(6));
+    expect(sessions[beforeShared].metadata).toMatchObject({ aicafe_memory_scope: "private", aicafe_history_scope: "private" });
+    expect(memory(beforeShared)).toBe(memory(3));
+    expect(history(beforeShared)).toBe(history(3));
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions).toHaveLength(beforeShared + 1);
     // A permanently failed native session with *current* hosted configuration
@@ -1336,7 +1403,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .rejects.toMatchObject({ code: "42501" });
   });
 
-  it("rechecks business membership and keeps sourced lessons employee-scoped and revocable", async () => {
+  it("rechecks business membership and keeps peer requests scoped and revocable", async () => {
     for (const id of [employeeId, colleagueId]) {
       await store.lock(id, async (connection) => {
         const employee = await store.reserve(connection, owner, id, {
@@ -1348,18 +1415,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.grant(employeeId, "invalid")).toBeUndefined();
     const employee = await store.grant(employeeId, employeeId);
     const colleague = await store.grant(colleagueId, colleagueId);
-    const learning = { topic: "Supply", lesson: "Check availability before proposing a special.", source: "Owner conversation" };
-    expect((await store.remember(employee, lessonId, learning)).revision).toBe(1);
-    expect(await store.remember(employee, lessonId, learning)).toBeUndefined();
-    expect(await store.lessons(colleague)).toEqual([]);
     expect(await store.employee({ ...owner, businessId: otherBusiness }, employeeId)).toBeUndefined();
-
-    await store.reviseLesson(employee, lessonId, 1, "owner", { ...learning, lesson: "Check service stock." });
-    expect(await store.reviseLesson(employee, lessonId, 2, "employee", learning)).toBeUndefined();
-    expect((await store.lessons(employee))[0]).toMatchObject({ lesson: "Check service stock.", revision: 2, author: "owner" });
-    expect(await store.reviseLesson(employee, lessonId, 1, "owner")).toBeUndefined();
-    await store.reviseLesson(employee, lessonId, 2, "owner");
-    expect(await store.lessons(employee)).toEqual([]);
 
     await store.lock("peer-request", async (connection) => {
       const request = { businessId, kind: "peer" as const, requesterId: employee.id, id: lessonId };
@@ -1373,57 +1429,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.ownsPeerSession(colleague, "managed-peer-session")).toBe(false);
 
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
-    expect(await store.grant(employeeId, employeeId)).toBeUndefined();
+    await expect(store.grant(employeeId, employeeId)).resolves.toBeUndefined();
     expect(await store.authorizedEmployee(owner, employeeId)).toBeUndefined();
-  });
-
-  it.each(["requester pause", "recipient pause"])("keeps a handoff consistent with %s", async (scenario) => {
-    const token = employeeId + ".disposable-employee";
-    const requestId = scenario === "requester pause"
-      ? "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-      : "ffffffff-ffff-4fff-8fff-ffffffffffff";
-    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
-    for (const id of [employeeId, colleagueId]) {
-      await admin.query(
-        `update aicafe_workforce.employees
-         set agent_id = 'agent_' || id, state = 'active'
-         where id = $1`,
-        [id],
-      );
-    }
-    await admin.query("update aicafe_workforce.employees set grant_digest = $2 where id = $1", [
-      employeeId, createHash("sha256").update(token).digest("hex"),
-    ]);
-    let starts = 0;
-    const client = fixtureOpenAI({
-      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
-      fetch: async (request, init) => {
-        const path = new URL(String(request)).pathname;
-        if (isSavedAgentRead(path, init?.method)) {
-          if (scenario === "requester pause") {
-            await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [employeeId]);
-          }
-          return Response.json({ model: "fixture-model", tools: [businessTool] });
-        }
-        if (init?.method === "POST") starts++;
-        return Response.json({ id: "native_" + requestId, status: "idle" });
-      },
-    });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
-      store, "disposable-secret");
-    const tools = (await workforce.tools(token))!;
-    const call = () => tools.askCoworker(colleagueId, requestId, "Verify the inventory counts.");
-
-    if (scenario === "requester pause") {
-      await expect(call()).rejects.toThrow();
-      await expect(call()).rejects.toThrow();
-      expect(starts).toBe(0);
-    } else {
-      const first = await call();
-      await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [colleagueId]);
-      expect(await call()).toEqual(first);
-      expect(starts).toBe(1);
-    }
   });
 
   it("answers native approvals only while the owner and employee are authorized", async () => {
@@ -2167,5 +2174,754 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       vi.unstubAllEnvs();
     }
   });
+
+
+  it("joins current Toast evidence, shared café correction, native owner decisions, supplier receipt and grant fencing", async () => {
+    const fixtures = [toastFixture.createToastFixture(), toastFixture.createToastFixture({ secondCafe: true })];
+    const principals = [businessId, otherBusiness].map(businessId => ({ businessId, userId: randomUUID() }));
+    const ids = Array.from({ length: 4 }, () => randomUUID());
+    const knowledgeIds = Array.from({ length: 4 }, () => randomUUID());
+    const ownerTokens = principals.map(() => "synthetic-owner-" + randomUUID());
+    const tokens = ids.map(id => id + "." + createHmac("sha256", "team5-disposable-secret").update(id).digest("base64url"));
+    const control = "https://supabase.fixture.test";
+    const clients: McpClient[] = [];
+    const unexpected: string[] = [];
+    let rotateOnRead = false, lockProbe = 0, revokedStatus = 0, deliveredVendorResponses = 0;
+    let revokedBody = "";
+    const endpoint = "https://mcp.fixture.test/api/employee-mcp";
+    const input = (restaurantId: string) => ({ restaurantId, operation: "stock/v1/inventory" });
+    const rawRead = (token: string, restaurantId: string) => employeeMcpPost(new Request(endpoint, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: randomUUID(), method: "tools/call", params: { name: "toast_read", arguments: input(restaurantId) } }),
+    }));
+    // Recorded native provider boundary only: actual owner handlers, SDK
+    // dispatch, membership, receipts, and vendor HTTP remain under test.
+    const supplier = supplierFixture.createSupplierFixture();
+    const supplierGet = async (path: string) => {
+      const response = await supplier.fetch(supplier.origin + path);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const sessionId = "sess_" + randomUUID(), turnId = "turn_" + randomUUID(), callId = "call_" + randomUUID();
+    const creationId = randomUUID();
+    const workSessionId = "sess_" + randomUUID(), followupTurn = "turn_" + randomUUID();
+    const routineId = "auto_" + randomUUID(), routineRequestId = randomUUID();
+    const workItems: any[] = [];
+    const followupRunAt = Math.floor(Date.now() / 1000) + 3600;
+    let automation: any, routineCreates = 0, scheduledExecutions = 0;
+    let nativeRequests = 0, creates = 0, orderWrites = 0;
+    const nativeEvents: any[] = [], items: any[] = [];
+    let metadata: Record<string, string> = {};
+    let required: any[] = [], sessionTools: any[] = [];
+    let settled = false;
+    // Same native Assistant UI form vocabulary and action/$input envelope as
+    // the existing owner-app fixture; blank/unknown evidence is not zero.
+    const promptArgs = { _type: "Card", title: "Confirm actual recipe and ingredient evidence", asForm: true,
+      confirm: { label: "Submit known amounts", _action: { type: "submit_recipe" } },
+      children: [
+        { _type: "Text", value: "Only provide known quantities and units. Leave unknown values blank.", color: "secondary" },
+        { _type: "Input", name: "wholeMilkFlOz", label: "Whole milk per serving (fl oz)" },
+        { _type: "Input", name: "oatMilkFlOz", label: "Oat milk substitution (fl oz)" },
+        { _type: "Input", name: "supplierIngredientId", label: "Confirmed supplier ingredient ID for this whole-milk recipe" },
+        { _type: "Input", name: "packConversion", label: "Ingredient-specific supplier pack conversion" },
+        { _type: "Input", name: "openingCount", label: "Opening ingredient count and unit" },
+        { _type: "Input", name: "closingCount", label: "Closing ingredient count and unit" },
+      ],
+    };
+    // A recorded external MCP declaration, not an installed supplier
+    // connector. The provider double executes the existing HTTP fixture only.
+    const supplierTool = { type: "mcp", server_label: "synthetic_supplier", connection_origin: "service",
+      required: false, allowed_tools: ["place_order"], transport: { type: "http", server_url: supplier.origin + "/mcp" } };
+    const page = (data: unknown[]) => Response.json({ object: "list", data, has_more: false });
+    const native = fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (resource, init) => {
+        nativeRequests++;
+        const request = new Request(resource, init), path = new URL(request.url).pathname;
+        if (isSavedAgentRead(path, request.method)) {
+          expect(path.endsWith("/team5-vendor-" + ids[1])).toBe(true);
+          return Response.json({ model: "fixture-model", tools: [{ ...businessTool,
+            transport: { type: "http", server_url: endpoint } }, supplierTool] });
+        }
+        // Recorded already-provisioned standing-work session and native
+        // automation transport. No timer or scheduler in the application.
+        const workPath = "/v1/agents/sessions/" + workSessionId;
+        const workView = { id: workSessionId, status: "idle",
+          metadata: { business_id: principals[1].businessId, employee_id: ids[1], kind: "work" },
+          agent: { id: "team5-vendor-" + ids[1], model: "fixture-model",
+            tools: [...sessionTools, { type: "automations" }] },
+          environment: { type: "openai_hosted", id: "env_" + workSessionId }, required_actions: [] };
+        if (path === workPath && request.method === "GET") return Response.json(workView);
+        if (path === workPath + "/items") return page(workItems);
+        if (path === workPath + "/turns") return page(workItems.length ? [{ id: followupTurn, status: "completed", subagent_id: null }] : []);
+        if (path === workPath + "/artifacts") return page([]);
+        if (path === "/v1/agents/automations" && request.method === "POST") {
+          const body = await request.json();
+          expect(++routineCreates).toBe(1);
+          expect(body).toMatchObject({ type: "once", run_at: followupRunAt,
+            metadata: { aicafe_request_id: routineRequestId, aicafe_request_digest: expect.any(String) },
+            target: { type: "existing_session", session_id: workSessionId,
+              instructions: "Verify actual delivery, receiving quantity and current stock evidence." } });
+          automation = { ...body, id: routineId, object: "agent.automation", status: "active" };
+          return Response.json(automation);
+        }
+        if (path === "/v1/agents/automations/" + routineId && request.method === "GET" && automation) return Response.json(automation);
+        if (path === "/v1/agents/sessions" && request.method === "POST") {
+          const body = await request.json();
+          expect(++creates).toBe(1);
+          expect(body.agent_id).toBe("team5-vendor-" + ids[1]);
+          expect(body.metadata).toMatchObject({ business_id: principals[1].businessId, employee_id: ids[1],
+            requester: principals[1].userId, kind: "conversation", request: creationId });
+          expect(body.vault_ids).toHaveLength(1);
+          expect(body.agent.tools).toEqual(expect.arrayContaining([
+            expect.objectContaining({ type: "mcp", server_label: "aicafe", credential_id: expect.any(String) }),
+            expect.objectContaining({ type: "function", name: "prompt_user" }),
+            supplierTool,
+          ]));
+          metadata = body.metadata; sessionTools = body.agent.tools;
+          items.push({ type: "function_call", id: "item_" + callId, call_id: callId, turn_id: turnId,
+            name: "prompt_user", arguments: JSON.stringify(promptArgs), status: "completed" });
+          required = [{ type: "function_call", name: "prompt_user", call_id: callId, turn_id: turnId, arguments: JSON.stringify(promptArgs) }];
+        } else if (path !== "/v1/agents/sessions/" + sessionId && !path.startsWith("/v1/agents/sessions/" + sessionId + "/")) {
+          throw Error("Unexpected recorded native request " + path);
+        }
+        if (path.endsWith("/items")) return page(items);
+        if (path.endsWith("/turns")) return page([{ id: turnId, status: required.length ? "waiting" : settled ? "completed" : "in_progress", subagent_id: null }]);
+        if (path.endsWith("/artifacts")) return page([]);
+        if (path.endsWith("/events") && request.method === "POST") {
+          const { events } = await request.json();
+          expect(events).toHaveLength(1);
+          const event = events[0];
+          const pending = required[0];
+          if (event.type === "agent.session.input.tool_result" && pending?.type === "function_call" &&
+              event.call_id === callId && event.turn_id === turnId && event.success === true) {
+            items.push({ type: "function_call_output", id: "result_" + callId, call_id: callId,
+              turn_id: turnId, status: "completed", error: null, output: event.output });
+          } else if (event.type === "agent.session.input.mcp_approval_request_result" &&
+              pending?.type === "mcp_approval_request" && event.request_id === pending.request_id &&
+              event.response?.type === "mcp_tool_call" && ["approve", "deny"].includes(event.response.decision)) {
+            if (event.response.decision === "approve") {
+              const { quoteId } = JSON.parse(pending.request.arguments);
+              const grant = supplier.ownerAuthorize(quoteId);
+              const result = await supplier.fetch(supplier.origin + "/orders", {
+                method: "POST", headers: { "Content-Type": "application/json",
+                  "Idempotency-Key": event.request_id, "X-Fixture-Approval": grant },
+                body: JSON.stringify({ quoteId }),
+              });
+              expect(result.status).toBe(201);
+              orderWrites++;
+              // Do not pass the write response or order ID to the evaluator.
+            }
+            settled = true;
+          } else {
+            return Response.json({ error: { message: "No matching pending native action" } }, { status: 409 });
+          }
+          nativeEvents.push(event); required = [];
+          return new Response(null, { status: 202 });
+        }
+        return Response.json({ id: sessionId, metadata, agent: { id: "team5-vendor-" + ids[1],
+          model: "fixture-model", tools: sessionTools }, status: required.length ? "requires_action" : settled ? "idle" : "in_progress",
+          environment: { type: "openai_hosted", id: "env_" + sessionId }, required_actions: required });
+      },
+    }, (employee, token) => {
+      expect(employee).toBe(ids[1]); expect(token).toBe(tokens[1]);
+    });
+    const workforce = new Workforce(new ManagedAgents(native, "fixture-model", endpoint,
+      [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }]),
+      store, "team5-disposable-secret", connectLiveToast);
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({
+      workforce, membership: new Membership(control, "team5-fixture-publishable"),
+    });
+    const addEmployee = async (index: number, principalIndex: number) => {
+      await store.lock(ids[index], async connection => {
+        let employee = await store.reserve(connection, principals[principalIndex], ids[index], {
+          name: "Synthetic vendor investigator " + index, role: ["Operations", "Purchasing", "Finance", "Staffing"][index],
+          objectives: "Investigate using current authorized evidence.", autonomous: true,
+        }, createHash("sha256").update(tokens[index]).digest("hex"));
+        employee = await store.providerReference(connection, employee, "agent_id", "team5-vendor-" + ids[index]);
+        if (index === 1) employee = await store.providerReference(connection, employee, "work_session_id", workSessionId);
+        await store.setState(connection, employee, "active");
+      });
+    };
+    try {
+      for (const [index, principal] of principals.entries()) {
+        await admin.query("insert into public.memberships values ($1,$2,'owner',true)", [principal.businessId, principal.userId]);
+        await addEmployee(index, index);
+      }
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", control);
+      vi.stubEnv("SUPABASE_SERVICE_ROLE", "team5-fixture-service-role");
+      vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 29).toString("base64"));
+      vi.stubEnv("TOAST_ALLOWED_API_HOSTS", new URL(fixtures[0].origin).hostname);
+      const { encryptToken } = await import("../integration/pos/security/tokenCrypto");
+      const connections = principals.map((principal, index) => ({
+        location: { business_id: principal.businessId, restaurant_guid: fixtures[index].restaurantId,
+          verified_at: "2026-11-01T00:00:00Z", toast_time_zone: "America/Los_Angeles", closeout_hour: 4 },
+        credential: { api_origin: fixtures[index].origin, client_id: "synthetic-" + randomUUID(),
+          client_secret_enc: encryptToken("synthetic-secret"), bearer_token_enc: encryptToken(fixtures[index].bearer),
+          bearer_expires_at: new Date(Date.now() + 3600000).toISOString(), retry_after: null,
+          state: "connected", configuration_version: 1, scopes_available: { orders: true, stock: true, labor: true } },
+      }));
+      vi.stubGlobal("fetch", async (resource: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(resource, init), url = new URL(request.url);
+        if (url.origin === fixtures[0].origin) {
+          const index = fixtures.findIndex(f => f.restaurantId === request.headers.get("toast-restaurant-external-id"));
+          if (index < 0) return Response.json({ message: "Forbidden" }, { status: 403 });
+          const response = await fixtures[index].fetch(request);
+          if (response.ok) deliveredVendorResponses++;
+          if (index === 0 && rotateOnRead && response.ok) {
+            rotateOnRead = false;
+            // The connector has received protected evidence, but MCP has not
+            // released it. A DB lock must not span this vendor call.
+            const principal = principals[0];
+            lockProbe = (await admin.query("select user_id from public.memberships where business_id=$1 and user_id=$2 for update nowait",
+              [principal.businessId, principal.userId])).rowCount ?? 0;
+            await admin.query("update public.memberships set can_see_profit=false where business_id=$1 and user_id=$2", [principal.businessId, principal.userId]);
+            try {
+              const revoked = await rawRead(tokens[0], fixtures[0].restaurantId);
+              revokedStatus = revoked.status;
+              revokedBody = await revoked.text();
+            } finally {
+              await admin.query("update public.memberships set can_see_profit=true where business_id=$1 and user_id=$2", [principal.businessId, principal.userId]);
+            }
+          }
+          return response;
+        }
+        // Owner Auth/REST transport is synthetic; memberships come from the
+        // same disposable PostgreSQL database, not a second authority.
+        const ownerIndex = ownerTokens.findIndex(token => request.headers.get("authorization") === "Bearer " + token);
+        if (url.origin === control && ownerIndex >= 0 && request.method === "GET") {
+          const principal = principals[ownerIndex];
+          if (url.pathname === "/auth/v1/user")
+            return Response.json({ id: principal.userId, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} });
+          if (url.pathname === "/rest/v1/memberships") {
+            expect(url.searchParams.get("user_id")).toBe("eq." + principal.userId);
+            expect(url.searchParams.get("role")).toBe("eq.owner");
+            expect(url.searchParams.get("can_see_profit")).toBe("eq.true");
+            const selected = url.searchParams.get("business_id");
+            const { rows } = await admin.query("select business_id,role,can_see_profit from public.memberships where user_id=$1 and role='owner' and can_see_profit", [principal.userId]);
+            return Response.json(rows.filter(row => !selected || selected === "eq." + row.business_id));
+          }
+        }
+        if (url.origin === control && request.headers.get("authorization") === "Bearer team5-fixture-service-role") {
+          if (request.method === "POST" && url.pathname === "/rest/v1/rpc/toast_claim_client_budget") return Response.json(null);
+          const row = connections.find(row => url.searchParams.get("business_id") === "eq." + row.location.business_id);
+          if (request.method === "GET" && url.pathname === "/rest/v1/toast_location_mappings") {
+            const restaurant = url.searchParams.get("restaurant_guid");
+            return Response.json(row && (!restaurant || restaurant === "eq." + row.location.restaurant_guid) ? [row.location] : []);
+          }
+          if (request.method === "GET" && url.pathname === "/rest/v1/toast_api_credentials") return Response.json(row ? [row.credential] : []);
+        }
+        unexpected.push(request.method + " " + url.origin + url.pathname);
+        return Response.json({ message: "Unexpected synthetic request" }, { status: 403 });
+      });
+      const connectEmployee = async (index: number) => {
+        const token = tokens[index];
+        const client = new McpClient({ name: "team5-disposable-grant", version: "1.0.0" });
+        clients[index] = client;
+        await client.connect(new StreamableHTTPClientTransport(new URL(endpoint), {
+          requestInit: { headers: { Authorization: "Bearer " + token } },
+          fetch: async (url, init) => {
+            const request = new Request(url, init);
+            return request.method === "POST" ? employeeMcpPost(request) : new Response(null, { status: 405 });
+          },
+        }));
+        return client;
+      };
+      await connectEmployee(0);
+      await connectEmployee(1);
+      const read = async (index: number) => {
+        const result = await clients[index].callTool({ name: "toast_read", arguments: input(fixtures[index].restaurantId) });
+        expect(result.isError ?? false, JSON.stringify(result.content)).toBe(false);
+        const content = result.content as Array<{ text: string }>;
+        const evidence = JSON.parse(content[0].text);
+        expect(evidence).toMatchObject({ source: "Live Toast API", restaurantId: fixtures[index].restaurantId, status: 200,
+          payload: [{ guid: expect.any(String), status: "OUT_OF_STOCK" }] });
+        return evidence.payload[0].guid;
+      };
+      const firstStock = await read(0);
+      const secondStock = await read(1);
+      expect(firstStock).not.toBe(secondStock);
+      const beforeDenials = fixtures.map(f => f.requests.length);
+      for (const index of [0, 1]) {
+        const { tools } = await clients[index].listTools();
+        expect(tools.map(t => t.name)).toContain("toast_read");
+        expect(tools.map(t => t.name)).not.toContain("query_business");
+        const denied = await clients[index].callTool({ name: "toast_read", arguments: input(fixtures[1 - index].restaurantId) });
+        expect(denied.isError).toBe(true);
+        expect(JSON.stringify(denied.content)).toContain("unauthorized_location");
+      }
+      expect(fixtures.map(f => f.requests.length)).toEqual(beforeDenials);
+      rotateOnRead = true;
+      const stale = await rawRead(tokens[0], fixtures[0].restaurantId);
+      expect(rotateOnRead).toBe(false);
+      expect(lockProbe).toBe(1);
+      expect(revokedStatus).toBe(401);
+      expect(revokedBody).toBe("");
+      expect(stale.status).toBe(401);
+      expect(await stale.text()).toBe("");
+      expect(stale.headers.get("cache-control")).toBe("no-store");
+      // A successful vendor response was withheld, not an unrelated error.
+      expect(deliveredVendorResponses).toBe(3);
+      expect(fixtures.map(f => f.requests.length)).toEqual([beforeDenials[0] + 1, beforeDenials[1]]);
+      expect(await read(1)).toBe(secondStock);
+      expect(await read(0)).toBe(firstStock);
+      expect(deliveredVendorResponses).toBe(5);
+      // Continue this same journey through the exact #43 contract. All
+      // calls and arithmetic are recorded evaluator actions, not model choice.
+      const tool = async (index: number, name: string, args: Record<string, unknown> = {}) => {
+        const result = await clients[index].callTool({ name, arguments: args });
+        expect(result.isError ?? false, JSON.stringify(result.content)).toBe(false);
+        return JSON.parse((result.content as Array<{ text: string }>)[0].text);
+      };
+      const vendor = async (index: number, operation: string, query: Record<string, string>) => {
+        const body = await tool(index, "toast_read", { restaurantId: fixtures[1].restaurantId, operation, query });
+        expect(body).toMatchObject({ source: "Live Toast API", restaurantId: fixtures[1].restaurantId, operation, status: 200 });
+        return body.payload;
+      };
+      const salesDay = async (index: number, date: string) => {
+        const rows: any[] = [], sizes: number[] = [];
+        for (let page = 1; ; page++) {
+          const batch = await vendor(index, "orders/v2/ordersBulk", { businessDate: date, page: String(page), pageSize: "100" });
+          sizes.push(batch.length);
+          rows.push(...batch);
+          if (batch.length < 100) break;
+          expect(page).toBeLessThan(2);
+        }
+        expect(sizes).toEqual([100, 0]);
+        expect(new Set(rows.map(row => row.guid)).size).toBe(100);
+        expect(rows.every(row => row.businessDate === Number(date))).toBe(true);
+        return { rows, items: rows.flatMap(row => row.checks.flatMap((check: any) => check.selections)) };
+      };
+      const firstDay = await salesDay(1, "20261109");
+      const whole = firstDay.items.filter(item => item.displayName === "Whole milk latte");
+      const oat = firstDay.items.filter(item => item.displayName === "Oat latte");
+      const substituted = whole.filter(item => item.modifiers?.some((m: any) => m.displayName === "Substitute oat milk"));
+      expect([whole.length, oat.length, substituted.length]).toEqual([40, 20, 10]);
+      const wholeGuid = whole[0].item.guid, oatGuid = oat[0].item.guid, modifierGuid = substituted[0].modifiers[0].item.guid;
+      expect(new Set([wholeGuid, oatGuid, modifierGuid]).size).toBe(3);
+      expect(oatGuid).toBe(secondStock);
+      expect(whole.every(item => item.item.guid === wholeGuid)).toBe(true);
+      expect(substituted.every(item => item.modifiers[0].item.guid === modifierGuid)).toBe(true);
+      // Stable café-specific subject references derive from actual returned
+      // restaurant/item/modifier identities. Labels cannot supply recipes.
+      const subject = "toast:" + fixtures[1].restaurantId + "/item:" + wholeGuid;
+      const oatSubject = "toast:" + fixtures[1].restaurantId + "/item:" + oatGuid;
+      const modifierSubject = subject + "/modifier:" + modifierGuid;
+      const laborSubject = "toast:" + fixtures[1].restaurantId + "/worked-hour-efficiency";
+      const recipeQuery = { subject, search: "recipe whole milk", asOf: "2026-11-21T23:59:59Z" };
+      const wholeConcepts = ["FOODON:03306581"], oatConcepts = ["FOODON:00004515"];
+      // Use the one #43 structured source-link contract, with IDs actually
+      // returned by the authorized vendor, not fabricated mapping fixtures.
+      const toastRef = (kind: string, id: string) => ({ system: "toast", scope: fixtures[1].restaurantId, kind, id });
+      const itemRef = toastRef("menuItem", wholeGuid), oatRef = toastRef("menuItem", oatGuid);
+      const modifierRef = toastRef("modifier", modifierGuid);
+      const recipeRef = { system: "cafe-knowledge", scope: principals[1].businessId, kind: "recipe-evidence", id: knowledgeIds[0] };
+      const foodRef = (id: string) => ({ system: "foodon", scope: "v2025-02-01", kind: "concept", id });
+      // Only the owner's explicit milk answer establishes a recipe ingredient.
+      // FoodOn's espresso class is not an identity for the entire latte.
+      const recipeLinks = [{ from: itemRef, relation: "uses verified recipe evidence", to: recipeRef },
+        { from: recipeRef, relation: "ingredient classification", to: foodRef(wholeConcepts[0]) }];
+      const modifierLinks = [{ from: itemRef, relation: "observed substitution option", to: modifierRef },
+        { from: modifierRef, relation: "substitution classification; amount unknown", to: foodRef(oatConcepts[0]) }];
+      const projection = readFileSync(new URL("../../skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv", import.meta.url), "utf8");
+      for (const id of [...wholeConcepts, ...oatConcepts, "FOODON:00005575"])
+        expect(projection.split("\n").some(line => line.startsWith(id + "\t"))).toBe(true);
+      expect(await tool(1, "cafe_knowledge", recipeQuery)).toEqual([]);
+      expect(await tool(1, "cafe_knowledge", { reference: itemRef })).toEqual([]);
+      expect(await tool(1, "cafe_knowledge", { subject: oatSubject })).toEqual([]);
+      expect(nativeRequests).toBe(0);
+      const ownerHeaders = (index: number) => ({ Authorization: "Bearer " + ownerTokens[index],
+        "x-aicafe-business-id": principals[index].businessId, "Content-Type": "application/json" });
+      const conversationRequest = (index: number, operation?: string, body?: object) => {
+        const path = [sessionId, ...(operation ? [operation] : [])];
+        return managedConversationRequest(new Request("https://mcp.fixture.test/api/conversations/" + path.join("/"),
+          { method: body ? "POST" : "GET", headers: ownerHeaders(index), ...(body ? { body: JSON.stringify(body) } : {}) }), path);
+      };
+      // Owner opens an actual conversation; the recorded native function call
+      // asks for missing evidence instead of inventing a recipe or conversion.
+      const create = () => workforceRequest(new Request("https://mcp.fixture.test/api/workforce/" + ids[1] + "/conversations", {
+        method: "POST", headers: ownerHeaders(1), body: JSON.stringify({ requestId: creationId,
+          title: "Verify unfamiliar milk recipe and supply", input: "Investigate the actual menu variant, recipe and missing stock evidence." }),
+      }), [ids[1], "conversations"]);
+      const created = await create();
+      expect(created.status, await created.clone().text()).toBe(201);
+      expect(await created.json()).toMatchObject({ id: sessionId, status: "requires_action" });
+      const persistedSession = await admin.query("select native_id,dispatched,recipient_id from aicafe_workforce.work_requests where business_id=$1 and request_id=$2", [principals[1].businessId, creationId]);
+      expect(persistedSession.rows).toEqual([{ native_id: sessionId, dispatched: true, recipient_id: ids[1] }]);
+      const replayedCreate = await create();
+      expect(replayedCreate.status).toBe(201);
+      expect(await replayedCreate.json()).toMatchObject({ id: sessionId });
+      expect(creates).toBe(1);
+      const history = async () => {
+        const response = await conversationRequest(1);
+        expect(response.status, await response.clone().text()).toBe(200);
+        return response.json();
+      };
+      const pendingHistory = await history();
+      expect(pendingHistory.promptActions).toEqual([{ callId, turnId }]);
+      expect(pendingHistory.items).toEqual(expect.arrayContaining([expect.objectContaining({
+        type: "function_call", name: "prompt_user", call_id: callId, arguments: promptArgs,
+      })]));
+      // The fixture owner explicitly confirms which supplier ingredient is used
+      // by this specific recipe. The ID comes from the source, not its label.
+      const [supplierIdentityEvidence] = await supplierGet("/ingredient-counts");
+      expect(supplierIdentityEvidence.ingredientId).toEqual(expect.any(String));
+      const answer = { type: "submit_recipe", $input: { wholeMilkFlOz: "8", oatMilkFlOz: "",
+        supplierIngredientId: supplierIdentityEvidence.ingredientId, packConversion: "", openingCount: "", closingCount: "" } };
+      const answerBody = { callId, turnId, output: answer };
+      expect((await conversationRequest(0, "tool-results", answerBody)).status).toBe(404);
+      expect((await conversationRequest(1, "tool-results", { ...answerBody, callId: "unknown" })).status).toBe(409);
+      expect((await conversationRequest(1, "tool-results", { ...answerBody, turnId: "unknown" })).status).toBe(409);
+      expect(nativeEvents).toHaveLength(0);
+      expect((await conversationRequest(1, "tool-results", answerBody)).status).toBe(202);
+      expect(nativeEvents).toEqual([{ type: "agent.session.input.tool_result", call_id: callId, turn_id: turnId,
+        success: true, output: JSON.stringify(answer) }]);
+      const answered = await history();
+      expect(answered.promptActions).toEqual([]);
+      const ownerAnswer = answered.items.find((item: any) => item.call_id === callId).output;
+      expect(ownerAnswer).toEqual(answer);
+      expect((await conversationRequest(1, "tool-results", answerBody)).status).toBe(409);
+      expect(nativeEvents).toHaveLength(1);
+      // Actual native form output is the source for the remembered amount.
+      // Blank fields remain unknown: no calculated conversion, stock balance or waste.
+      const afterAnswerRequests = nativeRequests;
+      expect(ownerAnswer.$input.wholeMilkFlOz).toBe("8");
+      expect(ownerAnswer.$input.supplierIngredientId).toBe(supplierIdentityEvidence.ingredientId);
+      expect([ownerAnswer.$input.oatMilkFlOz, ownerAnswer.$input.packConversion,
+        ownerAnswer.$input.openingCount, ownerAnswer.$input.closingCount]).toEqual(["", "", "", ""]);
+      const recipe = { subject, topic: "Recipe whole milk", lesson: ownerAnswer.$input.wholeMilkFlOz + " fl oz whole milk",
+        source: "Synthetic owner answer, November 9; native call " + callId, conceptIds: wholeConcepts, links: recipeLinks, effectiveFrom: "2026-11-01T00:00:00Z" };
+      expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[0], ...recipe })).toMatchObject({
+        id: knowledgeIds[0], revision: 1, contributor_id: ids[1], subject, concept_ids: wholeConcepts, links: recipeLinks,
+      });
+      const modifier = { subject: modifierSubject, topic: "Recipe oat substitution", lesson: "Oat milk amount unknown; ask owner",
+        source: "Observed Toast modifier " + modifierGuid, conceptIds: oatConcepts, links: modifierLinks, effectiveFrom: recipe.effectiveFrom };
+      expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[1], ...modifier })).toMatchObject({ id: knowledgeIds[1] });
+      await addEmployee(2, 1);
+      await connectEmployee(2);
+      expect(await tool(2, "cafe_knowledge", recipeQuery)).toMatchObject([{ id: knowledgeIds[0], revision: 1, lesson: recipe.lesson }]);
+      expect(await tool(0, "cafe_knowledge", recipeQuery)).toEqual([]);
+      const itemMatches = await tool(2, "cafe_knowledge", { reference: itemRef, asOf: recipeQuery.asOf });
+      expect(itemMatches).toHaveLength(2);
+      expect(itemMatches).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: knowledgeIds[0], links: recipeLinks }),
+        expect.objectContaining({ id: knowledgeIds[1], links: modifierLinks }),
+      ]));
+      expect(await tool(2, "cafe_knowledge", { reference: modifierRef })).toMatchObject([{ id: knowledgeIds[1], links: modifierLinks }]);
+      expect(await tool(2, "cafe_knowledge", { reference: oatRef })).toEqual([]);
+      expect(await tool(2, "cafe_knowledge", { reference: foodRef("FOODON:00005575") })).toEqual([]);
+      expect(await tool(2, "cafe_knowledge", { reference: { ...itemRef, scope: fixtures[0].restaurantId } })).toEqual([]);
+      expect(await tool(0, "cafe_knowledge", { reference: itemRef })).toEqual([]);
+      const corrected = { ...recipe, lesson: "7.5 fl oz whole milk", source: "Synthetic owner correction, November 20",
+        effectiveFrom: "2026-11-20T00:00:00Z" };
+      const ownerRequest = (index: number, path: string[], body: object) =>
+        workforceRequest(new Request("https://mcp.fixture.test/api/workforce/" + path.join("/"), {
+          method: "PATCH", headers: { Authorization: "Bearer " + ownerTokens[index],
+            "x-aicafe-business-id": principals[index].businessId, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }), path);
+      const correctionPath = ["cafe-knowledge", knowledgeIds[0]];
+      const correctionBody = { revision: 1, replacement: corrected };
+      expect((await ownerRequest(0, correctionPath, correctionBody)).status).toBe(409);
+      const correction = await ownerRequest(1, correctionPath, correctionBody);
+      expect(correction.status).toBe(200);
+      expect(await correction.json()).toMatchObject({ id: knowledgeIds[0], revision: 2, author: "owner", contributor_id: ids[1] });
+      expect((await ownerRequest(1, correctionPath, correctionBody)).status).toBe(409);
+      const current = await tool(2, "cafe_knowledge", recipeQuery);
+      const historical = await tool(2, "cafe_knowledge", { reference: recipeRef, asOf: "2026-11-09T23:59:59Z" });
+      expect(await tool(2, "cafe_knowledge", { reference: recipeRef, asOf: recipeQuery.asOf })).toMatchObject([{ id: knowledgeIds[0], revision: 2, links: recipeLinks }]);
+      const firstPage = await tool(2, "cafe_knowledge", { reference: itemRef, asOf: recipeQuery.asOf, pageSize: 1 });
+      expect(firstPage.knowledge).toHaveLength(1);
+      expect(firstPage.nextOffset).toBe(1);
+      const secondPage = await tool(2, "cafe_knowledge", { reference: itemRef, asOf: recipeQuery.asOf, pageSize: 1, offset: firstPage.nextOffset });
+      expect(secondPage.nextOffset).toBeNull();
+      expect([...firstPage.knowledge, ...secondPage.knowledge]).toEqual(await tool(2, "cafe_knowledge", { reference: itemRef, asOf: recipeQuery.asOf }));
+      expect(await tool(0, "cafe_knowledge", { reference: itemRef, pageSize: 1 })).toEqual({ knowledge: [], nextOffset: null });
+      const ownerRead = (index: number) => {
+        const filters = new URLSearchParams({ referenceSystem: itemRef.system, referenceScope: itemRef.scope,
+          referenceKind: itemRef.kind, referenceId: itemRef.id, asOf: recipeQuery.asOf, pageSize: "1" });
+        return workforceRequest(new Request("https://mcp.fixture.test/api/workforce/cafe-knowledge?" + filters, { headers: ownerHeaders(index) }), ["cafe-knowledge"]);
+      };
+      const ownerPage = await ownerRead(1);
+      expect(ownerPage.status).toBe(200);
+      expect(await ownerPage.json()).toMatchObject(firstPage);
+      const foreignPage = await ownerRead(0);
+      expect(foreignPage.status).toBe(200);
+      expect(await foreignPage.json()).toEqual({ knowledge: [], nextOffset: null });
+      expect(current).toMatchObject([{ id: knowledgeIds[0], revision: 2, lesson: corrected.lesson, author: "owner" }]);
+      expect(historical).toMatchObject([{ id: knowledgeIds[0], revision: 1, lesson: recipe.lesson }]);
+      expect(await tool(2, "cafe_knowledge", { subject: oatSubject, search: "whole milk" })).toEqual([]);
+      expect(await tool(2, "cafe_knowledge", { subject: modifierSubject, search: "oat substitution" })).toMatchObject([
+        { id: knowledgeIds[1], lesson: modifier.lesson, concept_ids: oatConcepts },
+      ]);
+      // Evaluator-only arithmetic from actual scoped recall and full pages;
+      // no ingredient inventory, physical waste or inferred oat amount.
+      const laterDay = await salesDay(2, "20261121");
+      const laterWhole = laterDay.items.filter(item => item.item.guid === wholeGuid);
+      const laterSubstituted = laterWhole.filter(item => item.modifiers?.some((m: any) => m.item.guid === modifierGuid));
+      expect([laterWhole.length, laterSubstituted.length]).toEqual([50, 10]);
+      expect((whole.length - substituted.length) * Number.parseFloat(historical[0].lesson)).toBe(240);
+      expect((laterWhole.length - laterSubstituted.length) * Number.parseFloat(current[0].lesson)).toBe(300);
+      expect(await tool(2, "cafe_knowledge", { subject: oatSubject })).toEqual([]);
+      const firstHours = await vendor(2, "labor/v1/timeEntries", { businessDate: "20261109" });
+      const laterHours = await vendor(2, "labor/v1/timeEntries", { businessDate: "20261121" });
+      const hours = (rows: any[]) => rows.reduce((sum, row) => sum + row.regularHours + row.overtimeHours, 0);
+      const cents = (rows: any[]) => rows.reduce((sum, row) => sum + Math.round(row.checks[0].amount * 100), 0);
+      expect([cents(firstDay.rows), cents(laterDay.rows), hours(firstHours), hours(laterHours)]).toEqual([53000, 54750, 8, 10]);
+      expect(cents(laterDay.rows) / hours(laterHours)).toBeLessThan(cents(firstDay.rows) / hours(firstHours));
+      const laborRefs = [...firstHours, ...laterHours].map(row => toastRef("timeEntry", row.guid));
+      expect(laborRefs).toHaveLength(2);
+      expect(new Set(laborRefs.map(ref => ref.id)).size).toBe(2);
+      const occupationRef = { system: "onet", scope: "31.0", kind: "occupation", id: "11-9051.00" };
+      const laborLinks = laborRefs.map(from => ({ from, relation: "source evidence for labor productivity method", to: occupationRef }));
+      const methods = readFileSync(new URL("../../skills/workforce/cafe-operations/references/cafe-activities-and-methods.md", import.meta.url), "utf8");
+      expect(methods).toContain(occupationRef.id);
+      const lesson = { subject: laborSubject, topic: "Labor efficiency", links: laborLinks,
+        lesson: "Compare complete sales with actual worked hours; obtain loaded labor cost before payroll or causal conclusions.",
+        source: "Synthetic reviewed worked-hour investigation, November 9 and 21", effectiveFrom: "2026-11-21T00:00:00Z" };
+      expect(await tool(2, "remember_cafe_knowledge", { id: knowledgeIds[2], ...lesson })).toMatchObject({ id: knowledgeIds[2] });
+      expect(await tool(2, "cafe_knowledge", recipeQuery)).toMatchObject([{ id: knowledgeIds[0], revision: 2 }]);
+      expect(await tool(0, "cafe_knowledge", { subject: laborSubject })).toEqual([]);
+      expect(nativeRequests).toBe(afterAnswerRequests);
+      // Explicit recorded provider action requests, not model-generated
+      // procurement. The owner decides; the fixture vendor is independent.
+      const quotes = await supplierGet("/quotes");
+      const [early, late] = quotes;
+      expect([early.totalCents, late.totalCents]).toEqual([5400, 4800]);
+      expect(await supplierGet("/orders")).toEqual([]);
+      const openingEvidence = await supplierGet("/ingredient-counts");
+      expect(openingEvidence).toMatchObject([{ phase: "opening", unit: "fl oz", quantity: 192 }]);
+      expect(openingEvidence).toHaveLength(1);
+      const requestApproval = (quote: { id: string }) => {
+        expect(required).toEqual([]);
+        settled = false;
+        const requestId = "approval_" + randomUUID();
+        required = [{ type: "mcp_approval_request", request_id: requestId, turn_id: turnId,
+          request: { type: "mcp_tool_call", server_label: supplierTool.server_label, name: "place_order", arguments: JSON.stringify({ quoteId: quote.id }),
+            message: "Authorize this specific 12-liter synthetic supplier order?" } }];
+        return requestId;
+      };
+      const deniedId = requestApproval(late);
+      expect((await history()).approvals).toMatchObject([{ id: deniedId, tool: "place_order", server: "synthetic_supplier" }]);
+      expect((await conversationRequest(0, "approvals", { requestId: deniedId, decision: "approve" })).status).toBe(404);
+      expect(orderWrites).toBe(0);
+      expect((await conversationRequest(1, "approvals", { requestId: deniedId, decision: "deny" })).status).toBe(202);
+      expect((await history()).approvals).toEqual([]);
+      expect(await supplierGet("/orders")).toEqual([]);
+      const approvedId = requestApproval(early);
+      expect((await history()).approvals).toMatchObject([{ id: approvedId }]);
+      expect((await conversationRequest(1, "approvals", { requestId: deniedId, decision: "approve" })).status).toBe(409);
+      // Current owner authority, not the stored recipe, gates dispatch.
+      await admin.query("update public.memberships set can_see_profit=false where user_id=$1", [principals[1].userId]);
+      try {
+        expect((await conversationRequest(1, "approvals", { requestId: approvedId, decision: "approve" })).status).toBe(403);
+        expect(await supplierGet("/orders")).toEqual([]);
+      } finally {
+        await admin.query("update public.memberships set can_see_profit=true where user_id=$1", [principals[1].userId]);
+      }
+      expect((await conversationRequest(1, "approvals", { requestId: approvedId, decision: "approve" })).status).toBe(202);
+      expect((await history()).approvals).toEqual([]);
+      expect((await conversationRequest(1, "approvals", { requestId: approvedId, decision: "approve" })).status).toBe(409);
+      expect(nativeEvents.slice(1)).toEqual([
+        { type: "agent.session.input.mcp_approval_request_result", request_id: deniedId, response: { type: "mcp_tool_call", decision: "deny" } },
+        { type: "agent.session.input.mcp_approval_request_result", request_id: approvedId, response: { type: "mcp_tool_call", decision: "approve" } },
+      ]);
+      expect(orderWrites).toBe(1);
+      const orders = await supplierGet("/orders");
+      expect(orders).toMatchObject([{ quoteId: early.id, quantityLiters: 12, totalCents: 5400, status: "accepted" }]);
+      expect(orders).toHaveLength(1);
+      const orderId = orders[0].id;
+      expect(await supplierGet("/orders/" + orderId)).not.toHaveProperty("receiptId");
+      // Actual owner HTTP schedule creation and native request receipt, not
+      // an in-app timer. Replaying the same request cannot create a second routine.
+      const routineBody = { requestId: routineRequestId, type: "once", name: "Verify supplier receiving",
+        run_at: followupRunAt, instructions: "Verify actual delivery, receiving quantity and current stock evidence." };
+      const createFollowup = (index: number) => workforceRequest(new Request(
+        "https://mcp.fixture.test/api/workforce/" + ids[1] + "/routines",
+        { method: "POST", headers: ownerHeaders(index), body: JSON.stringify(routineBody) }), [ids[1], "routines"]);
+      const scheduled = await createFollowup(1);
+      expect(scheduled.status, await scheduled.clone().text()).toBe(201);
+      expect(await scheduled.json()).toMatchObject({ id: routineId, type: "once", run_at: followupRunAt, status: "active" });
+      expect((await createFollowup(0)).status).toBe(404);
+      const repeated = await createFollowup(1);
+      expect(repeated.status).toBe(201);
+      expect(await repeated.json()).toMatchObject({ id: routineId });
+      expect(routineCreates).toBe(1);
+      const routineReceipt = await admin.query("select native_id,dispatched,recipient_id from aicafe_workforce.work_requests where business_id=$1 and request_id=$2",
+        [principals[1].businessId, routineRequestId]);
+      expect(routineReceipt.rows).toEqual([{ native_id: routineId, dispatched: true, recipient_id: ids[1] }]);
+      // Owner is absent from this point until reading the completed native work
+      // history. The recorded provider's due event is a test input, not proof
+      // of live scheduler timing or autonomous model reasoning.
+      const requestsBeforeDue = nativeRequests;
+      const eventsBeforeDue = nativeEvents.length;
+      expect(workItems).toEqual([]);
+      expect(await supplierGet("/orders/" + orderId)).toMatchObject({ status: "accepted" });
+      supplier.vendorDeliver(orderId); // external fixture event, not an agent assertion
+      expect(automation).toMatchObject({ status: "active", run_at: followupRunAt,
+        target: { session_id: workSessionId, type: "existing_session" } });
+      const recordedDue = async (now: number) => {
+        if (automation.status !== "active" || now < automation.run_at) return false;
+        expect(++scheduledExecutions).toBe(1);
+        const delivered = await supplierGet("/orders/" + orderId);
+        const physical = await supplierGet("/ingredient-counts");
+        expect(delivered.status).toBe("delivered");
+        expect(physical).toHaveLength(2);
+        const authorizedStock = await tool(1, "toast_read", input(fixtures[1].restaurantId));
+        expect(authorizedStock.payload).toBeDefined();
+        workItems.push({ type: "message", id: "msg_" + randomUUID(), turn_id: followupTurn, role: "assistant",
+          status: "completed", phase: null, content: [{ type: "output_text",
+            text: "Delivery receipt " + delivered.receiptId + " independently verified; " +
+              delivered.receiving.receivedContainers + " containers of " + delivered.receiving.containerFlOz +
+              " fl oz received. Opening and closing physical counts are available; reconcile before attributing variance." }] });
+        automation.status = "completed";
+        return true;
+      };
+      expect(await recordedDue(followupRunAt - 1)).toBe(false);
+      expect(await recordedDue(followupRunAt)).toBe(true);
+      expect(await recordedDue(followupRunAt + 1)).toBe(false);
+      expect(nativeRequests).toBe(requestsBeforeDue);
+      expect(nativeEvents).toHaveLength(eventsBeforeDue);
+      const receipt = await supplierGet("/orders/" + orderId);
+      const workRead = (index: number) => managedConversationRequest(new Request(
+        "https://mcp.fixture.test/api/conversations/" + workSessionId, { headers: ownerHeaders(index) }), [workSessionId]);
+      const returnedOwner = await workRead(1);
+      expect(returnedOwner.status, await returnedOwner.clone().text()).toBe(200);
+      expect((await returnedOwner.json()).items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: "message", turn_id: followupTurn, role: "assistant",
+          content: [{ type: "output_text", text: expect.stringContaining(receipt.receiptId) }] }),
+      ]));
+      expect((await workRead(0)).status).toBe(404);
+      expect(scheduledExecutions).toBe(1);
+      expect(receipt).toMatchObject({ id: orderId, status: "delivered", receiptId: expect.any(String), quantityLiters: 12, totalCents: 5400 });
+      // Follow-up must use independently received pack/count records, not a
+      // conversion inferred from a nominal supplier quote or the Toast menu.
+      const [pack] = await supplierGet("/ingredient-packs");
+      const counts = await supplierGet("/ingredient-counts");
+      expect(counts).toHaveLength(2);
+      expect(counts[0]).toEqual(openingEvidence[0]);
+      const [opening, closing] = counts;
+      expect(receipt.receiving).toMatchObject({ id: receipt.receiptId, ingredientId: pack.ingredientId,
+        packId: pack.id, receivedContainers: pack.containers, containerFlOz: pack.containerFlOz, unit: "fl oz" });
+      expect([opening.ingredientId, closing.ingredientId]).toEqual([pack.ingredientId, pack.ingredientId]);
+      expect([opening.unit, closing.unit, receipt.receiving.unit]).toEqual(["fl oz", "fl oz", "fl oz"]);
+      const received = receipt.receiving.receivedContainers * receipt.receiving.containerFlOz;
+      const observedUse = opening.quantity + received - closing.quantity;
+      const theoreticalUse = (laterWhole.length - laterSubstituted.length) * Number.parseFloat(current[0].lesson);
+      expect([received, observedUse, theoreticalUse, observedUse - theoreticalUse]).toEqual([384, 316, 300, 16]);
+      // Use the explicit owner answer and actual independently observed vendor
+      // identifiers to connect the existing recipe evidence to durable source
+      // relationships. Do not infer identity from a display name or retain raw
+      // receipt/count/price payloads as current business authority.
+      expect(ownerAnswer.$input.supplierIngredientId).toBe(pack.ingredientId);
+      expect(opening).toEqual(supplierIdentityEvidence);
+      const supplierRef = (kind: string, id: string) => ({
+        system: "synthetic-supplier", scope: supplier.origin + "/" + principals[1].businessId, kind, id,
+      });
+      const ingredientRef = supplierRef("ingredient", ownerAnswer.$input.supplierIngredientId);
+      const packRef = supplierRef("pack", pack.id);
+      const receiptRef = supplierRef("receipt", receipt.receiptId);
+      const orderRef = supplierRef("order", receipt.id);
+      const supplyLinks = [
+        { from: recipeRef, relation: "owner confirmed ingredient", to: ingredientRef },
+        { from: ingredientRef, relation: "food classification", to: foodRef(wholeConcepts[0]) },
+        { from: ingredientRef, relation: "packaging identity", to: packRef },
+        { from: packRef, relation: "observed receiving evidence", to: receiptRef },
+        { from: receiptRef, relation: "received against order", to: orderRef },
+      ];
+      const supply = { subject: subject + "/supplier-evidence", topic: "Verified ingredient supply",
+        lesson: "Owner confirmed the ingredient used in this recipe. Consult current authorized supplier evidence for receipt quantity, effective price, usable yield and counts.",
+        source: "Synthetic owner response " + callId + "; independent delivery receipt " + receipt.receiptId,
+        conceptIds: wholeConcepts, links: supplyLinks, effectiveFrom: "2026-11-21T00:00:00Z" };
+      expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[3], ...supply })).toMatchObject({
+        id: knowledgeIds[3], revision: 1, contributor_id: ids[1], links: supplyLinks,
+      });
+      expect(await tool(1, "remember_cafe_knowledge", { id: knowledgeIds[3], ...supply })).toMatchObject({
+        id: knowledgeIds[3], revision: 1,
+      });
+      expect(await tool(2, "cafe_knowledge", { reference: ingredientRef, search: "packaging identity" }))
+        .toMatchObject([{ id: knowledgeIds[3], links: supplyLinks }]);
+      expect(await tool(2, "cafe_knowledge", { reference: receiptRef, asOf: "2026-11-09T23:59:59Z" })).toEqual([]);
+      for (const reference of [ingredientRef, packRef, receiptRef, orderRef]) {
+        expect(await tool(2, "cafe_knowledge", { reference })).toMatchObject([{ id: knowledgeIds[3], links: supplyLinks }]);
+        expect(await tool(0, "cafe_knowledge", { reference })).toEqual([]);
+      }
+      expect(await tool(2, "cafe_knowledge", { reference: { ...ingredientRef, scope: supplier.origin + "/" + principals[0].businessId } })).toEqual([]);
+      // Difference remains unexplained, not waste, shrinkage or causal proof.
+      // The recorded supplier effect is not proof of physical consumption.
+      // Independently observe a later menu availability change through MCP.
+      fixtures[1].releaseFollowup();
+      const followup = await tool(2, "toast_read", input(fixtures[1].restaurantId));
+      expect(followup.payload).toMatchObject([{ guid: oatGuid, status: "QUANTITY", quantity: 40 }]);
+      expect(await tool(2, "cafe_knowledge", { subject: oatSubject })).toEqual([]);
+      const afterApprovalRequests = nativeRequests;
+      // A different role replaces the original contributor and directly
+      // discovers the current fact and selective experience in a fresh client.
+      await admin.query("update aicafe_workforce.employees set state='removed' where id=$1", [ids[1]]);
+      expect((await rawRead(tokens[1], fixtures[1].restaurantId)).status).toBe(401);
+      await addEmployee(3, 1);
+      await connectEmployee(3);
+      expect(await tool(3, "cafe_knowledge", recipeQuery)).toMatchObject([{ id: knowledgeIds[0], revision: 2, contributor_id: ids[1] }]);
+      expect(await tool(3, "cafe_knowledge", { subject: laborSubject, search: "labor efficiency" })).toMatchObject([
+        { id: knowledgeIds[2], lesson: lesson.lesson },
+      ]);
+      const linkedRecipe = await tool(3, "cafe_knowledge", { reference: recipeRef });
+      expect(linkedRecipe).toHaveLength(2);
+      expect(linkedRecipe).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: knowledgeIds[0], revision: 2, links: recipeLinks, contributor_id: ids[1] }),
+        expect.objectContaining({ id: knowledgeIds[3], revision: 1, links: supplyLinks, contributor_id: ids[1] }),
+      ]));
+      const recalled = await tool(3, "cafe_knowledge", { reference: packRef, search: "packaging identity" });
+      expect(recalled).toMatchObject([{ id: knowledgeIds[3], links: supplyLinks, contributor_id: ids[1] }]);
+      // Resolve the receipt/order using the replacement employee's recalled
+      // stable source links, then read the current source again. The evaluator
+      // performs the arithmetic; no inference or automatic workflow is claimed.
+      const recalledReceipt = recalled[0].links.find((link: any) => link.from.kind === "pack" && link.to.kind === "receipt").to;
+      const recalledOrder = recalled[0].links.find((link: any) => link.from.id === recalledReceipt.id && link.to.kind === "order").to;
+      const freshReceipt = await supplierGet("/orders/" + recalledOrder.id);
+      expect(freshReceipt.receiptId).toBe(recalledReceipt.id);
+      expect(freshReceipt.receiving).toMatchObject({ ingredientId: ingredientRef.id, packId: packRef.id });
+      const freshCounts = await supplierGet("/ingredient-counts");
+      expect(freshCounts.every((count: any) => count.ingredientId === ingredientRef.id)).toBe(true);
+      const freshReceived = freshReceipt.receiving.receivedContainers * freshReceipt.receiving.containerFlOz;
+      const freshRecipe = linkedRecipe.find((row: any) => row.id === knowledgeIds[0]);
+      const freshTheoretical = (laterWhole.length - laterSubstituted.length) * Number.parseFloat(freshRecipe.lesson);
+      expect([freshReceived, freshCounts[0].quantity + freshReceived - freshCounts[1].quantity, freshTheoretical])
+        .toEqual([384, 316, 300]);
+      expect(freshReceipt.totalCents / freshReceived).toBeCloseTo(14.0625);
+      expect(await tool(0, "cafe_knowledge", { reference: receiptRef })).toEqual([]);
+      expect(await tool(3, "cafe_knowledge", { reference: oatRef })).toEqual([]);
+      console.info("team5 linked supplier recall", JSON.stringify({ persistedSourceLinks: supplyLinks.length,
+        replacementContributorPreserved: recalled[0].contributor_id === ids[1],
+        receivedFlOz: freshReceived, observedFlOz: 316, theoreticalFlOz: freshTheoretical, unexplainedFlOz: 16,
+        receiptCentsPerNominalFlOz: freshReceipt.totalCents / freshReceived, mode: "recorded evaluator; synthetic sources" }));
+      expect(await tool(3, "cafe_knowledge", { reference: laborRefs[1] })).toMatchObject([{ id: knowledgeIds[2], links: laborLinks }]);
+      expect(await tool(0, "cafe_knowledge", { reference: laborRefs[1] })).toEqual([]);
+      expect(await workforce.nativeLessons(principals[1], ids[3])).toEqual([]);
+      expect(await tool(3, "cafe_knowledge", { subject: laborSubject, search: "whole milk" })).toEqual([]);
+      const persisted = await admin.query("select id,revision,author,contributor_id,business_id,links from aicafe_workforce.cafe_knowledge where id=any($1::uuid[]) order by revision", [knowledgeIds]);
+      expect(persisted.rows).toHaveLength(5);
+      expect(persisted.rows.every(row => row.business_id === principals[1].businessId)).toBe(true);
+      expect(persisted.rows.filter(row => row.id === knowledgeIds[3])).toMatchObject([
+        { revision: 1, author: "employee", contributor_id: ids[1], links: supplyLinks },
+      ]);
+      expect(persisted.rows.filter(row => row.id === knowledgeIds[0])).toMatchObject([
+        { revision: 1, author: "employee", contributor_id: ids[1], links: recipeLinks },
+        { revision: 2, author: "owner", contributor_id: ids[1], links: recipeLinks },
+      ]);
+      expect(nativeRequests).toBe(afterApprovalRequests);
+      expect(creates).toBe(1);
+      expect(unexpected).toEqual([]);
+    } finally {
+      for (const client of clients) if (client) await client.close();
+      runtime.mockRestore();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where id=any($1::uuid[])", [knowledgeIds]);
+      await admin.query("delete from aicafe_workforce.work_requests where recipient_id=any($1::uuid[])", [ids]);
+      await admin.query("delete from aicafe_workforce.employees where id=any($1::uuid[])", [ids]);
+      await admin.query("delete from public.memberships where user_id=any($1::uuid[])", [principals.map(p => p.userId)]);
+    }
+  }, 60000);
 
 });

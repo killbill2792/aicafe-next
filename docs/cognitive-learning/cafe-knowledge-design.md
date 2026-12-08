@@ -150,3 +150,16 @@ No performance claim without measurements. Synthetic fixtures vary role, busines
 - **CTO:** approve the resulting business ownership and representation, and assign the implementation lane. No production code, database migration, new memory service or deployment is authorized by this design PR. Existing private isolation remains valid until the explicit café-sharing path is implemented and independently verified.
 
 Design review questions: can the current store support business-owned scope without coupling it to an employee lifecycle? Which genuine owner sources can remain canonical under a narrow interface? What minimal query contract exposes applicable knowledge and competing provenance without unbounded context? Team 1 and Team 3 must record a joint answer before implementation. Shared CI runner failure is separate; no local execution, no new credentials, no merge.
+
+## Superseding native-learning implementation note — Dec 8
+
+The historical implementation and proposal sections above describe the former private SQL lesson MCP path. That path is retired by #48 and the subsequent #47 native-scope cutover. They are preserved as design history, not current runtime guidance.
+
+Current authority:
+- Personal and owner-private notes are OpenAI native memory notes attached as the session's single native memory tool. Owner corrections use the existing owner-authorized HTTP/UI path and native note revision compare-and-swap.
+- Conversation evidence is OpenAI native history. Owner conversations use employee-private history; standing work uses the business-shared work-history store; peer handoffs use employee-specific work history.
+- The optional `private_notes` MCP bridge and the old `employee_lessons`, `remember_lesson`, and `revise_lesson` SQL/MCP implementation are retired. No custom lesson search or content store remains in the runtime.
+- Shared café intelligence remains the separate #43 `cafe_knowledge` contract because it provides business ownership, source-linked relationships, effective-time selection, attribution, owner corrections, revisions and tenant authorization that native personal memory does not provide.
+- The old `aicafe_workforce.lessons` relation is retained as a historical schema artifact only. Runtime methods and tests that exercised it have been removed; production legacy lesson rows were verified as zero in the prior #48 audit.
+
+The current source of truth is [the Dec 8 native intelligence scope cutover](../intelligence-native-scope-cutover-dec8.md). Do not restore the former lesson MCP or add a second retrieval engine.
