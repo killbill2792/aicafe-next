@@ -1945,6 +1945,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const call = (callId: string, schedule: unknown) => ({type:"function_call",name:"manage_routine",turn_id:"turn",call_id:callId,arguments:JSON.stringify({action:{operation:"create",schedule}})});
     let actions = [call("approve",periodic)];
     let kind = "conversation";
+    let workRequestId: string | undefined;
+    let predecessor: string | undefined;
     let loseResult = false;
     let rejectCreate = false;
     const created: Array<Record<string,any>> = [];
@@ -1969,7 +1971,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const item = created.find(item=>path.endsWith("/"+item.id));
         return item ? Response.json(item) : Response.json({error:{message:"Missing routine"}},{status:404});
       }
-      if (path.endsWith("/"+sessionId)) return Response.json({id:sessionId,status:"requires_action",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId},required_actions:actions});
+      if (path.endsWith("/"+sessionId)) return Response.json({id:sessionId,status:"requires_action",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
       if (path.endsWith("/"+standing)) return Response.json({id:standing,status:"idle",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind:"work",business_id:businessId,employee_id:id}});
       throw Error("Unexpected native route "+path);
     }});
@@ -1993,7 +1995,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     loseResult = false;
     await answer("dismiss","deny");
     expect(created).toHaveLength(1);
-    kind = "work";
+    kind = "peer";
     actions = [call("background-periodic",periodic)];
     await workforce.reconcileRoutineAction(sessionId);
     expect(created).toHaveLength(1);
@@ -2011,6 +2013,38 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(2);
     actions = [{...call("deleted-routine",once),arguments:JSON.stringify({action:{operation:"stop",id:"missing"}})}];
     await workforce.reconcileRoutineAction(sessionId);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
+    // First native action can arrive before the standing successor is bound.
+    rejectCreate = false;
+    kind = "work";
+    workRequestId = "33663333-2222-4333-8333-333333333339";
+    predecessor = standing;
+    const request = {businessId,kind:"work" as const,requesterId:owner.userId,id:workRequestId};
+    await store.lock(id, async connection => {
+      await store.reserveRequest(connection,request,id,"standing successor");
+      await store.dispatchRequest(connection,request);
+    });
+    actions = [call("early-successor",once)];
+    const resultCount = results.length;
+    expect(await workforce.reconcileRoutineAction(sessionId)).toBe(false);
+    expect(results).toHaveLength(resultCount);
+    expect(created).toHaveLength(2);
+    await store.lock(id, async connection => {
+      await store.recordRequest(connection,request,sessionId);
+      const e = await store.employee(owner,id,connection);
+      await store.providerReference(connection,e!,"work_session_id",sessionId);
+    });
+    expect(await workforce.reconcileRoutineAction(sessionId)).toBe(true);
+    expect(created).toHaveLength(3);
+    expect(created[2]).toMatchObject({target:{type:"existing_session",session_id:sessionId}});
+    // An obsolete work session may not dispatch a new routine to its successor.
+    await store.lock(id, async connection => {
+      const e = await store.employee(owner,id,connection);
+      await store.providerReference(connection,e!,"work_session_id","newer-standing-session");
+    });
+    actions = [call("retired-work",once)];
+    expect(await workforce.reconcileRoutineAction(sessionId)).toBe(true);
+    expect(created).toHaveLength(3);
     expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
   });
 

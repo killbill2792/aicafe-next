@@ -1122,6 +1122,20 @@ export class Workforce {
       const pending = session.required_actions?.filter(action => action.type === "function_call" && action.name === routineToolName
         && (!approvalId || routineApprovalId(action.turn_id, action.call_id) === approvalId)) ?? [];
       if (approvalId && !pending.length) throw new AccessError(409, "This approval is no longer waiting.");
+      // Native action delivery can precede recording the standing session ID.
+      // Retry only a positively reserved, dispatched standing-work successor;
+      // never send its follow-up to the predecessor or a retired work session.
+      const staleWork = session.metadata.kind === "work" && session.id !== employee.work_session_id;
+      if (pending.length && staleWork && employee.autonomous &&
+          session.metadata.requester === owner.userId &&
+          session.metadata.aicafe_predecessor === (employee.work_session_id ?? undefined) &&
+          z.uuid().safeParse(session.metadata.request).success) {
+        const receipt = await this.store.workRequest(connection, {
+          businessId: owner.businessId, kind: "work", requesterId: owner.userId, id: session.metadata.request,
+        });
+        if (receipt?.dispatched && receipt.recipient_id === employeeId &&
+            (!receipt.native_id || receipt.native_id === session.id)) return false;
+      }
       for (const call of pending) {
         if (call.type !== "function_call") continue;
         const parsed = parseRoutineAction(call.arguments);
@@ -1135,7 +1149,7 @@ export class Workforce {
           await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
             this.digest("routine-result:" + requestId));
         });
-        if (!action || !employee.autonomous || !employee.work_session_id || (recurring && !ownerConversation)) {
+        if (!action || staleWork || !employee.autonomous || !employee.work_session_id || (recurring && !ownerConversation)) {
           await send({ status: "rejected", reason: "Invalid or unauthorized routine action." });
           continue;
         }
@@ -1203,7 +1217,7 @@ export class Workforce {
       }
       return true;
     });
-    if (!result) throw conflict();
+    if (result === undefined) throw conflict();
     return result;
   }
 
