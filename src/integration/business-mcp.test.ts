@@ -73,7 +73,8 @@ describe("business MCP over the official HTTP transport", () => {
       expect(new Set(toastTools).size).toBe(toastTools.length);
       const locationResult = await client.callTool({name:"toast_locations"});
       expect(locationResult).toMatchObject({content:[{type:"text",text:expect.stringContaining("restaurant_guid")} ]});
-      expect(JSON.parse(locationResult.content[0].text)).not.toHaveProperty("operations");
+      const locationText = (locationResult.content as Array<{ type: string; text: string }>)[0].text;
+      expect(JSON.parse(locationText)).not.toHaveProperty("operations");
       expect(await client.callTool({name:orderTool,arguments:{restaurantId:"00000000-0000-4000-8000-000000000001"}}))
         .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}]});
       expect(query).not.toHaveBeenCalled();
