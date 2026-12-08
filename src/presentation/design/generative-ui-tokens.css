@@ -1,7 +1,7 @@
 /* Shared design tokens for Assistant UI's official stylesheet and Generative Frame's
  * native document-root theme reader. Keep our existing --accent brand token intact. */
 :root { --aui-brand-primary: var(--accent); }
-:root, [data-aui="root"] {
+:root {
   --background: var(--surface);
   --foreground: var(--fg);
   --card: var(--surface);
@@ -27,10 +27,7 @@
 }
 [data-aui="root"] { --accent: var(--hover); }
 .aui-thread-root [data-aui="root"], .aui-thread-root [data-gf-spec] {
-  --primary: var(--color-primary);
-  --primary-foreground: var(--color-primary-foreground);
-  --ring: var(--color-ring);
-  --chart-1: var(--color-primary);
+  --chart-1: var(--primary);
 }
 
 /* 2. The entry's own theme variables (success and warning colours, the Card panel fill), light and dark. */
@@ -73,4 +70,4 @@
 }
 
 /* Employee tint only in conversational cards; Home's existing nested-card rule remains intact. */
-.aui-thread-root [data-aui="root"] { --aui-panel: color-mix(in oklab, var(--color-primary) 7%, var(--surface)); }
+.aui-thread-root [data-aui="root"] { --aui-panel: color-mix(in oklab, var(--primary) 7%, var(--surface)); }
