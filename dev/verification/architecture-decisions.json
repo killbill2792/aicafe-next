@@ -9930,6 +9930,10 @@
         {
           "path": "docs/native-initiative-live-research.md",
           "observation": "Records synthetic matched native diagnostics and option comparison; it explicitly does not claim production endpoint, authorization or due-run acceptance."
+        },
+        {
+          "path": "docs/native-initiative-acceptance.md",
+          "observation": "Preserve #51 exact standing-session activation receipt and stale-work regression correction in verification-only candidate."
         }
       ],
       "changes": [
@@ -9941,7 +9945,7 @@
         {
           "id": "architecture-proposal:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "6b6e67cac46608264c78bc2382b656d04ed22169dcfa6efb3eff1e06edc33d72"
+          "after": "11361f846104ab3f8d6bd50fafc3c3e7a168a6f4d5e1a14dedd23a44e7a6d0b0"
         },
         {
           "id": "architecture-proposal:docs/native-initiative-live-research.md",
@@ -9971,7 +9975,7 @@
         {
           "id": "artifact:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "6b6e67cac46608264c78bc2382b656d04ed22169dcfa6efb3eff1e06edc33d72"
+          "after": "11361f846104ab3f8d6bd50fafc3c3e7a168a6f4d5e1a14dedd23a44e7a6d0b0"
         },
         {
           "id": "artifact:docs/native-initiative-live-research.md",
@@ -10083,6 +10087,14 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Combined fixture preserves independent native authorization/receipt and native instruction layering regressions. Fixed read-only Toast operations are #53 scope."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Preserve #51 exact standing-session activation receipt and stale-work regression correction in verification-only candidate."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Preserve #51 exact standing-session activation receipt and stale-work regression correction in verification-only candidate."
         }
       ],
       "changes": [
@@ -10119,12 +10131,12 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "0e00d56435326e3aced987476501ed3810774dec546e8e8d4fc4e42ddfe5361a"
+          "after": "3b2ad5aab1804e73fb7be542f84f93ce0bd469a19330a8fed2ff6f3020d2cfbb"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
-          "after": "3c2d8577d582fcbbd7e71c871c42104ff561894aa3cb9b567052d2f928b5e7ca"
+          "after": "9c9299615f7264f587059371806eb2c975d253dc792005867fcf6abd0eb00d40"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
