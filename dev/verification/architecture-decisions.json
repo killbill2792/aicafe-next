@@ -9853,6 +9853,44 @@
           "after": "80ba5d4fd45f995f0674fa4ea9bc1670e51927db8acecb0931be0e17fdb2cd84"
         }
       ]
+    },
+    {
+      "id": "owner-app-mobile-hosted-webhook-disconnect-dec8",
+      "title": "Make mobile hosted-handoff acceptance wait for server acknowledgement before disconnect",
+      "owner": "verification",
+      "disposition": "non-material",
+      "rationale": "The failing mobile owner journey navigated to about:blank immediately after a click, before the browser POST to /api/managed-conversations/{id} was acknowledged. On mobile the navigation could abort the request, so the expected native action_required webhook and delegated child never existed. The test now waits for the actual 202 application response, arms a fixture-only disconnect barrier, navigates away, and only then releases the signed provider webhook. This proves server-side webhook dispatch after owner disconnection without changing production runtime behavior or weakening the assertion. The CI artifact path is corrected to upload the configured Playwright failure screenshot and trace from dev/verification/.next/owner-app-results.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The mobile and desktop test waits for the actual POST /api/managed-conversations/{root} response with status 202 before navigating away, then marks the page disconnected and still requires exactly one delegated child."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "The disposable OpenAI emulator holds only the test root's signed action_required delivery until the owner-disconnected fixture signal; the proof endpoint records that the page disconnected before webhook delivery."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "The always-run review artifact now includes dev/verification/.next/owner-app-results, which is the Playwright config's actual output directory containing test-failed screenshots, error context and traces."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
+          "after": "6a25890d0b2175b989b1ecfd438d4e7384a095730790e7ef2defa57049b2adaa"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "eecc7e90af8b5c9943390734c6fb308d9049b69ef137120d5835f1ec27b83365",
+          "after": "b74167204489244d4d200e8e33a2ef7b292787ec07240456b679ea44251a8c59"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "cacdf68c5ae96194ed620c45befb9f736b77fc3a303ca3043de341cad57b324c",
+          "after": "6edd36d1804de6e88f65758168f789b83f58d744afd65de2772587ee559ff446"
+        }
+      ]
     }
   ]
 }
