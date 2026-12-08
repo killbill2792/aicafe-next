@@ -9776,6 +9776,87 @@
           "after": "6e6b2037da495bd12a0d1a0ee2b02b80834f32c9ec5cab4be7c6f3f340e576a9"
         }
       ]
+    },
+    {
+      "id": "native-mcp-connectors-google-meta-square-dec8",
+      "title": "Use provider-hosted native MCP connectors with one universal source record per object",
+      "owner": "integration",
+      "disposition": "material",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "business-auth-data-storage-sync",
+        "identity-and-session-mapping",
+        "business-mcp"
+      ],
+      "necessity": "The CTO approved provider integration on the condition that hosted/native MCP is the first choice, Composio is limited to Meta (Facebook and Instagram), Square uses its official hosted MCP unless that hosted service becomes unavailable, and Google implementation proceeds first. The system must retain one current record per provider object keyed by its exact source-native ID, reuse existing revision/checkpoint infrastructure, and avoid duplicate provider tables or custom auth/token refresh. This is a material external-provider and source-retention decision, not a non-material documentation-only change.",
+      "ownership": "OpenAI Managed Agents owns session configuration and native MCP tool invocation. Google and Square hosted MCP services and their maintained provider SDKs own provider tool schemas, OAuth and token refresh; Composio owns Meta OAuth/session credentials through its hosted SDK. AI Cafe's existing workforce work_requests receipts own native connection/session/credential IDs. The existing universal external_records archive owns one current record per retained source object, keyed by business_id, provider, source_account, entity and exact source_key; external_record_changes and external_commit_page own observed revisions and source checkpointing. No provider-specific table or second auth/change engine.",
+      "replacementImpact": "The design adds no runtime code, migration, dependency, secret or production configuration. Google implementation is a separate small PR using the official Google-hosted MCP endpoints and live tool schemas. Composio is reserved for Facebook and Instagram only. Square uses https://mcp.squareup.com/mcp; a thin adapter is allowed only if the hosted endpoint is unavailable, not as a parallel implementation. Retained objects reuse the existing external_records/external_record_changes/external_resources/external_sync_checkpoints/external_commit_page path, one row per native object ID, with no duplicate tables. No custom OAuth, access/refresh token storage, refresh, pagination, rate-limit, retry or schema layer. Production connection and acceptance remain separately authorized.",
+      "authorization": "CTO directive in PR #54 explicitly approves the architecture on these terms and directs Google implementation to start first in its own small commits. No production secrets, keys, owner provider accounts, or deployment changes are authorized.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Managed Agents native remote MCP and Vault",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Selected as the existing session/tool host. Attach provider-hosted MCP endpoints and native credential references; do not create a second MCP runtime."
+        },
+        {
+          "name": "Google Workspace official hosted MCP servers",
+          "reference": "https://developers.google.com/workspace/guides/mcp",
+          "result": "Selected for Gmail, Drive, Docs, Sheets, Slides, Calendar, Chat, Tasks and People. The server owns tool schemas and provider request fields; enable only the explicit read-only allowlist."
+        },
+        {
+          "name": "Composio hosted MCP and @composio/core",
+          "reference": "https://docs.composio.dev/docs/sessions-via-mcp",
+          "result": "Selected only for Facebook and Instagram. Use its native session, tool filters and managed OAuth; no Google or Square toolkit."
+        },
+        {
+          "name": "Square official hosted MCP",
+          "reference": "https://developer.squareup.com/docs/mcp",
+          "result": "Selected at https://mcp.squareup.com/mcp. A custom thin connector is a fallback only if the hosted MCP is unavailable."
+        },
+        {
+          "name": "Existing universal external source archive",
+          "reference": "https://github.com/killbill2792/aicafe-next/blob/main/docs/pos-source-cutover.md",
+          "result": "Reuse the already deployed external_records source-object archive and external_record_changes revisions through external_commit_page. No provider-specific object tables or second checkpoint/change model."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/native-mcp-connectors-design.md",
+          "observation": "CTO-approved provider selection, real Google MCP request field inventory, Composio-only Meta scope, Square hosted MCP, auth/rate-limit/license constraints and one source-native object record/revision policy."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Existing Managed Agents session accepts native MCP tools and OpenAI Vault IDs; no second agent runtime or custom MCP host is required for provider-hosted endpoints."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Existing businessVault provisions/reconciles native Vault and credential resources through the deterministic work_requests receipt path."
+        },
+        {
+          "path": "src/integration/pos/externalData/archive.server.ts",
+          "observation": "Existing external_records writer contract uses external_commit_page, provider-native source keys, checkpoint revisions, existing external_resources and external_sync_checkpoints; reuse rather than add provider tables."
+        },
+        {
+          "path": "docs/pos-source-cutover.md",
+          "observation": "The universal source archive is the existing source-of-truth foundation for provider/account/resource/stable key, original JSON, revisions, observation membership, checkpoint, permission and relationship metadata."
+        },
+        {
+          "path": "dev/verification/architecture-decisions.json",
+          "observation": "This exact decision records both architecture-proposal and artifact fingerprints emitted by the exact PR-head architecture inventory."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/native-mcp-connectors-design.md",
+          "before": null,
+          "after": "80ba5d4fd45f995f0674fa4ea9bc1670e51927db8acecb0931be0e17fdb2cd84"
+        },
+        {
+          "id": "artifact:docs/native-mcp-connectors-design.md",
+          "before": null,
+          "after": "80ba5d4fd45f995f0674fa4ea9bc1670e51927db8acecb0931be0e17fdb2cd84"
+        }
+      ]
     }
   ]
 }
