@@ -19,7 +19,9 @@ it("owner-authorized production cutover: positively pause old native execution, 
    if(!e.agent_id)continue;
    const updated=await w.changeState(owner!,e.id,"paused");expect(updated.state).toBe("paused");
    await w.agents.sessionTools(e.agent_id);
-   const saved=await native.retrieve(e.agent_id);expect(saved.tools.some(t=>t.type==="automations")).toBe(false);
+   let saved=await native.retrieve(e.agent_id);
+   for(let i=0;i<12&&saved.tools.some(t=>t.type==="automations");i++){emit("SAVED_READBACK_PENDING",{name:e.name,attempt:i+1,toolCount:saved.tools.length});await new Promise(r=>setTimeout(r,2000));saved=await native.retrieve(e.agent_id);}
+   emit("SAVED_READBACK",{name:e.name,unrestricted:saved.tools.some(t=>t.type==="automations")});expect(saved.tools.some(t=>t.type==="automations")).toBe(false);
    const receipts=await w.store.employeeRequests(undefined,e);
    const ids=new Set(receipts.filter(r=>["work","conversation","peer"].includes(r.kind)&&r.native_id).map(r=>r.native_id!));
    if(e.work_session_id)ids.add(e.work_session_id);
