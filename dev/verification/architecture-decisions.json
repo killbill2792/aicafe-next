@@ -9708,6 +9708,75 @@
           "after": "e48e02934530364cdaf40724dd16e827df34d4fe7948989cf429bd2bf685fd99"
         }
       ]
+    },
+    {
+      "id": "reuse-native-owner-supabase-client-dec7",
+      "title": "Retire duplicate authenticated Supabase client construction within owner requests",
+      "owner": "business",
+      "necessity": "The original #9/#11 source already had identical createClient configuration in Membership.authorize and Membership.business. The latter was not a second provider or a later replacement: it constructed another native SDK client with the same owner JWT for the business profile. No evidence of a separate security requirement or reason to recreate that client within one request.",
+      "ownership": "Supabase Auth and RLS retain authority. Membership keeps only immutable provider configuration; authorize constructs one native SDK instance per request and captures that instance and the already selected business for a lazy profile read. Employee grant and PostgreSQL fences remain distinct, unchanged.",
+      "replacementImpact": "Remove the second createClient and independent bearer/owner profile API. The existing owner request context returns its bound business read; no global authenticated client, new cache, dependency, schema, provider or token refresh logic. Existing RLS still applies on each profile request. Tests use concurrent distinct owner bearers, expected native request sequence and denial of stale profile after simulated membership revocation. Fixture checks do not certify deployed RLS behavior.",
+      "authorization": "Owner requested consolidation and verification before merge. No production configuration changes or deployment.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Native Supabase SDK caller-scoped authentication",
+          "reference": "https://supabase.com/docs/reference/javascript/initializing",
+          "result": "Keep existing native createClient authorization header and disabled persistence/auto-refresh; reuse only within the authorized request."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Before: two identical native createClient calls in Membership; after: one, selected-business closure, no caller-supplied owner or token accepted for the profile read. Exact transport inventory derived with TypeScript AST printer from all 48 actual pre-change transport expressions, verified against prior ledger hash; delete one identical occurrence to obtain new digest."
+        },
+        {
+          "path": "src/application/http.ts",
+          "observation": "Existing authorized(request) returns the request-scoped access with workforce, owner and business read."
+        },
+        {
+          "path": "src/application/workspace-http.ts",
+          "observation": "Existing workspace endpoint invokes the bound business read; no secondary native client."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend existing native SDK fetch fixture: concurrent distinct owners, exact bearer and selected workspace, one auth/membership/profile sequence per owner, unauthorized workspace rejection, current RLS simulation after revoke. Existing disposable PG fixtures only update mock return shape."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "9fc86b9e0036f28760280590731147dc598dd5f7bed6c7073467777ec6e7d325",
+          "after": "7ec2ad4bb58672ed98c62fd0ff322bbc2d8763243b0d77db7069053c4618521a"
+        },
+        {
+          "id": "artifact:src/application/http.ts",
+          "before": "4ebacd341f3d8fb3f5210830c03f3656928c295b1905659a32ffd94f2da88d6c",
+          "after": "6333b890a3a980cfac63fd369358abae9bc8231fbdf1b547d50c61ec4e5521a9"
+        },
+        {
+          "id": "artifact:src/application/workspace-http.ts",
+          "before": "587b5b9c5f051d9a7e992a7ec3899e480793074b1561604c45b91f7997ba4a0a",
+          "after": "613400a579d086c18792904aee2eca32a21302a3d4fa0c9b86a66a697f81aaeb"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "e48e02934530364cdaf40724dd16e827df34d4fe7948989cf429bd2bf685fd99",
+          "after": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "e93d820d61296b0393b598469cedb6b574dc6ee1cc4973af3843a477c826b7b9",
+          "after": "c80c45493e061f4159477cc0305199f08f9d88a08466338cb529aa95c0af317b"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "9809d8dc88ff47efe2b59923b53af42764797dd20b1b761c1de2de45801b12b0",
+          "after": "6e6b2037da495bd12a0d1a0ee2b02b80834f32c9ec5cab4be7c6f3f340e576a9"
+        }
+      ]
     }
   ]
 }
