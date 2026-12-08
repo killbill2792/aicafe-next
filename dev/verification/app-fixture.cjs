@@ -173,7 +173,16 @@ function emulator() {
     heldHostedInput=gate;
     return gate;
   };
-  const handoffProof = { rootCalls:0, inputKeys:[], resultKeys:[], deliveries:[], childIds:[] };
+  const handoffProof = { rootCalls:0, inputKeys:[], resultKeys:[], deliveries:[], childIds:[], ownerDisconnectRequired:[], ownerDisconnected:[] };
+  const ownerDisconnectRequired = new Set(), ownerDisconnected = new Set(), ownerDisconnectWaiters = new Map();
+  const waitForOwnerDisconnect = root => {
+    if (!ownerDisconnectRequired.has(root) || ownerDisconnected.has(root)) return Promise.resolve();
+    return new Promise(resolve => {
+      const waiters = ownerDisconnectWaiters.get(root) ?? [];
+      waiters.push(resolve);
+      ownerDisconnectWaiters.set(root, waiters);
+    });
+  };
   const signDelivery=(sessionId,type)=>{
     const webhookId=id("evt"), timestamp=String(now());
     const payload=JSON.stringify({id:webhookId,object:"event",type,created_at:Number(timestamp),data:{id:sessionId}});
@@ -187,8 +196,10 @@ function emulator() {
     const type=event.type==="agent.session.requires_action"?"agent.session.action_required":event.type==="agent.session.idle"?"agent.session.idle":null;
     if(!type)return;
     const replay=signDelivery(sessionId,type);
+    const rootId=session.metadata.aicafe_hosted_parent || sessionId;
     const deliver=async(attempt=0)=>{
       try{
+        await waitForOwnerDisconnect(rootId);
         const res=await replay();
         handoffProof.deliveries.push({type,sessionId,status:res.status});
         if(!res.ok&&attempt<4)setTimeout(()=>void deliver(attempt+1),500);
@@ -398,6 +409,21 @@ function emulator() {
       ...handoffProof,roots:[...sessions.values()].filter(s=>s.tools.some(t=>t.name==="run_hosted_task")).map(s=>({id:s.id,hosted:s.hosted})),
       children:[...sessions.values()].filter(s=>s.metadata.aicafe_hosted_parent).map(s=>({id:s.id,parent:s.metadata.aicafe_hosted_parent,environment:s.environmentId,turns:s.turns.length}))
     });
+    if(p==="/fixture/require-owner-disconnect"&&req.method==="POST"){
+      const root=body.root;
+      if(typeof root!=="string"||!sessions.has(root)||!sessions.get(root).tools.some(t=>t.name==="run_hosted_task"))
+        return send(404,{error:{message:"Unknown hosted-task root"}});
+      ownerDisconnectRequired.add(root);handoffProof.ownerDisconnectRequired.push(root);
+      return send(204);
+    }
+    if(p==="/fixture/owner-disconnected"&&req.method==="POST"){
+      const root=body.root;
+      if(!ownerDisconnectRequired.has(root))return send(409,{error:{message:"Disconnect barrier was not armed"}});
+      ownerDisconnected.add(root);handoffProof.ownerDisconnected.push(root);
+      for(const resolve of ownerDisconnectWaiters.get(root)??[])resolve();
+      ownerDisconnectWaiters.delete(root);
+      return send(204);
+    }
     if (p === "/fixture/reconnect-proof" && req.method === "GET") {
       const proof = reconnectProofs.get(url.searchParams.get("label"));
       return proof ? send(200, proof) : send(404, { error: "Unknown fixture replay" });
