@@ -49,12 +49,10 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
   // Match the official hosted-agent quickstart: mounted background runtimes must not keep event tails open.
   const selected = useAuiState(s => s.threads.mainThreadId === s.threadListItem.id);
   const active = selected && (nav.view.name === "home" || (nav.view.name === "thread" && nav.view.id === id));
-  const [starting, setStarting] = useState(false);
 
   const start = async (content: ConversationInput["content"], files?: File[]) => {
     try {
       if (!employee || employee.state !== "active") throw new MessageNotSentError("Choose who to ask first.");
-      setStarting(true);
       // ExternalStoreRuntime can initiate native initialization before dispatching
       // onNew. Supply the input to that same draft, and await the same result.
       remote.provideFirstInput(localId, { employeeId: employee.id, content, files });
@@ -63,15 +61,12 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
       nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Check your conversations before retrying.");
       if (error instanceof RequestFailure && error.status === 400) throw new MessageNotSentError(error.message);
       throw error;
-    } finally {
-      setStarting(false);
     }
   };
 
   const managed = useManagedConversation(id, account.fetch, {
     active,
     disabled: !employee || employee.state !== "active",
-    sendDisabled: starting,
     localId,
     start,
     documentTool: () => {
