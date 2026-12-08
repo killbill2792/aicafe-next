@@ -74,18 +74,20 @@ async function main() {
     const notesId = session => session.agent.tools.find(t => t.type === 'memory').store_id;
     const historyId = session => session.agent.tools.find(t => t.type === 'history').store_id;
     assert.equal(workWorker.metadata.aicafe_memory_scope, 'work');
-    assert.equal(workWorker.metadata.aicafe_history_scope, 'shared');
+    assert.equal(workWorker.metadata.aicafe_history_scope, 'work');
     assert.equal(workPeer.metadata.aicafe_memory_scope, 'work');
-    assert.equal(workPeer.metadata.aicafe_history_scope, 'shared');
+    assert.equal(workPeer.metadata.aicafe_history_scope, 'work');
     const workMemory = notesId(workWorker);
     const peerWorkMemory = notesId(workPeer);
-    const sharedWorkHistory = historyId(workWorker);
+    const workerWorkHistory = historyId(workWorker);
+    const peerWorkHistory = historyId(workPeer);
     assert.notEqual(workMemory, peerWorkMemory, 'Employee work memories are individually scoped');
-    assert.equal(historyId(workPeer), sharedWorkHistory, 'Standing work sessions share native work history');
+    assert.notEqual(workerWorkHistory, peerWorkHistory, 'Employee work histories are individually scoped');
     assert.equal((await api.memoryStores.retrieve(workMemory)).metadata.employee_id, worker.id);
     assert.equal((await api.memoryStores.retrieve(peerWorkMemory)).metadata.employee_id, peer.id);
-    assert.equal((await api.historyStores.retrieve(sharedWorkHistory)).metadata.scope, 'shared');
-    assert.equal((await api.historyStores.retrieve(sharedWorkHistory)).metadata.business_id, businessId);
+    assert.equal((await api.historyStores.retrieve(workerWorkHistory)).metadata.scope, 'work');
+    assert.equal((await api.historyStores.retrieve(workerWorkHistory)).metadata.employee_id, worker.id);
+    assert.equal((await api.historyStores.retrieve(peerWorkHistory)).metadata.employee_id, peer.id);
 
     const freshSessions = new Set();
     async function fresh(employee, input) {
@@ -116,7 +118,7 @@ async function main() {
     assert.notEqual(privateMemory, workMemory, 'Owner-private memory is not attached to standing work');
     assert.notEqual(privateMemory, peerWorkMemory);
     assert.notEqual(privateMemory, notesId(b), 'Different employees cannot share private memory');
-    assert.notEqual(privateHistory, sharedWorkHistory, 'Owner conversation history is not shared work history');
+    assert.notEqual(privateHistory, workerWorkHistory, 'Owner conversation history is separate from employee work history');
     assert.notEqual(privateHistory, historyId(b), 'Different employees retain separate owner histories');
     assert.equal((await api.memoryStores.retrieve(privateMemory)).metadata.scope, 'private');
     assert.equal((await api.memoryStores.retrieve(privateMemory)).metadata.employee_id, worker.id);
@@ -147,8 +149,8 @@ async function main() {
     assert.equal(corrected.content, correction);
     assert.equal(corrected.revision, revised.revision);
 
-    // Work memory is also native and employee-specific; it is not copied into
-    // shared history or the other employee's personal store by the application.
+    // Work memory and history are native and employee-specific. Useful café
+    // experience is shared only through the source-backed cafe_knowledge contract.
     const workNote = await api.memoryStores.notes.create(workMemory, {
       path: 'work-method.md',
       content: 'Synthetic employee work preference: verify the receiving count before invoice approval. Marker TULIP-735.',
@@ -245,7 +247,8 @@ async function main() {
     assert.ok(replacementWorkRaw);
     const replacementWork = await api.sessions.retrieve(replacementWorkRaw.id);
     assert.notEqual(notesId(replacementWork), workMemory);
-    assert.equal(historyId(replacementWork), sharedWorkHistory, 'Replacement inherits only business-shared work history');
+    assert.notEqual(historyId(replacementWork), workerWorkHistory, 'Replacement receives its own native work history');
+    assert.equal((await api.historyStores.retrieve(historyId(replacementWork))).metadata.employee_id, replacement.id);
     const e = await fresh(replacement, 'Synthetic replacement owner-private recall');
     assert.notEqual(notesId(e), privateMemory);
     assert.notEqual(historyId(e), privateHistory);
@@ -268,14 +271,15 @@ async function main() {
       [businessId]);
     const receiptCounts = Object.fromEntries(receipts.rows.map(row => [row.kind, row.total]));
     assert.equal(receiptCounts.memory, 12, 'Five work memories, five owner-private memories, and replacement memories');
-    assert.equal(receiptCounts.history, 7, 'One shared work history plus private owner histories');
+    assert.equal(receiptCounts.history, 11, 'Five employee work histories plus six private owner histories');
     assert.equal([...app.agents.api.memoryStores.values()].filter(store => store.metadata.scope === 'cafe').length, 0,
       'New sessions no longer create or attach shared native memory');
     console.log(JSON.stringify({
       freshOwnerSessions: freshSessions.size,
       employeeWorkMemories: 6,
       ownerPrivateMemories: 6,
-      sharedWorkHistoryStores: 1,
+      employeeWorkHistoryStores: 6,
+      sharedWorkHistoryStores: 0,
       ownerPrivateNoteCorrection: true,
       staleRevisionDenied: true,
       personalWorkMemoryIsolated: true,
