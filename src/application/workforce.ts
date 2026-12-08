@@ -947,12 +947,12 @@ export class Workforce {
     if (!this.nativeLearning) return;
     if (session.agent.id !== employee.agent_id || session.metadata.business_id !== employee.business_id
         || session.metadata.employee_id !== employee.id) throw missing();
-    let memoryScope: LearningScope;
-    let historyScope: LearningScope;
+    let memoryScope: MemoryScope;
+    let historyScope: HistoryScope;
     let migrateLegacyConversation = false;
     if (session.metadata.aicafe_memory_scope && session.metadata.aicafe_history_scope) {
-      memoryScope = session.metadata.aicafe_memory_scope as LearningScope;
-      historyScope = session.metadata.aicafe_history_scope as LearningScope;
+      memoryScope = session.metadata.aicafe_memory_scope as MemoryScope;
+      historyScope = session.metadata.aicafe_history_scope as HistoryScope;
       const expected = sessionLearningScopes(session.metadata.kind);
       const legacyConversationHistory = session.metadata.kind === "conversation" && memoryScope === "private" && historyScope === "cafe";
       if (!legacyConversationHistory && (memoryScope !== expected.memory || historyScope !== expected.history)) throw missing();
@@ -969,7 +969,7 @@ export class Workforce {
     await revalidate();
     if (!await this.agents.restoreLearning(session, stores)) throw conflict();
     if (migrateLegacyConversation) {
-      const metadata = { ...session.metadata, aicafe_memory_scope: memoryScope, aicafe_history_scope: historyScope };
+      const metadata: Record<string, string> = { ...session.metadata, aicafe_memory_scope: memoryScope, aicafe_history_scope: historyScope };
       delete metadata.aicafe_learning_scope;
       await this.agents.updateSessionMetadata(session.id, metadata);
     }
