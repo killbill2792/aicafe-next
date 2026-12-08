@@ -9690,6 +9690,10 @@
         {
           "path": "src/application/workforce-http.ts",
           "observation": "The two remote GET routes now call withEmployeeEvidence; local GET employee and routine mutation paths retain existing authority. Compare #13 merge 95157ae and current source. Existing employeeSessionIds accepts absent connection and store.employeeRequests uses pool.query; no long control transaction."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend existing real PostgreSQL and official SDK owner routine acceptance, not a new suite. During both list and detail provider reads, prove membership row available for exclusive NOWAIT, revoke/regrant in separate commits, reject stale response (403), then accept fresh read (200). No actual paid calls or production mutations. Exact-head test pending."
         }
       ],
       "changes": [
@@ -9697,6 +9701,11 @@
           "id": "artifact:src/application/workforce-http.ts",
           "before": "c290581b99aae7bd67f8b9e6f778a40175dc7220e5aa504cd5029b9f4cdf6ff4",
           "after": "f2d3fbdbcb5ba87094fe88c1a31ec1f05ce0536f41ba2af982fa4b3b3748cbdd"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "89906a01d787cdf5b034e0015a08ce0847f9c4e91c4fa2ac5fd3ab4e3b3a0289",
+          "after": "e48e02934530364cdaf40724dd16e827df34d4fe7948989cf429bd2bf685fd99"
         }
       ]
     }
