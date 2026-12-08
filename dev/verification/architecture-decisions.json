@@ -9984,6 +9984,30 @@
           "after": "a869e883a7c5d6eab89378ed550f90fd9dc66e8a2f85681146214d3e441ac993"
         }
       ]
+    },
+    {
+      "id": "pr51-macos-bombadil-timeout-dec8",
+      "title": "Allow the pinned Bombadil browser driver to initialize on macOS CI",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "This is a CI-only verification harness correction. The macOS runner exhausted an 8-second Bombadil test deadline while waiting for its browser driver to connect; the property-violation assertion never ran, so the broken fixture incorrectly returned 0 instead of the expected 2. Extending the test deadline to 30 seconds preserves the same pinned browser, real broken/corrected fixture assertions, custom-action receipt and exit-on-violation behavior. It changes no product runtime, dependency, API, database, provider configuration or production behavior.",
+      "evidence": [
+        {
+          "path": "dev/verification/bombadil-smoke.cjs",
+          "observation": "Only the Bombadil browser test deadline changes from 8s to 30s. The broken fixture must still produce the real visibleTitle property violation (exit 2); the corrected fixture must still pass and produce an independent local action receipt."
+        },
+        {
+          "path": "GitHub Actions run 48064676570",
+          "observation": "The macos-15 integrated-toolkit log reports the driver time limit while waiting for driver and a disconnected Runtime.evaluate channel; the expected invariant was not observed. The matching Ubuntu job passed."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/bombadil-smoke.cjs",
+          "before": "f52219d1d3da98e5f53cd99bb689ee506a00a0617b3ffe6dcb2c73bfa7f6fee5",
+          "after": "2c8097b5b743841c981cc625ae5799c6a16a62eef03e85937cb91e801140a7a8"
+        }
+      ]
     }
   ]
 }
