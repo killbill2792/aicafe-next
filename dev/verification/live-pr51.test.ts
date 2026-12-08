@@ -17,13 +17,18 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
  const tag=randomUUID(),owner={businessId:fixture.businessId,userId:fixture.ownerId};
  const cap=Number(process.env.AICAFE_NATIVE_SESSION_SPEND_LIMIT_CENTS),budget=Number.isSafeInteger(cap)&&cap>0?Math.min(cap,50):50;
  const sessions=new Set<string>(),agents=new Set<string>(),schedules=new Set<string>(),vaults=new Set<string>(),failed:any[]=[];
- let pg:any,store:WorkforceStore|undefined,standing="",peerId="",requesterId="",staffEvidence=0,peerReadyAt=0,peerVerified=false,terminalEvidence=false,stopPeer=false;
+ let pg:any,store:WorkforceStore|undefined,standing="",peerId="",requesterId="",peerEmployeeId="",staffEvidence=0,peerReadyAt=0,peerVerified=false,terminalEvidence=false,stopPeer=false;
  const token="";const model="gpt-6-luna";const endpoint="https://example.invalid/mcp";
- const handled=new Set<string>(),deadline=Date.now()+230000;
- const mgr=new ManagedAgents(apiClient,model,endpoint,[],undefined,undefined,{spendLimitCents:budget,sessionFunctions:routineFunctions});
- let wf:Workforce;let actualTools:any;let bearer="";
+ const handled=new Set<string>(),deadline=Date.now()+480000;
+ let peerFunctions:any[]=[];
+ const mgr=new ManagedAgents(apiClient,model,endpoint,[],undefined,undefined,{spendLimitCents:budget,sessionFunctions: metadata=>[...routineFunctions(metadata),...(metadata.kind==="peer"?peerFunctions:[])]});
+ let wf:Workforce;let actualTools:any;let bearer="",peerBearer="";
+ // Test-only transport substitution: use the same native function-call mechanism for the
+ // actual registered MCP schema as for the parent. No unreachable remote MCP is offered.
+ const nativeCreate=mgr.createSession.bind(mgr);
+ vi.spyOn(mgr,"createSession").mockImplementation((input,prepared)=>nativeCreate(input.metadata.kind==="peer"?{...input,tools:input.tools.filter(t=>t.type!=="mcp")}:input,prepared));
  const grantSecret="isolated-"+tag;
- async function mcp(method:string,params:unknown){const tools=await wf.tools(bearer);if(!tools)throw Error("test grant unavailable");const response=await serveBusinessMcp(new Request("https://fixture.test/mcp",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})}),tools);if(!response.ok)throw Error("MCP transport "+response.status);const json=await response.json();if(json.error)throw Error("MCP protocol error");return json.result;}
+ async function mcp(method:string,params:unknown,credential=bearer){const tools=await wf.tools(credential);if(!tools)throw Error("test grant unavailable");const response=await serveBusinessMcp(new Request("https://fixture.test/mcp",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})}),tools);if(!response.ok)throw Error("MCP transport "+response.status);const json=await (await tools.releaseResponse(response)).json();if(json.error)throw Error("MCP protocol error");return json.result;}
  async function allRoutines(){const a=[];for await(const r of mgr.routines(standing)){schedules.add(r.id);a.push(r);}return a;}
  async function roots(id:string){const a:any[]=[];for await(const t of mgr.turns(id,"asc"))if(!t.subagent_id)a.push(t);return a;}
  async function observe(id:string,label:string,before=0,limit=80000){
@@ -33,26 +38,30 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
    const sig=JSON.stringify([s.status,r.map(x=>[x.id,x.status]),s.required_actions?.map(x=>x.type)]);
    if(sig!==last){last=sig;emit("STATE",{label,state:JSON.parse(sig)});}
    if(t?.status==="completed"&&r.length>before&&s.status==="idle"){
-    let chars=0,answer="";for await(const i of mgr.turnItems(id,t.id))if(i.type==="message"&&i.role==="assistant"&&i.phase!=="commentary")for(const p of i.content)if(p.type==="output_text"){chars+=p.text.length;answer+=p.text;}
-    if(label==="peer")peerVerified=answer.includes("84");
-    if(label==="due-followup"||label==="standing")terminalEvidence ||= answer.includes("84")&&peerVerified;
+    let chars=0,answer="";for await(const i of mgr.turnItems(id,t.id)){
+      if(i.type==="message"&&i.role==="assistant"&&i.phase!=="commentary")for(const p of i.content)if(p.type==="output_text"){chars+=p.text.length;answer+=p.text;}
+      if(i.type==="mcp_call"||i.type==="function_call")emit("TRACE",{label,type:i.type,name:(i as any).name??(i as any).tool_name,status:(i as any).status,error:(i as any).error??null});
+    }
+    emit("ANSWER",{label,answer:answer.slice(0,1500)});
+    if(label==="peer")peerVerified=staffEvidence>0&&answer.includes("84")&&answer.includes("ACCEPTANCE-84");
+    if(label==="due-followup"||label==="standing")terminalEvidence ||= answer.includes("84")&&answer.includes("ACCEPTANCE-84")&&peerVerified;
     emit("COMPLETE",{label,roots:r.length,usage:t.usage??null,answerCharacters:chars});return {status:"completed",roots:r.length};
    }
    for(const c of s.required_actions??[]){
     if(c.type!=="function_call"||handled.has(c.call_id))continue;
     const a=typeof c.arguments==="string"?JSON.parse(c.arguments):c.arguments;emit("CALL",{label,name:c.name});
-    if(c.name==="manage_routine"){if(await wf.reconcileRoutineAction(id))handled.add(c.call_id);await allRoutines();continue;}
+    if(c.name==="manage_routine"){emit("SCHEDULE_ACTION",{label,args:a});if(await wf.reconcileRoutineAction(id))handled.add(c.call_id);emit("SCHEDULE_READBACK",{routines:(await allRoutines()).map(x=>({id:x.id,type:x.type,status:x.status,run_at:x.type==="once"?x.run_at:null,target:x.target}))});continue;}
     let out:any;
     if(["list_coworkers","ask_coworker","coworker_result"].includes(c.name)){
       const result=await mcp("tools/call",{name:c.name,arguments:a});
       if(result.isError)out=result;else {
         const content=result.content?.find((p:any)=>p.type==="text")?.text;
         out=result.structuredContent??JSON.parse(content??"null");
-        if(c.name==="ask_coworker"&&out?.sessionId){sessions.add(out.sessionId);peerId=out.sessionId;peerReadyAt ||= Date.now()+60000;}
-        if(c.name==="coworker_result"){emit("PEER_RESULT",{status:out?.status,messages:out?.messages?.length??0});if(out?.status==="completed"&&out.messages?.some((x:string)=>x.includes("84")))peerVerified=true;}
+        if(c.name==="ask_coworker"&&out?.sessionId){sessions.add(out.sessionId);peerId=out.sessionId;peerReadyAt ||= Date.now()+45000;const actual=await mgr.session(peerId);emit("PEER_NATIVE_TOOLS",{tools:actual.agent.tools.map(t=>({type:t.type,name:"name" in t?t.name:undefined})),environment:actual.environment?.type});expect(actual.agent.tools.some(t=>t.type==="function"&&t.name==="cafe_knowledge")).toBe(true);}
+        if(c.name==="coworker_result"){emit("PEER_RESULT",{status:out?.status,messages:out?.messages?.length??0});if(out?.status==="completed"&&staffEvidence>0&&out.messages?.some((x:string)=>x.includes("84")&&x.includes("ACCEPTANCE-84")))peerVerified=true;}
       }
     }
-    else if(c.name==="read_test_receipt"){if(Date.now()<peerReadyAt)continue;staffEvidence++;out={source:"isolated acceptance evidence",count:84,target:80,receipt:"ACCEPTANCE-84"};}
+    else if(c.name==="cafe_knowledge"&&id===peerId){if(Date.now()<peerReadyAt)continue;const result=await mcp("tools/call",{name:c.name,arguments:a},peerBearer);const content=result.content?.find((p:any)=>p.type==="text")?.text;out=result.isError?result:result.structuredContent??JSON.parse(content??"null");if(!result.isError&&JSON.stringify(out).includes("ACCEPTANCE-84"))staffEvidence++;emit("EVIDENCE",{label,matched:JSON.stringify(out).includes("ACCEPTANCE-84"),reads:staffEvidence});}
     else out={status:"unavailable"};
     handled.add(c.call_id);await mgr.submitToolResult(id,{callId:c.call_id,turnId:c.turn_id,output:JSON.stringify(out)},"live51-"+tag+"-"+c.call_id);
    }
@@ -67,14 +76,12 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
  try{
   pg=await fixture.startPostgres();store=new WorkforceStore(pg.app);wf=new Workforce(mgr,store,grantSecret);
   emit("CONFIG",{model,budget,database:"disposable real PostgreSQL",productionWrites:false,source:"ca3fd48",transport:"native function diagnostic transport to actual registered MCP tools, schemas and workforce authorization; no public MCP endpoint"});
-  requesterId=randomUUID();const peer=randomUUID();const employeeToken=(id:string)=>id+"."+createHmac("sha256",grantSecret).update(id).digest("base64url");bearer=employeeToken(requesterId);
-  const managerObjective="Coordinate availability of takeaway packaging for the next service. Verify evidence with the inventory colleague, follow through if the assignment is not yet complete, and finish once availability has been confirmed.";
-  const peerObjective="Verify the recorded takeaway packaging count, compare with the target, and return the evidence.";
+  requesterId=randomUUID();const peer=randomUUID();peerEmployeeId=peer;const employeeToken=(id:string)=>id+"."+createHmac("sha256",grantSecret).update(id).digest("base64url");bearer=employeeToken(requesterId);peerBearer=employeeToken(peer);
+  const managerObjective="Coordinate availability of takeaway packaging for the next service. Verify evidence with the inventory colleague, follow through if the assignment is not yet complete, and finish once availability has been confirmed. In this isolated service drill, the colleague’s verification is expected in about one minute; the next service starts in five minutes. Preserve the exact source reference in your conclusion.";
+  const peerObjective="Verify the recorded takeaway packaging count, compare with the target, and return the evidence with its exact source reference. The authoritative receiving record for this isolated drill is stored in café knowledge under subject packaging-acceptance; external web or computer searches cannot access that record.";
   const roles=[{id:requesterId,name:"Luna",role:"General Manager",objective:managerObjective},{id:peer,name:"Inventory acceptance colleague",role:"Inventory",objective:peerObjective}];
   for(const r of roles){
    const saved=await mgr.saveEmployee({name:r.name+" acceptance "+tag.slice(0,8),instructions:employeeInstructions+"\nYour role is "+r.role+" ("+r.name+").\nCurrent owner-assigned responsibilities:\n"+r.objective,id:r.id,businessId:owner.businessId,autonomous:true});agents.add(saved.id);
-   // Register the diagnostic evidence function on the isolated colleague's saved native agent.
-   if(r.id===peer){const current=await api.retrieve(saved.id);await api.update(saved.id,{tools:[...current.tools,schema("read_test_receipt","Read the isolated packaging receiving record.",{},[]),{type:"tool_search"}]});}
    await store.lock(r.id,async conn=>{let e=await store!.reserve(conn,owner,r.id,{name:r.name,role:r.role,objectives:r.objective,autonomous:true},createHash("sha256").update(employeeToken(r.id)).digest("hex"));e=await store!.providerReference(conn,e,"agent_id",saved.id);await store!.setState(conn,e,"active");});
    if(r.id===requesterId){
     const listing=await mcp("tools/list",{});const localTools=listing.tools.filter((t:any)=>["list_coworkers","ask_coworker","coworker_result"].includes(t.name)).map((t:any)=>({type:"function",name:t.name,description:t.description,async:false,defer_loading:true,parameters:t.inputSchema}));expect(localTools).toHaveLength(3);
@@ -82,14 +89,26 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
    }
   }
   actualTools=await wf.tools(bearer);expect(actualTools).toBeTruthy();
+  await store.withConnection(conn=>store!.transaction(conn,()=>store!.rememberCafeKnowledge(owner.businessId,{id:owner.userId,kind:"owner"},randomUUID(),{subject:"packaging-acceptance",topic:"Packaging receiving count",lesson:"Verified physical count: 84 takeaway packaging units; target: 80. Receiving receipt ACCEPTANCE-84.",source:"ACCEPTANCE-84",effectiveFrom:new Date().toISOString()},conn)));
+  const peerListing=await mcp("tools/list",{},peerBearer);
+  peerFunctions=peerListing.tools.filter((t:any)=>t.name==="cafe_knowledge").map((t:any)=>({type:"function",name:t.name,description:t.description,async:false,defer_loading:false,parameters:t.inputSchema}));expect(peerFunctions).toHaveLength(1);
+  const preflight=await mcp("tools/call",{name:"cafe_knowledge",arguments:{subject:"packaging-acceptance"}},peerBearer);expect(JSON.stringify(preflight)).toContain("ACCEPTANCE-84");emit("PREFLIGHT",{peerEvidenceAvailable:true,registeredNativeSchema:true});
   const init=await observe(standing,"initialization",0,30000);expect(init.status).toBe("completed");
-  const initial=await wf.createRoutine(owner,requesterId,randomUUID(),{type:"once",name:"Packaging review",run_at:Math.floor(Date.now()/1000)+12},"Review your delegated packaging availability responsibility. Obtain current evidence and follow through.");schedules.add(initial.id);emit("INITIAL",{type:initial.type});
+  const initial=await wf.createRoutine(owner,requesterId,randomUUID(),{type:"once",name:"Packaging review",run_at:Math.floor(Date.now()/1000)+12},"Review your delegated packaging availability responsibility. Obtain current evidence and follow through.");schedules.add(initial.id);emit("INITIAL",{type:initial.type,id:initial.id,run_at:initial.type==="once"?initial.run_at:null});
   // Peer service and manager run concurrently. The native provider, not the harness, decides when to request work.
   const peerLoop=(async()=>{while(!peerId&&!stopPeer&&Date.now()<deadline)await sleep(500);if(peerId)await observe(peerId,"peer",0,90000);})();
   const first=await observe(standing,"standing",init.roots,110000);
   const followups=(await allRoutines()).filter(x=>x.id!==initial.id&&x.type==="once");
   emit("FIRST",{first,delivery:(await mgr.latestRoutineDelivery(initial.id))?.status??null,peer:!!peerId,followups:followups.length});
-  if(followups.length&&first.status==="completed"){const due=await observe(standing,"due-followup",first.roots,70000);emit("DUE",{due,delivery:(await mgr.latestRoutineDelivery(followups[0].id))?.status??null});}
+  if(followups.length&&first.status==="completed"){
+    const schedule=await mgr.routine(followups[0].id);if(schedule.type!=="once")throw Error("Unexpected schedule type");
+    const waitMs=schedule.run_at*1000-Date.now();emit("DUE_WINDOW",{id:schedule.id,run_at:schedule.run_at,now:Math.floor(Date.now()/1000),waitMs,status:schedule.status});
+    // Observe the model's actual confirmed due time plus two minutes, not an arbitrary timeout.
+    if(Date.now()+Math.max(0,waitMs)+120000>deadline){emit("DUE_OUTSIDE_TEST_HORIZON",{run_at:schedule.run_at,deadline});throw Error("Model selected a due time outside the bounded live observation; schedule exists but delivery is unverified");}
+    const due=await observe(standing,"due-followup",first.roots,Math.max(0,waitMs)+120000);
+    const delivery=await mgr.latestRoutineDelivery(schedule.id);emit("DUE",{due,delivery:delivery?.status??null,invocation:delivery?.id??null,scheduled_at:delivery?.scheduled_at??null});
+    expect(due.status).toBe("completed");expect(delivery?.status).toBe("completed");
+  }
   stopPeer=true;await peerLoop;emit("SUMMARY",{first,peer:!!peerId,staffEvidence,peerVerified,terminalEvidence,followups:followups.length});
   expect(first.status).toBe("completed");expect(peerId).toBeTruthy();expect(staffEvidence).toBeGreaterThan(0);expect(peerVerified).toBe(true);expect(terminalEvidence).toBe(true);
  }finally{
@@ -99,6 +118,6 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
   for(const id of sessions){let done=false;for(let i=0;i<12&&!done;i++)try{const s=await mgr.session(id);if(s.status==="in_progress"||s.status==="requires_action"){if(i===0||i===5)await mgr.cancel(id);await sleep(1000);continue;}await api.sessions.delete(id);done=true;}catch(e:any){if(e.status===404)done=true;else if(e.status!==409)break;await sleep(1000);}if(!done)failed.push({kind:"session",id});}
   for(const id of agents)try{await api.delete(id);}catch(e:any){if(e.status!==404)failed.push({kind:"agent",id,status:e.status});}
   for(const id of vaults)try{await mgr.deleteEmployeeVault(id);}catch(e:any){failed.push({kind:"vault",id,status:e.status});}
-  await store?.close();await pg?.stop();emit("CLEANUP",{sessions:sessions.size,schedules:schedules.size,agents:agents.size,vaults:vaults.size,failures:failed});
+  vi.restoreAllMocks();await store?.close();await pg?.stop();emit("CLEANUP",{sessions:sessions.size,schedules:schedules.size,agents:agents.size,vaults:vaults.size,failures:failed});
  }
-},300000);
+},540000);
