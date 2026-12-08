@@ -9431,13 +9431,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Baseline 47956400948: native-only control failed before composer mount; retry with explicit Vite production definition, loopback secure context, page error diagnostics. AI Cafe Chromium desktop/mobile reproduce generic indicator and opening skeleton while sampled DOM nodes stayed intact. Detect both skeletons after first echo."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "CI 47959324131 native control passed on desktop/mobile; app held first send lacks native cancellation/indicator. Retire six injected CSS benchmark modes; verify shipped motion path and reduced motion, root theme aliases, stable geometry and native button hit target. Preserve other journeys. New head untested."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129",
-          "after": "2682d72d96b634d51ba4756dec335b0647a77a376365066c845174eb6de07cb5"
+          "after": "ab0578e84aedbab3c3e13b0d90842418b524ff3a57cb4837c05eab24ee0d5db4"
         }
       ]
     },
@@ -9530,6 +9534,60 @@
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "94535e1d13c2c2a71100cdc9927fc42c25d7585210dd4b92b3a27b98793b463b",
           "after": "5da7675127c8c76ed96cbfa6b63145a258cedd3dbf6f1ae72e0cb2cbf31db962"
+        }
+      ]
+    },
+    {
+      "id": "native-glow-and-shared-theme-dec7",
+      "title": "Promote measured native CSS glow and share design tokens with existing renderers",
+      "owner": "presentation",
+      "necessity": "Owner reported static glow and neutral answers; earlier PR45 motion-path A/B remained test-only. Native frame theme reader reads document root, while previous aliases existed only inside generative root.",
+      "ownership": "Assistant UI and Generative Frame own render/execution; CSS only maps existing design tokens. Employee-scoped ordinary and structured answers use native utility variables; frame palette follows brand/light/dark. No new renderer, prompt, state or dependency.",
+      "replacementImpact": "Replace test-only experiment with production CSS and regression. Preserve reduced motion, neutral reading surfaces, semantic status colors, existing renderer and state.",
+      "authorization": "Owner requested styling corrections and test consolidation. Do not deploy or merge pending verification.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "CSS motion path and native theme propagation",
+          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui#theme",
+          "result": "Use prior CSS candidate and native root token reader."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Promote measured motion-path; static fallback for reduced motion and unsupported browsers. Native utility primary and Markdown table/quote accents inherit employee color."
+        },
+        {
+          "path": "src/presentation/design/generative-ui-tokens.css",
+          "observation": "Expose root shadcn aliases without overwriting app brand accent; native structured surfaces inherit employee color. Actual frame rendering and contrast remain to be verified."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "92a536129bb4a808375c2eca9a13fe84b33f11541c5de32d5f2bc100098584be",
+          "after": "2f3010aabe610cb10b21bcdd93c2d4662685f1548260dffecfe79e1e83284145"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "1cc60da839e5654c16069b995bf7bd223270a9337dd0a537f12b86c3294e45bf",
+          "after": "e50375e47d470ad4f8eee97f5ef14b107497fad1da0a53114c332b27bea20751"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "46bf5c1cbf3c411f93b746be611a4c369260bf6c353041fb4625555da723c5cb",
+          "after": "3d6b230dbfb042ffa8885ae408f1b9e184659f7f66dbd647c0444e18a7d2f7e2"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "9a9ad6570cd80b4d474fb16f2dbf7631034d68028ce57b5ac623fb4a3ce29855",
+          "after": "ec2c66230c82aff2114024587e7cc1b6070b7700124227a11bfde1b6d7737f34"
         }
       ]
     }
