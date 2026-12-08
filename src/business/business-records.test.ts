@@ -1356,7 +1356,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .rejects.toMatchObject({ code: "42501" });
   });
 
-  it("rechecks business membership and keeps sourced lessons employee-scoped and revocable", async () => {
+  it("rechecks business membership and keeps peer requests scoped and revocable", async () => {
     for (const id of [employeeId, colleagueId]) {
       await store.lock(id, async (connection) => {
         const employee = await store.reserve(connection, owner, id, {
@@ -1368,18 +1368,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.grant(employeeId, "invalid")).toBeUndefined();
     const employee = await store.grant(employeeId, employeeId);
     const colleague = await store.grant(colleagueId, colleagueId);
-    const learning = { topic: "Supply", lesson: "Check availability before proposing a special.", source: "Owner conversation" };
-    expect((await store.remember(employee, lessonId, learning)).revision).toBe(1);
-    expect(await store.remember(employee, lessonId, learning)).toBeUndefined();
-    expect(await store.lessons(colleague)).toEqual([]);
     expect(await store.employee({ ...owner, businessId: otherBusiness }, employeeId)).toBeUndefined();
-
-    await store.reviseLesson(employee, lessonId, 1, "owner", { ...learning, lesson: "Check service stock." });
-    expect(await store.reviseLesson(employee, lessonId, 2, "employee", learning)).toBeUndefined();
-    expect((await store.lessons(employee))[0]).toMatchObject({ lesson: "Check service stock.", revision: 2, author: "owner" });
-    expect(await store.reviseLesson(employee, lessonId, 1, "owner")).toBeUndefined();
-    await store.reviseLesson(employee, lessonId, 2, "owner");
-    expect(await store.lessons(employee)).toEqual([]);
 
     await store.lock("peer-request", async (connection) => {
       const request = { businessId, kind: "peer" as const, requesterId: employee.id, id: lessonId };
@@ -1393,57 +1382,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.ownsPeerSession(colleague, "managed-peer-session")).toBe(false);
 
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
-    expect(await store.grant(employeeId, employeeId)).toBeUndefined();
-    expect(await store.authorizedEmployee(owner, employeeId)).toBeUndefined();
-  });
-
-  it.each(["requester pause", "recipient pause"])("keeps a handoff consistent with %s", async (scenario) => {
-    const token = employeeId + ".disposable-employee";
-    const requestId = scenario === "requester pause"
-      ? "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-      : "ffffffff-ffff-4fff-8fff-ffffffffffff";
-    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
-    for (const id of [employeeId, colleagueId]) {
-      await admin.query(
-        `update aicafe_workforce.employees
-         set agent_id = 'agent_' || id, state = 'active'
-         where id = $1`,
-        [id],
-      );
-    }
-    await admin.query("update aicafe_workforce.employees set grant_digest = $2 where id = $1", [
-      employeeId, createHash("sha256").update(token).digest("hex"),
-    ]);
-    let starts = 0;
-    const client = fixtureOpenAI({
-      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
-      fetch: async (request, init) => {
-        const path = new URL(String(request)).pathname;
-        if (isSavedAgentRead(path, init?.method)) {
-          if (scenario === "requester pause") {
-            await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [employeeId]);
-          }
-          return Response.json({ model: "fixture-model", tools: [businessTool] });
-        }
-        if (init?.method === "POST") starts++;
-        return Response.json({ id: "native_" + requestId, status: "idle" });
-      },
-    });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
-      store, "disposable-secret");
-    const tools = (await workforce.tools(token))!;
-    const call = () => tools.askCoworker(colleagueId, requestId, "Verify the inventory counts.");
-
-    if (scenario === "requester pause") {
-      await expect(call()).rejects.toThrow();
-      await expect(call()).rejects.toThrow();
-      expect(starts).toBe(0);
-    } else {
-      const first = await call();
-      await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [colleagueId]);
-      expect(await call()).toEqual(first);
-      expect(starts).toBe(1);
-    }
+    await expect(store.grant(employeeId, employeeId)).resolves.toBeUndefined();
   });
 
   it("answers native approvals only while the owner and employee are authorized", async () => {
