@@ -242,10 +242,10 @@ it("preserves explicitly configured native memory and history stores across fres
   expect(nativeTools.filter(t => t.type === "history")).toHaveLength(1);
   expect(nativeTools.find(t => t.type === "memory")).toEqual({ type: "memory", store_id: memory.id });
   expect(nativeTools.find(t => t.type === "memory")).not.toHaveProperty("instructions");
-  const personalWorkTools = agents.learningTools(tools, { memory: memory.id, history: history.id, memoryScope: "work", historyScope: "shared" });
-  expect(personalWorkTools.find(t => t.type === "memory")).toEqual({ type: "memory", store_id: memory.id });
-  expect(personalWorkTools.find(t => t.type === "memory")).not.toHaveProperty("instructions");
-  expect(personalWorkTools.find(t => t.type === "history")).toEqual({ type: "history", store_id: history.id });
+  const workTools = agents.learningTools(tools, { memory: memory.id, history: history.id, memoryScope: "work", historyScope: "work" });
+  expect(workTools.find(t => t.type === "memory")).toEqual({ type: "memory", store_id: memory.id });
+  expect(workTools.find(t => t.type === "memory")).not.toHaveProperty("instructions");
+  expect(workTools.find(t => t.type === "history")).toEqual({ type: "history", store_id: history.id });
 });
 
 it("pins the actual reviewed native workforce template to exact professional Skill source files", async () => {
