@@ -9701,11 +9701,6 @@
           "id": "artifact:src/application/workforce-http.ts",
           "before": "c290581b99aae7bd67f8b9e6f778a40175dc7220e5aa504cd5029b9f4cdf6ff4",
           "after": "f2d3fbdbcb5ba87094fe88c1a31ec1f05ce0536f41ba2af982fa4b3b3748cbdd"
-        },
-        {
-          "id": "artifact:src/business/business-records.test.ts",
-          "before": "89906a01d787cdf5b034e0015a08ce0847f9c4e91c4fa2ac5fd3ab4e3b3a0289",
-          "after": "e48e02934530364cdaf40724dd16e827df34d4fe7948989cf429bd2bf685fd99"
         }
       ]
     },
@@ -9743,6 +9738,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Extend existing native SDK fetch fixture: concurrent distinct owners, exact bearer and selected workspace, one auth/membership/profile sequence per owner, unauthorized workspace rejection, current RLS simulation after revoke. Existing disposable PG fixtures only update mock return shape."
+        },
+        {
+          "path": "dev/verification/architecture-decisions.json",
+          "observation": "CI 47968258731 exact-head inventory emitted 21 final base-to-head candidates. Reconciled intermediate unmerged decisions to actual main-to-final digests, assigned shared business-records test once to the last decision (covers routine and client acceptance), preserved every merged historical decision. No product source, test assertion or gate changes. Fresh CI required."
         }
       ],
       "changes": [
@@ -9763,7 +9762,7 @@
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "e48e02934530364cdaf40724dd16e827df34d4fe7948989cf429bd2bf685fd99",
+          "before": "89906a01d787cdf5b034e0015a08ce0847f9c4e91c4fa2ac5fd3ab4e3b3a0289",
           "after": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4"
         },
         {
