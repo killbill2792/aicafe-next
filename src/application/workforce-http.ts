@@ -240,7 +240,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       if (request.method === "GET" && !child) return json({ lessons: await workforce.nativeLessons(owner, id) });
       if (request.method === "PATCH" && child) {
         const { revision, scope, replacement } = await input(request, z.object({
-          revision: z.number().int().positive(), scope: z.enum(["private", "cafe"]), replacement: z.object({ content: text }).optional(),
+          revision: z.number().int().positive(), scope: z.enum(["private", "work", "cafe"]), replacement: z.object({ content: text }).optional(),
         }));
         return json(await workforce.reviseNativeLesson(owner, id, child, scope, revision, replacement?.content));
       }

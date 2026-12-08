@@ -9899,6 +9899,511 @@
           "after": null
         }
       ]
+    },
+    {
+      "id": "team5-common-synthetic-vendor-acceptance",
+      "title": "Common synthetic vendor acceptance through existing MCP",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Exact-scoped test fixtures and recorded provider/MCP integration only. Native ManagedAgents approval transport and existing Toast client are reused; simulated supplier grants and delivery are test doubles. No memory callbacks remain in this Toast-only fixture; native personal memory is covered by the integrated #47 acceptance. No production authorization, connector, dependency or runtime contract added. Current-main baseline 85d2d60e04cfdc6d88a64bcb396db6d97a2972a2. All assertions require fresh GitHub Actions verification. Second synthetic vendor identity, explicit modifier observations and labor time-entry source evidence extend the existing recorded MCP journey only; no actual shared DB/grant or semantic learning proof. Temporary combined draft verification includes frozen #43 and its exact test-only scope declarations; no Team5-owned production capability. Reconcile #43 8797ce4 registered migration and source-link contract, replacing provisional candidate DDL. One authoritative schema and no product changes by Team5.",
+      "evidence": [
+        {
+          "path": "dev/verification/team5-toast-fixture.cjs",
+          "observation": "Synthetic Toast HTTP, pagination, stock and staged follow-up. A second independent restaurant supplies distinct product/modifier IDs and worked-hour observations; no assumed recipe quantities."
+        },
+        {
+          "path": "dev/verification/team5-supplier-fixture.cjs",
+          "observation": "Synthetic supplier negative controls and independent receipt readback."
+        },
+        {
+          "path": "tests/team5/toast-mcp.test.mjs",
+          "observation": "Existing native approval SDK event, denied/mismatched/replayed requests, single supplier effect, distinct sessions and fresh Toast inventory; no fake memory callbacks or custom lesson MCP. Personal memory is covered by #47 native-session acceptance. Recorded provider only, not live owner authorization."
+        },
+        {
+          "path": "docs/handoffs/team5.md",
+          "observation": "Current-main reconciliation and test-double limitations."
+        },
+        {
+          "path": "dev/verification/team5-supplier-fixture.cjs",
+          "observation": "Synthetic supplier receiving quantity/pack and physical opening/closing observations are separate from ordered nominal liters and Toast availability; no production connector or scheduler."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Preserve all prior Team5 and Team4 explicit non-runtime test classifications in one combined acceptance branch; exact owner-app artifact is identical and assigned once."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/handoffs/team5.md",
+          "before": null,
+          "after": "96f8c6de09ae245a54cdeb290a1eb12f89fe7ccab1500eb70f000627dfd05c98"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "fa254499f61a27d39879365c4c1df48970d82788f7acbcead48c98dffd3234bf",
+          "after": "015e8f42c21f932707eb546be6ca8fc4d33853137604f60d4e690f30cf98aa91"
+        },
+        {
+          "id": "artifact:dev/verification/team5-supplier-fixture.cjs",
+          "before": null,
+          "after": "2ecb459f06055144cb1d1bc2c939401c010b716c0e03b9b3a20ad8a4fb417031"
+        },
+        {
+          "id": "artifact:dev/verification/team5-toast-fixture.cjs",
+          "before": null,
+          "after": "36b25647e3a18d94aac19a30e86494febbb683047935cc0e36f2dfe3ddf164a0"
+        },
+        {
+          "id": "artifact:docs/handoffs/team5.md",
+          "before": null,
+          "after": "96f8c6de09ae245a54cdeb290a1eb12f89fe7ccab1500eb70f000627dfd05c98"
+        },
+        {
+          "id": "artifact:tests/team5/toast-mcp.test.mjs",
+          "before": null,
+          "after": "400ca2ad951ea4b12f2becd8785711d0571069c7e551697a9b9b0f8460aa7b91"
+        }
+      ]
+    },
+    {
+      "id": "team5-real-workforce-vendor-grant-fence",
+      "title": "Workforce vendor-grant and native-learning acceptance tests",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Non-material test evidence only. This existing disposable PostgreSQL test file contains both the Team 5 real vendor-grant/response-fence assertions and owner-private versus employee-work native memory/history attachment assertions. It adds no runtime authority, service, dependency, protocol or public product contract.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL tests assert the real vendor grant and revocation fence plus private/work native memory and history store identity, no café-shared memory attachment, and no custom memory instructions."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
+          "after": "b421370560abf270ff51f5fde4ff90ce7ddd05cc3c843da3f710ba974c098a7a"
+        }
+      ]
+    },
+    {
+      "id": "intelligence-native-memory-defaults-dec8",
+      "title": "Use OpenAI native default memory and history without shared-memory prompts",
+      "owner": "ai",
+      "disposition": "material",
+      "capabilities": [
+        "managed-sessions-and-history"
+      ],
+      "necessity": "Production #50 reproduced a fresh employee conversation using café-shared memory while the model skipped the optional private_notes MCP tool; the corrected owner note existed but was not applied. The native default individual-memory control later stored and revised the same note to revision 2 and a fresh session recalled it. The application must attach the correct private store without a custom memory engine or confidentiality prompt.",
+      "ownership": "OpenAI Managed Agents owns native memory/history, note-taking guidance and recall. The application owns only the verified business/employee-to-store identity and current authorization. Legacy café-shared memory remains owner-readable and is not a session memory scope.",
+      "replacementImpact": "Use provider default memory guidance for private/work stores; type session memory only as private/work; remove the dormant café-shared custom-instructions branch. Keep exactly one native memory and one native history tool per session. Do not copy/delete legacy notes or transcripts; preserve legacy employee-specific café-history receipts.",
+      "authorization": "Owner/CTO intelligence scope in PR #47/#27, production issue #50, and existing owner/employee authorization and tenant grants. No secrets or production settings changed.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Selected. Native defaults provide memory discovery, note retention and history search/read. SDK 7.71.0 isolated live tests stored a private note, revised the same note to revision 2, and retrieved it from a fresh session with a distinct history store. The production default-memory test passed, though its usage fields were null."
+        },
+        {
+          "name": "OpenAI Agents API session configuration",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "Selected. Keep native session tools and per-session store attachments; do not add a second memory tool or replace provider defaults with custom shared-memory instructions. Existing employee-specific legacy history is preserved rather than copied."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "One native memory and one native history tool are attached; session memory is typed private/work and no custom memory instructions are injected."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Owner conversations use private/private; standing work uses employee work memory/shared work history; peer handoffs use employee work memory/employee work history. Legacy café history remains employee-specific."
+        },
+        {
+          "path": "docs/intelligence-native-scope-cutover-dec8.md",
+          "observation": "Records the native scope cutover, private/work separation, legacy preservation and removal-first boundary."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Asserts native default memory tools for private/work scopes and rejects custom instructions."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL assertions cover per-employee store identity, private/work separation, no café-shared memory attachment and no memory instructions."
+        },
+        {
+          "path": "docs/intelligence-acceptance-followup-dec7.md",
+          "observation": "Separates observed native default-memory results from unproven production application behavior."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3",
+          "after": "010663fc5b4aeb16ebe8b05e3996ec744d33b976917504442a562f94ac9676a0"
+        },
+        {
+          "id": "architecture-proposal:docs/intelligence-native-scope-cutover-dec8.md",
+          "before": null,
+          "after": "e70ec7476a5bdbf01064c04cef9fe0738b24d02fa6a38621068db7ed1f7fbbdd"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3",
+          "after": "010663fc5b4aeb16ebe8b05e3996ec744d33b976917504442a562f94ac9676a0"
+        },
+        {
+          "id": "artifact:docs/intelligence-native-scope-cutover-dec8.md",
+          "before": null,
+          "after": "e70ec7476a5bdbf01064c04cef9fe0738b24d02fa6a38621068db7ed1f7fbbdd"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "1266ade774be52eeab5e8a15d6a5bcc36e9658ccd02c7db0d1ae65119f5a7c3c",
+          "after": "23a1ffc920374bf75e3c5b9e89572e3c852f8d9a6c55c15903858e6ca8ff6200"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "eca4d5f1a8d79268003e3c0531b2b999a33a3390bc43641d073b7f6965dad8cd",
+          "after": "bd860966a7b95acd38f06d1a4fb3f77b3a0ecadccafe0b08e0a02f0f7ebc9174"
+        }
+      ]
+    },
+    {
+      "id": "intelligence-employee-scope-mapping-dec8",
+      "title": "Map verified employee identity to native private and work scopes",
+      "owner": "application",
+      "disposition": "material",
+      "capabilities": [
+        "identity-and-session-mapping"
+      ],
+      "necessity": "Native memory/history are scoped stores, not tenant authorization. The application must map owner, employee, business and session kind to the correct native stores so private owner decisions and employee preferences cannot attach to shared café memory.",
+      "ownership": "The application owns employee/session identity, current grant checks, native store receipts, idempotency and owner-only correction endpoints. OpenAI owns memory/history; the business block owns café-wide shared knowledge.",
+      "replacementImpact": "Owner conversation private/private; standing work employee-work memory/shared-work history; peer handoff employee-work memory/employee-work history. Owner correction of employee work notes uses the existing authorized HTTP surface. Legacy café memory is owner-readable only; legacy café history remains employee-specific. No custom scheduler or transcript copier.",
+      "authorization": "Existing WorkforceStore ownerAuthorized/employee grant transaction, tenant identity and current response-release fence; CTO-directed personal/private separation and issue #50. No credential or production grant changes.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API memory/history stores",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Selected for persistence and retrieval. Existing application glue only maps verified business/employee identity to provider memory/history IDs."
+        },
+        {
+          "name": "PostgreSQL row-level security",
+          "reference": "https://www.postgresql.org/docs/current/ddl-rowsecurity.html",
+          "result": "Existing RLS and current-grant checks remain the authorization authority for business records and owner correction; native memory is not treated as an ACL."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Derives memory/history scope from verified employee and session kind, reuses idempotent native store receipts and preserves owner-only note correction."
+        },
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Owner-authenticated native note revision accepts private/work/legacy-café scopes without exposing a new memory store or bypassing owner authorization."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL tests verify two-business isolation, per-employee memory identity, private owner scope and current grant fences."
+        }
+      ],
+      "changes": [
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "8627dab330f6462ae7f62be73c4d7e76b014957a4e7d904d9feba7abea1da4e0",
+          "after": "ddf598a790691ded236c17483f69f5fe56964b795669ec7b2fb16febee58f051"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
+          "after": "18a46de321993260c55d08f19f2c5085c974d38e37e12a69f2ee8c9e4ff53ea4"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "f2d3fbdbcb5ba87094fe88c1a31ec1f05ce0536f41ba2af982fa4b3b3748cbdd",
+          "after": "babf5416122332a7e48c3d4cb0b5c29e448766466892174c13f577658dd10c79"
+        }
+      ]
+    },
+    {
+      "id": "intelligence-cafe-knowledge-contract-dec8",
+      "title": "Keep café-wide intelligence in the existing source-backed business contract",
+      "owner": "business",
+      "disposition": "material",
+      "capabilities": [
+        "business-auth-data-storage-sync"
+      ],
+      "necessity": "Café-wide knowledge must be attributable, correctable, temporally scoped and shared across employees under current tenant grants. OpenAI personal memory is not a business-owned source-of-truth relation. The prior custom SQL lesson lifecycle is not needed after native memory cutover.",
+      "ownership": "The business block owns the existing PostgreSQL café-knowledge contract, immutable evidence revisions, source links, effective-time and RLS. Employee-specific learning belongs to native OpenAI memory; vendor records remain with authorized vendor MCP.",
+      "replacementImpact": "Retire custom SQL employee-lessons CRUD methods and preserve only native store receipts plus the existing cafe_knowledge contract. The historical migration artifact remains immutable; no active runtime method reads/writes the legacy lessons table. No vector service or raw POS mirror.",
+      "authorization": "Owner-approved #43 shared café contract, #27 two-café acceptance, existing Supabase RLS and current owner/employee grants. No production migration applied in this change.",
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL row security and immutable business records",
+          "reference": "https://www.postgresql.org/docs/current/ddl-rowsecurity.html",
+          "result": "Selected for business-owned facts, tenant scope, immutable revisions, exact source links and current-grant enforcement; native PostgreSQL search/JSONB are reused."
+        },
+        {
+          "name": "OpenAI native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Selected for individual employee preferences and private owner notes only, not as a cross-tenant café knowledge database or substitute for source attribution/RLS."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Current store exposes café knowledge, source links, revisions and effective-time operations; legacy SQL lesson methods are absent."
+        },
+        {
+          "path": "supabase/migrations/20261206013711_cafe_knowledge.sql",
+          "observation": "Registered additive café knowledge DDL defines tenant RLS, immutable revisions and scoped source links; no production apply is claimed."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL tests exercise owner correction, exact retry, competing evidence, source-link recall, replacement, tenant denial and revocation."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "7ec2ad4bb58672ed98c62fd0ff322bbc2d8763243b0d77db7069053c4618521a",
+          "after": "8064520262b6aaafb8dbfd722792f36bfd26f89157bf1f960b7b49d0465b2b0f"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "c80c45493e061f4159477cc0305199f08f9d88a08466338cb529aa95c0af317b",
+          "after": "c228a8c3e28ad55caaeb9ded2bc2ad147ca15e238ef8e49c36ffe13798b23653"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "6e6b2037da495bd12a0d1a0ee2b02b80834f32c9ec5cab4be7c6f3f340e576a9",
+          "after": "7d9fb09edd65cc5791d97380fdfc9a4e00506857d4c6953f978662a0bc36c8c2"
+        }
+      ]
+    },
+    {
+      "id": "intelligence-cafe-mcp-boundary-dec8",
+      "title": "Expose shared café knowledge through the existing thin MCP boundary",
+      "owner": "integration",
+      "disposition": "material",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "necessity": "The model needs one native MCP surface for café-wide source-backed facts, but private owner notes and employee preferences belong to native memory. A separate private_notes or employee_lessons MCP tool duplicates native capabilities and was skipped in the production failure.",
+      "ownership": "Integration owns only the existing official MCP registration and scope-bound transport. Business authorization/data ownership remain in application/business blocks; OpenAI native memory owns personal notes.",
+      "replacementImpact": "Keep cafe_knowledge as the shared café knowledge tool and gate writes to authorized work sessions. Do not register private_notes, employee_lessons, remember_lesson or revise_lesson; personal notes use native memory and the existing owner-authorized note surface. No custom retrieval engine.",
+      "authorization": "Current employee/business grant and sharedKnowledgeWrites scope; owner-private sessions do not publish private notes to shared café knowledge. Existing revocation and response-release checks remain.",
+      "nativeAlternatives": [
+        {
+          "name": "Official Model Context Protocol TypeScript SDK",
+          "reference": "https://github.com/modelcontextprotocol/typescript-sdk",
+          "result": "Selected. Existing registerTool and HTTP transport are reused for the single scoped café-knowledge connector; no custom protocol or new server."
+        },
+        {
+          "name": "OpenAI Agents API native memory/history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Selected for private and employee-specific note taking and recall, replacing the optional private_notes MCP tool. The shared MCP tool remains only for business-owned café knowledge."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Registers the shared cafe_knowledge interface and does not register retired private_notes or SQL lesson tools; shared writes are scope-gated."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Negative assertions prove retired private/SQL lesson tools are absent and the shared tool contract remains."
+        },
+        {
+          "path": "tests/business-intelligence/evidence.test.mjs",
+          "observation": "The prior vendor-evidence fixture now exercises the preserved native-note contract and retains historical-versus-current evidence assertions."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1",
+          "after": "07af4e5c801993e98eddaeebfb81d5c4335abc63e8ef7fcd6196eeabda15c33b"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25",
+          "after": "269bd724c75f0af9c23ae31a1011b94174d351049581be43d7d71dea177605fd"
+        }
+      ]
+    },
+    {
+      "id": "intelligence-presentation-scope-labels-dec8",
+      "title": "Clarify native learning scope labels in the conversation UI",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "These changes update only scope labels and tool display names in the existing presentation layer. They add no runtime dependency, authority, service, protocol, data path or public product contract; behavior remains in the existing native session and MCP layers.",
+      "evidence": [
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Displays owner-private, employee-work and legacy café scopes distinctly in the existing owner surface."
+        },
+        {
+          "path": "src/presentation/tool-labels.ts",
+          "observation": "Updates tool display labels only; it does not register or execute tools."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "5065ec9baf01da3bb9d74243cc57361cb9ceef7623b756df7ee5e87d252d0e6b",
+          "after": "473b7bae2b26d04ad70edb52a2f03c6edc152afd3c846abea5987ef3f3ff8dbe"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "19209a0c4e3638a702ef7376af20213b659683277bf85fc982091f987541597b",
+          "after": "b5d3b2be22a752ce2a9537c8bff5b2f99925bffb352bf9e934dec6816e9917bb"
+        }
+      ]
+    },
+    {
+      "id": "intelligence-acceptance-evidence-dec8",
+      "title": "Record native intelligence research, fixtures and acceptance evidence",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "These are documentation, evidence reports, synthetic fixtures, tests and development verification changes only. They do not add or alter product runtime dependencies, authorities, services, protocols, transports or public product contracts. The workflow change corrects the architecture baseline source to the current target branch; it does not weaken the validator. Product-code artifacts are separately classified as material under their native-capability/public-interface/transport candidates.",
+      "evidence": [
+        {
+          "path": "docs/approved-research.md",
+          "observation": "Records maintained upstream capabilities and source links; it does not implement another runtime."
+        },
+        {
+          "path": "docs/intelligence-acceptance-followup-dec7.md",
+          "observation": "Separates observed live native results from unproven application behavior and identifies remaining gates."
+        },
+        {
+          "path": "docs/intelligence-catering-acceptance-results-dec7.md",
+          "observation": "Records failed production-connected acceptance, privacy leakage, temporal discovery gaps, token amplification and cleanup; no pass is implied."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Declares exact synthetic fixtures/tests as development artifacts and removes the deleted legacy test path; raw coverage is retained."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Uses current origin/main as baseline; the architecture gate and strict candidate inventory remain unchanged."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Exercises native memory/history store creation, correction, fresh-session recall and cleanup with synthetic provider data."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/approved-research.md",
+          "before": "9911b36c8e066c4f4ad32613e68af99e1901097c9df415664003f7484a43f379",
+          "after": "a91bee153929f6caff18f4d8d4146a64cbdc8bad413f43243d072eb819b86f26"
+        },
+        {
+          "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
+          "before": "d557b3ac2b10e0f52c6facb5580ce92b3011011de443dbb15ed5d6900b7ddb60",
+          "after": "d8ad2cbdb40a63b37194b8122cc446433f4cd981cf736394b39b1ca05f66aeee"
+        },
+        {
+          "id": "architecture-proposal:docs/intelligence-acceptance-case-design-dec7.md",
+          "before": null,
+          "after": "41d2f1318da2a43be1adfb62f18f08ff4c55cdecd08930907b32b8d9eeb1196e"
+        },
+        {
+          "id": "architecture-proposal:docs/intelligence-acceptance-followup-dec7.md",
+          "before": null,
+          "after": "8198dfecb1d5459da1932c89ca79e32c3ea7822f8c28e2b2793afa942d0d61d8"
+        },
+        {
+          "id": "architecture-proposal:docs/intelligence-catering-acceptance-results-dec7.md",
+          "before": null,
+          "after": "fa4bea91bf093369e27b49c9e82f54dfa4d61968512195e8d78c60b8d1e2bb01"
+        },
+        {
+          "id": "architecture-proposal:docs/native-workforce-capability-audit-dec6.md",
+          "before": "fac3b93dac5dae38bcda602b005165ad8a751b49dffbd890ff87d57337cb97d6",
+          "after": "ee2d628b0860991b213b88553374fbb9f2b0e653db65b11fb717e56da3590ded"
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
+          "after": "24f60d80efe6a4dd1d62f9e57688c798c6cf9fa0f0a1e8f606ca6e3d8fefe03a"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "8ef130b164f0e9103dc11e6b4e07ccc2be2299d5ee3ae5cd9a0e8885857f94ca",
+          "after": "a6cb65e06288942d5918f1d3dd898cd490c78d76b8fcf9c54cb97f0677ba50a5"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "eecc7e90af8b5c9943390734c6fb308d9049b69ef137120d5835f1ec27b83365",
+          "after": "ae6090ee0d4ccb800512362bb3823b4480a6c24085350f3a1f889ff332cca89e"
+        },
+        {
+          "id": "artifact:docs/approved-research.md",
+          "before": "9911b36c8e066c4f4ad32613e68af99e1901097c9df415664003f7484a43f379",
+          "after": "a91bee153929f6caff18f4d8d4146a64cbdc8bad413f43243d072eb819b86f26"
+        },
+        {
+          "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
+          "before": "d557b3ac2b10e0f52c6facb5580ce92b3011011de443dbb15ed5d6900b7ddb60",
+          "after": "d8ad2cbdb40a63b37194b8122cc446433f4cd981cf736394b39b1ca05f66aeee"
+        },
+        {
+          "id": "artifact:docs/intelligence-acceptance-case-design-dec7.md",
+          "before": null,
+          "after": "41d2f1318da2a43be1adfb62f18f08ff4c55cdecd08930907b32b8d9eeb1196e"
+        },
+        {
+          "id": "artifact:docs/intelligence-acceptance-followup-dec7.md",
+          "before": null,
+          "after": "8198dfecb1d5459da1932c89ca79e32c3ea7822f8c28e2b2793afa942d0d61d8"
+        },
+        {
+          "id": "artifact:docs/intelligence-catering-acceptance-results-dec7.md",
+          "before": null,
+          "after": "fa4bea91bf093369e27b49c9e82f54dfa4d61968512195e8d78c60b8d1e2bb01"
+        },
+        {
+          "id": "artifact:docs/native-workforce-capability-audit-dec6.md",
+          "before": "fac3b93dac5dae38bcda602b005165ad8a751b49dffbd890ff87d57337cb97d6",
+          "after": "ee2d628b0860991b213b88553374fbb9f2b0e653db65b11fb717e56da3590ded"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "0205884db6f388c7edd7f0af1309a19faad844b2c1064ad143a385686698c2fc",
+          "after": "96eb39277a38f83fba5467ceb694279a8ca92fe687835696807f7f70a81c3ef8"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "68dfbfb273984f00458c5872bd6e9d064d73264240fc2a979a0a8400bb3b38ca",
+          "after": "bfa0a6669360403b2592734eab864ba45a0f086e83799c96d07b8621af53570e"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.test.ts",
+          "before": "7ceffe389ac66e386eea3275f08599771260aedef7bc59eda17570e985113df7",
+          "after": "9f4dd2c3ebe00a87126d51b25cbed77086ee64229501e0b636eb154a06d750ba"
+        },
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": "a2fa916a9648966983d88499662439d6db00ca7b49765709de8205bdb67dae4d",
+          "after": "f87a1e702d635d641d519a610af9de36455b3b7f39a46f88166fb24697c946d1"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "0f90d031d3545ee249740084677f62bc9442873a78d8b5e22187a5001c598dd9",
+          "after": "a2fdc4dcf511af4148597845996d046afbc9c158a46627a6df57a431ba42e3cb"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-lifecycle.cjs",
+          "before": "18623b886a63c6f9b9420dec94ec118d90b0f13a4a2b779a8cee74053daf9993",
+          "after": null
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/recorded-vendor.cjs",
+          "before": "5c2df951e2cd555fc2705c7550708a9fdf749b39e545a332b43a506f53daf1b9",
+          "after": "7e49b6513eb0dcc347b982153160d3751d87161dda5cd0a713dc42bbe2090dc2"
+        }
+      ]
     }
   ]
 }

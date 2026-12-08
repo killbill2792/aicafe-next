@@ -28,20 +28,10 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
   return configuredToastLiveRead(businessId);
 }
 
-// Direct provider note operations, not a second memory/search implementation.
-const privateNoteRequest = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("list"), after: z.string().min(1).optional(), limit: z.number().int().positive().optional() }),
-  z.object({ operation: z.literal("read"), note_id: z.string().min(1) }),
-  z.object({ operation: z.literal("create"), path: z.string().min(1), content: z.string() }),
-  z.object({ operation: z.literal("update"), note_id: z.string().min(1), expected_revision: z.number().int().nonnegative(), content: z.string() }),
-  z.object({ operation: z.literal("delete"), note_id: z.string().min(1), expected_revision: z.number().int().nonnegative() }),
-]);
-
 export type EmployeeTools = {
   /** Only present for a verified native session binding. */
   presentationHistory?: () => Promise<Parameters<typeof restorePresentationTools>[0]>;
-  nativeLearning?: boolean;
-  privateNotes?: (request: z.infer<typeof privateNoteRequest>) => Promise<unknown>;
+  sharedKnowledgeWrites?: boolean;
   toast?: ToastLiveTools;
   knowledge?: CafeKnowledgeTools;
   releaseResponse: (response: Response) => Promise<Response>;
@@ -158,13 +148,6 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
       annotations: { readOnlyHint: true },
     }, input => result(() => toast.read(input), true));
   }
-  if (tools.privateNotes) {
-    const privateNotes = tools.privateNotes;
-    server.registerTool("private_notes", {
-      description: "Access your individual OpenAI memory notes, separate from shared café memory. Includes employee-specific owner instructions, working preferences and experience, even when not confidential. List returns native note paths, IDs and revisions; use after for pagination. Use the current revision for updates or deletion. If a create is uncertain, check existing notes before retrying.",
-      inputSchema: { request: privateNoteRequest },
-    }, ({ request }) => result(() => privateNotes(request)));
-  }
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
@@ -172,8 +155,9 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
       inputSchema: cafeKnowledgeQuery.shape,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
-    // Authoritative café evidence stays readable; experience writes use native memory only at cutover.
-    if (!tools.nativeLearning) {
+    // Shared, source-backed business knowledge is distinct from private native memory.
+    // Only standing work sessions may contribute; owner conversations and peer handoffs cannot publish private context.
+    if (tools.sharedKnowledgeWrites) {
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
       inputSchema: { id: z.uuid(), ...cafeKnowledgeInput.shape },
