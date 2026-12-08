@@ -205,7 +205,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
-  it("uses shared native learning and individual histories across ordinary conversations and standing work without legacy MCP writes", async () => {
+  it("uses private native memory for owner conversations and employee memory with shared work history", async () => {
     const principal = { businessId, userId: "ca350000-0000-4000-8000-000000000001" };
     const foreign = { businessId: otherBusiness, userId: "ca350000-0000-4000-8000-000000000002" };
     const ids = ["ca351000-0000-4000-8000-000000000001", "ca351000-0000-4000-8000-000000000002", "ca351000-0000-4000-8000-000000000003"];
@@ -320,9 +320,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions).toHaveLength(3);
     const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
     const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
-    expect(memory(0)).toBe(memory(1));
+    expect(memory(0)).not.toBe(memory(1));
     expect(memory(0)).not.toBe(memory(2));
-    expect(history(0)).not.toBe(history(1));
+    expect(history(0)).toBe(history(1));
     expect(history(0)).not.toBe(history(2));
     const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));
     await start(0, 1);
@@ -330,13 +330,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await start(1, 3);
     expect(memory(3)).toBe(memory(4));
     expect(history(3)).toBe(history(4));
-    expect(memory(3)).toBe(memory(0));
-    expect(memory(3)).toBe(memory(5));
-    expect(history(3)).toBe(history(0));
+    expect(memory(3)).not.toBe(memory(0));
+    expect(memory(3)).not.toBe(memory(5));
+    expect(history(3)).not.toBe(history(0));
     expect(history(3)).not.toBe(history(5));
-    expect(sessions[3].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(sessions[0].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(resources.size).toBe(5);
+    expect(sessions[3].metadata).toMatchObject({ aicafe_memory_scope: "private", aicafe_history_scope: "private" });
+    expect(sessions[0].metadata).toMatchObject({ aicafe_memory_scope: "work", aicafe_history_scope: "shared" });
+    expect(resources.size).toBe(9);
     const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
     const tools = await workforce.tools(token);
     expect(tools).not.toBeNull();
@@ -346,7 +346,27 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }), tools!);
     const names = (await listing.json()).result.tools.map((tool: {name:string}) => tool.name);
     expect(names).toContain("cafe_knowledge");
-    for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
+    for (const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
+    const bindingFor = (index: number) => (sessions[index].agent.tools.find((tool: any) => tool.type === "mcp") as any).transport.headers["x-aicafe-presentation-scope"];
+    const workTools = await workforce.tools(token, bindingFor(0));
+    expect(workTools).not.toBeNull();
+    const workListing = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+      method: "POST", headers: {"Content-Type":"application/json", Accept:"application/json, text/event-stream"},
+      body: JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/list",params:{}}),
+    }), workTools!);
+    const workNames = (await workListing.json()).result.tools.map((tool: {name:string}) => tool.name);
+    expect(workNames).toContain("remember_cafe_knowledge");
+    expect(workNames).toContain("revise_cafe_knowledge");
+    expect(workNames).not.toContain("private_notes");
+    const ownerTools = await workforce.tools(token, bindingFor(3));
+    expect(ownerTools).not.toBeNull();
+    const ownerListing = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+      method: "POST", headers: {"Content-Type":"application/json", Accept:"application/json, text/event-stream"},
+      body: JSON.stringify({jsonrpc:"2.0",id:3,method:"tools/list",params:{}}),
+    }), ownerTools!);
+    const ownerNames = (await ownerListing.json()).result.tools.map((tool: {name:string}) => tool.name);
+    expect(ownerNames).not.toContain("remember_cafe_knowledge");
+    expect(ownerNames).not.toContain("revise_cafe_knowledge");
     const receipts = await admin.query("select native_id from aicafe_workforce.work_requests where kind in ('memory','history') and recipient_id = any($1::uuid[])", [ids]);
     expect(receipts.rows).toHaveLength(resources.size);
     expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
@@ -402,12 +422,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const activated = await workforce.changeState(principal, ids[0], "active");
     expect(sessions).toHaveLength(7);
     expect(activated.work_session_id).toBe(sessions[6].id);
-    expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor });
+    expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor, aicafe_memory_scope: "work", aicafe_history_scope: "shared" });
     expect(sessions[6].agent.model).toBe("fixture-model");
     expect(sessions[6].environment).toMatchObject({ type: "openai_hosted", skills });
     expect(memory(6)).toBe(priorMemory);
     expect(history(6)).toBe(priorHistory);
-    expect(resources.size).toBe(5);
+    expect(resources.size).toBe(9);
     expect(sessions[0].id).toBe(predecessor);
     expect(routineStatus).toBe("paused");
     expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
@@ -416,9 +436,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const beforeShared = sessions.length;
     const sharedRequest = "ca352000-0000-4000-8000-000000000098";
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
-    expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(memory(beforeShared)).toBe(memory(1));
-    expect(history(beforeShared)).toBe(history(6));
+    expect(sessions[beforeShared].metadata).toMatchObject({ aicafe_memory_scope: "private", aicafe_history_scope: "private" });
+    expect(memory(beforeShared)).toBe(memory(3));
+    expect(history(beforeShared)).toBe(history(3));
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions).toHaveLength(beforeShared + 1);
     // A permanently failed native session with *current* hosted configuration

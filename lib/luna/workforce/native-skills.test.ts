@@ -224,7 +224,7 @@ it("preserves explicitly configured native memory and history stores across fres
     { type: "web_search" as const },
   ];
   const agents = new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp");
-  const nativeTools = agents.learningTools(tools, { memory: memory.id, history: history.id, scope: "private" });
+  const nativeTools = agents.learningTools(tools, { memory: memory.id, history: history.id, memoryScope: "private", historyScope: "private" });
   const input = { agentId: "fixture-agent", tools: nativeTools, metadata: { business_id: "fixture-cafe", employee_id: "fixture-employee" } };
   const first = await agents.createSession(input);
   const second = await agents.createSession(input);
@@ -241,9 +241,12 @@ it("preserves explicitly configured native memory and history stores across fres
   expect(nativeTools.filter(t => t.type === "memory")).toHaveLength(1);
   expect(nativeTools.filter(t => t.type === "history")).toHaveLength(1);
   expect(nativeTools.find(t => t.type === "memory")).toEqual({ type: "memory", store_id: memory.id });
-  const sharedMemory = agents.learningTools(tools, { memory: memory.id, history: history.id, scope: "cafe" }).find(t => t.type === "memory");
+  const sharedMemory = agents.learningTools(tools, { memory: memory.id, history: history.id, memoryScope: "cafe", historyScope: "cafe" }).find(t => t.type === "memory");
   expect(sharedMemory).toMatchObject({ store_id: memory.id, instructions: expect.stringContaining("employee-specific instructions, preferences and confidential or private information out of it") });
   expect(sharedMemory).toMatchObject({ instructions: expect.stringContaining("shareable verified experience and corrections only") });
+  const personalWorkTools = agents.learningTools(tools, { memory: memory.id, history: history.id, memoryScope: "work", historyScope: "shared" });
+  expect(personalWorkTools.find(t => t.type === "memory")).toEqual({ type: "memory", store_id: memory.id });
+  expect(personalWorkTools.find(t => t.type === "history")).toEqual({ type: "history", store_id: history.id });
 });
 
 it("pins the actual reviewed native workforce template to exact professional Skill source files", async () => {

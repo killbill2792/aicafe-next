@@ -851,7 +851,7 @@ export class Workforce {
     const owner = delegatedOwner(employee);
     const shared = (kind === "memory" && learningScope === "cafe") || (kind === "history" && learningScope === "shared");
     const metadata: Record<string, string> = shared
-      ? { business_id: employee.business_id, scope: "cafe", resource: kind }
+      ? { business_id: employee.business_id, scope: learningScope, resource: kind }
       : { ...scope(employee), owner_id: owner.userId, scope: learningScope, resource: kind };
     const request: WorkRequest = {
       businessId: owner.businessId, kind,
