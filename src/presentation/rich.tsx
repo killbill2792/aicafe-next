@@ -106,7 +106,9 @@ const { toolkit: previewToolkit } = createWidgetToolkit({
 });
 const nativePresentEntry = generative.present({ display: "standalone" });
 type PresentProps = React.ComponentProps<NonNullable<typeof nativePresentEntry.render>>;
-type RoutineActionResult = "added" | "dismissed";
+type RoutineActionResult =
+  | { status: "added"; name: string; routineId?: string }
+  | { status: "dismissed"; name?: string };
 type RoutineAction = { type: string; [key: string]: unknown };
 type RoutineProposal =
   | { type: "periodic"; name: string; expression: string; timezone: string; instructions: string }
@@ -158,8 +160,9 @@ export async function dispatchRoutineProposalAction(
   action: RoutineAction,
 ) {
   if (action.type === "routine_dismiss") {
-    await options.record({ ...action, toolCallId: options.toolCallId });
-    options.complete("dismissed");
+    const name = typeof action.routineName === "string" ? action.routineName : undefined;
+    await options.record({ type: "routine_dismiss", ...(name ? { routineName: name } : {}), toolCallId: options.toolCallId });
+    options.complete({ status: "dismissed", ...(name ? { name } : {}) });
     return;
   }
   if (action.type !== "routine_add") return;
@@ -168,20 +171,27 @@ export async function dispatchRoutineProposalAction(
   if (!proposal) throw new Error("The routine proposal is incomplete. Ask me to show it again.");
   const requestId = await routineRequestId(options.employeeId, options.toolCallId, proposal);
   const { instructions, ...schedule } = proposal;
-  await options.request(`/api/workforce/${encodeURIComponent(options.employeeId)}/routines`, {
+  const created = await options.request(`/api/workforce/${encodeURIComponent(options.employeeId)}/routines`, {
     method: "POST",
     json: { requestId, instructions, ...schedule },
   });
-  // The existing native UI interaction receipt records the confirmed Add. A retry after a lost response
-  // derives the same request ID and reuses the routine receipt instead of creating another schedule.
-  await options.record({ ...action, requestId, toolCallId: options.toolCallId });
-  options.complete("added");
+  const routineId = isRecord(created) && typeof created.id === "string" ? created.id : undefined;
+  // Store only a small success receipt, not a second copy of the model's schedule/instructions.
+  // A retry after a lost response derives the same request ID and reuses the native routine receipt.
+  await options.record({ type: "routine_add", requestId, routineName: proposal.name, ...(routineId ? { routineId } : {}), toolCallId: options.toolCallId });
+  options.complete({ status: "added", name: proposal.name, ...(routineId ? { routineId } : {}) });
 }
 
 function recordedRoutineAction(toolCallId: string, snapshots: ManagedConversation["widgetSnapshots"]): RoutineActionResult | null {
   const snapshot = snapshots?.find((item) => item.toolCallId === toolCallId);
-  if (snapshot?.interaction.payload.type === "routine_add") return "added";
-  if (snapshot?.interaction.payload.type === "routine_dismiss") return "dismissed";
+  const payload = snapshot?.interaction.payload;
+  if (payload?.type === "routine_add") {
+    return { status: "added", name: typeof payload.routineName === "string" ? payload.routineName : "the routine",
+      ...(typeof payload.routineId === "string" ? { routineId: payload.routineId } : {}) };
+  }
+  if (payload?.type === "routine_dismiss") {
+    return { status: "dismissed", ...(typeof payload.routineName === "string" ? { name: payload.routineName } : {}) };
+  }
   return null;
 }
 
@@ -196,7 +206,7 @@ function PresentWithOwnerActions(props: PresentProps) {
   });
   const employee = data.employees.find((item) => item.id === employeeId);
   const managed = useAuiState((state) => state.thread.extras) as ManagedConversation | undefined;
-  const recorded = recordedRoutineAction(props.toolCallId, managed?.widgetSnapshots);
+  const recorded = recordedRoutineAction(props.toolCallId, managed?.widgetSnapshots ?? null);
   const [localHandled, setLocalHandled] = useState<RoutineActionResult | null>(null);
   const handled = recorded ?? localHandled;
   const [busy, setBusy] = useState(false);
@@ -240,9 +250,11 @@ function PresentWithOwnerActions(props: PresentProps) {
   if (props.toolCallId.startsWith("a2ui:") || (isRecord(artifact) && Array.isArray(artifact.a2ui))) {
     return <NativePresent {...props} />;
   }
-  if (handled === "dismissed") return <div data-aui="root" />;
-  if (handled === "added") {
-    return <div data-aui="root"><p role="status">Added to {employee?.name ? employee.name + "'s" : "the employee's"} routines.</p></div>;
+  if (handled?.status === "dismissed") {
+    return <div data-aui="root"><p role="status">Dismissed{handled.name ? ": " + handled.name : "."}</p></div>;
+  }
+  if (handled?.status === "added") {
+    return <div data-aui="root"><p role="status">Added “{handled.name}” to {employee?.name ? employee.name + "'s" : "the employee's"} routines.</p></div>;
   }
   return (
     <div data-aui="root">
