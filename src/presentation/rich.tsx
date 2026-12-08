@@ -1,7 +1,7 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
-import { Component, type ReactNode } from "react";
+import { Component, useCallback, useRef, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { Monitor } from "lucide-react";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
@@ -11,11 +11,13 @@ import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { createWidgetToolkit } from "generative-frame/assistant-ui";
 import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
 import {
-  JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
+  JSONGenerativeUI, defaultGenerativeUILibrary, renderGenerativeUI, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
+import { useWorkspace } from "./workspace-data";
+import type { ManagedConversation } from "./managed-conversation-adapter";
 import { DocumentWorkspace } from "./documents";
 
 /** Use the same maintained Markdown renderer inside and outside conversations. */
@@ -57,13 +59,12 @@ export const ownerComponentLibrary = {
 } satisfies GenerativeUILibrary;
 
 /**
- * Every action the owner takes in a `prompt_user` UI answers it: Assistant UI makes a handler's return value the
- * tool result, so the action itself (its `type`, its fields and any form values under `$input`) returns to the
- * employee as the owner's answer. A `present` UI creates no result, so its actions return nothing to anyone.
+ * A `prompt_user` action is the owner's answer, returned through Assistant UI's native human-tool result.
+ * `present` actions use the separate owner-authorized routine bridge below; they never become tool results.
  */
-export const ownerAnswers: ActionRegistry = { dispatch: (action) => action, has: () => true };
+export const promptAnswers: ActionRegistry = { dispatch: (action) => action, has: () => true };
 
-const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, actions: ownerAnswers, imageOrigins: [] });
+const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, actions: promptAnswers, imageOrigins: [] });
 
 const promptUser = generative.promptUser();
 const RenderPrompt = promptUser.render;
@@ -103,8 +104,160 @@ const { toolkit: previewToolkit } = createWidgetToolkit({
   registry: widgets.registry, execution: "frontend", previewScreenshot: false,
   widget: { opaqueOrigin: true, csp: { cdnOrigins: [], connectOrigins: [], frameOrigins: [], allowEval: false }, maxHeight: 720 },
 });
-const presentEntry = generative.present({ display: "standalone" });
-type PresentProps = React.ComponentProps<NonNullable<typeof presentEntry.render>>;
+const nativePresentEntry = generative.present({ display: "standalone" });
+type PresentProps = React.ComponentProps<NonNullable<typeof nativePresentEntry.render>>;
+type RoutineActionResult = "added" | "dismissed";
+type RoutineAction = { type: string; [key: string]: unknown };
+type RoutineProposal =
+  | { type: "periodic"; name: string; expression: string; timezone: string; instructions: string }
+  | { type: "once"; name: string; run_at: number; instructions: string };
+type RoutineRequest = (path: string, init: RequestInit & { json?: unknown }) => Promise<unknown>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseRoutineProposal(value: unknown): RoutineProposal | null {
+  if (!isRecord(value)) return null;
+  const name = typeof value.name === "string" ? value.name.trim() : "";
+  const instructions = typeof value.instructions === "string" ? value.instructions.trim() : "";
+  if (!name || !instructions) return null;
+  if (value.type === "periodic") {
+    const expression = typeof value.expression === "string" ? value.expression.trim() : "";
+    const timezone = typeof value.timezone === "string" ? value.timezone.trim() : "";
+    return expression && timezone ? { type: "periodic", name, expression, timezone, instructions } : null;
+  }
+  if (value.type === "once") {
+    const run_at = value.run_at;
+    return typeof run_at === "number" && Number.isSafeInteger(run_at) && run_at > 0
+      ? { type: "once", name, run_at, instructions } : null;
+  }
+  return null;
+}
+
+/** Stable per native present call and proposal: a retry/reload reuses the existing routine receipt. */
+async function routineRequestId(employeeId: string, toolCallId: string, proposal: RoutineProposal) {
+  const material = JSON.stringify(["aicafe:routine-add:v1", employeeId, toolCallId, proposal]);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(material));
+  const bytes = Array.from(new Uint8Array(digest).slice(0, 16));
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** The only custom bridge: Add calls the existing owner-authorized native routine endpoint. */
+export async function dispatchRoutineProposalAction(
+  options: {
+    employeeId: string;
+    toolCallId: string;
+    request: RoutineRequest;
+    record: (action: RoutineAction) => Promise<void>;
+    complete: (result: RoutineActionResult) => void;
+  },
+  action: RoutineAction,
+) {
+  if (action.type === "routine_dismiss") {
+    await options.record({ ...action, toolCallId: options.toolCallId });
+    options.complete("dismissed");
+    return;
+  }
+  if (action.type !== "routine_add") return;
+  if (!options.employeeId || !options.toolCallId) throw new Error("This routine proposal is not attached to an active employee conversation.");
+  const proposal = parseRoutineProposal(action.routine);
+  if (!proposal) throw new Error("The routine proposal is incomplete. Ask me to show it again.");
+  const requestId = await routineRequestId(options.employeeId, options.toolCallId, proposal);
+  const { instructions, ...schedule } = proposal;
+  await options.request(`/api/workforce/${encodeURIComponent(options.employeeId)}/routines`, {
+    method: "POST",
+    json: { requestId, instructions, ...schedule },
+  });
+  // The existing native UI interaction receipt records the confirmed Add. A retry after a lost response
+  // derives the same request ID and reuses the routine receipt instead of creating another schedule.
+  await options.record({ ...action, requestId, toolCallId: options.toolCallId });
+  options.complete("added");
+}
+
+function recordedRoutineAction(toolCallId: string, snapshots: ManagedConversation["widgetSnapshots"]): RoutineActionResult | null {
+  const snapshot = snapshots?.find((item) => item.toolCallId === toolCallId);
+  if (snapshot?.interaction.payload.type === "routine_add") return "added";
+  if (snapshot?.interaction.payload.type === "routine_dismiss") return "dismissed";
+  return null;
+}
+
+const NativePresent = nativePresentEntry.render!;
+
+/** Inject the current authorized workspace transport into Assistant UI's native present dispatch context. */
+function PresentWithOwnerActions(props: PresentProps) {
+  const data = useWorkspace();
+  const employeeId = useAuiState((state) => {
+    const value = state.threadListItem.custom?.employeeId;
+    return typeof value === "string" ? value : undefined;
+  });
+  const employee = data.employees.find((item) => item.id === employeeId);
+  const managed = useAuiState((state) => state.thread.extras) as ManagedConversation | undefined;
+  const recorded = recordedRoutineAction(props.toolCallId, managed?.widgetSnapshots);
+  const [localHandled, setLocalHandled] = useState<RoutineActionResult | null>(null);
+  const handled = recorded ?? localHandled;
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const busyRef = useRef(false);
+  const interactionRecorder = (props as unknown as {
+    unstable_recordInteraction?: (interaction: { type: "action"; payload: unknown }) => Promise<void>;
+  }).unstable_recordInteraction;
+  const record = useCallback(async (action: RoutineAction) => {
+    if (!interactionRecorder) throw new Error("The native interaction channel is unavailable. Reopen the conversation and retry.");
+    await interactionRecorder({ type: "action", payload: { ...action, toolCallId: props.toolCallId } });
+  }, [interactionRecorder, props.toolCallId]);
+  const complete = useCallback((result: RoutineActionResult) => setLocalHandled(result), []);
+  const dispatch = useCallback((action: RoutineAction) => {
+    if (handled || busyRef.current || props.status.type !== "complete") return;
+    if (action.type !== "routine_add" && action.type !== "routine_dismiss") return;
+    if (action.type === "routine_add" && (!employeeId || !props.toolCallId)) {
+      setFailure("This proposal is no longer attached to an employee conversation. Reopen it before adding.");
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    setFailure(null);
+    void dispatchRoutineProposalAction({
+      employeeId: employeeId ?? "",
+      toolCallId: props.toolCallId,
+      request: data.request,
+      record,
+      complete,
+    }, action).then(() => {
+      if (action.type === "routine_add") void data.refresh().catch(() => {});
+    }).catch((error: unknown) => {
+      setFailure(error instanceof Error ? error.message : "The routine action could not be saved. Try again.");
+    }).finally(() => {
+      busyRef.current = false;
+      setBusy(false);
+    });
+  }, [complete, data.refresh, data.request, employeeId, handled, props.status.type, props.toolCallId, record]);
+
+  const artifact = props.artifact;
+  if (props.toolCallId.startsWith("a2ui:") || (isRecord(artifact) && Array.isArray(artifact.a2ui))) {
+    return <NativePresent {...props} />;
+  }
+  if (handled === "dismissed") return <div data-aui="root" />;
+  if (handled === "added") {
+    return <div data-aui="root"><p role="status">Added to {employee?.name ? employee.name + "'s" : "the employee's"} routines.</p></div>;
+  }
+  return (
+    <div data-aui="root">
+      {failure && <p role="alert">{failure}</p>}
+      {busy && <p role="status">Saving…</p>}
+      {renderGenerativeUI(props.args, ownerComponentLibrary, {
+        status: props.status.type === "complete" ? "done" : "streaming",
+        imageOrigins: [],
+        ...(props.status.type === "complete" ? { dispatch } : {}),
+      })}
+    </div>
+  );
+}
+
+const presentEntry = { ...nativePresentEntry, render: PresentWithOwnerActions };
 class ChartBoundary extends Component<{children:ReactNode},{failed:boolean}> {
   state = {failed:false};
   static getDerivedStateFromError() { return {failed:true}; }

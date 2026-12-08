@@ -19,7 +19,7 @@ export const documentComponent = {
 };
 
 // Owner-defined outcome, not a replacement for upstream format rules or tool guidance.
-export const ownerPresentationObjective = "Make your work understandable and directly actionable in the owner’s conversation. Take full advantage of its available native presentation and interaction capabilities.";
+export const ownerPresentationObjective = "Answer simple questions directly and let completed turns go idle. For new recurring commitments, use present Add/Dismiss: Add emits _action {type:'routine_add',routine:{type:'periodic',name,expression,timezone,instructions}} (or once with run_at); Dismiss emits _action {type:'routine_dismiss'}. Never use blocking prompt_user for optional offers. Ask “Want me to follow through?”; report one concise verified result.";
 
 export const employeeComponentSchemas = {
   ...defaultGenerativeUILibrary,

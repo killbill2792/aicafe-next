@@ -9941,7 +9941,7 @@
         {
           "id": "architecture-proposal:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "97a15a8c7fdab4e09ab5c8519cf88b86153025b7f5dadbe88184daa255c6b51d"
+          "after": "1bb0cfba728335a8b64362962971914035606b44"
         },
         {
           "id": "architecture-proposal:docs/native-initiative-live-research.md",
@@ -9971,7 +9971,7 @@
         {
           "id": "artifact:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "97a15a8c7fdab4e09ab5c8519cf88b86153025b7f5dadbe88184daa255c6b51d"
+          "after": "1bb0cfba728335a8b64362962971914035606b44"
         },
         {
           "id": "artifact:docs/native-initiative-live-research.md",
@@ -10004,8 +10004,87 @@
       "changes": [
         {
           "id": "artifact:dev/verification/bombadil-smoke.cjs",
-          "before": "f52219d1d3da98e5f53cd99bb689ee506a00a0617b3ffe6dcb2c73bfa7f6fee5",
-          "after": "2c8097b5b743841c981cc625ae5799c6a16a62eef03e85937cb91e801140a7a8"
+          "before": "bbf61df4b53a3b5fd25d14b1543fd82143bf19a9",
+          "after": "9ac5c1619f7da5dae3bd83e25f86bc63ac79a062"
+        }
+      ]
+    },
+    {
+      "id": "pr51-native-option-b-add-dismiss-dec8",
+      "title": "Connect native present Add/Dismiss to the existing owner-authorized routine and UI-interaction endpoints",
+      "disposition": "material",
+      "rationale": "The owner-approved Option B uses Assistant UI's native present renderer and action dispatch. Add calls the existing POST /api/workforce/:employeeId/routines route, which already enforces owner authorization and idempotent native routine receipts. Add/Dismiss outcomes reuse the existing authorized native UI interaction receipt and widget_interactions storage; no new route, scheduler, approval engine, or persistence table is introduced. Broad initiative wording is replaced with an explicit completed-question/delegated-work/new-commitment distinction. The native automations grant is retained because it supports already-delegated follow-ups; the upstream API has no create-only approval switch, so the model's new-commitment boundary is instruction-led rather than provider-enforced.",
+      "evidence": [
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Assistant UI renderGenerativeUI receives a dispatch callback. routine_add validates the native proposal, derives a stable UUID from the native toolCallId and proposal, and calls the existing owner-authorized routine POST endpoint. routine_dismiss creates no routine. Both outcomes are recorded through Assistant UI's existing native interaction callback."
+        },
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "The existing POST /api/workforce/:employeeId/routines route remains unchanged and calls Workforce.createRoutine; it is the only Add execution route."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "The existing routine creation path validates owner authority and employee state, stores a stable work-request receipt, reconciles uncertain provider acknowledgements, and invokes the native automations API. The existing native present interaction receipt now accepts Add/Dismiss for a completed present MCP call."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "The existing bounded /widget-interactions route accepts only matching toolCallId action snapshots, now including routine_add and routine_dismiss; no new API route or storage table is added."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "The existing Assistant UI native interaction callback persists Add/Dismiss through the same authorized interaction route and exposes saved snapshots to the native present renderer for reload-safe state."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "The existing OpenAI native automations tool remains available for already-delegated autonomous follow-ups. The upstream grant has no documented per-create approval switch; the limitation is recorded rather than hidden behind a custom policy engine."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "e9d99538be07982df6101f3de8e8d32aca84a348",
+          "after": "a9d66d5e00fcf43b0ee82e6c3fcc6a4dc70fba9f"
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "2b16a579634da5f43d4bf14dd859f707bcc3799a",
+          "after": "0a661348ff888c17607159ad880c810967bd2aa0"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "c66bc94600810157c32d45c813a8ee3f8369049c",
+          "after": "9fff8f28914902c7158072278930f792f4be905f"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "1e471eaf2ccc3d57e475e0a998b9caf8169676fc",
+          "after": "cfb1831bb191e3a792bd9eebd6646211c529b320"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "f88a7bb3b3e2332e1fc17ad696c56a07a94cadef",
+          "after": "5a0d783de5da10ee80ab19408a8e8cabe20e5318"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "0fb4596792bd6f362566dc569bf67d8cb88aca73",
+          "after": "17dbacd20c8f4f5fd9682f99e1c0b6f87cc562a5"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "6fbb7db1bfd7a83b9dae311e048db239f7119ee3",
+          "after": "0a782db3a2e3498a1e4ccb28cf8b1cb56b6c5119"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "f207bcc8364606f76d32a2d1849d983522801c7d",
+          "after": "11768e6523aacd3e86a8811e435db5b9d37ed9a5"
+        },
+        {
+          "id": "artifact:docs/native-initiative-acceptance.md",
+          "before": null,
+          "after": "1bb0cfba728335a8b64362962971914035606b44"
         }
       ]
     }

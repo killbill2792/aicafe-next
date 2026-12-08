@@ -29,7 +29,7 @@ const computerApprovalInput = z.object({
 const threadChange = z.object({ title: z.string().trim().min(1).max(512).optional(), status: z.enum(["regular", "archived"]).optional() })
   .refine((change) => change.title !== undefined || change.status !== undefined);
 const feedbackInput = z.object({ messageId: z.string().min(1), rating: z.enum(["positive", "negative"]), comment: z.string().nullable().optional() });
-const widgetInput = z.object({toolCallId:z.string().min(1).max(256),interaction:z.object({type:z.literal("action"),occurredAt:z.number().finite(),payload:z.record(z.string(),z.json())})}).refine(value => value.interaction.payload.toolCallId === value.toolCallId && ["widgetState","setState"].includes(String(value.interaction.payload.type)) && JSON.stringify(value.interaction.payload).length <= 16_384);
+const widgetInput = z.object({toolCallId:z.string().min(1).max(256),interaction:z.object({type:z.literal("action"),occurredAt:z.number().finite(),payload:z.record(z.string(),z.json())})}).refine(value => value.interaction.payload.toolCallId === value.toolCallId && ["widgetState","setState","routine_add","routine_dismiss"].includes(String(value.interaction.payload.type)) && JSON.stringify(value.interaction.payload).length <= 16_384);
 const pageInput = z.object({ after: z.string().min(1).optional(), limit: z.coerce.number().int().positive().optional() });
 
 const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
@@ -519,7 +519,7 @@ export async function managedConversationRequest(request: Request, path: string[
       if (request.method === "GET") return json({ snapshots: await workforce.widgetInteractions(owner,id,request.signal) });
       if (request.method === "POST") {
         const input = widgetInput.safeParse(await request.json().catch(()=>null));
-        if (!input.success) throw new AccessError(400,"Send a valid widget state snapshot.");
+        if (!input.success) throw new AccessError(400,"Send a valid native UI interaction snapshot.");
         return json(await workforce.saveWidgetInteraction(owner,id,input.data,request.signal));
       }
     }
