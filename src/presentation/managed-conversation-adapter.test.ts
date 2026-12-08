@@ -165,6 +165,17 @@ it("maps a turn's commentary, approvals and outcome onto Assistant UI's own part
   expect(applyConversationEvent(waiting, { type: "agent.session.turn.in_progress", turn_id: "t1" }).approvals).toEqual([]);
 });
 
+it("projects a routine proposal once with native Add and Dismiss options", () => {
+  const item: ConversationItem = { id:"routine-item",type:"function_call",name:"manage_routine",call_id:"call",turn_id:"turn",status:"completed",arguments:{action:{operation:"create"}} };
+  const approval = {id:"routine:turn:call",turnId:"turn",tool:"manage_routine",server:"aicafe",message:"Add a weekly review?",arguments:{name:"Review"}};
+  const rows = toAssistantMessages({status:"requires_action",activeTurnId:"turn",artifacts:[],items:[item],approvals:[approval]});
+  expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
+    {type:"tool-call",toolCallId:"approval:routine:turn:call",approval:{id:approval.id,options:[
+      {id:"add",kind:"allow-once",label:"Add"},{id:"dismiss",kind:"reject-once",label:"Dismiss"}
+    ]}}
+  ]);
+});
+
 it("round-trips composer quotes, images and text files through native input", () => {
   const file = '<attachment name="stock &amp; counts.csv">\nsku,qty\n</attachment>';
   const content = conversationInput({

@@ -123,6 +123,17 @@ function respond({ agent, session, input, answer, text, present, generated, reas
   if (answer?.output === "I couldn't use the form. Please ask me again in plain text before taking any action.") {
     return [text("assistant", "How many liters of oat milk are on hand, and what is the target?")];
   }
+  if (answer?.output?.status === "created" && answer.output.routine?.name?.startsWith("Fixture approved routine")) {
+    return [text("assistant", "Your recurring routine is active.")];
+  }
+  if (answer?.output?.status === "declined") return [text("assistant", "No recurring routine was created.")];
+  if (input.startsWith("Fixture propose recurring routine ")) {
+    if (!session.tools.some(tool => tool.type === "function" && tool.name === "manage_routine") || session.tools.some(tool => tool.type === "automations"))
+      throw new Error("Expected only the scoped native routine function");
+    const schedule = { type: "periodic", name: "Fixture approved routine " + input.split(" ").at(-1),
+      expression: "0 9 * * 1", timezone: "America/Los_Angeles", instructions: "Review delivery receipts every Monday." };
+    return [text("assistant", "A weekly review could help."), document("manage_routine", { action: { operation: "create", schedule } })];
+  }
   if (answer) return [text("assistant", answered(answer.output))];
   if (input === "Check whether we have enough oat milk for tomorrow") {
     return [

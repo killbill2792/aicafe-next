@@ -233,7 +233,7 @@ function emulator() {
   } });
 
   function openPrompt(s, turn) {
-    return s.items.some((item) => item.type === "function_call" && item.name === "prompt_user" && item.turn_id === turn
+    return s.items.some((item) => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && item.turn_id === turn
       && !s.items.some((result) => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn));
   }
 
@@ -262,7 +262,7 @@ function emulator() {
     s.turns.at(-1).status = "in_progress";
     const finish = () => {
       if (openPrompt(s, turn)) {
-        s.required = s.items.filter(item => item.type === "function_call" && item.name === "prompt_user" && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
+        s.required = s.items.filter(item => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
         s.status = "requires_action"; s.turns.at(-1).status = "waiting";
         emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
         // The recorded provider could report idle while the root turn was waiting.
@@ -279,6 +279,8 @@ function emulator() {
     if (!stream) {
       s.items.push(...items);
       for (const auto of require("./app-fixture-script.cjs").routines({ agent: agents.get(s.agentId), session: s }) ?? []) {
+        // Recorded historical provider schedules exercise the existing Work controls;
+        // new proposals must create schedules through the application API.
         const created = { id: id("auto"), object: "agent.automation", created_at: now() - 86400 * 3, created_by: { type: "agent" }, metadata: {}, status: "active", target: { type: "existing_session", session_id: s.id, instructions: auto.instructions }, ...auto };
         delete created.instructions;
         automations.set(created.id, created);
@@ -802,7 +804,7 @@ async function startApp({ port, build = true } = {}) {
   const webhookSecret="whsec_"+Buffer.from("fixture-native-webhook-secret-32bytes").toString("base64");
   const env = {
     ...process.env,
-    ...(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED==="1"?{OPENAI_WEBHOOK_SECRET:webhookSecret}:{}),
+    OPENAI_WEBHOOK_SECRET: webhookSecret,
     NODE_ENV: "production",
     NEXT_TELEMETRY_DISABLED: "1",
     NEXT_PUBLIC_SUPABASE_URL: supabase.url,

@@ -10047,6 +10047,22 @@
         {
           "path": "docs/native-initiative-acceptance.md",
           "observation": "States historical cutover gate and native optional/nonblocking and live verification limitations."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Provider fixture exposes the actual native required-action state and configured webhook. Historical schedules remain historical fixtures, not a new direct creation path."
+        },
+        {
+          "path": "dev/verification/app-fixture-script.cjs",
+          "observation": "Synthetic proposal requires the scoped function and rejects an unrestricted automation grant. Continuation reads the actual confirmed native result."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Real application browser journey verifies pending/no schedule, reload, Add one native routine and Dismiss none."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Projection asserts a single native approval part with Add and Dismiss options."
         }
       ],
       "changes": [
@@ -10124,6 +10140,26 @@
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "eca4d5f1a8d79268003e3c0531b2b999a33a3390bc43641d073b7f6965dad8cd",
           "after": "646228244f24cfe60305e4c972d896130e40639ba580865c43a3b1acbf6714ee"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "eecc7e90af8b5c9943390734c6fb308d9049b69ef137120d5835f1ec27b83365",
+          "after": "e36e91b0a9b88c5ec98af76b21663b23a350996897622623481f5fb0994c7010"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "e461aa048a95ad740e3c36e9c689074ac403a3eaf19d78eeae92fb690be6b8cf",
+          "after": "2aafe23d1041c3a9114b6b6c2f7394f7f9597487ac43b3787d56d6a0ed0986b0"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "7888166d03a969bbfdda6dc446e7b6860cd1964f813168a3553171cb2ebce7f8",
+          "after": "6cf181b7acbc42cc9beb325d183fa6e10d057ef1eb8a02b4fe47b23878d3402d"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "68dfbfb273984f00458c5872bd6e9d064d73264240fc2a979a0a8400bb3b38ca",
+          "after": "edf47a5048dd5573c83dced4e6308500eafacd8df4da67d13dabb49501f63d70"
         }
       ],
       "necessity": "Prevent new recurring commitments without owner approval while retaining delegated one-time follow-ups and native scheduling. Removing the direct tool is necessary to eliminate the bypass.",

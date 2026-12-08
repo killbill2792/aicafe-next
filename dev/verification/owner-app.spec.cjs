@@ -218,6 +218,36 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
   });
 }
 
+test("a recurring native required action creates a routine only after Add; Dismiss has no effect", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const conversation = "Ready for Saturday's rush?";
+  const openConversation = () => page.locator(".conv-item", { hasText: conversation }).click();
+  const work = () => page.locator(".nav-item", { hasText: "Work" }).click();
+  await openConversation();
+  for (const [suffix, decision, outcome] of [["accepted", "Add", "Your recurring routine is active."],
+      ["declined", "Dismiss", "No recurring routine was created."]]) {
+    const name = "Fixture approved routine " + suffix;
+    const composer = page.getByRole("textbox", { name: "Message Luna" });
+    await composer.fill("Fixture propose recurring routine " + suffix);
+    await page.getByRole("button", { name: /^Send(?: direction)?$/ }).click();
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
+    await expect(page.getByText("Review delivery receipts every Monday.", { exact: false }).first()).toBeVisible();
+    await work();
+    await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(0);
+    await openConversation();
+    await page.reload();
+    const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
+    await page.getByRole("button", { name: decision, exact: true }).click({ timeout: 20_000 });
+    expect((await receipt).status()).toBe(202);
+    await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText(outcome, { timeout: 20_000 });
+    await work();
+    await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(decision === "Add" ? 1 : 0);
+    await openConversation();
+  }
+});
+
 test("a suggestion on Home starts a conversation with its prompt", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
