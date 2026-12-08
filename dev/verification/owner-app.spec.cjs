@@ -229,15 +229,26 @@ test("a suggestion on Home starts a conversation with its prompt", async ({ page
 test("an @-mention inserts the colleague as a directive and arrives as a chip", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
-  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  // Use an isolated idle draft. Earlier journeys deliberately leave the seeded
+  // Saturday thread running; Assistant UI correctly disables Send during that turn.
+  await page.getByRole("button", { name: /Choose who to ask/ }).click();
+  await page.getByRole("menuitemradio", { name: /Luna/ }).click();
+  await expect(page.getByRole("menu", { name: "Choose who to ask" })).toBeHidden();
   const composer = page.getByRole("textbox", { name: /Message Luna/ });
   await composer.fill("Please check with @ma");
   await page.getByRole("option", { name: /Maya/ }).first().click();
   await expect(composer).toHaveValue(/:coworker\[Maya\]\{name=[0-9a-f-]{36}\}/);
   await composer.press("End");
-  await composer.pressSequentially(" whether oat milk is low");
+  // The native directive formatter already inserts the separating space.
+  await composer.pressSequentially("whether oat milk is low");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+  const created = page.waitForResponse(response =>
+    response.request().method() === "POST" &&
+    response.url().includes("/conversations") &&
+    (response.request().postData() ?? "").includes("oat milk is low"));
   await composer.press("Enter");
-  const sent = page.locator("[data-slot=aui_user-message-root]").last();
+  expect((await created).ok()).toBe(true);
+  const sent = page.locator("[data-slot=aui_user-message-root]").filter({ hasText: "whether oat milk is low" }).last();
   await expect(sent.locator('[data-slot="directive-text-chip"]')).toContainText("Maya", { timeout: 15_000 });
   await expect(sent).toContainText("whether oat milk is low");
 });
