@@ -1,21 +1,17 @@
-/* How AI Cafe uses Assistant UI's generative UI stylesheet (generative-ui.css). Everything is scoped to the
- * generative UI root, so nothing here touches the rest of the app. */
-
-/* 1. Our design tokens, under the variable names the official stylesheet reads. */
-[data-aui="root"] {
+/* The installed Generative Frame toolkit reads shadcn aliases at the document
+ * root. Native structured UI inherits the same tokens, with local employee accents. */
+:root {
   --background: var(--surface);
   --foreground: var(--fg);
   --card: var(--surface);
   --card-foreground: var(--fg);
   --popover: var(--surface);
-  --primary: var(--ink);
+  --primary: var(--accent);
   --primary-foreground: var(--on-ink);
   --secondary: var(--fill);
   --secondary-foreground: var(--fg);
   --muted: var(--raised);
   --muted-foreground: var(--fg-2);
-  /* shadcn's --accent is a subtle hover fill; ours is the brand colour. Redefined here only, never elsewhere. */
-  --accent: var(--hover);
   --accent-foreground: var(--fg);
   --destructive: var(--bad);
   --border: var(--line);
@@ -27,26 +23,35 @@
   --chart-3: var(--series-d);
   --chart-4: var(--series-b);
   --chart-5: var(--fg-3);
+  --aui-success: var(--good);
+  --aui-warning: var(--warn);
+}
+[data-aui="root"] {
+  --primary: var(--employee-tone, var(--series-a));
+  --primary-foreground: var(--employee-on-tone, var(--on-ink));
+  --accent: var(--hover);
+  --ring: var(--emp, var(--series-a));
+  --chart-1: var(--emp, var(--series-a));
 }
 
 /* 2. The entry's own theme variables (success and warning colours, the Card panel fill), light and dark. */
 [data-aui="root"] {
   --aui-success: oklch(0.6 0.15 149);
   --aui-warning: oklch(0.68 0.16 70);
-  --aui-panel: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --aui-panel: color-mix(in oklab, var(--emp, var(--series-a)) 5%, var(--surface));
 }
 
 :root[data-theme="dark"] [data-aui="root"] {
   --aui-success: oklch(0.72 0.17 149);
   --aui-warning: oklch(0.8 0.17 75);
-  --aui-panel: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --aui-panel: color-mix(in oklab, var(--emp, var(--series-a)) 8%, var(--surface));
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) [data-aui="root"] {
     --aui-success: oklch(0.72 0.17 149);
     --aui-warning: oklch(0.8 0.17 75);
-    --aui-panel: color-mix(in oklab, var(--foreground) 6%, transparent);
+    --aui-panel: color-mix(in oklab, var(--emp, var(--series-a)) 8%, var(--surface));
   }
 }
 
