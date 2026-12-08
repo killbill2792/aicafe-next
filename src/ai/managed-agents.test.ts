@@ -543,3 +543,37 @@ it("attaches a native suspendable environment using the existing scoped dispatch
   await agents.createSession({...input,metadata:{...metadata,business_id:"different-business"}});
   expect(calls[4].key).not.toBe(calls[0].key);
 });
+
+it("reuses saved native agent instructions without resending them in each session create", async () => {
+  const mcp = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/mcp" } };
+  const saved: Record<string, any> = { id: "agent-id", model: "configured-model", instructions: "Old employee instructions", tools: [mcp] };
+  const requests: Array<{ path: string; body: Record<string, any> }> = [];
+  const api = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      const path = new URL(String(request)).pathname;
+      if (init?.method === "GET") return Response.json(saved);
+      const body = JSON.parse(String(init?.body)) as Record<string, any>;
+      requests.push({ path, body });
+      if (path === "/v1/agents/agent-id") {
+        Object.assign(saved, body);
+        return Response.json(saved);
+      }
+      if (path === "/v1/agents/sessions") return Response.json({ id: "session-id", status: "idle" });
+      throw new Error("Unexpected native instruction request " + path);
+    },
+  });
+  const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/mcp");
+  const completeInstructions = "Employee responsibilities.\n\nNative presentation guidance.";
+  const tools = await agents.sessionTools("agent-id", completeInstructions);
+  expect(saved.instructions).toBe(completeInstructions);
+  await agents.createSession({
+    agentId: "agent-id", tools, metadata: { employee_id: "employee" },
+    input: "Start the café conversation.", hosted: false,
+  });
+  const create = requests.find(request => request.path === "/v1/agents/sessions")!;
+  expect(create.body.agent).not.toHaveProperty("instructions");
+  expect(create.body.agent.model).toBe("configured-model");
+  expect(create.body.agent.tools).toEqual(tools);
+});
+
