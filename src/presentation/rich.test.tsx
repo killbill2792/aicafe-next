@@ -76,9 +76,9 @@ it("sends Add to the existing owner-authorized routine endpoint with a stable re
   });
   expect(first.requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   expect(second.requestId).toBe(first.requestId);
-  expect(record).toHaveBeenLastCalledWith({ ...action, requestId: first.requestId, toolCallId: options.toolCallId });
-  expect(complete).toHaveBeenNthCalledWith(1, "added");
-  expect(complete).toHaveBeenNthCalledWith(2, "added");
+  expect(record).toHaveBeenLastCalledWith({ type: "routine_add", requestId: first.requestId, routineName: "Weekly stock review", routineId: "native-routine", toolCallId: options.toolCallId });
+  expect(complete).toHaveBeenNthCalledWith(1, { status: "added", name: "Weekly stock review", routineId: "native-routine" });
+  expect(complete).toHaveBeenNthCalledWith(2, { status: "added", name: "Weekly stock review", routineId: "native-routine" });
 });
 
 it("dismisses a native proposal without creating a routine and persists its native UI action", async () => {
@@ -95,7 +95,7 @@ it("dismisses a native proposal without creating a routine and persists its nati
 
   expect(request).not.toHaveBeenCalled();
   expect(record).toHaveBeenCalledWith({ type: "routine_dismiss", toolCallId: "call_native_present_2" });
-  expect(complete).toHaveBeenCalledWith("dismissed");
+  expect(complete).toHaveBeenCalledWith({ status: "dismissed" });
 });
 
 it("rejects incomplete routine proposals before calling the native endpoint", async () => {
