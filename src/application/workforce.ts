@@ -997,6 +997,7 @@ export class Workforce {
         return session;
       });
     }
+    const instructions = await presentationInstructions();
     let tools = await this.agents.sessionTools(agentId, this.responsibility(employee));
     // OpenAI supports a shared memory store and independent history together.
     // Ordinary workforce sessions use that native combination; the owner does not choose a learning mode.
@@ -1038,7 +1039,7 @@ export class Workforce {
         agentId, tools: tools.map(tool => tool.type === "mcp" && tool.server_label === "aicafe" && tool.transport.type === "http"
           ? { ...tool, transport: { ...tool.transport, headers: { ...tool.transport.headers, [presentationScopeHeader]: binding } } } : tool).concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
           .concat(assignment.hosted === false ? [hostedTaskTool] : []),
-        businessVault, instructions: [this.responsibility(employee), await presentationInstructions()].join("\n\n"),
+        businessVault, instructions,
         metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
         input: assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
@@ -1649,13 +1650,13 @@ export class Workforce {
         return value;
       } } : {}),
       ...(toast ? { toast: {
-        operations: async () => {
+        locations: async () => {
           const employee = await current();
-          return (await toast(employee.business_id)).operations();
+          return (await toast(employee.business_id)).locations();
         },
-        read: async (input) => {
+        read: async (operation, input) => {
           const employee = await current();
-          return (await toast(employee.business_id)).read(input);
+          return (await toast(employee.business_id)).read(operation, input);
         },
       } } : {}),
       releaseResponse: (response) => withCurrent(async (employee, connection) => {
@@ -1782,7 +1783,7 @@ export function configuredWorkforce() {
   const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, templateId, employeeInstructions,
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, templateId,
         { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? routineFunctions : undefined }),
       store,
       grantSecret,
