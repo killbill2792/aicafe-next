@@ -1470,3 +1470,97 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   expect((await proof()).children.filter(c=>c.parent===root)).toHaveLength(1);
   await capture(page,"on-demand-parent-completed",testInfo);
 });
+
+
+test("native routine proposal Add uses the existing endpoint with stable retries; Dismiss persists without creating work", async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  await signIn(page);
+  const composer = page.locator(".aui-composer-root textarea");
+  const send = async (message) => { await composer.fill(message); await composer.press("Enter"); };
+
+  await send("Hello");
+  await expect(page.getByText("I'll post what I find here, even if you close the app.", { exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+
+  const routineRequests = [];
+  await page.route("**/api/workforce/*/routines", async (route) => {
+    if (route.request().method() !== "POST") { await route.continue(); return; }
+    routineRequests.push({ url: route.request().url(), body: route.request().postDataJSON() });
+    if (routineRequests.length === 1) {
+      // The server creates the native routine, but the browser loses the acknowledgement.
+      // The second Add must reuse the same idempotency receipt rather than create a duplicate.
+      const response = await route.fetch();
+      await route.fulfill({ response, status: 502, body: JSON.stringify({ message: "Simulated lost Add acknowledgement" }) });
+      return;
+    }
+    await route.continue();
+  });
+
+  await send("Fixture native routine Add proposal");
+  const addMessage = page.locator('[data-slot="aui_assistant-message-root"]')
+    .filter({ hasText: "I found a recurring stock check worth setting up." }).last();
+  await expect(addMessage.getByRole("button", { name: "Add", exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(addMessage.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
+  await expect(addMessage).toContainText("Want me to follow through?");
+  await capture(page, "routine-proposal-add", testInfo);
+
+  const messageCount = await page.locator('[data-slot="aui_assistant-message-root"]').count();
+  let conversationPosts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(new URL(request.url()).pathname)) conversationPosts++;
+  });
+
+  const firstFailure = page.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/routines") && response.status() === 502);
+  await addMessage.getByRole("button", { name: "Add", exact: true }).click();
+  await firstFailure;
+  await expect(addMessage.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+
+  const employeeId = new URL(routineRequests[0].url).pathname.split("/").at(-2);
+  const expectedRoutinePath = "/api/workforce/" + employeeId + "/routines";
+  const secondSuccess = page.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/routines") && response.status() !== 502);
+  const interactionSaved = page.waitForResponse((response) =>
+    response.url().endsWith("/widget-interactions") && response.request().method() === "POST" && response.ok());
+  const routineList = page.waitForResponse((response) =>
+    response.request().method() === "GET" && new URL(response.url()).pathname === expectedRoutinePath);
+  await addMessage.getByRole("button", { name: "Add", exact: true }).click();
+  const added = await secondSuccess;
+  expect(added.ok()).toBe(true);
+  await interactionSaved;
+  const list = await routineList;
+  const saved = await list.json();
+  expect(saved.routines.filter((routine) => routine.name === "Weekly stock review")).toHaveLength(1);
+  expect(routineRequests).toHaveLength(2);
+  expect(routineRequests[0].body.requestId).toBe(routineRequests[1].body.requestId);
+  expect(routineRequests[0].body).toMatchObject({ type: "periodic", name: "Weekly stock review", expression: "0 9 * * 1", timezone: "America/Los_Angeles" });
+  expect(conversationPosts).toBe(0);
+  expect(await page.locator('[data-slot="aui_assistant-message-root"]').count()).toBe(messageCount);
+  await expect(addMessage.getByRole("status")).toContainText("Added “Weekly stock review” to Luna's routines.");
+  await capture(page, "routine-proposal-added", testInfo);
+
+  await page.reload();
+  const addedAgain = page.locator('[data-slot="aui_assistant-message-root"]')
+    .filter({ hasText: "I found a recurring stock check worth setting up." }).last();
+  await expect(addedAgain.getByRole("status")).toContainText("Added “Weekly stock review” to Luna's routines.", { timeout: 30000 });
+
+  await send("Fixture native routine Dismiss proposal");
+  const dismissMessage = page.locator('[data-slot="aui_assistant-message-root"]')
+    .filter({ hasText: "I found a supplier credit check worth scheduling." }).last();
+  await expect(dismissMessage.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible({ timeout: 30000 });
+  const requestsBeforeDismiss = routineRequests.length;
+  const dismissedReceipt = page.waitForResponse((response) =>
+    response.url().endsWith("/widget-interactions") && response.request().method() === "POST" && response.ok());
+  await dismissMessage.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await dismissedReceipt;
+  await expect(dismissMessage.getByRole("status")).toHaveText("Dismissed: Supplier invoice check.");
+  expect(routineRequests).toHaveLength(requestsBeforeDismiss);
+  await capture(page, "routine-proposal-dismissed", testInfo);
+
+  await page.reload();
+  const dismissedAgain = page.locator('[data-slot="aui_assistant-message-root"]')
+    .filter({ hasText: "I found a supplier credit check worth scheduling." }).last();
+  await expect(dismissedAgain.getByRole("status")).toHaveText("Dismissed: Supplier invoice check.", { timeout: 30000 });
+  await expect(dismissedAgain.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+});
