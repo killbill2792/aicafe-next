@@ -9447,13 +9447,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Existing chart journey now checks actual native --dg-c1 against inherited --chart-1, not merely visible chart."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing shipped glow/theme journey checks actual inherited primary foreground contrast >=4.5:1 for dark custom accent in both explicit and system-dark. Temporarily vary the existing employee CSS token; no alternative implementation inserted."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129",
-          "after": "44076270f296af1a61595b0e5b1749a97f6a6dc81d40a44d2c7aa3e87237732c"
+          "after": "cacdf68c5ae96194ed620c45befb9f736b77fc3a303ca3043de341cad57b324c"
         }
       ]
     },
@@ -9594,18 +9598,22 @@
         {
           "path": "src/presentation/design/index.css",
           "observation": "Native upstream packages/diagrammatic/package.json at current upstream version 0.0.4 exports diagrammatic/shadcn.css; inspected src/shadcn.css maps --chart-1…5, foreground, border and background into data-dg tokens. Import existing native bridge once, and inherit --chart-1 from native conversation root. No custom chart style, new dependency or renderer. Actual package resolution and browser check pending."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Codex P2 e5da337 discussion_r4834809980: dark accent #1A1A1A with black foreground fails contrast. Normalize only the existing primary token with CSS relative OKLCH lightness floor and chroma cap plus native color-mix fallback for both system and explicit dark. No additional theme state or renderer."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/presentation/design/index.css",
           "before": "92a536129bb4a808375c2eca9a13fe84b33f11541c5de32d5f2bc100098584be",
-          "after": "dfd4d59435ed5280d846aaca22369ef21fcbaa8654bf685464579825c508a7ce"
+          "after": "f4e2acf2572b056af4ad2dae88c5cb5466c03531150f1fb26877b2ae49b1a4a4"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/index.css",
           "before": "1cc60da839e5654c16069b995bf7bd223270a9337dd0a537f12b86c3294e45bf",
-          "after": "8ddfa9c38a685ef1eb4e851ba3d3276d37d2249028fcb9149802e5626a1536e6"
+          "after": "b414774dc77cdc7b576fe87554fca20aabf7404630b7d6764ef61df340af6180"
         },
         {
           "id": "artifact:src/presentation/design/generative-ui-tokens.css",
@@ -9656,6 +9664,39 @@
           "id": "transport:src/presentation/workspace-data.tsx",
           "before": "02a6b12dd545facbdf8ba98119c439d0c1f7911852fa9f2b278406843867e126",
           "after": "7e486d6427a023edd8ef4d9b381b1c8c6e2d2913204fc12c78a6a763f1d76992"
+        }
+      ]
+    },
+    {
+      "id": "retire-long-routine-read-fence-dec7",
+      "title": "Complete existing short authorization fence migration for native routine reads",
+      "owner": "application",
+      "necessity": "Historical #9 introduced shared row locks after real revoked membership and employee-grant races. #11/#12 relaxed selected provider paths after connection starvation; #13 merge 95157ae contained withEmployeeEvidence yet workforce-http.ts still held a withEmployeeRead transaction during native session pagination and routine fetch. Current routine list and detail still use it. No reason found in historical evidence to keep a remote-read lock after the #13 migration.",
+      "ownership": "Existing Workforce.withEmployeeEvidence admits owner/employee by row version, releases database connection for provider reads, and revalidates before delivering. Native OpenAI routine and session IDs remain authoritative. Owner mutations, local read lock and current grant/revocation checks preserved.",
+      "replacementImpact": "Replace only two remote read call sites; native employeeSessionIds uses existing short pool query when no connection supplied. No new authorization engine, table, pool, dependency or provider protocol. Existing routine write and revocation semantics unchanged. Exact regression evidence pending.",
+      "authorization": "Owner requested complete native consolidation. No database migration, production operation or merge.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Existing #13 PostgreSQL row-version evidence with OpenAI native reads",
+          "reference": "https://github.com/killbill2792/aicafe-next/pull/13",
+          "result": "Reuse the existing admission/delivery implementation rather than retain transaction through remote SDK calls."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "The two remote GET routes now call withEmployeeEvidence; local GET employee and routine mutation paths retain existing authority. Compare #13 merge 95157ae and current source. Existing employeeSessionIds accepts absent connection and store.employeeRequests uses pool.query; no long control transaction."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "c290581b99aae7bd67f8b9e6f778a40175dc7220e5aa504cd5029b9f4cdf6ff4",
+          "after": "f2d3fbdbcb5ba87094fe88c1a31ec1f05ce0536f41ba2af982fa4b3b3748cbdd"
         }
       ]
     }
