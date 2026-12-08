@@ -731,9 +731,11 @@ test("native hosted computer grants access, signs in privately, streams executio
   const thread = page.locator(".aui-thread-root");
   await expect(thread.getByText("https://reports.example.test")).toBeVisible({timeout: 30000});
   await expect(pane).toHaveCount(0);
-  await expect(page.getByRole("button", {name:"Allow origin",exact:true})).toHaveCount(1);
-  await captureBoth(thread.getByRole("button", { name: "Allow origin" }), "computer-permission-in-chat");
-  await thread.getByRole("button", { name: "Allow origin" }).click();
+  const websiteAccess=thread.getByRole("group",{name:"Website access",exact:true});
+  await expect(websiteAccess).toHaveCount(1);
+  await expect(websiteAccess.getByRole("button",{name:"Dismiss",exact:true})).toBeVisible();
+  await captureBoth(websiteAccess.getByRole("button",{name:"Add",exact:true}), "computer-permission-in-chat");
+  await websiteAccess.getByRole("button",{name:"Add",exact:true}).click();
   await expect(thread.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
   await thread.getByLabel("Sign-in method").selectOption("email");
   const code = thread.getByLabel("Verification code", { exact: true });
@@ -746,7 +748,7 @@ test("native hosted computer grants access, signs in privately, streams executio
   await page.getByRole("button",{name:"Open computer",exact:true}).click();
   await expect(pane).toBeVisible({timeout:30000});
   await expect(computer).toBeVisible();
-  await expect(computer.getByRole("button",{name:"Allow origin"})).toHaveCount(0);
+  await expect(computer.getByRole("group",{name:"Website access",exact:true})).toHaveCount(0);
   await expect(computer.getByRole("button",{name:"Submit securely"})).toHaveCount(0);
   await expect(pane.getByAltText("Agent browser activity")).toBeVisible();
   expect(await pane.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
@@ -1191,6 +1193,8 @@ test("mobile composer remains stable: streamed text stays visible through the re
   await expect(page.getByText(finalText, { exact: true })).toHaveCount(1);
   await expect(composer).toHaveValue("Please also check the invoice");
   await noHorizontalScroll(page);
+  await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:input})).toHaveCount(1);
+  await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:input}).locator(".aui-user-message-content")).toBeInViewport({ratio:1});
   await capture(page, "native-stream-reconnect-" + mode, testInfo);
   await expect.poll(async () => (await readProof()).settledReads).toBeGreaterThanOrEqual(1);
   expect(await readProof()).toMatchObject({ completed: true, inputs: 1, terminalTextEvents: mode === "saved-only" ? 0 : 2 });
@@ -1458,9 +1462,11 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   const thread=page.locator(".aui-thread-root");
   await expect(thread.getByText("https://reports.example.test")).toBeVisible({timeout:45000});
   await expect(pane).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Allow origin",exact:true})).toHaveCount(1);
+  const websiteAccess=thread.getByRole("group",{name:"Website access",exact:true});
+  await expect(websiteAccess).toHaveCount(1);
+  await expect(websiteAccess.getByRole("button",{name:"Dismiss",exact:true})).toBeVisible();
   await capture(page,"on-demand-native-origin-in-chat",testInfo);
-  await thread.getByRole("button",{name:"Allow origin"}).click();
+  await websiteAccess.getByRole("button",{name:"Add",exact:true}).click();
   await expect.poll(async()=> (await proof()).resultKeys.length,{timeout:30000}).toBe(before.resultKeys.length+1);
   const afterFirst=await proof(),child=afterFirst.children.find(c=>c.parent===root);
   expect(child).toBeTruthy();
@@ -1476,6 +1482,9 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   if(await pane.isVisible())await pane.getByRole("button",{name:desktop(testInfo)?"Close":"Back",exact:true}).click();
   await expect(page.getByText("Reused the same browser session.",{exact:true})).toBeVisible({timeout:30000});
   await send("Fixture ordinary follow-up");
+  await expect(page.getByText("Fixture ordinary follow-up",{exact:true})).toBeVisible();
+  await expect(page.locator("[data-slot=aui_assistant-message-root]").last()).toContainText("I'll post what I find here, even if you close the app.",{timeout:30000});
+  await expect(page.getByRole("button",{name:"Stop",exact:true})).toHaveCount(0,{timeout:30000});
   await expect.poll(async()=> (await proof()).rootCalls).toBe(afterSecond.rootCalls);
   expect((await proof()).children.filter(c=>c.parent===root)).toHaveLength(1);
   await capture(page,"on-demand-parent-completed",testInfo);
