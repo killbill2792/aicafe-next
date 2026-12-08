@@ -53,7 +53,7 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await capture(page, "home-dark", testInfo);
 });
 
-test("answers a decision from home and sees it in the conversation", async ({ page }, testInfo) => {
+test("owner decision lifecycle: Home answer persists; ordinary chat cannot settle another native question", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   const deck = page.locator(".deck");
@@ -61,7 +61,22 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   const deckCard = deck.locator('[data-aui="card"]').first();
   await expect(deckCard).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(deckCard).toHaveCSS("padding-left", "0px");
-  await expect(deck.locator('[data-aui="button"]').first()).toHaveCSS("background-color", /rgb\(11, 11, 10\)|rgb\(244, 244, 242\)/);
+  const primaryButton = deck.locator('[data-aui="button"][data-aui-style="primary"]').first();
+  await expect(primaryButton).toBeVisible();
+  // Resolve the actual inherited native palette in the browser, including
+  // relative OKLCH colors, rather than assuming the retired ink background.
+  const themeColors = await primaryButton.evaluate(button => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--primary)";
+    probe.style.color = "var(--primary-foreground)";
+    button.append(probe);
+    const expected = {background: getComputedStyle(probe).backgroundColor, text: getComputedStyle(probe).color};
+    probe.remove();
+    const actual = getComputedStyle(button);
+    return {expected, actual:{background:actual.backgroundColor,text:actual.color}};
+  });
+  expect(themeColors.actual.background).toBe(themeColors.expected.background);
+  expect(themeColors.actual.text).toBe(themeColors.expected.text);
   const question = await deck.locator('[data-aui="card-title"]').first().textContent();
   await capture(page,"owner-question-pending",testInfo);
   await deck.locator('[data-aui="button"]').first().click();
@@ -81,11 +96,9 @@ test("answers a decision from home and sees it in the conversation", async ({ pa
   await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
   await capture(page,"owner-question-answered",testInfo);
-});
-
-test("a chat reply leaves a decision open; only the owner's answer on it settles it", async ({ page }, testInfo) => {
-  test.skip(!desktop(testInfo));
-  await signIn(page);
+  // This phase needs the preceding confirmed answer; do not depend on another
+  // independently scheduled test mutating the shared provider fixture.
+  await page.goto(url() + "/");
   const waiting = async () => Number((await page.locator(".lede b").textContent()).match(/\d+|One/)?.[0].replace("One", "1") ?? 0);
   await expect.poll(waiting).toBe(2);
   const before = await waiting();
@@ -1276,6 +1289,13 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect.poll(()=>requests.length).toBe(1);
   await expect(reply.getByRole("img",{name:"Fixture external image"})).toBeVisible();
   await expect(reply.locator(".aui-md")).not.toHaveCount(0);
+  const answerTheme = await reply.evaluate(el => {
+    const style=getComputedStyle(el);
+    return {primary:style.getPropertyValue("--primary").trim(), foreground:style.getPropertyValue("--primary-foreground").trim(), employee:style.getPropertyValue("--emp").trim()};
+  });
+  expect(answerTheme.primary).not.toBe("");
+  expect(answerTheme.foreground).not.toBe("");
+  expect(answerTheme.employee).not.toBe("");
   await expect(reply.locator('[data-gf-spec="fixture_bound_result"]')).toHaveCount(1);
   await expect(reply.locator('[data-gf-widget="fixture_local_state"]')).toHaveCount(1);
   const reasoning=reply.locator('[data-slot="reasoning-trigger"]');
