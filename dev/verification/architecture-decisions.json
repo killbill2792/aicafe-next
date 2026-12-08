@@ -9776,6 +9776,136 @@
           "after": "6e6b2037da495bd12a0d1a0ee2b02b80834f32c9ec5cab4be7c6f3f340e576a9"
         }
       ]
+    },
+    {
+      "id": "team5-common-synthetic-vendor-acceptance",
+      "title": "Common synthetic vendor acceptance through existing MCP",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Exact-scoped test fixtures and recorded provider/MCP integration only. Native ManagedAgents approval transport and existing Toast client are reused; simulated supplier grants and delivery are test doubles. No memory callbacks remain in this Toast-only fixture; native personal memory is covered by the integrated #47 acceptance. No production authorization, connector, dependency or runtime contract added. Current-main baseline 85d2d60e04cfdc6d88a64bcb396db6d97a2972a2. All assertions require fresh GitHub Actions verification. Second synthetic vendor identity, explicit modifier observations and labor time-entry source evidence extend the existing recorded MCP journey only; no actual shared DB/grant or semantic learning proof. Temporary combined draft verification includes frozen #43 and its exact test-only scope declarations; no Team5-owned production capability. Reconcile #43 8797ce4 registered migration and source-link contract, replacing provisional candidate DDL. One authoritative schema and no product changes by Team5.",
+      "evidence": [
+        {
+          "path": "dev/verification/team5-toast-fixture.cjs",
+          "observation": "Synthetic Toast HTTP, pagination, stock and staged follow-up. A second independent restaurant supplies distinct product/modifier IDs and worked-hour observations; no assumed recipe quantities."
+        },
+        {
+          "path": "dev/verification/team5-supplier-fixture.cjs",
+          "observation": "Synthetic supplier negative controls and independent receipt readback."
+        },
+        {
+          "path": "tests/team5/toast-mcp.test.mjs",
+          "observation": "Existing native approval SDK event, denied/mismatched/replayed requests, single supplier effect, distinct sessions and fresh Toast inventory; no fake memory callbacks or custom lesson MCP. Personal memory is covered by #47 native-session acceptance. Recorded provider only, not live owner authorization."
+        },
+        {
+          "path": "docs/handoffs/team5.md",
+          "observation": "Current-main reconciliation and test-double limitations."
+        },
+        {
+          "path": "dev/verification/team5-supplier-fixture.cjs",
+          "observation": "Synthetic supplier receiving quantity/pack and physical opening/closing observations are separate from ordered nominal liters and Toast availability; no production connector or scheduler."
+        },
+        {
+          "path": "dev/verification/architecture-scope.json",
+          "observation": "Preserve all prior Team5 and Team4 explicit non-runtime test classifications in one combined acceptance branch; exact owner-app artifact is identical and assigned once."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/handoffs/team5.md",
+          "before": null,
+          "after": "84c79a6bf3b2f7ee2bfa4d30616dc36bbff3d4d9d33343306ac322fa8744dc21"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "4290712ef11c0623b8fb2f0145229f976ef4244d09f4450362ac88a5b76ce2e1",
+          "after": "61aa72f72a98041935f5a4f49bd7561f1ea72744a96ec057065643b6ecf2d2fb"
+        },
+        {
+          "id": "artifact:dev/verification/team5-supplier-fixture.cjs",
+          "before": null,
+          "after": "2ecb459f06055144cb1d1bc2c939401c010b716c0e03b9b3a20ad8a4fb417031"
+        },
+        {
+          "id": "artifact:dev/verification/team5-toast-fixture.cjs",
+          "before": null,
+          "after": "36b25647e3a18d94aac19a30e86494febbb683047935cc0e36f2dfe3ddf164a0"
+        },
+        {
+          "id": "artifact:docs/handoffs/team5.md",
+          "before": null,
+          "after": "84c79a6bf3b2f7ee2bfa4d30616dc36bbff3d4d9d33343306ac322fa8744dc21"
+        },
+        {
+          "id": "artifact:tests/team5/toast-mcp.test.mjs",
+          "before": null,
+          "after": "e814e9ff4c285456875968a6319284185275d047d904c31d66a6a8ed0422179c"
+        }
+      ]
+    },
+    {
+      "id": "team5-real-workforce-vendor-grant-fence",
+      "title": "Exercise actual Toast evidence through existing disposable workforce grant and MCP response boundary",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Extend the existing scoped PostgreSQL test, using its existing database and actual application-role WorkforceStore, official MCP transport and employee route. No new DB setup, runner, production code or runtime contract. Vendor and Supabase REST transport are synthetic; native provider provisioning and shared knowledge are not claimed. Preserve original callback-level grant tests. Current-head CI required. Reconcile merged #40 and pinned #43 as an explicit test dependency, not release; preserve both database regressions and load exact #43 fixture schema once. The owner browser failure has an ambiguous page-global key target; observe chosen composer focus and actual POST acknowledgement, retaining all original UI assertions. Exact-head CI required. Consume exact #43 shared contract within the existing vendor/grant test; actual owner membership from disposable DB, owner correction through existing HTTP, historical/active recipe, distinct actual source GUIDs and checked pinned concepts, unknown oat, non-inventory experience and replacement. No new product logic, runtime, or model-driven competence claim. Extend the same integrated journey through actual owner conversation creation, prompt_user result, native approval dispatch and supplier effect/readback using existing recorded SDK and supplier fixture. No product code, new runtime, workflow or supplier connector. Recorded provider requests and evaluator-selected actions are not model reasoning. Refine the recorded payload to the existing Assistant UI form/action vocabulary and native declared external MCP tool. Verify actual persisted native creation receipt and same-request replay without duplicate provider creation. Integrate exact #43 8797ce4 registered migration, native source links and pagination; retain all existing #43 tests and Team5 owner clarification/approval/lifecycle. Real Toast item/modifier and timeEntry IDs through native MCP and owner scoped readback; no new product code. Consume #43 0ba216d 7/7 green including Windows portability and actual CAS/retirement tests. Repair observed Node-only missing server-only marker with existing Toast test's Vitest mock, keeping production encryption and guard unchanged. Extend native recorded one-time automation transport through actual owner routines HTTP, native SDK and persisted creation receipt with idempotent retry. Recorded due event independently observes receiving and current authorized stock while no owner input is dispatched; owner returns to actual conversation history. No scheduler/runtime addition or live execution claim. Owner-authorized completion of #43 narrow integration proof: consume exact 6acd154 and extend existing Team5 test with explicit owner-confirmed recipe ingredient identity, actual source-derived pack/receipt/order IDs, direct persisted links and independent replacement recall/re-read. No production change or inference claim.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Two independently scoped employee rows and memberships use the actual application role. Both receive distinct stock observations through the real Toast connector/employee MCP route. Bidirectional wrong-location denial precedes vendor transport. Revoke and restore a real membership during a successful vendor fetch; a new revoked call and the materialized in-flight response must return empty 401; fresh reads succeed for both tenants. No model calls or owner-route provisioning claim. CI pending."
+        },
+        {
+          "path": "dev/verification/team5-toast-fixture.cjs",
+          "observation": "Reuses existing synthetic vendor HTTP, separate restaurant and bearer identities, not a replacement connector."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Preserve #40 mobile/desktop test; chosen-employee test now checks menu closure, enabled send, explicit composer focus and native create acknowledgement before all original rendering assertions. No retries, skipped checks, or product change. Root cause not yet established."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Complete two-day Toast pages and actual worked-hour entries through existing employee route; owner correction 8 to 7.5 fl oz via workforce HTTP; modifier-separated theoretical usage only; selective café-owned recall after contributor replacement, RLS independent persisted-row assertions; no native colleague execution. Exact-head CI pending."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Missing recipe/quantity/conversion/counts are surfaced via recorded native prompt_user; real owner route dispatch and history return answer, stale/foreign answers denied. Scoped native session credential and receipt, owner deny/approve and revoked-owner denial, mismatched/replayed action rejection from recorded provider, exactly one supplier effect and independent delivered receipt plus fresh Toast availability; no causal waste inference or autonomous follow-up. CI required."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Recorded form matches existing app-fixture-script.cjs Card/Input/action/$input vocabulary; blank oat/pack/count data remains unknown. Native session retains recorded synthetic supplier tool declaration (no actual supplier MCP connection); exact provider approval type, wrong turn and stale reply rejection, real stored session receipt and same-ID replay."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Structured links derive from actual returned vendor identities and released FoodOn/O*NET identifiers; cross-tenant/location negative controls, historical/current recipe source links, explicit pages/owner parity, fresh role direct source lookup and immutable persisted links. Actual supplier and prompt recorded evidence retained. No automatic model mapping or autonomous competence claim."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Pinned FoodOn espresso class is available as reference only; do not classify whole latte as espresso or infer its actual ingredient recipe. Exact espresso-reference recall stays empty; verified owner milk and observed substitution classification remain separate."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Actual synthetic receipt pack and count reads support compatible-unit reconciliation 192+384-260=316 fl oz, theoretical use 300 and unexplained 16; ordered nominal liters are not treated as receipt quantity; no waste inference. CI required."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "One existing work-session fixture and actual schedule dispatch/receipt, foreign-owner denial, one native creation on replay. Recorded due event not early/not duplicated, actual scoped MCP stock and supplier delivery/count readback, no owner message during recorded execution, real owner history with receipt ID and foreign-owner denial. Not live provider timing or model intelligence. CI required."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Actual owner native prompt result supplies source-derived ingredient ID, independent vendor pack/receipt/count reads verify identity, current grant-bound MCP stores only durable source links, exact retry, lexical relation and exact scoped lookup, foreign denial, historical absence, replacement source-linked re-read, independent DB persisted attribution, current receipt nominal unit-rate and observed/theoretical variance. All new results require exact-head CI."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "031775834349be96ae2832c62dc22e05d07b07abf52d878630f676d62709c349",
+          "after": "92ef01deafd9b79caf4ba96e25385310f9e55c99a918925a31abf918390b70a0"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "7224decfac765fef4a05a174bd3836befabec7166f55af98cb4ed58446bbf83b",
+          "after": "3024a58d4104c746e61018d262174860e473fc7e1ad95edb626e04f8f2663ce6"
+        }
+      ]
     }
   ]
 }
