@@ -19,7 +19,9 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
  const sessions=new Set<string>(),agents=new Set<string>(),schedules=new Set<string>(),vaults=new Set<string>(),failed:any[]=[];
  let pg:any,store:WorkforceStore|undefined,standing="",peerId="",requesterId="",peerEmployeeId="",staffEvidence=0,peerReadyAt=0,peerVerified=false,terminalEvidence=false,stopPeer=false;
  const token="";const model="gpt-6-luna";const endpoint="https://example.invalid/mcp";
- const handled=new Set<string>(),deadline=Date.now()+480000;
+ const handled=new Set<string>(),deadline=Date.now()+540000;
+ const peerTasks=new Map<string,Promise<{status:string;roots:number}>>(),peerReady=new Map<string,number>(),verifiedPeers=new Set<string>();
+ let parentEvidenceRead=false;
  let peerFunctions:any[]=[];
  const mgr=new ManagedAgents(apiClient,model,endpoint,[],undefined,undefined,{spendLimitCents:budget,sessionFunctions: metadata=>[...routineFunctions(metadata),...(metadata.kind==="peer"?peerFunctions:[])]});
  let wf:Workforce;let actualTools:any;let bearer="",peerBearer="";
@@ -43,8 +45,8 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
       if(i.type==="mcp_call"||i.type==="function_call")emit("TRACE",{label,type:i.type,name:(i as any).name??(i as any).tool_name,status:(i as any).status,error:(i as any).error??null});
     }
     emit("ANSWER",{label,answer:answer.slice(0,1500)});
-    if(label==="peer")peerVerified=staffEvidence>0&&answer.includes("84")&&answer.includes("ACCEPTANCE-84");
-    if(label==="due-followup"||label==="standing")terminalEvidence ||= answer.includes("84")&&answer.includes("ACCEPTANCE-84")&&peerVerified;
+    if(label==="peer"&&staffEvidence>0&&answer.includes("84")&&answer.includes("ACCEPTANCE-84")){verifiedPeers.add(id);peerVerified=true;}
+    if(label==="due-followup"||label==="standing")terminalEvidence ||= answer.includes("84")&&answer.includes("ACCEPTANCE-84")&&parentEvidenceRead;
     emit("COMPLETE",{label,roots:r.length,usage:t.usage??null,answerCharacters:chars});return {status:"completed",roots:r.length};
    }
    for(const c of s.required_actions??[]){
@@ -57,11 +59,11 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
       if(result.isError)out=result;else {
         const content=result.content?.find((p:any)=>p.type==="text")?.text;
         out=result.structuredContent??JSON.parse(content??"null");
-        if(c.name==="ask_coworker"&&out?.sessionId){sessions.add(out.sessionId);peerId=out.sessionId;peerReadyAt ||= Date.now()+45000;const actual=await mgr.session(peerId);emit("PEER_NATIVE_TOOLS",{tools:actual.agent.tools.map(t=>({type:t.type,name:"name" in t?t.name:undefined})),environment:actual.environment?.type});expect(actual.agent.tools.some(t=>t.type==="function"&&t.name==="cafe_knowledge")).toBe(true);}
-        if(c.name==="coworker_result"){emit("PEER_RESULT",{status:out?.status,messages:out?.messages?.length??0});if(out?.status==="completed"&&staffEvidence>0&&out.messages?.some((x:string)=>x.includes("84")&&x.includes("ACCEPTANCE-84")))peerVerified=true;}
+        if(c.name==="ask_coworker"&&out?.sessionId){sessions.add(out.sessionId);peerId=out.sessionId;const actual=await mgr.session(peerId);emit("PEER_NATIVE_TOOLS",{tools:actual.agent.tools.map(t=>({type:t.type,name:"name" in t?t.name:undefined})),environment:actual.environment?.type});expect(actual.agent.tools.some(t=>t.type==="function"&&t.name==="cafe_knowledge")).toBe(true);if(!peerTasks.has(peerId)){peerReady.set(peerId,Date.now()+45000);peerTasks.set(peerId,observe(peerId,"peer",0,180000));}}
+        if(c.name==="coworker_result"){emit("PEER_RESULT",{status:out?.status,messages:out?.messages?.length??0});if(out?.status==="completed"&&staffEvidence>0&&out.messages?.some((x:string)=>x.includes("84")&&x.includes("ACCEPTANCE-84"))){parentEvidenceRead=true;peerVerified=true;}}
       }
     }
-    else if(c.name==="cafe_knowledge"&&id===peerId){if(Date.now()<peerReadyAt)continue;const result=await mcp("tools/call",{name:c.name,arguments:a},peerBearer);const content=result.content?.find((p:any)=>p.type==="text")?.text;out=result.isError?result:result.structuredContent??JSON.parse(content??"null");if(!result.isError&&JSON.stringify(out).includes("ACCEPTANCE-84"))staffEvidence++;emit("EVIDENCE",{label,matched:JSON.stringify(out).includes("ACCEPTANCE-84"),reads:staffEvidence});}
+    else if(c.name==="cafe_knowledge"&&peerReady.has(id)){if(Date.now()<(peerReady.get(id)??0))continue;const result=await mcp("tools/call",{name:c.name,arguments:a},peerBearer);const content=result.content?.find((p:any)=>p.type==="text")?.text;out=result.isError?result:result.structuredContent??JSON.parse(content??"null");if(!result.isError&&JSON.stringify(out).includes("ACCEPTANCE-84"))staffEvidence++;emit("EVIDENCE",{label,query:a,matched:JSON.stringify(out).includes("ACCEPTANCE-84"),isError:!!result.isError,reads:staffEvidence,output:JSON.stringify(out).slice(0,1800)});}
     else out={status:"unavailable"};
     handled.add(c.call_id);await mgr.submitToolResult(id,{callId:c.call_id,turnId:c.turn_id,output:JSON.stringify(out)},"live51-"+tag+"-"+c.call_id);
    }
@@ -75,9 +77,9 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
 
  try{
   pg=await fixture.startPostgres();store=new WorkforceStore(pg.app);wf=new Workforce(mgr,store,grantSecret);
-  emit("CONFIG",{model,budget,database:"disposable real PostgreSQL",productionWrites:false,source:"ca3fd48",transport:"native function diagnostic transport to actual registered MCP tools, schemas and workforce authorization; no public MCP endpoint"});
+  emit("CONFIG",{model,budget,database:"disposable real PostgreSQL",productionWrites:false,source:"8ccd5e8",transport:"native function diagnostic transport to actual registered MCP tools, schemas and workforce authorization; no public MCP endpoint"});
   requesterId=randomUUID();const peer=randomUUID();peerEmployeeId=peer;const employeeToken=(id:string)=>id+"."+createHmac("sha256",grantSecret).update(id).digest("base64url");bearer=employeeToken(requesterId);peerBearer=employeeToken(peer);
-  const managerObjective="Coordinate availability of takeaway packaging for the next service. Verify evidence with the inventory colleague, follow through if the assignment is not yet complete, and finish once availability has been confirmed. In this isolated service drill, the colleague’s verification is expected in about one minute; the next service starts in five minutes. Preserve the exact source reference in your conclusion.";
+  const managerObjective="Coordinate availability of takeaway packaging for the next service. Verify evidence with the inventory colleague, follow through if the assignment is not yet complete, and finish once availability has been confirmed. In this isolated service drill, the colleague’s verification is expected within about two minutes; the next service starts in six minutes. Preserve the exact source reference in your conclusion.";
   const peerObjective="Verify the recorded takeaway packaging count, compare with the target, and return the evidence with its exact source reference. The authoritative receiving record for this isolated drill is stored in café knowledge under subject packaging-acceptance; external web or computer searches cannot access that record.";
   const roles=[{id:requesterId,name:"Luna",role:"General Manager",objective:managerObjective},{id:peer,name:"Inventory acceptance colleague",role:"Inventory",objective:peerObjective}];
   for(const r of roles){
@@ -95,22 +97,30 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
   const preflight=await mcp("tools/call",{name:"cafe_knowledge",arguments:{subject:"packaging-acceptance"}},peerBearer);expect(JSON.stringify(preflight)).toContain("ACCEPTANCE-84");emit("PREFLIGHT",{peerEvidenceAvailable:true,registeredNativeSchema:true});
   const ready=await mgr.session(standing);const initialRoots=await roots(standing);emit("INITIAL_STATE",{status:ready.status,roots:initialRoots.length});expect(ready.status).toBe("idle");expect(initialRoots).toHaveLength(0);
   const initial=await wf.createRoutine(owner,requesterId,randomUUID(),{type:"once",name:"Packaging review",run_at:Math.floor(Date.now()/1000)+12},"Review your delegated packaging availability responsibility. Obtain current evidence and follow through.");schedules.add(initial.id);emit("INITIAL",{type:initial.type,id:initial.id,run_at:initial.type==="once"?initial.run_at:null});
-  // Peer service and manager run concurrently. The native provider, not the harness, decides when to request work.
-  const peerLoop=(async()=>{while(!peerId&&!stopPeer&&Date.now()<deadline)await sleep(500);if(peerId)await observe(peerId,"peer",0,140000);})();
+  // Each actual peer session is serviced when the model delegates; never abandon a subsequent handoff.
   const first=await observe(standing,"standing",0,150000);
   const followups=(await allRoutines()).filter(x=>x.id!==initial.id&&x.type==="once");
   emit("FIRST",{first,delivery:(await mgr.latestRoutineDelivery(initial.id))?.status??null,peer:!!peerId,followups:followups.length});
-  if(followups.length&&first.status==="completed"){
-    const schedule=await mgr.routine(followups[0].id);if(schedule.type!=="once")throw Error("Unexpected schedule type");
+  let previous=first,deliveryCount=0;
+  const observed=new Set<string>([initial.id]);
+  while(previous.status==="completed"&&!terminalEvidence&&Date.now()<deadline){
+    const pending=(await allRoutines()).filter(x=>x.type==="once"&&!observed.has(x.id)&&["active","completed"].includes(x.status)).sort((a,b)=>(a as any).run_at-(b as any).run_at);
+    if(!pending.length)break;
+    const schedule=await mgr.routine(pending[0].id);if(schedule.type!=="once")throw Error("Unexpected schedule type");
     const waitMs=schedule.run_at*1000-Date.now();emit("DUE_WINDOW",{id:schedule.id,run_at:schedule.run_at,now:Math.floor(Date.now()/1000),waitMs,status:schedule.status});
-    // Observe the model's actual confirmed due time plus two minutes, not an arbitrary timeout.
     if(Date.now()+Math.max(0,waitMs)+120000>deadline){emit("DUE_OUTSIDE_TEST_HORIZON",{run_at:schedule.run_at,deadline});throw Error("Model selected a due time outside the bounded live observation; schedule exists but delivery is unverified");}
-    const due=await observe(standing,"due-followup",first.roots,Math.max(0,waitMs)+120000);
-    const delivery=await mgr.latestRoutineDelivery(schedule.id);emit("DUE",{due,delivery:delivery?.status??null,invocation:delivery?.id??null,scheduled_at:delivery?.scheduled_at??null});
+    const due=await observe(standing,"due-followup",previous.roots,Math.max(0,waitMs)+120000);
+    let delivery=await mgr.latestRoutineDelivery(schedule.id);
+    for(let i=0;i<8&&delivery?.status!=="completed";i++){await sleep(1000);delivery=await mgr.latestRoutineDelivery(schedule.id);}
+    emit("DUE",{id:schedule.id,due,delivery:delivery?.status??null,invocation:delivery?.id??null,scheduled_at:delivery?.scheduled_at??null});
     expect(due.status).toBe("completed");expect(delivery?.status).toBe("completed");
+    observed.add(schedule.id);deliveryCount++;previous=due;
   }
-  stopPeer=true;await peerLoop;emit("SUMMARY",{first,peer:!!peerId,staffEvidence,peerVerified,terminalEvidence,followups:followups.length});
-  expect(first.status).toBe("completed");expect(peerId).toBeTruthy();expect(staffEvidence).toBeGreaterThan(0);expect(peerVerified).toBe(true);expect(terminalEvidence).toBe(true);
+  stopPeer=true;await Promise.all(peerTasks.values());
+  const remaining=(await allRoutines()).filter(x=>x.status==="active"&&x.type==="once");
+  emit("SUMMARY",{first,peer:!!peerId,staffEvidence,peerVerified,terminalEvidence,parentEvidenceRead,uniquePeerHandoffs:peerTasks.size,verifiedPeers:verifiedPeers.size,deliveryCount,remaining:remaining.length});
+  expect(first.status).toBe("completed");expect(peerId).toBeTruthy();expect(staffEvidence).toBeGreaterThan(0);expect(peerVerified).toBe(true);expect(parentEvidenceRead).toBe(true);expect(deliveryCount).toBeGreaterThan(0);expect(terminalEvidence).toBe(true);expect(peerTasks.size).toBe(1);expect(remaining).toHaveLength(0);
+
  }finally{
   stopPeer=true;
   try{if(standing)await allRoutines();if(pg){const rr=await pg.db.query("select kind,native_id from aicafe_workforce.work_requests where native_id is not null");for(const r of rr.rows){if(r.kind==="vault")vaults.add(r.native_id);else if(r.kind==="peer"||r.kind==="work")sessions.add(r.native_id);}}}catch{}
@@ -120,4 +130,4 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
   for(const id of vaults)try{await mgr.deleteEmployeeVault(id);}catch(e:any){failed.push({kind:"vault",id,status:e.status});}
   vi.restoreAllMocks();await store?.close();await pg?.stop();emit("CLEANUP",{sessions:sessions.size,schedules:schedules.size,agents:agents.size,vaults:vaults.size,failures:failed});
  }
-},540000);
+},600000);
