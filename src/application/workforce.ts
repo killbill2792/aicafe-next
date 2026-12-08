@@ -888,7 +888,9 @@ export class Workforce {
   private async learningResources(employee: Employee, memoryScope: LearningScope, historyScope: LearningScope,
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>): Promise<LearningStores> {
     const owner = delegatedOwner(employee);
-    const result = await this.store.lock([employee.business_id, employee.id], async connection => {
+    const lockKeys = [employee.business_id, employee.id];
+    if (historyScope === "shared") lockKeys.push("shared-work-history:" + employee.business_id);
+    const result = await this.store.lock(lockKeys, async connection => {
       const authorize = () => this.store.transaction(connection, async () => {
         await verifyRequester(connection);
         await this.dispatchEmployee(connection, owner, employee.id);
