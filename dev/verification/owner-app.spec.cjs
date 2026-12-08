@@ -1073,6 +1073,36 @@ test("shipped composer glow rotates only while running and honors reduced motion
   const theme=await page.evaluate(()=>{const s=getComputedStyle(document.documentElement);return {primary:s.getPropertyValue("--primary").trim(),brand:s.getPropertyValue("--accent").trim(),background:s.getPropertyValue("--background").trim(),surface:s.getPropertyValue("--surface").trim()};});
   expect(theme.primary).toBe(theme.brand);
   expect(theme.background).toBe(theme.surface);
+  // Exercise both explicit and system dark themes using the actual existing
+  // Coffee bean/dark custom accent. No alternative stylesheet is injected.
+  const contrast=async()=>page.locator(".aui-thread-root").evaluate(root=>{
+    const probe=document.createElement("span");
+    probe.style.backgroundColor="var(--primary)";
+    probe.style.color="var(--primary-foreground)";
+    root.append(probe);
+    const style=getComputedStyle(probe);
+    const canvas=document.createElement("canvas");canvas.width=canvas.height=1;
+    const ctx=canvas.getContext("2d");
+    const luminance=color=>{
+      ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);
+      const values=[...ctx.getImageData(0,0,1,1).data].slice(0,3).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+      return 0.2126*values[0]+0.7152*values[1]+0.0722*values[2];
+    };
+    const a=luminance(style.backgroundColor),b=luminance(style.color);probe.remove();
+    return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+  });
+  const prior=await page.locator(".aui-thread-root").evaluate(el=>{const value=el.style.getPropertyValue("--emp");el.style.setProperty("--emp","#1A1A1A");return value;});
+  try {
+    await page.emulateMedia({colorScheme:"dark"});
+    await expect.poll(contrast).toBeGreaterThanOrEqual(4.5);
+    await page.evaluate(()=>document.documentElement.setAttribute("data-theme","dark"));
+    await page.emulateMedia({colorScheme:"light"});
+    await expect.poll(contrast).toBeGreaterThanOrEqual(4.5);
+  } finally {
+    await page.evaluate(()=>document.documentElement.removeAttribute("data-theme"));
+    await page.locator(".aui-thread-root").evaluate((el,value)=>{if(value)el.style.setProperty("--emp",value);else el.style.removeProperty("--emp");},prior);
+    await page.emulateMedia({colorScheme:"light"});
+  }
   await capture(page,"shipped-glow-and-theme",testInfo);
 });
 
