@@ -9423,13 +9423,37 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Owner requested native reference first. Native-only control exercises pending generation, actual cancellation abort and next send; existing real-app fixture measures DOM identity, duplicate Sending label, scroll and held cancellation request across first/follow-up sends. No result claimed until exact-head browser run."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "After retaining test-only baseline at 0d4ca79, remove the status OR from the latency assertion. Only native composer Cancel sending/Stop or native message indicator satisfies pre-ack state; fail if a generic application pill appears. No passing result claimed."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129",
-          "after": "b8b84ae31ec5ef31c39d3cf552a93d805f4ea2e86ad537b02f08f8ed8c644a2c"
+          "after": "e75cd2788c8e533b9ab229d967f8bed05fcea21723a9ccb7eb127fd3ccfacf74"
+        }
+      ]
+    },
+    {
+      "id": "retire-generic-conversation-status-dec7",
+      "title": "Remove duplicate conversation status presentation",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Delete redundant Sending and Waiting for your input status projection. Existing native Composer and message/tool state retain ownership. Keep separate employee pause/resume business state. No transport, runtime, provider, dependency or contract changes.",
+      "evidence": [
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Historical #25 contract already assigns composer and tool/human state to Assistant UI. Merged #45 retained extra ConversationStatus. Remove generic labels and unused selectors, keep employee state only. Native cancel and task tray untouched. Candidate tests pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "fc3bf1fc4cf3e69b3bffbb4be8c0ae92374c7c3f0b302e5cfcd58cdc72dc66cf",
+          "after": "0d666c1c15afb7c82fd93a55cbb51b8b4d88d50c869d186798b07d4bd92b2a2b"
         }
       ]
     }
