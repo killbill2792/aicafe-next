@@ -1507,7 +1507,8 @@ test("native routine proposal Add uses the existing endpoint with stable retries
   const messageCount = await page.locator('[data-slot="aui_assistant-message-root"]').count();
   let conversationPosts = 0;
   page.on("request", (request) => {
-    if (request.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(new URL(request.url()).pathname)) conversationPosts++;
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() === "POST" && pathname.startsWith("/api/managed-conversations/") && !pathname.endsWith("/widget-interactions")) conversationPosts++;
   });
 
   const firstFailure = page.waitForResponse((response) =>
