@@ -12,6 +12,7 @@
 @import "./system.css" layer(app);
 @import "./generative-ui.css" layer(app);
 @import "./generative-ui-tokens.css" layer(app);
+@import "diagrammatic/shadcn.css" layer(app);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "tw-animate-css";
 @import "tw-shimmer";
