@@ -137,6 +137,31 @@ it("uses native session authorization, automations and input idempotency", async
     request_id: "native-approval", response: { type: "mcp_tool_call", decision: "deny" } }] });
 });
 
+it("continues one native session with only new messages and never resends transcript history", async () => {
+  const events: Record<string, unknown>[] = [];
+  const sessionId = "native-state-session";
+  const client = new OpenAI({
+    apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      const path = new URL(String(request)).pathname;
+      if (init?.method === "GET" && path.endsWith("/" + sessionId))
+        return Response.json({ id: sessionId, status: "idle", agent: { model: "configured-model", tools: [] } });
+      if (init?.method === "POST" && path.endsWith("/events")) {
+        events.push(JSON.parse(String(init.body)));
+        return new Response(null, { status: 202 });
+      }
+      throw new Error("Unexpected native session request " + path);
+    },
+  });
+  const agents = new ManagedAgents(client, "configured-model", "https://cafe.test/api/employee-mcp");
+  await agents.steer(sessionId, [{ type: "input_text", text: "What changed in today's sales?" }], "turn-one");
+  await agents.steer(sessionId, [{ type: "input_text", text: "And what explains the margin?" }], "turn-two");
+  expect(events).toEqual([
+    { events: [{ type: "agent.session.input.message", input: [{ role: "user", content: [{ type: "input_text", text: "What changed in today's sales?" }] }] }] },
+    { events: [{ type: "agent.session.input.message", input: [{ role: "user", content: [{ type: "input_text", text: "And what explains the margin?" }] }] }] },
+  ]);
+});
+
 it("never attaches the business credential to a changed MCP origin", async () => {
   const client = new OpenAI({
     apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,

@@ -106,4 +106,36 @@ export const TOAST_READ_ENDPOINTS:readonly ToastReadOperation[] = [
   {"endpoint": "era/v1/payout/{reportRequestGuid}", "path": "/era/v1/payout/{reportRequestGuid}", "doc": "https://doc.toasttab.com/openapi/analytics/operation/getPayoutSettledDateReportingData/", "scope": "id", "source": "era/v1/payout/day"},
   {"endpoint": "era/v1/payout/payments/{reportRequestGuid}", "path": "/era/v1/payout/payments/{reportRequestGuid}", "doc": "https://doc.toasttab.com/openapi/analytics/operation/getPayoutPaymentsReportingData/", "scope": "id", "source": "era/v1/payout/payments/day"},
   {"endpoint": "era/v1/payout/sales-date/{reportRequestGuid}", "path": "/era/v1/payout/sales-date/{reportRequestGuid}", "doc": "https://doc.toasttab.com/openapi/analytics/operation/getPayoutSalesDateReportingData/", "scope": "id", "source": "era/v1/payout/sales-date/day"},
-];
+ ];
+ 
+// OpenAI Agents API performs native MCP tool discovery for supported models.
+// Publish supported location-scoped GETs as fixed tools so the model loads only
+// relevant provider operations instead of reading an endpoint catalogue.
+const locationFamilies = /^(orders|menus|config|labor|cashmgmt|stock|kitchen|packaging|restaurant-availability|ordermgmt-config)\//;
+export const TOAST_LIVE_READ_OPERATIONS = TOAST_READ_ENDPOINTS.filter(op =>
+  op.scope !== "unsupported" && op.scope !== "era_request" &&
+  (locationFamilies.test(op.endpoint) || op.endpoint === "restaurants/v1/restaurants/{restaurantGUID}"));
+
+export function toastReadToolName(endpoint: string) {
+  return "toast_" + endpoint.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "").toLowerCase();
+}
+
+const dateFormat="ISO-8601 with milliseconds and numeric offset, e.g. 2018-11-14T01:00:00.000-0000; URL encoding handled by transport.";
+const dayFormat="Business date in yyyymmdd, using restaurant closeout hour.";
+const orderParameters={
+  businessDate:dayFormat,startDate:"Inclusive modified timestamp. "+dateFormat,
+  endDate:"Exclusive modified timestamp. "+dateFormat,
+  page:"One-based page number (first page 1).",pageSize:"Integer 1–100."
+};
+export const TOAST_READ_REQUEST_CONTRACTS:Readonly<Record<string,unknown>>={
+ "orders/v2/ordersBulk":{query:orderParameters,selection:"Either one businessDate (opened/promised business day), or both startDate and endDate (order modification time; not order creation time). Historical modified-date intervals at most one month, requests spaced 5–10 seconds.",pagination:"Follow the provider Link response header rel=next using the returned nextPageQuery. This endpoint has no last link or total-result-count header; absence of rel=next is terminal even when the current page is full.",response:"Array of Order objects with checks, selections, payments and other original source fields."},
+ "config/v2/menuItems":{query:{lastModified:dateFormat},pagination:"Use pageToken from the prior Toast-Next-Page-Token response header. Absence of the header is terminal.",response:"Array of MenuItem objects with their original source fields."},
+ "kitchen/v1/published/prepStations":{query:{lastModified:dateFormat},pagination:"Use pageToken from the prior Toast-Next-Page-Token response header. Absence of the header is terminal.",response:"Array of PrepStation objects with their original source fields."},
+ "orders/v2/orders":{query:orderParameters,deprecated:true,response:"Array of order identifiers, not detailed orders."},
+ "labor/v1/timeEntries":{query:{businessDate:dayFormat,startDate:"Inclusive clock-in timestamp. "+dateFormat,endDate:"Exclusive clock-in timestamp. "+dateFormat,modifiedStartDate:dateFormat,modifiedEndDate:dateFormat,includeArchived:"Boolean string true/false; applicable to clock-in date ranges.",includeMissedBreaks:"Boolean string true/false; includes reported missed breaks in breaks array.",timeEntryIds:"One entry identifier (GUID)."},selection:"One businessDate, both startDate and endDate, both modifiedStartDate and modifiedEndDate, or timeEntryIds. Date range at most one month.",response:"Array of TimeEntry objects; inDate/outDate, businessDate, regularHours, overtimeHours, hourlyWage, employeeReference, breaks (paid, missed, waived, inDate, outDate), deleted, tips. Not a payroll register."},
+ "labor/v1/shifts":{query:{startDate:dateFormat,endDate:dateFormat},selection:"Both dates; period at most one month.",response:"Scheduled shifts, not actual clock-in and break records."},
+ "labor/v1/employees":{query:{},response:"Employee records for verified restaurant."},
+ "cashmgmt/v1/deposits":{query:{businessDate:dayFormat},response:"Deposits recorded during one business day."},
+ "cashmgmt/v1/entries":{query:{businessDate:dayFormat},response:"Cash entries recorded during one business day."}
+};
+
