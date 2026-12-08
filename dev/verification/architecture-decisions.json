@@ -10154,12 +10154,12 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "8627dab330f6462ae7f62be73c4d7e76b014957a4e7d904d9feba7abea1da4e0",
-          "after": "34dc383ee85263118681fa9a8bcf97af19a96e625afb26846d3c0040c24a3526"
+          "after": "8d7bcd4cb3eeb46113dce3813c059aed9c06b210102b7d8b76665eda39c993a3"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "eca4d5f1a8d79268003e3c0531b2b999a33a3390bc43641d073b7f6965dad8cd",
-          "after": "646228244f24cfe60305e4c972d896130e40639ba580865c43a3b1acbf6714ee"
+          "after": "a8f259cc980838ad22e2133f48480ba326cb7a751d914aa3b6dffb8d51e5c680"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
