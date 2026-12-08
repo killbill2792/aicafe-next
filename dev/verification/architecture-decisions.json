@@ -9941,7 +9941,7 @@
         {
           "id": "architecture-proposal:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "1bb0cfba728335a8b64362962971914035606b44"
+          "after": "df8e6d5c2a1a95ee427f9f70e861fb4e1d07f78d0ce812921b7d3b37b6cfc481"
         },
         {
           "id": "architecture-proposal:docs/native-initiative-live-research.md",
@@ -9971,7 +9971,7 @@
         {
           "id": "artifact:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "1bb0cfba728335a8b64362962971914035606b44"
+          "after": "df8e6d5c2a1a95ee427f9f70e861fb4e1d07f78d0ce812921b7d3b37b6cfc481"
         },
         {
           "id": "artifact:docs/native-initiative-live-research.md",
@@ -9997,15 +9997,15 @@
           "observation": "Only the Bombadil browser test deadline changes from 8s to 30s. The broken fixture must still produce the real visibleTitle property violation (exit 2); the corrected fixture must still pass and produce an independent local action receipt."
         },
         {
-          "path": "GitHub Actions run 48064676570",
-          "observation": "The macos-15 integrated-toolkit log reports the driver time limit while waiting for driver and a disconnected Runtime.evaluate channel; the expected invariant was not observed. The matching Ubuntu job passed."
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "The existing CI matrix runs the Bombadil smoke on macos-15 and Ubuntu. GitHub Actions run 48064676570 shows macos-15 disconnecting while waiting for the driver before the expected invariant could be observed; the matching Ubuntu job passed. The smoke test keeps the same pinned browser and assertions; only its driver deadline changes to 30 seconds."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/bombadil-smoke.cjs",
-          "before": "bbf61df4b53a3b5fd25d14b1543fd82143bf19a9",
-          "after": "9ac5c1619f7da5dae3bd83e25f86bc63ac79a062"
+          "before": "f52219d1d3da98e5f53cd99bb689ee506a00a0617b3ffe6dcb2c73bfa7f6fee5",
+          "after": "2c8097b5b743841c981cc625ae5799c6a16a62eef03e85937cb91e801140a7a8"
         }
       ]
     },
@@ -10017,74 +10017,115 @@
       "evidence": [
         {
           "path": "src/presentation/rich.tsx",
-          "observation": "Assistant UI renderGenerativeUI receives a dispatch callback. routine_add validates the native proposal, derives a stable UUID from the native toolCallId and proposal, and calls the existing owner-authorized routine POST endpoint. routine_dismiss creates no routine. Both outcomes are recorded through Assistant UI's existing native interaction callback."
+          "observation": "The native present renderer is retained. Its action dispatch accepts only routine_add/routine_dismiss, validates the proposed schedule, derives a deterministic retry UUID from employee + native tool-call ID + proposal, calls the existing authenticated workspace request transport, and records the confirmed result through Assistant UI's native interaction callback."
         },
         {
           "path": "src/application/workforce-http.ts",
-          "observation": "The existing POST /api/workforce/:employeeId/routines route remains unchanged and calls Workforce.createRoutine; it is the only Add execution route."
+          "observation": "The existing POST /api/workforce/:employeeId/routines endpoint remains the only Add execution route; it calls Workforce.createRoutine and is not duplicated or changed by this PR."
         },
         {
           "path": "src/application/workforce.ts",
-          "observation": "The existing routine creation path validates owner authority and employee state, stores a stable work-request receipt, reconciles uncertain provider acknowledgements, and invokes the native automations API. The existing native present interaction receipt now accepts Add/Dismiss for a completed present MCP call."
+          "observation": "The existing routine creation path validates owner authority and employee state, stores a stable work-request receipt, reconciles uncertain provider acknowledgements, and invokes the OpenAI native automations API. The employee instruction paragraphs and standing reminder now distinguish completed questions, delegated work and new owner-approved commitments."
         },
         {
           "path": "src/application/conversations.ts",
-          "observation": "The existing bounded /widget-interactions route accepts only matching toolCallId action snapshots, now including routine_add and routine_dismiss; no new API route or storage table is added."
+          "observation": "The existing /widget-interactions route accepts bounded action snapshots only when toolCallId matches a completed native present MCP call; the existing owner-authorized read/write boundary is reused."
         },
         {
           "path": "src/presentation/managed-conversation-adapter.ts",
-          "observation": "The existing Assistant UI native interaction callback persists Add/Dismiss through the same authorized interaction route and exposes saved snapshots to the native present renderer for reload-safe state."
+          "observation": "Assistant UI's existing native interaction callback persists Add/Dismiss through the same authorized route and exposes the saved snapshot to the native present renderer for reload-safe state."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "The owner-facing outcome says ordinary questions complete and go idle, optional recurring commitments use Add/Dismiss, optional offers do not use blocking prompt_user, and the agent asks whether to follow through and reports one concise verified result."
         },
         {
           "path": "src/ai/managed-agents.ts",
-          "observation": "The existing OpenAI native automations tool remains available for already-delegated autonomous follow-ups. The upstream grant has no documented per-create approval switch; the limitation is recorded rather than hidden behind a custom policy engine."
+          "observation": "The native automations grant remains for autonomous delegated follow-ups. Phase 1/2 research records the absence of a documented per-create approval setting; no custom scheduler or policy engine is added."
+        },
+        {
+          "path": "docs/native-initiative-live-research.md",
+          "observation": "Records the installed Assistant UI/OpenAI SDK versions, native present/action and automation contracts, limitations of synthetic earlier tests, and the evidence that motivated the existing endpoint reuse."
         }
       ],
       "changes": [
         {
-          "id": "artifact:src/presentation/rich.tsx",
-          "before": "e9d99538be07982df6101f3de8e8d32aca84a348",
-          "after": "a9d66d5e00fcf43b0ee82e6c3fcc6a4dc70fba9f"
-        },
-        {
-          "id": "artifact:src/presentation/rich.test.tsx",
-          "before": "2b16a579634da5f43d4bf14dd859f707bcc3799a",
-          "after": "0a661348ff888c17607159ad880c810967bd2aa0"
-        },
-        {
-          "id": "artifact:src/application/workforce.ts",
-          "before": "c66bc94600810157c32d45c813a8ee3f8369049c",
-          "after": "9fff8f28914902c7158072278930f792f4be905f"
-        },
-        {
-          "id": "artifact:src/application/generative-ui.ts",
-          "before": "1e471eaf2ccc3d57e475e0a998b9caf8169676fc",
-          "after": "cfb1831bb191e3a792bd9eebd6646211c529b320"
-        },
-        {
-          "id": "artifact:src/presentation/team.tsx",
-          "before": "f88a7bb3b3e2332e1fc17ad696c56a07a94cadef",
-          "after": "5a0d783de5da10ee80ab19408a8e8cabe20e5318"
-        },
-        {
-          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
-          "before": "0fb4596792bd6f362566dc569bf67d8cb88aca73",
-          "after": "17dbacd20c8f4f5fd9682f99e1c0b6f87cc562a5"
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "3ff7fefc90e1427ab161d917980758529dc8076d4da336d207075e7c7538a9e9",
+          "after": "6d0d329e2136f1ae3c7542212f9ef80d14140b4e507295601a552b7dd4a01082"
         },
         {
           "id": "artifact:src/application/conversations.ts",
-          "before": "6fbb7db1bfd7a83b9dae311e048db239f7119ee3",
-          "after": "0a782db3a2e3498a1e4ccb28cf8b1cb56b6c5119"
+          "before": "46f4d61cc8e7e40493fe7f0cc760b1ed825312a21f756bc38bc5f6e62baf39aa",
+          "after": "61bbbdb011f4a9bb9dc835820e76c9dfec009afdb460e08a50f03fdfa8197d30"
         },
         {
-          "id": "artifact:src/application/conversations.test.ts",
-          "before": "f207bcc8364606f76d32a2d1849d983522801c7d",
-          "after": "11768e6523aacd3e86a8811e435db5b9d37ed9a5"
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "4b4e9d3d6694026b831cd64f291d45dbc271ba812dfc69915e16c665a549b4de",
+          "after": "3494cb6c7dbe54fcd3af1a537edd246701dc1e35b2fc3b6eff6cb5dfa7506121"
         },
         {
-          "id": "artifact:docs/native-initiative-acceptance.md",
+          "id": "artifact:src/application/workforce.ts",
+          "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
+          "after": "c43d85bf76e8b4e63b3c07c9f0cd0a18a3414726b6b06ba6158e066d4f52897e"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "3f39ea88e0b3b1e1ae2c56e4c27a15965719d1f4688e7441da793725a79ff75a",
+          "after": "2613b0ef9e348495006acb62ac6a93e10d2f660b7254478eca424e630d02dcae"
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "47bd8a6f0991f07ecc2f82036681ceba5a064a7ecb825fe12303f5eb6d06a389",
+          "after": "74622e68ccabc5b3fed013acd59b2ab5a2ad54d7a26d6fb6c1e9882cffff20e2"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "1f58c0376c81e772d8ceedd0a0d18cbcef62bc1304d0684038b357f095581013",
+          "after": "37038a13879afa5b93fc7cefc3b57e2e831b65cdb6fa5284affdf12d8a9e97a8"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "5065ec9baf01da3bb9d74243cc57361cb9ceef7623b756df7ee5e87d252d0e6b",
+          "after": "8df1dcbf365f039becad0e8c575f9e8b20c9fc4d597971d7e3288f4866aa031d"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "140a239be39b13058e8df8bf6084da7244d1ddf2b312ae2e8c1ee74b50ccc943",
+          "after": "a2181e51c7b73b1ba1fcf726a59ee886ab559d3492f5ab27b7c2e7beb9a290c7"
+        },
+        {
+          "id": "transport:src/presentation/rich.tsx",
           "before": null,
-          "after": "1bb0cfba728335a8b64362962971914035606b44"
+          "after": "6038bf6571e21a48c22f8ec541db8032444656e477f0f18f9fa9249ccb094e20"
+        }
+      ],
+      "owner": "application",
+      "necessity": "The prior exact-head Codex P1 established that the completed native present card's Add action returned an inert payload and never invoked the existing owner-authorized routine endpoint. Option B is required to make Add create the owner's selected routine without another model turn while Dismiss creates none.",
+      "ownership": "Application owns current owner membership, employee authorization and idempotent work-request receipts; Assistant UI 0.0.13 owns native present rendering, action dispatch and interaction recording; OpenAI Managed Agents owns native automation scheduling and execution. This change connects those existing authorities without transferring ownership or creating a second scheduler.",
+      "replacementImpact": "Replace the inert present-action pass-through with a small dispatch bridge to the existing POST /api/workforce/:employeeId/routines route. Persist Add/Dismiss using the existing authorized widget-interactions route and table. Replace the broad global employee initiative wording and align the standing reminder/profile copy. Keep the native daily standing routine as the existing authorized wake-up for delegated work, and keep the native automations grant for already-delegated follow-ups; neither is a second custom initiative engine. No new route, database table, scheduler, approval engine, classifier or runtime is added.",
+      "authorization": "The bridge obtains employee identity from the selected native Assistant UI thread metadata and uses the authenticated workspace request transport. The existing routine endpoint rechecks owner membership, employee ownership/state and stable request receipt before calling the provider scheduler. Add uses a deterministic request UUID derived from employee, native tool-call identity and proposal; retries reuse the same receipt. Dismiss only records a bounded interaction on the matching completed native present call and never invokes routine creation. The provider's native automations grant has no documented create-only owner-approval switch; that limitation is explicit, and delegated agent-owned follow-ups remain available.",
+      "capabilities": [
+        "conversation-presentation",
+        "identity-and-session-mapping",
+        "managed-scheduling-and-recovery",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI native present and action dispatch (installed @assistant-ui/generative-ui 0.0.13)",
+          "reference": "https://www.assistant-ui.com/docs/tools/generative-ui",
+          "result": "Reuses the upstream present renderer and native action dispatch. The application supplies only the smallest owner-authorized endpoint bridge; the existing interaction callback persists the result for reload. No replacement renderer or action framework is introduced."
+        },
+        {
+          "name": "Assistant UI native tool interaction recording",
+          "reference": "https://www.assistant-ui.com/docs/tools/tool-ui",
+          "result": "Reuses the existing unstable interaction callback and existing widget_interactions persistence, extended only to accept Add/Dismiss on a completed native present call. No new persistence table or custom state machine."
+        },
+        {
+          "name": "OpenAI Managed Agents API native automations (installed OpenAI SDK 7.71.0)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "The existing Workforce.createRoutine path invokes the provider-native scheduler after owner authorization and stores its native receipt. The built-in automations tool remains available for already-delegated agent-owned follow-ups; the upstream tool has no documented per-create owner-approval switch."
         }
       ]
     }
