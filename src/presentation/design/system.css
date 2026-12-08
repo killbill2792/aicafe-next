@@ -175,12 +175,6 @@ svg.i.sm{width:16px;height:16px}
 .tag.mute{background:var(--raised);color:var(--fg-2)}
 
 /* ---------- composer (Assistant UI ComposerPrimitive) ---------- */
-.composer{background:var(--surface);border:1px solid var(--line-strong);border-radius:24px;box-shadow:0 1px 2px rgba(0,0,0,.04);transition:border-color .15s, box-shadow .15s}
-.composer:focus-within{border-color:color-mix(in oklab,var(--fg) 30%,var(--line-strong));box-shadow:0 0 0 4px color-mix(in oklab,var(--accent) 12%,transparent)}
-.composer textarea{display:block;width:100%;border:0;outline:0;background:transparent;resize:none;padding:14px 18px 4px;font-size:16px;line-height:1.5;max-height:200px;min-height:52px}
-.composer textarea::placeholder{color:var(--fg-3)}
-.composer .bar{display:flex;align-items:center;gap:4px;padding:6px 8px 8px 8px}
-.composer .bar .grow{flex:1}
 .chip-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px 0 6px;border-radius:999px;font-size:13.5px;color:var(--fg-2);border:1px solid var(--line)}
 .chip-btn:hover{background:var(--raised);color:var(--fg)}
 .send{width:36px;height:36px;border-radius:50%;background:var(--ink);color:var(--on-ink);display:grid;place-items:center}
@@ -198,10 +192,6 @@ svg.i.sm{width:16px;height:16px}
 
 /* ---------- thread (Assistant UI ThreadPrimitive / MessagePrimitive) ---------- */
 .thread{padding-block:28px 48px;display:flex;flex-direction:column;gap:28px}
-.msg-user{align-self:flex-end;max-width:min(85%,560px);background:var(--raised);padding:10px 16px;border-radius:20px 20px 6px 20px;font-size:16px;line-height:1.55;white-space:pre-wrap}
-.msg-ai{display:flex;flex-direction:column;gap:12px;min-width:0}
-.msg-ai .head{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg-3);flex-wrap:wrap}
-.msg-ai .head b{color:var(--fg);font-weight:600;font-size:14px}
 .prose{font-size:16px;line-height:1.65;min-width:0}
 .prose p{margin:0 0 10px}
 .prose p:last-child{margin-bottom:0}
@@ -362,7 +352,6 @@ textarea.input{line-height:1.55;resize:vertical;min-height:96px}
 
 
 /* ---------- material & depth layer ---------- */
-@property --ang{syntax:"<angle>";inherits:false;initial-value:0deg}
 html{scrollbar-color:var(--line-strong) transparent}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
 .main{position:relative;isolation:isolate}
@@ -382,10 +371,6 @@ html{scrollbar-color:var(--line-strong) transparent}
 .av{background:radial-gradient(120% 120% at 30% 18%,color-mix(in oklab,var(--c) 38%,var(--surface)) 0%,color-mix(in oklab,var(--c) 13%,var(--surface)) 72%);box-shadow:inset 0 1px 0 var(--hl),inset 0 0 0 1px color-mix(in oklab,var(--c) 30%,transparent),0 1px 2px rgba(0,0,0,.06)}
 .av .st{border-color:var(--rail)}
 /* composer: the one glossy object */
-.composer{border:0;border-radius:28px;background:linear-gradient(180deg,var(--surface),color-mix(in oklab,var(--surface) 96%,var(--fg)));box-shadow:var(--elev-2);transition:box-shadow .2s var(--ease),transform .2s var(--ease)}
-.composer:focus-within{border:0;box-shadow:0 0 0 1px color-mix(in oklab,var(--fg) 22%,transparent),inset 0 1px 0 var(--hl),0 0 0 5px color-mix(in oklab,var(--accent) 10%,transparent),0 18px 44px -14px rgba(0,0,0,.28)}
-.composer.live{background:linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--ang),var(--amb-warm),var(--accent),var(--amb-rose),var(--amb-warm)) border-box;border:1px solid transparent;animation:orbit 3.2s linear infinite;box-shadow:inset 0 1px 0 var(--hl),0 0 32px -6px var(--amb-warm),0 0 48px -10px var(--amb-cool)}
-@keyframes orbit{to{--ang:360deg}}
 .send{background:linear-gradient(180deg,var(--ink-top),var(--ink) 70%);box-shadow:inset 0 1px 0 var(--ink-hl),0 1px 2px rgba(0,0,0,.25),0 4px 12px -4px rgba(0,0,0,.35);transition:transform .12s var(--ease),opacity .15s}
 .send:disabled{background:var(--fill);box-shadow:none}
 .send:not(:disabled):active,.btn:active,.chip-btn:active,.suggest button:active{transform:scale(.96)}
@@ -411,7 +396,6 @@ html{scrollbar-color:var(--line-strong) transparent}
 .artifact-chip:hover{background:var(--surface);box-shadow:var(--elev-2);transform:translateY(-1px)}
 .artifact-chip .ic{background:linear-gradient(180deg,var(--raised),var(--fill));box-shadow:inset 0 1px 0 var(--hl),0 0 0 1px var(--edge)}
 .decision{border:0;background:linear-gradient(180deg,var(--surface),color-mix(in oklab,var(--surface) 97%,var(--fg)));box-shadow:var(--elev-2);border-radius:18px}
-.msg-user{background:var(--fill);box-shadow:inset 0 1px 0 var(--hl-soft)}
 .handoff,.working-pill{background:var(--fill)}
 .working-pill button{border:0;background:var(--surface);box-shadow:var(--elev-1)}
 .workref{border-color:var(--line-strong)}
@@ -444,7 +428,6 @@ html{scrollbar-color:var(--line-strong) transparent}
 @keyframes greet{from{background-position:100% 0}to{background-position:0 0}}
 /* entrances */
 .scroll > .col{animation:rise .32s var(--ease) both}
-.thread > .msg-user:last-child,.thread > .msg-ai:last-child{animation:rise .3s var(--ease) both}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}}
 .panel{animation:slidein .26s var(--ease) both}
 @keyframes slidein{from{opacity:0;transform:translateX(12px)}}
@@ -461,10 +444,7 @@ html{scrollbar-color:var(--line-strong) transparent}
 .mark .st.paused{background:var(--warn)}
 .mark .st.working::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--good);opacity:.5;animation:ping 1.8s ease-out infinite}
 .bubble{background:var(--bubble);border-radius:26px;padding:13px 20px;align-self:flex-start;max-width:100%;box-shadow:inset 0 1px 0 var(--hl-soft)}
-.msg-ai{align-items:flex-start;gap:10px}
 .bubble .prose > :first-child{margin-top:0}
-.msg-ai > .rich{align-self:stretch}
-.msg-user{background:linear-gradient(180deg,color-mix(in oklab,var(--emp) 84%,#fff),var(--emp) 75%);color:#fff;border-radius:26px;padding:12px 20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 6px 18px -8px color-mix(in oklab,var(--emp) 70%,transparent)}
 .meta-line{align-self:center;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--fg-3);padding:4px 0}
 .meta-line b{color:var(--fg-2);font-weight:600}
 .intro{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:12vh 0 0}
@@ -473,7 +453,6 @@ html{scrollbar-color:var(--line-strong) transparent}
 .thread .actions{margin-left:6px}
 .composer-wrap .send,.btn.emp{background:linear-gradient(180deg,color-mix(in oklab,var(--emp,var(--ink)) 82%,#fff),var(--emp,var(--ink)) 72%);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 6px 16px -6px color-mix(in oklab,var(--emp,#000) 65%,transparent)}
 .composer-wrap .send:disabled{background:var(--fill);color:var(--fg-3);box-shadow:none}
-.composer-wrap .composer.live{background:linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--ang),var(--emp),transparent 30%,color-mix(in oklab,var(--emp) 50%,var(--amb-warm)) 55%,transparent 80%,var(--emp)) border-box;box-shadow:inset 0 1px 0 var(--hl),0 0 36px -8px color-mix(in oklab,var(--emp) 55%,transparent)}
 .switch.emp[aria-checked="true"]{background:var(--emp)}
 /* floating title + round controls */
 /* Conversation chrome occupies normal flow above Assistant UI’s native scroll viewport. */
@@ -654,7 +633,7 @@ html{scrollbar-color:var(--line-strong) transparent}
 .prose pre{background:var(--raised);border-radius:12px;padding:12px 14px;overflow-x:auto;font-size:13.5px}
 .prose blockquote{margin:0 0 10px;padding-left:12px;border-left:2px solid var(--line-strong);color:var(--fg-2)}
 .prose h1,.prose h2{font-size:17px;font-weight:650;margin:14px 0 6px;letter-spacing:-.01em}
-.prose img,.msg-user img{max-width:100%;border-radius:14px}
+.prose img{max-width:100%;border-radius:14px}
 .fallback-card{max-width:560px}
 .files{display:flex;flex-direction:column;gap:8px;width:100%;max-width:440px}
 .status-line{align-self:flex-start;display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--fg-3);padding:2px 0}
@@ -688,10 +667,6 @@ html{scrollbar-color:var(--line-strong) transparent}
   .working-pill .t{display:none}
   .col{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   .panel-body{padding:16px}
-  .composer.compact{border-radius:26px}
-  .composer.compact textarea{min-height:48px;padding:12px 18px 4px}
-  .composer.compact .bar{display:flex;align-items:center;gap:4px}
-  .composer.compact .bar .grow{flex:1}
   .composer-note{display:none}
   .filters{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding-right:16px}
   .filters button{flex:none}
@@ -716,14 +691,12 @@ html{scrollbar-color:var(--line-strong) transparent}
 .modal.small .btnrow{justify-content:flex-end}
 .attachments{display:flex;flex-wrap:wrap;gap:8px}
 .attachments:empty{display:none}
-.composer .attachments{padding:12px 14px 0}
 .attachment{display:inline-flex;align-items:center;gap:6px;max-width:240px;height:36px;padding:0 6px 0 10px;border-radius:12px;background:var(--raised);font-size:13.5px;color:var(--fg-2)}
 .attachment > span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .attachment.image{height:auto;padding:0;background:none;position:relative}
 .attachment.image img{display:block;max-width:220px;max-height:180px;border-radius:14px;object-fit:cover}
 .attachment.image .icon-btn{position:absolute;top:4px;right:4px;background:var(--surface)}
 .attachment .icon-btn{width:26px;height:26px}
-.msg-user .attachment:not(.image){background:rgba(255,255,255,.18);color:inherit}
 .composer-quote{display:flex;align-items:flex-start;gap:8px;margin:12px 14px 0;padding:8px 6px 8px 12px;border-left:3px solid var(--line-strong);background:var(--raised);border-radius:10px;font-size:14px;color:var(--fg-2)}
 .composer-quote > span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .composer-quote .icon-btn{width:26px;height:26px}
