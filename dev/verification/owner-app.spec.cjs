@@ -1469,8 +1469,10 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   expect((await proof()).children).toHaveLength(before.children.length);
   await expect(page.getByRole("button",{name:"Open computer",exact:true})).toHaveCount(0);
   const rootUrl=page.url();
+  const accepted = page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/managed-conversations/" + root);
   await send("Fixture on-demand browser first");
-  // The signed provider webhook must dispatch while the owner page is disconnected.
+  expect((await accepted).status()).toBe(202);
+  // Disconnect after the actual input is accepted, not during submission. The signed webhook owns subsequent dispatch.
   await page.goto("about:blank");
   await expect.poll(async()=> (await proof()).children.filter(c=>c.parent===root).length,{timeout:30000}).toBe(1);
   await page.goto(rootUrl);

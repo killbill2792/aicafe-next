@@ -9941,7 +9941,7 @@
         {
           "id": "architecture-proposal:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "b44735ae95b1720241bdae51f514dddf51cf55767ea48095883cf2897185353e"
+          "after": "6b6e67cac46608264c78bc2382b656d04ed22169dcfa6efb3eff1e06edc33d72"
         },
         {
           "id": "architecture-proposal:docs/native-initiative-live-research.md",
@@ -9971,7 +9971,7 @@
         {
           "id": "artifact:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "b44735ae95b1720241bdae51f514dddf51cf55767ea48095883cf2897185353e"
+          "after": "6b6e67cac46608264c78bc2382b656d04ed22169dcfa6efb3eff1e06edc33d72"
         },
         {
           "id": "artifact:docs/native-initiative-live-research.md",
@@ -10101,7 +10101,7 @@
         {
           "id": "artifact:src/application/routines.ts",
           "before": null,
-          "after": "59568414dbcd61ac6f75efdab5bf32866e5c1496ba9a8d840619296915d064a5"
+          "after": "02ab59d0ce4d34b990752f369102c7cffdef8feb07732a8b6541f39ae7843f35"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
@@ -10111,7 +10111,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "a5e1e5595e5dbac6d5d74ead484be7118308a5ffa3b62c493db96def470df5a6"
+          "after": "e60bd9193030d1d779d734699e3d7bfcae0c89d171aff371912ee243fc972e96"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -10166,7 +10166,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "7888166d03a969bbfdda6dc446e7b6860cd1964f813168a3553171cb2ebce7f8",
-          "after": "6cf181b7acbc42cc9beb325d183fa6e10d057ef1eb8a02b4fe47b23878d3402d"
+          "after": "78b41b7c735d009e84afa1a693989895bf3d4f679a9c6298879c8b124da7d997"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
