@@ -9905,7 +9905,7 @@
       "title": "Record production token-usage evidence and native capability gates",
       "owner": "ai",
       "disposition": "non-material",
-      "rationale": "This is an evidence-only investigation report. It documents the existing production session usage, native OpenAI capabilities, prior architecture decisions and the exact trace evidence still required. It does not change product architecture, runtime code, prompts, model routing, tool schemas, provider connectors, authorization, session/history behavior, dependencies, public contracts, production settings or business data. It explicitly preserves the existing native Agents API session, caching, compaction, tool-search, PTC and private/shared learning boundaries; no application implementation or token-saving claim is made.",
+      "rationale": "This report records the production usage evidence, the implementation scope now present on this PR branch, the native capability comparison and the request-level measurement still required. The report itself documents rather than introduces runtime behavior; the material runtime change is classified separately in issue-21-native-session-and-toast-tool-reduction-dec8. No production token-saving claim is made before same-question post-merge usage is measured.",
       "evidence": [
         {
           "path": "docs/issue-21-token-usage-findings-dec8.md",
@@ -9921,19 +9921,19 @@
         },
         {
           "path": "src/ai/managed-agents.ts",
-          "observation": "Existing native session, tool discovery and managed execution code is read and documented; no code changed."
+          "observation": "Documents the existing native Agents session and tool-discovery implementation plus the removal of duplicated saved employee responsibility from per-session instructions; the runtime change is covered separately by the material decision."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
-          "after": "f1953bcf84846fc1784d2558dec49c6cdc8b1d4a03c8bbdb932e029e01232ab6"
+          "after": "3dda412b62928fc786710b938c9ff823985d9b8b3b2924196c659c567accf59b"
         },
         {
           "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
-          "after": "f1953bcf84846fc1784d2558dec49c6cdc8b1d4a03c8bbdb932e029e01232ab6"
+          "after": "3dda412b62928fc786710b938c9ff823985d9b8b3b2924196c659c567accf59b"
         }
       ]
     },
@@ -9944,7 +9944,7 @@
       "disposition": "material",
       "necessity": "The production investigation recorded 337,117 logical input tokens, including 84,386 uncached tokens, a 26,820-byte Toast operations catalogue and a 65,539-byte menu-items response. The application also appended the full employee responsibility text to each session even though the same text was already stored on the saved agent; OpenAI explicitly appends session instructions to saved base instructions. Conversation reuse must remain within the existing native Agents API session rather than create a second Responses API transcript owner.",
       "ownership": "OpenAI Managed Agents owns saved employee instructions, per-session additional instructions, durable session history, native compaction, prompt caching and deferred tool discovery. The official MCP SDK exposes read-only Toast operations; the existing thin Toast connector remains responsible only for verified location/permission checks, provider request semantics, pagination and complete source payload preservation.",
-      "replacementImpact": "The model-facing toast_operations catalogue result and generic toast_read endpoint selector are replaced by fixed read-only Toast MCP tools discovered through the Agents API's native MCP discovery. The application no longer returns the 26,820-byte operation catalogue as a tool result. The menu-item collection contract instructs the model to inspect returned fields before requesting individual detail records, while preserving complete provider payloads and pagination. Saved employee responsibility remains on the saved agent as base instructions; each session appends only session-specific presentation guidance, avoiding a repeated responsibility block. Existing native deferred function discovery, tool_search, session state and prompt caching remain in use.",
+      "replacementImpact": "The model-facing toast_operations catalogue result and generic toast_read endpoint selector are replaced by fixed read-only Toast MCP tools discovered through the Agents API's native MCP discovery. The application no longer returns the 26,820-byte operation catalogue as a tool result. No custom tool-selection guidance is added for menu-item detail reads; their historical necessity remains unproven, while provider contracts, complete payloads and pagination are preserved. Saved employee responsibility remains on the saved agent as base instructions; each session appends only session-specific presentation guidance, avoiding a repeated responsibility block. Existing native deferred function discovery, tool_search, session state and prompt caching remain in use. No PTC coaching is added; native PTC remains available by default and unforced.",
       "authorization": "Owner/CTO explicitly directed implementation in PR #53 on 2026-12-08. No production data, credentials, database schema, or live business records were changed.",
       "capabilities": [
         "managed-sessions-and-history",
@@ -9954,7 +9954,7 @@
       "nativeAlternatives": [
         {
           "name": "OpenAI Agents API native MCP discovery",
-          "reference": "https://developers.openai.com/api/docs/guides/tools-tool-search",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
           "result": "The Agents API automatically discovers MCP tools on supported models/providers; MCP tools are deferred natively and do not require a custom catalogue result or an app-owned MCP tool_search wrapper. The Responses API defer_loading instructions do not apply to Agents API MCP servers."
         },
         {
@@ -10042,17 +10042,17 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
-          "after": "3059a1de4b1598654961716157bb990538e32ffcda6767c24247a13d985916cb"
+          "after": "df0c8e07561f560e1c698ddae517ccc3df9ee558d3fc1dc7ae92148c768ef3a8"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2",
-          "after": "7bbc8bb089275bad400914fd5852d162fd6f6705b34a79121d94c42e602d6cf8"
+          "after": "85ff3c4f147b16b9c370d53ee12c879f50d9463050886678f29c9bfa737bf5b7"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1",
-          "after": "22362decb8dee5273aba31711258b25ca2d7aa401d93c00ce322e541d2dd9d23"
+          "after": "7662170afe9c6b0cff66352c1dc744656d3802b31822560189f02a5c74aeeca3"
         },
         {
           "id": "artifact:src/integration/pos/toast/live-read.server.ts",
@@ -10087,7 +10087,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25",
-          "after": "a174adb0a93f458e770f7797194315a88f1d5eae4ba236b8ad4fa939da0648a2"
+          "after": "aa425a8cae4f48b9c66a4e7ee613060c18334ad35df3089bf372695a5a5fb97d"
         }
       ]
     }
