@@ -59,7 +59,7 @@ export type LessonSummary = {
   source: string;
   revision: number;
   author: "employee" | "owner" | "native";
-  scope?: "private" | "cafe";
+  scope?: "private" | "work" | "cafe";
   updated_at: string;
 };
 
