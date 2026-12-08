@@ -58,7 +58,7 @@ async function main(){
   const url='http://127.0.0.1:'+server.address().port;
   const drive=label=>new Promise((resolve,reject)=>{
     const trace=path.join(output,label+'.trace');
-    const child=cp.spawn(binary,['browser','test','--headless',...launchArgs,'--time-limit','8s','--exit-on-violation','--output-path',trace,url,spec],{env,stdio:['ignore','pipe','pipe']});
+    const child=cp.spawn(binary,['browser','test','--headless',...launchArgs,'--time-limit','30s','--exit-on-violation','--output-path',trace,url,spec],{env,stdio:['ignore','pipe','pipe']});
     let log='';child.stdout.on('data',b=>{log+=b;});child.stderr.on('data',b=>{log+=b;});child.once('error',reject);child.once('close',code=>{process.stdout.write(log);resolve({code,log,trace});});
   });
   try{
