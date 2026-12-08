@@ -190,6 +190,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Emulated provider resources; only IDs/metadata are stored by the real application database.
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
     let deliveryReads = 0;
+    let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active";
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
     const skills = ["general", "finance", "operations", "people", "growth", "experience"].map(name => ({
@@ -234,7 +235,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           id: "native-routine", type: "once", name: "Synthetic scheduled review", status: routineStatus,
           target: { type: "existing_session", session_id: sessions[0].id, instructions: "Review the outcome" },
         });
-        if (method === "GET" && path === "/v1/agents/automations/native-routine") return Response.json(routine());
+        if (method === "GET" && path === "/v1/agents/automations/native-routine") {
+          await routineReadProbe?.();
+          return Response.json(routine());
+        }
         if (method === "POST" && path === "/v1/agents/automations") {
           expect(body.type).toBe("periodic");
           expect(body.target.type).toBe("existing_session");
@@ -253,6 +257,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         if (method === "GET" && path === "/v1/agents/automations") {
           const sessionId = new URL(String(request)).searchParams.get("session_id");
+          await routineReadProbe?.();
           return Response.json({data: [...standing.values()].filter(auto=>auto.target.session_id===sessionId).map(auto=>auto as unknown)
             .concat(sessionId===sessions[0]?.id ? [routine()] : []), has_more:false});
         }
@@ -332,6 +337,27 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await visible.json()).toMatchObject({ latestDelivery: { id: "native-delivery", sessionId: sessions[0].id, status: "completed", source: "automation", scheduledAt: 1796518800 } });
       expect((await get(ids[1])).status).toBe(404);
       expect(deliveryReads).toBe(1);
+      const list = () => workforceRequest(new Request("https://fixture.test/api/workforce/"+ids[0]+"/routines"), [ids[0],"routines"]);
+      // Exercise both actual HTTP GET paths with the existing SDK fixture.
+      // NOWAIT fails immediately if the old shared membership lock remains.
+      for (const read of [list, () => get(ids[0])]) {
+        let probed = false;
+        routineReadProbe = async () => {
+          if (probed) return;
+          probed = true;
+          await expect(admin.query("select user_id from public.memberships where business_id = $1 and user_id = $2 for update nowait", [businessId, principal.userId])).resolves.toMatchObject({rowCount:1});
+          // Separate committed changes: a restored grant must not authorize
+          // the result admitted under the prior version.
+          await admin.query("update public.memberships set can_see_profit = false where business_id = $1 and user_id = $2", [businessId, principal.userId]);
+          await admin.query("update public.memberships set can_see_profit = true where business_id = $1 and user_id = $2", [businessId, principal.userId]);
+        };
+        try {
+          const stale = await read();
+          expect(probed).toBe(true);
+          expect(stale.status).toBe(403);
+        } finally { routineReadProbe = undefined; }
+        expect((await read()).status).toBe(200);
+      }
     } finally { auth.mockRestore(); }
     // Native environments cannot be changed after creation. Exercise the real owner
     // pause/activation path with a legacy standing session and one existing routine.
