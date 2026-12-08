@@ -9788,10 +9788,10 @@
         "identity-and-session-mapping",
         "business-mcp"
       ],
-      "necessity": "The CTO directive requests a provider-integration design on the conditions that hosted/native MCP is first choice, Composio is limited to Meta (Facebook and Instagram), Square uses its official hosted MCP, and Google is the first implementation only after explicit CTO approval. The design must retain one current record per provider object keyed by its exact source-native ID, reuse existing revision/checkpoint infrastructure, and avoid duplicate provider tables or custom auth/token refresh. This is a material external-provider and source-retention proposal; implementation approval remains pending.",
+      "necessity": "The CTO approved this architecture on 2026-12-08: Google uses Google's official hosted Workspace MCP, initially read-only Gmail and Drive; Composio is restricted to the facebook and instagram toolkits; Square uses Square's official hosted MCP. Google implementation is authorized as a separate, small PR stacked on this design branch. The system retains only one current row per retained provider object keyed by its exact source-native ID, reuses existing revision/checkpoint infrastructure, and avoids provider tables, local tokens, custom refresh, or duplicated MCP hosts.",
       "ownership": "OpenAI Managed Agents owns session configuration and native MCP tool invocation. Google and Square hosted MCP services and their maintained provider SDKs own provider tool schemas, OAuth and token refresh; Composio owns Meta OAuth/session credentials through its hosted SDK. AI Cafe's existing workforce work_requests receipts own native connection/session/credential IDs. The existing universal external_records archive owns one current record per retained source object, keyed by business_id, provider, source_account, entity and exact source_key; external_record_changes and external_commit_page own observed revisions and source checkpointing. No provider-specific table or second auth/change engine.",
-      "replacementImpact": "The design adds no runtime code, migration, dependency, secret or production configuration. Google implementation is a separate small PR only after explicit CTO approval, using the official Google-hosted MCP endpoints and live tool schemas. Composio is reserved for Facebook and Instagram only. Square uses https://mcp.squareup.com/mcp; a thin adapter is allowed only if the hosted endpoint becomes unavailable, not as a parallel implementation. Retained objects reuse the existing external_records/external_record_changes/external_resources/external_sync_checkpoints/external_commit_page path, one row per native object ID, with no duplicate tables. No custom OAuth, access/refresh token storage, refresh, pagination, rate-limit, retry or schema layer. Production connection and acceptance remain separately authorized.",
-      "authorization": "Implementation is not yet approved. The CTO requested this design be marked ready for review and explicitly prohibited implementation until approval. No production secrets, keys, owner provider accounts, OAuth connections or deployment changes are authorized.",
+      "replacementImpact": "PR #54 remains design/evidence only. Google implementation is a separate PR using the official Google-hosted Gmail and Drive MCP endpoints with explicit native read-only allowlists. Only the minimal Google OAuth consent start/callback, CSRF/PKCE validation, in-memory authorization-code exchange and OpenAI Vault/workforce receipt binding remain custom. No Google REST wrapper, tool-schema mirror, local token store, custom refresh, pagination, retry, poller or provider table. Composio is reserved for Facebook and Instagram using its hosted session SDK; Square uses the official hosted MCP and remains disconnected unless the OAuth grant is proven read-only. Reuse the universal external_records/external_record_changes/external_resources/external_sync_checkpoints/external_commit_page archive for any retained source objects. No production secret changes or owner-account connections are part of this architecture approval.",
+      "authorization": "CTO explicitly approved the design and authorized Google-first implementation in a separate stacked PR on 2026-12-08. This does not authorize production secret/key changes, OAuth client creation/rotation, live provider-account access, or deployment changes. If required owner OAuth configuration is absent, live acceptance must be reported blocked rather than changing secrets.",
       "nativeAlternatives": [
         {
           "name": "OpenAI Managed Agents native remote MCP and Vault",
@@ -9822,7 +9822,7 @@
       "evidence": [
         {
           "path": "docs/native-mcp-connectors-design.md",
-          "observation": "Proposed provider selection, real Google MCP request field inventory, Composio-only Meta scope, Square hosted MCP, auth/rate-limit/license constraints and one source-native object record/revision policy; implementation approval remains pending."
+          "observation": "CTO-approved provider selection and Google-first sequence; exact Gmail/Drive native tool input fields and read-only allowlist; official /mcp/v1self compatibility rationale; minimal Google OAuth start/callback and OpenAI Vault mcp_oauth binding; Composio-only Meta and Square-hosted MCP boundaries; one source-native object row and existing revision/checkpoint policy."
         },
         {
           "path": "src/ai/managed-agents.ts",
@@ -9845,12 +9845,12 @@
         {
           "id": "architecture-proposal:docs/native-mcp-connectors-design.md",
           "before": null,
-          "after": "bfacdb431ef6085cf8d931ef7c670bdd7409a0384230bb57f20099fa56f9a012"
+          "after": "81298864a3b8be7ed163900d13412b590976dcb1632d7f76cc51b5005611e848"
         },
         {
           "id": "artifact:docs/native-mcp-connectors-design.md",
           "before": null,
-          "after": "bfacdb431ef6085cf8d931ef7c670bdd7409a0384230bb57f20099fa56f9a012"
+          "after": "81298864a3b8be7ed163900d13412b590976dcb1632d7f76cc51b5005611e848"
         }
       ]
     },
@@ -9859,7 +9859,7 @@
       "title": "Make mobile hosted-handoff acceptance wait for server acknowledgement before disconnect",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "The failing mobile owner journey navigated to about:blank immediately after a click, before the browser POST to /api/managed-conversations/{id} was acknowledged. On mobile the navigation could abort the request, so the expected native action_required webhook and delegated child never existed. The test now waits for the actual 202 application response, arms a fixture-only disconnect barrier, navigates away, and only then releases the signed provider webhook. This proves server-side webhook dispatch after owner disconnection without changing production runtime behavior or weakening the assertion. The CI artifact path is corrected to upload the configured Playwright failure screenshot and trace from dev/verification/.next/owner-app-results.",
+      "rationale": "The failing mobile owner journey navigated to about:blank immediately after a click, before the browser POST to /api/managed-conversations/{id} was acknowledged. On mobile the navigation could abort the request, so the expected native action_required webhook and delegated child never existed. The test now waits for the actual 202 application response, arms a fixture-only disconnect barrier, navigates away, and only then releases the signed provider webhook. This proves server-side webhook dispatch after owner disconnection without changing production runtime behavior or weakening the assertion. The CI artifact upload includes both the repository-root default Playwright output (.next/owner-app-results) and the explicit third-run output (dev/verification/.next/owner-app-results), plus the screenshots directory, so failure traces/screenshots from all three invocations are retained.",
       "evidence": [
         {
           "path": "dev/verification/owner-app.spec.cjs",
@@ -9871,14 +9871,14 @@
         },
         {
           "path": ".github/workflows/development-verification.yml",
-          "observation": "The always-run review artifact now includes dev/verification/.next/owner-app-results, which is the Playwright config's actual output directory containing test-failed screenshots, error context and traces."
+          "observation": "The always-run review artifact uploads .next/owner-app-screenshots, the default Playwright output .next/owner-app-results used by the first two invocations, and dev/verification/.next/owner-app-results used by the explicit on-demand third invocation."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
-          "after": "6a25890d0b2175b989b1ecfd438d4e7384a095730790e7ef2defa57049b2adaa"
+          "after": "df87b14cc5995823d64e2ca77a9245fba28bde89bef6d65c1f27ce291c3c4f00"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
