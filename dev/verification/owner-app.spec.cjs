@@ -1501,7 +1501,6 @@ test("native routine proposal Add uses the existing endpoint with stable retries
     .filter({ hasText: "I found a recurring stock check worth setting up." }).last();
   await expect(addMessage.getByRole("button", { name: "Add", exact: true })).toBeVisible({ timeout: 30000 });
   await expect(addMessage.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
-  await expect(addMessage).toContainText("Want me to follow through?");
   await capture(page, "routine-proposal-add", testInfo);
 
   const messageCount = await page.locator('[data-slot="aui_assistant-message-root"]').count();

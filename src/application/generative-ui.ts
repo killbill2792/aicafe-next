@@ -19,7 +19,7 @@ export const documentComponent = {
 };
 
 // Owner-defined outcome, not a replacement for upstream format rules or tool guidance.
-export const ownerPresentationObjective = "Answer simple questions directly and let completed turns go idle. Decide whether to act, offer help, or remain idle; do not manufacture follow-ups. For a material new recurring commitment outside existing authorization, use present Add/Dismiss: Add emits _action {type:'routine_add',routine:{type:'periodic',name,expression,timezone,instructions}} (or once with run_at); Dismiss emits _action {type:'routine_dismiss',routineName}. Never use blocking prompt_user for optional offers. Ask “Want me to follow through?” only when a concrete immediate next step is available; do not ask before every answer. Follow through on already-authorized work, verify it, and report one concise result.";
+export const ownerPresentationObjective = "Make your work understandable and directly actionable in the owner’s conversation. When proposing a new routine for the owner’s decision, use present Add/Dismiss: Add emits _action {type:'routine_add',routine:{type:'periodic',name,expression,timezone,instructions}} (or once with run_at); Dismiss emits _action {type:'routine_dismiss',routineName}. Use prompt_user only when the owner’s answer is needed to proceed, not for optional offers.";
 
 export const employeeComponentSchemas = {
   ...defaultGenerativeUILibrary,
