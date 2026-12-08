@@ -17,10 +17,10 @@ The official [Agents API memory/history guide](https://developers.openai.com/api
 | Session kind | Native memory | Native history | Shared knowledge writes |
 |---|---|---|---|
 | Owner conversation | Employee-specific `private` | Employee-specific `private` | No |
-| Standing work | Employee-specific `work` | Business-shared `shared` | Yes |
+| Standing work | Employee-specific `work` | Employee-specific `work` | Yes |
 | Peer handoff | Employee-specific `work` | Employee-specific `work` | No |
 
-Owner conversations are not indexed into shared work history. Peer handoffs are not indexed into shared work history. Standing work receives no owner-private memory. Existing `cafe` shared-memory stores remain readable through the owner lessons surface and legacy session receipts, but new sessions do not attach them. No note content is deleted, copied or promoted automatically.
+Owner conversations, standing work and peer handoffs each retain employee-specific native history. Legacy standing sessions that still attach business-shared history are reconciled to a new employee-specific history store; the old provider resource is left untouched and its transcript is never copied. Standing work receives no owner-private memory. Existing `cafe` shared-memory stores remain readable through the owner lessons surface and legacy session receipts, but new sessions do not attach them. Shared café facts flow through `cafe_knowledge`, not shared conversation transcripts.
 
 ## Shared and universal intelligence
 
@@ -39,9 +39,9 @@ The recorded app/PG acceptance checks:
 1. One memory and one history tool per session, with the exact scopes above.
 2. Same employee's fresh owner conversation reuses the corrected private memory and private history.
 3. Another employee cannot retrieve that private note.
-4. Standing work sessions have distinct employee memory and one shared work-history store.
+4. Every standing work session has distinct employee memory and history; no new shared history store is created or attached.
 5. Peer/owner conversations cannot write shared café facts; standing work can contribute and another employee can read the #43 fact.
-6. Replacement employees receive new personal stores but can use the same business-shared work history.
+6. Replacement employees receive new personal memory and history; shareable café facts remain available through `cafe_knowledge`.
 7. Old MCP grants are rejected after revocation; no legacy SQL lesson rows are written.
 
 This fixture uses recorded provider transport and real local PostgreSQL/MCP boundaries; it does not prove live model reasoning. The #47 native-default live experiment is the model-behavior evidence. Production verification after merge must create/correct a synthetic owner-private note, open a fresh conversation with the same employee, inspect the answer and screenshots, and verify a different employee is denied. No real café data or secret changes are part of this test.
