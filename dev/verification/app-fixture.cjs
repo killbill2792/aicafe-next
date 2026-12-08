@@ -494,14 +494,19 @@ function emulator() {
       }
       const memory = s.tools.filter(tool => tool.type === "memory");
       const history = s.tools.filter(tool => tool.type === "history");
-      const scope = s.metadata.aicafe_learning_scope;
+      const memoryScope = s.metadata.aicafe_memory_scope;
+      const historyScope = s.metadata.aicafe_history_scope;
+      const expected = s.metadata.kind === "conversation" ? ["private","private"]
+        : s.metadata.kind === "work" ? ["work","shared"]
+        : s.metadata.kind === "peer" ? ["work","work"] : [];
       const memoryMeta = memoryStores.get(memory[0]?.store_id)?.metadata;
       const historyMeta = historyStores.get(history[0]?.store_id)?.metadata;
-      if (memory.length !== 1 || history.length !== 1 || !["private","cafe"].includes(scope) ||
-          memoryMeta?.business_id !== s.metadata.business_id || memoryMeta?.scope !== scope ||
-          (scope === "private" && memoryMeta?.employee_id !== s.metadata.employee_id) ||
-          historyMeta?.business_id !== s.metadata.business_id || historyMeta?.employee_id !== s.metadata.employee_id || historyMeta?.scope !== scope)
-        return send(400, {error:{message:"Expected scoped native memory and history"}});
+      if (memory.length !== 1 || history.length !== 1 || memoryScope !== expected[0] || historyScope !== expected[1] ||
+          memoryMeta?.business_id !== s.metadata.business_id || memoryMeta?.employee_id !== s.metadata.employee_id || memoryMeta?.scope !== memoryScope ||
+          historyMeta?.business_id !== s.metadata.business_id || historyMeta?.scope !== historyScope ||
+          (historyScope !== "shared" && historyMeta?.employee_id !== s.metadata.employee_id) ||
+          (historyScope === "shared" && historyMeta?.employee_id !== undefined))
+        return send(400, {error:{message:"Expected native private, employee-work and shared-history scopes"}});
       s.skillTemplateId = environment?.environment_template_id;
       if (s.hosted) {
         if (!environment.desktop?.enabled || environment.network?.access !== "enabled" ||
@@ -978,6 +983,7 @@ async function verifyEmployeeMcp(app) {
     const ownerSession=[...app.agents.api.sessions.values()].find(s=>s.metadata.kind==="conversation");
     assert.ok(ownerSession,"Owner-private conversation fixture exists");
     const ownerTool=ownerSession.tools.find(t=>t.type==="mcp"&&t.server_label==="aicafe");
+    assert.ok(ownerTool,"Owner conversation has its managed café MCP");
     const ownerCredential=app.agents.api.credentials.get(ownerTool.credential_id);
     const ownerClient=new Client({name:"native-owner-private-scope",version:"1.0.0"});
     try {
