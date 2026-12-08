@@ -102,26 +102,6 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     generated("show_widget",{title:"fixture_local_state",widget_code:'<style>body{font:16px system-ui}</style><p id="total">Total: 0</p><button id="add">Add locally</button><button id="ask">Ask with selection</button><script>let total=genframe.state?.total??0;const display=()=>{document.getElementById("total").textContent="Total: "+total};display();document.getElementById("add").onclick=()=>{total+=5;display();genframe.setState({total})};document.getElementById("ask").onclick=()=>sendPrompt("Fixture widget selection "+total)</script>'}),
     text("assistant","Fixture chart and widget ready.\n\n![Fixture external image](https://example.invalid/native-image.png)")
   ];
-  if(input === "Fixture native routine Add proposal") return [
-    text("assistant", "I found a recurring stock check worth setting up. Want me to follow through?"),
-    present({ _type: "Card", title: "Weekly stock review", children: [
-      { _type: "Text", value: "Check stock against par each Monday and report material exceptions.", color: "secondary" },
-      { _type: "Row", gap: 2, children: [
-        { _type: "Button", label: "Add", buttonStyle: "primary", _action: { type: "routine_add", routine: { type: "periodic", name: "Weekly stock review", expression: "0 9 * * 1", timezone: "America/Los_Angeles", instructions: "Review stock against par levels and report verified material exceptions." } } },
-        { _type: "Button", label: "Dismiss", _action: { type: "routine_dismiss", routineName: "Weekly stock review" } },
-      ] },
-    ] }),
-  ];
-  if(input === "Fixture native routine Dismiss proposal") return [
-    text("assistant", "I found a supplier credit check worth scheduling. Want me to follow through?"),
-    present({ _type: "Card", title: "Supplier invoice check", children: [
-      { _type: "Text", value: "Verify the supplier credit on the next invoice.", color: "secondary" },
-      { _type: "Row", gap: 2, children: [
-        { _type: "Button", label: "Add", buttonStyle: "primary", _action: { type: "routine_add", routine: { type: "once", name: "Supplier invoice check", run_at: 4102444800, instructions: "Verify the supplier credit on the next invoice and report the result." } } },
-        { _type: "Button", label: "Dismiss", _action: { type: "routine_dismiss", routineName: "Supplier invoice check" } },
-      ] },
-    ] }),
-  ];
   if(input.includes("Fixture editable document")) return [document("document_draft",{title:"Fixture stock draft",markdown:"First version"}),text("assistant","Fixture draft created.")];
   if(input.includes("Fixture revise editable document")) {
     const call=session.items.find(item=>item.type==="function_call"&&item.name==="document_draft");

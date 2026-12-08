@@ -829,7 +829,6 @@ export function useManagedConversation(
     connectionIssue: visible.connectionIssue,
     feedbackFailure: visible.feedbackFailure,
     widgetFailure: visible.widgetFailure,
-    widgetSnapshots: visible.widgetSnapshots ?? null,
     unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
     retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
     artifacts: history.artifacts,
@@ -935,15 +934,15 @@ export function useManagedConversation(
     } } : {}),
     // An employee's `prompt_user` call is answered through Assistant UI's tool result, sent as the native tool result.
     unstable_onRecordToolInteraction: async ({toolCallId,interaction}) => {
-      if(!id || !visible.widgetSnapshots || visible.widgetFailure) throw new Error("Native UI interaction state is unavailable.");
-      if(interaction.type!=="action" || !["widgetState","setState","routine_add","routine_dismiss"].includes(String(interaction.payload.type))) throw new Error("Unsupported native UI interaction.");
+      if(!id || !visible.widgetSnapshots || visible.widgetFailure) throw new Error("Widget state is unavailable.");
+      if(interaction.type!=="action" || !["widgetState","setState"].includes(String(interaction.payload.type))) throw new Error("Unsupported widget interaction.");
       try {
         const response=await fetchAuthorized(endpoint+"/widget-interactions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({toolCallId,interaction})});
-        if(!response.ok) throw new Error("The native UI interaction could not be saved.");
+        if(!response.ok) throw new Error("Widget settings could not be saved.");
         const saved=await response.json() as WidgetSnapshot;
         setView(state=>state.id===key&&state.widgetSnapshots?{...state,widgetSnapshots:[...state.widgetSnapshots.filter(s=>s.toolCallId!==toolCallId),saved]}:state);
       } catch(error) {
-        setView(state=>state.id===key?{...state,widgetFailure:"The native UI interaction could not be saved. Reopen the conversation before retrying."}:state);
+        setView(state=>state.id===key?{...state,widgetFailure:"Widget settings could not be saved. Reopen the conversation before retrying."}:state);
         throw error;
       }
     },

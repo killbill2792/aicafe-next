@@ -449,11 +449,6 @@ it("accepts only bounded, matching widget interaction snapshots on the owner rou
   expect((await send({...snapshot,toolCallId:"another"})).status).toBe(400);
   expect((await send({...snapshot,interaction:{...snapshot.interaction,payload:{...snapshot.interaction.payload,state:"x".repeat(20000)}}})).status).toBe(400);
   expect(saveWidgetInteraction).toHaveBeenCalledTimes(1);
-  const dismissed={toolCallId:"present-call",interaction:{type:"action",occurredAt:2,payload:{type:"routine_dismiss",toolCallId:"present-call"}}};
-  const added={toolCallId:"present-call",interaction:{type:"action",occurredAt:3,payload:{type:"routine_add",toolCallId:"present-call",requestId:"00000000-0000-5000-8000-000000000001",routine:{type:"periodic",name:"Weekly stock review",expression:"0 9 * * 1",timezone:"America/Los_Angeles",instructions:"Review stock exceptions."}}}};
-  expect((await send(dismissed)).status).toBe(200);
-  expect((await send(added)).status).toBe(200);
-  expect(saveWidgetInteraction).toHaveBeenCalledTimes(3);
 });
 
 it("does not discard a native streamed screenshot when saved history already has the completed item without bytes", async () => {
