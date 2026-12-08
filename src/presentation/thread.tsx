@@ -112,16 +112,12 @@ const NativeToolFallback: import("@assistant-ui/react").ToolCallMessagePartCompo
   : <ToolFallback {...props} toolName={toolLabel(props.toolName)} result={props.artifact==="native_result_unavailable"?undefined:props.result}/>;
 const conversationComponents = { TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, UserText: DirectiveText };
 
-function ConversationStatus({ employee, history, submitting }: { employee: EmployeeSummary; history: ConversationHistory; submitting: boolean }) {
+// Employee availability is business state, not the conversation execution state.
+function EmployeeStatus({ employee }: { employee: EmployeeSummary }) {
   const { employeeStatePending } = useWorkspace();
-  const running = useAuiState(s => s.thread.isRunning);
-  const preparing = useAuiState(s => !!s.composer.submission);
   const pending = employeeStatePending[employee.id];
   const label = pending === "paused" ? "Pausing…" : pending === "active" ? "Resuming…"
-    : employee.state === "paused" ? "Paused"
-    : history.status === "requires_action" && running ? "Waiting for your input"
-    : !running && (preparing || submitting) ? "Sending…" : null;
-  // One stable status surface on desktop and mobile; Stop lives only in the composer.
+    : employee.state === "paused" ? "Paused" : null;
   return label ? <div className="status-line working-pill" role="status">{label}</div> : null;
 }
 
@@ -138,7 +134,7 @@ export function ThreadView(props: ThreadViewProps) {
 function ThreadViewContent({ conversation, employee, headerSlot, managed, draft, showingHome, preselect, fallback }: ThreadViewProps & { managed?: ManagedConversation }) {
   const data = useWorkspace();
   const nav = useNav();
-  const history = managed?.history;
+  const history: ConversationHistory | undefined = managed?.history;
   const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => { if (!draft && conversation) data.markSeen(conversation); }, [conversation?.id, conversation?.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -221,7 +217,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
           <SelectionToolbarPrimitive.Quote className="chip-btn"><Icon n="quote" sm />Quote</SelectionToolbarPrimitive.Quote>
         </SelectionToolbarPrimitive.Root>
         </> : null}
-        threadStatus={managed && employee && history ? <><TaskTray/><ConversationStatus employee={employee} history={history} submitting={managed.submitting} /></> : null}
+        threadStatus={managed && employee && history ? <><TaskTray/><EmployeeStatus employee={employee} /></> : null}
         threadNote={employee ? <div className="composer-note">{employee.name} keeps working after you leave. Updates arrive here.</div> : null}
       />
     </>
