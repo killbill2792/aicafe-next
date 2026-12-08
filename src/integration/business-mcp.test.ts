@@ -66,7 +66,7 @@ describe("business MCP over the official HTTP transport", () => {
       const menuDefinition = listed.find(({name}) => name === toastReadToolName("config/v2/menuItems"))!;
       expect(bulkDefinition.inputSchema).not.toHaveProperty("properties.operation");
       expect(bulkDefinition.inputSchema.required).toContain("restaurantId");
-      expect(bulkDefinition.description).toContain("Programmatic Tool Calling");
+      expect(bulkDefinition.description).toContain("Provider request contract:");
       expect(menuDefinition.description).toContain("Toast-Next-Page-Token");
       const toastTools = names.filter(name => name.startsWith("toast_"));
       expect(toastTools).toHaveLength(TOAST_LIVE_READ_OPERATIONS.length + 1);
