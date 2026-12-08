@@ -1383,6 +1383,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     await expect(store.grant(employeeId, employeeId)).resolves.toBeUndefined();
+    expect(await store.authorizedEmployee(owner, employeeId)).toBeUndefined();
   });
 
   it("answers native approvals only while the owner and employee are authorized", async () => {
