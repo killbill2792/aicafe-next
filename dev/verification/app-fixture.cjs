@@ -48,7 +48,8 @@ async function startPostgres() {
   const db = new Client({ host: "127.0.0.1", port, user: "postgres", database: "aicafe_app_fixture" });
   await db.connect();
   // Run the shared transaction-scoped revocation proof before fixture roles exist.
-  execFileSync(pgBin("psql"), ["-X", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
+  if (process.env.LIVE_PG_NATIVE && pgBin("psql") === "psql") console.log("LIVE51APP SETUP: psql unavailable in embedded package; shared revocation SQL proof is covered by existing CI. Apply actual fixture migrations below.");
+  else execFileSync(pgBin("psql"), ["-X", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
     "-p", String(port), "-U", "postgres", "-d", "aicafe_app_fixture",
     "-f", path.join(root, "supabase/tests/employee_pos_reader_revocation.sql")], { stdio: "inherit" });
   await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
