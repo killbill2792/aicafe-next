@@ -85,7 +85,7 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
    await store.lock(r.id,async conn=>{let e=await store!.reserve(conn,owner,r.id,{name:r.name,role:r.role,objectives:r.objective,autonomous:true},createHash("sha256").update(employeeToken(r.id)).digest("hex"));e=await store!.providerReference(conn,e,"agent_id",saved.id);await store!.setState(conn,e,"active");});
    if(r.id===requesterId){
     const listing=await mcp("tools/list",{});const localTools=listing.tools.filter((t:any)=>["list_coworkers","ask_coworker","coworker_result"].includes(t.name)).map((t:any)=>({type:"function",name:t.name,description:t.description,async:false,defer_loading:true,parameters:t.inputSchema}));expect(localTools).toHaveLength(3);
-    const s=await mgr.createSession({agentId:saved.id,tools:localTools,metadata:{kind:"work",business_id:owner.businessId,employee_id:r.id,requester:owner.userId,request:randomUUID(),acceptance:tag},hosted:false});standing=s.id;sessions.add(s.id);await store.lock(r.id,async conn=>{const e=await store!.employee(owner,r.id,conn);await store!.providerReference(conn,e!,"work_session_id",s.id);});
+    const s=await mgr.createSession({agentId:saved.id,tools:localTools,metadata:{kind:"work",business_id:owner.businessId,employee_id:r.id,requester:owner.userId,request:randomUUID(),acceptance:tag},hosted:true});standing=s.id;sessions.add(s.id);await store.lock(r.id,async conn=>{const e=await store!.employee(owner,r.id,conn);await store!.providerReference(conn,e!,"work_session_id",s.id);});
    }
   }
   actualTools=await wf.tools(bearer);expect(actualTools).toBeTruthy();
