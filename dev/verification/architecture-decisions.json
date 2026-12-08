@@ -10076,9 +10076,9 @@
       "capabilities": [
         "identity-and-session-mapping"
       ],
-      "necessity": "Native memory/history are scoped stores, not tenant authorization. The application must map owner, employee, business and session kind to the correct native stores so private owner decisions and employee preferences cannot attach to shared café memory.",
-      "ownership": "The application owns employee/session identity, current grant checks, native store receipts, idempotency and owner-only correction endpoints. OpenAI owns memory/history; the business block owns café-wide shared knowledge.",
-      "replacementImpact": "Owner conversation private/private; standing work employee-work memory/shared-work history; peer handoff employee-work memory/employee-work history. Owner correction of employee work notes uses the existing authorized HTTP surface. Legacy café memory is owner-readable only; legacy café history remains employee-specific. No custom scheduler or transcript copier.",
+      "necessity": "Native memory/history are scoped stores, not tenant authorization. The application must map owner, employee, business and session kind to the correct native stores so private owner decisions and employee preferences cannot attach to shared café memory. The application consumes the AI block's exported MemoryScope and HistoryScope contract rather than defining a competing scope vocabulary.",
+      "ownership": "The application owns employee/session identity, current grant checks, native store receipts, idempotency and owner-only correction endpoints. OpenAI owns memory/history; the business block owns café-wide shared knowledge. The cross-block type contract is owned by AI; application remains responsible for selecting the values after current employee/owner authorization.",
+      "replacementImpact": "Owner conversation private/private; standing work employee-work memory/shared-work history; peer handoff employee-work memory/employee-work history. Owner correction of employee work notes uses the existing authorized HTTP surface. Legacy café memory is owner-readable only; legacy café history remains employee-specific. No custom scheduler or transcript copier. This is an explicit typed application-to-AI contract for the one native memory/history attachment, not a second implementation.",
       "authorization": "Existing WorkforceStore ownerAuthorized/employee grant transaction, tenant identity and current response-release fence; CTO-directed personal/private separation and issue #50. No credential or production grant changes.",
       "nativeAlternatives": [
         {
@@ -10104,6 +10104,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Disposable PostgreSQL tests verify two-business isolation, per-employee memory identity, private owner scope and current grant fences."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Exports the MemoryScope and HistoryScope types used by application session-scope mapping; the AI block owns the provider-facing native session contract."
         }
       ],
       "changes": [
@@ -10121,6 +10125,11 @@
           "id": "artifact:src/application/workforce-http.ts",
           "before": "f2d3fbdbcb5ba87094fe88c1a31ec1f05ce0536f41ba2af982fa4b3b3748cbdd",
           "after": "babf5416122332a7e48c3d4cb0b5c29e448766466892174c13f577658dd10c79"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "3091e6711e35b9033065ee0f135c18e61126eb17e41fec3f69074597298bb2b9",
+          "after": "aff0a56cf1257419c93a4a94595cc5307797ce3df4ee2ef7110d5608ad770998"
         }
       ]
     },
