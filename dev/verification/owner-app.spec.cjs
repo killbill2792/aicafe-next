@@ -932,7 +932,9 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
         const native=document.querySelector('[data-slot="aui_assistant-message-indicator"]');
         const nativeCancel=document.querySelector('.aui-composer-root button[aria-label="Cancel sending"],.aui-composer-root button[aria-label="Stop"]');
         // A custom pill cannot satisfy native submission/run evidence.
-        if(m.indicator===null&&(visible(nativeCancel)||visible(native))) m.indicator=elapsed;
+        // Pinned core's text-only dispatch has no attachment submission state.
+        const pendingNativeSend=document.querySelector('.aui-composer-root button[aria-label="Send"]:disabled');
+        if(m.indicator===null&&(visible(nativeCancel)||visible(native)||visible(pendingNativeSend))) m.indicator=elapsed;
         if(m.nativeWorking===null&&visible(native)) m.nativeWorking=elapsed;
         if(m.reply===null&&[...document.querySelectorAll("[data-slot=aui_assistant-message-root]")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
         if(elapsed<30000&&m.reply===null&&window.__ownerLatency===m) requestAnimationFrame(sample);
@@ -953,6 +955,11 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       await expect(page.locator(".thread-root")).toBeVisible();
       await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
       await expect(page.getByText("Working…",{exact:true})).toHaveCount(0);
+      // Verify the host's real pending-input guard, not just an empty draft.
+      // Pending text before provider acknowledgment is not a confirmed run.
+      await page.locator(".aui-composer-root textarea").fill("Draft while awaiting receipt");
+      await expect(page.getByRole("button",{name:"Send",exact:true})).toBeDisabled();
+      await page.locator(".aui-composer-root textarea").fill("");
       await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.indicator)).not.toBeNull();
       // Hold a full, known network delay after the POST arrived.
       await new Promise(resolve=>setTimeout(resolve,Math.max(0,delayMs-(Date.now()-arrival))));
@@ -1010,9 +1017,8 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   }
 });
 
-// Test-only A/B: do not ship the candidate CSS or change native runtime behavior.
-test("compares static and rotating composer glow during native streaming",async({page,browserName},testInfo)=>{
-  test.skip(browserName!=="chromium");
+// Previous A/B evidence remains in #45. Verify the shipped style, not injected CSS.
+test("shipped native composer glow travels without layout shift and respects reduced motion",async({page},testInfo)=>{
   await signIn(page);
   const composer=page.locator(".aui-composer-root textarea");
   await composer.fill("Hello");
@@ -1020,80 +1026,32 @@ test("compares static and rotating composer glow during native streaming",async(
   await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
   await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
   const shell=page.locator('[data-slot="aui_composer-shell"]');
-  const cdp=await page.context().newCDPSession(page);
-  await cdp.send("Performance.enable");
-  const metrics=async()=>Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map(m=>[m.name,m.value]));
-  const rotationCss='@property --glow-angle {syntax:"<angle>";inherits:false;initial-value:0deg} @keyframes glow-orbit {to {--glow-angle:360deg}} @media (prefers-reduced-motion:no-preference) {.aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]{border-color:transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--glow-angle),var(--emp),transparent 30%,color-mix(in oklab,var(--emp) 50%,white) 55%,transparent 80%,var(--emp)) border-box;animation:glow-orbit 3.2s linear infinite}}';
-  // Lower angular update rates use the native CSS timing function, not timers.
-  const motionPathCss='@keyframes glow-travel {to {offset-distance:100%}} @media (prefers-reduced-motion:no-preference) {.aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]{position:relative} .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]::before{content:"";position:absolute;left:0;top:0;width:46px;height:2px;border-radius:999px;background:linear-gradient(90deg,transparent,color-mix(in oklab,var(--emp) 55%,white),transparent);box-shadow:0 0 8px 2px color-mix(in oklab,var(--emp) 65%,transparent);pointer-events:none;offset-path:inset(0 round 22px);offset-distance:0%;offset-anchor:center;animation:glow-travel 3.2s linear infinite}}';
-  const modes=desktop(testInfo)?["static","rotating","stepped20","stepped10","motionpath","reduced"]:["motionpath","stepped10","stepped20","rotating","static","reduced"];
-  test.setTimeout(120000);
-  const results=[];
-  try{
-    if(!desktop(testInfo)) await cdp.send("Emulation.setCPUThrottlingRate",{rate:4});
-    for(const mode of modes){
-      await page.emulateMedia({reducedMotion:mode==="reduced"?"reduce":"no-preference"});
-      const candidate=mode==="motionpath"||mode==="reduced"?motionPathCss:mode==="stepped20"?rotationCss.replace("3.2s linear infinite","3.2s steps(64,end) infinite"):mode==="stepped10"?rotationCss.replace("3.2s linear infinite","3.2s steps(32,end) infinite"):rotationCss;
-      const style=mode==="static"?null:await page.addStyleTag({content:candidate});
-      await composer.fill("Fixture glow benchmark "+mode);
-      const before=await metrics();
-      // Browser instrumentation only: sample existing native running attribute,
-      // never set it or drive the production scroll/animation with JavaScript.
-      await page.evaluate(()=>{
-        const data={frames:[],started:null,finished:null,previous:null,shift:0,rect:null,stopped:false};
-        window.__glowMeasurement=data;
-        const sample=t=>{
-          if(data.stopped)return;
-          const shell=document.querySelector('[data-slot="aui_composer-shell"]');
-          const running=shell?.getAttribute("data-running")==="true";
-          if(running){
-            const b=shell.getBoundingClientRect();
-            if(data.started===null){data.started=t;data.rect={x:b.x,y:b.y,width:b.width,height:b.height};}
-            if(data.previous!==null)data.frames.push(t-data.previous);
-            data.previous=t;
-            for(const k of ["x","y","width","height"])data.shift=Math.max(data.shift,Math.abs(b[k]-data.rect[k]));
-          }else if(data.started!==null){data.finished=t;return;}
-          requestAnimationFrame(sample);
-        };
-        requestAnimationFrame(sample);
-      });
-      await composer.press("Enter");
-      await expect(shell).toHaveAttribute("data-running","true");
-      await expect(shell).toHaveCSS("animation-name",["rotating","stepped20","stepped10"].includes(mode)?"glow-orbit":"none");
-      await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName)).toBe(mode==="motionpath"?"glow-travel":"none");
-      const stop=page.getByRole("button",{name:"Stop",exact:true});
-      const steer=page.getByRole("button",{name:"Send direction",exact:true});
-      await expect(stop).toBeVisible();
-      await expect(steer).toBeVisible();
-      await expect(steer).toBeDisabled();
-      const [stopBox,steerBox]=await Promise.all([stop.boundingBox(),steer.boundingBox()]);
-      expect(stopBox.width).toBeGreaterThanOrEqual(40);
-      expect(steerBox.width).toBe(stopBox.width);
-      expect(steerBox.height).toBe(stopBox.height);
-      await stop.click({trial:true});
-      await page.screenshot({path:path.join(shots,testInfo.project.name+"-glow-"+mode+"-running.png")});
-      await expect(page.getByText("Glow benchmark complete "+mode,{exact:false}).last()).toBeVisible({timeout:30000});
-      await expect(shell).not.toHaveAttribute("data-running","true");
-      await expect(shell).toHaveCSS("animation-name","none");
-      await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName)).toBe("none");
-      const send=page.getByRole("button",{name:"Send",exact:true});
-      await expect(send).toBeVisible();
-      const sendBox=await send.boundingBox();
-      expect(sendBox.width).toBe(stopBox.width);
-      expect(sendBox.height).toBe(stopBox.height);
-      await expect.poll(()=>page.evaluate(()=>window.__glowMeasurement.finished)).not.toBeNull();
-      const after=await metrics();
-      const observed=await page.evaluate(()=>{const d=window.__glowMeasurement;d.stopped=true;return d;});
-      const sorted=observed.frames.slice().sort((a,b)=>a-b);
-      const result={mode,project:testInfo.project.name,elapsedMs:observed.finished-observed.started,frames:sorted.length,p95FrameMs:sorted[Math.floor((sorted.length-1)*.95)],slowFrames:sorted.filter(n=>n>25).length,composerShiftPx:observed.shift,taskMs:(after.TaskDuration-before.TaskDuration)*1000,styleMs:(after.RecalcStyleDuration-before.RecalcStyleDuration)*1000,layoutMs:(after.LayoutDuration-before.LayoutDuration)*1000};
-      console.log("OWNER_GLOW_AB "+JSON.stringify(result));results.push(result);
-      expect(sorted.length).toBeGreaterThan(0);
-      await noHorizontalScroll(page);
-      await page.screenshot({path:path.join(shots,testInfo.project.name+"-glow-"+mode+"-finished.png")});
-      await style?.evaluate(el=>el.remove());
+  for(const mode of ["motionpath","reduced"]){
+    await page.emulateMedia({reducedMotion:mode==="reduced"?"reduce":"no-preference"});
+    await composer.fill("Fixture glow benchmark "+mode);
+    await composer.press("Enter");
+    await expect(shell).toHaveAttribute("data-running","true");
+    await expect(shell).not.toHaveCSS("box-shadow","none");
+    const supported=await page.evaluate(()=>CSS.supports("offset-path","inset(0 round 22px)"));
+    const runningAnimation=mode==="motionpath"&&supported;
+    await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName)).toBe(runningAnimation?"glow-travel":"none");
+    const before=await shell.boundingBox();
+    const stop=page.getByRole("button",{name:"Stop",exact:true});
+    await expect(stop).toBeEnabled();
+    if(runningAnimation){
+      const offset=()=>shell.evaluate(el=>getComputedStyle(el,"::before").offsetDistance);
+      const first=await offset();
+      await expect.poll(offset).not.toBe(first);
     }
-    await testInfo.attach("native-glow-ab",{body:JSON.stringify(results,null,2),contentType:"application/json"});
-  }finally{await cdp.send("Emulation.setCPUThrottlingRate",{rate:1});await cdp.detach();}
+    const after=await shell.boundingBox();
+    expect(Math.max(...["x","y","width","height"].map(k=>Math.abs(before[k]-after[k])))).toBeLessThanOrEqual(1);
+    await expect(page.getByText("Glow benchmark complete "+mode,{exact:false}).last()).toBeVisible({timeout:30000});
+    await expect(shell).not.toHaveAttribute("data-running","true");
+    await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName)).toBe("none");
+    await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
+    await noHorizontalScroll(page);
+    console.log("SHIPPED_GLOW "+JSON.stringify({mode,project:testInfo.project.name,supported,runningAnimation}));
+  }
 });
 
 test("mobile composer remains focused and streamed text stays visible across a reconnect", async ({ page }, testInfo) => {
@@ -1328,6 +1286,19 @@ test("native chart renders and exports without using the hosted computer",async(
   const frame=widget.frameLocator("iframe");
   await expect(frame.getByRole("button",{name:"Add locally"})).toBeVisible();
   const originalWidgetFrame=await (await widget.locator("iframe").elementHandle()).contentFrame();
+  // Actual native frame token propagation; retain identity and interactions.
+  const frameRoot=frame.locator("html");
+  const frameBackground=()=>frameRoot.evaluate(el=>getComputedStyle(el).getPropertyValue("--color-background").trim());
+  const lightBackground=await frameBackground();
+  expect(lightBackground).not.toBe("");
+  const frameAccent=await frameRoot.evaluate(el=>getComputedStyle(el).getPropertyValue("--color-accent").trim());
+  expect(frameAccent).not.toBe("");
+  await page.emulateMedia({colorScheme:"dark"});
+  await expect.poll(frameBackground).not.toBe(lightBackground);
+  expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
+  await page.emulateMedia({colorScheme:"light"});
+  await expect.poll(frameBackground).toBe(lightBackground);
+  console.log("NATIVE_THEME "+JSON.stringify({lightBackground,frameAccent,framePreserved:true}));
   await frame.getByRole("button",{name:"Add locally"}).click();
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
   const widgetSurface=widget.locator("xpath=ancestor::*[contains(@class, 'generated-presentation')][1]");
