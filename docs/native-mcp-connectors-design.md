@@ -338,6 +338,8 @@ The tests used disposable Vercel Cloud Sandboxes as API/stdio runners, not Verce
 
 ### Google official MCP and quotas
 - [Google Workspace MCP servers](https://developers.google.com/workspace/guides/mcp)
+- [Google Workspace MCP form elicitation and `/mcp/v1self` fallback](https://developers.google.com/workspace/guides/mcp-elicitation)
+- [Google OAuth 2.0 web-server flow and offline refresh](https://developers.google.com/identity/protocols/oauth2/web-server)
 - [Google MCP quotas and tiers](https://cloud.google.com/mcp/docs/quotas)
 - [Gmail search_threads schema and scopes](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/search_threads)
 - [Drive search_files schema and scopes](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/search_files)
