@@ -9941,7 +9941,7 @@
         {
           "id": "architecture-proposal:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "6b6e67cac46608264c78bc2382b656d04ed22169dcfa6efb3eff1e06edc33d72"
+          "after": "11361f846104ab3f8d6bd50fafc3c3e7a168a6f4d5e1a14dedd23a44e7a6d0b0"
         },
         {
           "id": "architecture-proposal:docs/native-initiative-live-research.md",
@@ -9971,7 +9971,7 @@
         {
           "id": "artifact:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "6b6e67cac46608264c78bc2382b656d04ed22169dcfa6efb3eff1e06edc33d72"
+          "after": "11361f846104ab3f8d6bd50fafc3c3e7a168a6f4d5e1a14dedd23a44e7a6d0b0"
         },
         {
           "id": "artifact:docs/native-initiative-live-research.md",
@@ -10075,6 +10075,14 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "Definitive provider failure returns to matching native call; ambiguous create retains receipt fence. Existing authorization remains."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Native action received ahead of standing-session binding uses the existing matching dispatched work receipt and webhook retry. Obsolete work session cannot dispatch to another standing target."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing real-store native-action regression covers early successor retry, bound execution and obsolete work rejection."
         }
       ],
       "changes": [
@@ -10111,12 +10119,12 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "e60bd9193030d1d779d734699e3d7bfcae0c89d171aff371912ee243fc972e96"
+          "after": "8037314fdf3ccef67b21b38508dc4ac6f87e04574760ee89b0f912743cc91704"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
-          "after": "5390d08593edce73c671786a3c757c7486a29f29113cae81a167b2c61cd5e6c4"
+          "after": "17ddc4a7a14622d30f19fdec8aaa2f443fb7405b5337b279f2f1faacb56ee0f2"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
