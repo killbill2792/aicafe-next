@@ -10020,7 +10020,7 @@
       "title": "Reuse native Assistant UI approval labels and verify the final native reply",
       "owner": "presentation",
       "disposition": "non-material",
-      "rationale": "PR #54 screenshots show technical Allow origin/Deny wording and a completion capture with the Stop button still active. Reuse the already vendored Assistant UI ApprovalCard and its label props in the existing BrowserRequest, preserving the exact native browser_origin_access approve/deny responses, requester, destination, reason and no permanent grant. Retire the redundant active PermissionGrant presentation path; no new component, service, approval store, tool, schema, permission or dependency. The exact-head mobile reconnect screenshot on run 48078187292 shows no clipping of the new user message; add a visibility regression rather than speculative custom viewport logic. Test fixtures remain non-runtime.",
+      "rationale": "PR #54 screenshots show technical Allow origin/Deny wording and a completion capture with the Stop button still active. Reuse the already vendored Assistant UI ApprovalCard and its label props in the existing BrowserRequest, preserving the exact native browser_origin_access approve/deny responses, requester, destination, reason and no permanent grant. Retire the redundant active PermissionGrant presentation path; no new component, service, approval store, tool, schema, permission or dependency. The exact-head mobile reconnect screenshot on run 48078187292 shows no clipping of the new user message; add a visibility regression rather than speculative custom viewport logic. Test fixtures remain non-runtime. Owner explicitly requested full deletion, so remove the now-unreferenced permission-grant.tsx rather than keeping dormant duplicate code; update current capability documentation. Codex P2 found cancellation could be mislabeled as credential submission; use the existing ApprovalCard's neutral acknowledgement for either native sign-in answer.",
       "evidence": [
         {
           "path": "src/presentation/hosted-computer.tsx",
@@ -10029,18 +10029,55 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Both browser journeys check one chat approval with Add/Dismiss, no approval in the viewer, and ordinary follow-up final reply and absent native Stop before capture. The reconnect regression checks exactly one fully visible latest user bubble; actual exact-head CI and visual review pending."
+        },
+        {
+          "path": "src/presentation/assistant-ui/elements/permission-grant.tsx",
+          "observation": "Deleted unused PermissionGrant implementation after its only runtime consumer switched to ApprovalCard; no separate permission renderer or always-grant control."
+        },
+        {
+          "path": "src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
+          "observation": "Documents native replacement and removed adapter."
+        },
+        {
+          "path": "docs/native-conversation-ui-parity-dec6.md",
+          "observation": "Current capability map supersedes the old KEEP decision; immutable historical architecture evidence retained."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/presentation/hosted-computer.tsx",
           "before": "b74e88400552a2d299038c2590a16a79f4875fef3557e95e530785b6c39fd582",
-          "after": "d903c51ea0d66e1d913fd96500397ec4e0c071a289eadcbcd93ffec922567243"
+          "after": "300e03467d1a47c7e093ec3ff27f9e48a45b1ec5ca4ff4fc4bfd486d10565e72"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "524adf09d7c273064ed67f9eb12fe5b17f8d6f9ec3ff41c7c14446ec7859d6c2",
           "after": "8d0407fc6fff6e1974d51feeb63c91ffb30e0f68b3c2b393f6d1bb4276f58c3b"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/permission-grant.tsx",
+          "before": "adc5040307fde651fd3f62a61ac4b057f6734d18e990b5c316c4fb09122f09c8",
+          "after": null
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
+          "before": "aee8bb74ff4241ad4774645f5e12f3474efc35b73b7051d7e0b50bceacc0fec7",
+          "after": "bee66065d309955ce36e99fcba7af23002e134b99a44b8679301404a35dfe4c8"
+        },
+        {
+          "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
+          "before": "81ace18ceaac5fcb82f23b9d95fe54db8cdb02f80af475f98d2fec0b56184497",
+          "after": "b12744a78653d983e8cfa45417b6e6ab3a2f437debf5d979cde8005478af67cb"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
+          "before": "420db54d2945789cf24ca8bfd5412c10dafa82c99105585c05926c85c6b598eb",
+          "after": "18a138a7455f8f62da1d70ca505c4fd7aa13e61842e7769b088c099234354a8e"
+        },
+        {
+          "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
+          "before": "81ace18ceaac5fcb82f23b9d95fe54db8cdb02f80af475f98d2fec0b56184497",
+          "after": "b12744a78653d983e8cfa45417b6e6ab3a2f437debf5d979cde8005478af67cb"
         }
       ]
     }
