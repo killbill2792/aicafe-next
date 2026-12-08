@@ -9431,13 +9431,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Baseline 47956400948: native-only control failed before composer mount; retry with explicit Vite production definition, loopback secure context, page error diagnostics. AI Cafe Chromium desktop/mobile reproduce generic indicator and opening skeleton while sampled DOM nodes stayed intact. Detect both skeletons after first echo."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "CI 47959324131: native reference desktop/mobile passes (67/32ms cancellation), app first-send pre-release user visible 39/30ms, no generic pill or opening skeleton, no native cancel until provider acceptance. Pinned base-composer-runtime-core.ts 377-383 documents submission only for incomplete attachments. Require native disabled Send with nonempty draft during held POST; preserve active native Stop tests, no claim pre-receipt cancellation works. Replace repeated experiment with shipped CSS motion/reduced checks and extend widget journey with native theme update/identity."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129",
-          "after": "2682d72d96b634d51ba4756dec335b0647a77a376365066c845174eb6de07cb5"
+          "after": "cf42795f2d20010922d6974bbb856a91f6324568318df2d2acbea64a446552af"
         }
       ]
     },
@@ -9530,6 +9534,65 @@
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "94535e1d13c2c2a71100cdc9927fc42c25d7585210dd4b92b3a27b98793b463b",
           "after": "5da7675127c8c76ed96cbfa6b63145a258cedd3dbf6f1ae72e0cb2cbf31db962"
+        }
+      ]
+    },
+    {
+      "id": "ship-native-motion-and-shared-theme-dec7",
+      "title": "Promote tested motion path and existing theme tokens",
+      "owner": "presentation",
+      "necessity": "Owner requested rotating native composer glow and consistent ordinary/structured/HTML answer themes. Prior experiment #45 measured CSS motion path; static-only style and scoped-only token bridge fail requested appearance.",
+      "ownership": "CSS follows native data-running and employee token. Native Generative Frame 0.0.12 reads document root shadcn tokens; native structured UI uses local employee accent. No new renderer, state, observer, dependency or model instructions.",
+      "replacementImpact": "Promote prior motion path into actual stylesheet, replace repeated experiment with shipped motion/reduced checks. Root tokens for frames; local employee accents for ordinary and structured answers. Global frame accent follows AI Cafe brand, not per employee; no custom per-frame observer.",
+      "authorization": "Owner requested correction; no production deployment or merge until evidence.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Native Generative Frame theme",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/generative-frame%400.0.12/packages/generative-frame/src/assistant-ui/toolkit.tsx",
+          "result": "Pinned useAssistantUiThemeTokens reads root aliases and observes changes; CSS only."
+        },
+        {
+          "name": "Native CSS offset-path",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/CSS/offset-path",
+          "result": "Existing benchmark candidate and reduced-motion fallback."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Existing data-running triggers CSS pseudo-element only. Markdown link, blockquote and table use shared employee color."
+        },
+        {
+          "path": "src/presentation/design/generative-ui-tokens.css",
+          "observation": "Root shadcn aliases read by native frame; preserve product --accent globally; local card tint and chart/primary scoped to native structured root. Existing Home nested card remains transparent."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "92a536129bb4a808375c2eca9a13fe84b33f11541c5de32d5f2bc100098584be",
+          "after": "5cb091809b0e2b7e858a45128a318a09161ebfea834a2f713a3b556d6fc9a064"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "1cc60da839e5654c16069b995bf7bd223270a9337dd0a537f12b86c3294e45bf",
+          "after": "7329fddc6eab81659932185cb3984db963dcfbfefd294f1503c2afb8533de46c"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "46bf5c1cbf3c411f93b746be611a4c369260bf6c353041fb4625555da723c5cb",
+          "after": "6efb9a11bcf2e32a0c6d938f1061e364cb6fc146e4b9bd918dad8e66944832ec"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "9a9ad6570cd80b4d474fb16f2dbf7631034d68028ce57b5ac623fb4a3ce29855",
+          "after": "ff2d18d3817e3e74fb02b5d7432e81c1dec2715dbf987f610a6ed4e94d5b2d25"
         }
       ]
     }
