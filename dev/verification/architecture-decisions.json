@@ -9905,7 +9905,7 @@
       "title": "Record PR #51 native initiative specification and phase 1/2 evidence disposition",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Documents owner-directed native-first initiative, historical experimental evidence and final retirement scope. No executable change in this record; runtime instruction and copy dispositions are separate. Prior Option B was not merged and is superseded by Dec 8 owner instruction; historical observations are retained without implying current implementation.",
+      "rationale": "Documents owner-directed native-first initiative, historical experimental evidence and current required-action connector; no executable change in this record. Runtime authorization is recorded separately.",
       "evidence": [
         {
           "path": "AGENTS.md",
@@ -9921,7 +9921,7 @@
         },
         {
           "path": "docs/native-initiative-acceptance.md",
-          "observation": "Defines initiative scope, native capability ownership, acceptance and release gates; explicitly distinguishes proposal UI, authorization and native scheduling."
+          "observation": "Records the unified native function/approval/scheduling boundary, retired unrestricted grant, and exact rollout and acceptance limits."
         },
         {
           "path": "docs/native-initiative-phase1-2-findings.md",
@@ -9936,12 +9936,12 @@
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3",
-          "after": "6d8b350a47153a873d229f40a789b685ac2134225156d778574ec8ffc34e77a3"
+          "after": "27238a87eb25673021879ada0b080b57df89b2c065a160063c235e9edf86ea99"
         },
         {
           "id": "architecture-proposal:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "ce670044d23826e7c3e541fdd26a451c82fa12e6f798a660a94f10fdc414aeac"
+          "after": "58e261413540d6adaa11da910d35a23f5b4efb506dceb7cbebab51cdccf3e4d1"
         },
         {
           "id": "architecture-proposal:docs/native-initiative-live-research.md",
@@ -9961,7 +9961,7 @@
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3",
-          "after": "6d8b350a47153a873d229f40a789b685ac2134225156d778574ec8ffc34e77a3"
+          "after": "27238a87eb25673021879ada0b080b57df89b2c065a160063c235e9edf86ea99"
         },
         {
           "id": "artifact:DEVELOPMENT.md",
@@ -9971,7 +9971,7 @@
         {
           "id": "artifact:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "ce670044d23826e7c3e541fdd26a451c82fa12e6f798a660a94f10fdc414aeac"
+          "after": "58e261413540d6adaa11da910d35a23f5b4efb506dceb7cbebab51cdccf3e4d1"
         },
         {
           "id": "artifact:docs/native-initiative-live-research.md",
@@ -10010,66 +10010,148 @@
       ]
     },
     {
-      "id": "pr51-native-initiative-retire-option-b-dec8",
-      "title": "Retire unmerged proposal-specific custom execution; preserve native initiative and owner decisions",
+      "id": "pr51-native-routine-authorization-dec8",
+      "title": "Replace unrestricted automation grant with native required-action authorization and one existing scheduling boundary",
       "owner": "application",
       "disposition": "material",
-      "rationale": "Owner explicitly prioritizes native behavior and retirement rather than custom repair. Prior custom bridge had three independent P1 failures (conflicting decisions, effect before receipt, hydration race). Restore exact base blobs of eight proposal-specific files; remove matching workforce branch extension. Remaining executable changes are only employee/standing product objective and owner-facing copy; no new logic.",
+      "rationale": "Owner explicitly authorized minimal integration after native-only research. The provider built-in automation grant cannot enforce creation-only owner approval. A model instruction is not an authority boundary. Native pending function calls and existing owner authority, request receipts, signed webhook and provider Automations API are joined, not rebuilt.",
       "evidence": [
         {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Removes unrestricted grant from saved agent create/update, session create and tool reconciliation. Reuses provider-owned Automations API."
+        },
+        {
+          "path": "src/application/routines.ts",
+          "observation": "One Zod schedule contract shared with existing authenticated owner route; scoped native function contract."
+        },
+        {
           "path": "src/application/workforce.ts",
-          "observation": "Native grant and provider routine paths unchanged. Employee objective distinguishes ordinary requests, delegated work, explicit owner decision for new recurring commitments, verified closure and quiet no-op. Restored base widget-state eligibility. Standing input retains unresolved commitments as existing fixture requires."
+          "observation": "Native action connector binds current owner, employee, session, turn and call; reuses createRoutineLocked, existing dispatch receipt and owner lock; decline is never dispatched."
         },
         {
-          "path": "src/presentation/team.tsx",
-          "observation": "Owner-facing copy describes delegated autonomy and owner decision without promising unimplemented Add/Dismiss shortcut."
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "Existing signed lifecycle handler resolves delegated native actions."
         },
         {
-          "path": "docs/native-initiative-live-research.md",
-          "observation": "Historical pinned SDK native explicit owner message yielded one agent-created routine; no evidence of nonblocking atomic native Add/Dismiss settlement. Earlier synthetic direct API effect not production parity."
+          "path": "src/application/conversations.ts",
+          "observation": "Projects actual provider-held recurring required action into existing approval route."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Reuses Assistant UI native approval options and response transport, suppresses duplicate pending function row."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Recorded provider/real disposable store regression covers no effect on ignore, conflicting decisions after lost result, accepted create retry, unauthorized background recurring request and delegated one-time creation."
         },
         {
           "path": "docs/native-initiative-acceptance.md",
-          "observation": "Records complete retirement paths, review findings, native contracts and actual remaining acceptance."
+          "observation": "States historical cutover gate and native optional/nonblocking and live verification limitations."
         }
       ],
       "changes": [
         {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "c13299ed566873ee6315f96fb3b20823a9ab7fca45bac192e089a6da77fb6db8",
+          "after": "68f296e18ab71ab9a1fc13f8663c9f502b4b9da184404f25f4c4b00adaf0c183"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "1266ade774be52eeab5e8a15d6a5bcc36e9658ccd02c7db0d1ae65119f5a7c3c",
+          "after": "18f7cec59b96df52fea552a98aa90c080c489f4e75d0d698cbe25a75d66dc23e"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "46f4d61cc8e7e40493fe7f0cc760b1ed825312a21f756bc38bc5f6e62baf39aa",
+          "after": "70db3ce4515dd8226b34e74f97cf2d46a6f75591b1ebf89cd057ba4b0e97e1d5"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "95c0bb0986993ee56ddda03791347db6645c99775296c39b47e026ef266e11aa",
+          "after": "b27b3949727da84baa63f3803394d0906e2a472b2d779bce22e6d43740f77f3f"
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": null,
+          "after": "f091948b9968bf893bbde8d24ecc00712733a3a1ea5f759280a5e79f58a1f710"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "f2d3fbdbcb5ba87094fe88c1a31ec1f05ce0536f41ba2af982fa4b3b3748cbdd",
+          "after": "0f688e2e510aeaa67bec9aa1edf7ca9eae095efa380800f3be57cf003613bc7b"
+        },
+        {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "9a0508636b7f45a83851b6a5b6634f015a54ec5883cb7b78d7b770d29c09a272"
+          "after": "4572bf9ea1ba1804fb8cb0e1cce7ab0471833a9e22f8317dd7ecc19892b587af"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
+          "after": "8bc2e60fe2bb87e81295959f056d23de103e90691f8578e5b762b9d59c17918e"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "3f39ea88e0b3b1e1ae2c56e4c27a15965719d1f4688e7441da793725a79ff75a",
+          "after": "81f6915c4e0027bab084d03f279271f66f12fc12f9f01981c4df881505ccffee"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "5065ec9baf01da3bb9d74243cc57361cb9ceef7623b756df7ee5e87d252d0e6b",
-          "after": "594ceb272ec76422888cbebcf20bb0c7c5dea58adaae1eed9503c14624c1e60d"
+          "after": "17ee737a2f9fb1f7d84140e244b296aca19bf410c872abcdc8ca0ba389c8f4a2"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "19209a0c4e3638a702ef7376af20213b659683277bf85fc982091f987541597b",
+          "after": "143aa3dd682141ebe6b5b92e93fce2edfb15b0f8c7c0e4349a0191572c4b96f3"
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "4dff09d689ea06f70573a8e85b2d0ece4640e967866b8f3ac78a4e63746c40ce",
+          "after": "e5082e087fcf7881674d3ac0375383b2a8e06521b648d76db4762ad0c23fa89a"
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "7048841ce4275130743ba22e7ccb7885893cb24d2792804afec68b64946b0eaa",
+          "after": "62211c76a8fd84f2d5272a5f9bc85102434d1ffe6b9300700d487c3d571062a5"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "8627dab330f6462ae7f62be73c4d7e76b014957a4e7d904d9feba7abea1da4e0",
+          "after": "34dc383ee85263118681fa9a8bcf97af19a96e625afb26846d3c0040c24a3526"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "eca4d5f1a8d79268003e3c0531b2b999a33a3390bc43641d073b7f6965dad8cd",
+          "after": "646228244f24cfe60305e4c972d896130e40639ba580865c43a3b1acbf6714ee"
         }
       ],
-      "necessity": "Product objective and accurate owner copy only; no replacement execution machinery. Existing native conversation and automations own behavior.",
-      "ownership": "Workforce owns employee configuration and owner authorization; native sessions own model turns; native automations own scheduling; Assistant UI owns presentation. Existing native generic interactions remain.",
-      "replacementImpact": "Eight exact base blobs restored; only proposal-specific whitelist extension removed from workforce. Retain pre-existing owner routine controls, widget state, prompt result and regression coverage. One-click optional direct approval is not claimed; existing explicit owner-message/native routine controls remain.",
-      "authorization": "Existing owner authority checks and native grants unchanged. Agent-owned new recurring commitments remain instruction-led; no documented provider per-create approval gate. A draft or UI click is not authority; explicit owner decision is necessary. No provider/deployment changes.",
+      "necessity": "Prevent new recurring commitments without owner approval while retaining delegated one-time follow-ups and native scheduling. Removing the direct tool is necessary to eliminate the bypass.",
+      "ownership": "OpenAI owns pending calls, session state, result continuation and scheduled execution. Assistant UI owns the existing approval renderer. The application owns actual authorization, scope and existing durable request receipts. One native scheduler and one create method.",
+      "replacementImpact": "Retire unrestricted automation grants in saved/session configurations and reconcile legacy grants while paused. Replace the discarded presentation action bridge with native required actions and the existing approval endpoint. Reuse one schedule schema, employee lock and receipt. Existing direct owner routine controls and owner-authorized standing schedule are preserved. No new approval table, scheduler, UI renderer or model reviewer.",
+      "authorization": "Owner decision binds to exact native session/turn/call and native pending schedule. Signed native webhook handles delegated once/list/stop/reschedule only. Current owner membership, employee scope, active autonomy and shared receipt/lock gate effects; declined receipt prevents contradictory retries. Historical running provider grants must be paused and positively reconciled before release; signed wakeup pause is a fallback, not a race-free migration.",
       "capabilities": [
         "conversation-presentation",
         "identity-and-session-mapping",
         "managed-scheduling-and-recovery",
-        "managed-sessions-and-history"
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
       ],
       "nativeAlternatives": [
         {
-          "name": "Assistant UI native present and prompt_user",
-          "reference": "https://www.assistant-ui.com/docs/tools/generative-ui",
-          "result": "Native renderer restored; present actions are best effort and cannot settle effect atomically. Native required prompt results are retained only for actual required input."
-        },
-        {
-          "name": "Generative Frame native composer input",
-          "reference": "https://www.assistant-ui.com/generative-frame/docs/assistant-ui",
-          "result": "Existing pinned 0.0.12 widget browser test checks native sendPrompt fills composer for review, not automatic approval."
-        },
-        {
           "name": "OpenAI native automations",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
-          "result": "Native provider scheduler and existing explicit owner-message live evidence retained; no custom approval state or per-create gate claim."
+          "result": "Built-in agent grant is all-or-nothing; no per-create approval parameter. Remove it and reuse native developer-owned Automations API, native schedule/invocation and existing owner routine controls."
+        },
+        {
+          "name": "OpenAI native function required actions and session events",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Native blocking function has provider-held call/turn/arguments; existing signed action_required delivery and native tool_result support continuation. No replacement session or approval state."
+        },
+        {
+          "name": "Assistant UI existing approval controls",
+          "reference": "https://www.assistant-ui.com/docs/tools/tool-ui",
+          "result": "Reuse existing approval projection and response route with Add/Dismiss options; generated presentation actions remain best effort and never authorize effects."
         }
       ]
     }
