@@ -9841,7 +9841,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "cacdf68c5ae96194ed620c45befb9f736b77fc3a303ca3043de341cad57b324c",
-          "after": "326280679d4fe21ab261151de3ba3f7a672d97e2763522d45a5faca3c8b051e6"
+          "after": "7888166d03a969bbfdda6dc446e7b6860cd1964f813168a3553171cb2ebce7f8"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
