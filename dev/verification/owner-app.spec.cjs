@@ -1221,6 +1221,13 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(spec).toContainText("Fixture source stock",{timeout:30000});
   await expect(chart).toBeVisible({timeout:30000});
   await expect(chart).toContainText("Coffee");
+  const nativeChartPalette=await chart.evaluate(svg=>{
+    const figure=svg.closest("[data-dg]")??svg;
+    const style=getComputedStyle(figure);
+    return {series:style.getPropertyValue("--dg-c1").trim(),token:style.getPropertyValue("--chart-1").trim()};
+  });
+  expect(nativeChartPalette.series).not.toBe("");
+  expect(nativeChartPalette.series).toBe(nativeChartPalette.token);
   const downloading=page.waitForEvent("download");
   await page.getByRole("button",{name:"SVG",exact:true}).click();
   expect((await downloading).suggestedFilename()).toBe("Fixture chart.svg");
