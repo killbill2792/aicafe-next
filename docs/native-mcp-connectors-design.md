@@ -75,7 +75,13 @@ Representative read-only tools and their published input fields:
 | Product / tool | Fields sent in `params.arguments` |
 |---|---|
 | Gmail `search_threads` | `pageSize` integer; `pageToken` string; `query` string (Gmail query syntax); `includeTrash` boolean; `view` enum. Use `THREAD_VIEW_IDS_ONLY` for ID/count discovery or `THREAD_VIEW_SUMMARY` for the latest message only to reduce payload. |
+| Gmail `get_thread` | `threadId` string (required); `messageFormat` enum. |
+| Gmail `get_message` | `messageId` string (required); `messageFormat` enum. |
 | Drive `search_files` | `query` string; `pageToken` string; `pageSize` integer; `excludeContentSnippets` boolean; `snippetVerbosity` enum; `orderBy` string; `includeRichMetadata` boolean; `includeExternalityState` boolean. `excludeContentSnippets` and `snippetVerbosity` are mutually exclusive. |
+| Drive `get_file_metadata` | `fileId` string (required); `excludeContentSnippets` boolean; `includeExternalityState` boolean; `includeRichMetadata` boolean; `snippetVerbosity` enum. |
+| Drive `read_file_content` | `fileId` string (required); `includeComments` boolean. |
+| Drive `list_recent_files` | `pageSize` integer; `pageToken` string; `orderBy` string; `excludeContentSnippets` boolean; `includeExternalityState` boolean; `snippetVerbosity` enum. |
+| Drive `list_file_revisions` | `fileId` string (required). |
 | Docs `read_doc` | `documentId` string (required; same ID as the Drive file ID); `commentsIncluded` boolean (optional developer-preview field, leave off by default). |
 | Sheets `get_values` | `spreadsheetId` string (required); `range` string (required, A1 or R1C1 notation). |
 | Slides `read_presentation` | `presentationId` string (required); `fields` string array (optional field mask); `commentsIncluded` boolean (optional developer-preview field). Use a narrow field mask, not the whole deck by default. |
