@@ -10095,6 +10095,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Preserve #51 exact standing-session activation receipt and stale-work regression correction in verification-only candidate."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Live hosted acceptance 8e1d165: peer verified receipt but first due turn saw pending and unnecessarily opened another equivalent assignment. Existing saved employee objective clarifies preserving original handoff receipt, checking its result and avoiding duplicate pending work; model judgment remains native, no custom orchestration or rule engine. Full closure retest required."
         }
       ],
       "changes": [
@@ -10131,7 +10135,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "3b2ad5aab1804e73fb7be542f84f93ce0bd469a19330a8fed2ff6f3020d2cfbb"
+          "after": "2121d808127558aceb9d44b0160d3f720ef1de905e08cc528dd3d42e6d062358"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
