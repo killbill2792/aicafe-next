@@ -1,0 +1,357 @@
+# Native MCP connector design: Google Workspace, Meta via Composio, and Square
+
+**Status:** design for CTO approval only  
+**Date:** 2026-12-08  
+**Scope:** Google (Gmail, Drive and the other official Google MCP products), Composio (Facebook + Instagram, Hobby/free plan only), and Square  
+**Implementation:** none in this PR. No application code, migrations, deployment, production access, OAuth connection, or secret change.
+
+## 1. Decision requested
+
+Use the providers' maintained remote MCP servers directly through the existing OpenAI Managed Agents MCP connection. Do not build another local MCP server, provider API wrapper, pagination engine, schema mirror, webhook processor, scheduler, or connector database.
+
+The small amount of AI Cafe code, after approval, should only:
+
+1. Start or resume the provider's native connection.
+2. Complete the provider's native OAuth consent flow where required.
+3. Put credentials in the existing OpenAI Vault or pass an encrypted session-only header.
+4. Attach the remote MCP server to the existing employee agent/session with an explicit tool allowlist.
+5. Persist only the native resource IDs needed to resume the connection, using the existing idempotent workforce receipt path.
+
+**Read-only first.** No send, publish, edit, delete, create, payment, order, campaign, or other write action is exposed in the first implementation. Where the remote provider cannot guarantee read-only access at the authorization layer, the connector remains disabled until that is proven.
+
+## 2. Existing AI Cafe architecture to preserve
+
+The existing code already has the right native boundary:
+
+- `src/application/workforce.ts::businessVault` provisions an employee's OpenAI Vault and MCP credential.
+- `src/ai/managed-agents.ts` attaches the existing vault through `vault_ids` and connects native MCP tools to Managed Agents sessions.
+- `aicafe_workforce.work_requests` already records native resource IDs using a deterministic request key, an input digest, dispatch state, and `native_id`. Its existing `credential` receipt kind is used for credentials. The table's unique key and dispatch/reconciliation path prevent duplicate native resources after retries.
+- `src/integration/business-mcp.ts` is AI Cafe's own business MCP server. Toast's live read path is already implemented through the Toast integration, including its native pagination and structured result handling.
+
+**Do not add these external providers to `business-mcp.ts`.** Do not create a second MCP host or route every provider call through our server. Add the provider's remote MCP definition to the existing OpenAI agent/session tool list.
+
+OpenAI's native MCP connection fields already cover the needed transport: `server_label`, `server_url`, `allowed_tools`, `credential_id`, `transport.headers`, and `required`. OpenAI Vault credentials are bound to an MCP server URL; the existing employee vault can contain multiple provider credentials. OpenAI documents that HTTP `transport.headers` are encrypted and omitted from the returned session resource, and that Vault credentials can be selected by `credential_id` when multiple credentials match a server URL.
+
+The existing `work_requests` receipt remains the only local native-resource reference ledger. Use a deterministic request ID derived from business, employee, provider, and endpoint; bind the provider configuration/scopes in `input_digest`; reconcile an uncertain response instead of blindly creating another resource. If a distinct receipt kind is needed, extend the existing kind constraint only; do not add a provider-specific table.
+
+**No business object mirroring in phase 1.** Google file/thread IDs, Meta Page/Instagram/media IDs, and Square object IDs remain source-native IDs in MCP results and conversation history. Do not copy the content into Supabase. If a later, separately approved requirement needs object sync, first prove that the existing external-record/change model covers it; do not add `google_*`, `meta_*`, or `square_*` tables.
+
+## 3. Google: official Google MCP servers
+
+### Selected upstream
+
+Google publishes nine official, Google-hosted MCP endpoints:
+
+| Product | Remote endpoint used by this design |
+|---|---|
+| Gmail | `https://gmailmcp.googleapis.com/mcp/v1self` |
+| Drive | `https://drivemcp.googleapis.com/mcp/v1self` |
+| Docs | `https://docsmcp.googleapis.com/mcp/v1self` |
+| Sheets | `https://sheetsmcp.googleapis.com/mcp/v1self` |
+| Slides | `https://slidesmcp.googleapis.com/mcp/v1self` |
+| Calendar | `https://calendarmcp.googleapis.com/mcp/v1self` |
+| Chat | `https://chatmcp.googleapis.com/mcp/v1self` |
+| Tasks | `https://tasksmcp.googleapis.com/mcp/v1self` |
+| People | `https://people.googleapis.com/mcp/v1` |
+
+Google's normal Workspace MCP endpoint is `/mcp/v1`. The Workspace `/mcp/v1self` variant is the compatibility endpoint for clients that do not handle MCP form elicitation. People API currently exposes `/mcp/v1`, not the Workspace `v1self` variant. Use the compatibility endpoint for the first eight until an actual Managed Agents session proves the primary elicitation flow is supported.
+
+**Important:** `v1self` is not a read-only endpoint. The server still publishes write-capable tools. We must use OpenAI's `allowed_tools` to expose only explicitly selected read-only tools, and request only read-only OAuth scopes. MCP `readOnlyHint` annotations are useful metadata, not an authorization boundary.
+
+The official self-mode tool lists returned these native tool counts in the disposable test: Gmail 25, Drive 12, Docs 2, Sheets 9, Slides 4, Calendar 8, Chat 8, Tasks 8, People 3. The server, not AI Cafe, owns each tool schema.
+
+### Wire format and actual request fields
+
+Every Google call is the native MCP JSON-RPC envelope:
+
+- HTTP: `POST` to the product endpoint.
+- Headers: `Authorization: Bearer <Google access token>`, `content-type: application/json`, `accept: application/json, text/event-stream`.
+- JSON-RPC: `jsonrpc` is `"2.0"`; `id` is the request correlation ID; `method` is `"tools/call"`; `params.name` is the exact Google tool name; `params.arguments` is the tool's native JSON input.
+- The `arguments` object is passed unchanged. Read the live `tools/list` schema; do not copy Google REST request models into AI Cafe.
+
+Representative read-only tools and their published input fields:
+
+| Product / tool | Fields sent in `params.arguments` |
+|---|---|
+| Gmail `search_threads` | `pageSize` integer; `pageToken` string; `query` string (Gmail query syntax); `includeTrash` boolean; `view` enum. Use `THREAD_VIEW_IDS_ONLY` for ID/count discovery or `THREAD_VIEW_SUMMARY` for the latest message only to reduce payload. |
+| Drive `search_files` | `query` string; `pageToken` string; `pageSize` integer; `excludeContentSnippets` boolean; `snippetVerbosity` enum; `orderBy` string; `includeRichMetadata` boolean; `includeExternalityState` boolean. `excludeContentSnippets` and `snippetVerbosity` are mutually exclusive. |
+| Docs `read_doc` | `documentId` string (required; same ID as the Drive file ID); `commentsIncluded` boolean (optional developer-preview field, leave off by default). |
+| Sheets `get_values` | `spreadsheetId` string (required); `range` string (required, A1 or R1C1 notation). |
+| Slides `read_presentation` | `presentationId` string (required); `fields` string array (optional field mask); `commentsIncluded` boolean (optional developer-preview field). Use a narrow field mask, not the whole deck by default. |
+| Calendar `list_events` | `eventTypeFilter` string array (deprecated); `eventType` enum array; `calendarId` string; `pageSize` integer; `pageToken` string; `startTime` and `endTime` ISO 8601 strings; `timeZone` IANA zone; `orderBy` string; `fullText` string. Only send time bounds when the owner asked for a specific time window. |
+| Chat `search_messages` | `searchParameters` object (required) with optional `keywords[]`, `conversationId`, `sender`, `isUnread`, `hasLink`, `startTime`, `endTime`, `mentionsMe`, `spaceDisplayNames[]`, `conversationTypes[]`, `hasAttachment`; plus `pageSize` integer and `pageToken` string. |
+| Tasks `list_tasks` | `filter` object with optional `taskListId`, `state`, `timeFilter`, `includeDeleted`; `pageSize` integer; `pageToken` string. Defaults to uncompleted tasks. |
+| People `search_contacts` | `query` string; `maxResults` integer (default 10, maximum 30). |
+
+Other product tools are not automatically enabled just because an endpoint exists. Start with Gmail and Drive; add Docs, Sheets, Slides, Calendar, Chat, Tasks, and People as owner-enabled capabilities. Do not attach every product to every employee session by default.
+
+### Authentication and storage
+
+Google MCP uses Google OAuth 2.0 user-delegated access tokens. Google tool discovery can be unauthenticated, but an actual Gmail read call without an OAuth token returned HTTP 401 in the native test. The application must run the Google authorization/consent flow; the OpenAI Agents API does not perform the provider's browser consent on our behalf.
+
+Use the existing per-employee OpenAI Vault and native `mcp_oauth` credential:
+
+- `type`: `mcp_oauth`
+- `mcp_server_url`: the exact product MCP endpoint
+- `access_token`: current Google access token
+- `expires_at`: actual token expiry
+- `refresh.token_endpoint`: `https://oauth2.googleapis.com/token`
+- `refresh.client_id`: owner-approved Google OAuth client ID
+- `refresh.refresh_token`: Google refresh token
+- `refresh.token_endpoint_auth`: the Google-supported client authentication method and client secret where required.
+
+OpenAI's Vault binds each credential to one `mcp_server_url`. Therefore, the same Google grant may need a separate native Vault credential ID for each Google MCP endpoint that is enabled. This is a provider/Vault constraint, not a reason to copy tokens into AI Cafe tables. Keep the token only in the OpenAI Vault; never put it in employee instructions, agent definitions, application logs, or Supabase.
+
+Proposed minimum scopes for the read-only allowlist:
+
+| Product | Minimum read-only scope family |
+|---|---|
+| Gmail | `gmail.readonly` |
+| Drive | `drive.readonly` (or `drive.metadata.readonly` only for metadata-only use; it is insufficient for file content) |
+| Docs | `documents.readonly` |
+| Sheets | `spreadsheets.readonly` |
+| Slides | `presentations.readonly` |
+| Calendar | `calendar.events.readonly`; add calendar-list read scope only if calendar discovery is enabled |
+| Chat | `chat.messages.readonly`; add `chat.spaces.readonly` only for space metadata/search filters |
+| Tasks | `tasks.readonly` |
+| People | `contacts.readonly`; `directory.readonly` only if the owner separately authorizes Workspace directory search |
+
+Do not request `gmail.modify`, `mail.google.com`, write scopes for Docs/Sheets/Slides/Calendar/Chat/Tasks, or Drive write scopes. Gmail's read-only scope can trigger Google's restricted-scope verification requirements for an external app; test with an owner-approved account and resolve the consent-screen requirements before production.
+
+People search has an additional native safety rule: show matching contacts to the owner and ask them to confirm the intended person before using the result in another tool. Even a single match must be confirmed. Preserve that rule; do not pass a contact result directly to email, calendar, or another provider tool.
+
+### Rate limits and license
+
+- Google Workspace MCP Standard Tier currently provides 5,000 requests/day per Cloud project per Workspace product, with additional per-minute API quotas. Some MCP operations consume more than one underlying API quota unit. People API uses its own People API quota; do not assume it shares the Workspace MCP allowance.
+- Do not enable the Scaled Tier or billing. Google's current notice says the free MCP allowance changes on 2027-04-01 for Gmail, Drive, and Calendar; the design must remain on Standard Tier unless the owner separately approves a cost change.
+- Respect Google quota errors and provider pagination. Do not add a local rate-limit table, custom retry engine, or polling loop.
+- License: the Google-hosted MCP servers are managed services, not a published MIT/Apache/ISC package to vendor. Google documentation samples are Apache-2.0, but that is not a license for the hosted server. No Google server code should be copied into AI Cafe.
+
+### Native test evidence
+
+In a disposable Vercel Cloud Sandbox (not a Vercel Preview deployment), unauthenticated `tools/list` requests returned HTTP 200 for all nine endpoints and exposed the native tool schemas. A synthetic Gmail `search_threads` call without OAuth returned HTTP 401. No Google account was connected and no mailbox, Drive, Calendar, or contact data was read. This proves endpoint discovery and the authentication boundary, not an owner-account end-to-end read.
+
+## 4. Meta: Composio hosted MCP (Hobby/free tier only)
+
+### Selected upstream
+
+Use Composio's official Platform Sessions API and its hosted MCP transport, limited to the Facebook and Instagram toolkits. Use the official `@composio/core` SDK only for creating/using/updating a session and generating the owner's connection flow. Do not write Facebook Graph API or Instagram Graph API wrappers.
+
+The native flow is:
+
+1. Create or resume a Composio session for a stable, opaque AI Cafe business/owner `user_id`.
+2. Enable only `facebook` and `instagram`.
+3. Filter the session to read-only tools and explicitly exclude create/update/destructive actions.
+4. Disable the Composio workbench/sandbox and raw proxy execution; those are not needed for marketing reads and must not bypass the tool allowlist.
+5. Keep native tool search enabled and do not preload all toolkit schemas. The agent searches for the relevant action when it needs one.
+6. Request MCP mode. Composio returns `session.mcp.url` and `session.mcp.headers`; attach that URL to the OpenAI MCP tool and pass the returned headers through OpenAI's encrypted session-only `transport.headers`.
+7. The owner completes Composio-managed OAuth for the connected Meta account. Composio stores and refreshes the Meta OAuth grant.
+
+### Session fields and tool calls
+
+The native session configuration fields that matter are:
+
+| Field | Value / purpose |
+|---|---|
+| `user_id` | Stable opaque identifier scoped to this AI Cafe business and owner; never a global shared ID across businesses. |
+| `toolkits.enabled` | `["facebook", "instagram"]`; no unrelated Composio toolkits. |
+| `tags.enabled` | `["readOnlyHint"]`. |
+| `tags.disabled` | `["createHint", "updateHint", "destructiveHint"]`. |
+| `search.enable` | Keep native tool search enabled; do not preload all 116 advertised toolkit tools. |
+| `preload.tools` | Empty initially. Discover only the action needed for the current task. |
+| `workbench.enable` | `false`; no remote shell/workbench is needed. |
+| `proxy_execute.enable` | `false`; raw HTTP proxy execution must not bypass the action allowlist. |
+| `mcp` | Request the hosted MCP transport. |
+
+The MCP transport returns:
+
+- `session.id`: Composio session ID; store this native ID in the existing workforce receipt.
+- `session.mcp.url`: dynamic hosted MCP URL; pass it unchanged as OpenAI's `server_url`.
+- `session.mcp.headers`: includes the Composio project `x-api-key` required to use that session. Pass it only as OpenAI session-level `transport.headers`. OpenAI encrypts session-level HTTP headers and omits them from the returned session resource. Do not store the key or header value in Supabase or agent instructions.
+
+The tool-call wire envelope is the standard MCP `tools/call`: `jsonrpc`, `id`, `method: "tools/call"`, `params.name` (the Composio tool slug), and `params.arguments` (the exact JSON input schema returned by Composio tool search). The action's actual input fields must come from the live Composio schema. No custom Meta field mapping or copied Graph API schema is proposed.
+
+### Read-only scope and marketing boundary
+
+The Facebook toolkit advertises 76 tools and the Instagram toolkit 40; this is not a reason to expose all of them.
+
+Initial allowed capability should be limited to public Page/account information, published content, and aggregate Page/Instagram insights. Exclude messaging, conversations, publishing, comments/replies, lead retrieval, user/customer exports, and all write actions.
+
+Facebook's published managed-auth default scope list includes write-capable permissions such as `pages_manage_posts`, `pages_manage_engagement`, `pages_manage_metadata`, and `pages_messaging`. The auth configuration must be narrowed to read-only scopes such as `public_profile`, `email`, `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, and `read_insights`, if Composio's managed OAuth configuration permits that exact reduction. If it cannot, do not connect the account under the read-only-first policy.
+
+The default Facebook scope list does not include `ads_read`. Therefore, do not claim or enable Facebook Ads Insights in the first pass. `FACEBOOK_GET_AD_INSIGHTS` remains blocked until the Composio-managed app's approved `ads_read` permission is confirmed without introducing a separate Meta app.
+
+Instagram's toolkit supports Business and Creator accounts, not personal Instagram accounts. The public toolkit documentation does not fully enumerate the managed OAuth scope set for the specific insight actions. Verify the actual consent screen and granted scopes before enabling Instagram insights. If read-only insight permissions cannot be confirmed, leave Instagram disconnected rather than guessing.
+
+Composio's tool tags and action allowlist are tool-visibility controls, not a substitute for provider permissions. The session must expose only read-only actions, raw proxy execution must be off, and the OAuth grant must not silently include write access. The exact tool slugs and input schemas must be captured from a real Composio session before implementation; they were not available without the project key.
+
+### Rate limits, plan, and license
+
+Hobby/free plan limits currently include:
+
+- 100,000 total tool calls/month.
+- 20,000 Composio-managed-app tool calls/month (the relevant shared cap for managed Facebook/Instagram OAuth).
+- 1,000 managed-app connections.
+- 1,000 shared-connection calls/month.
+- 2,000 API requests/minute.
+- Trigger limits also exist, but this connector will not use Composio triggers.
+
+The Hobby plan is hard-capped; usage pauses at the limit rather than silently upgrading or generating an overage bill. Do not upgrade or switch plans. Composio also states that the managed OAuth apps are not designed for production scale. Hobby does not include a DPA, zero-data-retention, or Firewall. For that reason, this free-tier experiment is limited to an owner test account and public/aggregate marketing information. Do not send private messages, lead records, customer PII, or sensitive employee information through this plan.
+
+Meta's Graph/Marketing API limits are separate from Composio's plan caps. They are dynamic by app, user, business-use-case, and (for ads) ad account. Respect Meta usage headers such as `X-App-Usage` and `X-Business-Use-Case-Usage`, and provider 429 responses; do not invent a fixed global Meta QPS or build another rate limiter.
+
+License: the hosted Comosio service is SaaS, not an ISC-licensed server. The official `@composio/core` SDK package currently reports ISC, which is within the requested license preference. Use only the SDK's session/auth functions; no toolkit action wrappers.
+
+### Native test evidence and blocker
+
+The unauthenticated Composio hosted MCP and tool-schema probes returned HTTP 401. The Vercel project environment inventory contains no `COMPOSIO_API_KEY`; no secret values were read and no variables were changed. Therefore, no Composio session, Meta OAuth connection, or actual Facebook/Instagram tool schema could be created in the native test. The public SDK package metadata was checked separately and reports ISC.
+
+**Required before implementation:** the owner must provide an existing Composio Hobby project/API key through the approved secret-management path and authorize a synthetic or owner test Meta account. Do not create or change a secret as part of this design PR.
+
+## 5. Square: official Square MCP
+
+### Selected upstream
+
+Use Square's official remote MCP endpoint:
+
+- `https://mcp.squareup.com/mcp`
+- Official source: [square/square-mcp-server](https://github.com/square/square-mcp-server)
+- The hosted remote service is Beta and is intended for production Square accounts. The official local server supports sandbox mode for tests.
+
+The official server exposes three general-purpose tools:
+
+| Tool | Input fields | What it does |
+|---|---|---|
+| `get_service_info` | `service` string | Lists the native operations available for a Square service (for example, catalog, orders, customers, inventory, payments, or locations). |
+| `get_type_info` | `service` string; `method` string | Returns the native request/response type information for the selected operation. |
+| `make_api_request` | `service` string; `method` string; `request` object | Calls the exact Square API operation with its native JSON request object. |
+
+The agent first discovers the operation with `get_service_info`, then the exact fields with `get_type_info`, then passes the provider-native request object to `make_api_request`. Do not copy Square's REST schemas into AI Cafe or write one function per Square endpoint.
+
+### Authentication and read-only gate
+
+The hosted MCP server uses its own OAuth authorization server, not a hard-coded Square access token. Native OAuth metadata discovery returned:
+
+- Authorization endpoint: `https://mcp.squareup.com/authorize`
+- Token endpoint: `https://mcp.squareup.com/token`
+- Dynamic client registration: `https://mcp.squareup.com/register`
+- Revocation endpoint: `https://mcp.squareup.com/revoke`
+- Grant types: authorization code and refresh token.
+- Token endpoint auth methods: `none`, `client_secret_basic`, and `client_secret_post`.
+- PKCE: `S256`.
+
+This can map to OpenAI's native `mcp_oauth` Vault credential. Prefer a public client with PKCE if the DCR response permits it; otherwise keep the returned client secret in the native Vault, never in Supabase or an agent instruction.
+
+Square documents a redirect-hostname allowlist for dynamic client registration. The AI Cafe OAuth callback hostname must be confirmed/allowlisted before owner authorization. No Square client registration or owner login has been performed.
+
+**Read-only is the release gate.** The official local server supports `DISALLOW_WRITES=true`, but that is a local-process environment setting; it is not a documented switch on Square's hosted remote endpoint. The hosted server exposes the generic `make_api_request` tool, so an OpenAI tool-name allowlist alone cannot restrict which Square API method is requested. The Square OAuth grant must therefore be confirmed as read-only at the permission level, with only the required read scopes. If the consent flow cannot provide a provably read-only grant, do not connect the hosted server. Do not claim that the local `DISALLOW_WRITES` test proves the hosted server is read-only.
+
+### Rate limits and license
+
+Square does not publish one fixed global request rate for all Square API methods. Limits are endpoint/application dependent; Square returns 429 when a limit is exceeded and documents rate-limit response headers such as `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` where available. Use the native server/provider response and respect the provider's backoff guidance. No local rate-limit table or custom retry queue.
+
+The official Square MCP server repository and published local package use Apache-2.0. The installed npm package used for the native local test reported `square-mcp-server@0.1.2`, Apache-2.0. The hosted remote endpoint is still a Square-managed service; no code is vendored into AI Cafe.
+
+### Native test evidence and remaining gap
+
+In a disposable Vercel Cloud Sandbox, the official local package was started with a synthetic token, `SANDBOX=true`, and `DISALLOW_WRITES=true`. It exposed the three native tools; `get_service_info` and `get_type_info` worked. An attempted Catalog write operation was rejected by the local server's write guard before any Square API request. No real Square token or data was used.
+
+The hosted endpoint's OAuth metadata was reachable without credentials; an unauthenticated MCP initialize request returned HTTP 401. No OAuth client was registered, no Square account was connected, and no production data was accessed. The remote read-only OAuth permission set still needs an owner consent-screen test.
+
+## 6. IDs, change handling, and duplication policy
+
+| Provider | What we keep locally | Native IDs that remain with the provider | Change handling |
+|---|---|---|---|
+| Google | OpenAI Vault ID and one OpenAI credential ID per enabled Google MCP endpoint, stored through existing workforce receipts. No Gmail/Drive/Docs/Sheets/Slides/Calendar/Chat/Tasks/People content. | Gmail `threadId`/`messageId`; Drive `fileId`; Docs `documentId`; Sheets `spreadsheetId`; Slides `presentationId`; Calendar `calendarId`/`eventId`; Chat `spaces/{id}`/`messageId`; Tasks `taskListId`/`taskId`; People contact resource name. | Read live on demand. Use provider `pageToken`/`nextPageToken`; do not poll or mirror. Drive search can repeat file IDs across page boundaries, so deduplicate within the current result by native file ID only. |
+| Meta / Composio | Stable opaque Composio `user_id` and one Composio `session_id` receipt per enabled employee session. Composio retains connected-account identity and OAuth tokens. No post, message, audience, or insight copy. | Facebook Page ID, Instagram user ID, media ID, and any future approved ad-account ID. | Read live on demand. Reuse/update the existing Composio session with its native version/ID; no trigger or polling. Owner disconnects through Composio/provider consent. |
+| Square | OpenAI Vault ID and one Square MCP OAuth credential ID in the existing receipt path. No Square transaction/catalog/customer copies. | Merchant, location, catalog object, order, payment, customer, team-member, and other Square resource IDs. | Read live on demand. Use Square's native cursor/version/pagination fields. No webhook subscription or background sync in phase 1. |
+
+General rules:
+
+- No external business-object table and no provider-specific table.
+- No local access/refresh tokens, Composio API key, or Square client secret.
+- No local duplicate of provider pagination, schema validation, rate limiting, retries, OAuth refresh, or provider data change tracking.
+- Credential/session creation uses the existing deterministic workforce receipt, digest, and reconciliation path. On reconnect/rotation, update or replace the existing native credential/session reference; do not create a second one blindly.
+- If a future requirement needs webhook/delta sync, first audit the existing external-record/change model and prove its uniqueness/update semantics for that provider. That is a separate approval, not part of this connector design.
+
+## 7. How this supports the Grok-style employee without duplicating it
+
+Connectors only supply data when a task actually needs it. They do not decide that every simple question requires an investigation.
+
+- Simple questions remain answered directly from current conversation and existing knowledge; no connector call is needed.
+- Larger requests continue through the existing OpenAI Managed Sessions/background-work path and report one verified result.
+- A recurring request or “tell me when” remains an owner Add/Dismiss approval using the existing native scheduler path. These connectors do not create schedules or triggers.
+- A finding can be presented as “do you want me to follow through?”; no connector performs a follow-up write without owner approval.
+- Existing memory, shared cafe intelligence, conversation history, and owner/employee authorization remain the current architecture's responsibility. Do not add a second memory store or initiative engine here.
+- OAuth connection/consent must be handed to the owner in the existing conversation, not hidden in an unrelated settings workflow. Only the owner can approve the provider connection.
+
+This design does not modify the current intelligence/initiative PR or Assistant UI. It adds no new instruction block, task router, proactive scheduler, memory table, or approval state machine.
+
+## 8. Native test matrix and what remains unproven
+
+| Provider | Tested without AI Cafe connector code | Not yet proven |
+|---|---|---|
+| Google | All nine official endpoints answered `tools/list` with HTTP 200 in a disposable Cloud Sandbox; native schemas were available. Synthetic Gmail read without OAuth returned 401. | Owner OAuth consent, actual read-only Gmail/Drive read, multi-endpoint Vault credential binding, OpenAI Managed Agents tool discovery/approval, token delta. |
+| Composio | No-key hosted MCP/tool-schema probes returned 401. Official SDK package metadata checked; `@composio/core` reports ISC. | Session creation, actual read-only tool filter, managed Meta OAuth scopes, Page/Instagram insight call, and Composio free-tier consumption. No project key or owner test account is present. |
+| Square | Official local MCP package exposed the three tools; native service/type discovery worked; local `DISALLOW_WRITES` rejected a write attempt with a dummy token. Hosted remote OAuth metadata discovery worked; unauthenticated initialize returned 401. | DCR callback allowlist, owner OAuth consent, actual remote read, proof of remote read-only permission set, and live rate-limit behavior. |
+
+The tests used disposable Vercel Cloud Sandboxes as API/stdio runners, not Vercel Preview deployments. No application endpoint, alias, production database, production provider account, or live model inference was used.
+
+**Secrets check:** the Vercel project environment-variable names were inspected without reading secret values. No Composio project key or Google OAuth client configuration was present. No variable was created, edited, or deleted. Square's DCR path still needs callback-host approval. Do not change secrets as part of this design PR.
+
+**Token usage:** no live model call occurred, so model input/output token usage was zero for these native HTTP/stdio probes. No application flow changed; a before/after model-token comparison is therefore not applicable yet. After CTO approval, record the existing flow's input/output token baseline and the same flow with each native MCP connection attached. If all nine Google endpoints or all Meta tools increase per-turn tokens, do not preload them; keep product/action discovery on demand and measure the exact delta.
+
+**Screenshots/production:** none were taken because this is a design-only PR with no UI or production change. Production acceptance belongs after the implementation is approved, exact-head CI and codebase-wide redundancy audit pass, and the owner authorizes the provider account test.
+
+## 9. Approval gates before any code
+
+1. **Google:** approve the first enabled products (recommended: Gmail + Drive; add other endpoints only when requested), provide an owner-approved Google OAuth client/account through the approved secure path, and confirm restricted-scope consent requirements. Keep the Google Cloud project on Standard Tier.
+2. **Composio:** provide an existing Hobby project/API key through approved secret management; approve an owner test Facebook Page and Instagram Business/Creator account; verify that managed OAuth can be narrowed to read-only scopes. Keep ads reporting disabled until `ads_read` is confirmed. Accept the Hobby plan's no-DPA/no-ZDR/no-Firewall limitation and its test-only data boundary.
+3. **Square:** approve the redirect hostname allowlist and owner sandbox/test account; verify that the hosted MCP consent can grant read-only permissions only. If not, keep Square disconnected.
+4. **Architecture:** approve reuse of the existing per-employee OpenAI Vault and `work_requests` receipts, with no new provider tables and no new local MCP server.
+5. **Only after approval:** implement the minimum connector bootstrap; search the entire repository for every duplicate provider/auth/pagination/rate-limit path and remove any replaced custom path; show the complete file/function inventory and remaining exceptions; measure before/after tokens for each changed flow; request `@codex review` after that inventory is empty; fix findings; then require all CI green on the exact head before any merge or production acceptance.
+
+## 10. Sources
+
+### Repository history and architecture
+- [AGENTS.md](../AGENTS.md)
+- [ARCHITECTURE.md](../ARCHITECTURE.md)
+- [DEVELOPMENT.md](../DEVELOPMENT.md)
+- [Approved research](approved-research.md)
+- [Connector-only review](connector-only-review.md)
+- [PR #34 — retire legacy Toast verification scripts](https://github.com/killbill2792/aicafe-next/pull/34)
+- [PR #38 — keep stale Toast cooldowns off replacement connections](https://github.com/killbill2792/aicafe-next/pull/38)
+- [PR #46 — Toast live pagination and payload completeness](https://github.com/killbill2792/aicafe-next/pull/46)
+
+### OpenAI native MCP and credentials
+- [Agents API MCP connections](https://developers.openai.com/api/docs/guides/agents-api/tools/mcp)
+- [Agents API Vaults and MCP OAuth credentials](https://developers.openai.com/api/docs/guides/agents-api/tools/vaults)
+
+### Google official MCP and quotas
+- [Google Workspace MCP servers](https://developers.google.com/workspace/guides/mcp)
+- [Google MCP quotas and tiers](https://cloud.google.com/mcp/docs/quotas)
+- [Gmail search_threads schema and scopes](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/search_threads)
+- [Drive search_files schema and scopes](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/search_files)
+- [Docs read_doc schema and scopes](https://developers.google.com/workspace/docs/api/reference/mcp/tools_list/read_doc)
+- [Sheets get_values schema and scopes](https://developers.google.com/workspace/sheets/api/reference/mcp/tools_list/get_values)
+- [Slides read_presentation schema and scopes](https://developers.google.com/workspace/slides/api/reference/mcp/tools_list/read_presentation)
+- [Calendar list_events schema and scopes](https://developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/list_events)
+- [Chat search_messages schema and scopes](https://developers.google.com/workspace/chat/api/reference/mcp/tools_list/search_messages)
+- [Tasks list_tasks schema and scopes](https://developers.google.com/workspace/tasks/reference/mcp/tools_list/list_tasks)
+- [People search_contacts schema and scopes](https://developers.google.com/people/api/mcp/tools_list/search_contacts)
+
+### Composio / Meta
+- [Composio sessions via hosted MCP](https://docs.composio.dev/docs/sessions-via-mcp)
+- [Composio tool access and tag filters](https://docs.composio.dev/docs/tool-access)
+- [Facebook toolkit and managed OAuth](https://docs.composio.dev/toolkits/facebook)
+- [Instagram toolkit and managed OAuth](https://docs.composio.dev/toolkits/instagram)
+- [Composio pricing / Hobby plan](https://composio.dev/pricing)
+- [Composio Core SDK](https://www.npmjs.com/package/@composio/core)
+
+### Square
+- [Official Square MCP server source](https://github.com/square/square-mcp-server)
+- [Square MCP documentation](https://developer.squareup.com/docs/mcp)
+- [Square OAuth API](https://developer.squareup.com/docs/oauth-api/overview)
+- [Square API rate-limit guidance](https://developer.squareup.com/docs/build-basics/common-api-patterns/handling-errors)
+- [Square MCP OAuth protected-resource metadata](https://mcp.squareup.com/.well-known/oauth-protected-resource/mcp)
+- [Square MCP OAuth authorization-server metadata](https://mcp.squareup.com/.well-known/oauth-authorization-server)
