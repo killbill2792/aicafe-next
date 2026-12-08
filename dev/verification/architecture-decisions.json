@@ -9969,14 +9969,54 @@
         }
       ],
       "evidence": [
-        "Production trace R13851e43e3 / session sess_0c7f3d96e83606e5806b17474f5ec8819a9eb7a75fee469736 / root turn turn_0c7f3d96e83606e5806b174752eab0819ab0158ade15e72921 recorded 337,117 logical input tokens, including 252,731 cached and 84,386 uncached input tokens.",
-        "The prior causal audit observed 58 toast_read calls, 32 repeated argument sets, approximately 2.78 MB of serialized Toast results, a 26,820-byte toast_operations result, a 65,539-byte config/v2/menuItems result, repeated menu-item detail reads, and one failed menus/v3/menus attempt. Exact per-request attribution remains pending the OpenAI Platform export.",
-        "The new MCP server registers 74 fixed read-only Toast operations from the existing verified endpoint inventory; toast_locations no longer returns the operation catalogue. Existing provider request, authorization, pagination and complete-payload handling remain in the connector.",
-        "Workforce session creation reconciles saved-agent responsibility instructions and passes only presentationInstructions() as session-level instructions. The business-records regression test asserts that saved responsibility is not duplicated in the session-level field.",
-        "ManagedAgents.createSession no longer defaults to re-sending the generic employeeInstructions block; native saved-agent instructions remain the reusable base. Existing session history is preserved; steer sends only the new input.",
-        "The configured prompt_user, preview_widget and document-draft function definitions use native defer_loading and tool_search. Production session readback for the exact incident must still confirm that historical eager prompt_user schemas were not retained in the incident session.",
-        "The previous native PTC probes did not select an exec/program item on the inventory task. PTC remains a provider capability, not a demonstrated reduction for this incident.",
-        "No production token reduction is claimed until the same read-only question is rerun after merge and the resulting OpenAI request usage is exported."
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Records the production 337,117-token baseline, repeated Toast reads and payload sizes, implemented native-only reductions, and the remaining exact-session/production measurement gates."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Saved-agent instructions are reconciled separately from session-specific instructions; native function discovery adds tool_search only for deferred function tools, and native session creation no longer injects a generic instruction fallback."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Employee responsibility remains on the saved agent; requestedSession passes only presentationInstructions() as the session-level instruction and reconciles saved responsibility before creating the native session."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "The live Toast MCP surface registers fixed read-only operation tools and no longer exposes toast_operations or the generic toast_read selector."
+        },
+        {
+          "path": "src/integration/pos/toast/readOperations.ts",
+          "observation": "Retains the verified provider endpoint inventory and request contracts, selecting the 74 supported location-scoped read operations for fixed tool registration."
+        },
+        {
+          "path": "src/integration/pos/toast/live-read.server.ts",
+          "observation": "Preserves existing verified location/grant checks, provider request construction, pagination metadata and complete provider payload handling behind the fixed operation names."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Covers deferred function discovery and verifies saved-agent base instructions are not resent when a session has no session-specific instructions."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Regression test verifies session create carries only presentation guidance rather than duplicating the saved employee responsibility block."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "MCP integration tests verify fixed Toast operation tools, authorization and result preservation, and absence of the old generic catalogue/selector surface."
+        },
+        {
+          "path": "src/integration/pos/toast/live-read.test.ts",
+          "observation": "Covers fixed operation lookup, endpoint scoping and native pagination behavior without truncating source results."
+        },
+        {
+          "path": "tests/business-intelligence/evidence.test.mjs",
+          "observation": "Exercises the revised business MCP evidence path with synthetic source records and checks current versus historical evidence."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Keeps the native workforce skill/session configuration test aligned with the ManagedAgents constructor after removal of the duplicated instruction default."
+        }
       ],
       "changes": [
         {
