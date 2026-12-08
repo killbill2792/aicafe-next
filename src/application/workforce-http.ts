@@ -49,9 +49,10 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
     return json(routineSummary(await workforce.createRoutine(owner, employee.id, requestId, timing, instructions)), 201);
   }
   if (request.method === "GET" && !scheduleId) {
-    return workforce.withEmployeeRead(owner, employee.id, async (current, connection) => {
+    // Reuse the existing short admission/delivery fence for remote reads.
+    return workforce.withEmployeeEvidence(owner, employee.id, async (current) => {
       const routines = [];
-      for await (const sessionId of workforce.employeeSessionIds(current, connection)) {
+      for await (const sessionId of workforce.employeeSessionIds(current)) {
         for await (const automation of workforce.agents.routines(sessionId)) {
           if (automation.target.type === "existing_session" && automation.target.session_id === sessionId) {
             routines.push(routineSummary(automation));
@@ -62,7 +63,7 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
     });
   }
   if (request.method === "GET" && scheduleId) {
-    return workforce.withEmployeeRead(owner, employee.id, async (current) => {
+    return workforce.withEmployeeEvidence(owner, employee.id, async (current) => {
       const existing = await workforce.agents.routine(scheduleId);
       if (existing.target.type !== "existing_session") throw new AccessError(404, "Routine unavailable.");
       await workforce.verifyRoutineSession(current, existing.target.session_id);
