@@ -297,6 +297,8 @@ function assistantParts(
       ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : "prompt_pending") : "prompt_closed"
       : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
+    // Native widgets read initial state at mount. Wait for the existing authorized snapshot.
+    if (widget && widgetSnapshots === null) return [];
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
     const appUri=type==="mcp_call"&&server_label==="aicafe"&&name&&status==="completed"&&!failed&&mcpApps&&Object.hasOwn(mcpApps,name)&&mcpApps[name];
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
@@ -304,11 +306,10 @@ function assistantParts(
       // remain human tool results, not automatically executed tools.
       ...(!client ? { providerExecuted: true } : {}),
       ...(appUri ? {mcp:{app:{resourceUri:appUri,serverId:id}}}:{}),
-      ...(widget && widgetSnapshots === null ? {artifact:"widget_state_loading"} : {}),
       ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
       ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
-      ...(promptState ? { artifact: promptState } : missingResult && !(widget && widgetSnapshots === null) ? { artifact: "native_result_unavailable" } : {}),
+      ...(promptState ? { artifact: promptState } : missingResult ? { artifact: "native_result_unavailable" } : {}),
       ...(nested?.length ? { messages: nested } : messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] }) } : {}),
     }];
   }
