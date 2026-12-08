@@ -10042,12 +10042,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
-          "after": "76f92ee1b13812c52ff9d282f4952dcfbc48dcce41a4e99d4278d1214fd24c1f"
+          "after": "3059a1de4b1598654961716157bb990538e32ffcda6767c24247a13d985916cb"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2",
-          "after": "d88f94339fc4c115c50a96fac36aa32bc307b955ebafc701feefe3c20e25b190"
+          "after": "7bbc8bb089275bad400914fd5852d162fd6f6705b34a79121d94c42e602d6cf8"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
