@@ -9857,7 +9857,7 @@
     {
       "id": "owner-app-mobile-hosted-webhook-disconnect-dec8",
       "title": "Make mobile hosted-handoff acceptance wait for server acknowledgement before disconnect",
-      "owner": "verification",
+      "owner": "development",
       "disposition": "non-material",
       "rationale": "The failing mobile owner journey navigated to about:blank immediately after a click, before the browser POST to /api/managed-conversations/{id} was acknowledged. On mobile the navigation could abort the request, so the expected native action_required webhook and delegated child never existed. The test now waits for the actual 202 application response, arms a fixture-only disconnect barrier, navigates away, and only then releases the signed provider webhook. This proves server-side webhook dispatch after owner disconnection without changing production runtime behavior or weakening the assertion. The CI artifact path is corrected to upload the configured Playwright failure screenshot and trace from dev/verification/.next/owner-app-results.",
       "evidence": [
