@@ -32,17 +32,26 @@
     --employee-tone: color-mix(in oklab, var(--emp, var(--accent)) 65%, black);
     --employee-tone: oklch(from var(--emp, var(--accent)) min(l, 0.48) c h);
     --employee-gradient: linear-gradient(180deg, color-mix(in oklab, var(--employee-tone) 90%, white), var(--employee-tone));
-    --color-primary: var(--employee-tone);
-    --color-primary-foreground: white;
-    --color-ring: var(--employee-tone);
+    --primary: var(--employee-tone);
+    --primary-foreground: white;
+    --ring: var(--employee-tone);
     background-color: var(--bg);
   }
-  :root[data-theme="dark"] .aui-thread-root { --color-primary: var(--emp, var(--accent)); --color-primary-foreground: black; --color-ring: var(--color-primary); }
+  :root[data-theme="dark"] .aui-thread-root { --primary: var(--emp, var(--accent)); --primary-foreground: black; --ring: var(--primary); }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .aui-thread-root { --color-primary: var(--emp, var(--accent)); --color-primary-foreground: black; --color-ring: var(--color-primary); }
+    :root:not([data-theme="light"]) .aui-thread-root { --primary: var(--emp, var(--accent)); --primary-foreground: black; --ring: var(--primary); }
   }
-  .aui-thread-root .aui-md-blockquote { border-inline-start-color: var(--color-primary); }
-  .aui-thread-root .aui-md-table thead { background: color-mix(in oklab, var(--color-primary) 9%, var(--surface)); }
+  .aui-thread-root .aui-md-blockquote { border-inline-start-color: var(--primary); }
+  .aui-thread-root .aui-md-th { background-color: color-mix(in oklab, var(--primary) 9%, var(--surface)); }
+  /* The installed native media players keep their playback and privacy behavior.
+   * Theme their existing play surfaces, not browser-owned playback controls. */
+  .aui-thread-root [data-slot="audio-player"] button[aria-label^="Play"],
+  .aui-thread-root [data-slot="audio-player"] button[aria-label^="Pause"],
+  .aui-thread-root [data-slot="video-player"] button[aria-label^="Play"] > span {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .aui-thread-root [data-slot="audio-player"] input[type="range"] { accent-color: var(--primary); }
   .aui-thread-root .aui-thread-viewport-footer { background-color: var(--bg); }
   .aui-thread-root .aui-user-message-content,
   .aui-thread-root :is(.aui-composer-send, .aui-composer-cancel, button[aria-label="Send direction"]):enabled {
@@ -85,8 +94,8 @@
   --color-foreground: var(--fg);
   --color-popover: var(--surface);
   --color-popover-foreground: var(--fg);
-  --color-primary: var(--ink);
-  --color-primary-foreground: var(--on-ink);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--fill);
   --color-secondary-foreground: var(--fg);
   --color-muted: var(--raised);
@@ -96,7 +105,7 @@
   --color-destructive: var(--bad);
   --color-border: var(--line);
   --color-input: var(--line-strong);
-  --color-ring: var(--fg-3);
+  --color-ring: var(--ring);
 }
 
 /* `dark:` follows the app's theme: an explicit choice, else the system setting. */
