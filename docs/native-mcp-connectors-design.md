@@ -1,15 +1,15 @@
 # Native MCP connector design: Google Workspace, Meta via Composio, and Square
 
-**Status:** Ready for CTO review; no implementation is authorized until explicit CTO approval. This PR records the proposed design and provider contracts only.  
+**Status:** CTO-approved architecture (2026-12-08); Google implementation is authorized in a separate, small PR stacked on this design branch. This PR remains the provider decision/evidence record and contains no provider runtime code.  
 **Date:** 2026-12-08  
 **Scope:** Google (Gmail, Drive and the other official Google MCP products), Composio (Facebook + Instagram, Hobby/free plan only), and Square  
 **Implementation:** none in this PR. No application code, migrations, deployment, production access, OAuth connection, or secret change.
 
-## 1. Decision requested
+## 1. Approved design and implementation sequence
 
 Use the providers' maintained remote MCP servers directly through the existing OpenAI Managed Agents MCP connection. Do not build another local MCP server, provider API wrapper, pagination engine, schema mirror, webhook processor, scheduler, or connector database.
 
-The small amount of AI Cafe code, after approval, should only:
+The small amount of AI Cafe code in the Google implementation PR should only:
 
 1. Start or resume the provider's native connection.
 2. Complete the provider's native OAuth consent flow where required.
@@ -55,7 +55,7 @@ Google publishes nine official, Google-hosted MCP endpoints:
 | Tasks | `https://tasksmcp.googleapis.com/mcp/v1self` |
 | People | `https://people.googleapis.com/mcp/v1` |
 
-Google's normal Workspace MCP endpoint is `/mcp/v1`. The Workspace `/mcp/v1self` variant is the compatibility endpoint for clients that do not handle MCP form elicitation. People API currently exposes `/mcp/v1`, not the Workspace `v1self` variant. Use the compatibility endpoint for the first eight until an actual Managed Agents session proves the primary elicitation flow is supported.
+Google documents `/mcp/v1` as the primary endpoint for MCP clients that support form elicitation and `/mcp/v1self` as the fallback for clients that do not. The OpenAI Agents API remote-MCP documentation does not document Google's per-request `clientCapabilities` / 2026-07-28 form-elicitation metadata or multi-round-trip response handling. Therefore use Google's official `/mcp/v1self` fallback for Gmail and Drive in the first implementation; do not write a custom elicitation adapter. Revisit `/mcp/v1` only after a no-code Managed Agents session proves that the native host supports the required protocol. People API exposes `/mcp/v1` only and is not in the first Gmail/Drive slice.
 
 **Important:** `v1self` is not a read-only endpoint. The server still publishes write-capable tools. We must use OpenAI's `allowed_tools` to expose only explicitly selected read-only tools, and request only read-only OAuth scopes. MCP `readOnlyHint` annotations are useful metadata, not an authorization boundary.
 
