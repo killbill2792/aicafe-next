@@ -854,13 +854,15 @@ function App(){
 }
 createRoot(document.getElementById("root")).render(<App/>);`);
     const {build}=await import("vite");
-    const output=await build({configFile:false,logLevel:"error",build:{write:false,minify:false,lib:{entry,formats:["iife"],name:"NativeConversationReference"}}});
+    const output=await build({configFile:false,logLevel:"error",define:{"process.env.NODE_ENV":JSON.stringify("production")},build:{write:false,minify:false,lib:{entry,formats:["iife"],name:"NativeConversationReference"}}});
     const bundle=(Array.isArray(output)?output:[output]).flatMap(result=>result.output).find(item=>item.type==="chunk"&&item.isEntry);
     expect(bundle).toBeTruthy();
-    await page.route("http://native-reference.test/**",route=>route.request().url().endsWith("/control.js")
+    page.on("pageerror",error=>console.log("NATIVE_REFERENCE_PAGE_ERROR "+error.message));
+    // Loopback is a secure context for native browser crypto, unlike an arbitrary HTTP host.
+    await page.route("http://localhost:41739/**",route=>route.request().url().endsWith("/control.js")
       ?route.fulfill({contentType:"application/javascript",body:bundle.code})
       :route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><style>body{margin:0;font:16px sans-serif}[data-reference=viewport]{height:90vh;overflow:auto}[data-reference=composer]{position:sticky;bottom:0;background:white}</style></head><body><div id="root"></div><script src="/control.js"></script></body></html>'}));
-    await page.goto("http://native-reference.test/");
+    await page.goto("http://localhost:41739/");
     const input=page.getByRole("textbox",{name:"Message"});
     await expect(input).toBeVisible();
     await page.evaluate(()=>{window.referenceNodes=[...document.querySelectorAll("[data-reference]")];});
@@ -925,7 +927,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
         if(composer&&composer!==currentComposer)m.composerReplaced=true;
         if(currentViewport){const y=currentViewport.scrollTop;m.scrollMin=m.scrollMin===null?y:Math.min(m.scrollMin,y);m.scrollMax=m.scrollMax===null?y:Math.max(m.scrollMax,y);}
         if(["Sending…","Waiting for your input","Working…","Awaiting confirmation"].includes(document.querySelector('.working-pill[role="status"]')?.textContent))m.genericSending=true;
-        if([...document.querySelectorAll('[role="status"]')].some(el=>visible(el)&&el.textContent.includes("Opening conversation")))m.skeletonSeen=true;
+        if([...document.querySelectorAll('[role="status"]')].some(el=>visible(el)&&el.textContent.includes("Opening conversation")) || (user&&visible(document.querySelector('[data-slot="aui_thread-history-skeleton"]'))))m.skeletonSeen=true;
         if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
         const native=document.querySelector('[data-slot="aui_assistant-message-indicator"]');
         const nativeCancel=document.querySelector('.aui-composer-root button[aria-label="Cancel sending"],.aui-composer-root button[aria-label="Stop"]');
