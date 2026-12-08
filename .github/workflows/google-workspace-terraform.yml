@@ -1,0 +1,33 @@
+name: Google Workspace Terraform verification
+on:
+  pull_request:
+    paths:
+      - 'infra/google-workspace/**'
+      - '.github/workflows/google-workspace-terraform.yml'
+permissions:
+  contents: read
+jobs:
+  terraform:
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/google-workspace
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - run: terraform test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: google-workspace-provider-lock
+          path: infra/google-workspace/.terraform.lock.hcl
+          if-no-files-found: error
