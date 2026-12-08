@@ -8743,6 +8743,10 @@
         {
           "path": "dev/verification/architecture-audit.cjs",
           "observation": "Actual CI 47933946220 emitted 133 candidates against merged #48 main ff7495e; refreshed the unmerged #45 decision using those hashes, with only the two changed raw artifacts recalculated using the repository canonical hash contract verified against prior digests. Historical merged #48 decision unchanged. Full exact-head CI pending."
+        },
+        {
+          "path": "src/application/workspace-contract.ts",
+          "observation": "Lesson scope now includes the existing employee-work scope returned by native learning; this keeps the public DTO aligned with the native memory contract without adding a new persistence or presentation protocol."
         }
       ],
       "changes": [
@@ -8859,7 +8863,7 @@
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "c7af708f951acf2a5a9078dc8f8c8a7a39edab7b256213734f6da90ca08ace2e",
-          "after": "ec6cad32fcc8b949c785f50763ad19081db9d9078cbbbe1281c99eb6aa353439"
+          "after": "5959ddc3b62dbd8a8880c4f52cf5e811e9d6f5796bc6bd446614e701c12b42ad"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -9319,7 +9323,7 @@
         {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "4883db91f2f86a8fcb6bbd33b5ad19d0b9e883f5c5b48e4dfb933723ecc7901f",
-          "after": "acc6c7e12b9bf96e765164e5fb260db3129db1d3acbd7c2e510949e639dc6e80"
+          "after": "00806a4bd82a51da443e737a1fcab1fa11f12020dda407e1d13ea53164d3dd8a"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -9975,13 +9979,17 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Disposable PostgreSQL tests assert the real vendor grant and revocation fence plus private/work native memory and history store identity, no café-shared memory attachment, and no custom memory instructions."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "The native memory-store test now throws when the provider session omits a memory store ID before any store lookup; the assertion no longer passes an optional ID or weakens store identity checks."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
-          "after": "b421370560abf270ff51f5fde4ff90ce7ddd05cc3c843da3f710ba974c098a7a"
+          "after": "d3438cf60239f2fa90a6a2b98656e242440832384daa268199841a6e900d5934"
         }
       ]
     },
@@ -10108,6 +10116,10 @@
         {
           "path": "src/ai/managed-agents.ts",
           "observation": "Exports the MemoryScope and HistoryScope types used by application session-scope mapping; the AI block owns the provider-facing native session contract."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "TypeScript now carries MemoryScope and HistoryScope separately through legacy metadata reconciliation; the migration removes only the obsolete metadata key after both native scopes are selected. No new store, execution path or authority."
         }
       ],
       "changes": [
@@ -10119,7 +10131,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "18a46de321993260c55d08f19f2c5085c974d38e37e12a69f2ee8c9e4ff53ea4"
+          "after": "beed6304e6cc711b1a6c6307cc6b8d422e5742395c5cfe845cfa55dbcd25da31"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
