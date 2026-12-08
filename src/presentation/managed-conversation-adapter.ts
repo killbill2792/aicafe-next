@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, WebSpeechDictationAdapter,
-  WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, unstable_convertExternalMessages, unstable_createExternalMessageConversionCache, type Unstable_ExternalMessageConversionCache, useExternalStoreRuntime, type AppendMessage, type ExternalStoreThreadListAdapter, type MessageStatus,
+  WebSpeechSynthesisAdapter, MessageNotSentError, fromThreadMessageLike, unstable_convertExternalMessages, unstable_createExternalMessageConversionCache, type Unstable_ExternalMessageConversionCache, useExternalStoreRuntime, type AppendMessage, type MessageStatus,
   type ThreadMessageLike, type ThreadMessage, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot, type Unstable_InteractableSnapshotEntry,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
@@ -20,6 +20,16 @@ type BrowserFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 export function conversationEndpoint(id: string) {
   return "/api/managed-conversations/" + encodeURIComponent(id);
+}
+
+/** One authorized transport for both native tool UI results and Home decisions.
+ * The original provider call and turn identities are required in either view. */
+export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: string, callId: string, call: { turn_id: string }, output: unknown) {
+  return fetchAuthorized(endpoint + "/tool-results", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ callId, turnId: call.turn_id, output }),
+  });
 }
 
 function upsert(items: ConversationItem[], item: ConversationItem) {
@@ -567,8 +577,6 @@ export type ManagedConversationOptions = {
   active?: boolean;
   /** The conversation can't take input now (its employee is paused or not provisioned). */
   disabled?: boolean;
-  /** The workspace's conversations as Assistant UI's native thread list. */
-  threadList?: ExternalStoreThreadListAdapter;
   /** Starts a new conversation from the composer when no conversation is open. */
   start?: (content: ConversationInput["content"], files?: File[]) => Promise<void>;
   localId?: string;
@@ -805,11 +813,7 @@ export function useManagedConversation(
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
     if (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))) throw new Error("This question is no longer waiting for an answer.");
-    const response = await fetchAuthorized(endpoint + "/tool-results", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ callId, turnId: call.turn_id, output }),
-    });
+    const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, call, output);
     if (!response.ok) {
       report("Your answer was not confirmed. Try again.");
       throw new Error("Your answer was not confirmed. Try again.");
@@ -829,7 +833,6 @@ export function useManagedConversation(
     artifacts: history.artifacts,
     history,
     connected,
-    answeredPrompts,
     answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
       const result = await fetchAuthorized(endpoint + "/computer-approval", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),
@@ -870,7 +873,10 @@ export function useManagedConversation(
   const runtime = useExternalStoreRuntime({
     messages,
     isLoading: !!id && active && !visible.seenSnapshot && !failure && !visible.reconnecting,
-    isRunning: !!id && nativeTurnRunning(history),
+    // ExternalStore owns the pending assistant placeholder and progress UI.
+    // A dispatched POST is real pending delivery, not an accepted native turn.
+    // Never expose a session-wide cancel for an unacknowledged submission.
+    isRunning: submitting || (!!id && nativeTurnRunning(history)),
     extras,
     isDisabled: options.disabled,
     isSendDisabled: (!!id && !connected) || submitting || (!!pending && !nativeUserArrived),
@@ -882,7 +888,7 @@ export function useManagedConversation(
       history.items.some(item => item.type === "function_call" && item.name === part.toolName &&
         item.call_id === part.toolCallId && pendingPreview(item, history.activeTurnId)),
     adapters: {
-      ...adapters, threadList: options.threadList,
+      ...adapters,
       ...(id && visible.feedback !== undefined ? {
         feedback: { submit: ({ message, type, comment }) => {
           const messageId = message.metadata.custom.feedbackItemId;
@@ -921,10 +927,10 @@ export function useManagedConversation(
         setSubmitting(false);
       }
     },
-    onCancel: async () => {
+    ...((id && nativeTurnRunning(history)) ? { onCancel: async () => {
       const response = await fetchAuthorized(endpoint + "/cancel", { method: "POST" });
       if (!response.ok) report("Cancellation was not confirmed. Check current work before trying again.");
-    },
+    } } : {}),
     // An employee's `prompt_user` call is answered through Assistant UI's tool result, sent as the native tool result.
     unstable_onRecordToolInteraction: async ({toolCallId,interaction}) => {
       if(!id || !visible.widgetSnapshots || visible.widgetFailure) throw new Error("Widget state is unavailable.");
