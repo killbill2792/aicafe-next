@@ -49,6 +49,7 @@ export type NativeSessionOptions = {
   containerSize?: "small" | "medium" | "large";
   promptCacheTtl?: "30m" | "12h";
   spendLimitCents?: number;
+  sessionFunctions?: (metadata: Record<string, string>) => Extract<PersistedAgentToolParam, { type: "function" }>[];
 };
 
 // Reviewed provider-owned template, pinned to six exact professional Skill versions.
@@ -83,7 +84,7 @@ export class ManagedAgents {
     this.api = client.beta.agents;
   }
 
-  private tools(autonomous: boolean): PersistedAgentToolParam[] {
+  private tools(): PersistedAgentToolParam[] {
     const tools: PersistedAgentToolParam[] = [{
       type: "mcp",
       server_label: "aicafe",
@@ -91,7 +92,6 @@ export class ManagedAgents {
       connection_origin: "service",
       transport: { type: "http", server_url: this.mcpUrl },
     }, { type: "web_search" }];
-    if (autonomous) tools.push({ type: "automations" });
     if (this.functionTools.some(tool => tool.defer_loading)) tools.push({ type: "tool_search" });
     return [...tools, ...this.functionTools];
   }
@@ -104,7 +104,7 @@ export class ManagedAgents {
       instructions: profile.instructions,
       model: this.model,
       metadata: { employee_id: profile.id, business_id: profile.businessId },
-      tools: this.tools(profile.autonomous),
+      tools: this.tools(),
       multi_agent: { enabled: false },
     }, { maxRetries: 0 });
   }
@@ -152,7 +152,7 @@ export class ManagedAgents {
     catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
   }
 
-  async sessionTools(agentId: string, instructions?: string, autonomous?: boolean): Promise<AgentToolParam[]> {
+  async sessionTools(agentId: string, instructions?: string): Promise<AgentToolParam[]> {
     const saved = await this.api.retrieve(agentId);
     // Session tool overrides replace the whole native list. Only the verified
     // AI Cafe service origin receives this employee's business credential.
@@ -173,32 +173,34 @@ export class ManagedAgents {
     // native configuration and credential policy intact.
     const instructionChanged = instructions !== undefined && saved.instructions !== undefined && saved.instructions !== instructions;
     const delegationChanged = saved.multi_agent?.enabled === true;
-    if (saved.model !== this.model || instructionChanged || delegationChanged) {
+    const unrestricted = saved.tools.some(tool => tool.type === "automations");
+    if (saved.model !== this.model || instructionChanged || delegationChanged || unrestricted) {
       const updated = await this.api.update(agentId, {
         ...(saved.model !== this.model ? { model: this.model } : {}),
         ...(instructionChanged ? { instructions } : {}),
         ...(delegationChanged ? { multi_agent: { enabled: false } } : {}),
+        ...(unrestricted ? { tools: saved.tools.filter(tool => tool.type !== "automations") } : {}),
       }, { maxRetries: 0 });
       if (updated.model !== this.model || (instructionChanged && updated.instructions !== instructions) ||
-          (delegationChanged && updated.multi_agent?.enabled !== false))
+          (delegationChanged && updated.multi_agent?.enabled !== false) ||
+          (unrestricted && (!updated.tools || updated.tools.some(tool => tool.type === "automations"))))
         throw new Error("OpenAI has not confirmed the current employee configuration.");
     }
-    // Older saved profiles may not yet declare the native scheduling tool.
-    // Preserve all other tools and use the authorized employee capability.
-    return this.withFunctionTools(autonomous === true && !tools.some(tool => tool.type === "automations")
-      ? [...tools, { type: "automations" }] : autonomous === false ? tools.filter(tool => tool.type !== "automations") : tools);
+    return this.withFunctionTools(tools);
   }
 
   // Only the configured frontend function contract is owned by this app.
   // Native/provider tools, MCP origins, credentials and approvals are preserved.
-  private withFunctionTools(tools: AgentToolParam[]): AgentToolParam[] {
-    const configured = new Set(this.functionTools.map(tool => tool.name));
-    return this.withNativeDiscovery([...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...this.functionTools]);
+  private withFunctionTools(tools: AgentToolParam[], functions = this.functionTools): AgentToolParam[] {
+    const configured = new Set(functions.map(tool => tool.name));
+    return this.withNativeDiscovery([...tools.filter(tool => tool.type !== "function" || !configured.has(tool.name)), ...functions]);
   }
 
   // Native configuration accepts tool_search but session readback omits it.
   // Restore that declaration whenever replacing the complete native tool list.
   private withNativeDiscovery(tools: AgentToolParam[]): AgentToolParam[] {
+    // The native all-or-nothing automation grant bypasses required owner decisions.
+    tools = tools.filter(tool => tool.type !== "automations");
     return tools.some(tool => tool.type === "function" && tool.defer_loading)
       && !tools.some(tool => tool.type === "tool_search") ? [...tools, { type: "tool_search" }] : tools;
   }
@@ -270,11 +272,11 @@ export class ManagedAgents {
   }
 
   async detachLearning(session: AgentSession) {
-    if (!session.agent.tools?.some(tool => tool.type === "memory" || tool.type === "history")) return true;
+    if (!session.agent.tools?.some(tool => tool.type === "memory" || tool.type === "history" || tool.type === "automations")) return true;
     const updated = await this.api.sessions.update(session.id, {
       agent: { tools: this.withNativeDiscovery(session.agent.tools.filter(tool => tool.type !== "memory" && tool.type !== "history")) },
     }, { maxRetries: 0 });
-    return !updated.agent.tools.some(tool => tool.type === "memory" || tool.type === "history");
+    return !updated.agent.tools.some(tool => tool.type === "memory" || tool.type === "history" || tool.type === "automations");
   }
 
   async restoreLearning(session: AgentSession, stores: LearningStores) {
@@ -315,10 +317,11 @@ export class ManagedAgents {
   }
 
   async createSession(input: ConversationInput, prepared?: Awaited<ReturnType<ManagedAgents["prepareSessionEnvironment"]>>) {
-    const tools = this.withNativeDiscovery(input.hosted === false
+    const nativeFunctions = this.sessionOptions.sessionFunctions?.(input.metadata) ?? [];
+    const tools = this.withFunctionTools(input.hosted === false
       ? input.tools.filter(tool => tool.type !== "computer_use")
       : input.tools.some(tool => tool.type === "computer_use")
-        ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }]);
+        ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }], nativeFunctions);
     const environment = prepared ?? await this.prepareSessionEnvironment(input);
     return this.api.sessions.create({
       agent_id: input.agentId,
@@ -370,7 +373,10 @@ export class ManagedAgents {
     if (modelChanged && (session.status === "in_progress" || session.status === "requires_action"))
       throw new Error("Stop the previous model's active turn before continuing with the required workforce model.");
     const currentTools = session.agent.tools;
-    const needsFunctions = idle && Array.isArray(currentTools) && this.functionTools.some(configured => {
+    const unrestricted = Array.isArray(currentTools) && currentTools.some(tool => tool.type === "automations");
+    if (unrestricted && !idle) throw new Error("Pause and reconcile the older unrestricted automation grant before continuing.");
+    const functions = [...this.functionTools, ...(this.sessionOptions.sessionFunctions?.(session.metadata ?? {}) ?? [])];
+    const needsFunctions = idle && Array.isArray(currentTools) && functions.some(configured => {
       const current = currentTools.find(tool => tool.type === "function" && tool.name === configured.name);
       return current?.type !== "function" || current.description !== configured.description
         || !!current.async !== !!configured.async || !!current.defer_loading !== !!configured.defer_loading
@@ -380,15 +386,15 @@ export class ManagedAgents {
     // AgentTool resource. Reapply it with the deferred function when that
     // contract changes; validate the returned function rather than assuming
     // the provider serializes its internal discovery mechanism.
-    if (!modelChanged && !needsFunctions) return session;
-    const tools = needsFunctions ? this.withFunctionTools(currentTools) : undefined;
+    if (!modelChanged && !needsFunctions && !unrestricted) return session;
+    const tools = needsFunctions || unrestricted ? this.withFunctionTools(currentTools, functions) : undefined;
     const updated = await this.api.sessions.update(sessionId, {
       agent: { ...(modelChanged ? { model: this.model } : {}), ...(tools ? { tools } : {}) },
     }, { maxRetries: 0 });
-    if (updated.agent.model !== this.model || (tools && !this.functionTools.every(configured => updated.agent.tools.some(tool =>
+    if (updated.agent.model !== this.model || (tools && (updated.agent.tools.some(tool => tool.type === "automations") || !functions.every(configured => updated.agent.tools.some(tool =>
       tool.type === "function" && tool.name === configured.name && tool.description === configured.description
       && !!tool.defer_loading === !!configured.defer_loading && !!tool.async === !!configured.async
-      && isDeepStrictEqual(tool.parameters, configured.parameters)))))
+      && isDeepStrictEqual(tool.parameters, configured.parameters))))))
       throw new Error("OpenAI has not confirmed the current session configuration.");
     return updated;
   }
@@ -418,7 +424,7 @@ export class ManagedAgents {
         [header]: binding,
       } } };
     });
-    await this.api.sessions.update(session.id, { agent: { tools: [...tools, definition] } }, { maxRetries: 0 });
+    await this.api.sessions.update(session.id, { agent: { tools: this.withNativeDiscovery([...tools, definition]) } }, { maxRetries: 0 });
   }
 
   updateSessionMetadata(id: string, metadata: Record<string, string>) {

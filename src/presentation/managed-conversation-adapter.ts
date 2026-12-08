@@ -367,6 +367,7 @@ export function toAssistantMessages(
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (item.type === "message" && item.role === "user") return [userMessage(item)];
+    if (item.type === "function_call" && item.name === "manage_routine" && history.approvals?.some(approval => approval.id === "routine:" + item.turn_id + ":" + item.call_id)) return [];
     const childItems = nested.get(item.id);
     const parts = assistantParts(item, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps,
       childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots));
@@ -396,7 +397,7 @@ export function toAssistantMessages(
     appendAction(approval.turnId, approval.computerRequest ? undefined : {
       type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.tool??"approval",
       args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
-      approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
+      approval:{id:approval.id,prompt:approval.message,...(approval.tool === "manage_routine" ? { options: [{id:"add",kind:"allow-once" as const,label:"Add"},{id:"dismiss",kind:"reject-once" as const,label:"Dismiss"}] } : {}),...(approved===undefined?{}:{approved})},
     });
   }
   const nativeTurnId = history.activeTurnId ?? history.latestTurn?.id;

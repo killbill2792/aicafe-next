@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { routine } from "./routines";
 import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-mcp";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
@@ -10,10 +11,6 @@ const text = z.string().trim().min(1);
 const uuid = z.uuid();
 const profile = z.object({ name: text, role: text, objectives: text });
 const create = profile.extend({ id: uuid, autonomous: z.boolean().default(true) });
-const routine = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("once"), name: text, run_at: z.number().int().positive(), instructions: text }),
-  z.object({ type: z.literal("periodic"), name: text, expression: text, timezone: text, instructions: text }),
-]);
 const appearance = z.object({
   kind: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable(),

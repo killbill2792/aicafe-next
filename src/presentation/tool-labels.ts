@@ -15,6 +15,7 @@ const labels: Record<string, string> = {
   coworker_result: "Reading a colleague's answer",
   present: "Preparing something to show you",
   prompt_user: "Asking you a question",
+  manage_routine: "Managing a scheduled follow-up",
   required_action: "Needs a step we can't show here",
   approval: "Waiting for your approval",
 };

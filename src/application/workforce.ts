@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { z } from "zod";
+import { parseRoutineAction, routineApprovalId, routineFunctions, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type Turn, type LearningScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection } from "../business/workforce-store";
@@ -464,7 +465,7 @@ export class Workforce {
         if (employee.autonomous) await pauseRoutines(sessionId);
       }
       // Native memory is outside MCP: require positive stop and detach evidence.
-      if (session && !isWorking(session) && session.agent?.tools?.some(tool => tool.type === "memory" || tool.type === "history")) {
+      if (session && !isWorking(session) && session.agent?.tools?.some(tool => tool.type === "memory" || tool.type === "history" || tool.type === "automations")) {
         if (!await withAuthority(() => this.agents.detachLearning(session!))) unsettled = true;
       }
     };
@@ -554,7 +555,17 @@ export class Workforce {
     if (!["work", "conversation", "peer"].includes(kind) || !session.agent.id
         || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
-    return owner ? this.stopRevokedOwner(owner, employee_id) : true;
+    if (!owner) return true;
+    // A pre-cutover session can still hold the unrestricted provider tool.
+    // Fence it through the existing pause lifecycle; never resume it here.
+    if (session.agent.tools?.some(tool => tool.type === "automations")) {
+      const authorized = await this.store.withConnection(connection => this.store.ownerAuthorized(connection, owner));
+      if (authorized) {
+        await this.changeState(owner, employee_id, "paused");
+        return true;
+      }
+    }
+    return this.stopRevokedOwner(owner, employee_id);
   }
 
   /**
@@ -728,68 +739,71 @@ export class Workforce {
 
   async createRoutine(owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
     standing?: { sessionId: string; resume: boolean }) {
-    const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId.toLowerCase() };
-    const digest = this.digest(JSON.stringify([schedule, instructions]));
-    const result = await this.store.lock(employeeId, async (connection) => {
-      const employee = await this.store.employee(owner, employeeId, connection);
-      if (!employee || employee.state === "removed") throw missing();
-      const sessionId = employee.work_session_id;
-      if (!employee.autonomous || !sessionId || (standing && standing.sessionId !== sessionId)) throw new AccessError(409, "The ongoing-work session is unavailable.");
-      const receipt = await this.store.workRequest(connection, request);
-      if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== digest)) {
-        throw new AccessError(409, "This request ID already belongs to a different routine.");
-      }
-      if (receipt?.dispatched) {
-        return this.withOwnerAuthority(connection, owner, async () => {
-          let routine: Automation | undefined;
-          if (receipt.native_id) {
-            routine = await this.agents.routine(receipt.native_id);
-          } else {
-            for await (const candidate of this.agents.routines(sessionId)) {
-              if (candidate.target.type === "existing_session" && candidate.target.session_id === sessionId
-                  && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === digest) {
-                routine = candidate;
-                break;
-              }
-            }
-          }
-          if (!routine) throw new AccessError(409, "The routine is awaiting provider confirmation. Reuse the same request ID.");
-          if (routine.target.type !== "existing_session" || routine.target.session_id !== sessionId) throw missing();
-          if (employee.state === "paused" && routine.status === "active") routine = await this.agents.pauseRoutine(routine.id);
-          // Explicit employee activation resumes only its application-created
-          // standing routine, never separately paused agent/owner follow-ups.
-          if (standing?.resume && routine.status === "paused" &&
-              await this.store.authorizedEmployee(owner, employeeId, connection) && employee.state === "active") {
-            routine = await this.agents.resumeRoutine(routine.id);
-          }
-          if (!receipt.native_id) await this.store.recordRequest(connection, request, routine.id);
-          return routine;
-        });
-      }
-      await this.markDispatched(connection, request, employee.id, digest, receipt !== undefined);
-      let routine: Automation;
-      try {
-        routine = await this.withOwnerAuthority(connection, owner, async () => {
-          if (!await this.store.authorizedEmployee(owner, employeeId, connection)) {
-            throw new AccessError(409, "The employee is paused.");
-          }
-          return this.agents.schedule(sessionId, {
-            ...schedule, metadata: { aicafe_request_id: request.id, aicafe_request_digest: digest },
-          }, instructions);
-        });
-      } catch (error) {
-        if (error instanceof AccessError || definitivelyRejected(error)) {
-          await this.store.releaseRequest(connection, request);
-          if (error instanceof AccessError) throw error;
-          throw new AccessError(502, "The provider rejected this routine.");
-        }
-        throw new AccessError(502, "The provider did not confirm the routine. Reuse the same request ID.");
-      }
-      await this.store.recordRequest(connection, request, routine.id);
-      return routine;
-    });
+    const result = await this.store.lock(employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing));
     if (!result) throw conflict();
     return result;
+  }
+
+  private async createRoutineLocked(connection: WorkforceConnection, owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
+    standing?: { sessionId: string; resume: boolean }, managed = false) {
+    const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId.toLowerCase() };
+    const digest = this.digest(JSON.stringify([schedule, instructions]));
+    const employee = await this.store.employee(owner, employeeId, connection);
+    if (!employee || employee.state === "removed") throw missing();
+    const sessionId = employee.work_session_id;
+    if (!employee.autonomous || !sessionId || (standing && standing.sessionId !== sessionId)) throw new AccessError(409, "The ongoing-work session is unavailable.");
+    const receipt = await this.store.workRequest(connection, request);
+    if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== digest)) {
+      throw new AccessError(409, "This request ID already belongs to a different routine.");
+    }
+    if (receipt?.dispatched) {
+      return this.withOwnerAuthority(connection, owner, async () => {
+        let routine: Automation | undefined;
+        if (receipt.native_id) {
+          routine = await this.agents.routine(receipt.native_id);
+        } else {
+          for await (const candidate of this.agents.routines(sessionId)) {
+            if (candidate.target.type === "existing_session" && candidate.target.session_id === sessionId
+                && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === digest) {
+              routine = candidate;
+              break;
+            }
+          }
+        }
+        if (!routine) throw new AccessError(409, "The routine is awaiting provider confirmation. Reuse the same request ID.");
+        if (routine.target.type !== "existing_session" || routine.target.session_id !== sessionId) throw missing();
+        if (employee.state === "paused" && routine.status === "active") routine = await this.agents.pauseRoutine(routine.id);
+        // Explicit employee activation resumes only its application-created
+        // standing routine, never separately paused agent/owner follow-ups.
+        if (standing?.resume && routine.status === "paused" &&
+            await this.store.authorizedEmployee(owner, employeeId, connection) && employee.state === "active") {
+          routine = await this.agents.resumeRoutine(routine.id);
+        }
+        if (!receipt.native_id) await this.store.recordRequest(connection, request, routine.id);
+        return routine;
+      });
+    }
+    await this.markDispatched(connection, request, employee.id, digest, receipt !== undefined);
+    let routine: Automation;
+    try {
+      routine = await this.withOwnerAuthority(connection, owner, async () => {
+        if (!await this.store.authorizedEmployee(owner, employeeId, connection)) {
+          throw new AccessError(409, "The employee is paused.");
+        }
+        return this.agents.schedule(sessionId, {
+          ...schedule, metadata: { aicafe_request_id: request.id, aicafe_request_digest: digest, ...(managed ? { aicafe_managed_routine: "true" } : {}) },
+        }, instructions);
+      });
+    } catch (error) {
+      if (error instanceof AccessError || definitivelyRejected(error)) {
+        await this.store.releaseRequest(connection, request);
+        if (error instanceof AccessError) throw error;
+        throw new AccessError(502, "The provider rejected this routine.");
+      }
+      throw new AccessError(502, "The provider did not confirm the routine. Reuse the same request ID.");
+    }
+    await this.store.recordRequest(connection, request, routine.id);
+    return routine;
   }
 
   /** Reuse existing dispatch receipts for native Vault resources. The employee lock serializes
@@ -979,7 +993,7 @@ export class Workforce {
         return session;
       });
     }
-    let tools = await this.agents.sessionTools(agentId, this.responsibility(employee), employee.autonomous);
+    let tools = await this.agents.sessionTools(agentId, this.responsibility(employee));
     // OpenAI supports a shared memory store and independent history together.
     // Ordinary workforce sessions use that native combination; the owner does not choose a learning mode.
     const learningScope: LearningScope = "cafe";
@@ -1082,12 +1096,98 @@ export class Workforce {
     });
   }
 
+  /** The existing signed lifecycle webhook and owner approval route resolve
+   * the same provider-held action. Browser data cannot supply its schedule. */
+  async reconcileRoutineAction(sessionId: string) {
+    const session = await this.sessionIfPresent(sessionId);
+    if (!session || !session.required_actions?.some(action => action.type === "function_call" && action.name === routineToolName)) return true;
+    const { business_id, employee_id } = session.metadata;
+    if (!session.agent.id || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
+    const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
+    if (!owner) return true;
+    return this.resolveRoutineAction(owner, employee_id, sessionId);
+  }
+
+  private async resolveRoutineAction(owner: Owner, employeeId: string, sessionId: string, approvalId?: string, decision?: ApprovalDecision) {
+    const result = await this.store.lock(employeeId, async connection => {
+      const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
+      const session = await this.agents.session(sessionId);
+      if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
+          || session.metadata.employee_id !== employeeId || !["conversation", "work", "peer"].includes(session.metadata.kind)) throw missing();
+      const pending = session.required_actions?.filter(action => action.type === "function_call" && action.name === routineToolName
+        && (!approvalId || routineApprovalId(action.turn_id, action.call_id) === approvalId)) ?? [];
+      if (approvalId && !pending.length) throw new AccessError(409, "This approval is no longer waiting.");
+      for (const call of pending) {
+        if (call.type !== "function_call") continue;
+        const parsed = parseRoutineAction(call.arguments);
+        const action = parsed.success ? parsed.data.action : undefined;
+        const recurring = action?.operation === "create" && action.schedule.type === "periodic";
+        const ownerConversation = session.metadata.kind === "conversation" && session.metadata.requester === owner.userId;
+        if (approvalId && (!recurring || !ownerConversation || !employee.autonomous || !employee.work_session_id)) throw missing();
+        const requestId = starterId(owner, "routine:" + session.id + ":" + call.turn_id + ":" + call.call_id);
+        const send = (output: unknown) => this.withOwnerAuthority(connection, owner, async () => {
+          await this.dispatchEmployee(connection, owner, employeeId);
+          await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
+            this.digest("routine-result:" + requestId));
+        });
+        if (!action || !employee.autonomous || !employee.work_session_id || (recurring && !ownerConversation)) {
+          await send({ status: "rejected", reason: "Invalid or unauthorized routine action." });
+          continue;
+        }
+        if (recurring && !approvalId) continue; // native owner approval remains pending
+        if (action.operation === "create") {
+          const { instructions, ...schedule } = action.schedule;
+          if (recurring && decision !== "approve") {
+            // The existing receipt fences conflicting decisions after lost
+            // acknowledgements. A declined request is never dispatched.
+            const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId };
+            const digest = this.digest(JSON.stringify(["declined", schedule, instructions]));
+            const receipt = await this.store.workRequest(connection, request);
+            if (receipt ? receipt.recipient_id !== employeeId || receipt.input_digest !== digest || receipt.dispatched
+              : !await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
+            await send({ status: "declined" });
+          } else {
+            const routine = await this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, undefined, true);
+            await send({ status: "created", routine });
+          }
+          continue;
+        }
+        const standing = employee.work_session_id;
+        if (action.operation === "list") {
+          const routines: Automation[] = [];
+          for await (const routine of this.agents.routines(standing)) {
+            if (routine.target.type === "existing_session" && routine.target.session_id === standing) routines.push(routine);
+          }
+          await send({ routines });
+          continue;
+        }
+        const routine = await this.agents.routine(action.id);
+        if (routine.target.type !== "existing_session" || routine.target.session_id !== standing
+            || routine.metadata?.aicafe_managed_routine !== "true"
+            || (action.operation === "reschedule" && (routine.type !== "once" || routine.status !== "active"))) {
+          await send({ status: "rejected", reason: "Only your authorized follow-ups may be stopped or rescheduled; recurring changes require the owner." });
+          continue;
+        }
+        const changed = await this.withOwnerAuthority(connection, owner, async () => {
+          await this.dispatchEmployee(connection, owner, employeeId);
+          return action.operation === "stop" ? (routine.status === "paused" ? routine : this.agents.pauseRoutine(routine.id))
+            : this.agents.editRoutine(routine.id, { run_at: action.run_at });
+        });
+        await send({ status: "updated", routine: changed });
+      }
+      return true;
+    });
+    if (!result) throw conflict();
+    return result;
+  }
+
   /** Answers an employee's `prompt_user` call under the same authority as owner input. */
   submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.submitToolResult(sessionId, result));
   }
 
   answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
+    if (requestId.startsWith("routine:")) return this.resolveRoutineAction(owner, employeeId, sessionId, requestId, decision);
     return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
@@ -1658,7 +1758,7 @@ export function configuredWorkforce() {
   return runtime = {
     workforce: new Workforce(
       new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, templateId, employeeInstructions,
-        { containerSize, promptCacheTtl, spendLimitCents }),
+        { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? routineFunctions : undefined }),
       store,
       grantSecret,
       env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY

@@ -92,7 +92,7 @@ function AddEmployee({ close }: { close: () => void }) {
         <div className="field"><label htmlFor="new-name">Name</label><input id="new-name" className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
         <div className="field"><label htmlFor="new-role">Role</label><input id="new-role" className="input" required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} /></div>
         <div className="field"><label htmlFor="new-obj">Responsibilities and objectives</label><textarea id="new-obj" className="input" rows={5} required value={form.objectives} onChange={(e) => setForm({ ...form, objectives: e.target.value })} /></div>
-        <div className="toggle-row"><span className="tt"><b>Works on their own</b><small>Starts delegated standing work and follows it through. New recurring commitments are offered for your decision.</small></span>
+        <div className="toggle-row"><span className="tt"><b>Works on their own</b><small>Starts delegated standing work and follows it through. New recurring commitments require your approval.</small></span>
           <button type="button" className="switch" role="switch" aria-checked={form.autonomous} aria-label="Works on their own" onClick={() => setForm({ ...form, autonomous: !form.autonomous })} /></div>
         {failure && <p className="form-error" role="alert">{failure}</p>}
         <div className="btnrow"><button type="button" className="btn ghost" onClick={close}>Cancel</button><button className="btn primary" disabled={busy || !form.name.trim() || !form.role.trim() || !form.objectives.trim()}>{busy ? "Adding…" : "Add employee"}</button></div>
