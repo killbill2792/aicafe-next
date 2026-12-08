@@ -1898,6 +1898,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let actions = [call("approve",periodic)];
     let kind = "conversation";
     let loseResult = false;
+    let rejectCreate = false;
     const created: Array<Record<string,any>> = [];
     const results: any[] = [];
     const client = fixtureOpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async(request,init)=>{
@@ -1910,12 +1911,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         return new Response(null,{status:202});
       }
       if (path.endsWith("/automations") && init?.method === "POST") {
+        if (rejectCreate) return Response.json({error:{message:"Invalid schedule"}},{status:400});
         const item = {id:"native-auto-"+created.length,status:"active",...JSON.parse(String(init.body))};
         created.push(item);
         return Response.json(item);
       }
       if (path.endsWith("/automations")) return Response.json({data:created,has_more:false});
-      if (path.includes("/automations/")) return Response.json(created.find(item=>path.endsWith("/"+item.id)));
+      if (path.includes("/automations/")) {
+        const item = created.find(item=>path.endsWith("/"+item.id));
+        return item ? Response.json(item) : Response.json({error:{message:"Missing routine"}},{status:404});
+      }
       if (path.endsWith("/"+sessionId)) return Response.json({id:sessionId,status:"requires_action",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId},required_actions:actions});
       if (path.endsWith("/"+standing)) return Response.json({id:standing,status:"idle",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind:"work",business_id:businessId,employee_id:id}});
       throw Error("Unexpected native route "+path);
@@ -1951,6 +1956,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.reconcileRoutineAction(sessionId);
     expect(created).toHaveLength(2);
     expect(results.at(-1)).toMatchObject({type:"agent.session.input.tool_result",call_id:"one-time"});
+    rejectCreate = true;
+    actions = [call("rejected-create",once)];
+    await workforce.reconcileRoutineAction(sessionId);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
+    expect(created).toHaveLength(2);
+    actions = [{...call("deleted-routine",once),arguments:JSON.stringify({action:{operation:"stop",id:"missing"}})}];
+    await workforce.reconcileRoutineAction(sessionId);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
   });
 
   it("reconciles an accepted native routine before a retry or pause can create duplicate work", async () => {

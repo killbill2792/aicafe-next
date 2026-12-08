@@ -9941,7 +9941,7 @@
         {
           "id": "architecture-proposal:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "58e261413540d6adaa11da910d35a23f5b4efb506dceb7cbebab51cdccf3e4d1"
+          "after": "b44735ae95b1720241bdae51f514dddf51cf55767ea48095883cf2897185353e"
         },
         {
           "id": "architecture-proposal:docs/native-initiative-live-research.md",
@@ -9971,7 +9971,7 @@
         {
           "id": "artifact:docs/native-initiative-acceptance.md",
           "before": null,
-          "after": "58e261413540d6adaa11da910d35a23f5b4efb506dceb7cbebab51cdccf3e4d1"
+          "after": "b44735ae95b1720241bdae51f514dddf51cf55767ea48095883cf2897185353e"
         },
         {
           "id": "artifact:docs/native-initiative-live-research.md",
@@ -10063,6 +10063,18 @@
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
           "observation": "Projection asserts a single native approval part with Add and Dismiss options."
+        },
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "Existing catalog invalidation after confirmed native routine decision; no second polling/optimistic routine cache."
+        },
+        {
+          "path": "src/application/routines.ts",
+          "observation": "Native Unix-seconds field documentation and clarify periodic function opens approval; after confirmed future follow-up, current turn can finish."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Definitive provider failure returns to matching native call; ambiguous create retains receipt fence. Existing authorization remains."
         }
       ],
       "changes": [
@@ -10089,7 +10101,7 @@
         {
           "id": "artifact:src/application/routines.ts",
           "before": null,
-          "after": "f091948b9968bf893bbde8d24ecc00712733a3a1ea5f759280a5e79f58a1f710"
+          "after": "59568414dbcd61ac6f75efdab5bf32866e5c1496ba9a8d840619296915d064a5"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
@@ -10099,17 +10111,17 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "4572bf9ea1ba1804fb8cb0e1cce7ab0471833a9e22f8317dd7ecc19892b587af"
+          "after": "a5e1e5595e5dbac6d5d74ead484be7118308a5ffa3b62c493db96def470df5a6"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
-          "after": "8bc2e60fe2bb87e81295959f056d23de103e90691f8578e5b762b9d59c17918e"
+          "after": "5390d08593edce73c671786a3c757c7486a29f29113cae81a167b2c61cd5e6c4"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "3f39ea88e0b3b1e1ae2c56e4c27a15965719d1f4688e7441da793725a79ff75a",
-          "after": "81f6915c4e0027bab084d03f279271f66f12fc12f9f01981c4df881505ccffee"
+          "after": "2d740ac3570ade888cbe28050de7e48ab31b2992fa0e9ab8889cf2cf0280e2e3"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
@@ -10160,6 +10172,11 @@
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "68dfbfb273984f00458c5872bd6e9d064d73264240fc2a979a0a8400bb3b38ca",
           "after": "edf47a5048dd5573c83dced4e6308500eafacd8df4da67d13dabb49501f63d70"
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "2df7086404924f099b85b0fa78fa7a443cfc85809b2eb41e539055fb3994a276",
+          "after": "0f6738bd4d011705ff5cbd269b380c4f77fb99994bbab94f226d5b1145ad36ff"
         }
       ],
       "necessity": "Prevent new recurring commitments without owner approval while retaining delegated one-time follow-ups and native scheduling. Removing the direct tool is necessary to eliminate the bypass.",

@@ -583,6 +583,7 @@ export type ManagedConversationOptions = {
   start?: (content: ConversationInput["content"], files?: File[]) => Promise<void>;
   localId?: string;
   documentTool?: () => FrontendDocumentTool | undefined;
+  onRoutineDecision?: () => void;
 };
 
 export function useManagedConversation(
@@ -959,6 +960,7 @@ export function useManagedConversation(
       });
       if (!response.ok) throw new Error("The approval was not confirmed. Try again.");
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
+      if (approvalId.startsWith("routine:")) options.onRoutineDecision?.();
     },
   });
 

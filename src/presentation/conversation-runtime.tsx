@@ -69,6 +69,7 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
     disabled: !employee || employee.state !== "active",
     localId,
     start,
+    onRoutineDecision: () => { void data.refreshCatalog(); },
     documentTool: () => {
       const tool = aui.modelContext().getModelContext().tools?.update_document_draft;
       if (!tool || tool.type !== "frontend" || !tool.parameters) return;
