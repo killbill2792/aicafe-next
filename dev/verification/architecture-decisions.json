@@ -10026,7 +10026,7 @@
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Both browser journeys check one chat approval with Add/Dismiss, no approval in the viewer, and ordinary follow-up final reply and absent native Stop before capture. The reconnect regression checks exactly one fully visible latest user bubble; actual exact-head CI and visual review pending."
+          "observation": "Both browser journeys check one chat approval with Add/Dismiss, no approval in the viewer, and ordinary follow-up final reply and absent native Stop before capture. The reconnect regression checks exactly one fully visible latest user bubble; actual exact-head CI and visual review pending. Run 48132270075: WebKit intersection ratios 0.9936–0.9940 with complete visible bubble in failed screenshot. Use 0.98 threshold to tolerate subpixel rounding while rejecting clipped/sliver messages; no product layout change."
         },
         {
           "path": "src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
@@ -10050,7 +10050,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "524adf09d7c273064ed67f9eb12fe5b17f8d6f9ec3ff41c7c14446ec7859d6c2",
-          "after": "8d0407fc6fff6e1974d51feeb63c91ffb30e0f68b3c2b393f6d1bb4276f58c3b"
+          "after": "9ecca98aec14efe318aef63d45b95ce46fe6eb70defccb592216ec953d23fd35"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
