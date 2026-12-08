@@ -200,7 +200,7 @@ The Hobby plan is hard-capped; usage pauses at the limit rather than silently up
 
 Meta's Graph/Marketing API limits are separate from Composio's plan caps. They are dynamic by app, user, business-use-case, and (for ads) ad account. Respect Meta usage headers such as `X-App-Usage` and `X-Business-Use-Case-Usage`, and provider 429 responses; do not invent a fixed global Meta QPS or build another rate limiter.
 
-License: the hosted Comosio service is SaaS, not an ISC-licensed server. The official `@composio/core` SDK package currently reports ISC, which is within the requested license preference. Use only the SDK's session/auth functions; no toolkit action wrappers.
+License: the hosted Composio service is SaaS, not an ISC-licensed server. The official `@composio/core` SDK package currently reports ISC, which is within the requested license preference. Use only the SDK's session/auth functions; no toolkit action wrappers.
 
 ### Native test evidence and blocker
 
