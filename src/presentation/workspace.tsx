@@ -10,13 +10,13 @@ import { Markdown } from "./rich";
 import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { HostedComputerWorkspace } from "./hosted-computer";
+import { HostedComputerWorkspace, useDelegatedComputerView } from "./hosted-computer";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
-import { ConversationRuntimeProvider, useConversationRuntime } from "./conversation-runtime";
+import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import type { ConversationSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
@@ -223,6 +223,11 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const unread = data.conversations.filter((c) => c.lastActiveAt && (data.seen[c.id] ?? 0) < c.lastActiveAt && c.id !== conversation?.id).length;
   const needsCount = data.pending.length;
   const isThread = (view.name === "thread" || draft) && !!conversation && !!threadEmployee;
+  const selectedView = useManagedConversationView(conversation?.id ?? "");
+  const delegated = isThread && !selectedView?.history.environment
+    ? data.conversations.find(c => c.hostedParent === conversation?.id && c.employee.id === threadEmployee?.id) : undefined;
+  const delegatedView = useDelegatedComputerView(delegated?.id ?? null, threadEmployee);
+  const computerView = selectedView?.history.environment ? selectedView : delegatedView;
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -287,7 +292,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {view.name === "home" && !draft && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
           </header>
           {(view.name === "home" || view.name === "thread") && (
-            <ThreadView conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft}
+            <ThreadView conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft} computerView={computerView}
               showingHome={view.name === "home" && !draft} preselect={view.name === "home" ? view.employee : undefined}
               fallback={loadError != null ? <div className="col mgmt"><div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div></div> : null}
             />
@@ -299,20 +304,19 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
         </main>
         </CanvasSplitThread>
 
-        {panel && (!(panel.kind === "computer" || panel.kind === "generated") || (isThread && (conversation?.id === panel.conversationId || (panel.kind === "computer" && data.conversations.some(c => c.id === panel.conversationId && c.hostedParent === conversation?.id && c.employee.id === threadEmployee?.id))))) && (
-          <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "generated" ? "Generated content" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
+        {panel && (panel.kind !== "computer" || (isThread && computerView?.id === panel.conversationId)) && (
+          <CanvasSplitDocument className="owner-canvas-document"><aside className={"panel" + (panel.kind === "computer" || panel.kind === "document" ? " computer-panel" + (panel.expanded ? " computer-expanded" : "") : "")} aria-label={panel.kind === "computer" ? "Computer" : panel.kind === "document" || panel.kind === "file" ? "Document" : "Details"}>
             <div className="panel-h">
               <button className="icon-btn only-mobile" aria-label="Back" onClick={() => setPanel(null)}><Icon n="arrowleft" /></button>
-              <div className="t"><b>{panel.kind === "document" || panel.kind === "generated" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
-              {(panel.kind === "computer" || panel.kind === "generated" || panel.kind === "document") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
+              <div className="t"><b>{panel.kind === "document" ? panel.title : panel.kind === "file" ? panel.name : panel.kind === "routine" ? "Routine" : panel.kind === "computer" ? "Computer" : "Connection"}</b>{panel.kind === "document" && panel.byline && <small>{panel.byline}</small>}</div>
+              {(panel.kind === "computer" || panel.kind === "document") && <button className="icon-btn only-desktop" aria-label={panel.kind === "computer" ? panel.expanded ? "Restore computer pane" : "Expand computer pane" : panel.expanded ? "Restore content pane" : "Expand content pane"} onClick={() => setPanel({ ...panel, expanded: !panel.expanded })}>{panel.expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>}
               <button className="icon-btn only-desktop" aria-label="Close" onClick={() => setPanel(null)}><Icon n="x" /></button>
             </div>
             {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} />}
-            {panel.kind === "generated" && <div id="generated-content-panel" className="panel-body aui-kit" />}
             {panel.kind === "file" && <FilePanel conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail />}
-            {panel.kind === "computer" && threadEmployee && <HostedComputerWorkspace key={panel.conversationId} conversationId={panel.conversationId} employee={threadEmployee} />}
+            {panel.kind === "computer" && threadEmployee && <HostedComputerWorkspace key={panel.conversationId} managed={computerView} employee={threadEmployee} />}
           </aside></CanvasSplitDocument>
         )}
         </CanvasSplit>
