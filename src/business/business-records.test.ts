@@ -2116,7 +2116,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await tools.profile()).toMatchObject({ role: profile.role, objectives: assignment });
     expect(savedInstructions.get(requester)).toContain(assignment);
     expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, agent: { instructions: expect.stringContaining("Make your work understandable") } });
-    expect(starts[0].agent.instructions).not.toContain(assignment);
+    expect((starts[0].agent as { instructions: string }).instructions).not.toContain(assignment);
     expect(starts[0].input).not.toContain(profile.objectives);
     expect(await tools.coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
 
