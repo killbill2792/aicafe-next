@@ -55,9 +55,9 @@ export type NativeSessionOptions = {
 // Alternate authorized OpenAI projects may explicitly configure their equivalent template.
 export const nativeWorkforceSkillTemplateId = "envtmpl_6b15c3e4942081918f3f9a56f4aa46da";
 
-export type LearningScope = "private" | "cafe";
+export type LearningScope = "private" | "work" | "cafe" | "shared";
 export type LearningStoreKind = "memory" | "history";
-export type LearningStores = { memory: string; history: string; scope: LearningScope };
+export type LearningStores = { memory: string; history: string; memoryScope: LearningScope; historyScope: LearningScope };
 
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
   role: "user",
@@ -237,7 +237,7 @@ export class ManagedAgents {
     const sharedInstructions = "Café-wide memory is for shareable verified experience and corrections only. Keep employee-specific instructions, preferences and confidential or private information out of it. Consult relevant notes, save useful verified outcomes with source and applicable scope, and update superseded notes. Business records and owner decisions remain authoritative.";
     return this.withNativeDiscovery([
       ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
-      { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },
+      { type: "memory", store_id: stores.memory, ...(stores.memoryScope === "cafe" ? { instructions: sharedInstructions } : {}) },
       { type: "history", store_id: stores.history },
     ]);
   }
