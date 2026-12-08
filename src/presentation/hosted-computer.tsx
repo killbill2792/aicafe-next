@@ -63,7 +63,7 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
   return <div className="aui-kit">
     <ApprovalCard state={accepted ? "done" : "request"} title="Website sign-in" subtitle={request.credential_origin ?? "Unverified destination"}
       description={request.reason ?? "Enter credentials only for a website you recognize."}
-      statusLabel="Sign-in details received. Checking access…"
+      statusLabel="Your choice was received."
       allowOnceLabel="Submit securely" denyLabel="Cancel sign-in"
       onAllowOnce={ready ? () => form.current?.requestSubmit() : undefined}
       onDeny={canAnswer ? () => void send({ type: "browser_authentication", action: "cancel" }) : undefined} />
