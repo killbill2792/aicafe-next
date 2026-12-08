@@ -56,7 +56,7 @@ export type NativeSessionOptions = {
 export const nativeWorkforceSkillTemplateId = "envtmpl_6b15c3e4942081918f3f9a56f4aa46da";
 
 export type MemoryScope = "private" | "work";
-export type HistoryScope = "private" | "work" | "cafe" | "shared";
+export type HistoryScope = "private" | "work" | "cafe";
 export type LearningScope = MemoryScope | HistoryScope;
 export type LearningStoreKind = "memory" | "history";
 export type LearningStores = { memory: string; history: string; memoryScope: MemoryScope; historyScope: HistoryScope };
