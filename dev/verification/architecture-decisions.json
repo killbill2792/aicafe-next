@@ -9788,10 +9788,10 @@
         "identity-and-session-mapping",
         "business-mcp"
       ],
-      "necessity": "The CTO approved provider integration on the condition that hosted/native MCP is the first choice, Composio is limited to Meta (Facebook and Instagram), Square uses its official hosted MCP unless that hosted service becomes unavailable, and Google implementation proceeds first. The system must retain one current record per provider object keyed by its exact source-native ID, reuse existing revision/checkpoint infrastructure, and avoid duplicate provider tables or custom auth/token refresh. This is a material external-provider and source-retention decision, not a non-material documentation-only change.",
+      "necessity": "The CTO directive requests a provider-integration design on the conditions that hosted/native MCP is first choice, Composio is limited to Meta (Facebook and Instagram), Square uses its official hosted MCP, and Google is the first implementation only after explicit CTO approval. The design must retain one current record per provider object keyed by its exact source-native ID, reuse existing revision/checkpoint infrastructure, and avoid duplicate provider tables or custom auth/token refresh. This is a material external-provider and source-retention proposal; implementation approval remains pending.",
       "ownership": "OpenAI Managed Agents owns session configuration and native MCP tool invocation. Google and Square hosted MCP services and their maintained provider SDKs own provider tool schemas, OAuth and token refresh; Composio owns Meta OAuth/session credentials through its hosted SDK. AI Cafe's existing workforce work_requests receipts own native connection/session/credential IDs. The existing universal external_records archive owns one current record per retained source object, keyed by business_id, provider, source_account, entity and exact source_key; external_record_changes and external_commit_page own observed revisions and source checkpointing. No provider-specific table or second auth/change engine.",
-      "replacementImpact": "The design adds no runtime code, migration, dependency, secret or production configuration. Google implementation is a separate small PR using the official Google-hosted MCP endpoints and live tool schemas. Composio is reserved for Facebook and Instagram only. Square uses https://mcp.squareup.com/mcp; a thin adapter is allowed only if the hosted endpoint is unavailable, not as a parallel implementation. Retained objects reuse the existing external_records/external_record_changes/external_resources/external_sync_checkpoints/external_commit_page path, one row per native object ID, with no duplicate tables. No custom OAuth, access/refresh token storage, refresh, pagination, rate-limit, retry or schema layer. Production connection and acceptance remain separately authorized.",
-      "authorization": "CTO directive in PR #54 explicitly approves the architecture on these terms and directs Google implementation to start first in its own small commits. No production secrets, keys, owner provider accounts, or deployment changes are authorized.",
+      "replacementImpact": "The design adds no runtime code, migration, dependency, secret or production configuration. Google implementation is a separate small PR only after explicit CTO approval, using the official Google-hosted MCP endpoints and live tool schemas. Composio is reserved for Facebook and Instagram only. Square uses https://mcp.squareup.com/mcp; a thin adapter is allowed only if the hosted endpoint becomes unavailable, not as a parallel implementation. Retained objects reuse the existing external_records/external_record_changes/external_resources/external_sync_checkpoints/external_commit_page path, one row per native object ID, with no duplicate tables. No custom OAuth, access/refresh token storage, refresh, pagination, rate-limit, retry or schema layer. Production connection and acceptance remain separately authorized.",
+      "authorization": "Implementation is not yet approved. The CTO requested this design be marked ready for review and explicitly prohibited implementation until approval. No production secrets, keys, owner provider accounts, OAuth connections or deployment changes are authorized.",
       "nativeAlternatives": [
         {
           "name": "OpenAI Managed Agents native remote MCP and Vault",
@@ -9822,7 +9822,7 @@
       "evidence": [
         {
           "path": "docs/native-mcp-connectors-design.md",
-          "observation": "CTO-approved provider selection, real Google MCP request field inventory, Composio-only Meta scope, Square hosted MCP, auth/rate-limit/license constraints and one source-native object record/revision policy."
+          "observation": "Proposed provider selection, real Google MCP request field inventory, Composio-only Meta scope, Square hosted MCP, auth/rate-limit/license constraints and one source-native object record/revision policy; implementation approval remains pending."
         },
         {
           "path": "src/ai/managed-agents.ts",
@@ -9845,12 +9845,12 @@
         {
           "id": "architecture-proposal:docs/native-mcp-connectors-design.md",
           "before": null,
-          "after": "80ba5d4fd45f995f0674fa4ea9bc1670e51927db8acecb0931be0e17fdb2cd84"
+          "after": "bfacdb431ef6085cf8d931ef7c670bdd7409a0384230bb57f20099fa56f9a012"
         },
         {
           "id": "artifact:docs/native-mcp-connectors-design.md",
           "before": null,
-          "after": "80ba5d4fd45f995f0674fa4ea9bc1670e51927db8acecb0931be0e17fdb2cd84"
+          "after": "bfacdb431ef6085cf8d931ef7c670bdd7409a0384230bb57f20099fa56f9a012"
         }
       ]
     },
