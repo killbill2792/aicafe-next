@@ -8743,10 +8743,6 @@
         {
           "path": "dev/verification/architecture-audit.cjs",
           "observation": "Actual CI 47933946220 emitted 133 candidates against merged #48 main ff7495e; refreshed the unmerged #45 decision using those hashes, with only the two changed raw artifacts recalculated using the repository canonical hash contract verified against prior digests. Historical merged #48 decision unchanged. Full exact-head CI pending."
-        },
-        {
-          "path": "src/application/workspace-contract.ts",
-          "observation": "Lesson scope now includes the existing employee-work scope returned by native learning; this keeps the public DTO aligned with the native memory contract without adding a new persistence or presentation protocol."
         }
       ],
       "changes": [
@@ -8863,7 +8859,7 @@
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "c7af708f951acf2a5a9078dc8f8c8a7a39edab7b256213734f6da90ca08ace2e",
-          "after": "5959ddc3b62dbd8a8880c4f52cf5e811e9d6f5796bc6bd446614e701c12b42ad"
+          "after": "ec6cad32fcc8b949c785f50763ad19081db9d9078cbbbe1281c99eb6aa353439"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -9323,7 +9319,7 @@
         {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "4883db91f2f86a8fcb6bbd33b5ad19d0b9e883f5c5b48e4dfb933723ecc7901f",
-          "after": "00806a4bd82a51da443e737a1fcab1fa11f12020dda407e1d13ea53164d3dd8a"
+          "after": "acc6c7e12b9bf96e765164e5fb260db3129db1d3acbd7c2e510949e639dc6e80"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -9989,7 +9985,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
-          "after": "d3438cf60239f2fa90a6a2b98656e242440832384daa268199841a6e900d5934"
+          "after": "2ce2b31965dbbae33f45064306efcb243e409da7a955ba281c9f0519fb3ccad4"
         }
       ]
     },
@@ -10003,7 +9999,7 @@
       ],
       "necessity": "Production #50 reproduced a fresh employee conversation using café-shared memory while the model skipped the optional private_notes MCP tool; the corrected owner note existed but was not applied. The native default individual-memory control later stored and revised the same note to revision 2 and a fresh session recalled it. The application must attach the correct private store without a custom memory engine or confidentiality prompt.",
       "ownership": "OpenAI Managed Agents owns native memory/history, note-taking guidance and recall. The application owns only the verified business/employee-to-store identity and current authorization. Legacy café-shared memory remains owner-readable and is not a session memory scope.",
-      "replacementImpact": "Use provider default memory guidance for private/work stores; type session memory only as private/work; remove the dormant café-shared custom-instructions branch. Keep exactly one native memory and one native history tool per session. Do not copy/delete legacy notes or transcripts; preserve legacy employee-specific café-history receipts.",
+      "replacementImpact": "Use provider default memory guidance for private/work stores; type new session memory only as private/work and new session history as private/work; remove the dormant café-shared custom-instructions branch. Keep exactly one native memory and one native history tool per session. New owner sessions use private/private; standing work and peer handoffs use employee-work/employee-work. Legacy café-memory notes remain owner-readable; legacy standing sessions with shared history are reconciled to employee-specific work-history receipts without transcript copy or deletion of the old provider resource.",
       "authorization": "Owner/CTO intelligence scope in PR #47/#27, production issue #50, and existing owner/employee authorization and tenant grants. No secrets or production settings changed.",
       "nativeAlternatives": [
         {
@@ -10024,7 +10020,7 @@
         },
         {
           "path": "src/application/workforce.ts",
-          "observation": "Owner conversations use private/private; standing work uses employee work memory/shared work history; peer handoffs use employee work memory/employee work history. Legacy café history remains employee-specific."
+          "observation": "Owner conversations use employee-specific private memory and private history; standing work and peer handoffs use employee-specific work memory and work history. Legacy standing sessions with shared history are reconciled to a new employee-specific history store without copying transcripts; legacy café memory remains owner-readable but is not attached to new sessions."
         },
         {
           "path": "docs/intelligence-native-scope-cutover-dec8.md",
@@ -10052,7 +10048,7 @@
         {
           "id": "architecture-proposal:docs/intelligence-native-scope-cutover-dec8.md",
           "before": null,
-          "after": "e70ec7476a5bdbf01064c04cef9fe0738b24d02fa6a38621068db7ed1f7fbbdd"
+          "after": "aa9e46e8252ef47024e555b7eec879c74d686e98704cf923622417df7dfa7f05"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -10062,17 +10058,17 @@
         {
           "id": "artifact:docs/intelligence-native-scope-cutover-dec8.md",
           "before": null,
-          "after": "e70ec7476a5bdbf01064c04cef9fe0738b24d02fa6a38621068db7ed1f7fbbdd"
+          "after": "aa9e46e8252ef47024e555b7eec879c74d686e98704cf923622417df7dfa7f05"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "1266ade774be52eeab5e8a15d6a5bcc36e9658ccd02c7db0d1ae65119f5a7c3c",
-          "after": "23a1ffc920374bf75e3c5b9e89572e3c852f8d9a6c55c15903858e6ca8ff6200"
+          "after": "6f15594366315db773544f167562141b71fa275bc3787a66a5e33fe793e95f08"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "eca4d5f1a8d79268003e3c0531b2b999a33a3390bc43641d073b7f6965dad8cd",
-          "after": "bd860966a7b95acd38f06d1a4fb3f77b3a0ecadccafe0b08e0a02f0f7ebc9174"
+          "after": "bcbe8345632d782f66aca5ef0b997386397aa499dbda111da3539049b21d9f52"
         }
       ]
     },
@@ -10086,7 +10082,7 @@
       ],
       "necessity": "Native memory/history are scoped stores, not tenant authorization. The application must map owner, employee, business and session kind to the correct native stores so private owner decisions and employee preferences cannot attach to shared café memory. The application consumes the AI block's exported MemoryScope and HistoryScope contract rather than defining a competing scope vocabulary.",
       "ownership": "The application owns employee/session identity, current grant checks, native store receipts, idempotency and owner-only correction endpoints. OpenAI owns memory/history; the business block owns café-wide shared knowledge. The cross-block type contract is owned by AI; application remains responsible for selecting the values after current employee/owner authorization.",
-      "replacementImpact": "Owner conversation private/private; standing work employee-work memory/shared-work history; peer handoff employee-work memory/employee-work history. Owner correction of employee work notes uses the existing authorized HTTP surface. Legacy café memory is owner-readable only; legacy café history remains employee-specific. No custom scheduler or transcript copier. This is an explicit typed application-to-AI contract for the one native memory/history attachment, not a second implementation.",
+      "replacementImpact": "Owner conversations use employee-specific private memory and private history; standing work and peer handoffs use employee-specific work memory and work history. Legacy standing sessions with business-shared history are reconciled to new employee-specific history without copying transcripts or deleting the old provider resource. Owner correction of employee work notes uses the existing authorized HTTP surface. Legacy café memory remains owner-readable only. No custom scheduler, transcript copier or second memory engine. This is an explicit typed application-to-AI contract for the one native memory/history attachment, not a second implementation.",
       "authorization": "Existing WorkforceStore ownerAuthorized/employee grant transaction, tenant identity and current response-release fence; CTO-directed personal/private separation and issue #50. No credential or production grant changes.",
       "nativeAlternatives": [
         {
@@ -10103,7 +10099,7 @@
       "evidence": [
         {
           "path": "src/application/workforce.ts",
-          "observation": "Derives memory/history scope from verified employee and session kind, reuses idempotent native store receipts and preserves owner-only note correction."
+          "observation": "Derives separate native memory and history scopes from verified employee/session kind, reuses idempotent native store receipts, reconciles legacy shared work-history sessions to employee-specific work history without transcript copying, and preserves owner-only note correction."
         },
         {
           "path": "src/application/workforce-http.ts",
@@ -10120,6 +10116,10 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "TypeScript now carries MemoryScope and HistoryScope separately through legacy metadata reconciliation; the migration removes only the obsolete metadata key after both native scopes are selected. No new store, execution path or authority."
+        },
+        {
+          "path": "src/application/workspace-contract.ts",
+          "observation": "LessonSummary exposes the existing native work-note scope alongside private and legacy café scopes; this is a public DTO type correction for the authorized owner lesson surface, not a new storage or transport."
         }
       ],
       "changes": [
@@ -10131,7 +10131,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "beed6304e6cc711b1a6c6307cc6b8d422e5742395c5cfe845cfa55dbcd25da31"
+          "after": "7aef134bda12c63e9483074f83db414a5d267c35584d27892cfc472b1ebeb00b"
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
@@ -10142,6 +10142,16 @@
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
           "before": "3091e6711e35b9033065ee0f135c18e61126eb17e41fec3f69074597298bb2b9",
           "after": "aff0a56cf1257419c93a4a94595cc5307797ce3df4ee2ef7110d5608ad770998"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "ec6cad32fcc8b949c785f50763ad19081db9d9078cbbbe1281c99eb6aa353439",
+          "after": "5959ddc3b62dbd8a8880c4f52cf5e811e9d6f5796bc6bd446614e701c12b42ad"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "acc6c7e12b9bf96e765164e5fb260db3129db1d3acbd7c2e510949e639dc6e80",
+          "after": "00806a4bd82a51da443e737a1fcab1fa11f12020dda407e1d13ea53164d3dd8a"
         }
       ]
     },
@@ -10412,7 +10422,7 @@
         {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
           "before": "0f90d031d3545ee249740084677f62bc9442873a78d8b5e22187a5001c598dd9",
-          "after": "a2fdc4dcf511af4148597845996d046afbc9c158a46627a6df57a431ba42e3cb"
+          "after": "594230f916754971a5c0d0afe61029d51d7ab25b6d8f7bc2639486c9ef3998c9"
         },
         {
           "id": "artifact:tests/cognitive-learning/recorded-lifecycle.cjs",
