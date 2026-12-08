@@ -9776,6 +9776,129 @@
           "after": "6e6b2037da495bd12a0d1a0ee2b02b80834f32c9ec5cab4be7c6f3f340e576a9"
         }
       ]
+    },
+    {
+      "id": "retire-widget-export-and-pane-permission-dec8",
+      "title": "Remove redundant presentation wrapping and place native computer approvals in chat",
+      "owner": "presentation",
+      "necessity": "Production mobile screenshots show three repeated Open controls, two orphaned Export widget controls, and raw serialized patch JSON. Pinned Generative Frame already suppresses superseded same-title calls in the same message; the application wraps every call in a separate visible container, bypassing native suppression. Computer approval is explicitly excluded from ordinary tool approval projection and routed into a viewer that opens automatically; the owner requests direct chat controls instead.",
+      "ownership": "Generative Frame native show_widget/edit_widget/render_spec and Assistant UI present own rendering and supersession. Existing OpenAI required action and exact computer approval endpoint own permission authorization. The existing PermissionGrant/ApprovalCard secure form renders once in chat; same delegated session view is shared with the manually opened computer pane. No new authority, service, schema, prompt or export engine.",
+      "replacementImpact": "Delete SavedWidgetSurface, ExpandablePresentation, raw widget/settings/chart exports and Share settings injection; remove generated panel variant, route and CSS. Native widget state mount still waits on existing authorized interaction snapshots; actual native artifact/document downloads and maintained document export operations retained. Move existing delegated view out of the pane, remove auto-open and old permission banner/panel form, keep current authorization, credential redaction and computer files. Browser tests no longer require removed chrome; add same-turn three-call spec regression and verify chat-only approval, native persistence and manual viewer. Exact-head acceptance pending.",
+      "authorization": "Owner explicitly requested removal of custom widget exports/wrappers and replacement of old computer pane permissions. No production deployment or merge until independent checks.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Pinned Generative Frame native widget renderer",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/generative-frame%400.0.12/packages/generative-frame/src/assistant-ui/toolkit.tsx",
+          "result": "ShowWidgetUI and EditWidgetUI call useWidgetCallSuperseded and return null for obsolete calls; direct registration leaves no external chrome."
+        },
+        {
+          "name": "Native OpenAI required actions and installed Assistant UI permission components",
+          "reference": "https://github.com/killbill2792/aicafe-next/blob/f98503e21912b327f6f7a880dff986423c745311/src/presentation/hosted-computer.tsx",
+          "result": "Reuse existing PermissionGrant and ApprovalCard, exact authorized response transport, and the existing delegated adapter. No new permission schema or execution."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Removed wrapper functions and serialized widget, chart and settings exports. Registered native toolkit directly; bounded chart validation/error containment stays."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Native widget initial state read at mount; do not expose widget parts before existing authorized interaction hydration. No extra renderer."
+        },
+        {
+          "path": "src/presentation/hosted-computer.tsx",
+          "observation": "Old pane approval map deleted; secure form reused by chat. One delegated native view independent of pane visibility."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Delete pane auto-open effect and open-request banner. Show current native permission in native thread AfterMessages slot, never in model chat content."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Remove generated canvas route and share one delegated session snapshot between chat and viewer. Existing identity selection and authorization maintained."
+        },
+        {
+          "path": "dev/verification/app-fixture-script.cjs",
+          "observation": "Three native same-title spec calls, one final rendering expected."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Replace old button/export expectations with absence assertions and latest spec, state persistence, secure chat permission and manual pane access. Historical fixture run 48015739712 emitted 13 inventory candidates; only this test changed since that run, its exact raw digest recomputed and prior digest verified."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "d9c472408821b7bda8900c80619fa0223ca39675c34219b60ad2b6cb336a20a9",
+          "after": "e461aa048a95ad740e3c36e9c689074ac403a3eaf19d78eeae92fb690be6b8cf"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "cacdf68c5ae96194ed620c45befb9f736b77fc3a303ca3043de341cad57b324c",
+          "after": "7888166d03a969bbfdda6dc446e7b6860cd1964f813168a3553171cb2ebce7f8"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "e111be6489a639df600eee791245218933ded854057e919482172d0f9d87e8e4",
+          "after": "0d6f0efda587cd924e067e159595ea1a03724938cad4c37b75119e5c478e6b22"
+        },
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "9ebc812147295f073ff8cac41ca0295f485ee227a9c4ad0a4505e38f32cdab13",
+          "after": "b74e88400552a2d299038c2590a16a79f4875fef3557e95e530785b6c39fd582"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "76744c417bb3a45125cc672205e8ec643425d7fa039fddf7a53bab04a04de33c",
+          "after": "3f39ea88e0b3b1e1ae2c56e4c27a15965719d1f4688e7441da793725a79ff75a"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "fe78823705d4f4b26b4b52b65849dbd865288b8c327426bdda2a44c77747b921",
+          "after": "1f58c0376c81e772d8ceedd0a0d18cbcef62bc1304d0684038b357f095581013"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "0d666c1c15afb7c82fd93a55cbb51b8b4d88d50c869d186798b07d4bd92b2a2b",
+          "after": "26d0daea8308ff7e880f3069d000f6ce83060fc7782fae30ec48b0f7ab9891b9"
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "5bbe2a16206f249668c4a5f015e7026ed017bd0d80191789c707aa8613f38ef8",
+          "after": "3670323572c5427aac237ddb50122037457d384afe78b32adf04fa85edea5f3b"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "f333273db1469e202ace38d2df2682d42224f9c4e381dc786b89a3d0100aea2d",
+          "after": "041c3cacfe03953f65c26ece3c1aa38cf467896bd9e0c6eb38e0542acff6dfe4"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "0be8b068f5299ccf2db5cd484151136e2c228407e026b811e74e043ee869c16a",
+          "after": "465bc726021e83e5045ce2df4ecc19d4c65a531c4255ca122bca6631f4756fdc"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "0906f2e2bc0feca3f130a213acce9f3b95ed90b34d1737a5822c1cd0f5e64237",
+          "after": "10ef7e00f16a2b3a5159ec0c83446c5bfb08abfade76670544db79d4185bde66"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "5da7675127c8c76ed96cbfa6b63145a258cedd3dbf6f1ae72e0cb2cbf31db962",
+          "after": "c83829fef30e3d5966b230006ccdd39db183e29ab64db12bf2d2e75aa88af7d4"
+        },
+        {
+          "id": "wire-format:src/presentation/rich.tsx",
+          "before": "a1c9fd206d8974f7ed4355fc1c2461796d872afb9991c8cfd4a2752e473ca55f",
+          "after": null
+        }
+      ]
     }
   ]
 }

@@ -4,19 +4,17 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Tabs } from "radix-ui";
 import { Monitor, Terminal } from "lucide-react";
 import type { EmployeeSummary } from "../application/workspace-contract";
-import { useManagedConversationView } from "./conversation-runtime";
 import { ComputerUse } from "./assistant-ui/elements/computer-use";
 import { TerminalBlock } from "./assistant-ui/elements/terminal-block";
 import { ToolTimeline } from "./assistant-ui/elements/tool-timeline";
 import type { ComputerApprovalResponse, ConversationApproval, NativeTraceItem, WorkspaceFile } from "../application/conversation-contract";
 import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
 import { useAccount, useWorkspace } from "./workspace-data";
-import { useAuiState } from "@assistant-ui/react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { PermissionGrant } from "./assistant-ui/elements/permission-grant";
 import { FileTree, type FileTreeNode } from "./assistant-ui/elements/file-tree";
 
-function BrowserRequest({ approval, employee, enabled, answer }: {
+export function BrowserRequest({ approval, employee, enabled, answer }: {
   approval: ConversationApproval; employee: string; enabled: boolean;
   answer: (id: string, response: ComputerApprovalResponse) => Promise<void>;
 }) {
@@ -94,28 +92,20 @@ export function workspaceNodes(files: readonly WorkspaceFile[]): FileTreeNode[] 
   return [...nodes.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/** Read the selected mounted native session; opening the pane does not provision another computer. */
-export function HostedComputerWorkspace({ conversationId, employee }: { conversationId: string; employee: EmployeeSummary }) {
-  const managed = useManagedConversationView(conversationId);
-  const selected = useAuiState(s => s.threadListItem.remoteId ?? s.threadListItem.id);
-  const data = useWorkspace();
-  if (managed) return <HostedComputerContent managed={managed} employee={employee} />;
-  if (data.conversations.some(c => c.id === conversationId && c.hostedParent === selected && c.employee.id === employee.id))
-    return <DelegatedComputerWorkspace conversationId={conversationId} employee={employee} />;
-  return <div className="panel-body" role="status">Opening computer workspace…</div>;
+/** The selected delegated session has one native view shared by chat and pane. */
+export function useDelegatedComputerView(conversationId: string | null, employee?: EmployeeSummary) {
+  const account = useAccount(), data = useWorkspace();
+  const { view } = useManagedConversation(conversationId, account.fetch, { active: !!conversationId, disabled: employee?.state !== "active" });
+  useEffect(() => {
+    if (conversationId && view.connected) data.observeNativeHistory(conversationId, view.history);
+  }, [conversationId, view.connected, view.history, data.observeNativeHistory]);
+  useEffect(() => () => { if (conversationId) data.releaseNativeHistory(conversationId); }, [conversationId, data.releaseNativeHistory]);
+  return conversationId && view.id === conversationId ? view : undefined;
 }
 
-// The pinned native store exposes the selected main Thread only. Reuse the
-// existing provider adapter for this separately authorized execution session,
-// not another AssistantRuntimeProvider or a second message renderer.
-function DelegatedComputerWorkspace({ conversationId, employee }: { conversationId: string; employee: EmployeeSummary }) {
-  const account = useAccount(), data = useWorkspace();
-  const { view } = useManagedConversation(conversationId, account.fetch, { active: true, disabled: employee.state !== "active" });
-  useEffect(() => {
-    if (view.connected) data.observeNativeHistory(conversationId, view.history);
-  }, [conversationId, view.connected, view.history, data.observeNativeHistory]);
-  useEffect(() => () => data.releaseNativeHistory(conversationId), [conversationId, data.releaseNativeHistory]);
-  return <HostedComputerContent managed={view} employee={employee} />;
+export function HostedComputerWorkspace({ managed, employee }: { managed?: ManagedConversation; employee: EmployeeSummary }) {
+  if (!managed) return <div className="panel-body" role="status">Opening computer workspace…</div>;
+  return <HostedComputerContent managed={managed} employee={employee} />;
 }
 
 function HostedComputerContent({ managed, employee }: { managed: ManagedConversation; employee: EmployeeSummary }) {
@@ -146,7 +136,7 @@ function HostedComputerContent({ managed, employee }: { managed: ManagedConversa
           }) : <div className="computer-empty">Commands and their output appear here when the employee uses the terminal.</div>}
         </Tabs.Content>
       </Tabs.Root>
-      <HostedComputerPanel managed={managed} employee={employee.name} active={employee.state === "active"} />
+      <HostedComputerPanel managed={managed} active={employee.state === "active"} />
       <h3 className="computer-activity-heading">Activity</h3>
       {steps.length ? <ToolTimeline className="max-w-none" steps={steps} visibleSteps={steps.length} streaming={history.status === "in_progress"} open={activityOpen} onOpenChange={setActivityOpen} restingLabel={steps.length + " steps"} activeLabel="Working" stats={[]} /> : <p className="foot">Browser activity and terminal commands will appear here.</p>}
     </>}
@@ -154,7 +144,7 @@ function HostedComputerContent({ managed, employee }: { managed: ManagedConversa
 }
 
 /** Native environment and file metadata only. The browser does not enumerate a sandbox itself. */
-export function HostedComputerPanel({ managed, employee, active }: { managed: ManagedConversation; employee: string; active: boolean }) {
+export function HostedComputerPanel({ managed, active }: { managed: ManagedConversation; active: boolean }) {
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [next, setNext] = useState<string>();
   const [status, setStatus] = useState<string>();
@@ -208,8 +198,6 @@ export function HostedComputerPanel({ managed, employee, active }: { managed: Ma
   const nodes = workspaceNodes(files);
   return <section className="aui-kit" aria-label="Hosted computer">
     <p className="foot" role="status">OpenAI hosted computer · {managed.connected ? nativeStatus ?? status ?? "status unavailable" : "reconnecting"}</p>
-    {(history.approvals ?? []).filter(approval => approval.computerRequest).map(approval =>
-      <BrowserRequest key={approval.id} approval={approval} employee={employee} enabled={managed.connected && active} answer={managed.answerComputerApproval} />)}
     {history.environment?.resetCount !== undefined && <p className="foot">OpenAI reset this environment. Previous live workspace files may be gone; published artifacts remain.</p>}
     <details>
       <summary>Workspace files</summary>

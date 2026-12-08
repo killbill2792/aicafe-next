@@ -229,15 +229,26 @@ test("a suggestion on Home starts a conversation with its prompt", async ({ page
 test("an @-mention inserts the colleague as a directive and arrives as a chip", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
-  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  // Use an isolated idle draft. Earlier journeys deliberately leave the seeded
+  // Saturday thread running; Assistant UI correctly disables Send during that turn.
+  await page.getByRole("button", { name: /Choose who to ask/ }).click();
+  await page.getByRole("menuitemradio", { name: /Luna/ }).click();
+  await expect(page.getByRole("menu", { name: "Choose who to ask" })).toBeHidden();
   const composer = page.getByRole("textbox", { name: /Message Luna/ });
   await composer.fill("Please check with @ma");
   await page.getByRole("option", { name: /Maya/ }).first().click();
   await expect(composer).toHaveValue(/:coworker\[Maya\]\{name=[0-9a-f-]{36}\}/);
   await composer.press("End");
-  await composer.pressSequentially(" whether oat milk is low");
+  // The native directive formatter already inserts the separating space.
+  await composer.pressSequentially("whether oat milk is low");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+  const created = page.waitForResponse(response =>
+    response.request().method() === "POST" &&
+    response.url().includes("/conversations") &&
+    (response.request().postData() ?? "").includes("oat milk is low"));
   await composer.press("Enter");
-  const sent = page.locator("[data-slot=aui_user-message-root]").last();
+  expect((await created).ok()).toBe(true);
+  const sent = page.locator("[data-slot=aui_user-message-root]").filter({ hasText: "whether oat milk is low" }).last();
   await expect(sent.locator('[data-slot="directive-text-chip"]')).toContainText("Maya", { timeout: 15_000 });
   await expect(sent).toContainText("whether oat milk is low");
 });
@@ -717,20 +728,26 @@ test("native hosted computer grants access, signs in privately, streams executio
   await page.keyboard.press("Enter");
   const pane = page.getByRole("complementary", { name: "Computer", exact: true });
   const computer = pane.getByRole("region", { name: "Hosted computer" });
-  await expect(pane).toBeVisible({timeout: 30000});
-  await expect(computer).toBeVisible({ timeout: 30_000 });
-  await expect(computer.getByText("https://reports.example.test")).toBeVisible();
-  await captureBoth(computer.getByRole("button", { name: "Allow origin" }), "computer-permission");
-  await computer.getByRole("button", { name: "Allow origin" }).click();
-  await expect(computer.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
-  await computer.getByLabel("Sign-in method").selectOption("email");
-  const code = computer.getByLabel("Verification code", { exact: true });
+  const thread = page.locator(".aui-thread-root");
+  await expect(thread.getByText("https://reports.example.test")).toBeVisible({timeout: 30000});
+  await expect(pane).toHaveCount(0);
+  await expect(page.getByRole("button", {name:"Allow origin",exact:true})).toHaveCount(1);
+  await captureBoth(thread.getByRole("button", { name: "Allow origin" }), "computer-permission-in-chat");
+  await thread.getByRole("button", { name: "Allow origin" }).click();
+  await expect(thread.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
+  await thread.getByLabel("Sign-in method").selectOption("email");
+  const code = thread.getByLabel("Verification code", { exact: true });
   await expect(code).toHaveAttribute("type", "password");
   await captureBoth(code, "computer-sign-in");
   await code.fill("fixture-otp-1234");
-  await computer.getByRole("button", { name: "Submit securely" }).click();
+  await thread.getByRole("button", { name: "Submit securely" }).click();
   await expect(page.getByText("Report saved.")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
+  await page.getByRole("button",{name:"Open computer",exact:true}).click();
+  await expect(pane).toBeVisible({timeout:30000});
+  await expect(computer).toBeVisible();
+  await expect(computer.getByRole("button",{name:"Allow origin"})).toHaveCount(0);
+  await expect(computer.getByRole("button",{name:"Submit securely"})).toHaveCount(0);
   await expect(pane.getByAltText("Agent browser activity")).toBeVisible();
   expect(await pane.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
   await captureBoth(pane.getByAltText("Agent browser activity"), "computer-browser");
@@ -797,7 +814,7 @@ test("native hosted computer grants access, signs in privately, streams executio
 // One real owner journey, exercised in Chromium desktop/mobile and WebKit.
 // Deliberate HTTP delay isolates presentation from provider execution latency.
 // The browser measures rendered DOM on animation frames, not Playwright poll time.
-test("native terminal stays in chat and browser activity opens its existing pane",async({page},testInfo)=>{
+test("native terminal stays in chat and browser activity opens its existing pane on request",async({page},testInfo)=>{
   await signIn(page);
   const pane=page.getByRole("complementary",{name:"Computer",exact:true});
   const input=page.locator(".aui-composer-root textarea");
@@ -824,10 +841,13 @@ test("native terminal stays in chat and browser activity opens its existing pane
   await expect(page.getByRole("button",{name:"View computer activity",exact:true})).toHaveCount(0);
   await capture(page,"terminal-only-no-computer",testInfo);
   await send("Fixture browser only");
-  await expect(pane).toBeVisible({timeout:30000});
   await expect(page.getByText("Browser-only task ready.",{exact:true})).toBeVisible({timeout:30000});
+  await expect(pane).toHaveCount(0);
+  expect(opened).toHaveLength(0);
+  await page.getByRole("button",{name:"Open computer",exact:true}).click();
+  await expect(pane).toBeVisible({timeout:30000});
   await expect(pane.getByText("Synthetic website",{exact:false}).first()).toBeVisible();
-  await capture(page,"browser-native-auto-open",testInfo);
+  await capture(page,"browser-native-owner-open",testInfo);
 });
 
 
@@ -1258,12 +1278,8 @@ test("native chart renders and exports without using the hosted computer",async(
   });
   expect(nativeChartPalette.series).not.toBe("");
   expect(nativeChartPalette.series).toBe(nativeChartPalette.token);
-  const downloading=page.waitForEvent("download");
-  await page.getByRole("button",{name:"SVG",exact:true}).click();
-  expect((await downloading).suggestedFilename()).toBe("Fixture chart.svg");
-  const data=page.waitForEvent("download");
-  await page.getByRole("button",{name:"Chart data",exact:true}).click();
-  expect((await data).suggestedFilename()).toBe("Fixture chart.json");
+  await expect(page.getByRole("button",{name:"SVG",exact:true})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Chart data",exact:true})).toHaveCount(0);
   const widget=page.locator('[data-gf-widget="fixture_local_state"]');
   await expect(widget).toBeVisible({timeout:30000});
   await expect(widget.locator("iframe")).toHaveAttribute("sandbox","allow-scripts");
@@ -1283,27 +1299,6 @@ test("native chart renders and exports without using the hosted computer",async(
   await page.emulateMedia({colorScheme:"light"});
   await expect.poll(frameBackground).toBe(lightBackground);
   await frame.getByRole("button",{name:"Add locally"}).click();
-  await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
-  const widgetSurface=widget.locator("xpath=ancestor::*[contains(@class, 'generated-presentation')][1]");
-  await expect(widgetSurface.getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
-  // The root native turn must remain mounted even while delegated child
-  // messages are reconciled into the saved task and interactions are saved.
-  expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
-  await widgetSurface.getByRole("button",{name:"Open generated content"}).click();
-  await expect(page.locator("[data-slot=canvas-split-document]").getByRole("complementary",{name:"Generated content"})).toBeVisible();
-  // Native top-layer positioning must preserve the SAME iframe and its local
-  // state, not a copy mounted in the panel.
-  await expect(widgetSurface).toHaveAttribute("popover","manual");
-  await expect.poll(()=>widgetSurface.evaluate(el=>el.matches(":popover-open"))).toBe(true);
-  await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
-  expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
-  await expect.poll(async()=>{
-    const [surface,target]=await Promise.all([widgetSurface.boundingBox(),page.locator("#generated-content-panel").boundingBox()]);
-    return surface&&target?Math.max(Math.abs(surface.x-target.x),Math.abs(surface.y-target.y),Math.abs(surface.width-target.width),Math.abs(surface.height-target.height)):Infinity;
-  }).toBeLessThanOrEqual(2);
-  await capture(page,"generated-expanded-state",testInfo);
-  await page.getByRole("complementary",{name:"Generated content"}).getByRole("button",{name:"Close",exact:true}).click();
-  await expect(widgetSurface).not.toHaveAttribute("popover","manual");
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
   const reply=page.locator("[data-slot=aui_assistant-message-root]",{hasText:"Fixture chart and widget ready."});
   await expect(reply).toHaveCount(1,{timeout:30000});
@@ -1334,6 +1329,10 @@ test("native chart renders and exports without using the hosted computer",async(
   expect(answerTheme.foreground).not.toBe("");
   expect(answerTheme.employee).not.toBe("");
   await expect(reply.locator('[data-gf-spec="fixture_bound_result"]')).toHaveCount(1);
+  await expect(reply.getByText("Native bound result",{exact:true})).toBeVisible();
+  await expect(reply.getByText("Intermediate native bound result",{exact:true})).toHaveCount(0);
+  await expect(reply.getByRole("button",{name:/^(Export widget|Export settings|Share settings|Open generated content)$/})).toHaveCount(0);
+  expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
   await expect(reply.locator('[data-gf-widget="fixture_local_state"]')).toHaveCount(1);
   const reasoning=reply.locator('[data-slot="reasoning-trigger"]');
   await expect(reasoning).toHaveCount(1);
@@ -1352,9 +1351,7 @@ test("native chart renders and exports without using the hosted computer",async(
   await interactive.getByRole("button",{name:"Use order quantity"}).click();
   await expect(page.locator(".aui-composer-root textarea")).toHaveValue(/Fixture spec quantity 15/);
   expect(sends).toBe(0);
-  await expect(interactive.locator("xpath=ancestor::*[contains(@class, 'generated-presentation')][1]").getByRole("button",{name:"Export settings",exact:true})).toBeVisible({timeout:15000});
-  await widgetSurface.getByRole("button",{name:"Share settings",exact:true}).click();
-  await expect(page.locator(".aui-composer-root textarea")).toHaveValue(/total/);
+  await expect(page.getByRole("button",{name:/^(Export widget|Export settings|Share settings|Open generated content)$/})).toHaveCount(0);
   await capture(page,"native-widget-chart",testInfo);
   await page.reload();
   await expect(page.locator('[data-gf-spec="fixture_bound_result"]')).toContainText("Fixture source stock",{timeout:30000});
@@ -1448,15 +1445,15 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   await expect.poll(async()=> (await proof()).children.filter(c=>c.parent===root).length,{timeout:30000}).toBe(1);
   await page.goto(rootUrl);
   const pane=page.getByRole("complementary",{name:"Computer",exact:true});
-  await expect(pane).toBeVisible({timeout:45000});
-  const computer=pane.getByRole("region",{name:"Hosted computer"});
-  await expect(computer.getByText("https://reports.example.test")).toBeVisible();
-  await capture(page,"on-demand-native-origin",testInfo);
-  await computer.getByRole("button",{name:"Allow origin"}).click();
+  const thread=page.locator(".aui-thread-root");
+  await expect(thread.getByText("https://reports.example.test")).toBeVisible({timeout:45000});
+  await expect(pane).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Allow origin",exact:true})).toHaveCount(1);
+  await capture(page,"on-demand-native-origin-in-chat",testInfo);
+  await thread.getByRole("button",{name:"Allow origin"}).click();
   await expect.poll(async()=> (await proof()).resultKeys.length,{timeout:30000}).toBe(before.resultKeys.length+1);
   const afterFirst=await proof(),child=afterFirst.children.find(c=>c.parent===root);
   expect(child).toBeTruthy();
-  await pane.getByRole("button",{name:desktop(testInfo)?"Close":"Back",exact:true}).click();
   await expect(page.getByText("Public report verified.",{exact:true})).toBeVisible({timeout:30000});
   await send("Fixture on-demand browser again");
   await expect.poll(async()=> (await proof()).resultKeys.length,{timeout:30000}).toBe(before.resultKeys.length+2);
