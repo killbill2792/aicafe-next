@@ -9888,7 +9888,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "cacdf68c5ae96194ed620c45befb9f736b77fc3a303ca3043de341cad57b324c",
-          "after": "6edd36d1804de6e88f65758168f789b83f58d744afd65de2772587ee559ff446"
+          "after": "9b6a31397812d15de8fcca4b1b332f77a383e75ef59f82a37555b2f8f04faa02"
         }
       ]
     }
