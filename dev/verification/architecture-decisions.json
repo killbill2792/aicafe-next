@@ -10083,6 +10083,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Existing real-store native-action regression covers early successor retry, bound execution and obsolete work rejection."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Live hosted acceptance 8e1d165: peer verified receipt but first due turn saw pending and unnecessarily opened another equivalent assignment. Existing saved employee objective clarifies preserving original handoff receipt, checking its result and avoiding duplicate pending work; model judgment remains native, no custom orchestration or rule engine. Full closure retest required."
         }
       ],
       "changes": [
@@ -10119,7 +10123,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "38de59d1f51613ff9e9f95db5e5726b4fb1ad28998961dbc93282e7e359f7843",
-          "after": "8037314fdf3ccef67b21b38508dc4ac6f87e04574760ee89b0f912743cc91704"
+          "after": "0a6da8c455a2a4b687a7c63bda24c5febcea98509b7b42935be2a585f74b63ff"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
