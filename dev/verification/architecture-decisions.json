@@ -10321,6 +10321,10 @@
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
           "observation": "Exercises native memory/history store creation, correction, fresh-session recall and cleanup with synthetic provider data."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "The native session attachment test uses only supported new scopes (private/private and work/work); legacy shared history remains a migration-only metadata value and is covered by workforce reconciliation acceptance."
         }
       ],
       "changes": [
@@ -10402,7 +10406,7 @@
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "0205884db6f388c7edd7f0af1309a19faad844b2c1064ad143a385686698c2fc",
-          "after": "96eb39277a38f83fba5467ceb694279a8ca92fe687835696807f7f70a81c3ef8"
+          "after": "333dff7b6d1f1328d36e581aab11e1a4e48a592ffd9970648c4fade5ef023a15"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
