@@ -953,6 +953,8 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       await expect(page.locator(".thread-root")).toBeVisible();
       await expect(page.getByText("Awaiting confirmation",{exact:true})).toHaveCount(0);
       await expect(page.getByText("Working…",{exact:true})).toHaveCount(0);
+      // Native pending progress must be visible before receipt; a pending
+      // transport cannot safely expose provider session-wide cancellation.
       await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.indicator)).not.toBeNull();
       // Hold a full, known network delay after the POST arrived.
       await new Promise(resolve=>setTimeout(resolve,Math.max(0,delayMs-(Date.now()-arrival))));
@@ -1061,84 +1063,9 @@ test("shipped composer glow rotates only while running and honors reduced motion
   await capture(page,"shipped-glow-and-theme",testInfo);
 });
 
-test("mobile composer remains focused and streamed text stays visible across a reconnect", async ({ page }, testInfo) => {
-  await page.goto(url() + "/");
-  await page.fill("#email", ownerEmail);
-  await page.fill("#password", ownerPassword);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
-  const turn = "recorded-reconnect";
-  const shown = "I checked the stock ledger.";
-  const final = "I checked the stock ledger. The delivery is tomorrow.";
-  const message = (text, fields) => ({
-    type: "message", id: "recorded-answer", turn_id: turn, role: "assistant", status: "in_progress",
-    phase: "final_answer", content: [{ type: "output_text", text }], ...fields,
-  });
-  const snapshot = (text) => ({
-    type: "aicafe.session.snapshot", history: { status: "in_progress", activeTurnId: turn, items: [message(text)], artifacts: [] },
-  });
-  const savedText = {
-    type: "aicafe.session.saved_text", item_id: "recorded-answer", turn_id: turn, content_index: 0,
-    text: "I checked the stock",
-  };
-  let connections = 0;
-  let releaseSnapshot, releaseFinal;
-  const resumeSnapshot = new Promise(resolve => { releaseSnapshot = resolve; });
-  const resumeFinal = new Promise(resolve => { releaseFinal = resolve; });
-  await page.route("**/api/managed-conversations/*/events", async route => {
-    let events;
-    switch (++connections) {
-      case 1:
-        events = [snapshot(shown)];
-        break;
-      case 2:
-        await resumeSnapshot;
-        events = [snapshot("I checked"), savedText, {
-          type: "agent.session.turn.item.done", item: message("Supplier confirmation is pending.", {
-            id: "recorded-progress", status: "completed", phase: "commentary",
-          }),
-        }];
-        break;
-      default:
-        await resumeFinal;
-        events = [
-          { ...savedText, type: "agent.session.turn.output_text.done", text: final },
-          { type: "agent.session.turn.item.done", item: message(final, { status: "completed" }) },
-          { type: "agent.session.turn.completed", turn: { id: turn, status: "completed" } },
-        ];
-    }
-    await route.fulfill({ contentType: "text/event-stream", body: events.map(event => `data: ${JSON.stringify(event)}\n\n`).join("") });
-  });
-
-  try {
-    await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-    const reply = page.locator('[data-slot="aui_assistant-message-root"] .aui-md').first();
-    const composer = page.getByRole("textbox", { name: "Message Luna" });
-    await expect(reply).toHaveText(shown);
-    const firstBubble = await reply.elementHandle();
-    await composer.fill("Please also check the invoice");
-    await expect(composer).toBeFocused();
-
-    releaseSnapshot();
-    await expect(page.getByText("Supplier confirmation is pending.")).toBeVisible();
-    await expect(reply).toHaveText(shown, { timeout: 5_000 });
-    expect(await reply.evaluate((node, first) => node === first, firstBubble)).toBe(true);
-    await expect(composer).toBeFocused();
-    await expect(composer).toHaveValue("Please also check the invoice");
-    await noHorizontalScroll(page);
-
-    releaseFinal();
-    await expect(reply).toHaveText(final);
-    await expect(page.getByText(final, { exact: true })).toHaveCount(1);
-    await expect(composer).toBeFocused();
-    await expect(composer).toHaveValue("Please also check the invoice");
-    await capture(page, "stream-reconnect", testInfo);
-  } finally {
-    releaseSnapshot();
-    releaseFinal();
-  }
-});
-
+// The real reconnect route covers focus, draft, stable DOM identity, longer
+// and shorter authoritative completions, missing items and a fresh reader.
+// Do not duplicate this by substituting synthetic SSE at the browser.
 for (const mode of ["native-completion", "saved-only", "missing-item"]) {
 test("mobile composer remains stable: streamed text stays visible through the real native reconnect route and accepts a shorter completion (" + mode + ")", async ({ page, browser, request }, testInfo) => {
   await page.goto(url() + "/");
@@ -1293,6 +1220,18 @@ test("native chart renders and exports without using the hosted computer",async(
   const frame=widget.frameLocator("iframe");
   await expect(frame.getByRole("button",{name:"Add locally"})).toBeVisible();
   const originalWidgetFrame=await (await widget.locator("iframe").elementHandle()).contentFrame();
+  // Native frame receives the app's actual theme, and updates it in place.
+  const frameRoot=frame.locator("html");
+  const frameBackground=()=>frameRoot.evaluate(el=>getComputedStyle(el).getPropertyValue("--color-background").trim());
+  const lightBackground=await frameBackground();
+  expect(lightBackground).not.toBe("");
+  const frameAccent=await frameRoot.evaluate(el=>getComputedStyle(el).getPropertyValue("--color-accent").trim());
+  expect(frameAccent).not.toBe("");
+  await page.emulateMedia({colorScheme:"dark"});
+  await expect.poll(frameBackground).not.toBe(lightBackground);
+  expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
+  await page.emulateMedia({colorScheme:"light"});
+  await expect.poll(frameBackground).toBe(lightBackground);
   await frame.getByRole("button",{name:"Add locally"}).click();
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
   const widgetSurface=widget.locator("xpath=ancestor::*[contains(@class, 'generated-presentation')][1]");
