@@ -9899,6 +9899,91 @@
           "after": null
         }
       ]
+    },
+    {
+      "id": "pr51-native-initiative-phase1-2-documents-dec8",
+      "title": "Record PR #51 native initiative specification and phase 1/2 evidence disposition",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "This PR segment records the owner-directed initiative outcome, native-first engineering requirements, acceptance gates and phase 1/2 research evidence only. The exact inventory contains documentation and developer instructions; it does not add or modify executable product runtime, dependencies, API routes, database schema, provider configuration, scheduled jobs or public contracts. The architecture proposal describes desired behavior but does not itself grant new runtime authority or implement an Add action. Option B is now the selected implementation direction; its actual endpoint and native scheduling changes must receive a separate material decision record with exact changed paths, current native contracts, authorization ownership, preserved delegated-work behavior and retirement evidence. No runtime implementation or production activation is claimed by this disposition.",
+      "evidence": [
+        {
+          "path": "AGENTS.md",
+          "observation": "Repository engineering instructions establish native-first replacement and full retirement requirements; they are development guidance, not an application runtime path."
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "observation": "The product specification records the owner-directed initiative behavior and authority boundary; this documentation alone does not create or execute routines."
+        },
+        {
+          "path": "DEVELOPMENT.md",
+          "observation": "Development verification instructions require the existing architecture ledger and exact-head review; no product runtime behavior is introduced."
+        },
+        {
+          "path": "docs/native-initiative-acceptance.md",
+          "observation": "Defines initiative scope, native capability ownership, acceptance and release gates; explicitly distinguishes proposal UI, authorization and native scheduling."
+        },
+        {
+          "path": "docs/native-initiative-phase1-2-findings.md",
+          "observation": "Records the native capability inventory and phase 1/2 evidence; it reports no runtime implementation or production change."
+        },
+        {
+          "path": "docs/native-initiative-live-research.md",
+          "observation": "Records synthetic matched native diagnostics and option comparison; it explicitly does not claim production endpoint, authorization or due-run acceptance."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3",
+          "after": "1c396570ba96723bbbfd3d479ab10824228f174720a39305ae145ad1c3589ded"
+        },
+        {
+          "id": "architecture-proposal:docs/native-initiative-acceptance.md",
+          "before": null,
+          "after": "97a15a8c7fdab4e09ab5c8519cf88b86153025b7f5dadbe88184daa255c6b51d"
+        },
+        {
+          "id": "architecture-proposal:docs/native-initiative-live-research.md",
+          "before": null,
+          "after": "86af1eb6bb163ace14323f3a3e30c2d736881bf597218fd031f6d1b22081e34a"
+        },
+        {
+          "id": "architecture-proposal:docs/native-initiative-phase1-2-findings.md",
+          "before": null,
+          "after": "a869e883a7c5d6eab89378ed550f90fd9dc66e8a2f85681146214d3e441ac993"
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "f77fef312bb1218300cc0e95e1d93df4b31ae4dc64c232092e1b66a3589bec83",
+          "after": "a72addfb642804322334cd1ed7c4605be6f862e4974c046ebd801fcc29ccbb41"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "ae351d9b18f8c51f63eb9a8db9f3a7b7a0d5780be87f287dfd7a1beb272055f3",
+          "after": "1c396570ba96723bbbfd3d479ab10824228f174720a39305ae145ad1c3589ded"
+        },
+        {
+          "id": "artifact:DEVELOPMENT.md",
+          "before": "88c7c5d2007b276b27f9a668f683d87d8e0f797c61cdf20ad807f097ca2bdc18",
+          "after": "5a1789536ef75e9a992e0eb8c1885600649b8d772cbb9667a6e4bb86a4b9520d"
+        },
+        {
+          "id": "artifact:docs/native-initiative-acceptance.md",
+          "before": null,
+          "after": "97a15a8c7fdab4e09ab5c8519cf88b86153025b7f5dadbe88184daa255c6b51d"
+        },
+        {
+          "id": "artifact:docs/native-initiative-live-research.md",
+          "before": null,
+          "after": "86af1eb6bb163ace14323f3a3e30c2d736881bf597218fd031f6d1b22081e34a"
+        },
+        {
+          "id": "artifact:docs/native-initiative-phase1-2-findings.md",
+          "before": null,
+          "after": "a869e883a7c5d6eab89378ed550f90fd9dc66e8a2f85681146214d3e441ac993"
+        }
+      ]
     }
   ]
 }
