@@ -121,6 +121,7 @@ jobs:
           name: owner-app-screens
           path: |
             .next/owner-app-screenshots
+            .next/owner-app-results
             dev/verification/.next/owner-app-results
           if-no-files-found: ignore
           retention-days: 14
