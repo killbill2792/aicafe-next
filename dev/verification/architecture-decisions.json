@@ -10042,7 +10042,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "aa90c85ef9d392060193790e40d1cbf72260df40d6f3f9b33d954b929507a3b4",
-          "after": "df0c8e07561f560e1c698ddae517ccc3df9ee558d3fc1dc7ae92148c768ef3a8"
+          "after": "4490c4141aa7159de9bf1bb2dc8cee3eec515bf1712dd5f52608066fd3021a42"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
