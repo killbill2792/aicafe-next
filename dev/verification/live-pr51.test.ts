@@ -28,7 +28,7 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
  const nativeCreate=mgr.createSession.bind(mgr);
  vi.spyOn(mgr,"createSession").mockImplementation((input,prepared)=>nativeCreate(input.metadata.kind==="peer"?{...input,tools:input.tools.filter(t=>t.type!=="mcp")}:input,prepared));
  const grantSecret="isolated-"+tag;
- async function mcp(method:string,params:unknown,credential=bearer){const tools=await wf.tools(credential);if(!tools)throw Error("test grant unavailable");const response=await serveBusinessMcp(new Request("https://fixture.test/mcp",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})}),tools);if(!response.ok)throw Error("MCP transport "+response.status);const json=await (await tools.releaseResponse(response)).json();if(json.error)throw Error("MCP protocol error");return json.result;}
+ async function mcp(method:string,params:unknown,credential=bearer){const tools=await wf.tools(credential);if(!tools)throw Error("test grant unavailable");const response=await serveBusinessMcp(new Request("https://fixture.test/mcp",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})}),tools);if(!response.ok)throw Error("MCP transport "+response.status);const json=await response.json();if(json.error)throw Error("MCP protocol error");return json.result;}
  async function allRoutines(){const a=[];for await(const r of mgr.routines(standing)){schedules.add(r.id);a.push(r);}return a;}
  async function roots(id:string){const a:any[]=[];for await(const t of mgr.turns(id,"asc"))if(!t.subagent_id)a.push(t);return a;}
  async function observe(id:string,label:string,before=0,limit=80000){
@@ -85,7 +85,7 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
    await store.lock(r.id,async conn=>{let e=await store!.reserve(conn,owner,r.id,{name:r.name,role:r.role,objectives:r.objective,autonomous:true},createHash("sha256").update(employeeToken(r.id)).digest("hex"));e=await store!.providerReference(conn,e,"agent_id",saved.id);await store!.setState(conn,e,"active");});
    if(r.id===requesterId){
     const listing=await mcp("tools/list",{});const localTools=listing.tools.filter((t:any)=>["list_coworkers","ask_coworker","coworker_result"].includes(t.name)).map((t:any)=>({type:"function",name:t.name,description:t.description,async:false,defer_loading:true,parameters:t.inputSchema}));expect(localTools).toHaveLength(3);
-    const s=await mgr.createSession({agentId:saved.id,tools:localTools,metadata:{kind:"work",business_id:owner.businessId,employee_id:r.id,requester:owner.userId,request:randomUUID(),acceptance:tag},hosted:false,input:"Confirm you are ready for the next scheduled review. No review is due yet."});standing=s.id;sessions.add(s.id);await store.lock(r.id,async conn=>{const e=await store!.employee(owner,r.id,conn);await store!.providerReference(conn,e!,"work_session_id",s.id);});
+    const s=await mgr.createSession({agentId:saved.id,tools:localTools,metadata:{kind:"work",business_id:owner.businessId,employee_id:r.id,requester:owner.userId,request:randomUUID(),acceptance:tag},hosted:false});standing=s.id;sessions.add(s.id);await store.lock(r.id,async conn=>{const e=await store!.employee(owner,r.id,conn);await store!.providerReference(conn,e!,"work_session_id",s.id);});
    }
   }
   actualTools=await wf.tools(bearer);expect(actualTools).toBeTruthy();
@@ -93,11 +93,11 @@ it("live model: authorized native scheduling, peer handoff, completion and evide
   const peerListing=await mcp("tools/list",{},peerBearer);
   peerFunctions=peerListing.tools.filter((t:any)=>t.name==="cafe_knowledge").map((t:any)=>({type:"function",name:t.name,description:t.description,async:false,defer_loading:false,parameters:t.inputSchema}));expect(peerFunctions).toHaveLength(1);
   const preflight=await mcp("tools/call",{name:"cafe_knowledge",arguments:{subject:"packaging-acceptance"}},peerBearer);expect(JSON.stringify(preflight)).toContain("ACCEPTANCE-84");emit("PREFLIGHT",{peerEvidenceAvailable:true,registeredNativeSchema:true});
-  const init=await observe(standing,"initialization",0,30000);expect(init.status).toBe("completed");
+  const ready=await mgr.session(standing);const initialRoots=await roots(standing);emit("INITIAL_STATE",{status:ready.status,roots:initialRoots.length});expect(ready.status).toBe("idle");expect(initialRoots).toHaveLength(0);
   const initial=await wf.createRoutine(owner,requesterId,randomUUID(),{type:"once",name:"Packaging review",run_at:Math.floor(Date.now()/1000)+12},"Review your delegated packaging availability responsibility. Obtain current evidence and follow through.");schedules.add(initial.id);emit("INITIAL",{type:initial.type,id:initial.id,run_at:initial.type==="once"?initial.run_at:null});
   // Peer service and manager run concurrently. The native provider, not the harness, decides when to request work.
-  const peerLoop=(async()=>{while(!peerId&&!stopPeer&&Date.now()<deadline)await sleep(500);if(peerId)await observe(peerId,"peer",0,90000);})();
-  const first=await observe(standing,"standing",init.roots,110000);
+  const peerLoop=(async()=>{while(!peerId&&!stopPeer&&Date.now()<deadline)await sleep(500);if(peerId)await observe(peerId,"peer",0,140000);})();
+  const first=await observe(standing,"standing",0,150000);
   const followups=(await allRoutines()).filter(x=>x.id!==initial.id&&x.type==="once");
   emit("FIRST",{first,delivery:(await mgr.latestRoutineDelivery(initial.id))?.status??null,peer:!!peerId,followups:followups.length});
   if(followups.length&&first.status==="completed"){
