@@ -226,6 +226,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [businessId, principal.userId, otherBusiness, foreign.userId]);
     // Emulated provider resources; only IDs/metadata are stored by the real application database.
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
+    const savedInstructions = new Map<string, string>();
     let deliveryReads = 0;
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active";
@@ -251,7 +252,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (method === "GET" && resource[2]) return Response.json(resources.get(resource[2]));
           if (method === "GET") return Response.json({ data: [...resources.values()].filter(item => item.id.startsWith(resource[1])), has_more: false });
         }
-        if (path === "/v1/agents" && method === "POST") return Response.json({ id: "native-agent-" + body.metadata.employee_id });
+        if (path === "/v1/agents" && method === "POST") {
+          savedInstructions.set(body.metadata.employee_id, body.instructions);
+          return Response.json({ id: "native-agent-" + body.metadata.employee_id });
+        }
         if (path === "/v1/agents/sessions" && method === "POST") {
           const session = { id: "native-learning-session-" + (sessions.length + 1), status: "idle", metadata: body.metadata,
             agent: { ...body.agent, id: body.agent_id }, environment: { ...body.environment, id: "fixture-environment", skills } };
@@ -259,7 +263,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.environment.container_size).toBe("small");
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
           expect(body.spend_control).toEqual({ limit: 100 });
-          expect(body.agent.instructions).toContain("Investigate verified outcomes");
+          expect(body.agent.instructions).toContain("Make your work understandable");
+          expect(body.agent.instructions).not.toContain("Investigate verified outcomes");
           expect(body.agent.multi_agent).toEqual({ enabled: false });
           expect(body.agent.tools.some((tool: {type:string}) => tool.type === "automations")).toBe(true);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
@@ -319,8 +324,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (method === "POST") Object.assign(session.agent, body.agent);
           return Response.json(session);
         }
-        if (isSavedAgentUpdate(path, method)) return savedAgentUpdate(path, init, [businessTool, {type:"automations"}]);
-        if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool, {type:"automations"}] });
+        if (isSavedAgentUpdate(path, method)) {
+          const employeeId = path.split("/").at(-1)!.replace(/^native-agent-/, "");
+          savedInstructions.set(employeeId, body.instructions);
+          return savedAgentUpdate(path, init, [businessTool, {type:"automations"}]);
+        }
+        if (isSavedAgentRead(path, method)) {
+          const employeeId = path.split("/").at(-1)!.replace(/^native-agent-/, "");
+          return Response.json({ model: "fixture-model", instructions: savedInstructions.get(employeeId), tools: [businessTool, {type:"automations"}] });
+        }
         throw Error("Unexpected native learning fixture route " + path);
       } });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, "fixture-six-skills",
@@ -2034,6 +2046,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const assignment = "Check whether pickup packaging will last through the shifted ferry departures.";
     const tokens = new Map<string, string>();
     const savedTools = new Map<string, unknown>();
+    const savedInstructions = new Map<string, string>();
     const starts: Array<Record<string, unknown>> = [];
     let peerCompleted = false;
     let turnReads = 0;
@@ -2043,7 +2056,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
         if (init?.method === "GET") {
-          if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: savedTools.get(path.split("/agent_").at(-1)!) });
+          if (isSavedAgentRead(path, init?.method)) {
+            const employeeId = path.split("/agent_").at(-1)!;
+            return Response.json({ model: "fixture-model", instructions: savedInstructions.get(employeeId), tools: savedTools.get(employeeId) });
+          }
           if (path.endsWith("/sessions/session_3")) return Response.json({ id: "session_3", status: "in_progress", metadata: starts[2].metadata });
           if (path.endsWith("/session_3/turns")) {
             expect(new URL(String(request)).searchParams.get("order")).toBe("asc");
@@ -2067,12 +2083,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const body = JSON.parse(String(init?.body));
         if (isSavedAgentUpdate(path, init?.method)) {
           const employeeId = path.split("/").at(-1)!.replace(/^agent_/, "");
+          savedInstructions.set(employeeId, body.instructions);
           return savedAgentUpdate(path, init, (savedTools.get(employeeId) as unknown[] | undefined) ?? []);
         }
         if (path.endsWith("/agents")) {
           await expect(admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]))
             .rejects.toMatchObject({ code: "55P03" });
           savedTools.set(body.metadata.employee_id, body.tools);
+          savedInstructions.set(body.metadata.employee_id, body.instructions);
           return Response.json({ id: `agent_${body.metadata.employee_id}` });
         }
         if (path.endsWith("/sessions")) {
@@ -2096,7 +2114,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.edit(owner, requester, { ...profile, objectives: assignment });
     const tools = (await workforce.tools(tokens.get(requester)!))!;
     expect(await tools.profile()).toMatchObject({ role: profile.role, objectives: assignment });
-    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, agent: { instructions: expect.stringContaining(profile.objectives) } });
+    expect(savedInstructions.get(requester)).toContain(assignment);
+    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, agent: { instructions: expect.stringContaining("Make your work understandable") } });
+    expect(starts[0].agent.instructions).not.toContain(assignment);
     expect(starts[0].input).not.toContain(profile.objectives);
     expect(await tools.coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
 
