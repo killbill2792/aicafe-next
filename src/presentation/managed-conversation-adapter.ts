@@ -567,7 +567,6 @@ export type ManagedConversationOptions = {
   active?: boolean;
   /** The conversation can't take input now (its employee is paused or not provisioned). */
   disabled?: boolean;
-  sendDisabled?: boolean;
   /** The workspace's conversations as Assistant UI's native thread list. */
   threadList?: ExternalStoreThreadListAdapter;
   /** Starts a new conversation from the composer when no conversation is open. */
@@ -823,7 +822,6 @@ export function useManagedConversation(
     failure,
     reconnecting: visible.reconnecting === true,
     connectionIssue: visible.connectionIssue,
-    submitting,
     feedbackFailure: visible.feedbackFailure,
     widgetFailure: visible.widgetFailure,
     unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
@@ -875,7 +873,7 @@ export function useManagedConversation(
     isRunning: !!id && nativeTurnRunning(history),
     extras,
     isDisabled: options.disabled,
-    isSendDisabled: options.sendDisabled || (!!id && !connected) || submitting || (!!pending && !nativeUserArrived),
+    isSendDisabled: (!!id && !connected) || submitting || (!!pending && !nativeUserArrived),
     activeRunId: history.activeTurnId,
     // Use Assistant UI's own frontend invocation tracker. Only the exact
     // provider function call may execute locally; MCP/backend calls never do.
