@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { TaskTray } from "./assistant-ui/elements/agent-status.aui";
 import { ConnectionState } from "./assistant-ui/elements/connection-state";
 import { DropdownMenu } from "radix-ui";
@@ -24,6 +24,7 @@ import { TaskCard, TaskGroup } from "./assistant-ui/elements/task-card.aui";
 import { useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
 import { Home } from "./home";
+import { BrowserRequest } from "./hosted-computer";
 
 /** Product-only adapters into the maintained registry composer. */
 function ConversationTriggers() {
@@ -123,7 +124,7 @@ function EmployeeStatus({ employee }: { employee: EmployeeSummary }) {
 
 type ThreadViewProps = {
   conversation?: ConversationSummary; employee?: EmployeeSummary; headerSlot: HTMLElement | null; draft?: boolean;
-  showingHome: boolean; preselect?: string; fallback?: ReactNode;
+  showingHome: boolean; preselect?: string; fallback?: ReactNode; computerView?: ManagedConversation;
 };
 
 export function ThreadView(props: ThreadViewProps) {
@@ -131,7 +132,7 @@ export function ThreadView(props: ThreadViewProps) {
   return <ThreadViewContent {...props} managed={managed} />;
 }
 
-function ThreadViewContent({ conversation, employee, headerSlot, managed, draft, showingHome, preselect, fallback }: ThreadViewProps & { managed?: ManagedConversation }) {
+function ThreadViewContent({ conversation, employee, headerSlot, managed, draft, showingHome, preselect, fallback, computerView }: ThreadViewProps & { managed?: ManagedConversation }) {
   const data = useWorkspace();
   const nav = useNav();
   const history: ConversationHistory | undefined = managed?.history;
@@ -139,23 +140,8 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
 
   useEffect(() => { if (!draft && conversation) data.markSeen(conversation); }, [conversation?.id, conversation?.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const hosted = conversation && data.conversations.find(c => c.hostedParent === conversation.id && c.employee.id === employee?.id);
-  const computerId = history?.environment ? conversation?.id : hosted?.id;
-  const computerHistory = history?.environment ? history : hosted ? data.histories[hosted.id]?.history : undefined;
-  const computerApproval = computerHistory?.approvals?.some(approval => approval.computerRequest) === true;
-  const openedFor = useRef<string | undefined>(undefined);
-  // Follow native browser activity or approval, not ordinary shell commands.
-  // The delegated session uses the same existing viewer and owner approval API.
-  const computerTurn = computerHistory?.activeTurnId ?? computerHistory?.approvals?.find(approval => approval.computerRequest)?.turnId;
-  const needsComputer = computerApproval || computerHistory?.items.some(item => item.turn_id === computerTurn && item.type === "computer_use_call");
-  useEffect(() => {
-    if (!managed?.connected || !computerId || !computerTurn || !needsComputer || openedFor.current === computerTurn) return;
-    if (!nav.panel) {
-      openedFor.current = computerTurn;
-      nav.openPanel({ kind: "computer", conversationId: computerId });
-    }
-  }, [managed?.connected, computerId, computerTurn, needsComputer, nav.panel, nav.openPanel]);
-
+  const computerId = computerView?.id;
+  const computerApprovals = computerView?.history.approvals?.filter(approval => approval.computerRequest) ?? [];
   async function openFile(artifactId: string, name: string) {
     if (!managed || !conversation) return;
     if (/\.(md|markdown|txt|csv|json)$/i.test(name)) {
@@ -190,7 +176,6 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
               <div className="banner bad" role="status"><Icon n="alert" /><span>This native session has ended. Review saved work and continue unfinished work in a new conversation.</span><button className="chip-btn" onClick={() => nav.go({ name: "home", employee: employee.id })}>New conversation</button></div>
             )}
             {managed.reconnecting && <div role="status"><ConnectionState phase="reconnecting" className="aui-kit" />{managed.connectionIssue && <p className="status-line">{managed.connectionIssue}</p>}</div>}
-            {computerApproval && computerId && <div className="banner" role="status"><Icon n="alert" /><span>Computer needs your input.</span><button className="chip-btn" onClick={() => nav.openPanel({kind:"computer",conversationId:computerId})}>Open request</button></div>}
             {managed.widgetFailure && <div className="banner" role="status">{managed.widgetFailure}</div>}
             {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}
             {managed.connected && employee.state === "active" && history.status !== "failed" && history.status !== "budget_reached" && managed.unconfirmed.length > 0 && (
@@ -204,6 +189,9 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
             )}
         </> : showingHome ? null : fallback}
         afterMessages={managed && conversation && history ? <>
+            {computerView && employee && computerApprovals.map(approval =>
+              <BrowserRequest key={computerView.id + ":" + approval.id} approval={approval} employee={employee.name}
+                enabled={computerView.connected && employee.state === "active"} answer={computerView.answerComputerApproval} />)}
             {history.artifacts.length > 0 && (
               <div className="files" aria-label="Files">
                 {history.artifacts.map((file) => (
