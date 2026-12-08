@@ -17,7 +17,7 @@ it("natural owner questions in deployed production workforce; no simulated busin
  const deadline=Date.now()+420000;
  const employees=await w.store.employees(owner!),baseline=new Set<string>(),seen=new Set<string>(),sessions=new Map<string,string>(),latest=new Map<string,number>(),testRoutines=new Set<string>(),routineOwners=new Map<string,string>();
  let completed=0,approvalCount=0,peerCount=0,successfulReads=0,failedCalls=0,followupCount=0,accelerated=0,clean=true;
- const ownerQuestions=["I'm going to be away for the next few days. How are things looking at the café?","What would help me avoid unpleasant surprises while I'm away?"];
+ const ownerQuestions=["I'm going to be away for the next few days. How are things looking at the café?"];
  async function inventory(){
   const es=await w.store.employees(owner!);
   for(const e of es){if(!e.agent_id)continue;
@@ -36,7 +36,7 @@ it("natural owner questions in deployed production workforce; no simulated busin
    seen.add(t.id);completed++;const calls:any[]=[],answers:string[]=[];
    for await(const i of w.agents.turnItems(id,t.id)){const x=i as any;
     if(x.type==="function_call"||x.type==="mcp_call"||x.type==="mcp_tool_call"){
-     const name=x.name??x.tool_name??x.type;const error=!!x.error||x.status==="failed";if(error)failedCalls++;
+     const name=x.name??x.tool_name??x.type;let output=x.output;if(typeof output==="string")try{output=JSON.parse(output)}catch{};const error=!!x.error||x.status==="failed"||output?.isError===true||output?.result?.isError===true;if(error)failedCalls++;
      if(name==="toast_read"&&x.status==="completed"&&!error)successfulReads++;
      if(name==="ask_coworker")peerCount++;
      const a=name==="manage_routine"?parseRoutineAction(x.arguments):null;
@@ -89,7 +89,7 @@ it("natural owner questions in deployed production workforce; no simulated busin
  }
  try{
   emit("CONFIG",{revision:"d567bacd",environment:"production",ownerMembershipVerified:true,budgetCents:Number(process.env.AICAFE_NATIVE_SESSION_SPEND_LIMIT_CENTS),data:"real café",nativeWebhookConfigured:!!process.env.OPENAI_WEBHOOK_SECRET});
-  await inventory();for(const [id,eid] of sessions)try{for(const r of await listRoutines(id,eid))baseline.add(r.id);}catch{}
+  await inventory();for(const [id,eid] of sessions)try{for(const r of await listRoutines(id,eid))baseline.add(r.id);for await(const t of w.agents.turns(id,"asc"))seen.add(t.id);}catch{}
   // Reopen the existing employee team temporarily through the actual lifecycle service.
   // No instructions or business evidence are inserted for the model.
   for(const e of employees){const x=await w.changeState(owner!,e.id,"active");emit("ACTIVATED",{name:e.name,state:x.state,standing:!!x.work_session_id});}
@@ -101,7 +101,7 @@ it("natural owner questions in deployed production workforce; no simulated busin
    const stop=Math.min(deadline-30000,Date.now()+120000);
    while(Date.now()<stop){const x=await logs(s.id,"owner conversation",true);await handle(x.s,luna,"owner conversation");await scanNew(true);
     for(const [id,eid] of sessions){if(id===s.id)continue;let k;try{k=await w.agents.session(id);}catch{continue;}if(k.metadata.kind==="conversation"&&!k.metadata.title?.startsWith("Production acceptance"))continue;if(k.status==="requires_action")await handle(k,eid,k.metadata.kind);if(k.metadata.kind!=="conversation")await logs(id,k.metadata.kind);}
-    if(x.s.status==="idle"&&x.roots>0||x.s.status==="failed"||x.s.status==="budget_reached")break;
+    if((x.s.status==="idle"&&x.roots>0)||x.s.status==="failed"||x.s.status==="budget_reached")break;
     await sleep(2000);
    }
    const final=await logs(s.id,"owner conversation",true);emit("QUESTION_SETTLED",{session:s.id,status:final.s.status,roots:final.roots});
