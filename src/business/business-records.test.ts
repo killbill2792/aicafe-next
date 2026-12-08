@@ -213,7 +213,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
-  it("uses private native memory for owner conversations and employee memory with shared work history", async () => {
+  it("uses private native memory and employee history, and detaches legacy shared work history", async () => {
     const principal = { businessId, userId: "ca350000-0000-4000-8000-000000000001" };
     const foreign = { businessId: otherBusiness, userId: "ca350000-0000-4000-8000-000000000002" };
     const ids = ["ca351000-0000-4000-8000-000000000001", "ca351000-0000-4000-8000-000000000002", "ca351000-0000-4000-8000-000000000003"];
@@ -311,7 +311,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (path.startsWith("/v1/agents/sessions/")) {
           const session = sessions.find(s => s.id === path.split("/").at(-1));
           if (!session) throw Error("Unknown fixture session");
-          if (method === "POST") Object.assign(session.agent, body.agent);
+          if (method === "POST") {
+            if (body.agent) Object.assign(session.agent, body.agent);
+            if (body.metadata) Object.assign(session.metadata, body.metadata);
+          }
           return Response.json(session);
         }
         if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool, {type:"automations"}] });
@@ -331,11 +334,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       if (!storeId) throw new Error("Native learning session has no memory store.");
       return storeId;
     };
-    const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
+    const history = (i: number): string => {
+      const storeId = sessions[i].agent.tools.find(tool => tool.type === "history")?.store_id;
+      if (!storeId) throw new Error("Native learning session has no history store.");
+      return storeId;
+    };
     expect(memory(0)).not.toBe(memory(1));
     expect(memory(0)).not.toBe(memory(2));
-    expect(history(0)).toBe(history(1));
+    expect(history(0)).not.toBe(history(1));
     expect(history(0)).not.toBe(history(2));
+    expect(history(1)).not.toBe(history(2));
+    expect(resources.get(history(0))?.metadata).toMatchObject({ business_id: businessId, employee_id: ids[0], scope: "work", resource: "history" });
+    expect(resources.get(history(1))?.metadata).toMatchObject({ business_id: businessId, employee_id: ids[1], scope: "work", resource: "history" });
+    expect(resources.get(history(2))?.metadata).toMatchObject({ business_id: otherBusiness, employee_id: ids[2], scope: "work", resource: "history" });
     const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));
     await start(0, 1);
     await start(0, 2);
@@ -345,13 +356,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(memory(3)).not.toBe(memory(0));
     expect(memory(3)).not.toBe(memory(5));
     expect(history(3)).not.toBe(history(0));
+    expect(history(3)).not.toBe(history(1));
     expect(history(3)).not.toBe(history(5));
     expect([0, 1, 2, 3, 4, 5].map(i => resources.get(memory(i))?.metadata.scope))
       .toEqual(["work", "work", "work", "private", "private", "private"]);
     expect(sessions.every(session => !session.agent.tools.find(tool => tool.type === "memory")?.instructions)).toBe(true);
     expect(sessions[3].metadata).toMatchObject({ aicafe_memory_scope: "private", aicafe_history_scope: "private" });
-    expect(sessions[0].metadata).toMatchObject({ aicafe_memory_scope: "work", aicafe_history_scope: "shared" });
-    expect(resources.size).toBe(9);
+    expect(sessions[0].metadata).toMatchObject({ aicafe_memory_scope: "work", aicafe_history_scope: "work" });
+    expect(resources.size).toBe(10);
     const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
     const tools = await workforce.tools(token);
     expect(tools).not.toBeNull();
@@ -418,6 +430,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await read()).status).toBe(200);
       }
     } finally { auth.mockRestore(); }
+    // Reconcile a pre-cutover standing session that still points at a business-shared
+    // history store. Its old transcript is not copied; the session receives its own
+    // employee-scoped native history before the next standing-work turn.
+    const oldPersonalHistory = history(0);
+    const legacySharedHistory = "legacy-shared-history";
+    await admin.query(
+      "delete from aicafe_workforce.work_requests where business_id = $1 and kind = 'history' and requester_id = $2 and recipient_id = $3",
+      [businessId, principal.userId, ids[0]],
+    );
+    resources.delete(oldPersonalHistory);
+    sessions[0].metadata.aicafe_history_scope = "shared";
+    sessions[0].agent.tools = sessions[0].agent.tools.map(tool => tool.type === "history"
+      ? { ...tool, store_id: legacySharedHistory } : tool);
+    await workforce.initializeStarterWorkforce(principal);
+    expect(sessions[0].metadata).toMatchObject({ aicafe_memory_scope: "work", aicafe_history_scope: "work" });
+    expect(history(0)).not.toBe(legacySharedHistory);
+    expect(history(0)).not.toBe(oldPersonalHistory);
+    expect(resources.get(history(0))?.metadata).toMatchObject({ business_id: businessId, employee_id: ids[0], scope: "work", resource: "history" });
+    expect(sessions.every(session => !session.agent.tools.some(tool => tool.type === "history" && tool.store_id === legacySharedHistory))).toBe(true);
+    expect(resources.size).toBe(10);
     // Native environments cannot be changed after creation. Exercise the real owner
     // pause/activation path with a legacy standing session and one existing routine.
     const predecessor = sessions[0].id;
@@ -437,7 +469,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const activated = await workforce.changeState(principal, ids[0], "active");
     expect(sessions).toHaveLength(7);
     expect(activated.work_session_id).toBe(sessions[6].id);
-    expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor, aicafe_memory_scope: "work", aicafe_history_scope: "shared" });
+    expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor, aicafe_memory_scope: "work", aicafe_history_scope: "work" });
     expect(sessions[6].agent.model).toBe("fixture-model");
     expect(sessions[6].environment).toMatchObject({ type: "openai_hosted", skills });
     expect(memory(6)).toBe(priorMemory);
