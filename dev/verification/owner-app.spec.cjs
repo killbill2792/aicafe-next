@@ -803,7 +803,7 @@ test("native hosted computer grants access, signs in privately, streams executio
 // One real owner journey, exercised in Chromium desktop/mobile and WebKit.
 // Deliberate HTTP delay isolates presentation from provider execution latency.
 // The browser measures rendered DOM on animation frames, not Playwright poll time.
-test("native terminal stays in chat and browser activity opens its existing pane",async({page},testInfo)=>{
+test("native terminal stays in chat and browser activity opens its existing pane on request",async({page},testInfo)=>{
   await signIn(page);
   const pane=page.getByRole("complementary",{name:"Computer",exact:true});
   const input=page.locator(".aui-composer-root textarea");
@@ -830,10 +830,13 @@ test("native terminal stays in chat and browser activity opens its existing pane
   await expect(page.getByRole("button",{name:"View computer activity",exact:true})).toHaveCount(0);
   await capture(page,"terminal-only-no-computer",testInfo);
   await send("Fixture browser only");
-  await expect(pane).toBeVisible({timeout:30000});
   await expect(page.getByText("Browser-only task ready.",{exact:true})).toBeVisible({timeout:30000});
+  await expect(pane).toHaveCount(0);
+  expect(opened).toHaveLength(0);
+  await page.getByRole("button",{name:"Open computer",exact:true}).click();
+  await expect(pane).toBeVisible({timeout:30000});
   await expect(pane.getByText("Synthetic website",{exact:false}).first()).toBeVisible();
-  await capture(page,"browser-native-auto-open",testInfo);
+  await capture(page,"browser-native-owner-open",testInfo);
 });
 
 
