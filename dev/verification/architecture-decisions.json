@@ -9427,13 +9427,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "After retaining test-only baseline at 0d4ca79, remove the status OR from the latency assertion. Only native composer Cancel sending/Stop or native message indicator satisfies pre-ack state; fail if a generic application pill appears. No passing result claimed."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Baseline 47956400948: native-only control failed before composer mount; retry with explicit Vite production definition, loopback secure context, page error diagnostics. AI Cafe Chromium desktop/mobile reproduce generic indicator and opening skeleton while sampled DOM nodes stayed intact. Detect both skeletons after first echo."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129",
-          "after": "e75cd2788c8e533b9ab229d967f8bed05fcea21723a9ccb7eb127fd3ccfacf74"
+          "after": "2682d72d96b634d51ba4756dec335b0647a77a376365066c845174eb6de07cb5"
         }
       ]
     },
@@ -9454,6 +9458,78 @@
           "id": "artifact:src/presentation/thread.tsx",
           "before": "fc3bf1fc4cf3e69b3bffbb4be8c0ae92374c7c3f0b302e5cfcd58cdc72dc66cf",
           "after": "0d666c1c15afb7c82fd93a55cbb51b8b4d88d50c869d186798b07d4bd92b2a2b"
+        }
+      ]
+    },
+    {
+      "id": "retire-proven-ui-overlap-dec7",
+      "title": "Retire duplicate submission flag, opening fallback and obsolete composer rules",
+      "owner": "presentation",
+      "necessity": "Owner-app baseline reproduces Opening conversation on first send, not DOM replacement. starting was a nested subset of submitting, and the extras submitting was only read by removed indicator. Indexed searches for .composer.live, .composer.compact, msg-ai, msg-user and legacy classes returned only CSS or historical docs. Native registry uses .aui-composer-root and .aui-user-message-content.",
+      "ownership": "Assistant UI thread, composer and loading state authoritative. Retained ExternalStore guard covers actual POST and file upload, input key, first-input atomic create and text echo. Workspace retains real list failure and business navigation.",
+      "replacementImpact": "Remove extra loading overlay, redundant flag and unused extras field, legacy CSS. No new dependency, state or runtime; preserve native history loading for empty saved threads. Business catalog and compatibility paths not removed on overlap alone.",
+      "authorization": "Owner requested verified redundancy removal; no changes to auth, native execution, paid resources, idempotency. No merge/deploy until checks and independent review.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Pinned Assistant UI RemoteThreadList and ExternalStore",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/d640d5107d1e12d90047768d2bc6ff6ffbfd0e4b",
+          "result": "Existing onNew guard wraps start; native history loading makes generic opening fallback redundant."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "starting only true inside start, called within onNew submitting guard."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Retain actual send guard, text projection and native cancel; delete unused extras and nested option."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Remove application loading fallback reproduced in baseline; genuine list error controls remain."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Remove 27 old selector/property/keyframe lines; shared prose img remains; active native glow untouched."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "2c15c2c0a39ae24e639cbb7ca7a1cd42a6c875a5d19e20f8e59a90681da8beef",
+          "after": "2df7086404924f099b85b0fa78fa7a443cfc85809b2eb41e539055fb3994a276"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "9211a289da576f6bea944c740d6d64006a0e1f05670a266ecf400ab3290d1796",
+          "after": "acb81917eb4d30976e4d8ef0bb79dd9b32993a74263b2ac3cac86de1d34ded11"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "66628a08683804eed6c7348f2a08c9cdc46ea6eb332d044ca3ba0dafcb6e84e1",
+          "after": "f333273db1469e202ace38d2df2682d42224f9c4e381dc786b89a3d0100aea2d"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "8fb870637a0940a08a733156f73b1aaa64cc4c75662a8324c0031921d623271d",
+          "after": "e111be6489a639df600eee791245218933ded854057e919482172d0f9d87e8e4"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "dd86a016b4514c99cec017650e83e724ac29062a2ec47afc251841ddb1f7e212",
+          "after": "0906f2e2bc0feca3f130a213acce9f3b95ed90b34d1737a5822c1cd0f5e64237"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "94535e1d13c2c2a71100cdc9927fc42c25d7585210dd4b92b3a27b98793b463b",
+          "after": "5da7675127c8c76ed96cbfa6b63145a258cedd3dbf6f1ae72e0cb2cbf31db962"
         }
       ]
     }
