@@ -56,15 +56,19 @@ describe("shared Supabase owner identity", () => {
   it("resolves a tenant from actual membership and rejects unauthorized selection", async () => {
     const otherUserId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
     const token = "fixture-owner-token";
+    const otherToken = "fixture-other-owner-token";
     const memberships = [
       { business_id: businessId, user_id: owner.userId, role: "owner", can_see_profit: true },
       { business_id: otherBusiness, user_id: otherUserId, role: "owner", can_see_profit: true },
     ];
-    let signedIn = otherUserId;
+    const calls: Array<{ principal: string; path: string }> = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-      expect(headers.get("authorization")).toBe("Bearer " + token);
+      const bearer = headers.get("authorization");
+      expect([ "Bearer " + token, "Bearer " + otherToken ]).toContain(bearer);
+      const signedIn = bearer === "Bearer " + token ? owner.userId : otherUserId;
+      calls.push({ principal: signedIn, path: url.pathname });
       if (url.pathname === "/auth/v1/user") return Response.json({ id: signedIn, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} });
       if (url.pathname === "/rest/v1/memberships") {
         const eq = (field: string) => url.searchParams.get(field)?.replace(/^eq\./, "");
@@ -75,26 +79,46 @@ describe("shared Supabase owner identity", () => {
           && (!eq("can_see_profit") || String(m.can_see_profit) === eq("can_see_profit"))));
       }
       if (url.pathname === "/rest/v1/businesses") {
-        expect(url.searchParams.get("id")).toBe("eq." + otherBusiness);
-        return Response.json({ name: "Another tenant", timezone: "Europe/London", currency: "GBP" });
+        const selected = url.searchParams.get("id")?.replace(/^eq\./, "");
+        const permitted = memberships.some(m => m.user_id === signedIn && m.business_id === selected && m.role === "owner" && m.can_see_profit);
+        if (!permitted) return Response.json(null);
+        return selected === otherBusiness
+          ? Response.json({ name: "Another tenant", timezone: "Europe/London", currency: "GBP" })
+          : Response.json({ name: "Owner tenant", timezone: "America/Los_Angeles", currency: "USD" });
       }
       throw Error("Unexpected shared Auth fixture " + url.pathname);
     });
     try {
       const membership = new Membership("https://fixture.test", "fixture-key", businessId);
       const other = { userId: otherUserId, businessId: otherBusiness };
-      expect(await membership.authorize(token)).toEqual(other);
-      expect(await membership.authorize(token, businessId)).toBe("forbidden");
-      expect(await membership.authorize(token, otherBusiness)).toEqual(other);
-      expect(await membership.business(token, other)).toMatchObject({ name: "Another tenant" });
-      signedIn = owner.userId;
-      expect(await membership.authorize(token)).toEqual(owner);
+      // Both requests share immutable configuration, never a user client.
+      // Authorize them concurrently, then read both profiles using the
+      // respective already-authenticated native SDK instances.
+      const [first, second] = await Promise.all([membership.authorize(token), membership.authorize(otherToken)]);
+      expect(first).toMatchObject({ owner });
+      expect(second).toMatchObject({ owner: other });
+      if (typeof first === "string" || typeof second === "string") throw Error("Fixture authorization failed");
+      expect(await Promise.all([second.business(), first.business()])).toEqual([
+        { name: "Another tenant", timezone: "Europe/London", currency: "GBP" },
+        { name: "Owner tenant", timezone: "America/Los_Angeles", currency: "USD" },
+      ]);
+      for (const principal of [owner.userId, otherUserId]) {
+        expect(calls.filter(call => call.principal === principal).map(call => call.path)).toEqual([
+          "/auth/v1/user", "/rest/v1/memberships", "/rest/v1/businesses",
+        ]);
+      }
+      expect(await membership.authorize(otherToken, businessId)).toBe("forbidden");
+      expect(await membership.authorize(otherToken, otherBusiness)).toMatchObject({ owner: other });
       expect(await membership.authorize(token, otherBusiness)).toBe("forbidden");
       memberships.push({ business_id: otherBusiness, user_id: owner.userId, role: "owner", can_see_profit: true });
       const noDefault = new Membership("https://fixture.test", "fixture-key");
       expect(await noDefault.authorize(token)).toBe("forbidden");
-      expect(await noDefault.authorize(token, otherBusiness)).toEqual({ userId: owner.userId, businessId: otherBusiness });
+      const access = await noDefault.authorize(token, otherBusiness);
+      expect(access).toMatchObject({ owner: { userId: owner.userId, businessId: otherBusiness } });
+      if (typeof access === "string") throw Error("Fixture authorization failed");
       memberships[2].can_see_profit = false;
+      // The scoped SDK still evaluates current RLS when the profile is read.
+      expect(await access.business()).toBeNull();
       expect(await noDefault.authorize(token, otherBusiness)).toBe("forbidden");
     } finally { vi.unstubAllGlobals(); }
   });
@@ -328,7 +352,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
     await expect(workforce.createConversation(foreign, ids[0], "Denied", "Denied", false, "ca352000-0000-4000-8000-000000000099")).rejects.toMatchObject({status:404});
     expect(sessions).toHaveLength(6);
-    const auth = vi.spyOn(ownerHttp,"authorized").mockResolvedValue({ owner: principal, workforce, membership: new Membership("https://fixture.test","fixture-key",businessId), token:"fixture-token" });
+    const auth = vi.spyOn(ownerHttp,"authorized").mockResolvedValue({ owner: principal, workforce, business: async () => null });
     try {
       const get = (employeeId: string) => workforceRequest(new Request("https://fixture.test/api/workforce/"+employeeId+"/routines/native-routine"),
         [employeeId,"routines","native-routine"]);
@@ -523,7 +547,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(1,"cafe_knowledge",{subject:value.subject,search:"espresso"})).toEqual([]);
     expect(await call(1,"cafe_knowledge",query)).toMatchObject([{ id: record }]);
     expect(await call(1,"remember_cafe_knowledge",{ id: competing, ...value, lesson: "Unconfirmed competing amount: 9 fl oz" })).toMatchObject({ id: competing });
-    const ownerContext = { owner: first, workforce, membership: new Membership("https://fixture.test","fixture-key",businessId), token:"fixture-token" };
+    const ownerContext = { owner: first, workforce, business: async () => null };
     const authorization = vi.spyOn(ownerHttp,"authorized").mockResolvedValue(ownerContext);
     try {
       const patch = () => workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/"+record,{
@@ -1108,7 +1132,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, "disposable-secret");
     // Model a REST membership response that was valid before a concurrent revocation.
-    const authorized = { owner, workforce, membership: new Membership("https://fixture.test", "fixture-key", businessId), token: "fixture-token" };
+    const authorized = { owner, workforce, business: async () => null };
     const authorization = vi.spyOn(ownerHttp, "authorized").mockResolvedValue(authorized);
     const route = (path: string[]) => managedConversationRequest(new Request("https://fixture.test/conversations"), path);
     const artifactPath = [session.id, "artifacts", "file-private"];
