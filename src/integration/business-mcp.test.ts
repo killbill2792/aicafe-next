@@ -61,7 +61,8 @@ describe("business MCP over the official HTTP transport", () => {
       const names = listed.map(({name}) => name);
       const orderTool = toastReadToolName("orders/v2/ordersBulk");
       expect(names).toEqual(expect.arrayContaining(["toast_locations",orderTool]));
-      expect(names).not.toEqual(expect.arrayContaining(["toast_operations","toast_read"]));
+      expect(names).not.toContain("toast_operations");
+      expect(names).not.toContain("toast_read");
       const bulkDefinition = listed.find(({name}) => name === orderTool)!;
       const menuDefinition = listed.find(({name}) => name === toastReadToolName("config/v2/menuItems"))!;
       expect(bulkDefinition.inputSchema).not.toHaveProperty("properties.operation");

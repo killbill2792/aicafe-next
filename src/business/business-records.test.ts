@@ -27,6 +27,18 @@ const lessonId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const businessTool = { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://fixture.test/mcp" } };
 const isSavedAgentRead = (path: string, method?: string) =>
   method === "GET" && /\/agents\/(?!sessions$|automations$)[^/]+$/.test(path);
+const isSavedAgentUpdate = (path: string, method?: string) =>
+  method === "POST" && /\/agents\/(?!sessions$|automations$)[^/]+$/.test(path);
+const savedAgentUpdate = (path: string, init: RequestInit | undefined, tools: unknown[]) => {
+  const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+  return Response.json({
+    id: path.split("/").at(-1),
+    model: body.model ?? "fixture-model",
+    instructions: body.instructions,
+    tools,
+    ...(body.multi_agent === undefined ? {} : { multi_agent: body.multi_agent }),
+  });
+};
 
 
 function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCredential?: (employee: string, token: string) => void) {
@@ -307,6 +319,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (method === "POST") Object.assign(session.agent, body.agent);
           return Response.json(session);
         }
+        if (isSavedAgentUpdate(path, method)) return savedAgentUpdate(path, init, [businessTool, {type:"automations"}]);
         if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool, {type:"automations"}] });
         throw Error("Unexpected native learning fixture route " + path);
       } });
@@ -798,6 +811,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const historyClient = fixtureOpenAI({ apiKey:"disposable-key",baseURL:"https://fixture.test/v1",maxRetries:0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
+        if (isSavedAgentUpdate(path, init?.method)) return savedAgentUpdate(path, init, [businessTool]);
         if (isSavedAgentRead(path, init?.method))
           return Response.json({ model:"fixture-model", tools:[businessTool] });
         if (path.endsWith("/sessions") && init?.method === "POST") {
@@ -985,6 +999,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         if (path === "/v1/agents/sessions") return Response.json({ data: [], has_more: false });
         if (path.startsWith("/v1/agents/sessions/")) return Response.json({ status: "idle", metadata: {} });
+        if (isSavedAgentUpdate(path, method)) return savedAgentUpdate(path, init, [businessTool]);
         if (path.startsWith("/v1/agents/")) return Response.json({ model: "fixture-model", tools: [businessTool] });
         if (path.startsWith("/v1/vaults/") && method === "DELETE") {
           vaults.delete(path.split("/").at(-1)!);
@@ -1400,6 +1415,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
+        if (isSavedAgentUpdate(path, init?.method)) return savedAgentUpdate(path, init, [businessTool]);
         if (isSavedAgentRead(path, init?.method)) {
           if (scenario === "requester pause") {
             await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [employeeId]);
@@ -1583,7 +1599,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (url, init) => {
-        if (isSavedAgentRead(new URL(String(url)).pathname, init?.method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
+        const path = new URL(String(url)).pathname;
+        if (isSavedAgentUpdate(path, init?.method)) return savedAgentUpdate(path, init, [businessTool]);
+        if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
         expect(init?.method).toBe("POST");
         expect(await store.lock(id, (connection) => store.workRequest(connection, request)))
           .toMatchObject({ dispatched: true, native_id: null });
@@ -1717,6 +1735,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
+        if (isSavedAgentUpdate(path, init?.method)) return savedAgentUpdate(path, init, [businessTool, { type: "automations" }]);
         if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: [businessTool, { type: "automations" }] });
         if (path.endsWith(`/${session.id}/events`)) {
           session.status = "idle";
@@ -2046,6 +2065,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return Response.json({ data: [], has_more: false });
         }
         const body = JSON.parse(String(init?.body));
+        if (isSavedAgentUpdate(path, init?.method)) {
+          const employeeId = path.split("/").at(-1)!.replace(/^agent_/, "");
+          return savedAgentUpdate(path, init, (savedTools.get(employeeId) as unknown[] | undefined) ?? []);
+        }
         if (path.endsWith("/agents")) {
           await expect(admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]))
             .rejects.toMatchObject({ code: "55P03" });

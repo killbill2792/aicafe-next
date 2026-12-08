@@ -143,11 +143,8 @@ function toastReadDescription(operation: ToastReadOperation) {
       ? " Follow nextPageQuery from the provider Link rel=next response exactly; no nextPageQuery means terminal even when the page is full."
       : " Follow nextPageToken unchanged as query.pageToken; no nextPageToken means terminal."
     : "";
-  const menuItems = operation.endpoint === "config/v2/menuItems"
-    ? " The collection preserves the provider MenuItem records; inspect them before requesting individual detail records, and request details only when a required field is absent."
-    : "";
   const entity = operation.scope === "id" ? " Requires the provider entity GUID as entityId." : "";
-  return `Read live, read-only Toast ${operation.endpoint} for a verified restaurant. Preserve original provider fields under payload and return native continuation metadata.${entity}${providerContract}${pagination}${menuItems} Official Toast reference: ${operation.doc}.`;
+  return `Read live, read-only Toast ${operation.endpoint} for a verified restaurant. Preserve original provider fields under payload and return native continuation metadata.${entity}${providerContract}${pagination} Official Toast reference: ${operation.doc}.`;
 }
 
 function businessMcpServer(tools: EmployeeTools): McpServer {
