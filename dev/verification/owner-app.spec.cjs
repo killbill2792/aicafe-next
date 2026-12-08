@@ -1439,10 +1439,20 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   expect((await proof()).children).toHaveLength(before.children.length);
   await expect(page.getByRole("button",{name:"Open computer",exact:true})).toHaveCount(0);
   const rootUrl=page.url();
+  const fixtureBase=process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "");
+  const armed=await request.post(fixtureBase+"/fixture/require-owner-disconnect",{data:{root}});
+  expect(armed.status()).toBe(204);
+  const handoffResponse=page.waitForResponse(response=>
+    response.request().method()==="POST"&&new URL(response.url()).pathname==="/api/managed-conversations/"+root);
   await send("Fixture on-demand browser first");
-  // The signed provider webhook must dispatch while the owner page is disconnected.
+  // Wait until the application has accepted the native input, then disconnect
+  // the owner page before the fixture releases the signed provider webhook.
+  expect((await handoffResponse).status()).toBe(202);
   await page.goto("about:blank");
+  const disconnected=await request.post(fixtureBase+"/fixture/owner-disconnected",{data:{root}});
+  expect(disconnected.status()).toBe(204);
   await expect.poll(async()=> (await proof()).children.filter(c=>c.parent===root).length,{timeout:30000}).toBe(1);
+  expect((await proof()).ownerDisconnected).toContain(root);
   await page.goto(rootUrl);
   const pane=page.getByRole("complementary",{name:"Computer",exact:true});
   const thread=page.locator(".aui-thread-root");
