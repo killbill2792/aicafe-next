@@ -18,7 +18,7 @@ const workforceSkillTemplate = "fixture-professional-skills-template";
 const workforceSkillRefs = ["experiential-learning","finance","general-management","operations","people-management","revenue-growth"].map(name => ({type:"skill_reference",skill_id:"fixture-"+name,version:"1",name:"cafe-"+name,description:"Recorded professional Skill"}));
 
 function pgBin(name) {
-  const embedded = path.join(root, 'node_modules/@embedded-postgres/linux-x64/native/bin', name);
+  const embedded = path.join(process.env.LIVE_PG_NATIVE || path.join(root, 'node_modules/@embedded-postgres/linux-x64/native'), 'bin', name);
   if (fs.existsSync(embedded)) return embedded;
   for (const dir of ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/local/bin", "/usr/bin"]) {
     if (fs.existsSync(path.join(dir, name))) return path.join(dir, name);
@@ -35,7 +35,7 @@ async function startPostgres() {
   const port = await freePort();
   // PostgreSQL refuses to run as root; containers that run as root use the postgres account.
   const asServer = (bin, args) => process.getuid?.() === 0
-    ? execFileSync("runuser", ["-u", "postgres", "--", bin, ...args], { stdio: "ignore" })
+    ? execFileSync("runuser", ["-u", "postgres", "--", bin, ...args], { stdio: "inherit" })
     : execFileSync(bin, args, { stdio: "ignore" });
   if (process.getuid?.() === 0) execFileSync("chown", ["postgres", dir]);
   asServer(pgBin("initdb"), ["-D", path.join(dir, "data"), "-U", "postgres", "--auth=trust", "-E", "UTF8"]);
