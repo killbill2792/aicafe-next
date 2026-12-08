@@ -924,12 +924,13 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
         if(viewport&&viewport!==currentViewport)m.viewportReplaced=true;
         if(composer&&composer!==currentComposer)m.composerReplaced=true;
         if(currentViewport){const y=currentViewport.scrollTop;m.scrollMin=m.scrollMin===null?y:Math.min(m.scrollMin,y);m.scrollMax=m.scrollMax===null?y:Math.max(m.scrollMax,y);}
-        if(document.querySelector('.working-pill[role="status"]')?.textContent==="Sending…")m.genericSending=true;
+        if(["Sending…","Waiting for your input","Working…","Awaiting confirmation"].includes(document.querySelector('.working-pill[role="status"]')?.textContent))m.genericSending=true;
         if([...document.querySelectorAll('[role="status"]')].some(el=>visible(el)&&el.textContent.includes("Opening conversation")))m.skeletonSeen=true;
         if(m.thread===null&&visible(document.querySelector(".thread-root"))) m.thread=elapsed;
-        const status=document.querySelector('.working-pill[role="status"]');
         const native=document.querySelector('[data-slot="aui_assistant-message-indicator"]');
-        if(m.indicator===null&&(visible(status)||visible(native))) m.indicator=elapsed;
+        const nativeCancel=document.querySelector('.aui-composer-root button[aria-label="Cancel sending"],.aui-composer-root button[aria-label="Stop"]');
+        // A custom pill cannot satisfy native submission/run evidence.
+        if(m.indicator===null&&(visible(nativeCancel)||visible(native))) m.indicator=elapsed;
         if(m.nativeWorking===null&&visible(native)) m.nativeWorking=elapsed;
         if(m.reply===null&&[...document.querySelectorAll("[data-slot=aui_assistant-message-root]")].some(el=>visible(el)&&el.textContent.includes(reply))) m.reply=elapsed;
         if(elapsed<30000&&m.reply===null&&window.__ownerLatency===m) requestAnimationFrame(sample);
