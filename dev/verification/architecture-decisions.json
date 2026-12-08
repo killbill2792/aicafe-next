@@ -9412,6 +9412,26 @@
           "after": "a957be4dc0de4029d95c66eb87d50b684bf6b7a621ae792cfaf8548050c6e167"
         }
       ]
+    },
+    {
+      "id": "native-conversation-continuity-reference-dec7",
+      "title": "Compare native conversation lifecycle against deployed adapter",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Only extend the existing disposable browser test using installed Assistant UI primitives, LocalRuntime and existing Vite dependency. No production component, dependency, runtime, protocol, service, or authority changes.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Owner requested native reference first. Native-only control exercises pending generation, actual cancellation abort and next send; existing real-app fixture measures DOM identity, duplicate Sending label, scroll and held cancellation request across first/follow-up sends. No result claimed until exact-head browser run."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129",
+          "after": "b8b84ae31ec5ef31c39d3cf552a93d805f4ea2e86ad537b02f08f8ed8c644a2c"
+        }
+      ]
     }
   ]
 }
