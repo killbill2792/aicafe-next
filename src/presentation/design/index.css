@@ -38,9 +38,9 @@
     --ring: var(--employee-tone);
     background-color: var(--bg);
   }
-  :root[data-theme="dark"] .aui-thread-root { --primary: var(--emp, var(--accent)); --primary-foreground: black; --ring: var(--primary); }
+  :root[data-theme="dark"] .aui-thread-root { --primary: color-mix(in oklab, var(--emp, var(--accent)) 40%, white); --primary: oklch(from var(--emp, var(--accent)) max(l, 0.78) min(c, 0.14) h); --primary-foreground: black; --ring: var(--primary); }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .aui-thread-root { --primary: var(--emp, var(--accent)); --primary-foreground: black; --ring: var(--primary); }
+    :root:not([data-theme="light"]) .aui-thread-root { --primary: color-mix(in oklab, var(--emp, var(--accent)) 40%, white); --primary: oklch(from var(--emp, var(--accent)) max(l, 0.78) min(c, 0.14) h); --primary-foreground: black; --ring: var(--primary); }
   }
   .aui-thread-root .aui-md-blockquote { border-inline-start-color: var(--primary); }
   .aui-thread-root .aui-md-th { background-color: color-mix(in oklab, var(--primary) 9%, var(--surface)); }
