@@ -9439,13 +9439,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Remove redundant browser-intercepted SSE reconnect test, retain all three real provider-route recovery cases with focus, draft, stable node and fresh reader checks. Assert actual iframe native theme changes in place. Native indicator still required before receipt; active cancellation separately verified."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exact b663151 CI 47963948837: 39 browser pass, two failures (obsolete ink button assertion and dependent subsequent test). Native pending progress first send 39/31ms desktop/mobile, one POST, no pill, skeleton or DOM remount. Shipped glow motion/reduced passed, actual iframe theme change/persistence journey passed. Combine the two dependent decision cases into one sequence, assert actual native primary/foreground values rather than hardcoded ink. Keep all owner-result and ordinary chat distinction assertions."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ba1bfc410ba0220726b98f1f071030d23fb802d3f1c3d75bf26519a28b177129",
-          "after": "f381f00a6c22c80596fef06ebc961d10c1cac2d5219dc119dd4d663724253b11"
+          "after": "0e4edf68d4d0275b5f404ff1ca36b6e843931f712765f0281aaecb134db6b63a"
         }
       ]
     },
@@ -9574,28 +9578,36 @@
         {
           "path": "src/presentation/design/generative-ui-tokens.css",
           "observation": "Expose root shadcn aliases without overwriting app brand accent; native structured surfaces inherit employee color. Actual frame rendering and contrast remain to be verified."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Tailwind @theme inline primary had referenced --ink while scoped --color-primary separately drove structured UI: native text-primary/bg-primary could remain neutral. Use existing inherited --primary/--primary-foreground/--ring as the common tokens for all Assistant UI utilities and structured UI. Native media player play affordances and seek use same tokens; no new player, no YouTube iframe authorization. Browser/third-party owned controls are not restyled."
+        },
+        {
+          "path": "src/presentation/design/generative-ui-tokens.css",
+          "observation": "Root token bridge declared once and inherited; employee-scoped native root supplies primary. Native spec/chart first series uses same token. Preserve neutral card background and semantic statuses. Pinned generative-ui 0.0.13 mediaVocabulary has Image, Divider, Diagram and Map, not YouTube. Generative Frame CSP frameOrigins empty; do not claim video embeds or grant broad frame origins."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/presentation/design/index.css",
           "before": "92a536129bb4a808375c2eca9a13fe84b33f11541c5de32d5f2bc100098584be",
-          "after": "2f3010aabe610cb10b21bcdd93c2d4662685f1548260dffecfe79e1e83284145"
+          "after": "6e829408e3de4be6b18db2a7108d11de318d8628c52243951b19fe7d4b6d9021"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/index.css",
           "before": "1cc60da839e5654c16069b995bf7bd223270a9337dd0a537f12b86c3294e45bf",
-          "after": "e50375e47d470ad4f8eee97f5ef14b107497fad1da0a53114c332b27bea20751"
+          "after": "86980659ab27d82c61be5aeb18b9e5fed388052fd96accc987773807a0c46c63"
         },
         {
           "id": "artifact:src/presentation/design/generative-ui-tokens.css",
           "before": "46bf5c1cbf3c411f93b746be611a4c369260bf6c353041fb4625555da723c5cb",
-          "after": "3d6b230dbfb042ffa8885ae408f1b9e184659f7f66dbd647c0444e18a7d2f7e2"
+          "after": "e2ac9c84a726700c485622bb3c6e50f1cb9245457e5b4a402f4eeb3e1ad5df07"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
           "before": "9a9ad6570cd80b4d474fb16f2dbf7631034d68028ce57b5ac623fb4a3ce29855",
-          "after": "ec2c66230c82aff2114024587e7cc1b6070b7700124227a11bfde1b6d7737f34"
+          "after": "dc8218720644f97298d5a465b63d005b4e37586b81847142137e1b17aa4afaa7"
         }
       ]
     },
