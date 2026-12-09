@@ -10232,7 +10232,9 @@
       "capabilities": [
         "managed-sessions-and-history",
         "managed-tools-and-delegation",
-        "business-mcp"
+        "business-mcp",
+        "conversation-presentation",
+        "business-auth-data-storage-sync"
       ],
       "nativeAlternatives": [
         {
@@ -10325,58 +10327,22 @@
         {
           "path": "src/integration/pos/toast/generated-tools.json",
           "observation": "71 actual upstream-generated definitions with 11 source checksums and 3 documented gaps."
+        },
+        {
+          "path": "dev/verification/architecture-decisions.json",
+          "observation": "Exact 42-candidate architecture inventory from run 48211310644, not fabricated fingerprints. First candidate failed only the architecture evidence gate before product tests; reconciled exact inventory without weakening gate."
         }
       ],
       "changes": [
         {
-          "id": "artifact:src/integration/business-mcp.test.ts",
-          "before": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2",
-          "after": "17d1c5a222bd93bd6e5939576e1ae38cca627f405a392ac1d0d0f9fa5fd4948c"
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
+          "after": "2be08c7e7604911cf8f9e679bc92d340df407139497803ee45909998593bc147"
         },
         {
-          "id": "artifact:src/integration/business-mcp.ts",
-          "before": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1",
-          "after": "19816235c07e2e1a16d9db4747eaee5679efbdb2d073eddef7cc7d42ffe7c30f"
-        },
-        {
-          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
-          "before": "3381e7886c6ec47768534edb913db7b568b13bd7acf844b8411b1c60bac0ef2f",
-          "after": "f6c04f29428f0f8b024ca257be764d6e51cc2ee2dba03ff3b2b64ef6cfd30afb"
-        },
-        {
-          "id": "artifact:src/integration/pos/toast/live-read.test.ts",
-          "before": "7f8a817def3b74d64a9c763eee9168a6c8ab43c3c573955482bc15956c5f8601",
-          "after": "4212377dd93d3d2c8f1d6b6f94e596b0d97b2c82e821e14c23fca22d6933a417"
-        },
-        {
-          "id": "artifact:src/integration/pos/toast/readOperations.ts",
-          "before": "e139f1bb56fa290ec04cc252370f832c7dcd3539e0a3ffe4a742a26f1bfe7709",
-          "after": "00fdbcb59f50cc073a9a7ca0ac150f03f3f100b6c0b161f16d9b642aa65457df"
-        },
-        {
-          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
-          "before": "a2fa916a9648966983d88499662439d6db00ca7b49765709de8205bdb67dae4d",
-          "after": "6d820f2a81318570677ced7135a766523bc2a66d2258ec83ed51d609d9da47d1"
-        },
-        {
-          "id": "public-interface:src/integration/business-mcp.ts",
-          "before": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25",
-          "after": "aa425a8cae4f48b9c66a4e7ee613060c18334ad35df3089bf372695a5a5fb97d"
-        },
-        {
-          "id": "artifact:src/application/workforce.ts",
-          "before": "0a6da8c455a2a4b687a7c63bda24c5febcea98509b7b42935be2a585f74b63ff",
-          "after": "e1ae669e2513d57d28980a4654593d3a7527616d2abe638ff18e67a222ea21cb"
-        },
-        {
-          "id": "artifact:src/business/business-records.test.ts",
-          "before": "17ddc4a7a14622d30f19fdec8aaa2f443fb7405b5337b279f2f1faacb56ee0f2",
-          "after": "5bd3d41e407c3c14aba5e0a38dd6ee6dc4a8e1d5df72587a48a7e69dc08c35d1"
-        },
-        {
-          "id": "artifact:src/integration/pos/toast/generated-tools.json",
-          "before": null,
-          "after": "dc00d6c577703735af03c3e5b2bc5d91df0ccad3460a11b34231ccd87bfa593c"
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "e36e91b0a9b88c5ec98af76b21663b23a350996897622623481f5fb0994c7010",
+          "after": "688b942fe490bbd57df02ebbd18ee4d319721ecd63c66258b98c9c21d4493cc2"
         },
         {
           "id": "artifact:package-lock.json",
@@ -10399,9 +10365,49 @@
           "after": "a5ae202d8d17d25a9eccbc3bc491f6198e1467cae0d01fcfd0d3694324606b50"
         },
         {
-          "id": "artifact:dev/verification/app-fixture.cjs",
-          "before": "e36e91b0a9b88c5ec98af76b21663b23a350996897622623481f5fb0994c7010",
-          "after": "688b942fe490bbd57df02ebbd18ee4d319721ecd63c66258b98c9c21d4493cc2"
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0a6da8c455a2a4b687a7c63bda24c5febcea98509b7b42935be2a585f74b63ff",
+          "after": "e1ae669e2513d57d28980a4654593d3a7527616d2abe638ff18e67a222ea21cb"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "17ddc4a7a14622d30f19fdec8aaa2f443fb7405b5337b279f2f1faacb56ee0f2",
+          "after": "5bd3d41e407c3c14aba5e0a38dd6ee6dc4a8e1d5df72587a48a7e69dc08c35d1"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2",
+          "after": "17d1c5a222bd93bd6e5939576e1ae38cca627f405a392ac1d0d0f9fa5fd4948c"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1",
+          "after": "19816235c07e2e1a16d9db4747eaee5679efbdb2d073eddef7cc7d42ffe7c30f"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/generated-tools.json",
+          "before": null,
+          "after": "dc00d6c577703735af03c3e5b2bc5d91df0ccad3460a11b34231ccd87bfa593c"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "3381e7886c6ec47768534edb913db7b568b13bd7acf844b8411b1c60bac0ef2f",
+          "after": "f6c04f29428f0f8b024ca257be764d6e51cc2ee2dba03ff3b2b64ef6cfd30afb"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.test.ts",
+          "before": "7f8a817def3b74d64a9c763eee9168a6c8ab43c3c573955482bc15956c5f8601",
+          "after": "4212377dd93d3d2c8f1d6b6f94e596b0d97b2c82e821e14c23fca22d6933a417"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/readOperations.ts",
+          "before": "e139f1bb56fa290ec04cc252370f832c7dcd3539e0a3ffe4a742a26f1bfe7709",
+          "after": "00fdbcb59f50cc073a9a7ca0ac150f03f3f100b6c0b161f16d9b642aa65457df"
+        },
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": "a2fa916a9648966983d88499662439d6db00ca7b49765709de8205bdb67dae4d",
+          "after": "6d820f2a81318570677ced7135a766523bc2a66d2258ec83ed51d609d9da47d1"
         },
         {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
@@ -10409,9 +10415,114 @@
           "after": "c66efe24be6124aa972f7980fe627a3e52fb25274f0f46946ddc112eb396f674"
         },
         {
-          "id": "artifact:.github/workflows/development-verification.yml",
-          "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
-          "after": "2be08c7e7604911cf8f9e679bc92d340df407139497803ee45909998593bc147"
+          "id": "external-interface:application:@modelcontextprotocol/core",
+          "before": null,
+          "after": "ff27c2def060982a7cad956c94ee887a7313cfec4d4247f9edb2eb8bf4f472c9"
+        },
+        {
+          "id": "external-interface:application:@modelcontextprotocol/sdk/types.js",
+          "before": "6770e14b63fb4d4b5ff9f4ed91210cb4bbb6e326b23544722ffdd6c1583d3fd8",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/client",
+          "before": null,
+          "after": "6f37300727ba49ce026d3fb7155106892e76905aef2a14e240f46fb4b03c2cb5"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/client/index.js",
+          "before": "1ace988befb370d075ddb1fd4253a9f302b6fed5766289b461dadf1b1064c33e",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/inMemory.js",
+          "before": "4687ae94ca78cbcc9010d1711b8cdb2912c598563ad2b32c6ebb4c8ff9e8e2c4",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/server/mcp.js",
+          "before": "20b17dc975195fb57f77c16353f2ef9c377d0f6c63eb234f0c39980da4440d92",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js",
+          "before": "634c5a943f322b13585f1c892f0f9b0cb56840317933e4dc2f051b4465e06471",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/types.js",
+          "before": "9abd0242d1bc5bf70b45186c31666db0204d4c930d2d4b7d70a8f85e6653487b",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/server",
+          "before": null,
+          "after": "d2ebf7946a2675a4a2b398107eac27c3002c3f72df2f624a5b3edf88a05c6a3d"
+        },
+        {
+          "id": "external-interface:integration:mcp-from-openapi",
+          "before": null,
+          "after": "60e4a331402fbd23006c50948c51a063d6a17f20b6a824b2389eea11af71ac17"
+        },
+        {
+          "id": "package-runtime-config:package.json:engines",
+          "before": null,
+          "after": "9386ffb62b2e72d1906a41cd58778c79d2e01a8433edfd121eb434cd36dffda7"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "140a239be39b13058e8df8bf6084da7244d1ddf2b312ae2e8c1ee74b50ccc943",
+          "after": "60f1ef1febb5b1abb0a7c67cc7b0ffcedc74d56f74b3bb9711f7965e626cf083"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25",
+          "after": "c7e99fce239d94f7be494544672b6974367bf80fcf8edd05c94b841d4fe7771d"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/client",
+          "before": null,
+          "after": "cbdd80ec50045a2deb9b303e28647cab489070c4e6b3de7fa2c26d253e58ae54"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/core",
+          "before": null,
+          "after": "cbdd80ec50045a2deb9b303e28647cab489070c4e6b3de7fa2c26d253e58ae54"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/ext-apps",
+          "before": "08fdde3fd35b200648983f088615b3ccdd49997aa89f256281c7f269b06f4396",
+          "after": "1602dbae8c393cd8c030a74daf551bc100f2b1e9a618fec50a3ad2bae9d8bb07"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/sdk",
+          "before": "d59b130b87a7609421803888dddae370dde061f19a943fb7f1ff002540675392",
+          "after": null
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/server",
+          "before": null,
+          "after": "cbdd80ec50045a2deb9b303e28647cab489070c4e6b3de7fa2c26d253e58ae54"
+        },
+        {
+          "id": "runtime-dependency:package.json:mcp-from-openapi",
+          "before": null,
+          "after": "d4d50f675fcdb78c55eec232b1ed7ce6b181cb17f983bf1e48d72951cd85f15a"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "ab609f186b60679ade1751354ebd0e699303c97318faa3a4c21ed0b1bb2e2d9f",
+          "after": "6f5d8dd8b47abffe80a11d83a49cea1dac16e747334145fbc4ef7d20319e4268"
+        },
+        {
+          "id": "service-or-data-config:src/integration/pos/toast/generated-tools.json",
+          "before": null,
+          "after": "dc00d6c577703735af03c3e5b2bc5d91df0ccad3460a11b34231ccd87bfa593c"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/live-read.server.ts",
+          "before": "3c0d3ca73e78093e7472089ec228de69b9aef23edb6f51bac34af69d99a0c25f",
+          "after": "d4dcee154f884fd8f999aef5a68c9f8867387231b325f26708c283526cabec72"
         }
       ]
     },
@@ -10481,12 +10592,12 @@
       ],
       "changes": [
         {
-          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
+          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
           "after": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df"
         },
         {
-          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
+          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
           "after": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df"
         }
