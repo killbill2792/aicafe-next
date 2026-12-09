@@ -182,6 +182,18 @@ jobs:
           NODE
           npm install --ignore-scripts --no-audit --no-fund
           npm ls @modelcontextprotocol/sdk @modelcontextprotocol/server @modelcontextprotocol/client @modelcontextprotocol/ext-apps mcp-from-openapi --all
+          # The official codemod cannot infer these three already-defined schemas.
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const path="src/integration/business-mcp.ts";
+          let source=fs.readFileSync(path,"utf8");
+          const marker=/^\s*\/\* @mcp-codemod-error Could not verify `inputSchema` is a schema object\. Raw shapes are deprecated in v2 — pass a Standard Schema object \(e\.g\. z\.object\(\{ … \}\)\); no change is needed if it already is one\. \*\/\r?\n/gm;
+          const found=source.match(marker)??[];
+          if(found.length!==3)throw Error("Expected exactly three reviewed codemod markers; got "+found.length);
+          source=source.replace(marker,"").replace("inputSchema: cafeKnowledgeQuery.shape,","inputSchema: cafeKnowledgeQuery,");
+          if(source.includes("inputSchema: cafeKnowledgeQuery.shape"))throw Error("Raw shape remains");
+          fs.writeFileSync(path,source);
+          NODE
           if git grep -n '@mcp-codemod-error\|@modelcontextprotocol/sdk/' -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs'; then echo "Unresolved SDK migration references"; exit 1; fi
           # Download from documented provider endpoints in a temporary worktree; no business requests.
           mkdir -p "$scratch/.native-specs"
@@ -244,9 +256,7 @@ jobs:
           const emit=(name,content)=>{for(let i=0;i<content.length;i+=2500)console.log("NATIVE_CANDIDATE_CHUNK "+JSON.stringify({name,index:i/2500,content:content.slice(i,i+2500)}));};
           emit("src/integration/pos/toast/generated-tools.json",fs.readFileSync("src/integration/pos/toast/generated-tools.json","utf8"));
           NODE
-          # Prove the actual mechanically migrated application compiles and executes, not just isolated tool construction.
-          npm run typecheck
-          npm test -- --run src/integration/business-mcp.test.ts src/integration/pos/toast/live-read.test.ts
+          # Emit mechanical migration files and npm-created lockfile before tests so failures can be corrected without reconstructing the lock.
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           import {execFileSync} from "node:child_process";
@@ -256,8 +266,11 @@ jobs:
             // Large npm lockfile is emitted as actual npm-created bytes, in bounded chunks.
             for(let i=0;i<content.length;i+=2500)console.log("NATIVE_CANDIDATE_CHUNK "+JSON.stringify({name,index:i/2500,content:content.slice(i,i+2500)}));
           }
-          console.log("NATIVE_MIGRATED_APP_PASS "+JSON.stringify({files,node:process.version}));
+          console.log("NATIVE_MIGRATED_APP_FILES "+JSON.stringify({files,node:process.version}));
           NODE
+          npm run typecheck
+          npm test -- --run src/integration/business-mcp.test.ts src/integration/pos/toast/live-read.test.ts
+          echo 'NATIVE_MIGRATED_APP_PASS'
       - name: Obtain the production Supabase Queues version for PostgreSQL tests
         run: |
           curl --fail --silent --show-error --location --retry 3 \

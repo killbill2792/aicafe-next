@@ -10461,13 +10461,17 @@
         {
           "path": ".github/workflows/development-verification.yml",
           "observation": "Run 48208029196 deterministic succeeded with default MCP and strict nullable roundtrips. New isolated exact #53 worktree executes official v2 codemod, npm lock generation, all 12 provider specs including deprecated GETs, one-to-one 74 operation match, no exposed credential parameters, product typecheck/targeted tests. Prints actual candidate bytes only for connector application. Verification only; no product mutation, no new production service. Product schema replacement requires separate actual runtime changes."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Run 48209573763: codemod and npm package installation succeeded; three schema markers blocked later tests. Review: cafeKnowledgeQuery.shape is raw shape, use cafeKnowledgeQuery; presentSchema and z.fromJSONSchema already Standard Schema objects. Remove only the three reviewed marker comments. Emit actual migration and lock bytes prior to test outcomes for deterministic correction."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
-          "after": "4d127dfe39b24f7d02fd201febd6c566968072b24bc2690e4c0d250f20266820"
+          "after": "36489fbf6e89cf87c64da9abf3e4e7f787dcc44ae5cb06cc8a4c92feaa10b605"
         }
       ]
     }
