@@ -144,6 +144,7 @@ export type ThreadComponents = {
   AfterComposer?: ReactNode;
   BelowComposer?: ReactNode;
   MessageHeader?: ComponentType;
+  MessageFooter?: ComponentType;
   ComposerTriggers?: ComponentType;
   UserText?: TextMessagePartComponent;
   composerLabel?: string;
@@ -743,6 +744,7 @@ const AssistantMessage: FC = () => {
     ReasoningGroup,
     TaskGroup: TaskGroupComponent,
     MessageHeader,
+    MessageFooter,
   } = useContext(ThreadComponentsContext);
   const groupBy = TaskGroupComponent ? taskAwareGroupBy : messageGroupBy;
 
@@ -833,6 +835,7 @@ const AssistantMessage: FC = () => {
             }
           }}
         </MessagePrimitive.GroupedParts>
+        {MessageFooter && <MessageFooter />}
         <MessageError />
       </div>
 

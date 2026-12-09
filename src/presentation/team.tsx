@@ -159,7 +159,7 @@ export function Profile({ id }: { id: string }) {
     const docs = (history?.items ?? []).flatMap((i) => i.type === "mcp_call" && i.server_label === "aicafe" && i.name === "present" && i.arguments ? documentsIn(i.arguments).map((doc, n) => ({
       key: i.id + ":" + n, title: doc.title, open: () => nav.openPanel({ kind: "document", ...doc }),
     })) : []);
-    const artifacts = (history?.artifacts ?? []).map((a) => ({ key: a.id, title: a.name, open: () => nav.go({ name: "thread", id: c.id }) }));
+    const artifacts = (history?.artifacts ?? []).map((a) => ({ key: c.id + ":" + a.id, title: a.name, open: () => nav.openPanel({kind:"file", conversationId:c.id, artifactId:a.id, name:a.name}) }));
     return [...docs, ...artifacts];
   });
   const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");

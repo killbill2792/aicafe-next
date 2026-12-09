@@ -399,6 +399,9 @@ export function toAssistantMessages(
       approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
     });
   }
+  // Artifacts already carry their provider turn identity. Preserve an artifact-only turn
+  // when the provider returns a file but no other visible item for that turn.
+  for (const file of history.artifacts) if (!lastRow(file.turnId)) appendAction(file.turnId);
   const nativeTurnId = history.activeTurnId ?? history.latestTurn?.id;
   if (history.unsupportedActions) appendAction(nativeTurnId ?? "required-action", {
     type:"tool-call",toolCallId:"required-action",toolName:"required_action",args:{count:history.unsupportedActions},argsText:"",
@@ -435,8 +438,10 @@ export function toAssistantMessages(
     const feedbackItemId = status.type === "complete" && !(isCurrent && history.status === "requires_action")
       ? message.metadata.custom.feedbackItemId : undefined;
     const saved = feedback.find(rating => rating.messageId === feedbackItemId);
+    const artifacts = index === messages.findLastIndex(candidate => candidate.role === "assistant" && candidate.metadata.runId === runId)
+      ? history.artifacts.filter(file => file.turnId === runId) : [];
     return {...message,status,metadata:{...message.metadata,custom:{
-      ...(feedbackItemId?{feedbackItemId}:{}),...(!userTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
+      ...(feedbackItemId?{feedbackItemId}:{}),...(artifacts.length?{artifacts}:{}),...(!userTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
       ...(saved?{submittedFeedback:{type:saved.rating,...(saved.comment?{comment:saved.comment}:{})}}:{})}};
   });
 }
@@ -854,11 +859,6 @@ export function useManagedConversation(
       const body = new FormData(); body.set("file", file);
       const result = await fetchAuthorized(endpoint + "/files", { method: "POST", body });
       if (!result.ok) throw new Error("Upload was not confirmed. Refresh the workspace before retrying.");
-    },
-    downloadArtifact: async (artifactId: string) => {
-      const response = await fetchAuthorized(endpoint + "/artifacts/" + encodeURIComponent(artifactId));
-      if (!response.ok) throw new Error("This artifact is unavailable.");
-      return response.blob();
     },
   };
 

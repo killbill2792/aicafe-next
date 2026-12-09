@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { TaskTray } from "./assistant-ui/elements/agent-status.aui";
 import { ConnectionState } from "./assistant-ui/elements/connection-state";
 import { DropdownMenu } from "radix-ui";
@@ -108,10 +108,23 @@ function ProactiveHeader() {
   const proactive=useAuiState(s=>s.message.metadata.custom.proactive===true);
   return employee&&proactive?<div className="meta-line"><EmployeeMark employee={employee} size={22}/><span><b>{employee.name}</b> · Started on their own</span></div>:null;
 }
+function MessageArtifacts() {
+  const nav = useNav();
+  const files = useAuiState(s => s.message.metadata.custom.artifacts) as ConversationHistory["artifacts"] | undefined;
+  if (nav.view.name !== "thread" || !files?.length) return null;
+  const conversationId = nav.view.id;
+  return <div className="files" aria-label="Files from this response">
+    {files.map(file => <button key={file.id} type="button" className="aui-kit"
+      onClick={() => nav.openPanel({kind:"file", conversationId, artifactId:file.id, name:file.name})}
+      aria-label={"Open or download " + file.name}>
+      <ArtifactCard title={file.name} meta={"File · " + (file.size / 1024).toFixed(file.size < 10240 ? 1 : 0) + " KB"} />
+    </button>)}
+  </div>;
+}
 const NativeToolFallback: import("@assistant-ui/react").ToolCallMessagePartComponent = props => props.messages!==undefined
   ? <TaskCard part={props}/>
   : <ToolFallback {...props} toolName={toolLabel(props.toolName)} result={props.artifact==="native_result_unavailable"?undefined:props.result}/>;
-const conversationComponents = { TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, UserText: DirectiveText };
+const conversationComponents = { TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, MessageFooter: MessageArtifacts, UserText: DirectiveText };
 
 // Employee availability is business state, not the conversation execution state.
 function EmployeeStatus({ employee }: { employee: EmployeeSummary }) {
@@ -136,32 +149,11 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
   const data = useWorkspace();
   const nav = useNav();
   const history: ConversationHistory | undefined = managed?.history;
-  const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => { if (!draft && conversation) data.markSeen(conversation); }, [conversation?.id, conversation?.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const computerId = computerView?.id;
   const computerApprovals = computerView?.history.approvals?.filter(approval => approval.computerRequest) ?? [];
-  async function openFile(artifactId: string, name: string) {
-    if (!managed || !conversation) return;
-    if (/\.(md|markdown|txt|csv|json)$/i.test(name)) {
-      nav.openPanel({ kind: "file", conversationId: conversation.id, artifactId, name });
-      return;
-    }
-    setDownloading(artifactId);
-    try {
-      const blob = await managed.downloadArtifact(artifactId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = name; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    } catch {
-      nav.toast("That file is unavailable right now.");
-    } finally {
-      setDownloading(null);
-    }
-  }
-
   const threadReady = !showingHome && !!(managed && employee && conversation && history);
   return (
     <>
@@ -192,15 +184,6 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
             {computerView && employee && computerApprovals.map(approval =>
               <BrowserRequest key={computerView.id + ":" + approval.id} approval={approval} employee={employee.name}
                 enabled={computerView.connected && employee.state === "active"} answer={computerView.answerComputerApproval} />)}
-            {history.artifacts.length > 0 && (
-              <div className="files" aria-label="Files">
-                {history.artifacts.map((file) => (
-                  <button key={file.id} type="button" className="aui-kit" onClick={() => openFile(file.id, file.name)} aria-label={"Open or download " + file.name} aria-busy={downloading === file.id}>
-                    <ArtifactCard title={file.name} meta={"File · " + (file.size / 1024).toFixed(file.size < 10240 ? 1 : 0) + " KB"} />
-                  </button>
-                ))}
-              </div>
-            )}
         <SelectionToolbarPrimitive.Root className="selection-toolbar">
           <SelectionToolbarPrimitive.Quote className="chip-btn"><Icon n="quote" sm />Quote</SelectionToolbarPrimitive.Quote>
         </SelectionToolbarPrimitive.Root>

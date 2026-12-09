@@ -775,6 +775,7 @@ test("native hosted computer grants access, signs in privately, streams executio
   await page.getByRole("button", { name: "Open computer", exact: true }).click();
   await expect(pane).toBeVisible();
   await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
+  await expect(thread.locator("[data-slot=aui_assistant-message-root]").getByRole("button", {name:"Open or download report.csv"})).toHaveCount(1);
   await captureBoth(page.getByRole("button", { name: "Open or download report.csv" }), "computer-artifact");
   await page.getByRole("button", { name: "Open or download report.csv" }).click();
   await expect(page.getByText("coffee,42")).toBeVisible();
@@ -1064,6 +1065,12 @@ test("shipped composer glow rotates only while running and honors reduced motion
     const supports=await shell.evaluate(()=>CSS.supports("offset-path","inset(0 round 22px)"));
     const animation=()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName);
     await expect.poll(animation).toBe(mode==="motionpath"&&supports?"glow-travel":"none");
+    if (mode==="motionpath" && supports && await page.evaluate(()=>matchMedia("(max-width: 860px)").matches)) {
+      const paint = await shell.evaluate(el=>{const s=getComputedStyle(el,"::before");return {width:parseFloat(s.width),shadow:s.boxShadow,filter:s.filter};});
+      expect(paint.width).toBeLessThan(46);
+      expect(paint.shadow).toBe("none");
+      expect(paint.filter).toContain("drop-shadow");
+    }
     const stop=page.getByRole("button",{name:"Stop",exact:true});
     const steer=page.getByRole("button",{name:"Send direction",exact:true});
     await expect(stop).toBeVisible();
