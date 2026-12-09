@@ -10331,6 +10331,10 @@
         {
           "path": ".github/workflows/development-verification.yml",
           "observation": "Exact 42-candidate architecture inventory from run 48211310644, not fabricated fingerprints. First candidate failed only the architecture evidence gate before product tests; reconciled exact inventory without weakening gate."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Run 48211691802 passed architecture evidence but TypeScript rejected two libraries' incompatible structural JSON Schema types ($vocabulary type). Use SDK's native fromJsonSchema in generator's wrapper with explicit record type and type-only adaptation; same runtime native validator. Exact new-head tests required."
         }
       ],
       "changes": [
@@ -10382,7 +10386,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1",
-          "after": "19816235c07e2e1a16d9db4747eaee5679efbdb2d073eddef7cc7d42ffe7c30f"
+          "after": "5e04d5da4c47a44b07fee5bde15e202fd5da0e4d241ba1c1bfd76e506c0f178d"
         },
         {
           "id": "artifact:src/integration/pos/toast/generated-tools.json",
@@ -10477,7 +10481,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25",
-          "after": "c7e99fce239d94f7be494544672b6974367bf80fcf8edd05c94b841d4fe7771d"
+          "after": "efa0dd5d9a3baf526c98c5b1d28d604676ee46522299763e2e712f4726531fd2"
         },
         {
           "id": "runtime-dependency:package.json:@modelcontextprotocol/client",

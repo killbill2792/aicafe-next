@@ -172,7 +172,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     for (const operation of TOAST_LIVE_READ_OPERATIONS) {
       const generated=TOAST_GENERATED_TOOLS[operation.endpoint];
       if(generated){
-        const [,config]=toSdkTool(generated,{fromJsonSchema});
+        const [,config]=toSdkTool(generated,{fromJsonSchema: schema=>fromJsonSchema<Record<string,unknown>>(schema as Parameters<typeof fromJsonSchema>[0])});
         const {outputSchema: _providerBodySchema,...nativeConfig}=config;
         server.registerTool(toastReadToolName(operation.endpoint), {
           ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},
