@@ -506,7 +506,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const response = await rawCall(i, name, args);
       if (!response) throw Error("Expected active fixture grant");
       expect(response.status).toBe(200);
-      const { result } = await response.json();
+      const { result, error } = await response.json();
+      if (error) {
+        expect(result).toBeUndefined();
+        expect(error.message).toMatch(/Tool .* not found/);
+        return { error: error.message };
+      }
       return result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text);
     };
     // Scoped stable source identities from the synthetic menu and owner evidence.
@@ -852,7 +857,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         name: "query_business", arguments: { sql: "select 1 from aicafe_records.external_records limit 1" },
       } }),
     }), firstTools);
-    expect((await forbidden.json()).result).toMatchObject({ isError: true });
+    expect(await forbidden.json()).toMatchObject({ error: { message: expect.stringMatching(/Tool query_business not found/) } });
 
     blockHistory = true;
     const history = worker.conversationPage(first, { limit: 1 });

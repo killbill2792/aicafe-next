@@ -390,8 +390,8 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(Buffer.byteLength(bulkSecondText)).toBeGreaterThan(116_000);
   expect(bulkSecondText).toBe(JSON.stringify(bulkSecond));
   expect(JSON.parse(bulkSecondText)).toEqual(bulkSecond);
-  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&page=1&pageSize=100");
-  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&page=2&pageSize=100");
+  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=100&page=1");
+  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=100&page=2");
 
   const menuFirst=await callToast(alderTools,"config/v2/menuItems",{restaurantId});
   expect(menuFirst).toMatchObject({nextPageToken:"synthetic+/menu-page-2==",nextPageQuery:null,hasMore:true});

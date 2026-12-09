@@ -10335,6 +10335,10 @@
         {
           "path": "src/integration/business-mcp.ts",
           "observation": "Run 48211691802 passed architecture evidence but TypeScript rejected two libraries' incompatible structural JSON Schema types ($vocabulary type). Use SDK's native fromJsonSchema in generator's wrapper with explicit record type and type-only adaptation; same runtime native validator. Exact new-head tests required."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Run 48211949793: architecture and TypeScript passed; 266/272 tests passed. Correct Kitchen optional schema by omitting entityId rather than representing undefined in JSON Schema, retired-tool protocol errors, and expected native query ordering."
         }
       ],
       "changes": [
@@ -10376,17 +10380,17 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "17ddc4a7a14622d30f19fdec8aaa2f443fb7405b5337b279f2f1faacb56ee0f2",
-          "after": "5bd3d41e407c3c14aba5e0a38dd6ee6dc4a8e1d5df72587a48a7e69dc08c35d1"
+          "after": "e1bf5059037a49a42e607e9746b6c4f086fa7deebed33dc2059b9b70c0521be7"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2",
-          "after": "17d1c5a222bd93bd6e5939576e1ae38cca627f405a392ac1d0d0f9fa5fd4948c"
+          "after": "f4b8adbcfe5b342cd8c4331449f621741ef2b1c2703adcfb7ebc066a6b70722d"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1",
-          "after": "5e04d5da4c47a44b07fee5bde15e202fd5da0e4d241ba1c1bfd76e506c0f178d"
+          "after": "15ba2cbb202fe06c71732cf79f33ed5d890a16f29265b4184657244a6c1e7c98"
         },
         {
           "id": "artifact:src/integration/pos/toast/generated-tools.json",
@@ -10401,7 +10405,7 @@
         {
           "id": "artifact:src/integration/pos/toast/live-read.test.ts",
           "before": "7f8a817def3b74d64a9c763eee9168a6c8ab43c3c573955482bc15956c5f8601",
-          "after": "4212377dd93d3d2c8f1d6b6f94e596b0d97b2c82e821e14c23fca22d6933a417"
+          "after": "f42fbfef6fadce0922a1b913dd8cccb693d44ad19e8c12f5226f104a490b79f8"
         },
         {
           "id": "artifact:src/integration/pos/toast/readOperations.ts",
@@ -10481,7 +10485,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25",
-          "after": "efa0dd5d9a3baf526c98c5b1d28d604676ee46522299763e2e712f4726531fd2"
+          "after": "3c87a9dfbc86128bb919d7c04d82c83ee92dd3a3650d30ec10e011844fb16b13"
         },
         {
           "id": "runtime-dependency:package.json:@modelcontextprotocol/client",

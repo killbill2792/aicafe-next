@@ -7,7 +7,7 @@ const entityId="00000000-0000-4000-8000-000000000002";
 describe("native Toast live read transport",()=>{
   it("preserves provider query semantics, encodes timestamps and resolves native paths",()=>{
     expect(toastReadPath("orders/v2/ordersBulk",{restaurantId,query:{businessDate:"20261130",page:"1",pageSize:"100"}}).path)
-      .toBe("/orders/v2/ordersBulk?businessDate=20261130&page=1&pageSize=100");
+      .toBe("/orders/v2/ordersBulk?businessDate=20261130&pageSize=100&page=1");
     expect(toastReadPath("labor/v1/timeEntries",{restaurantId,query:{startDate:"2026-11-30T00:00:00+0000"}}).path)
       .toContain("%2B0000");
     expect(toastReadPath("orders/v2/payments/{guid}",{restaurantId,entityId}).path).toBe("/orders/v2/payments/"+entityId);
@@ -19,7 +19,7 @@ describe("native Toast live read transport",()=>{
     expect(toastReadPath("kitchen/v1/published/prepStations",{restaurantId,query:{pageToken:"opaque-next"}}).path)
       .toBe("/kitchen/v1/published/prepStations?pageToken=opaque-next");
     expect(toastReadPath("orders/v2/ordersBulk",{restaurantId,query:{page:"2",pageSize:"100"}}).path)
-      .toBe("/orders/v2/ordersBulk?page=2&pageSize=100");
+      .toBe("/orders/v2/ordersBulk?pageSize=100&page=2");
     expect(()=>toastReadPath("config/v2/menuItems",{restaurantId,query:{page:"1",pageSize:"100"}})).toThrow(/Unsupported Toast query parameter/);
     expect(()=>toastReadPath("orders/v2/ordersBulk",{restaurantId,query:{pageToken:"opaque-next"}})).toThrow(/Unsupported Toast query parameter/);
     expect(()=>toastReadPath("labor/v1/employees",{restaurantId,query:{pageToken:"opaque-next"}})).toThrow(/Unsupported Toast query parameter/);

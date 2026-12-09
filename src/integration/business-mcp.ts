@@ -182,7 +182,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
         const entity=operation.scope==="id";
         server.registerTool(toastReadToolName(operation.endpoint), {
           description:"Read live, read-only Toast "+operation.endpoint+" for a verified restaurant."+toastResponseDescription(operation),
-          inputSchema:z.object({restaurantId:z.uuid(),entityId:entity?z.uuid():z.undefined().optional(),query:z.record(z.string(),z.string()).optional()}),
+          inputSchema:z.object({restaurantId:z.uuid(),...(entity?{entityId:z.uuid()}:{}),query:z.record(z.string(),z.string()).optional()}),
           annotations:{readOnlyHint:true},
         },input=>result(()=>toast.read(operation.endpoint,input),true));
       }
