@@ -31,7 +31,11 @@ export type PendingItem = { conversationId: string; employeeId: string } & (
   | { kind: "approval"; approval: ConversationApproval }
 );
 
-export const pendingKey = (pending: PendingItem) => pending.kind === "approval" ? "approval:" + pending.approval.id : pending.call.call_id;
+const nativePromptKey = (conversationId: string, turnId: string, callId: string) =>
+  JSON.stringify([conversationId, "prompt", turnId, callId]);
+export const pendingKey = (pending: PendingItem) => pending.kind === "approval"
+  ? JSON.stringify([pending.conversationId, "approval", pending.approval.turnId, pending.approval.id])
+  : nativePromptKey(pending.conversationId, pending.call.turn_id, pending.call.call_id);
 
 /** A short name for what waits: the prompt's own title or label, or the approval's native message. */
 export function pendingTitle(pending: PendingItem) {
@@ -96,7 +100,7 @@ export class RequestFailure extends Error {
   }
 }
 
-type DecisionEvidence = Pick<ConversationHistory, "items" | "activeTurnId" | "approvals" | "promptActions">;
+type DecisionEvidence = Pick<ConversationHistory, "items"> & Partial<ConversationHistory>;
 
 /** A result from the same native turn/call can arrive before its next session snapshot. */
 function pendingNativePrompts(history: DecisionEvidence | undefined) {
@@ -147,7 +151,7 @@ export function deriveDecisions(
 ): Decisions {
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const all = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
-    .filter(p => p.kind === "approval" || !acknowledged.has(p.call.call_id));
+    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
   // Missing required-action arguments are incomplete evidence, not an empty list.
   const unchecked = [...new Set([...state.historyGaps, ...evidence.flatMap(({ c, history }) =>
     !history || pendingNativePrompts(history)?.some(action => !action.arguments)
@@ -592,7 +596,7 @@ function useWorkspaceState(account: Account) {
     setAcknowledged((current) => {
       if (!current.size) return current;
       const answered = new Set(state.conversations.flatMap((c) => (state.histories[c.id]?.history.items ?? [])
-        .flatMap((item) => item.type === "function_call" && item.call_id && item.output !== undefined ? [item.call_id] : [])));
+        .flatMap((item) => item.type === "function_call" && item.call_id && item.output !== undefined ? [nativePromptKey(c.id, item.turn_id, item.call_id)] : [])));
       const next = new Set([...current].filter((id) => !answered.has(id)));
       return next.size === current.size ? current : next;
     });
@@ -612,7 +616,7 @@ function useWorkspaceState(account: Account) {
     const conversation = state.conversations.find((c) => c.id === conversationId);
     if (conversation) flash(conversation.employee.id);
     // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
-    setAcknowledged((current) => new Set(current).add(call.call_id));
+    setAcknowledged((current) => new Set(current).add(nativePromptKey(conversationId, call.turn_id, call.call_id)));
     invalidate(conversationId);
   }, [decisions, flash, invalidate, fetchAuthorized, state.catalog, state.conversations]);
 

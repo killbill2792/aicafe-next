@@ -8,6 +8,7 @@ import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
 
 // An unanswered, completed prompt is actionable while its native turn is active.
+const displayedCallId = (pending: ReturnType<typeof pendingItems>[number]) => pending.kind === "approval" ? "approval:" + pending.approval.id : pending.call.call_id;
 const question = { _type: "Card", title: "Approve the order?", children: [{ _type: "Button", label: "Approve", _action: { type: "approve" } }] };
 const decision = (id: string, result?: unknown) => ({
   type: "function_call" as const, id, call_id: id, turn_id: "t1", name: "prompt_user" as const, arguments: question, status: "completed" as const,
@@ -17,7 +18,7 @@ const shown = (id: string) => ({ type: "mcp_call" as const, id, server_label: "a
 
 it("derives decisions that still wait for the owner from saved history", () => {
   const history: ConversationHistory = { status: "in_progress", activeTurnId: "t1", artifacts: [], items: [decision("p1"), shown("p2"), decision("p3", { type: "approve" })] };
-  expect(pendingItems("c1", "e1", history).map(pendingKey)).toEqual(["p1"]);
+  expect(pendingItems("c1", "e1", history).map(displayedCallId)).toEqual(["p1"]);
   expect(pendingItems("c1", "e1", undefined)).toEqual([]);
 });
 
@@ -43,7 +44,7 @@ const said = (id: string, text: string) => ({
   content: [{ type: "input_text" as const, text }],
 });
 const historyOf = (...items: ConversationHistory["items"]): ConversationHistory => ({ status: "in_progress", activeTurnId: "t1", artifacts: [], items });
-const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map(pendingKey);
+const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map(displayedCallId);
 
 it("keeps every decision open when the owner asks a question or says something unrelated", () => {
   const history = historyOf(decision("supplier"), decision("campaign"),
@@ -70,8 +71,8 @@ const histories = { c1: { history: historyOf(decision("a")) }, c2: { history: hi
 
 it("lists a paused employee's decisions without letting them block actionable ones", () => {
   const decisions = deriveDecisions({ catalog: "confirmed", historyGaps: [], superseded: [], conversations, employees, histories });
-  expect(decisions.actionable.map(pendingKey)).toEqual(["a"]);
-  expect(decisions.paused.map(pendingKey)).toEqual(["b"]);
+  expect(decisions.actionable.map(displayedCallId)).toEqual(["a"]);
+  expect(decisions.paused.map(displayedCallId)).toEqual(["b"]);
   expect(decisions.complete).toBe(true);
 });
 
@@ -82,7 +83,7 @@ it("keeps saved decisions visible while disabling answers to unchecked or supers
     { historyGaps: [], superseded: ["c1"] },
   ]) {
     const decisions = deriveDecisions({ ...state, ...status });
-    expect(decisions.actionable.map(pendingKey)).toContain("a");
+    expect(decisions.actionable.map(displayedCallId)).toContain("a");
     expect(canAnswerDecision("c1", decisions, state.catalog)).toBe(false);
   }
   const current = deriveDecisions({ ...state, historyGaps: ["other"], superseded: [] });
@@ -248,8 +249,8 @@ it("does not replace a confirmed routine mutation with an older catalog read", a
 
 it("treats an acknowledged answer as no longer waiting, separately from confirmed history", () => {
   const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations, employees, histories };
-  expect(deriveDecisions(state).actionable.map(pendingKey)).toEqual(["a"]);
-  expect(deriveDecisions(state, new Set(["a"])).actionable).toEqual([]);
+  expect(deriveDecisions(state).actionable.map(displayedCallId)).toEqual(["a"]);
+  expect(deriveDecisions(state, new Set([pendingKey(deriveDecisions(state).actionable[0])])).actionable).toEqual([]);
   // Confirmed history is unchanged: the answer is not written into it.
   expect(open(histories.c1.history)).toEqual(["a"]);
 });
@@ -278,7 +279,7 @@ it("lists native approval requests as waiting for the owner until the session mo
     status: "requires_action", artifacts: [], items: [],
     approvals: [{ id: "req_1", turnId: "t1", tool: "query_business", server: "aicafe", message: "Allow a business query?" }],
   };
-  expect(pendingItems("c1", "e1", waiting).map(pendingKey)).toEqual(["approval:req_1"]);
+  expect(pendingItems("c1", "e1", waiting).map(displayedCallId)).toEqual(["approval:req_1"]);
   expect(pendingItems("c1", "e1", { ...waiting, status: "in_progress", approvals: [] })).toEqual([]);
   const reconciler = new LiveReconciler();
   reconciler.observe(true, { ...waiting, approvals: [] });
@@ -376,9 +377,23 @@ it("uses native catalog actions without rereading history at the same timestamp 
   expect(told(initial, cache)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
   action = { ...action, callId: "second" };
   const updated = await readWorkspace(request, cache);
-  expect(deriveDecisions({ ...updated, histories: cache.snapshot() }).actionable.map(pendingKey)).toEqual(["second"]);
+  expect(deriveDecisions({ ...updated, histories: cache.snapshot() }).actionable.map(displayedCallId)).toEqual(["second"]);
   cache.observeNative("c1", { ...saved, status: "idle" });
   const attached = await readWorkspace(request, cache);
   expect(told(attached, cache)).toEqual({ kind: "clear" });
   expect(reads).toBe(0);
+});
+
+it("scopes owner acknowledgement and React row identity to the native conversation, turn and call", () => {
+  const waiting: ConversationHistory = { status: "requires_action", artifacts: [], items: [], promptActions: [
+    { callId: "same", turnId: "t1", arguments: question },
+    { callId: "same", turnId: "t2", arguments: question },
+  ] };
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations, employees: [
+    { id: "e1", state: "active" }, { id: "e2", state: "active" },
+  ] as never[], histories: { c1: { history: waiting }, c2: { history: { ...waiting, promptActions: waiting.promptActions!.slice(0, 1) } } } };
+  const pending = deriveDecisions(state).actionable;
+  expect(new Set(pending.map(pendingKey)).size).toBe(3);
+  const remaining = deriveDecisions(state, new Set([pendingKey(pending[0])])).actionable;
+  expect(remaining.map(pendingKey)).toEqual(pending.slice(1).map(pendingKey));
 });
