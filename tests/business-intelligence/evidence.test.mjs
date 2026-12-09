@@ -140,7 +140,7 @@ test('keeps profile, retained lessons and current vendor evidence distinct over 
       observations.calls.push('notes');
       return lesson;
     },
-    coworkers: async () => [], askCoworker: async () => ({}), coworkerResult: async () => ({}),
+    coworkers: async () => [], messageCoworker: async () => ({}),
     toast: {
       locations: async () => ({ source: 'Live Toast API', locations: [{ restaurant_guid: restaurantId }] }),
       read: async (name, input) => {
@@ -250,7 +250,7 @@ test('fresh recorded sessions report a remembered vendor observation as historic
       if (request.operation === 'read' && retained?.id === request.note_id) return retained;
       throw new Error('Unexpected native note operation');
     },
-    coworkers: async () => [], askCoworker: async () => ({}), coworkerResult: async () => ({}),
+    coworkers: async () => [], messageCoworker: async () => ({}),
     toast: {
       locations: async () => ({ source: 'Live Toast API', locations: [{ restaurant_guid: args.restaurantId }] }),
       read: async (operation, input) => {

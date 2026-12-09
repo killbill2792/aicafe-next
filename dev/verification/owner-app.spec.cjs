@@ -200,7 +200,7 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     const allow = page.getByRole("button", { name: "Allow", exact: true });
     await expect(allow).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(request)).toBeVisible();
-    await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"objective"\s*:\s*"Review Saturday staffing"/);
+    await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"message"\s*:\s*"Review Saturday staffing"/);
     // While it waits, the request is listed on Work as needing the owner.
     await page.goto(url() + "/#work");
     const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Assign a Saturday staffing review" });

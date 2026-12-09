@@ -317,6 +317,7 @@ export class ManagedAgents {
   }
 
   async createSession(input: ConversationInput, prepared?: Awaited<ReturnType<ManagedAgents["prepareSessionEnvironment"]>>) {
+    if (input.metadata.kind === "peer") throw new Error("Peer session creation is retired; send a colleague message instead.");
     const nativeFunctions = this.sessionOptions.sessionFunctions?.(input.metadata) ?? [];
     const tools = this.withFunctionTools(input.hosted === false
       ? input.tools.filter(tool => tool.type !== "computer_use")

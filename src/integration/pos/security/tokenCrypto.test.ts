@@ -28,7 +28,10 @@ describe("tokenCrypto", () => {
   it("throws on a tampered ciphertext instead of silently returning garbage", () => {
     const encrypted = encryptToken("secret");
     const [iv, tag, ciphertext] = encrypted.split(":");
-    const tampered = [iv, tag, ciphertext.slice(0, -2) + "AA"].join(":");
+    const changed = Buffer.from(ciphertext, "base64");
+    changed[0] ^= 1;
+    const tampered = [iv, tag, changed.toString("base64")].join(":");
+    expect(tampered).not.toBe(encrypted);
     expect(() => decryptToken(tampered)).toThrow();
   });
 });

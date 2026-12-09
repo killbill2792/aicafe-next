@@ -20,7 +20,7 @@ const delegatedAction = z.object({ action: z.discriminatedUnion("operation", [
 export const routineToolName = "manage_routine";
 
 export function routineFunctions(metadata: Record<string, string>) {
-  if (!["conversation", "work", "peer"].includes(metadata.kind)) return [];
+  if (!["conversation", "work"].includes(metadata.kind)) return [];
   const conversation = metadata.kind === "conversation";
   return [{
     type: "function" as const, name: routineToolName, async: false, defer_loading: true,

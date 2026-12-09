@@ -12,7 +12,7 @@ async function main() {
     /^\.env(?:\.|$)/.test(name) && name !== '.env.example'),
   'Run only in a clean synthetic checkout');
   const allowed = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'TMPDIR', 'TMP', 'TEMP',
-    'LANG', 'LC_ALL', 'CI', 'SystemRoot', 'WINDIR', 'USERPROFILE']);
+    'LANG', 'LC_ALL', 'CI', 'SystemRoot', 'WINDIR', 'USERPROFILE', 'AICAFE_TEST_PGMQ_SQL']);
   for (const key of Object.keys(process.env)) {
     if (!allowed.has(key)) delete process.env[key];
   }

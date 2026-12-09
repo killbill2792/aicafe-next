@@ -26,6 +26,7 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         if (!event.data?.id) throw new AccessError(400, "OpenAI session ID is missing.");
         settled = await workforce.reconcileHostedTask(event.data.id);
         if (settled && event.type === "agent.session.action_required") settled = await workforce.reconcileRoutineAction(event.data.id);
+        if (settled && event.type === "agent.session.idle") settled = await workforce.reconcileColleagueMessages({targetSessionId:event.data.id});
       }
     } else {
       // Vercel Cron makes an authenticated GET. PGMQ leases and acknowledges
@@ -43,7 +44,8 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         await workforce.store.acknowledgeMembershipRevocation(owner, claim.receipt);
         return true;
       }));
-      settled = outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+      const messagesSettled = await workforce.reconcileColleagueMessages();
+      settled = messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
     }
     return new Response(null, { status: settled ? 204 : 503, headers: noCache });
   } catch (error) {

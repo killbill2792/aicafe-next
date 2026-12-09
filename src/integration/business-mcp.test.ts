@@ -35,8 +35,7 @@ describe("business MCP over the official HTTP transport", () => {
         read: async (operation, input) => ({ source: "Live Toast API", operation, input, payload: [{ guid: "fixture-order" }] }),
       },
       query, profile,
-      coworkers: async () => [], askCoworker: async () => ({ status: "idle" }),
-      coworkerResult: async () => ({ status: "completed" }),
+      coworkers: async () => [], messageCoworker: async () => ({ status: "delivered" }),
     } satisfies EmployeeTools & { query: typeof query };
     const client = new Client({ name: "workforce-test", version: "1.0.0" });
     const transport = new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
@@ -49,7 +48,7 @@ describe("business MCP over the official HTTP transport", () => {
       await client.connect(transport);
       const { tools: listed } = await client.listTools();
       expect(listed.map(({ name }) => name)).toEqual(expect.arrayContaining([
-        "employee_profile", "ask_coworker", "present",
+        "employee_profile", "message_coworker", "present",
       ]));
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
       await expect(client.callTool({
@@ -306,7 +305,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   const employee={
     releaseResponse:async(response:Response)=>response,
     query:archiveQuery,profile:empty,
-    coworkers:empty,askCoworker:empty,coworkerResult:empty,
+    coworkers:empty,messageCoworker:empty,
   } satisfies EmployeeTools & { query: typeof archiveQuery };
   async function callToastWire(toast:EmployeeTools["toast"],operation:string,args?:ToastLiveInput){
     const name=operation==="locations"?"toast_locations":toastReadToolName(operation);

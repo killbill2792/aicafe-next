@@ -29,6 +29,10 @@ const freePort = () => new Promise((resolve) => {
 });
 
 async function startPostgres() {
+  // Fail before opening a PostgreSQL process if the pinned upstream fixture is
+  // missing. All callers (including the sanitized learning child) use this input.
+  if (!process.env.AICAFE_TEST_PGMQ_SQL) throw Error("Set AICAFE_TEST_PGMQ_SQL to the pinned upstream PGMQ SQL.");
+  const pgmqSql = fs.readFileSync(process.env.AICAFE_TEST_PGMQ_SQL, "utf8");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aicafe-pg-"));
   const port = await freePort();
   // PostgreSQL refuses to run as root; containers that run as root use the postgres account.
@@ -50,8 +54,9 @@ async function startPostgres() {
     "-p", String(port), "-U", "postgres", "-d", "aicafe_app_fixture",
     "-f", path.join(root, "supabase/tests/employee_pos_reader_revocation.sql")], { stdio: "inherit" });
   await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
-  // The owner browser fixture uses stock PostgreSQL. The separate workforce regression
-  // loads upstream PGMQ and exercises the entire revocation migration chain.
+  // Use the same pinned upstream PGMQ as the disposable workforce regression.
+  await db.query(pgmqSql);
+  // The separate workforce regression exercises the entire revocation migration chain.
   const deliveryOnly = new Set([
     "20261130095959_workforce_delivery_extensions.sql",
     "20261130100000_workforce_membership_webhook.sql",
