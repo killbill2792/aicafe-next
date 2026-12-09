@@ -101,6 +101,7 @@ test("owner decision lifecycle: Home answer persists; ordinary chat cannot settl
   await expect(page.locator(".lede")).toContainText("2 decisions need you");
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] .lrow")).toHaveCount(2);
+  await expect(page.locator("section[aria-label='In progress'] .lrow").filter({ hasText: "Waiting for you" })).toHaveCount(0);
   await page.goto(url() + "/");
   await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
   await expect(page.locator(".title-pill")).toContainText("Leo");
@@ -503,8 +504,13 @@ test("shows pause progress before acknowledgement and confirms it in one line", 
   });
   try {
     await expect(message).toBeEnabled();
+    const clicked = Date.now();
+    const providerResponse = page.waitForResponse(response => response.request().method() === "POST"
+      && response.url().endsWith("/state") && response.request().postDataJSON().state === "paused");
     await pause.click();
     await expect(page.locator(".profile-hero [role=status]")).toHaveText("Pausing…");
+    const pendingMs = Date.now() - clicked;
+    expect(pendingMs).toBeLessThan(1500);
     const pending = page.getByRole("button", { name: "Pausing…", exact: true });
     await expect(pending).toBeDisabled();
     await expect(pending).toHaveAttribute("aria-busy", "true");
@@ -512,7 +518,12 @@ test("shows pause progress before acknowledgement and confirms it in one line", 
     await expect(toast).toHaveCount(0);
 
     releasePause();
+    const confirmedResponse = await providerResponse;
+    const acknowledgedMs = Date.now() - clicked;
+    expect(confirmedResponse.ok()).toBe(true);
     await expect(toast).toContainText("Luna is paused");
+    console.log("OWNER_PAUSE_FIXTURE_TIMING", JSON.stringify({ browser: testInfo.project.name, pendingMs,
+      acknowledgedMs, toastMs: Date.now() - clicked }));
     await expect(resume).toBeEnabled();
     await expect(resume).toHaveAttribute("aria-busy", "false");
     await expect(pending).toHaveCount(0);

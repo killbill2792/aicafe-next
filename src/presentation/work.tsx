@@ -22,9 +22,12 @@ export function useWorkRows() {
     rows.push({ key: "p" + pendingKey(p), s: "needs", title: pendingTitle(p), why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
   }
   for (const c of data.conversations) {
+    // The shared decision list alone identifies owner-required actions.
+    // Session requires_action also covers non-human work such as environments.
+    if ([...actionable, ...pausedDecisions].some(p => p.conversationId === c.id)) continue;
     if (c.status === "in_progress" || c.status === "requires_action") {
-      rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Waiting for you" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
-    } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs && !data.pending.some((p) => p.conversationId === c.id)) {
+      rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Required step pending" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
+    } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs) {
       rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : c.status === "budget_reached" ? "Spending limit reached" : c.status === "idle" ? "Idle · review results" : "Review conversation", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     }
   }

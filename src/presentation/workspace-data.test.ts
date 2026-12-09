@@ -327,3 +327,34 @@ it("reuses selected native evidence and never reads a competing transcript while
   expect(cache.releaseNative("c1")).toBe(true);
   expect(cache.needsRead("c1", 1)).toBe(true);
 });
+
+it("uses native required-action arguments before history indexing, and settles only the exact native call", () => {
+  const action = { callId: "new", turnId: "t1", arguments: question };
+  const waiting: ConversationHistory = { status: "requires_action", artifacts: [], items: [], promptActions: [action] };
+  expect(open(waiting)).toEqual(["new"]);
+  expect(pendingItems("c1", "e1", waiting)[0]).toMatchObject({ call: { call_id: "new", turn_id: "t1", arguments: question } });
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations: conversations.slice(0, 1), employees,
+    histories: { c1: { history: waiting } } };
+  expect(decisionSummary(deriveDecisions(state), "confirmed", 1)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
+  expect(open({ ...waiting, items: [decision("new"), { ...decision("new", "unrelated"), turn_id: "other" }] })).toEqual(["new"]);
+  expect(open({ ...waiting, items: [decision("new", "answered")] })).toEqual([]);
+  expect(open({ ...waiting, status: "idle", promptActions: [] })).toEqual([]);
+  expect(open({ ...waiting, status: "failed", promptActions: [] })).toEqual([]);
+  const missing = { ...state, histories: { c1: { history: { ...waiting, promptActions: [{ callId: "new", turnId: "t1" }] } } } };
+  expect(decisionSummary(deriveDecisions(missing), "confirmed", 1)).toEqual({ kind: "incomplete" });
+});
+
+it("refreshes changed or waiting native status even when the catalog timestamp does not advance, never beside an attached stream", () => {
+  const cache = new HistoryCache();
+  const idle: ConversationHistory = { status: "idle", items: [], artifacts: [], promptActions: [] };
+  cache.commit("c1", cache.begin(), 1, idle);
+  expect(cache.needsRead("c1", 1, "idle")).toBe(false);
+  expect(cache.needsRead("c1", 1, "requires_action")).toBe(true);
+  const waiting = { ...idle, status: "requires_action" as const, promptActions: [{ callId: "new", turnId: "t1", arguments: question }] };
+  cache.observeNative("c1", waiting);
+  expect(cache.needsRead("c1", 1, "requires_action")).toBe(false);
+  expect(cache.releaseNative("c1")).toBe(true);
+  expect(cache.needsRead("c1", 1, "requires_action")).toBe(true);
+  cache.commit("c1", cache.begin(), 1, waiting);
+  expect(cache.needsRead("c1", 1, "idle")).toBe(true);
+});

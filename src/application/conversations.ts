@@ -167,7 +167,8 @@ function requiredActions(session: AgentSession) {
           arguments: schedule });
       }
     } else if (action.type === "function_call" && action.name === promptUserTool.name) {
-      promptActions.push({ callId: action.call_id, turnId: action.turn_id });
+      const args = object(parsed(action.arguments));
+      promptActions.push({ callId: action.call_id, turnId: action.turn_id, ...(args ? { arguments: args } : {}) });
     } else if (action.type !== "function_call" || action.name !== hostedTaskTool.name) unsupportedActions++;
   }
   const blocking = session.agent?.tools?.some(tool => tool.type === "function" && tool.name === promptUserTool.name && tool.async !== true);

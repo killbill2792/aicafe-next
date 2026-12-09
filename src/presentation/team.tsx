@@ -147,11 +147,12 @@ export function Profile({ id }: { id: string }) {
   const look = resolveLook(employee.id, employee.appearance, nav.family);
   const mood = data.employeeMood(employee);
   const conversations = data.conversations.filter((c) => c.employee.id === id);
-  const active = conversations.filter((c) => c.status === "in_progress" || c.status === "requires_action");
   const needs = [...data.decisions.actionable, ...data.decisions.paused].filter((p) => p.employeeId === id);
+  const active = conversations.filter((c) => (c.status === "in_progress" || c.status === "requires_action")
+    && !needs.some(p => p.conversationId === c.id));
   // Files and decisions come from saved histories; say so when some of this employee's couldn't be read.
-  const unread = data.catalog !== "confirmed" || data.decisions.unchecked.some((cid) => data.conversations.find((c) => c.id === cid)?.employee.id === id)
-    || data.conversations.some((c) => c.employee.id === id && !data.histories[c.id]);
+  const unread = data.catalog !== "confirmed" || [...data.decisions.unchecked, ...data.decisions.reconciling].some(cid => conversations.some(c => c.id === cid))
+    || conversations.some(c => !data.histories[c.id]);
   const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
   const { certainty: routineCertainty, routines } = data.routinesOf(id);
   const files = conversations.flatMap((c) => {
@@ -240,7 +241,7 @@ export function Profile({ id }: { id: string }) {
       </div>
       <div className="pulse-row" role="group" aria-label="This week">
         <button onClick={() => setSub("active")}><b className="tnum">{active.length}</b><span>In progress</span></button>
-        <button className={needs.length ? "attn" : ""} onClick={() => setSub("needs")}><b className="tnum">{needs.length}</b><span>Needs you</span></button>
+        <button className={needs.length ? "attn" : ""} onClick={() => setSub("needs")}><b className="tnum">{unread ? needs.length ? `${needs.length}+` : "…" : needs.length}</b><span>Needs you</span></button>
         <button onClick={() => setSub("finished")}><b className="tnum">{finished.length}</b><span>Finished</span></button>
       </div>
       <div className="cap">Responsibilities</div>

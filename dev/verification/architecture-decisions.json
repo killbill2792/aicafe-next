@@ -10885,15 +10885,19 @@
           "observation": "The new browser cases hold the existing Supabase Auth user update and the existing workforce catalog read open, then assert and capture the UI before those responses are released. The test fixture uses the existing disposable Auth/Agents/PostgreSQL boundaries. Theme and avatar preference reopening and reload also exercised. Held Auth write now exercises closing and reopening the Settings dialog without losing pending state."
         },
         {
-          "path": "dev/verification/architecture-decisions.json",
+          "path": "dev/verification/CORRECTIONS.md",
           "observation": "Dec 9 squashed rebase onto main 7ce1c72786abd9158b53062ca3ff37536895648f; preserved all 90 main decision records and reapplied #55 browser/team hunks without replacing independent main changes. Exact-head checks and review pending."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing decision and pause browser cases add shared Work status check, pending latency bound and separate API acknowledgement/toast timestamps in emulator; actual provider completion requires live evidence."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709",
-          "after": "56c0a2ff95448fca6ee98c5822d8bafb92c242052cb16fa53090fe4e1e60b5af"
+          "after": "01425ed0ffe83c2500b877c1f8cf42316939064b763b84f3e8ccb88a61b07a93"
         }
       ]
     },
@@ -10936,6 +10940,11 @@
           "name": "React lifted state",
           "reference": "https://react.dev/learn/sharing-state-between-components",
           "result": "Single root theme state and routine projection remove duplicate writers; browser storage is only the existing device preference persistence, not a competing store."
+        },
+        {
+          "name": "OpenAI native required actions and Assistant UI ExternalStoreRuntime",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/manage",
+          "result": "Installed OpenAI 7.71.0 already provides required action arguments and identities; existing connector discarded arguments. Restore those fields, consume the same native projection for owner surfaces, remove raw status-as-owner inference and keep existing selected stream exclusive. Assistant UI external store does not own cross-employee provider catalog."
         }
       ],
       "evidence": [
@@ -10972,8 +10981,20 @@
           "observation": "Native useTransition is lifted above the dialog so pending cosmetic preference actions survive closing/reopening; no additional state tracker or provider mutation."
         },
         {
-          "path": "dev/verification/architecture-decisions.json",
+          "path": "dev/verification/CORRECTIONS.md",
           "observation": "Dec 9 squashed rebase onto main 7ce1c72786abd9158b53062ca3ff37536895648f; preserved all 90 main decision records and reapplied #55 browser/team hunks without replacing independent main changes. Exact-head checks and review pending."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Native actions supply owner prompt before item indexing; missing payload is incomplete, and matching result or native action removal settles it. Existing saved reads handle same-timestamp waiting/status changes; live stream suppresses competing saved reads."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Existing native authorization/stream fixture now checks provider action arguments pass through without exposing unrelated private result; CI pending."
+        },
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "Retired direct requires_action -> owner waiting label and duplicate active rows, sharing the same pending list as Home and Profile."
         }
       ],
       "changes": [
@@ -10990,22 +11011,22 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "0c404806382ef17ac1bfea60ec856a5a3f52e769725ff98127472677a61dfb91",
-          "after": "5e0915b100014373a533f1dd940e0ce73487af83b3736bf5fa777ce7dcb9745b"
+          "after": "b0f90e3d8aec13f0d93f6fd372c475e43e956ea5165504f5b0e2cb5ad1bdfdb2"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "17ee737a2f9fb1f7d84140e244b296aca19bf410c872abcdc8ca0ba389c8f4a2",
-          "after": "d0262c23625628911a9cec7c2baf7c4e7adafb773e1d3ad5c2fa6163007a8fc8"
+          "after": "0d90c3998a236a5cd49838f1cad205c23d78d4fac2bf20d6fe55dc18ce498a67"
         },
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": "e23ac6d6df15482e9cb562058b3ad6465ef3914b7e128863958589a591c291c1",
-          "after": "248f49df280c1a28092c7d8ebed735cf36483567b657982c1ffe17a9b03f97c2"
+          "after": "c4c7798a61a0cf0645032cd821b3113b261c15139c616ee985aec4b9553404c8"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "d1b384b516880ba95d2281ca1f3bc14b61e3f92d0485f59607f25517ad300302",
-          "after": "d54dd773071ef38cc027b2c4076ff9414f2ed63b4b2f454b09ba83dfd6b39bb4"
+          "after": "7fb96cfb67b064e5e97723dc1f22f5ece7e11999548edc396a731248e7c09664"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
@@ -11015,12 +11036,32 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "8ef130b164f0e9103dc11e6b4e07ccc2be2299d5ee3ae5cd9a0e8885857f94ca",
-          "after": "a1816fe2019f2664f17b20829e525b932c41dad547d1fe88035065a96b5f28f5"
+          "after": "e7a915b6a6a92b5069e46cb3d21d6714be2d11392e5971c27b51c550e5bf9377"
         },
         {
           "id": "native-capability-candidate:src/presentation/workspace.tsx",
           "before": "28fd0649563ee71904ea8953fec43fd645c6d5d921e87b763890cb21441c24b8",
           "after": "b15b9875ebe5be6ea1aad68954009a92d43b15e7f65df678b2d1ee98a009b080"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "e35ab608e82eadb38216332f24882cee3f4dded920c651df162e7efaad51a7aa",
+          "after": "cf4793252b4f743823c648e3f90000d63abbcd33804532c7afe0e86acba3522a"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "318849de39f4b1adb0b6ee1d84189de2b2345844083efedd0f04311547ffc7cb",
+          "after": "1078925481893cf0cd23bf77c88b6f13678c57e451ca6db2d1b4cac0adc86616"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "3ff7fefc90e1427ab161d917980758529dc8076d4da336d207075e7c7538a9e9",
+          "after": "95be7721be48dd71c4ea5b3d9e4086235f7f0cc5e912da28fea9f8f37ea6bfd6"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "88ff32151fedccd95bff2c5fbf88dd3ee2f9847c8d63f7ff1c4adc060c048bf5",
+          "after": "ffdef059c2b599e2de7aa1859186a09aec30192f099290b47c915c122e7e23be"
         }
       ]
     }

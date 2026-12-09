@@ -27,7 +27,7 @@ export type Account = {
 /** Something that still waits for the owner: an employee's native `prompt_user` call without a result, or a native
  * approval request that holds the employee's session until the owner answers it in the conversation. */
 export type PendingItem = { conversationId: string; employeeId: string } & (
-  | { kind: "prompt"; call: OwnerPrompt }
+  | { kind: "prompt"; call: Pick<OwnerPrompt, "call_id" | "turn_id" | "arguments"> }
   | { kind: "approval"; approval: ConversationApproval }
 );
 
@@ -98,9 +98,21 @@ export class RequestFailure extends Error {
 
 /** What waits for the owner in an active native turn. Ordinary chat does not count as a tool result. */
 export function pendingItems(conversationId: string, employeeId: string, history: ConversationHistory | undefined): PendingItem[] {
-  const prompts = (history?.items ?? []).flatMap((item): PendingItem[] =>
-    pendingPrompt(item, history?.activeTurnId, history?.promptActions)
-      ? [{ kind: "prompt", conversationId, employeeId, call: item }] : []);
+  // For blocking calls the native required action is the question, even if
+  // its item has not appeared in the saved history yet. Never create a history item.
+  // Only older async sessions use the existing active-turn item contract.
+  const prompts = history?.promptActions === undefined
+    ? (history?.items ?? []).flatMap((item): PendingItem[] =>
+        pendingPrompt(item, history?.activeTurnId) ? [{ kind: "prompt", conversationId, employeeId, call: item }] : [])
+    : history.promptActions.flatMap((action): PendingItem[] => {
+        const item = history.items.find(item => item.type === "function_call" && item.name === "prompt_user"
+          && item.call_id === action.callId && item.turn_id === action.turnId);
+        // A native result can arrive before the next required-action snapshot.
+        if (item && "output" in item && item.output !== undefined) return [];
+        const args = action.arguments ?? (item && pendingPrompt(item, history.activeTurnId, history.promptActions) ? item.arguments : undefined);
+        return args ? [{ kind: "prompt", conversationId, employeeId,
+          call: { call_id: action.callId, turn_id: action.turnId, arguments: args } }] : [];
+      });
   const approvals = (history?.approvals ?? []).map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
   return [...prompts, ...approvals];
 }
@@ -114,16 +126,27 @@ export function deriveDecisions(
    * but they are kept apart from confirmed history and dropped once a read shows them. */
   acknowledged: ReadonlySet<string> = new Set(),
 ): Decisions {
-  const all = state.conversations.flatMap((c) => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history))
-    .filter((p) => p.kind === "approval" || !acknowledged.has(p.call.call_id));
+  const projected = state.conversations.flatMap((c) => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history));
+  const all = projected.filter((p) => p.kind === "approval" || !acknowledged.has(p.call.call_id));
+  // A missing required-action payload is incomplete evidence, not an empty
+  // decision list. Do not guess an answer or manufacture a question.
+  const unchecked = [...new Set([...state.historyGaps, ...state.conversations.flatMap(c => {
+    const history = state.histories[c.id]?.history;
+    if (!history) return [c.id];
+    const missing = history.promptActions?.some(action => !projected.some(p => p.conversationId === c.id && p.kind === "prompt"
+      && p.call.call_id === action.callId && p.call.turn_id === action.turnId)
+      && !history.items.some(item => item.type === "function_call" && item.call_id === action.callId
+        && item.turn_id === action.turnId && item.output !== undefined));
+    return missing ? [c.id] : [];
+  })])];
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   return {
     actionable: all.filter((p) => active.has(p.employeeId)),
     paused: all.filter((p) => !active.has(p.employeeId)),
-    complete: state.catalog === "confirmed" && state.historyGaps.length === 0 && state.superseded.length === 0,
-    unchecked: state.historyGaps,
-    reconciling: state.superseded.filter((id) => !state.historyGaps.includes(id)),
+    complete: state.catalog === "confirmed" && unchecked.length === 0 && state.superseded.length === 0,
+    unchecked,
+    reconciling: state.superseded.filter((id) => !unchecked.includes(id)),
   };
 }
 
@@ -202,7 +225,7 @@ export class LiveReconciler {
       this.last = null;
       return false;
     }
-    const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + (history.promptActions ?? []).map(action => action.callId + ":" + action.turnId).join(",") + "|" + history.items
+    const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + JSON.stringify(history.promptActions) + "|" + history.items
       .filter((item) => item.status !== "in_progress" && (
         (item.type === "function_call" && item.name === "prompt_user") ||
         (item.type === "mcp_call" && item.server_label === "aicafe" && item.name === "present") ||
@@ -245,10 +268,13 @@ export class HistoryCache {
   }
 
   /** Whether a conversation needs reading, given the catalog's latest activity time for it. */
-  needsRead(id: string, lastActiveAt: number | undefined) {
+  needsRead(id: string, lastActiveAt: number | undefined, status?: ConversationSummary["status"]) {
     if (this.live.has(id)) return false;
     const entry = this.entries[id];
-    return !entry || lastActiveAt == null || entry.lastActiveAt !== lastActiveAt || this.invalidUntil.has(id);
+    // Native required actions can change while the catalog timestamp remains
+    // unchanged. Reuse the existing saved read when waiting or status changes.
+    return !entry || lastActiveAt == null || entry.lastActiveAt !== lastActiveAt || this.invalidUntil.has(id)
+      || status === "requires_action" || (status !== undefined && entry.history.status !== status);
   }
 
   /** Marks a conversation's saved history as superseded by native activity seen elsewhere.
@@ -339,11 +365,11 @@ export async function readWorkspace(
   // so a decision raised long ago still reaches Home and Work. A conversation without an activity
   // time can't show that it changed, so its history is read on every refresh.
   const ordered = [...catalog.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
-  const stale = ordered.filter((c) => histories.needsRead(c.id, c.lastActiveAt));
+  const stale = ordered.filter((c) => histories.needsRead(c.id, c.lastActiveAt, c.status));
   const historyGaps: string[] = [];
   for (let i = 0; i < stale.length; i += 2) {
     await Promise.all(stale.slice(i, i + 2).map(async (c) => {
-      if (!histories.needsRead(c.id, c.lastActiveAt)) return;
+      if (!histories.needsRead(c.id, c.lastActiveAt, c.status)) return;
       const sequence = histories.begin();
       try {
         histories.commit(c.id, sequence, c.lastActiveAt, await request<ConversationHistory>(conversationEndpoint(c.id)));
@@ -643,9 +669,9 @@ function useWorkspaceState(account: Account) {
 
   const employeeMood = useCallback((employee: EmployeeSummary, openThread?: { employeeId: string; running: boolean; awaitingReply: boolean }): AvatarState => {
     if (employee.state === "paused") return "paused";
+    if (pending.some((p) => p.employeeId === employee.id)) return "needs";
     if (flashes[employee.id]) return "done";
     if (openThread?.employeeId === employee.id && openThread.running && openThread.awaitingReply) return "thinking";
-    if (pending.some((p) => p.employeeId === employee.id)) return "needs";
     if (state.conversations.some((c) => c.employee.id === employee.id && (c.status === "in_progress" || c.status === "requires_action"))) return "working";
     return "idle";
   }, [flashes, pending, state.conversations]);
