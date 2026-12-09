@@ -10442,6 +10442,26 @@
           "after": "61761d5146aeafe6be536e958d670c0699a6c47b90ee3c5bf4a67219549a6460"
         }
       ]
+    },
+    {
+      "id": "pr53-node26-mcp-native-evaluation-dec8",
+      "title": "Verification-only Node 26 and official Toast OpenAPI generation probe",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Owner explicitly requested evaluation of current Node/MCP and removal of superseded custom capability before adoption. Only a disposable verification workflow changes; no product dependency, runtime entrypoint, credentials, provider access or production configuration changes. Never merge this evaluation workflow. Existing CI verifies current app on Node 26; temporary scratch install tests upstream packages and public specs without calling business endpoints.",
+      "evidence": [
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Replace all four workflow Node pins with 26.14.0; isolated official spec downloads and native 2.5.0 SDK registration/call with synthetic response. Report operation and parameter differences; not full parity or migration. Prior local host DNS unavailable. Existing product CI retained. Remove evaluation-only branch after evidence consumed."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
+          "after": "09fa504a7ce457ff4a0c6f3ba378dfada2dde5543d6441c0a220ce0711470728"
+        }
+      ]
     }
   ]
 }

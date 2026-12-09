@@ -35,7 +35,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '26.14.0'
       - name: Scope and review inventory
         id: scope
         shell: bash
@@ -56,6 +56,73 @@ jobs:
         run: node dev/verification/kit.cjs setup --core
       - name: Exact architecture change inventory (hashes only)
         run: node dev/verification/kit.cjs architecture-audit --inventory
+      - name: Isolated official Toast schema and MCP v2 evaluation (verification only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AICAFE_PROBE_REPO="$PWD"
+          test "$(node -p 'process.version')" = v26.14.0
+          scratch="$(mktemp -d "$RUNNER_TEMP/aicafe-native-mcp.XXXXXX")"
+          trap 'rm -rf "$scratch"' EXIT
+          cd "$scratch"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund --save-exact mcp-from-openapi@2.11.0 @modelcontextprotocol/server@2.5.0 @modelcontextprotocol/client@2.5.0 @modelcontextprotocol/ext-apps@2.1.0 zod@4.6.7
+          npm ls --depth=0
+          for family in config orders labor stock; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 --retry 2 "https://doc.toasttab.com/toast-api-specifications/toast-${family}-api.yaml" --output "$family.yaml"
+            sha256sum "$family.yaml"
+          done
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFile } from "node:fs/promises";
+          import { pathToFileURL } from "node:url";
+          import { OpenAPIToolGenerator, buildHttpRequest, toSdkTool } from "mcp-from-openapi";
+          import { McpServer, fromJsonSchema, InMemoryTransport } from "@modelcontextprotocol/server";
+          import { Client } from "@modelcontextprotocol/client";
+          const { TOAST_LIVE_READ_OPERATIONS } = await import(pathToFileURL(process.env.AICAFE_PROBE_REPO+"/src/integration/pos/toast/readOperations.ts").href);
+          const norm = p => p.replace(/\{[^}]+\}/g,"{}");
+          const all=[];
+          for (const family of ["config","orders","labor","stock"]) {
+            const generator=await OpenAPIToolGenerator.fromYAML(await readFile(family+".yaml","utf8"),{secureDefaults:true,documentUri:"https://doc.toasttab.com/toast-api-specifications/toast-"+family+"-api.yaml"});
+            const tools=await generator.generateTools({target:"openai",includeMethods:["get"],readOnlyOnly:true,includeSecurityInInput:false});
+            assert(tools.length>0,"No tools generated for "+family);
+            assert(tools.every(t=>t.metadata.method.toLowerCase()==="get"),"Non-GET operation generated");
+            const old=TOAST_LIVE_READ_OPERATIONS.filter(t=>t.endpoint.startsWith(family+"/"));
+            const matched=old.filter(op=>tools.some(t=>norm(op.path)===norm(t.metadata.path)||norm(op.path).endsWith(norm(t.metadata.path))));
+            console.log("TOAST_SCHEMA_PARITY "+JSON.stringify({family,generated:tools.length,existing:old.length,matched:matched.length,missing:old.filter(op=>!matched.includes(op)).map(op=>op.path),operations:tools.map(t=>({name:t.name,path:t.metadata.path,method:t.metadata.method,parameters:t.mapper.filter(m=>["path","query","header"].includes(m.type)).map(m=>({key:m.key,inputKey:m.inputKey,type:m.type}))}))}));
+            for(const tool of tools) all.push({family,tool});
+          }
+          const menu=all.find(({family,tool})=>family==="config"&&tool.metadata.path.endsWith("/menuItems"))?.tool;
+          assert(menu,"Official menuItems read missing");
+          const opaque="synthetic+/page==";
+          const location="00000000-0000-4000-8000-000000000001";
+          const token=menu.mapper.find(m=>m.type==="query"&&m.key.toLowerCase()==="pagetoken");
+          const rest=menu.mapper.find(m=>m.type==="header"&&m.key.toLowerCase()==="toast-restaurant-external-id");
+          console.log("MENU_CONTRACT "+JSON.stringify({pageTokenDocumented:!!token,restaurantHeaderDocumented:!!rest,parameters:menu.inputSchema}));
+          const args={...(token?{[token.inputKey]:opaque}:{}),...(rest?{[rest.inputKey]:location}:{})};
+          const request=buildHttpRequest(menu,args,{baseUrl:"https://fixture.invalid"});
+          assert.equal(request.method,"GET");
+          assert.equal(new URL(request.url).hostname,"fixture.invalid");
+          if(token) assert.equal(new URL(request.url).searchParams.get(token.key),opaque);
+          if(rest) assert.equal(Object.entries(request.headers).find(([k])=>k.toLowerCase()===rest.key.toLowerCase())?.[1],location);
+          const server=new McpServer({name:"toast-schema-probe",version:"1.0.0"});
+          const [name,config]=toSdkTool(menu,{fromJsonSchema});
+          // Existing connector retains the full provider result envelope; do not validate it against a bare provider body schema.
+          const {outputSchema,...nativeConfig}=config;
+          const payload={payload:[{guid:location,unknownProviderField:"retained"}],nextPageToken:opaque,hasMore:true};
+          server.registerTool(name,nativeConfig,async()=>({content:[{type:"text",text:JSON.stringify(payload)}]}));
+          const [ct,st]=InMemoryTransport.createLinkedPair();
+          const client=new Client({name:"toast-probe-client",version:"1.0.0"});
+          try {
+            await server.connect(st); await client.connect(ct);
+            const listed=await client.listTools();
+            assert(listed.tools.some(t=>t.name===name),"Generated schema not discoverable");
+            const result=await client.callTool({name,arguments:args});
+            assert(!result.isError,JSON.stringify(result));
+            assert.deepEqual(JSON.parse(result.content[0].text),payload);
+            console.log("MCP_V2_GENERATED_MENU_ROUNDTRIP PASS (synthetic result; no vendor call)");
+          } finally { await client.close(); await server.close(); }
+          NODE
       - name: Obtain the production Supabase Queues version for PostgreSQL tests
         run: |
           curl --fail --silent --show-error --location --retry 3 \
@@ -101,7 +168,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '26.14.0'
       - name: Locked core setup
         run: node dev/verification/kit.cjs setup --core
       - name: Locked application dependencies
@@ -141,7 +208,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '26.14.0'
       - name: Portable common start entrypoint
         shell: bash
         run: |
@@ -197,7 +264,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '26.14.0'
       - name: Java for Linux formal verification
         if: runner.os == 'Linux'
         uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
