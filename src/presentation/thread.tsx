@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { TaskTray } from "./assistant-ui/elements/agent-status.aui";
 import { ConnectionState } from "./assistant-ui/elements/connection-state";
 import { DropdownMenu } from "radix-ui";
@@ -24,7 +24,7 @@ import { TaskCard, TaskGroup } from "./assistant-ui/elements/task-card.aui";
 import { useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
 import { Home } from "./home";
-import { BrowserRequest } from "./hosted-computer";
+import { BrowserApprovalHistory, BrowserRequest } from "./hosted-computer";
 
 /** Product-only adapters into the maintained registry composer. */
 function ConversationTriggers() {
@@ -108,10 +108,41 @@ function ProactiveHeader() {
   const proactive=useAuiState(s=>s.message.metadata.custom.proactive===true);
   return employee&&proactive?<div className="meta-line"><EmployeeMark employee={employee} size={22}/><span><b>{employee.name}</b> · Started on their own</span></div>:null;
 }
+const BrowserViewContext = createContext<{view?:ManagedConversation; employee?:EmployeeSummary; delegatedTurn?:string}>({});
+function MessageBrowserApprovals() {
+  const {view,employee,delegatedTurn}=useContext(BrowserViewContext);
+  const runId=useAuiState(s=>s.message.role==="assistant"?s.message.metadata.runId:undefined);
+  const lastForTurn=useAuiState(s=>s.message.role==="assistant"&&s.thread.messages.findLast(m=>m.role==="assistant"&&m.metadata.runId===runId)?.id===s.message.id);
+  if(!view||!employee||!runId||!lastForTurn) return null;
+  const child=delegatedTurn!==undefined;
+  if(child&&runId!==delegatedTurn) return null;
+  const nativeTurn=child?view.history.activeTurnId:runId;
+  if(!nativeTurn) return null;
+  const pending=(view.history.approvals??[]).filter(a=>a.turnId===nativeTurn&&a.computerRequest&&!view.history.items.some(item=>item.type==="computer_use_approval_request_result"&&item.turn_id===nativeTurn&&item.request_id===a.id));
+  return <>
+    {pending.map(approval=><BrowserRequest key={view.id+":"+approval.id} approval={approval} employee={employee.name}
+      enabled={view.connected&&employee.state==="active"} answer={view.answerComputerApproval}/>)}
+    <BrowserApprovalHistory history={view.history} turnId={nativeTurn} exclude={new Set(pending.map(a=>a.id))}/>
+  </>;
+}
+function MessageArtifacts() {
+  const nav = useNav();
+  const files = useAuiState(s => s.message.metadata.custom.artifacts) as ConversationHistory["artifacts"] | undefined;
+  if (nav.view.name !== "thread" || !files?.length) return null;
+  const conversationId = nav.view.id;
+  return <div className="files" aria-label="Files from this response">
+    {files.map(file => <button key={file.id} type="button" className="aui-kit"
+      onClick={() => nav.openPanel({kind:"file", conversationId, artifactId:file.id, name:file.name})}
+      aria-label={"Open or download " + file.name}>
+      <ArtifactCard title={file.name} meta={"File · " + (file.size / 1024).toFixed(file.size < 10240 ? 1 : 0) + " KB" + (file.createdAt ? " · "+new Date(file.createdAt*1000).toLocaleString() : "") + (files.filter(other=>other.name===file.name).length>1?" · "+file.id.slice(-8):"")} />
+    </button>)}
+  </div>;
+}
 const NativeToolFallback: import("@assistant-ui/react").ToolCallMessagePartComponent = props => props.messages!==undefined
   ? <TaskCard part={props}/>
   : <ToolFallback {...props} toolName={toolLabel(props.toolName)} result={props.artifact==="native_result_unavailable"?undefined:props.result}/>;
-const conversationComponents = { TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, UserText: DirectiveText };
+function MessageFooter(){return <><MessageBrowserApprovals/><MessageArtifacts/></>}
+const conversationComponents = { TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, MessageFooter, UserText: DirectiveText };
 
 // Employee availability is business state, not the conversation execution state.
 function EmployeeStatus({ employee }: { employee: EmployeeSummary }) {
@@ -136,36 +167,18 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
   const data = useWorkspace();
   const nav = useNav();
   const history: ConversationHistory | undefined = managed?.history;
-  const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => { if (!draft && conversation) data.markSeen(conversation); }, [conversation?.id, conversation?.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const computerId = computerView?.id;
-  const computerApprovals = computerView?.history.approvals?.filter(approval => approval.computerRequest) ?? [];
-  async function openFile(artifactId: string, name: string) {
-    if (!managed || !conversation) return;
-    if (/\.(md|markdown|txt|csv|json)$/i.test(name)) {
-      nav.openPanel({ kind: "file", conversationId: conversation.id, artifactId, name });
-      return;
-    }
-    setDownloading(artifactId);
-    try {
-      const blob = await managed.downloadArtifact(artifactId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = name; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    } catch {
-      nav.toast("That file is unavailable right now.");
-    } finally {
-      setDownloading(null);
-    }
-  }
-
+  // The verified hosted child is shown only on the active native parent call.
+  const delegatedTurn = computerView && computerView.id!==managed?.id ? history?.activeTurnId : undefined;
+  const computerForMessage = computerView && (computerView.id===managed?.id || (delegatedTurn && history?.items.some(item=>item.type==="function_call"&&item.name==="run_hosted_task"&&item.turn_id===delegatedTurn&&item.output===undefined))) ? computerView : undefined;
   const threadReady = !showingHome && !!(managed && employee && conversation && history);
   return (
     <>
       {threadReady && conversation && computerId && headerSlot && createPortal(<><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: computerId })}><Monitor size={21} /></button></>, headerSlot)}
+      <BrowserViewContext.Provider value={{view:computerForMessage,employee,delegatedTurn}}>
       <Home preselect={preselect} showingHome={showingHome} components={conversationComponents}
         threadWelcome={employee && <div className="intro"><EmployeeMark employee={employee} size={84} halo state={employee.state === "paused" ? "paused" : "idle"} /><h2>{employee.name}</h2><p>{employee.role}</p></div>}
         beforeMessages={managed && employee && conversation && history ? <>
@@ -189,18 +202,6 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
             )}
         </> : showingHome ? null : fallback}
         afterMessages={managed && conversation && history ? <>
-            {computerView && employee && computerApprovals.map(approval =>
-              <BrowserRequest key={computerView.id + ":" + approval.id} approval={approval} employee={employee.name}
-                enabled={computerView.connected && employee.state === "active"} answer={computerView.answerComputerApproval} />)}
-            {history.artifacts.length > 0 && (
-              <div className="files" aria-label="Files">
-                {history.artifacts.map((file) => (
-                  <button key={file.id} type="button" className="aui-kit" onClick={() => openFile(file.id, file.name)} aria-label={"Open or download " + file.name} aria-busy={downloading === file.id}>
-                    <ArtifactCard title={file.name} meta={"File · " + (file.size / 1024).toFixed(file.size < 10240 ? 1 : 0) + " KB"} />
-                  </button>
-                ))}
-              </div>
-            )}
         <SelectionToolbarPrimitive.Root className="selection-toolbar">
           <SelectionToolbarPrimitive.Quote className="chip-btn"><Icon n="quote" sm />Quote</SelectionToolbarPrimitive.Quote>
         </SelectionToolbarPrimitive.Root>
@@ -208,6 +209,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
         threadStatus={managed && employee && history ? <><TaskTray/><EmployeeStatus employee={employee} /></> : null}
         threadNote={employee ? <div className="composer-note">{employee.name} keeps working after you leave. Updates arrive here.</div> : null}
       />
+      </BrowserViewContext.Provider>
     </>
   );
 }

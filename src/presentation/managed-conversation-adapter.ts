@@ -246,6 +246,7 @@ function readNativeSnapshots(text: string): Unstable_InteractableSnapshotEntry[]
 }
 
 function userMessage(item: Extract<ConversationItem, { type: "message" }>): ThreadMessageLike {
+  if(item.colleague) return {id:item.id,role:"user",content:[{type:"text",text:item.colleague.message}],metadata:{runId:item.turn_id,custom:{colleague:item.colleague}}};
   const content: ThreadPart[] = [];
   const attachments: ThreadAttachment[] = [];
   let quote: string | undefined;
@@ -284,6 +285,7 @@ function assistantParts(
   nested?: readonly ThreadMessage[],
 ): ThreadPart[] {
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
+  if (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result") return []; // rendered once at their native turn
   if (item.type !== "message") {
     const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
     const toolName = type === "mcp_call" && server_label !== "aicafe"
@@ -293,23 +295,30 @@ function assistantParts(
     const client = prompt || preview;
     const result = output === undefined && client && call_id ? answered[call_id] : output;
     const missingResult = result === undefined && !client && status !== "in_progress";
-    const promptState = prompt && result === undefined && status !== "in_progress"
-      ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : "prompt_pending") : "prompt_closed"
+    const promptState = prompt && result === undefined
+      ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : "prompt_pending") : status !== "in_progress" ? "prompt_closed" : undefined
       : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
     // Native widgets read initial state at mount. Wait for the existing authorized snapshot.
     if (widget && widgetSnapshots === null) return [];
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
+    // The committed native function result already contains the dispatched action and
+    // $input values. Project it to Assistant UI's answered-values interaction shape;
+    // no separate persisted form answer, fabricated user action, or claimed timestamp.
+    const answerInteraction = prompt && !failed && result !== null && typeof result === "object" &&
+      !Array.isArray(result) && Object.hasOwn(result, "$input")
+      ? { type: "action", payload: result, occurredAt: 0 } : undefined;
+    const interaction = snapshot?.interaction ?? answerInteraction;
     const appUri=type==="mcp_call"&&server_label==="aicafe"&&name&&status==="completed"&&!failed&&mcpApps&&Object.hasOwn(mcpApps,name)&&mcpApps[name];
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
       // Provider calls never execute again as browser tools. Owner prompts
       // remain human tool results, not automatically executed tools.
       ...(!client ? { providerExecuted: true } : {}),
       ...(appUri ? {mcp:{app:{resourceUri:appUri,serverId:id}}}:{}),
-      ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
+      ...(interaction ? {unstable_interactions:{entries:[interaction]} as never} : {}),
       ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
-      ...(promptState ? { artifact: promptState } : missingResult ? { artifact: "native_result_unavailable" } : {}),
+      ...(item.colleague ? {artifact:{colleague:item.colleague}} : promptState ? { artifact: promptState } : missingResult ? { artifact: "native_result_unavailable" } : {}),
       ...(nested?.length ? { messages: nested } : messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] }) } : {}),
     }];
   }
@@ -369,9 +378,12 @@ export function toAssistantMessages(
     if (item.type === "message" && item.role === "user") return [userMessage(item)];
     if (item.type === "function_call" && item.name === "manage_routine" && history.approvals?.some(approval => approval.id === "routine:" + item.turn_id + ":" + item.call_id)) return [];
     const childItems = nested.get(item.id);
-    const parts = assistantParts(item, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps,
+    const required=item.type==="function_call"&&item.name==="prompt_user" ? history.promptActions?.find(action=>action.callId===item.call_id&&action.turnId===item.turn_id) : undefined;
+    const visibleItem=required?.arguments ? {...item,arguments:required.arguments} : item;
+    const parts = assistantParts(visibleItem, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps,
       childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots));
-    if (!parts.length) return [];
+    // Keep one placeholder for a sign-in-only native turn, rather than joining multiple empty rows.
+    if (!parts.length && (seenTurns.has(item.turn_id) || (item.type !== "computer_use_approval_request" && item.type !== "computer_use_approval_request_result"))) return [];
     // The first message uses the provider turn identity, stable even if the
     // first saved item arrives late. Later native item IDs remain available
     // for genuine new owner inputs; Assistant UI decides where to join.
@@ -389,9 +401,17 @@ export function toAssistantMessages(
     if (row && part) {
       rows[rows.indexOf(row)] = {...row, content:[...row.content as ThreadPart[],part]};
     } else if (!row) {
-      rows.push({id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
+      const position = rows.findLastIndex(candidate => candidate.metadata?.runId === turnId);
+      rows.splice(position < 0 ? rows.length : position + 1, 0, {id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
     }
   };
+  // A required action can arrive before the corresponding saved call. Render
+  // its exact native identity and arguments until the item arrives, never a duplicate.
+  for(const action of history.promptActions??[]) {
+    if(!action.arguments||history.items.some(item=>item.type==="function_call"&&item.call_id===action.callId&&item.turn_id===action.turnId)) continue;
+    const [part]=assistantParts({type:"function_call",id:action.callId,call_id:action.callId,turn_id:action.turnId,name:"prompt_user",status:"completed",arguments:action.arguments},answeredPrompts,history.activeTurnId,history.promptActions);
+    if(part) appendAction(action.turnId,part);
+  }
   for (const approval of history.approvals ?? []) {
     const approved = answeredApprovals[approval.id];
     appendAction(approval.turnId, approval.computerRequest ? undefined : {
@@ -400,6 +420,8 @@ export function toAssistantMessages(
       approval:{id:approval.id,prompt:approval.message,...(approval.tool === "manage_routine" ? { options: [{id:"add",kind:"allow-once" as const,label:"Add"},{id:"dismiss",kind:"reject-once" as const,label:"Dismiss"}] } : {}),...(approved===undefined?{}:{approved})},
     });
   }
+  // Artifacts carry native turn identity, including artifact-only responses.
+  for (const file of history.artifacts) if (!lastRow(file.turnId)) appendAction(file.turnId);
   const nativeTurnId = history.activeTurnId ?? history.latestTurn?.id;
   if (history.unsupportedActions) appendAction(nativeTurnId ?? "required-action", {
     type:"tool-call",toolCallId:"required-action",toolName:"required_action",args:{count:history.unsupportedActions},argsText:"",
@@ -436,8 +458,10 @@ export function toAssistantMessages(
     const feedbackItemId = status.type === "complete" && !(isCurrent && history.status === "requires_action")
       ? message.metadata.custom.feedbackItemId : undefined;
     const saved = feedback.find(rating => rating.messageId === feedbackItemId);
+    const artifacts = index === messages.findLastIndex(candidate => candidate.role === "assistant" && candidate.metadata.runId === runId)
+      ? history.artifacts.filter(file => file.turnId === runId) : [];
     return {...message,status,metadata:{...message.metadata,custom:{
-      ...(feedbackItemId?{feedbackItemId}:{}),...(!userTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
+      ...(feedbackItemId?{feedbackItemId}:{}),...(artifacts.length?{artifacts}:{}),...(!userTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
       ...(saved?{submittedFeedback:{type:saved.rating,...(saved.comment?{comment:saved.comment}:{})}}:{})}};
   });
 }
@@ -815,8 +839,9 @@ export function useManagedConversation(
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
-    if (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))) throw new Error("This question is no longer waiting for an answer.");
-    const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, call, output);
+    const required=history.promptActions?.find(action=>action.callId===callId&&(!call||call.turn_id===action.turnId));
+    if ((call && "output" in call && call.output!==undefined) || (!required && (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))))) throw new Error("This question is no longer waiting for an answer.");
+    const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, {turn_id:required?.turnId??call!.turn_id}, output);
     if (!response.ok) {
       report("Your answer was not confirmed. Try again.");
       throw new Error("Your answer was not confirmed. Try again.");
@@ -856,11 +881,6 @@ export function useManagedConversation(
       const body = new FormData(); body.set("file", file);
       const result = await fetchAuthorized(endpoint + "/files", { method: "POST", body });
       if (!result.ok) throw new Error("Upload was not confirmed. Refresh the workspace before retrying.");
-    },
-    downloadArtifact: async (artifactId: string) => {
-      const response = await fetchAuthorized(endpoint + "/artifacts/" + encodeURIComponent(artifactId));
-      if (!response.ok) throw new Error("This artifact is unavailable.");
-      return response.blob();
     },
   };
 

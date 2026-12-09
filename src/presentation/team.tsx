@@ -157,9 +157,9 @@ export function Profile({ id }: { id: string }) {
   const files = conversations.flatMap((c) => {
     const history = data.histories[c.id]?.history;
     const docs = (history?.items ?? []).flatMap((i) => i.type === "mcp_call" && i.server_label === "aicafe" && i.name === "present" && i.arguments ? documentsIn(i.arguments).map((doc, n) => ({
-      key: i.id + ":" + n, title: doc.title, open: () => nav.openPanel({ kind: "document", ...doc }),
+      key: i.id + ":" + n, title: doc.title, detail: data.titleOf(c), open: () => nav.openPanel({ kind: "document", ...doc }),
     })) : []);
-    const artifacts = (history?.artifacts ?? []).map((a) => ({ key: a.id, title: a.name, open: () => nav.go({ name: "thread", id: c.id }) }));
+    const artifacts = (history?.artifacts ?? []).map((a) => ({ key: c.id + ":" + a.id, title: a.name, detail: [data.titleOf(c), a.createdAt ? new Date(a.createdAt*1000).toLocaleString() : undefined, (a.size/1024).toFixed(1)+" KB", a.id.slice(-8)].filter(Boolean).join(" · "), open: () => nav.openPanel({kind:"file", conversationId:c.id, artifactId:a.id, name:a.name}) }));
     return [...docs, ...artifacts];
   });
   const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");
@@ -217,7 +217,7 @@ export function Profile({ id }: { id: string }) {
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Native notes show their scope. Removing a note does not erase earlier conversation history.</p>}
       {(sub === "files" || sub === "needs") && unread && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
-      {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span>{f.title}</span><span className="v"><Icon n="right" sm /></span></button>)}</div> : (unread ? null : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>))}
+      {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span className="tt"><b>{f.title}</b><small>{f.detail}</small></span><span className="v"><Icon n="right" sm /></span></button>)}</div> : (unread ? null : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>))}
       {sub === "history" && list(conversations, "No conversations yet.")}
       {sub === "active" && list(active, "Nothing in progress right now.")}
       {sub === "finished" && list(finished, "Nothing finished this week.")}

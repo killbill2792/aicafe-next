@@ -60,6 +60,11 @@
     color: white;
   }
   .aui-thread-root [data-slot="aui_composer-shell"] { background-color: var(--surface); }
+  @media (max-width: 860px) {
+    .aui-thread-root :is(.aui-composer-add-attachment, .aui-composer-dictate, .aui-composer-stop-dictation, .aui-composer-send, .aui-composer-resume, .aui-composer-cancel, button[aria-label="Send direction"]) {
+      min-width: 44px; min-height: 44px;
+    }
+  }
   .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"] {
     border-color: color-mix(in oklab, var(--emp, var(--accent)) 70%, var(--line));
     box-shadow: 0 0 32px -8px color-mix(in oklab, var(--emp, var(--accent)) 55%, transparent);
@@ -74,6 +79,13 @@
         box-shadow: 0 0 8px 2px color-mix(in oklab, var(--emp, var(--accent)) 65%, transparent);
         pointer-events: none; offset-path: inset(0 round 22px); offset-distance: 0%; offset-anchor: center;
         animation: glow-travel 3.2s linear infinite;
+      }
+      @media (max-width: 860px) {
+        .aui-thread-root [data-slot="aui_composer-shell"][data-running="true"]::before {
+          width: clamp(24px, 8vw, 38px);
+          box-shadow: none;
+          filter: drop-shadow(0 0 3px color-mix(in oklab, var(--emp, var(--accent)) 65%, transparent));
+        }
       }
     }
   }

@@ -2214,6 +2214,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await (await recipientTools()).messageCoworker(requester,replyId,"Verified packaging count: 84.",requestId,"now")).toMatchObject({status:"submitted"});
     expect(deliveries[1]).toMatchObject({sessionId:"session_3",input:expect.stringContaining(requestId)});
     await flush();
+    // Presentation uses the same persisted receipt and exact native item IDs.
+    await store.withConnection(async connection=>{
+      const outgoing=await store.colleagueReceipts(owner,requester,"session_3",[requestId],[],connection);
+      expect(outgoing).toMatchObject([{messageId:requestId,senderId:requester,recipientId:colleague,direction:"outgoing",status:"delivered"}]);
+      const nativeReply=await store.workRequest(connection,{businessId,kind:"message",requesterId:colleague,id:replyId});
+      expect(nativeReply?.native_id).toBeTruthy();
+      const incoming=await store.colleagueReceipts(owner,requester,"session_3",[],[nativeReply!.native_id!,"owner-lookalike"],connection);
+      expect(incoming).toMatchObject([{messageId:replyId,senderId:colleague,recipientId:requester,direction:"incoming",status:"delivered"}]);
+      expect(await store.colleagueReceipts(owner,requester,"wrong-session",[requestId],[nativeReply!.native_id!],connection)).toEqual([]);
+      expect(await store.colleagueReceipts({businessId,userId:otherOwner},requester,"session_3",[requestId],[nativeReply!.native_id!],connection)).toEqual([]);
+    });
     // Busy recipient: when_idle waits; now steers the existing turn.
     expect(await send(waitId,"Independent assignment","when_idle")).toMatchObject({status:"queued"});
     expect(deliveries).toHaveLength(2);

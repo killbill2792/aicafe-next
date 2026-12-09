@@ -42,9 +42,33 @@ function DocumentLink({ title, byline, markdown }: { title?: string; byline?: st
 const NativeMap = styledGenerativeUILibrary.Map!;
 const MapSummary = defaultGenerativeUILibrary.Map!.render;
 const MapGraphic = NativeMap.render;
+const NativeChart = defaultGenerativeUILibrary.Chart!;
+const ChartGraphic = NativeChart.render;
+
+// Do not let an incomplete native chart silently become a different chart type.
+// Keep the supplied values readable without inventing a visualization or schema.
+function NativeChartSurface(props: React.ComponentProps<typeof ChartGraphic>) {
+  if (NativeChart.properties.safeParse(props).success) return <ChartGraphic {...props}/>;
+  const data = props as unknown as Record<string, unknown>;
+  const pointRows = (input: unknown): ReactNode => Array.isArray(input) ? input.map((point, index) => {
+    if (!point || typeof point !== "object") return null;
+    const p = point as Record<string, unknown>;
+    return typeof p.value === "number" || typeof p.value === "string"
+      ? <li key={index}>{typeof p.label === "string" ? `${p.label}: ` : ""}{p.value}</li> : null;
+  }) : null;
+  return <div><p role="status">Chart specification is incomplete or invalid. Supplied values:</p>
+    <ul>{pointRows(data.data)}</ul>
+    {Array.isArray(data.series) && data.series.map((entry, index) => {
+      if (!entry || typeof entry !== "object") return null;
+      const series = entry as Record<string, unknown>;
+      return <div key={index}>{typeof series.name === "string" && <b>{series.name}</b>}<ul>{pointRows(series.data)}</ul></div>;
+    })}
+  </div>;
+}
 
 export const ownerComponentLibrary = {
   ...defaultGenerativeUILibrary,
+  Chart: { ...NativeChart, render: NativeChartSurface },
   Diagram: styledGenerativeUILibrary.Diagram!,
   Map: { ...NativeMap, render: (props: React.ComponentProps<typeof MapGraphic>) => (
     <CollapsibleRoot>
@@ -74,7 +98,7 @@ function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt
   if (!RenderPrompt) return null;
   // Assistant UI derives a result-less tool's status from its message. OpenAI
   // can finish this call's arguments while the surrounding turn is still running.
-  const status = closed || props.artifact === "prompt_ready" ? { type: "complete" as const } : props.status;
+  const status = closed || props.artifact === "prompt_ready" || props.artifact === "prompt_pending" ? { type: "complete" as const } : props.status;
   if (!closed && !disabled) return <>
     <RenderPrompt {...props} status={status} />
     {(props.artifact === "prompt_pending" || props.artifact === "prompt_ready") && (
@@ -122,6 +146,17 @@ const chartEntry = {
   render: (props: PresentProps) => <ChartSurface spec={props.args.spec}/>,
 };
 
+function CoworkerMessageReceipt({args,artifact,status}:PresentProps) {
+  const receipt=artifact&&typeof artifact==="object"&&"colleague" in artifact
+    ? artifact.colleague as {senderName:string;recipientName:string;message:string;status:string;replyTo?:string} : undefined;
+  const labels:Record<string,string>={queued:"Queued · not sent",submitted:"Submitted · delivery not confirmed",delivered:"Delivered",rejected:"Not delivered",uncertain:"Delivery unconfirmed",replied:"Reply received"};
+  return <div className="rich p-3" aria-label="Colleague communication">
+    <p className="text-sm font-medium">{receipt?receipt.senderName+" to "+receipt.recipientName:"Message to a colleague"}</p>
+    <p className="text-muted-foreground text-xs" role="status">{receipt?labels[receipt.status]??"Delivery unconfirmed":status.type==="running"?"Sending…":"Delivery unconfirmed"}{receipt?.replyTo?" · Reply":""}</p>
+    {typeof (receipt?.message??args.message)==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{String(receipt?.message??args.message)}</p>}
+  </div>;
+}
+
 function ComputerActivityLink() {
   const id = useAuiState(s => s.threadListItem.remoteId);
   const { openPanel } = useNav();
@@ -147,6 +182,7 @@ export const generativeToolkit = defineToolkit({
     },
   }),
   computer_use_call: { type: "backend", render: ComputerActivityLink },
+  message_coworker: {type:"backend",display:"standalone",render:CoworkerMessageReceipt},
   render_chart: chartEntry,
   present: presentEntry,
   prompt_user: { ...promptUser, render: OwnerPrompt },
