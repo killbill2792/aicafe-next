@@ -195,11 +195,47 @@ jobs:
           fs.writeFileSync(path,source);
           NODE
           if git grep -n '@mcp-codemod-error\|@modelcontextprotocol/sdk/' -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs'; then echo "Unresolved SDK migration references"; exit 1; fi
+          # Independently retain exact codemod/npm output, even if provider specs are unavailable.
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import {execFileSync} from "node:child_process";
+          import crypto from "node:crypto";
+          const files=execFileSync("git",["diff","--name-only","HEAD"],{encoding:"utf8"}).trim().split("\n").filter(Boolean);
+          function emit(name,content){for(let i=0;i<content.length;i+=2500)console.log("NATIVE_CANDIDATE_CHUNK "+JSON.stringify({name,index:i/2500,content:content.slice(i,i+2500)}));}
+          for(const name of files){
+            const content=fs.readFileSync(name,"utf8");
+            if(name==="package-lock.json"){
+              const old=JSON.parse(execFileSync("git",["show","HEAD:"+name],{encoding:"utf8"})),current=JSON.parse(content);
+              const changed=Object.fromEntries(Object.entries(current.packages).filter(([k,v])=>JSON.stringify(old.packages[k])!==JSON.stringify(v)));
+              const {packages,...top}=current;
+              emit("package-lock.delta.json",JSON.stringify({top,order:Object.keys(packages),changed,sha256:crypto.createHash("sha256").update(content).digest("hex")}));
+            }else emit(name,content);
+          }
+          console.log("NATIVE_MIGRATED_APP_FILES "+JSON.stringify({files,node:process.version}));
+          NODE
+          # Independent results: do not treat the specification download as the application test.
+          set +e
+          npm run typecheck
+          type_status=$?
+          npm test -- --run src/integration/business-mcp.test.ts src/integration/pos/toast/live-read.test.ts
+          test_status=$?
+          set -e
+          echo "NATIVE_MIGRATED_APP_STATUS typecheck=$type_status tests=$test_status"
           # Download from documented provider endpoints in a temporary worktree; no business requests.
           mkdir -p "$scratch/.native-specs"
           while read -r family filename; do
-            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 45 --retry 1 "https://doc.toasttab.com/toast-api-specifications/$filename" -o ".native-specs/$family.yaml"
-            sha256sum ".native-specs/$family.yaml"
+            if [ "$filename" = DISCOVER ]; then
+              if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 30 "https://doc.toasttab.com/openapi/kitchen/overview/" -o "$scratch/kitchen.html"; then
+                filename="$(node -e 'const h=require("node:fs").readFileSync(process.argv[1],"utf8"); const m=h.match(/href=["\x27][^"\x27]*\/toast-api-specifications\/([^"\x27/]+\.ya?ml)["\x27]/i); if(m)process.stdout.write(m[1]);' "$scratch/kitchen.html")"
+              else filename=""; fi
+            fi
+            echo "SPEC_SOURCE $family $filename"
+            if [ -n "$filename" ] && curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 45 --retry 1 "https://doc.toasttab.com/toast-api-specifications/$filename" -o ".native-specs/$family.yaml"; then
+              sha256sum ".native-specs/$family.yaml"
+            else
+              rm -f ".native-specs/$family.yaml"
+              echo "SPEC_UNAVAILABLE $family"
+            fi
           done <<'SPECS'
           config toast-config-api.yaml
           orders toast-orders-api.yaml
@@ -208,7 +244,7 @@ jobs:
           menus-v2 toast-menus-api.yaml
           menus-v3 toast-menus-api-v3.yaml
           cashmgmt toast-cashmgmt-api.yaml
-          kitchen toast-kitchen-api.yaml
+          kitchen DISCOVER
           packaging packaging-api.yaml
           restaurant-availability toast-restaurant-availability-api-docs.yaml
           ordermgmt-config toast-ordermgmt-config-api-docs.yaml
@@ -249,28 +285,14 @@ jobs:
             tools[op.endpoint]={...definition,mapper,metadata:{path:metadata.path,method:metadata.method}};
           }
           console.log("NATIVE_ALL_TOAST_COVERAGE "+JSON.stringify({expected:TOAST_LIVE_READ_OPERATIONS.length,matched:Object.keys(tools).length,gaps,specs}));
-          assert.equal(gaps.length,0,"Do not silently drop unmatched/unsupported existing operations");
-          const manifest={generator:"mcp-from-openapi@2.11.0",specs,tools};
+          const manifest={generator:"mcp-from-openapi@2.11.0",specs,tools,gaps};
           fs.writeFileSync("src/integration/pos/toast/generated-tools.json",JSON.stringify(manifest,null,2)+"\n");
           // Emit actual generated artifacts for connector-only application after reviewing test evidence.
           const emit=(name,content)=>{for(let i=0;i<content.length;i+=2500)console.log("NATIVE_CANDIDATE_CHUNK "+JSON.stringify({name,index:i/2500,content:content.slice(i,i+2500)}));};
           emit("src/integration/pos/toast/generated-tools.json",fs.readFileSync("src/integration/pos/toast/generated-tools.json","utf8"));
+          assert.equal(gaps.length,0,"Do not silently drop unmatched/unsupported existing operations");
           NODE
-          # Emit mechanical migration files and npm-created lockfile before tests so failures can be corrected without reconstructing the lock.
-          node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          import {execFileSync} from "node:child_process";
-          const files=execFileSync("git",["diff","--name-only","HEAD"],{encoding:"utf8"}).trim().split("\n").filter(Boolean);
-          for(const name of files){
-            const content=fs.readFileSync(name,"utf8");
-            // Large npm lockfile is emitted as actual npm-created bytes, in bounded chunks.
-            for(let i=0;i<content.length;i+=2500)console.log("NATIVE_CANDIDATE_CHUNK "+JSON.stringify({name,index:i/2500,content:content.slice(i,i+2500)}));
-          }
-          console.log("NATIVE_MIGRATED_APP_FILES "+JSON.stringify({files,node:process.version}));
-          NODE
-          npm run typecheck
-          npm test -- --run src/integration/business-mcp.test.ts src/integration/pos/toast/live-read.test.ts
-          echo 'NATIVE_MIGRATED_APP_PASS'
+          test "$type_status" = 0 && test "$test_status" = 0
       - name: Obtain the production Supabase Queues version for PostgreSQL tests
         run: |
           curl --fail --silent --show-error --location --retry 3 \

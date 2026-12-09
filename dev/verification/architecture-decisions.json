@@ -10465,13 +10465,17 @@
         {
           "path": ".github/workflows/development-verification.yml",
           "observation": "Run 48209573763: codemod and npm package installation succeeded; three schema markers blocked later tests. Review: cafeKnowledgeQuery.shape is raw shape, use cafeKnowledgeQuery; presentSchema and z.fromJSONSchema already Standard Schema objects. Remove only the three reviewed marker comments. Emit actual migration and lock bytes prior to test outcomes for deterministic correction."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Run 48209906008 installed migrated package set and removed all 3 reviewed codemod markers; seven official specs downloaded, guessed kitchen URL returned HTTP 403 before remaining downloads. Discover official Kitchen link from overview; continue independent spec retrieval and report gaps. Test migrated app before provider downloads, emit npm lock delta with exact SHA and actual source changes. Do not infer full schema parity from incomplete data."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
-          "after": "36489fbf6e89cf87c64da9abf3e4e7f787dcc44ae5cb06cc8a4c92feaa10b605"
+          "after": "857c1be7c07d572781e5cec2ad739635fc44d90a5a803556b4cfc269785374db"
         }
       ]
     }
