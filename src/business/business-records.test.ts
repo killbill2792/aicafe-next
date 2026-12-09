@@ -179,6 +179,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261201180000_workforce_widget_interactions.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261206013711_cafe_knowledge.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261206200000_workforce_native_learning_receipts.sql", import.meta.url), "utf8"));
+    if (!process.env.AICAFE_TEST_PGMQ_SQL) throw new Error("The disposable workforce test requires the pinned upstream PGMQ SQL.");
+    await admin.query(readFileSync(process.env.AICAFE_TEST_PGMQ_SQL, "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261209010000_workforce_native_colleague_messages.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -1095,13 +1098,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .rejects.toMatchObject({ status: 404 });
     const tools = (await workforce.tools(token))!;
     expect(await tools.coworkers()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
-    await expect(tools.askCoworker(colleague, requestId, "Check stock")).rejects.toThrow("unavailable");
+    await expect(tools.messageCoworker(colleague, requestId, "Check stock", undefined, "now")).rejects.toThrow("verified source session");
+    const binding = (kind: string, requesterId: string, id: string) => {
+      const payload = Buffer.from(JSON.stringify({kind,requesterId,id})).toString("base64url");
+      const signature = createHmac("sha256","disposable-secret").update(JSON.stringify(["presentation",businessId,requester,payload])).digest("base64url");
+      return payload+"."+signature;
+    };
+    const bound = (await workforce.tools(token,binding("conversation",owner.userId,openRequestId)))!;
+    await expect(bound.messageCoworker(colleague,requestId,"Check stock",undefined,"now")).rejects.toThrow("inactive");
     await store.lock(requester, async (connection) => {
       const legacyRequest = { businessId, kind: "peer" as const, requesterId: requester, id: requestId };
       await store.reserveRequest(connection, legacyRequest, colleague, "legacy-receipt");
       await store.recordRequest(connection, legacyRequest, "legacy-peer-session");
     });
-    await expect(tools.coworkerResult("legacy-peer-session")).rejects.toThrow("unavailable");
+    expect(await workforce.tools(token,binding("peer",requester,requestId))).toBeNull();
     await admin.query("update aicafe_workforce.employees set state = 'removed' where id = $1", [requester]);
     expect(await workforce.conversations(owner)).toEqual([]);
   });
@@ -1380,55 +1390,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
     expect(await store.grant(employeeId, employeeId)).toBeUndefined();
     expect(await store.authorizedEmployee(owner, employeeId)).toBeUndefined();
-  });
-
-  it.each(["requester pause", "recipient pause"])("keeps a handoff consistent with %s", async (scenario) => {
-    const token = employeeId + ".disposable-employee";
-    const requestId = scenario === "requester pause"
-      ? "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-      : "ffffffff-ffff-4fff-8fff-ffffffffffff";
-    await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
-    for (const id of [employeeId, colleagueId]) {
-      await admin.query(
-        `update aicafe_workforce.employees
-         set agent_id = 'agent_' || id, state = 'active'
-         where id = $1`,
-        [id],
-      );
-    }
-    await admin.query("update aicafe_workforce.employees set grant_digest = $2 where id = $1", [
-      employeeId, createHash("sha256").update(token).digest("hex"),
-    ]);
-    let starts = 0;
-    const client = fixtureOpenAI({
-      apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
-      fetch: async (request, init) => {
-        const path = new URL(String(request)).pathname;
-        if (isSavedAgentRead(path, init?.method)) {
-          if (scenario === "requester pause") {
-            await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [employeeId]);
-          }
-          return Response.json({ model: "fixture-model", tools: [businessTool] });
-        }
-        if (init?.method === "POST") starts++;
-        return Response.json({ id: "native_" + requestId, status: "idle" });
-      },
-    });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
-      store, "disposable-secret");
-    const tools = (await workforce.tools(token))!;
-    const call = () => tools.askCoworker(colleagueId, requestId, "Verify the inventory counts.");
-
-    if (scenario === "requester pause") {
-      await expect(call()).rejects.toThrow();
-      await expect(call()).rejects.toThrow();
-      expect(starts).toBe(0);
-    } else {
-      const first = await call();
-      await admin.query("update aicafe_workforce.employees set state = 'paused' where id = $1", [colleagueId]);
-      expect(await call()).toEqual(first);
-      expect(starts).toBe(1);
-    }
   });
 
   it("answers native approvals only while the owner and employee are authorized", async () => {
@@ -1929,7 +1890,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         return item ? Response.json(item) : Response.json({error:{message:"Missing routine"}},{status:404});
       }
       if (path.endsWith("/"+sessionId)) return Response.json({id:sessionId,status:"requires_action",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
-      if (path.endsWith("/"+standing)) return Response.json({id:standing,status:"idle",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind:"work",business_id:businessId,employee_id:id}});
+      if (path.endsWith("/"+standing)) return Response.json({id:standing,status:"idle",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId},required_actions:kind==="work"?actions:[]});
       throw Error("Unexpected native route "+path);
     }});
     const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
@@ -1953,23 +1914,24 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await answer("dismiss","deny");
     expect(created).toHaveLength(1);
     kind = "peer";
-    actions = [call("background-periodic",periodic)];
-    await workforce.reconcileRoutineAction(sessionId);
+    actions = [call("retired-peer",once)];
+    await expect(workforce.reconcileRoutineAction(sessionId)).rejects.toMatchObject({status:404});
     expect(created).toHaveLength(1);
+    kind = "work";
     actions = [call("one-time",once)];
-    await workforce.reconcileRoutineAction(sessionId);
+    await workforce.reconcileRoutineAction(standing);
     expect(created).toHaveLength(2);
     expect(created[1]).toMatchObject({type:"once",target:{type:"existing_session",session_id:standing,instructions:once.instructions}});
-    await workforce.reconcileRoutineAction(sessionId);
+    await workforce.reconcileRoutineAction(standing);
     expect(created).toHaveLength(2);
     expect(results.at(-1)).toMatchObject({type:"agent.session.input.tool_result",call_id:"one-time"});
     rejectCreate = true;
     actions = [call("rejected-create",once)];
-    await workforce.reconcileRoutineAction(sessionId);
+    await workforce.reconcileRoutineAction(standing);
     expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
     expect(created).toHaveLength(2);
     actions = [{...call("deleted-routine",once),arguments:JSON.stringify({action:{operation:"stop",id:"missing"}})}];
-    await workforce.reconcileRoutineAction(sessionId);
+    await workforce.reconcileRoutineAction(standing);
     expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
     // First native action can arrive before the standing successor is bound.
     rejectCreate = false;
@@ -2117,16 +2079,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await (await fresh.releaseResponse(new Response("New authorized result"))).text()).toBe("New authorized result");
   });
 
-  it("carries an unfamiliar business objective into native work and a named handoff", async () => {
+  it("delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation", async () => {
     const requester = "55555555-2222-4555-8555-555555555551";
     const colleague = "55555555-2222-4555-8555-555555555552";
     const requestId = "55555555-2222-4555-8555-555555555553";
+    const chatId = "55555555-2222-4555-8555-555555555554";
+    const replyId = "55555555-2222-4555-8555-555555555555";
+    const waitId = "55555555-2222-4555-8555-555555555556";
+    const deniedId = "55555555-2222-4555-8555-555555555557";
+    const lostId = "55555555-2222-4555-8555-555555555558";
+    const revokedId = "55555555-2222-4555-8555-555555555559";
     const assignment = "Check whether pickup packaging will last through the shifted ferry departures.";
     const tokens = new Map<string, string>();
     const savedTools = new Map<string, unknown>();
-    const starts: Array<Record<string, unknown>> = [];
-    let peerCompleted = false;
-    let turnReads = 0;
+    const starts: any[] = [];
+    const sessions = new Map<string, any>();
+    const deliveries: {sessionId:string;input:string;key:string}[] = [];
+    let loseAcknowledgment = false;
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -2134,80 +2103,128 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const path = new URL(String(request)).pathname;
         if (init?.method === "GET") {
           if (isSavedAgentRead(path, init?.method)) return Response.json({ model: "fixture-model", tools: savedTools.get(path.split("/agent_").at(-1)!) });
-          if (path.endsWith("/sessions/session_3")) return Response.json({ id: "session_3", status: "in_progress", metadata: starts[2].metadata });
-          if (path.endsWith("/session_3/turns")) {
-            expect(new URL(String(request)).searchParams.get("order")).toBe("asc");
-            return Response.json({ data: [
-              { id: "delegate", subagent_id: "delegate", status: "completed" },
-              { id: "peer-root", subagent_id: null, status: peerCompleted ? "completed" : "in_progress" },
-              ...(peerCompleted ? [{ id: "later-root", subagent_id: null, status: "completed" }] : []),
-            ], has_more: false });
+          if (path.endsWith("/items")) {
+            const sessionId=path.split("/").at(-2);
+            return Response.json({data:deliveries.filter(d=>d.sessionId===sessionId).map(d=>({id:"item_"+d.key,type:"message",role:"user",content:[{type:"input_text",text:d.input}]})),has_more:false});
           }
-          if (path.endsWith("/session_3/turns/peer-root/items")) {
-            turnReads++;
-            return Response.json({ data: [
-              { type: "message", role: "assistant", turn_id: "peer-root", phase: "commentary", content: [{ type: "output_text", text: "Working on it." }] },
-              { type: "message", role: "assistant", turn_id: "delegate", phase: "final_answer", content: [{ type: "output_text", text: "Unrelated delegated detail." }] },
-              { type: "message", role: "assistant", turn_id: "peer-root", phase: "final_answer", content: [{ type: "output_text", text: "Verified packaging count: 84." }] },
-            ], has_more: false });
-          }
-          if (path.endsWith("/session_3/items")) throw new Error("Do not retrieve the colleague's entire transcript");
-          return Response.json({ data: [], has_more: false });
+          const session = sessions.get(path.split("/").at(-1)!);
+          if (session) return Response.json(session);
+          if (path.endsWith("/sessions")) return Response.json({data:[],has_more:false});
+          return Response.json({data:[],has_more:false});
         }
         const body = JSON.parse(String(init?.body));
         if (path.endsWith("/agents")) {
-          await expect(admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]))
-            .rejects.toMatchObject({ code: "55P03" });
           savedTools.set(body.metadata.employee_id, body.tools);
           return Response.json({ id: `agent_${body.metadata.employee_id}` });
         }
-        if (path.endsWith("/sessions")) {
-          await admin.query("select user_id from public.memberships where user_id = $1 for update nowait", [owner.userId]);
-          expect(body.agent.tools.find((tool: { server_label?: string }) => tool.server_label === "aicafe").transport).not.toHaveProperty("authorization");
-          starts.push(body);
-          return Response.json({ id: `session_${starts.length}`, status: "in_progress" });
+        if (path.includes("/agents/agent_") && !path.includes("/sessions")) {
+          return Response.json({id:path.split("/").at(-1),model:"fixture-model"});
         }
-        return Response.json({ id: path.split("/").at(-1) });
+        if (path.endsWith("/sessions")) {
+          starts.push(body);
+          const session = { id: `session_${starts.length}`, status: "in_progress", metadata:body.metadata,
+            agent:{...body.agent,id:body.agent_id,model:"fixture-model"},environment:{type:"openai_hosted"} };
+          sessions.set(session.id,session);
+          return Response.json(session);
+        }
+        if (path.endsWith("/events")) {
+          const sessionId=path.split("/").at(-2)!;
+          const event=body.events[0];
+          expect(event.type).toBe("agent.session.input.message");
+          const key=new Headers(init?.headers).get("idempotency-key")!;
+          expect(key).toMatch(/^[a-f0-9]{64}$/);
+          const input=event.input[0].content[0].text;
+          if (!deliveries.some(d=>d.key===key)) deliveries.push({sessionId,input,key});
+          if (loseAcknowledgment) {loseAcknowledgment=false;return Response.json({error:{message:"temporary failure"}},{status:503});}
+          return new Response(null,{status:202});
+        }
+        throw Error("Unexpected native endpoint "+path);
       },
     }, (employee, token) => tokens.set(employee, token));
-    const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
-    const workforce = new Workforce(agents, store, "disposable-secret");
-    const profile = {
-      name: "Noor", role: "Ferry demand coordinator", objectives: "Investigate the new ferry timetable.", autonomous: true,
+    const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
+    const profile = {name:"Noor",role:"Ferry demand coordinator",objectives:"Investigate the new ferry timetable.",autonomous:true};
+    await workforce.provision(owner,requester,profile);
+    await workforce.provision(owner,colleague,{name:"Ibrahim",role:"Packaging and waste investigator",objectives:assignment,autonomous:true});
+    await workforce.edit(owner,requester,{...profile,objectives:assignment});
+    await workforce.createConversation(owner,requester,"How are things looking?","Owner conversation",false,chatId);
+    const binding=(n:number)=>starts[n].agent.tools.find((tool:any)=>tool.server_label==="aicafe").transport.headers["x-aicafe-presentation-scope"];
+    const senderTools=async()=>(await workforce.tools(tokens.get(requester)!,binding(2)))!;
+    const recipientTools=async()=>(await workforce.tools(tokens.get(colleague)!,binding(1)))!;
+    const flush=async()=>{
+      await admin.query("select pgmq.set_vt('aicafe_colleague_messages',msg_id,0) from pgmq.q_aicafe_colleague_messages");
+      expect(await workforce.reconcileColleagueMessages()).toBe(true);
     };
-    await workforce.provision(owner, requester, profile);
-    await workforce.provision(owner, colleague, {
-      name: "Ibrahim", role: "Packaging and waste investigator", objectives: assignment, autonomous: true,
-    });
-    await workforce.edit(owner, requester, { ...profile, objectives: assignment });
-    const tools = (await workforce.tools(tokens.get(requester)!))!;
-    expect(await tools.profile()).toMatchObject({ role: profile.role, objectives: assignment });
-    expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, agent: { instructions: expect.stringContaining(profile.objectives) } });
-    expect(starts[0].input).not.toContain(profile.objectives);
-    expect(await tools.coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
-
-    // These calls exercise the provider boundary. Model-selected delegation and scheduling are live acceptance.
-    expect(await tools.askCoworker(colleague, requestId, assignment)).toMatchObject({ sessionId: "session_3" });
-    expect(starts[2]).toMatchObject({
-      agent_id: `agent_${colleague}`, input: expect.stringContaining(assignment),
-      agent: { tools: expect.arrayContaining([expect.objectContaining({ server_label: "aicafe",
-        credential_id: expect.any(String), transport: { type: "http", server_url: "https://fixture.test/mcp", headers: { "x-aicafe-presentation-scope": expect.any(String) } } })]) },
-    });
-    expect(starts[2].vault_ids).toEqual(starts[1].vault_ids);
-    expect(starts[2].vault_ids).not.toEqual(starts[0].vault_ids);
-    expect(savedTools.get(colleague)).not.toContainEqual({ type: "automations" });
-    expect(await tools.coworkerResult("session_3")).toEqual({ status: "in_progress", messages: [] });
-    expect(turnReads).toBe(0);
-    peerCompleted = true;
-    expect(await tools.coworkerResult("session_3")).toEqual({ status: "completed", messages: ["Verified packaging count: 84."] });
-    expect(turnReads).toBe(1);
-    const indexed = [];
-    for await (const sessionId of workforce.employeeSessionIds(await workforce.employee(owner, colleague))) indexed.push(sessionId);
-    expect(indexed).toEqual(["session_2", "session_3"]);
-    await workforce.cancelConversation(owner, requester, "session_1");
-    await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
-    await expect(workforce.cancelConversation(owner, requester, "session_1")).rejects.toMatchObject({ status: 403 });
-    await expect(workforce.edit(owner, requester, profile)).rejects.toMatchObject({ status: 403 });
+    const send=async(id:string,body:string,delivery:"now"|"when_idle"="now")=>(await senderTools()).messageCoworker(colleague,id,body,undefined,delivery);
+    expect(await (await senderTools()).profile()).toMatchObject({role:profile.role,objectives:assignment});
+    expect(await (await senderTools()).coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({id:colleague})]));
+    expect(await send(requestId,assignment)).toMatchObject({messageId:requestId,status:"submitted"});
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0]).toMatchObject({sessionId:"session_2",input:expect.stringContaining(assignment)});
+    expect(await send(requestId,assignment)).toMatchObject({messageId:requestId});
+    await expect(send(requestId,"Different payload")).rejects.toThrow();
+    await flush();
+    expect(await send(requestId,assignment)).toMatchObject({status:"delivered"});
+    expect(deliveries).toHaveLength(1);
+    await expect((await recipientTools()).messageCoworker(requester,replyId,"Wrong request",waitId,"now")).rejects.toThrow("original colleague message");
+    expect(await (await recipientTools()).messageCoworker(requester,replyId,"Verified packaging count: 84.",requestId,"now")).toMatchObject({status:"submitted"});
+    expect(deliveries[1]).toMatchObject({sessionId:"session_3",input:expect.stringContaining(requestId)});
+    await flush();
+    // Busy recipient: when_idle waits; now steers the existing turn.
+    expect(await send(waitId,"Independent assignment","when_idle")).toMatchObject({status:"queued"});
+    expect(deliveries).toHaveLength(2);
+    sessions.get("session_2").status="idle";
+    await flush();
+    expect(deliveries[2]).toMatchObject({sessionId:"session_2",input:expect.stringContaining("Independent assignment")});
+    await flush();
+    // Required action cannot be bypassed by a colleague message.
+    sessions.get("session_2").status="requires_action";
+    expect(await send(deniedId,"Wait for approval")).toMatchObject({status:"queued"});
+    expect(deliveries).toHaveLength(3);
+    sessions.get("session_2").status="idle";
+    await flush();await flush();
+    expect(deliveries).toHaveLength(4);
+    // Lost HTTP acknowledgement: read back the same native input; no new send.
+    loseAcknowledgment=true;
+    expect(await send(lostId,"Recover this message")).toMatchObject({status:"submitted"});
+    expect(deliveries).toHaveLength(5);
+    await flush();
+    expect(await send(lostId,"Recover this message")).toMatchObject({status:"delivered"});
+    expect(deliveries).toHaveLength(5);
+    // Deferred messages are permanently fenced by a pause/regrant epoch.
+    sessions.get("session_2").status="in_progress";
+    expect(await send(revokedId,"Do not execute after revocation","when_idle")).toMatchObject({status:"queued"});
+    await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[colleague]);
+    await admin.query("update aicafe_workforce.employees set state='active' where id=$1",[colleague]);
+    sessions.get("session_2").status="idle";
+    await flush();
+    expect(await send(revokedId,"Do not execute after revocation","when_idle")).toMatchObject({status:"rejected"});
+    expect(deliveries).toHaveLength(5);
+    expect(starts.map(s=>s.metadata.kind)).toEqual(["work","work","conversation"]);
+    const counts=await admin.query("select count(*)::int as count from pgmq.q_aicafe_colleague_messages");
+    expect(counts.rows[0].count).toBe(0);
+    expect(await admin.query("select count(*)::int as count from aicafe_workforce.work_requests where kind='peer' and requester_id=$1",[requester])).toMatchObject({rows:[{count:0}]});
+    const indexed=[];
+    for await (const sessionId of workforce.employeeSessionIds(await workforce.employee(owner,colleague))) indexed.push(sessionId);
+    expect(indexed).toEqual(["session_2"]);
+    // Block more than one claim batch, then deliver a later eligible reply.
+    sessions.get("session_2").status="requires_action";
+    sessions.get("session_3").status="requires_action";
+    for (let i=0;i<11;i++) {
+      const id="55555555-2222-4555-8555-"+String(800+i).padStart(12,"0");
+      expect(await send(id,"Deferred assignment "+i,"when_idle")).toMatchObject({status:"queued"});
+    }
+    const eligible="55555555-2222-4555-8555-000000000899";
+    expect(await (await recipientTools()).messageCoworker(requester,eligible,"Later eligible reply",requestId,"now")).toMatchObject({status:"queued"});
+    sessions.get("session_3").status="idle";
+    await flush();
+    expect(deliveries.at(-1)).toMatchObject({sessionId:"session_3",input:expect.stringContaining("Later eligible reply")});
+    await flush();
+    expect(await (await recipientTools()).messageCoworker(requester,eligible,"Later eligible reply",requestId,"now")).toMatchObject({status:"delivered"});
+    await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[colleague]);
+    for (let i=0;i<12;i++) await flush();
+    expect((await admin.query("select count(*)::int as count from pgmq.q_aicafe_colleague_messages")).rows[0].count).toBe(0);
+    await admin.query("update public.memberships set can_see_profit=false where user_id=$1",[owner.userId]);
+    expect(await workforce.tools(tokens.get(requester)!,binding(2))).toBeNull();
   });
 
   it.skipIf(!process.env.AICAFE_TEST_PGMQ_SQL)("redelivers a committed revocation without another OpenAI wakeup", async () => {
@@ -2236,7 +2253,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // PGMQ itself is the pinned upstream SQL. A disposable empty net schema
     // satisfies the historical migration before applying the corrective drop.
     await admin.query("create schema net");
-    await admin.query(readFileSync(process.env.AICAFE_TEST_PGMQ_SQL!, "utf8"));
+    // PGMQ was installed before the colleague-message migration.
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130100000_workforce_membership_webhook.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130185958_remove_unsafe_workforce_pg_net_transport.sql", import.meta.url), "utf8").replace("drop extension pg_net;", "drop schema net;"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261130190422_workforce_native_queue_claim.sql", import.meta.url), "utf8"));

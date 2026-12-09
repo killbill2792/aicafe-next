@@ -10,7 +10,8 @@ const labels: Record<string, string> = {
   remember_lesson: "Saving a lesson",
   revise_lesson: "Updating a lesson",
   list_coworkers: "Checking who can help",
-  ask_coworker: "Asking a colleague",
+  message_coworker: "Messaging a colleague",
+  ask_coworker: "Asking a colleague", // Historical transcript label only
   run_hosted_task: "Using hosted execution",
   coworker_result: "Reading a colleague's answer",
   present: "Preparing something to show you",

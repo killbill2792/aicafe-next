@@ -108,7 +108,15 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Official Playwright Chromium
         run: node dev/verification/kit.cjs playwright install --with-deps chromium webkit
+      - name: Obtain pinned Supabase Queues SQL for owner app
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://raw.githubusercontent.com/pgmq/pgmq/7fd411d8ffd53b5313039f59167124c861d46430/pgmq-extension/sql/pgmq.sql \
+            --output "$RUNNER_TEMP/aicafe-pgmq.sql"
+          printf '65b9302faa660539584769a572b57f2df76ccf1b3a2153c37cefc57b8db633e9  %s\n' "$RUNNER_TEMP/aicafe-pgmq.sql" | sha256sum --check
       - name: Owner journeys (desktop and mobile)
+        env:
+          AICAFE_TEST_PGMQ_SQL: ${{ runner.temp }}/aicafe-pgmq.sql
         run: |
           export PATH="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1):$PATH"
           node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs

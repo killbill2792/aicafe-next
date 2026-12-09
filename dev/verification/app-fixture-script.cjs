@@ -152,7 +152,7 @@ function respond({ agent, session, input, answer, text, present, generated, reas
   if (input === "Ask a colleague to review Saturday staffing.") {
     return [
       text("assistant", "Preparing the staffing review handoff.", "commentary"),
-      approve({ name: "ask_coworker", message: "Assign a Saturday staffing review.", arguments: { employeeId: "11111111-1111-4111-8111-111111111112", requestId: "11111111-1111-4111-8111-111111111113", objective: "Review Saturday staffing" } }),
+      approve({ name: "message_coworker", message: "Assign a Saturday staffing review.", arguments: { employeeId: "11111111-1111-4111-8111-111111111112", requestId: "11111111-1111-4111-8111-111111111113", message: "Review Saturday staffing", delivery: "now" } }),
     ];
   }
   if (input.includes("Ask which day I want deliveries checked") || input === "Make sure our next oat milk delivery is covered") {

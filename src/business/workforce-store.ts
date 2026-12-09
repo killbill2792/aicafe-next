@@ -56,7 +56,7 @@ export type CafeKnowledge = {
 };
 const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,links,effective_from,effective_until,retired,recorded_at";
 
-export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history"; requesterId: string; id: string };
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
   requester_id: string;
@@ -65,6 +65,16 @@ type WorkReceipt = {
   input_digest: string;
   dispatched: boolean;
   native_id: string | null;
+  message_source_session_id: string | null;
+  message_target_session_id: string | null;
+  message_status: MessageStatus | null;
+  message_first_attempt_at: Date | null;
+};
+export type MessageStatus = "queued" | "submitted" | "delivered" | "rejected" | "uncertain";
+export type ColleagueMessage = {
+  businessId: string; ownerId: string; senderId: string; recipientId: string; requestId: string;
+  sourceSessionId: string; targetSessionId: string; senderVersion: string; recipientVersion: string; ownerVersion: string;
+  input: string; delivery: "now" | "when_idle"; digest: string;
 };
 const requestKeys = (request: WorkRequest) => [request.businessId, request.kind, request.requesterId, request.id];
 
@@ -348,6 +358,36 @@ export class WorkforceStore {
       [changes.name, changes.role, changes.objectives, employee.id, employee.business_id],
     );
     return { ...employee, ...changes };
+  }
+
+  /** Receipt and native queue admission are atomic. No transcript copy survives confirmed delivery. */
+  async reserveColleagueMessage(connection: PoolClient, message: ColleagueMessage) {
+    const inserted = await connection.query(
+      `insert into aicafe_workforce.work_requests
+       (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status)
+       values ($1,'message',$2,$3,$4,$5,$6,$7,'queued') on conflict do nothing`,
+      [message.businessId,message.senderId,message.requestId,message.recipientId,message.digest,message.sourceSessionId,message.targetSessionId]);
+    if (inserted.rowCount !== 1) return false;
+    await connection.query("select aicafe_workforce.enqueue_colleague_message($1::jsonb)",[JSON.stringify(message)]);
+    return true;
+  }
+
+  async claimColleagueMessages(filter: Partial<Pick<ColleagueMessage,"businessId"|"senderId"|"requestId"|"targetSessionId">> = {}) {
+    return (await this.pool.query<{receipt:string;payload:ColleagueMessage}>(
+      "select * from aicafe_workforce.claim_colleague_messages($1::jsonb)",[JSON.stringify(filter)])).rows;
+  }
+
+  async finishColleagueMessage(connection: PoolClient, receipt: string, defer: boolean) {
+    await connection.query("select aicafe_workforce.finish_colleague_message($1,$2)",[receipt,defer]);
+  }
+
+  async recordColleagueMessage(connection: PoolClient, request: WorkRequest, status: MessageStatus, nativeItemId?: string) {
+    await connection.query(`update aicafe_workforce.work_requests set message_status=$5,
+       dispatched=dispatched or $5='submitted' or $5='delivered',
+       message_first_attempt_at=case when $5='submitted' then coalesce(message_first_attempt_at,now()) else message_first_attempt_at end,
+       native_id=coalesce($6,native_id)
+       where business_id=$1 and kind='message' and requester_id=$3 and request_id=$4 and kind=$2`,
+      [...requestKeys(request),status,nativeItemId??null]);
   }
 
   async reserveRequest(connection: PoolClient, request: WorkRequest, recipientId: string, digest: string) {

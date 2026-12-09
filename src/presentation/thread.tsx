@@ -58,7 +58,7 @@ function ConversationTriggers() {
   }, [commandsFor, data, nav]);
   const slash = unstable_useSlashCommandAdapter({ commands });
 
-  // @-mentions of colleagues. The directive carries the colleague's ID, which `ask_coworker` takes.
+  // @-mentions of colleagues. The directive carries the colleague's ID, which `message_coworker` takes.
   const mentions = useMemo<TriggerAdapter>(() => {
     const items = data.employees
       .filter((colleague) => colleague.state === "active" && colleague.id !== employee?.id)

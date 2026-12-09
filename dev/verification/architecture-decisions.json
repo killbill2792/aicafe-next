@@ -10614,6 +10614,231 @@
           "after": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df"
         }
       ]
+    },
+    {
+      "id": "native-coworker-messaging-dec8",
+      "title": "Replace disposable coworker sessions with native persistent employee messages",
+      "owner": "application",
+      "disposition": "material",
+      "rationale": "Owner explicitly requested one persistent coworker communication path. OpenAI session events support waking and steering existing sessions; separate root turns need client-managed waiting. Replace session-per-handoff with existing session input; Supabase native PGMQ holds pending transport until native history confirms delivery.",
+      "necessity": "Eliminate new peer sessions and result polling; keep accepted messages durable across busy sessions, process interruption and ambiguous provider acceptance.",
+      "ownership": "OpenAI owns session state, turn execution and transcript. Native PGMQ owns transport leases. Existing application authorization and work-request receipt bind source, destination, exact input and retry key. Existing lifecycle webhook and cron drain the queue. No second runtime or scheduler.",
+      "replacementImpact": "Remove ask_coworker and coworker_result from the MCP contract, guard peer creation at both application and provider boundaries, reject peer MCP bindings and native routine creation. Historical records remain read-only and stoppable. Existing paused historical peer sessions must be positively reconciled during release. No new paid inference or production mutation.",
+      "authorization": "Source session is signed and bound to a confirmed receipt; current owner membership and both active employees' authorization epochs are rechecked at admission and dispatch. Replies target only the original authorized sender session. Colleague message is not owner approval; requires_action waits. Same id and payload replay only within native idempotency window; uncertain outcome never creates replacement sessions.",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "managed-scheduling-and-recovery",
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native session input and continuation",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Native message wakes idle session or steers current root turn. Native provider does not automatically queue independent root turns; when_idle uses admission check, not guaranteed isolation from racing native input. Live isolated native tests confirmed steering and idle/reply transport; direct subagent messaging did not reach independent saved agent. Two automation invocations did not produce the independent assignment in the observed waiting-session case."
+        },
+        {
+          "name": "Supabase Queues (PGMQ)",
+          "reference": "https://supabase.com/docs/guides/queues",
+          "result": "Reuse installed native queue lease and existing lifecycle consumer; no custom scheduler. Delete pending payload only after terminal receipt or positive native delivery."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "One message admission and delivery boundary; exact source and reply authorization; no session creation or routine fallback."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Explicitly rejects peer session creation even if a later caller reaches provider adapter."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Only message_coworker is registered for colleague communication; prior tools removed."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Atomic durable receipt and native queue admission; native item readback confirms delivery."
+        },
+        {
+          "path": "supabase/migrations/20261209010000_workforce_native_colleague_messages.sql",
+          "observation": "Private service-role functions for native PGMQ transport; no browser or agent SQL access."
+        },
+        {
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "Existing signed webhook and cron reuse one delivery consumer."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL and provider fixture cover existing-session routing, reply correlation, duplicate request, busy and required-action wait, ambiguous acceptance, epoch revocation and zero new peer sessions; tests require actual execution before release."
+        },
+        {
+          "path": "docs/native-coworker-messaging.md",
+          "observation": "Native authority, cutover and remaining live acceptance limitations documented."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Actual CI run 48202501784 failed because sanitized learning child removed the pinned upstream PGMQ SQL path; preserve only that explicit fixture configuration and preflight before spawning PostgreSQL. Re-run required."
+        },
+        {
+          "path": "docs/native-coworker-messaging.md",
+          "observation": "Live native Luna preview transport evidence: two saved agents, zero extra peer sessions, successful steer/idle/reply/idempotency; native subagent messaging did not reach independent session; automation completion did not establish separate work. No integrated live app acceptance claimed."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Integrate merged #53 native Toast tools and MCP v2; remove categorical reply restrictions; bounded recovery sweep keeps deferred native leases until drained."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Regression for >10 blocked older messages and later eligible reply."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Owner journey uses current message argument."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "27238a87eb25673021879ada0b080b57df89b2c065a160063c235e9edf86ea99",
+          "after": "7c1f44e83171995105264cac2ee692c150eb3c25d1dad26c22a2b22d4ae9178b"
+        },
+        {
+          "id": "architecture-proposal:docs/native-coworker-messaging.md",
+          "before": null,
+          "after": "df5ac02a74c7c6f92db2958e7738511da7c263bef62793b12fb7b50053e5315a"
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "2be08c7e7604911cf8f9e679bc92d340df407139497803ee45909998593bc147",
+          "after": "a22a63405d541b0f2c9c85db60d5184d574b52c0d35479a760a54da6f8520205"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "27238a87eb25673021879ada0b080b57df89b2c065a160063c235e9edf86ea99",
+          "after": "7c1f44e83171995105264cac2ee692c150eb3c25d1dad26c22a2b22d4ae9178b"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "2aafe23d1041c3a9114b6b6c2f7394f7f9597487ac43b3787d56d6a0ed0986b0",
+          "after": "243fd3ac6746e63355c54471263360630fac64cfb1e84988afddb1bc706ca66c"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "688b942fe490bbd57df02ebbd18ee4d319721ecd63c66258b98c9c21d4493cc2",
+          "after": "d93a730ce31e46d42365a5838ea0327864399f21d3de713dd3a75a4d6ce191e7"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "a1ce267f24b6c23c22e4dc77ee38dba8526dee887690c20d7884d5fc06f2fd52",
+          "after": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709"
+        },
+        {
+          "id": "artifact:docs/native-coworker-messaging.md",
+          "before": null,
+          "after": "df5ac02a74c7c6f92db2958e7738511da7c263bef62793b12fb7b50053e5315a"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "18f7cec59b96df52fea552a98aa90c080c489f4e75d0d698cbe25a75d66dc23e",
+          "after": "2e259770e023ab986b4b50fd5b243b0013472cea573683229eb95225784630cd"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "b27b3949727da84baa63f3803394d0906e2a472b2d779bce22e6d43740f77f3f",
+          "after": "ac08379dfb291dd9e41c7271ab9ae113c971e11408e3e558aa71d099ac19e9b8"
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "02ab59d0ce4d34b990752f369102c7cffdef8feb07732a8b6541f39ae7843f35",
+          "after": "f36cab353bacf97142b55146f9ef210245c110435b858e4eed3c691defa11eb7"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "e1ae669e2513d57d28980a4654593d3a7527616d2abe638ff18e67a222ea21cb",
+          "after": "701c66b39372964b47ac353b318c9e76e1346c900188c290b9782b15311deefd"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "e1bf5059037a49a42e607e9746b6c4f086fa7deebed33dc2059b9b70c0521be7",
+          "after": "ba88a92ea5908f212ee49db184880c0a6b80dd99606c9d396c3e36c5c18a5ce8"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "7ec2ad4bb58672ed98c62fd0ff322bbc2d8763243b0d77db7069053c4618521a",
+          "after": "1714f29c4ff12fff98af3b86872695293716a2d3b56e47043c8c210db73d8170"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "f4b8adbcfe5b342cd8c4331449f621741ef2b1c2703adcfb7ebc066a6b70722d",
+          "after": "46c266035f7ab407bf82f59fccf0547b86bc8e9a3945d50a9f3aa34a36d35513"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "195c2d9be5a32df292445c7bafa4cde64377e9e51971d525ebacede26b0895f7",
+          "after": "29bee0c6e334b0f6ed6e4ed75eac84444c41f2a6472e2fd311ea73260a1d105d"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "26d0daea8308ff7e880f3069d000f6ce83060fc7782fae30ec48b0f7ab9891b9",
+          "after": "f49cba5753b1850bf4a4d982d87a8803d626fa9b49343923ec68fe3f409eb0f8"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "143aa3dd682141ebe6b5b92e93fce2edfb15b0f8c7c0e4349a0191572c4b96f3",
+          "after": "3a23ea0ec2e6cda5bcd804e9e8557cfa9c3fc20827813747d82b172afe511132"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261209010000_workforce_native_colleague_messages.sql",
+          "before": null,
+          "after": "7aaf036160a6c5f425ef64545833e73b418940fbccee95c65af2cd744f729047"
+        },
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": "6d820f2a81318570677ced7135a766523bc2a66d2258ec83ed51d609d9da47d1",
+          "after": "d9eef32ff4c760f9d084b012c997015483903cbdf366f2a938ed8ef067d4dd01"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "c66efe24be6124aa972f7980fe627a3e52fb25274f0f46946ddc112eb396f674",
+          "after": "da2664c71229fca19a913fec2bb545d730731a8640324e5751278c3b89001203"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "3091e6711e35b9033065ee0f135c18e61126eb17e41fec3f69074597298bb2b9",
+          "after": "22b312e3efa1169095da1353964956618cb60a809607ce6901c7696acca87d52"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "373faf5304b98f3532ce7e185c9ecd1ed890dad1dbc1463385fcd8afbc5fd40f",
+          "after": "e42a6eed9e0928f88817fe62c206d86ade0e724e32b8b733f9b8e7119f3aa018"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "646228244f24cfe60305e4c972d896130e40639ba580865c43a3b1acbf6714ee",
+          "after": "c12483e3211e105d442b2fabaa3942cc0c692db45f56fecb7d5e5fa57a4c6f91"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "c80c45493e061f4159477cc0305199f08f9d88a08466338cb529aa95c0af317b",
+          "after": "d6eb4bb0402ac0ecad2ee5f2df916064ed404ffd8b3689409cf98dee83563a7c"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "3a786e01e2185c4f6dc1dc2a8da97422c928f277cb1118be2d69ce3169db2668",
+          "after": "760e91881f5803707e2300690f8323770fc1e16fddb65bbe74c39b79f4a6e8b8"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261209010000_workforce_native_colleague_messages.sql",
+          "before": null,
+          "after": "7aaf036160a6c5f425ef64545833e73b418940fbccee95c65af2cd744f729047"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "6e6b2037da495bd12a0d1a0ee2b02b80834f32c9ec5cab4be7c6f3f340e576a9",
+          "after": "0843877a7681aac0492a5be5d11b92b5558e8892cf6d61a32aa0f96652565524"
+        }
+      ]
     }
   ]
 }
