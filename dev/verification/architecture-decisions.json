@@ -11074,6 +11074,10 @@
         {
           "path": "src/presentation/team.tsx",
           "observation": "All existing employee and lesson mutation callers pass exact resource identity; show conflict feedback."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Exact transport fingerprint reported by 48380459984 job 148576756694: existing authorized request moved inside native exclusive Web Lock callback; no new endpoint, fetch client, protocol, request replay or authentication authority. Conflict returns before request; existing server scope unchanged."
         }
       ],
       "changes": [
@@ -11166,6 +11170,11 @@
           "id": "artifact:src/presentation/home.tsx",
           "before": "a2ebc10ce8f1ffde8553594a2a0013ea0fc643b1dfb2d196a82309024e3211c1",
           "after": "6b9f880a8e1bf0c6dce483de6218162bf35e6f2f0e9fabbff162ec1486a45a2a"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "7e486d6427a023edd8ef4d9b381b1c8c6e2d2913204fc12c78a6a763f1d76992",
+          "after": "390ca9c1e8ed5bd0bfc6f1945600c298bd5462ead4e3f85fc9691976653b2009"
         }
       ]
     }
