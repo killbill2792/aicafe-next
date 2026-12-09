@@ -541,14 +541,43 @@ test("shows pause progress before acknowledgement and confirms it in one line", 
     if (route.request().method() === "POST" && route.request().postDataJSON().state === "paused") await pauseGate;
     await route.continue();
   });
+  // Measure the browser's actual input event, not Playwright's click
+  // auto-wait/scroll/dispatch round trip (especially slow on WebKit).
+  await page.evaluate(() => {
+    const markOnce = name => {
+      if (!performance.getEntriesByName(name, "mark").length) performance.mark(name);
+    };
+    document.addEventListener("click", event => {
+      if (event.target instanceof Element && event.target.closest("button")?.textContent.trim() === "Pause Luna")
+        markOnce("owner-pause-click");
+    }, true);
+    const observer = new MutationObserver(() => {
+      if (!performance.getEntriesByName("owner-pause-click", "mark").length) return;
+      const status = document.querySelector(".profile-hero [role=status]");
+      const control = [...document.querySelectorAll('button[aria-busy="true"]')].find(button => button.textContent.trim() === "Pausing…");
+      if (status?.textContent.trim() === "Pausing…" && status.getClientRects().length && control?.getClientRects().length)
+        markOnce("owner-pause-pending");
+      const notification = document.querySelector(".toast");
+      if (notification?.textContent.includes("Luna is paused") && notification.getClientRects().length)
+        markOnce("owner-pause-toast");
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  const providerResponse = page.waitForResponse(response => response.request().method() === "POST"
+    && response.url().endsWith("/state") && response.request().postDataJSON().state === "paused", { timeout: 30000 });
+  // An early assertion can fail before the response is consumed. Cleanup
+  // still awaits the original promise when a click was actually dispatched.
+  providerResponse.catch(() => {});
   try {
     await expect(message).toBeEnabled();
-    const clicked = Date.now();
-    const providerResponse = page.waitForResponse(response => response.request().method() === "POST"
-      && response.url().endsWith("/state") && response.request().postDataJSON().state === "paused");
     await pause.click();
     await expect(page.locator(".profile-hero [role=status]")).toHaveText("Pausing…");
-    const pendingMs = Date.now() - clicked;
+    const pendingMs = await page.evaluate(() => {
+      const click = performance.getEntriesByName("owner-pause-click", "mark")[0];
+      const pending = performance.getEntriesByName("owner-pause-pending", "mark")[0];
+      return pending && click ? pending.startTime - click.startTime : -1;
+    });
+    expect(pendingMs).toBeGreaterThanOrEqual(0);
     expect(pendingMs).toBeLessThan(1500);
     const pending = page.getByRole("button", { name: "Pausing…", exact: true });
     await expect(pending).toBeDisabled();
@@ -558,11 +587,19 @@ test("shows pause progress before acknowledgement and confirms it in one line", 
 
     releasePause();
     const confirmedResponse = await providerResponse;
-    const acknowledgedMs = Date.now() - clicked;
     expect(confirmedResponse.ok()).toBe(true);
+    await confirmedResponse.finished();
     await expect(toast).toContainText("Luna is paused");
-    console.log("OWNER_PAUSE_FIXTURE_TIMING", JSON.stringify({ browser: testInfo.project.name, pendingMs,
-      acknowledgedMs, toastMs: Date.now() - clicked }));
+    const measured = await page.evaluate(() => {
+      const click = performance.getEntriesByName("owner-pause-click", "mark")[0];
+      const toast = performance.getEntriesByName("owner-pause-toast", "mark")[0];
+      return { clickEpoch: performance.timeOrigin + click.startTime, toastMs: toast ? toast.startTime - click.startTime : -1 };
+    });
+    const network = confirmedResponse.request().timing();
+    const acknowledgedMs = network.responseEnd >= 0 ? network.startTime + network.responseEnd - measured.clickEpoch : null;
+    expect(measured.toastMs).toBeGreaterThanOrEqual(pendingMs);
+    console.log("OWNER_PAUSE_FIXTURE_TIMING", JSON.stringify({ browser: testInfo.project.name, clock: "browser-input-event",
+      pendingMs: Math.round(pendingMs), acknowledgedMs: acknowledgedMs === null ? null : Math.round(acknowledgedMs), toastMs: Math.round(measured.toastMs) }));
     await expect(resume).toBeEnabled();
     await expect(resume).toHaveAttribute("aria-busy", "false");
     await expect(pending).toHaveCount(0);
@@ -575,15 +612,19 @@ test("shows pause progress before acknowledgement and confirms it in one line", 
     expect(lines).toBe(1);
     await capture(page, "pause-confirmation", testInfo);
 
-    await resume.click();
-    await expect(pause).toBeEnabled();
-    await expect(message).toBeEnabled();
   } finally {
     releasePause();
     await page.unrouteAll({ behavior: "wait" });
-    if (await resume.isVisible()) {
+    // Route completion is not response completion. Never let a failed
+    // timing assertion leave Luna paused for the later shared-fixture tests.
+    const dispatched = await page.evaluate(() => performance.getEntriesByName("owner-pause-click", "mark").length > 0);
+    if (dispatched) {
+      const response = await providerResponse;
+      expect(response.ok()).toBe(true);
+      await expect(resume).toBeEnabled({ timeout: 15000 });
       await resume.click();
-      await expect(pause).toBeEnabled();
+      await expect(pause).toBeEnabled({ timeout: 15000 });
+      await expect(message).toBeEnabled();
     }
   }
 });

@@ -10907,18 +10907,29 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Native Playwright unrouteAll wait replaces immediate route teardown; actual held committed response test rejects overlapping PATCH and DELETE and verifies retry/removal. Exact-head run required."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "48380708549 Chromium 43 passed; actual downloaded WebKit trace shows driver click 3692ms, pending assertion 37ms. Measure real browser input and DOM marks, preserve 1500ms threshold, and await successful pause response before resuming in finally. Subsequent failure screenshots show paused Luna, not a demonstrated composer regression."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709",
-          "after": "9edaa2baf3d02ed1ab301f4954e88072ef0244027335d09a11b4764a8e87de52"
+          "after": "e2472bc2b2abe61ea8450506ae31b23c8c91b02d7bd0850e20ebb6255075b78e"
         },
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "a22a63405d541b0f2c9c85db60d5184d574b52c0d35479a760a54da6f8520205",
           "after": "3a0180af918a81224cde77479bb28233699d2039aa17f484542f445af03e1090"
+        }
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Playwright native actionability, request timing and browser User Timing API",
+          "reference": "https://playwright.dev/docs/actionability",
+          "result": "Use browser click event/performance marks and native MutationObserver; official Playwright response/request timing for network completion. Wait for actual response plus native enabled control before fixture cleanup. No runtime code or threshold change."
         }
       ]
     },
@@ -11119,7 +11130,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "8ef130b164f0e9103dc11e6b4e07ccc2be2299d5ee3ae5cd9a0e8885857f94ca",
-          "after": "e3b6d1b8e57b5322e4f8250c357ab9a873fa35cb70bba89c303d9fe4b46d0ff2"
+          "after": "12d9f5af5df64706d001e9be4db38693c44047a8542078649f894a20a55e275f"
         },
         {
           "id": "native-capability-candidate:src/presentation/workspace.tsx",
