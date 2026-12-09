@@ -23,7 +23,15 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
   const baselineSessions=new Set<string>(),baselineRoutines=new Set<string>(),baselineTurns=new Set<string>(),baselineMessages=new Set<string>();
   const tracked=new Map<string,string>(),activated=new Set<string>(),actions=new Set<string>();
   const turns=new Map<string,any>(),messages=new Map<string,any>();
-  let rootSession="",rootComplete=false,cleanupOk=true,approvalDenied=0,otherApprovals=0,newPeerCount=0,conversationAnswerChars=0;
+  let rootSession="",rootTurnId="",rootComplete=false,cleanupOk=true,approvalDenied=0,otherApprovals=0,newPeerCount=0,conversationAnswerChars=0;
+  const routineRequests=new Set<string>();
+  // Test-only correlation with existing starterId; never creates a provider effect.
+  function routineRequestId(sid:string,turn:string,call:string){
+    const bytes=createHash("sha1").update(Buffer.from(business.replaceAll("-",""),"hex")).update("aicafe:starter:"+owner!.userId.toLowerCase()+":routine:"+sid+":"+turn+":"+call).digest().subarray(0,16);
+    bytes[6]=(bytes[6]&15)|80;bytes[8]=(bytes[8]&63)|128;
+    const hex=bytes.toString("hex");return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+  }
+  const msgKey=(r:any)=>r.requester_id+"/"+r.request_id;
   let measurementError=false;
   const started=Date.now(),deadline=started+300000;
   async function verifySession(sessionId:string,eid:string){
@@ -55,7 +63,17 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
     const inv=await inventory();
     newPeerCount=inv.receipts.filter(r=>r.kind==="peer"&&r.native_id&&!baselineSessions.has(r.native_id)).length;
     for(const e of inv.rows)if(e.work_session_id)tracked.set(e.work_session_id,e.id);
-    for(const r of inv.receipts)if(r.kind==="message"&&!baselineMessages.has(r.request_id))messages.set(r.request_id,r);
+    // Include a native hosted child only when its verified parent is the test
+    // conversation; exclude unrelated owner conversations.
+    if(rootSession)for(const [sid,eid] of inv.sessions)if(!baselineSessions.has(sid)&&!tracked.has(sid)&&eid===luna){
+      const child=await verifySession(sid,eid);
+      if(child.metadata.aicafe_hosted_parent===rootSession)tracked.set(sid,eid);
+    }
+    if(rootSession&&!rootTurnId)for await(const item of w.agents.items(rootSession,undefined,"asc")){
+      const x=item as any;
+      if(x.type==="message"&&x.role==="user"&&x.content?.some((p:any)=>p.type==="input_text"&&p.text===question)){rootTurnId=x.turn_id;break;}
+    }
+    for(const r of inv.receipts)if(r.kind==="message"&&!baselineMessages.has(msgKey(r)))messages.set(msgKey(r),r);
     let working=0;
     for(const [sid,eid] of tracked){
       const s=await verifySession(sid,eid);
@@ -71,8 +89,9 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
             if(after!==before)throw Error("Declined recurring proposal created a schedule");
             actions.add(a.call_id);approvalDenied++;emit("APPROVAL",{kind:"periodic",denied:true,noNewRoutine:true});
           }
-        }else if(!actions.has(a.call_id)&&a.type!=="function_call"){
-          actions.add(a.call_id);otherApprovals++;emit("APPROVAL",{kind:a.type,granted:false});
+        }else if(a.type!=="function_call"){
+          const key=digest(a);
+          if(!actions.has(key)){actions.add(key);otherApprovals++;emit("APPROVAL",{kind:a.type,granted:false});}
         }
       }
       for await(const t of w.agents.turns(sid,"asc")){
@@ -84,6 +103,10 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
           const x=item as any;
           if(["function_call","mcp_call","mcp_tool_call"].includes(x.type)){
             const name=String(x.name??x.tool_name??x.type);
+            if(name==="manage_routine"&&x.call_id){
+              const parsed=parseRoutineAction(x.arguments);
+              if(parsed.success&&parsed.data.action.operation==="create")routineRequests.add(routineRequestId(sid,t.id,x.call_id));
+            }
             calls[name]=(calls[name]??0)+1;
             const sig=digest([name,x.arguments??x.action??null]);seenArgs.set(sig,(seenArgs.get(sig)??0)+1);
             let output=x.output;if(typeof output==="string")try{output=JSON.parse(output)}catch{}
@@ -99,7 +122,7 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
         }
         const row={employee:byId.get(eid)!.name,kind:s.metadata.kind,sessionId:sid,turnId:t.id,status:t.status,usage:t.usage??null,calls,errors,mcpCalls,toastReads,legacyCalls,outputBytes,repeatArgs:[...seenArgs.values()].reduce((n,k)=>n+Math.max(0,k-1),0),nativePrograms,answerChars};
         turns.set(t.id,row);emit("TURN",row);
-        if(sid===rootSession&&t.status==="completed"&&answerChars>0){rootComplete=true;conversationAnswerChars+=prior?0:answerChars;}
+        if(sid===rootSession&&t.id===rootTurnId&&t.status==="completed"&&answerChars>0){rootComplete=true;conversationAnswerChars=answerChars;}
       }
     }
     const pending=[...messages.values()].filter(r=>["queued","submitted"].includes(r.message_status)).length;
@@ -107,7 +130,7 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
   }
   async function evidenceMessages(){
     const all=await inventory();
-    for(const r of all.receipts)if(r.kind==="message"&&!baselineMessages.has(r.request_id))messages.set(r.request_id,r);
+    for(const r of all.receipts)if(r.kind==="message"&&!baselineMessages.has(msgKey(r)))messages.set(msgKey(r),r);
     let positive=0,correlatedReplies=0,unconfirmed=0,invalid=0;
     for(const r of messages.values()){
       if(r.message_status!=="delivered"){unconfirmed++;continue;}
@@ -125,7 +148,7 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
             if(m.messageId!==r.request_id||m.from?.id!==r.requester_id)continue;
             found=true;
             if(m.replyTo){
-              const parent=messages.get(m.replyTo);
+              const parent=messages.get(r.recipient_id+"/"+m.replyTo);
               if(parent&&parent.message_source_session_id===r.message_target_session_id&&parent.message_target_session_id===r.message_source_session_id)correlatedReplies++;
               else invalid++;
             }
@@ -141,7 +164,7 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
   let initialized=false;
   try{
     const inv=await inventory();
-    for(const r of inv.receipts)if(r.kind==="message")baselineMessages.add(r.request_id);
+    for(const r of inv.receipts)if(r.kind==="message")baselineMessages.add(msgKey(r));
     for(const [id,eid] of inv.sessions){
       const s=await verifySession(id,eid);
       if(["in_progress","requires_action"].includes(s.status))throw Error("Preexisting active session; stop test");
@@ -172,7 +195,7 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
     await scan();const communication=await evidenceMessages();
     const rows=[...turns.values()],summary={elapsedMs:Date.now()-started,ownerFinalAnswer:rootComplete,ownerAnswerChars:conversationAnswerChars,
       rootTurns:rows.filter(r=>r.sessionId===rootSession).length,employeeCompletedTurns:rows.filter(r=>r.sessionId!==rootSession&&r.status==="completed").length,
-      turnsWithUsage:rows.filter(r=>r.usage!==null).length,turns:rows.length,logicalTokens:rows.reduce((n,r)=>n+Number(r.usage?.total_tokens??0),0),
+      turnsWithUsage:rows.filter(r=>typeof r.usage?.total_tokens==="number").length,turns:rows.length,knownLogicalTokens:rows.reduce((n,r)=>n+Number(r.usage?.total_tokens??0),0),completeTokenAccounting:rows.every(r=>typeof r.usage?.total_tokens==="number"),
       toastReads:rows.reduce((n,r)=>n+r.toastReads,0),legacyCalls:rows.reduce((n,r)=>n+r.legacyCalls,0),nativeMcpCalls:rows.reduce((n,r)=>n+r.mcpCalls,0),repeatedArguments:rows.reduce((n,r)=>n+r.repeatArgs,0),toolErrors:rows.reduce((n,r)=>n+r.errors,0),nativePrograms:rows.reduce((n,r)=>n+r.nativePrograms,0),approvalDenied,otherApprovals,...communication};
     emit("SUMMARY",summary);
     expect(summary.legacyCalls).toBe(0);expect(summary.newPeerCount).toBe(0);expect(summary.invalid).toBe(0);
@@ -190,6 +213,9 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
           for(const r of await routines(id)){
             if(r.status==="active")cleanupOk=false;
             if(!baselineRoutines.has(r.id)&&r.metadata?.aicafe_managed_routine==="true"){
+              // Only delete a provider routine tied to an observed test call.
+              // Unknown concurrent/unobserved effects remain paused for review.
+              if(!routineRequests.has(r.metadata?.aicafe_request_id)){cleanupOk=false;emit("UNCONFIRMED_NEW_ROUTINE",{leftPaused:true});continue;}
               await w.agents.deleteRoutine(r.id);
               emit("CLEANED_TEST_ROUTINE",{id:r.id});
             }
@@ -199,7 +225,7 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
         // application consumer, not direct queue/receipt mutation.
         for(let i=0;i<3;i++){await w.reconcileColleagueMessages({businessId:business});await sleep(1500);}
         const end=await inventory();
-        const pending=end.receipts.filter(r=>r.kind==="message"&&!baselineMessages.has(r.request_id)&&["queued","submitted"].includes(r.message_status)).length;
+        const pending=end.receipts.filter(r=>r.kind==="message"&&!baselineMessages.has(msgKey(r))&&["queued","submitted"].includes(r.message_status)).length;
         if(end.rows.some(e=>e.state!=="paused")||pending)cleanupOk=false;
         emit("CLEANUP",{restoredPaused:end.rows.every(e=>e.state==="paused"),pendingTestMessages:pending,cleanupOk,historyPreserved:true,measurementError});
       }catch(e:any){cleanupOk=false;emit("CLEANUP_ERROR",{kind:"verification",name:e.name,status:e.status??null});}

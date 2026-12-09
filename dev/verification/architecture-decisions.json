@@ -10883,13 +10883,17 @@
         {
           "path": "dev/verification/production-natural-pr60.test.ts",
           "observation": "Native lifecycle resume, normal owner question, actual canonical MCP and webhook, native turn and message receipts, correlated replies and positive cleanup. No simulated provider/records. Run only after reviewed #60 merged and exact production deployment confirmed."
+        },
+        {
+          "path": "dev/verification/production-natural-pr60.test.ts",
+          "observation": "Typecheck corrected native non-function approval union; original root identified by exact saved question; include only verified hosted child; correlate reply identity by sender+request and delete only routines with request IDs derived from observed native test calls. Unknown usage reported separately."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/production-natural-pr60.test.ts",
           "before": null,
-          "after": "a5d5f07f1e7a7688570ca1a92c1800a2f7c9dfd5a24a01d403c8bf768f147a45"
+          "after": "96748c8c4013a41da0b6f86dd336ad6874e73a1c5d806fa77396fc5088358c6b"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
