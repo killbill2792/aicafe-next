@@ -1,27 +1,10 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
-  "functions": {
-    "app/api/employee-mcp/route.ts": {
-      "supportsCancellation": true
-    }
-  },
+  "framework": null,
+  "buildCommand": "npx vitest run dev/verification/live-instruction-ab.test.ts && mkdir -p verification-output && printf 'Verification only' > verification-output/index.html",
+  "outputDirectory": "verification-output",
   "git": {
     "deploymentEnabled": {
-      "intelligence/managed-workforce": false,
-      "claude/trusting-volta-3lkcd6": false,
-      "intelligence/native-capability-audit": false
+      "verification/pr53-instruction-ab-dec8": false
     }
-  },
-  "crons": [
-    {
-      "path": "/api/managed-lifecycle/supabase",
-      "schedule": "* * * * *"
-    },
-    {
-      "path": "/api/cron/pos-sources",
-      "schedule": "* * * * *"
-    }
-  ],
-  "fluid": true
+  }
 }
