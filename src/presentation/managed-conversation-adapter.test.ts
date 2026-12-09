@@ -607,3 +607,11 @@ it("retains the native message boundary but only verified colleagues receive att
   expect(rows[0].metadata.custom).not.toHaveProperty("colleague");
   expect(rows[1]).toMatchObject({content:[{type:"text",text:"Count confirmed"}],metadata:{custom:{colleague:{senderName:"Leo"}}}});
 });
+
+it("projects a native required question before its saved call arrives, then keeps one call",()=>{
+  const args={_type:"Form"};
+  const history:ConversationHistory={...initial,status:"requires_action",activeTurnId:"root",promptActions:[{callId:"call",turnId:"root",arguments:args}]};
+  expect(toAssistantMessages(history)[0].content).toMatchObject([{toolCallId:"call",args,artifact:"prompt_pending"}]);
+  const item:ConversationItem={id:"native",type:"function_call",call_id:"call",turn_id:"root",name:"prompt_user",status:"in_progress"};
+  expect(toAssistantMessages({...history,items:[item]})[0].content).toMatchObject([{toolCallId:"call",args,artifact:"prompt_pending"}]);
+});

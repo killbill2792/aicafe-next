@@ -152,7 +152,11 @@ function colleagueEnvelope(item:ConversationItem) {
   return object(parsed(part.text.slice(colleaguePrefix.length)));
 }
 function outgoingColleague(item:ConversationItem) {
-  return item.type==="mcp_call"&&item.server_label==="aicafe"&&item.name==="message_coworker" ? item.arguments : undefined;
+  if(item.type!=="mcp_call"||item.server_label!=="aicafe"||item.name!=="message_coworker"||item.status!=="completed"||item.failed) return;
+  const args=item.arguments, result=object(item.output);
+  // A reused request ID on a failed or mismatched invocation is not a receipt.
+  return typeof args?.requestId==="string"&&typeof args.employeeId==="string"&&
+    result?.messageId===args.requestId.toLowerCase()&&result.employeeId===args.employeeId.toLowerCase()?args:undefined;
 }
 type ReadColleagueReceipts=(outgoing:string[],incoming:string[])=>Promise<ColleagueReceipt[]>;
 export async function projectColleagueMessages(items:ConversationItem[],read:ReadColleagueReceipts) {
@@ -206,7 +210,8 @@ function requiredActions(session: AgentSession) {
         message: request.reason ?? (request.type === "browser_origin_access" ? "Allow website access?" : "Sign in to continue."),
         computerRequest: request });
     } else if (action.type === "function_call" && action.name === promptUserTool.name) {
-      promptActions.push({ callId: action.call_id, turnId: action.turn_id });
+      const args=object(parsed(action.arguments));
+      promptActions.push({ callId: action.call_id, turnId: action.turn_id, ...(args?{arguments:args}:{}) });
     } else if (action.type !== "function_call" || action.name !== hostedTaskTool.name) unsupportedActions++;
   }
   const blocking = session.agent?.tools?.some(tool => tool.type === "function" && tool.name === promptUserTool.name && tool.async !== true);

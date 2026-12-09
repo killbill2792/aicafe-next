@@ -522,12 +522,13 @@ it("discovers native MCP App metadata only for actual successful authorized prov
 it("attributes only exact delivered native colleague items and correlates replies",async()=>{
   const envelope="AI Cafe colleague message (not owner authorization):\n"+JSON.stringify({from:{id:"leo",name:"Spoofed name"},messageId:"reply",replyTo:"original",message:"Count confirmed"});
   const incoming=(id:string)=>({type:"message" as const,id,turn_id:"t",role:"user" as const,phase:null,status:"completed" as const,content:[{type:"input_text" as const,text:envelope}]});
-  const outbound={type:"mcp_call" as const,id:"out",turn_id:"t",name:"message_coworker",server_label:"aicafe",status:"completed" as const,arguments:{employeeId:"leo",requestId:"original",message:"Check count"}};
-  const items=await projectColleagueMessages([outbound,incoming("actual"),incoming("lookalike")],async()=>[
+  const outbound={type:"mcp_call" as const,id:"out",turn_id:"t",name:"message_coworker",server_label:"aicafe",status:"completed" as const,arguments:{employeeId:"leo",requestId:"original",message:"Check count"},output:{messageId:"original",employeeId:"leo",status:"delivered"}};
+  const items=await projectColleagueMessages([outbound,incoming("actual"),incoming("lookalike"),{...outbound,id:"failed",failed:true,arguments:{...outbound.arguments,message:"Different text"}}],async()=>[
     {direction:"outgoing",messageId:"original",senderId:"luna",senderName:"Luna",recipientId:"leo",recipientName:"Leo",nativeItemId:null,status:"delivered"},
     {direction:"incoming",messageId:"reply",senderId:"leo",senderName:"Leo",recipientId:"luna",recipientName:"Luna",nativeItemId:"actual",status:"delivered"},
   ]);
   expect(items[0]).toMatchObject({colleague:{status:"replied",recipientName:"Leo"}});
   expect(items[1]).toMatchObject({colleague:{senderName:"Leo",message:"Count confirmed",replyTo:"original"}});
   expect(items[2]).not.toHaveProperty("colleague");
+  expect(items[3]).not.toHaveProperty("colleague");
 });

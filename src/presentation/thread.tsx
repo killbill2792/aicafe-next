@@ -118,7 +118,7 @@ function MessageBrowserApprovals() {
   if(child&&runId!==delegatedTurn) return null;
   const nativeTurn=child?view.history.activeTurnId:runId;
   if(!nativeTurn) return null;
-  const pending=(view.history.approvals??[]).filter(a=>a.turnId===nativeTurn&&a.computerRequest);
+  const pending=(view.history.approvals??[]).filter(a=>a.turnId===nativeTurn&&a.computerRequest&&!view.history.items.some(item=>item.type==="computer_use_approval_request_result"&&item.turn_id===nativeTurn&&item.request_id===a.id));
   return <>
     {pending.map(approval=><BrowserRequest key={view.id+":"+approval.id} approval={approval} employee={employee.name}
       enabled={view.connected&&employee.state==="active"} answer={view.answerComputerApproval}/>)}

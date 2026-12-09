@@ -377,7 +377,9 @@ export function toAssistantMessages(
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (item.type === "message" && item.role === "user") return [userMessage(item)];
     const childItems = nested.get(item.id);
-    const parts = assistantParts(item, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps,
+    const required=item.type==="function_call"&&item.name==="prompt_user" ? history.promptActions?.find(action=>action.callId===item.call_id&&action.turnId===item.turn_id) : undefined;
+    const visibleItem=required?.arguments ? {...item,arguments:required.arguments} : item;
+    const parts = assistantParts(visibleItem, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps,
       childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots));
     if (!parts.length && item.type !== "computer_use_approval_request" && item.type !== "computer_use_approval_request_result") return [];
     // The first message uses the provider turn identity, stable even if the
@@ -401,6 +403,13 @@ export function toAssistantMessages(
       rows.splice(position < 0 ? rows.length : position + 1, 0, {id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
     }
   };
+  // A required action can arrive before the corresponding saved call. Render
+  // its exact native identity and arguments until the item arrives, never a duplicate.
+  for(const action of history.promptActions??[]) {
+    if(!action.arguments||history.items.some(item=>item.type==="function_call"&&item.call_id===action.callId&&item.turn_id===action.turnId)) continue;
+    const [part]=assistantParts({type:"function_call",id:action.callId,call_id:action.callId,turn_id:action.turnId,name:"prompt_user",status:"completed",arguments:action.arguments},answeredPrompts,history.activeTurnId,history.promptActions);
+    if(part) appendAction(action.turnId,part);
+  }
   for (const approval of history.approvals ?? []) {
     const approved = answeredApprovals[approval.id];
     appendAction(approval.turnId, approval.computerRequest ? undefined : {
@@ -828,8 +837,9 @@ export function useManagedConversation(
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
-    if (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))) throw new Error("This question is no longer waiting for an answer.");
-    const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, call, output);
+    const required=history.promptActions?.find(action=>action.callId===callId&&(!call||call.turn_id===action.turnId));
+    if ((call && call.output!==undefined) || (!required && (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))))) throw new Error("This question is no longer waiting for an answer.");
+    const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, {turn_id:required?.turnId??call!.turn_id}, output);
     if (!response.ok) {
       report("Your answer was not confirmed. Try again.");
       throw new Error("Your answer was not confirmed. Try again.");
