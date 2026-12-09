@@ -238,3 +238,43 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
     expect(cleanupOk).toBe(true);
   }
 },420000);
+
+it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_CLEANUP!=="1")("finish authorized paused-workforce cleanup without new inference",async()=>{
+  if(process.env.VERCEL_ENV!=="production"||process.env.CAFE_BUSINESS_ID!==business||process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE==="1")throw Error("Cleanup-only workspace mismatch");
+  process.env.VERCEL_GIT_COMMIT_REF="main";
+  const {workforce:w}=configuredWorkforce();
+  try{
+    const owner=await w.store.ownerOfNativeEmployee(agent,business,luna);
+    if(!owner||owner.businessId!==business||!await w.store.withConnection(c=>w.store.ownerAuthorized(c,owner)))throw Error("Owner authorization mismatch");
+    const rows=await w.store.employees(owner);
+    if(rows.length!==5||!rows.some(e=>e.id===luna&&e.agent_id===agent)||rows.some(e=>e.state!=="paused"||!e.agent_id))throw Error("Paused roster changed; no cleanup");
+    let settled=0;
+    for(const e of rows){
+      // Reuse the reviewed native cancellation/detachment reconciler, only
+      // after the original test already restored the employee to paused.
+      let ok=false;
+      for(let attempt=0;attempt<3&&!ok;attempt++){
+        try{ok=await w.stopRevokedOwner(owner,e.id);}catch(err:any){emit("CLEANUP_RETRY",{employee:e.name,status:err.status??null});}
+        if(!ok&&attempt<2)await sleep(2000);
+      }
+      if(ok)settled++;emit("CLEANUP_RECONCILED",{employee:e.name,ok});
+    }
+    let checked=0,active=0,attached=0,activeRoutines=0;
+    for(const e of await w.store.employees(owner)){
+      if(e.state!=="paused")throw Error("Roster no longer paused");
+      const ids=new Set<string>([e.work_session_id,...(await w.store.employeeRequests(undefined,e)).filter(r=>["work","peer","conversation"].includes(r.kind)).map(r=>r.native_id)].filter((v):v is string=>!!v));
+      if(!e.agent_id)throw Error("Employee agent missing");
+      for await(const ss of w.agents.sessions(e.agent_id,{business_id:business,employee_id:e.id}))if(ss.agent.id===e.agent_id&&ss.metadata.business_id===business&&ss.metadata.employee_id===e.id)ids.add(ss.id);
+      for(const sid of ids){
+        const ss=await w.agents.session(sid);
+        if(ss.agent.id!==e.agent_id||ss.metadata.business_id!==business||ss.metadata.employee_id!==e.id)throw Error("Session identity mismatch");
+        checked++;if(["in_progress","requires_action"].includes(ss.status))active++;
+        if(ss.agent.tools?.some(t=>["memory","history","automations"].includes(t.type)))attached++;
+        for await(const r of w.agents.routines(sid))if(r.target.type==="existing_session"&&r.target.session_id===sid&&r.status==="active")activeRoutines++;
+      }
+    }
+    emit("CLEANUP_RECHECK",{settled,checked,active,attached,activeRoutines,newInference:false,historyPreserved:true});
+    expect({settled,active,attached,activeRoutines}).toEqual({settled:5,active:0,attached:0,activeRoutines:0});
+  }catch(e:any){emit("CLEANUP_RECHECK_ERROR",{name:e.name,status:e.status??null,code:e.code??null});throw Error("Cleanup-only acceptance failed; inspect sanitized evidence");}
+  finally{await w.store.close();}
+},180000);

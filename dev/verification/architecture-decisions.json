@@ -10891,13 +10891,17 @@
         {
           "path": "dev/verification/production-natural-pr60.test.ts",
           "observation": "Exact-head Codex P2 addressed: correlate native function_call_output by turn/call identity before measuring errors and output bytes; sanitize thrown diagnostic errors."
+        },
+        {
+          "path": "dev/verification/production-natural-pr60.test.ts",
+          "observation": "Live test ended with four pause 409s although DB paused, all scoped sessions idle and routines inactive; separately gated cleanup-only test retries the existing stopRevokedOwner reconciler on already-paused identities and positively verifies detached learning. No resumption or inference."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/production-natural-pr60.test.ts",
           "before": null,
-          "after": "a012d1c3f8a3812b90c9b172b7b6b74aa5a7e26db03a4a6007644f6e69229e58"
+          "after": "3c0d639ba27a68e2cf442471dfe056c43a6c92c5055358429c02ee7207768c87"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
