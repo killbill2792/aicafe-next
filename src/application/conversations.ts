@@ -119,9 +119,12 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
       return { ...native, title: item.title, ...(hosted && item.output?.type === "computer_screenshot" &&
         /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.output.image_url) ? { screenshot: item.output.image_url } : {}) };
     case "computer_use_approval_request":
+      // Historical browser-authentication records expose origin and reason, not values.
+      return { ...native, request_id: item.request_id, approvalOrigin: item.request.credential_origin,
+        approvalReason: item.request.reason };
     case "computer_use_approval_request_result":
-      // Credential-free history metadata only; form values never enter a transcript.
-      return { ...native, request_id: item.request_id };
+      // Explicit whitelist: never serialize fields, secrets, or the whole native response.
+      return { ...native, request_id: item.request_id, approvalAction: item.response.action };
     case "create_subagent_call":
       return { ...native, agent_id: item.agent_id, model: item.model, reasoning_effort: item.reasoning_effort,
         content: item.content.filter((part) => part.type === "output_text") };
@@ -193,7 +196,7 @@ export async function conversationHistory(
   }
   if (session.environment.type === "openai_hosted") {
     for await (const file of workforce.agents.artifacts(id, signal)) {
-      files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes });
+      files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes, ...(Number.isFinite(file.created_at) ? { createdAt:file.created_at } : {}) });
     }
   }
   let latestTurn: ConversationTurn | undefined;

@@ -284,6 +284,7 @@ function assistantParts(
   nested?: readonly ThreadMessage[],
 ): ThreadPart[] {
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
+  if (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result") return []; // rendered once at their native turn
   if (item.type !== "message") {
     const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
     const toolName = type === "mcp_call" && server_label !== "aicafe"
@@ -300,13 +301,20 @@ function assistantParts(
     // Native widgets read initial state at mount. Wait for the existing authorized snapshot.
     if (widget && widgetSnapshots === null) return [];
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
+    // The committed native function result already contains the dispatched action and
+    // $input values. Project it to Assistant UI's answered-values interaction shape;
+    // no separate persisted form answer, fabricated user action, or claimed timestamp.
+    const answerInteraction = prompt && !failed && result !== null && typeof result === "object" &&
+      !Array.isArray(result) && Object.hasOwn(result, "$input")
+      ? { type: "action", payload: result, occurredAt: 0 } : undefined;
+    const interaction = snapshot?.interaction ?? answerInteraction;
     const appUri=type==="mcp_call"&&server_label==="aicafe"&&name&&status==="completed"&&!failed&&mcpApps&&Object.hasOwn(mcpApps,name)&&mcpApps[name];
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
       // Provider calls never execute again as browser tools. Owner prompts
       // remain human tool results, not automatically executed tools.
       ...(!client ? { providerExecuted: true } : {}),
       ...(appUri ? {mcp:{app:{resourceUri:appUri,serverId:id}}}:{}),
-      ...(snapshot ? {unstable_interactions:{entries:[snapshot.interaction]} as never} : {}),
+      ...(interaction ? {unstable_interactions:{entries:[interaction]} as never} : {}),
       ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
       ...(promptState ? { artifact: promptState } : missingResult ? { artifact: "native_result_unavailable" } : {}),
@@ -370,7 +378,7 @@ export function toAssistantMessages(
     const childItems = nested.get(item.id);
     const parts = assistantParts(item, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps,
       childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots));
-    if (!parts.length) return [];
+    if (!parts.length && item.type !== "computer_use_approval_request" && item.type !== "computer_use_approval_request_result") return [];
     // The first message uses the provider turn identity, stable even if the
     // first saved item arrives late. Later native item IDs remain available
     // for genuine new owner inputs; Assistant UI decides where to join.
@@ -388,7 +396,8 @@ export function toAssistantMessages(
     if (row && part) {
       rows[rows.indexOf(row)] = {...row, content:[...row.content as ThreadPart[],part]};
     } else if (!row) {
-      rows.push({id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
+      const position = rows.findLastIndex(candidate => candidate.metadata?.runId === turnId);
+      rows.splice(position < 0 ? rows.length : position + 1, 0, {id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
     }
   };
   for (const approval of history.approvals ?? []) {

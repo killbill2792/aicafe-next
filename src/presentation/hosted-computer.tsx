@@ -81,6 +81,27 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
   </div>;
 }
 
+/** Native historical sign-in items are credential-free. A result is admission,
+ * never confirmation that the website actually signed in. */
+export function BrowserApprovalHistory({history,turnId,exclude}: {
+  history: ManagedConversation["history"]; turnId:string; exclude:ReadonlySet<string>;
+}) {
+  const items = history.items.filter(item => item.turn_id === turnId &&
+    (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result"));
+  const ids = [...new Set(items.flatMap(item => typeof item.request_id === "string" ? [item.request_id] : []))];
+  return <>{ids.filter(id=>!exclude.has(id)).map(id=>{
+    const request=items.find(item=>item.type==="computer_use_approval_request"&&item.request_id===id);
+    const result=items.findLast(item=>item.type==="computer_use_approval_request_result"&&item.request_id===id);
+    const action=result?.approvalAction;
+    return <div className="aui-kit" key={id}><ApprovalCard
+      title="Website sign-in" subtitle={typeof request?.approvalOrigin==="string"?request.approvalOrigin:"Website authentication"}
+      description={typeof request?.approvalReason==="string"?request.approvalReason:undefined}
+      icon={<Monitor size={16}/>} state={action==="cancel"?"denied":"done"}
+      statusLabel={action==="submit"?"Sign-in details received. Access not yet confirmed.":action==="cancel"?"Sign-in cancelled.":"Request no longer awaiting an answer."}
+    /></div>;
+  })}</>;
+}
+
 export function workspaceNodes(files: readonly WorkspaceFile[]): FileTreeNode[] {
   const nodes = new Map<string, FileTreeNode>();
   for (const file of files) {

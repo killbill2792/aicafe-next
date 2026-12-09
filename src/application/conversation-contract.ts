@@ -44,7 +44,7 @@ export type OwnerPrompt = NativeTraceItem & {
   arguments: Record<string, unknown>;
 };
 
-export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
+export type ConversationArtifact = { id: string; turnId: string; name: string; size: number; createdAt?: number };
 
 /** Customer-safe error information supplied by OpenAI, without an error-code allowlist. */
 export type NativeExecutionError = { code?: string | null; message: string; type?: string; param?: string | null };

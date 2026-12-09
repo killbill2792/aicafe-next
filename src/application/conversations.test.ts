@@ -434,6 +434,7 @@ it("projects native hosted execution and credential-free approval metadata witho
   expect(history.approvals).toHaveLength(2);
   expect(history.unsupportedActions).toBe(0);
   expect(history.artifacts).toMatchObject([{ id: "file", name: "report.csv", size: 10 }]);
+  expect(history.items[2]).toMatchObject({request_id:"signin",approvalAction:"submit"});
   expect(JSON.stringify(history)).not.toContain("private-secret");
 });
 
