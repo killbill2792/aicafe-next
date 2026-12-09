@@ -96,25 +96,44 @@ export class RequestFailure extends Error {
   }
 }
 
+type DecisionEvidence = Pick<ConversationHistory, "items" | "activeTurnId" | "approvals" | "promptActions">;
+
+/** A result from the same native turn/call can arrive before its next session snapshot. */
+function pendingNativePrompts(history: DecisionEvidence | undefined) {
+  return history?.promptActions?.flatMap(action => {
+    const item = history.items.find(item => item.type === "function_call" && item.name === "prompt_user"
+      && item.call_id === action.callId && item.turn_id === action.turnId);
+    if (item && "output" in item && item.output !== undefined) return [];
+    const args = action.arguments ?? (item && pendingPrompt(item, history.activeTurnId, history.promptActions) ? item.arguments : undefined);
+    return [{ ...action, arguments: args }];
+  });
+}
+
 /** What waits for the owner in an active native turn. Ordinary chat does not count as a tool result. */
-export function pendingItems(conversationId: string, employeeId: string, history: ConversationHistory | undefined): PendingItem[] {
-  // For blocking calls the native required action is the question, even if
-  // its item has not appeared in the saved history yet. Never create a history item.
-  // Only older async sessions use the existing active-turn item contract.
-  const prompts = history?.promptActions === undefined
+export function pendingItems(conversationId: string, employeeId: string, history: DecisionEvidence | undefined): PendingItem[] {
+  // For blocking calls, the required action itself supplies the question.
+  // Only historical async sessions need the existing active-turn item contract.
+  const native = pendingNativePrompts(history);
+  const prompts = native === undefined
     ? (history?.items ?? []).flatMap((item): PendingItem[] =>
         pendingPrompt(item, history?.activeTurnId) ? [{ kind: "prompt", conversationId, employeeId, call: item }] : [])
-    : history.promptActions.flatMap((action): PendingItem[] => {
-        const item = history.items.find(item => item.type === "function_call" && item.name === "prompt_user"
-          && item.call_id === action.callId && item.turn_id === action.turnId);
-        // A native result can arrive before the next required-action snapshot.
-        if (item && "output" in item && item.output !== undefined) return [];
-        const args = action.arguments ?? (item && pendingPrompt(item, history.activeTurnId, history.promptActions) ? item.arguments : undefined);
-        return args ? [{ kind: "prompt", conversationId, employeeId,
-          call: { call_id: action.callId, turn_id: action.turnId, arguments: args } }] : [];
-      });
+    : native.flatMap((action): PendingItem[] => action.arguments
+      ? [{ kind: "prompt", conversationId, employeeId, call: { call_id: action.callId, turn_id: action.turnId, arguments: action.arguments } }]
+      : []);
   const approvals = (history?.approvals ?? []).map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
   return [...prompts, ...approvals];
+}
+
+/** The authorized native list is sufficient for blocking owner actions.
+ * Do not mix an older saved transcript into a current required-action list. */
+function decisionEvidence(conversation: ConversationSummary, saved: ConversationHistory | undefined): DecisionEvidence | undefined {
+  const current = conversation.ownerActions;
+  if (!current) return saved;
+  return {
+    ...current,
+    items: current.promptActions === undefined ? saved?.items ?? [] : [],
+    activeTurnId: current.promptActions === undefined ? saved?.activeTurnId : undefined,
+  };
 }
 
 type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
@@ -126,19 +145,13 @@ export function deriveDecisions(
    * but they are kept apart from confirmed history and dropped once a read shows them. */
   acknowledged: ReadonlySet<string> = new Set(),
 ): Decisions {
-  const projected = state.conversations.flatMap((c) => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history));
-  const all = projected.filter((p) => p.kind === "approval" || !acknowledged.has(p.call.call_id));
-  // A missing required-action payload is incomplete evidence, not an empty
-  // decision list. Do not guess an answer or manufacture a question.
-  const unchecked = [...new Set([...state.historyGaps, ...state.conversations.flatMap(c => {
-    const history = state.histories[c.id]?.history;
-    if (!history) return [c.id];
-    const missing = history.promptActions?.some(action => !projected.some(p => p.conversationId === c.id && p.kind === "prompt"
-      && p.call.call_id === action.callId && p.call.turn_id === action.turnId)
-      && !history.items.some(item => item.type === "function_call" && item.call_id === action.callId
-        && item.turn_id === action.turnId && item.output !== undefined));
-    return missing ? [c.id] : [];
-  })])];
+  const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
+  const all = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
+    .filter(p => p.kind === "approval" || !acknowledged.has(p.call.call_id));
+  // Missing required-action arguments are incomplete evidence, not an empty list.
+  const unchecked = [...new Set([...state.historyGaps, ...evidence.flatMap(({ c, history }) =>
+    !history || pendingNativePrompts(history)?.some(action => !action.arguments)
+      || (history.promptActions === undefined && !state.histories[c.id]) ? [c.id] : [])])];
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   return {
@@ -264,7 +277,8 @@ export class HistoryCache {
 
   applyNativeStatus(conversation: ConversationSummary): ConversationSummary {
     const entry = this.live.has(conversation.id) && this.entries[conversation.id];
-    return entry ? { ...conversation, status: entry.history.status } : conversation;
+    return entry ? { ...conversation, status: entry.history.status,
+      ownerActions: { approvals: entry.history.approvals, promptActions: pendingNativePrompts(entry.history) } } : conversation;
   }
 
   /** Whether a conversation needs reading, given the catalog's latest activity time for it. */
@@ -361,15 +375,15 @@ export async function readWorkspace(
       routineGaps.push(e.id);
     }
   }
-  // Every conversation's saved history is read once and refreshed only when its activity changes,
-  // so a decision raised long ago still reaches Home and Work. A conversation without an activity
-  // time can't show that it changed, so its history is read on every refresh.
+  // The native list already carries blocking decisions, including same-timestamp
+  // action changes. History is needed for documents, legacy async prompts and titles,
+  // not as a second polling path for a blocking owner decision.
   const ordered = [...catalog.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
-  const stale = ordered.filter((c) => histories.needsRead(c.id, c.lastActiveAt, c.status));
+  const stale = ordered.filter((c) => histories.needsRead(c.id, c.lastActiveAt, c.ownerActions?.promptActions === undefined ? c.status : undefined));
   const historyGaps: string[] = [];
   for (let i = 0; i < stale.length; i += 2) {
     await Promise.all(stale.slice(i, i + 2).map(async (c) => {
-      if (!histories.needsRead(c.id, c.lastActiveAt, c.status)) return;
+      if (!histories.needsRead(c.id, c.lastActiveAt, c.ownerActions?.promptActions === undefined ? c.status : undefined)) return;
       const sequence = histories.begin();
       try {
         histories.commit(c.id, sequence, c.lastActiveAt, await request<ConversationHistory>(conversationEndpoint(c.id)));
@@ -538,10 +552,15 @@ function useWorkspaceState(account: Account) {
       superseded: histories.current.superseded().filter(cid => s.conversations.some(c => c.id === cid)) }));
   }, []);
   const releaseNativeHistory = useCallback((id: string) => {
-    if (histories.current.releaseNative(id)) setState(s => ({
-      ...s, superseded: histories.current.superseded().filter(cid => s.conversations.some(c => c.id === cid)),
+    if (!histories.current.releaseNative(id)) return;
+    // An in-flight list may predate the selected stream's last action. Reuse
+    // the existing catalog invalidation and coalesced read on detachment.
+    histories.current.invalidateCatalog();
+    setState(s => ({ ...s, catalog: s.catalog === "confirmed" ? "refreshing" : s.catalog,
+      superseded: histories.current.superseded().filter(cid => s.conversations.some(c => c.id === cid)),
     }));
-  }, []);
+    void load();
+  }, [load]);
 
   /** An owner answer outside the open native stream requires a fresh saved read. */
   const invalidate = useCallback((id: string) => {

@@ -2,6 +2,8 @@
  * Response shapes of the owner application endpoints. The presentation block
  * depends on these types only, never on application internals.
  */
+import type { ConversationHistory } from "./conversation-contract";
+
 export type EmployeeAppearance = { kind?: string; color?: string | null };
 
 export type EmployeeSummary = {
@@ -23,6 +25,8 @@ export type ConversationSummary = {
   /** Linked native execution session, scoped by the existing owner catalog. */
   hostedParent?: string;
   status?: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
+  /** The existing native owner-action projection, from the authorized session listing. */
+  ownerActions?: Pick<ConversationHistory, "approvals" | "promptActions">;
   createdAt?: number;
   lastActiveAt?: number;
 };

@@ -358,3 +358,27 @@ it("refreshes changed or waiting native status even when the catalog timestamp d
   cache.commit("c1", cache.begin(), 1, waiting);
   expect(cache.needsRead("c1", 1, "idle")).toBe(true);
 });
+
+it("uses native catalog actions without rereading history at the same timestamp and defers to an attached stream", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  const saved: ConversationHistory = { status: "requires_action", items: [], artifacts: [], promptActions: [] };
+  cache.commit("c1", cache.begin(), 1, saved);
+  let action = { callId: "first", turnId: "t1", arguments: question };
+  let reads = 0;
+  const request = (async (path: string) => {
+    if (path === "/api/managed-conversations") return { conversations: [{ id: "c1", employee: { id: "e1" }, lastActiveAt: 1,
+      status: "requires_action", ownerActions: { approvals: [], promptActions: [action] } }] };
+    if (path.includes("managed-conversations/")) { reads++; return saved; }
+    return (api.request as Parameters<typeof readWorkspace>[0])(path);
+  }) as Parameters<typeof readWorkspace>[0];
+  const initial = await readWorkspace(request, cache);
+  expect(told(initial, cache)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
+  action = { ...action, callId: "second" };
+  const updated = await readWorkspace(request, cache);
+  expect(deriveDecisions({ ...updated, histories: cache.snapshot() }).actionable.map(pendingKey)).toEqual(["second"]);
+  cache.observeNative("c1", { ...saved, status: "idle" });
+  const attached = await readWorkspace(request, cache);
+  expect(told(attached, cache)).toEqual({ kind: "clear" });
+  expect(reads).toBe(0);
+});

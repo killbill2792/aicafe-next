@@ -8,7 +8,7 @@ import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type Ho
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import type { ConversationSummary } from "./workspace-contract";
-import type { ApprovalDecision, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
+import type { ApprovalDecision, ConversationApproval, ConversationHistory, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
 
 export class AccessError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -48,6 +48,46 @@ export const hostedTaskTool = {
   description: "Use the authorized hosted execution session for interactive website browsing, necessary code/file generation, or professional Skills that require a workspace. Reuses its browser and files. Ordinary questions, web search, native presentation and service-origin MCP do not need it. Website permissions and sign-in are handled by the owner through native approvals.",
   parameters: z.toJSONSchema(hostedTaskArguments),
 };
+/** The same owner-visible projection is used by the authorized session catalog and stream.
+ * Never expose the provider's raw action list or unrelated function arguments. */
+export function requiredActions(session: AgentSession) {
+  const actionArguments = (value: unknown) => {
+    if (typeof value === "string") { try { value = JSON.parse(value); } catch { return undefined; } }
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  };
+  const approvals: ConversationApproval[] = [];
+  let unsupportedActions = 0;
+  const promptActions: NonNullable<ConversationHistory["promptActions"]> = [];
+  for (const action of session.required_actions ?? []) {
+    if (action.type === "mcp_approval_request") {
+      const args = actionArguments(action.request.arguments);
+      approvals.push({ id: action.request_id, turnId: action.turn_id, tool: action.request.name,
+        server: action.request.server_label, message: action.request.message,
+        ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
+      });
+    } else if (action.type === "computer_use_approval_request") {
+      const request = action.request;
+      const server = request.type === "browser_origin_access" ? request.origin : request.credential_origin ?? "Unknown origin";
+      approvals.push({ id: action.request_id, turnId: action.turn_id, tool: request.type, server,
+        message: request.reason ?? (request.type === "browser_origin_access" ? "Allow website access?" : "Sign in to continue."),
+        computerRequest: request });
+    } else if (action.type === "function_call" && action.name === routineToolName) {
+      const parsed = parseRoutineAction(action.arguments);
+      if (session.metadata?.kind === "conversation" && parsed.success && parsed.data.action.operation === "create" && parsed.data.action.schedule.type === "periodic") {
+        const schedule = parsed.data.action.schedule;
+        approvals.push({ id: routineApprovalId(action.turn_id, action.call_id), turnId: action.turn_id, tool: routineToolName,
+          server: "aicafe", message: `Add recurring routine “${schedule.name}”? Schedule: ${schedule.expression} (${schedule.timezone}). ${schedule.instructions}`,
+          arguments: schedule });
+      }
+    } else if (action.type === "function_call" && action.name === promptUserTool.name) {
+      const args = actionArguments(action.arguments);
+      promptActions.push({ callId: action.call_id, turnId: action.turn_id, ...(args ? { arguments: args } : {}) });
+    } else if (action.type !== "function_call" || action.name !== hostedTaskTool.name) unsupportedActions++;
+  }
+  const blocking = session.agent?.tools?.some(tool => tool.type === "function" && tool.name === promptUserTool.name && tool.async !== true);
+  return { approvals, unsupportedActions, ...(blocking || promptActions.length ? { promptActions } : {}) };
+}
+
 const threadSummary = (session: AgentSession, employee: Employee): ConversationThread => ({
   id: session.id, title: session.metadata.title, employee: employeeDisplay(employee),
   kind: session.metadata.kind === "work" ? "work" : "conversation",
@@ -1505,6 +1545,10 @@ export class Workforce {
         id: session.id, title: session.metadata.title, employee: employeeDisplay(employee),
         kind: session.metadata.kind === "work" ? "work" : "conversation",
         status: session.status, createdAt: session.created_at, lastActiveAt: session.last_active_at,
+        // Do not extend private action payloads to unindexed standing sessions
+        // without the same requester scope as the authorized native catalog.
+        ...(session.required_actions !== undefined && this.catalogSession(owner, employee, session)
+          ? { ownerActions: requiredActions(session) } : {}),
         ...(session.metadata.aicafe_hosted_parent ? { hostedParent: session.metadata.aicafe_hosted_parent } : {}),
       });
       const sessions = indexed.filter(session => this.catalogSession(owner, employee, session)).map(session => {

@@ -149,7 +149,7 @@ export function Profile({ id }: { id: string }) {
   const conversations = data.conversations.filter((c) => c.employee.id === id);
   const needs = [...data.decisions.actionable, ...data.decisions.paused].filter((p) => p.employeeId === id);
   const active = conversations.filter((c) => (c.status === "in_progress" || c.status === "requires_action")
-    && !needs.some(p => p.conversationId === c.id));
+    && !(c.status === "requires_action" && needs.some(p => p.conversationId === c.id)));
   // Files and decisions come from saved histories; say so when some of this employee's couldn't be read.
   const unread = data.catalog !== "confirmed" || [...data.decisions.unchecked, ...data.decisions.reconciling].some(cid => conversations.some(c => c.id === cid))
     || conversations.some(c => !data.histories[c.id]);

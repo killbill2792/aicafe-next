@@ -1065,7 +1065,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (url.searchParams.has("metadata[request]")) filteredReceiptLookups++;
           await expect(admin.query("select id from aicafe_workforce.employees where id = $1 for update nowait", [id]))
             .resolves.toMatchObject({ rowCount: 1 });
-          return Response.json({ data: receiptIndexed && requestingOwner === owner.userId ? [{ id: "receiving-check", status: "idle", agent: { model: "fixture-model", id: `agent-${requester}` }, metadata: { business_id: businessId, employee_id: requester, kind: "conversation", requester: owner.userId, request: openRequestId, title: "Receiving check" } }] : [], has_more: false });
+          return Response.json({ data: receiptIndexed && requestingOwner === owner.userId ? [{ id: "receiving-check", status: "requires_action", agent: { model: "fixture-model", id: `agent-${requester}`, tools: [{ type: "function", name: "prompt_user", async: false }] }, required_actions: [{ type: "function_call", name: "prompt_user", call_id: "native-owner-call", turn_id: "native-owner-turn", arguments: { _type: "Button", label: "Confirm receiving" } }, { type: "function_call", name: "private_function", call_id: "private", turn_id: "native-owner-turn", arguments: { secret: "not-owner-visible" } }], metadata: { business_id: businessId, employee_id: requester, kind: "conversation", requester: owner.userId, request: openRequestId, title: "Receiving check" } }] : [], has_more: false });
         }
         if (path.endsWith("/receiving-check")) { directReceiptLookups++; return Response.json({
           id: "receiving-check", status: "idle", agent: { model: "fixture-model", id: `agent-${requester}` },
@@ -1088,10 +1088,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await workforce.conversationPage(owner, { limit: 1 })).conversations).toMatchObject([{ id: "receiving-check" }]);
     expect(filteredReceiptLookups).toBe(1);
     expect(directReceiptLookups).toBe(1);
-    expect(await workforce.conversations(owner)).toMatchObject([
+    const catalog = await workforce.conversations(owner);
+    expect(catalog).toMatchObject([
       { id: `work-${requester}`, employee: { id: requester } },
-      { id: "receiving-check", title: "Receiving check", employee: { id: requester } },
+      { id: "receiving-check", title: "Receiving check", employee: { id: requester },
+        ownerActions: { promptActions: [{ callId: "native-owner-call", turnId: "native-owner-turn", arguments: { _type: "Button", label: "Confirm receiving" } }] } },
     ]);
+    expect(JSON.stringify(catalog)).not.toContain("not-owner-visible");
     expect(await workforce.conversations(other)).toMatchObject([{ id: `work-${colleague}`, employee: { id: colleague } }]);
     await expect(workforce.conversation(other, `work-${requester}`)).rejects.toMatchObject({ status: 404 });
     await expect(workforce.createConversation(other, requester, "Review deliveries", "Deliveries", false, requestId))
