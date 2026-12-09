@@ -36,7 +36,9 @@ async function holdNextRequest(page, pattern, matches) {
     }
     await route.continue();
   });
-  return { started, release: () => releaseResolve(), unroute: () => page.unroute(pattern) };
+  // The held route must finish before reload or the next interception.
+  // Playwright owns handler teardown; do not ignore route errors.
+  return { started, release: () => releaseResolve(), unroute: () => page.unrouteAll({ behavior: "wait" }) };
 }
 const desktop = (testInfo) => testInfo.project.name === "desktop";
 
@@ -637,7 +639,50 @@ test("adds an employee, changes their look and forgets a lesson", async ({ page 
   }
   await page.reload();
   await expect(page.locator(".profile-hero h1")).toHaveText("Noor Inventory");
-  await page.getByRole("button", { name: "Remove from team" }).click();
+  // Delay the already committed response, not the provider mutation. A second
+  // appearance write or removal must not reach the server before projection.
+  await page.getByRole("button", { name: "Edit" }).click();
+  let releaseAppearance, committedAppearance;
+  const responseGate = new Promise(resolve => { releaseAppearance = resolve; });
+  const responseCommitted = new Promise(resolve => { committedAppearance = resolve; });
+  let appearanceWrites = 0, removalWrites = 0;
+  const countMutation = request => {
+    if (request.method() === "DELETE" && /\/api\/workforce\/[^/]+$/.test(new URL(request.url()).pathname)) removalWrites++;
+  };
+  page.on("request", countMutation);
+  await page.route("**/api/workforce/*/appearance", async route => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    appearanceWrites++;
+    const response = await route.fetch();
+    committedAppearance(response.status());
+    await responseGate;
+    await route.fulfill({ response });
+  });
+  try {
+    await page.getByRole("button", { name: /^Original colour/ }).click();
+    expect(await responseCommitted).toBe(200);
+    await page.getByRole("button", { name: /Colour #12A5C9/i }).click();
+    await expect(page.locator(".toast")).toContainText("update is already in progress");
+    expect(appearanceWrites).toBe(1);
+    await page.getByRole("button", { name: "Back to Noor Inventory" }).click();
+    await page.getByRole("button", { name: "Remove from team" }).click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.locator(".toast")).toContainText("update is already in progress");
+    expect(removalWrites).toBe(0);
+  } finally {
+    releaseAppearance();
+    await page.unrouteAll({ behavior: "wait" });
+    page.off("request", countMutation);
+  }
+  // A successful response releases the native lock and the same owner can retry.
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.locator(".look-prev small")).toContainText("Original colour");
+  await page.getByRole("button", { name: /Colour #12A5C9/i }).click();
+  await expect(page.locator(".look-prev small")).toContainText("Custom colour");
+  await page.getByRole("button", { name: "Back to Noor Inventory" }).click();
+  // The failed removal may have left the confirmation visible.
+  const removeFromTeam = page.getByRole("button", { name: "Remove from team" });
+  if (await removeFromTeam.isVisible()) await removeFromTeam.click();
   const removalHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
   try {
     await page.getByRole("button", { name: "Remove", exact: true }).click();

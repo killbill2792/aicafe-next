@@ -10903,13 +10903,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Desktop and mobile browser journey asserts native owner decision count, Work and Profile row, sidebar status, reload and authoritative cancellation; exact-head run pending."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Native Playwright unrouteAll wait replaces immediate route teardown; actual held committed response test rejects overlapping PATCH and DELETE and verifies retry/removal. Exact-head run required."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709",
-          "after": "24d49eaefaac91af9e6e86a9bd0584b2d2ead8475c003f0a297db55a74cba203"
+          "after": "9edaa2baf3d02ed1ab301f4954e88072ef0244027335d09a11b4764a8e87de52"
         },
         {
           "id": "artifact:.github/workflows/development-verification.yml",
@@ -10967,6 +10971,11 @@
           "name": "Native session list required_actions",
           "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/sessions/methods/list/",
           "result": "The native list response already contains the same required actions and arguments as retrieve. Reuse the single existing mapper and requester-scoped list. Remove the extra blocking-action history reads introduced at the first checkpoint; attached native stream remains authoritative."
+        },
+        {
+          "name": "Native browser Web Locks API (exclusive ifAvailable)",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/API/LockManager/request",
+          "result": "React 19.3.1 useTransition explicitly does not order arbitrary async results; useActionState queues a single action but disparate existing callers would need a new dispatcher. TanStack Query scopes serial mutations, but adding a cache/dependency is unnecessary. Use the existing mutation callback within one native exclusive per-employee lock spanning request and confirmed projection; reject overlap without deferred effects; only creation appends. Native database authorization remains server-side."
         }
       ],
       "evidence": [
@@ -11057,6 +11066,14 @@
         {
           "path": "src/presentation/team.tsx",
           "observation": "Team/sidebar activity uses existing shared employeeMood; incomplete profile does not claim Ready for work."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Addresses independent review discussion_r4861701767: native single-flight boundary covers existing employee/routine/lesson mutations and pending state; no custom queue or extra provider requests, no append on edit."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "All existing employee and lesson mutation callers pass exact resource identity; show conflict feedback."
         }
       ],
       "changes": [
@@ -11073,12 +11090,12 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "0c404806382ef17ac1bfea60ec856a5a3f52e769725ff98127472677a61dfb91",
-          "after": "714519792768a197f069c4fae5c3dde4b27cb25e9bf7a28dfa880ecfc24fa7a8"
+          "after": "dca979814be0b20816e395302c290bf9cda252655133101b4e9199d2f2b62d04"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "17ee737a2f9fb1f7d84140e244b296aca19bf410c872abcdc8ca0ba389c8f4a2",
-          "after": "e04925eb4fc68b8e439798de1e3f76edde5574afc82b312e92d9cc0a9fb5e2b5"
+          "after": "69ac670046c0c5109e029c6be810942a5bcb879f99c69a52b92bf842ffeacfcc"
         },
         {
           "id": "artifact:src/presentation/work.tsx",
@@ -11098,7 +11115,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "8ef130b164f0e9103dc11e6b4e07ccc2be2299d5ee3ae5cd9a0e8885857f94ca",
-          "after": "7c25fde87cc37c6ecfa0d5b2f6949ff4ae6a2d35f2c8a90d7086893ea2ac8a41"
+          "after": "e3b6d1b8e57b5322e4f8250c357ab9a873fa35cb70bba89c303d9fe4b46d0ff2"
         },
         {
           "id": "native-capability-candidate:src/presentation/workspace.tsx",

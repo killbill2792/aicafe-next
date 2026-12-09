@@ -660,31 +660,43 @@ function useWorkspaceState(account: Account) {
     return created.id;
   }, [changed, request]);
 
-  // One confirmed-result path for owner mutations; unrelated catalog reads never delay it.
-  const mutate = useCallback(async <T,>(path: string, init: RequestInit & { json?: unknown }, onConfirmed: (result: T) => void) => {
-    const result = await request<T>(path, init);
-    void changed();
-    onConfirmed(result);
-    return result;
+  // Native exclusive Web Lock spans the request AND confirmed projection, not
+  // the unrelated catalog refresh. No competing writes, deferred intent, or
+  // custom mutation queue. Server authorization/transactions remain authoritative.
+  const mutate = useCallback(async <T,>(employeeId: string, path: string, init: RequestInit & { json?: unknown }, onConfirmed: (result: T) => void, pendingState?: "active" | "paused") => {
+    if (!navigator.locks) throw new Error("Use a current browser over a secure connection to change employee settings.");
+    return navigator.locks.request("aicafe:employee:" + employeeId, { ifAvailable: true }, async lock => {
+      if (!lock) throw new Error("An employee update is already in progress. Try again when it finishes.");
+      if (pendingState) setEmployeeStatePending(s => ({ ...s, [employeeId]: pendingState }));
+      try {
+        const result = await request<T>(path, init);
+        void changed();
+        onConfirmed(result);
+        return result;
+      } finally {
+        if (pendingState) setEmployeeStatePending(s => ({ ...s, [employeeId]: undefined }));
+      }
+    });
   }, [changed, request]);
 
-  const saveEmployee = useCallback((path: string, init: RequestInit & { json?: unknown }) =>
-    mutate<EmployeeSummary>(path, init, employee => {
+  const saveEmployee = useCallback((id: string, path: string, init: RequestInit & { json?: unknown }, pendingState?: "active" | "paused") =>
+    mutate<EmployeeSummary>(id, path, init, employee => {
       setState(s => ({ ...s, employees: s.employees.some(e => e.id === employee.id)
-        ? s.employees.map(e => e.id === employee.id ? employee : e) : [...s.employees, employee],
+        ? s.employees.map(e => e.id === employee.id ? employee : e)
+        : path === endpoints.employees && init.method === "POST" ? [...s.employees, employee] : s.employees,
         conversations: s.conversations.map(c => c.employee.id === employee.id
           ? { ...c, employee: { id: employee.id, name: employee.name, role: employee.role } } : c) }));
-    }), [mutate]);
+    }, pendingState), [mutate]);
 
   const removeEmployee = useCallback((id: string) =>
-    mutate<null>(endpoints.employee(id), { method: "DELETE" }, () => {
+    mutate<null>(id, endpoints.employee(id), { method: "DELETE" }, () => {
       setState(s => ({ ...s, employees: s.employees.filter(e => e.id !== id),
         conversations: s.conversations.filter(c => c.employee.id !== id),
         routines: Object.fromEntries(Object.entries(s.routines).filter(([employeeId]) => employeeId !== id)) }));
     }), [mutate]);
 
   const changeRoutine = useCallback((employeeId: string, routineId: string, init: RequestInit & { json?: unknown }) =>
-    mutate<RoutineSummary | null>(endpoints.employee(employeeId) + "/routines/" + encodeURIComponent(routineId), init, result => {
+    mutate<RoutineSummary | null>(employeeId, endpoints.employee(employeeId) + "/routines/" + encodeURIComponent(routineId), init, result => {
       setState(s => {
         if (!s.employees.some(e => e.id === employeeId)) return s;
         const current = s.routines[employeeId] ?? [];
@@ -696,14 +708,8 @@ function useWorkspaceState(account: Account) {
     }), [mutate]);
 
   // Both employee controls consume the same confirmed employee response.
-  const changeEmployeeState = useCallback(async (id: string, state: "active" | "paused") => {
-    setEmployeeStatePending(s => ({ ...s, [id]: state }));
-    try {
-      return await saveEmployee(endpoints.employee(id) + "/state", { method: "POST", json: { state } });
-    } finally {
-      setEmployeeStatePending(s => ({ ...s, [id]: undefined }));
-    }
-  }, [saveEmployee]);
+  const changeEmployeeState = useCallback((id: string, state: "active" | "paused") =>
+    saveEmployee(id, endpoints.employee(id) + "/state", { method: "POST", json: { state } }, state), [saveEmployee]);
 
   const employeeMood = useCallback((employee: EmployeeSummary, openThread?: { employeeId: string; running: boolean; awaitingReply: boolean }): AvatarState => {
     if (employee.state === "paused") return "paused";
@@ -737,7 +743,7 @@ function useWorkspaceState(account: Account) {
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>
-      saveEmployee(endpoints.employee(employeeId) + "/appearance", { method: "PATCH", json: appearance }),
+      saveEmployee(employeeId, endpoints.employee(employeeId) + "/appearance", { method: "PATCH", json: appearance }),
   };
 }
 
