@@ -10614,6 +10614,26 @@
           "after": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df"
         }
       ]
+    },
+    {
+      "id": "pr61-native-mcp-otel-upstream-example",
+      "title": "Verification only: official MCP OpenTelemetry example",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Owner requested MCP native telemetry evaluation. Isolate official v2.5.0 upstream example with its documented SDK and in-memory exporter on exact green #53 head; no new product dependencies, provider settings, business data, or runtime services. Never merge this temporary workflow. Production opt-in requires actual registered provider, authorization and privacy review.",
+      "evidence": [
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Run unchanged upstream example blob 02b467dfbb1ca9ef5a7c748f3886d147ea4cdc4a plus verify trace hierarchy and duration metric. Uses documented OTel packages pinned to compatible 3.0.0. Existing #53 verification remains unchanged."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "2be08c7e7604911cf8f9e679bc92d340df407139497803ee45909998593bc147",
+          "after": "01420f709437ae0fbdd97e96f2a4a1d0440b6b360e0e6fa90e6426494150cb8a"
+        }
+      ]
     }
   ]
 }
