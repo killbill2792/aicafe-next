@@ -951,30 +951,32 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 
 const UserMessage: FC = () => {
   const {UserText} = useContext(ThreadComponentsContext);
+  const colleague=useAuiState(s=>s.message.metadata.custom.colleague) as {senderName:string;recipientName:string;replyTo?:string}|undefined;
   return (
     <MessagePrimitive.Root
-      data-slot="aui_user-message-root"
-      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
-      data-role="user"
+      data-slot={colleague?"aui_colleague-message-root":"aui_user-message-root"}
+      className={cn("fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]",colleague?"grid-cols-1":"grid-cols-[minmax(72px,1fr)_auto] [&:where(>*)]:col-start-2")}
+      data-role={colleague?"colleague":"user"}
     >
       <MessagePrimitive.Quote>{({text}) => <blockquote className="msg-quote">{text}</blockquote>}</MessagePrimitive.Quote>
       <UserMessageAttachments />
 
-      <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
-        <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
+      <div className={cn("relative min-w-0",colleague?"col-start-1":"aui-user-message-content-wrapper col-start-2")}>
+        {colleague&&<p className="text-muted-foreground mb-1 text-xs"><b>{colleague.senderName}</b> to {colleague.recipientName} · {colleague.replyTo?"Reply":"Delivered message"}</p>}
+        <div className={cn("peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden",colleague?"aui-colleague-message-content":"aui-user-message-content")}>
           <MessagePrimitive.Parts
-            components={{ File: UserFilePart, Image: UserImagePart, ...(UserText ? { Text: UserText } : {}) }}
+            components={{ File: UserFilePart, Image: UserImagePart, ...(!colleague&&UserText ? { Text: UserText } : {}) }}
           />
         </div>
-        <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
+        {!colleague&&<div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
           <UserActionBar />
-        </div>
+        </div>}
       </div>
 
-      <BranchPicker
+      {!colleague&&<BranchPicker
         data-slot="aui_user-branch-picker"
         className="col-span-full col-start-1 -me-1 justify-end"
-      />
+      />}
     </MessagePrimitive.Root>
   );
 };

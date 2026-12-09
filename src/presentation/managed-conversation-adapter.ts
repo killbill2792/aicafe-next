@@ -246,6 +246,7 @@ function readNativeSnapshots(text: string): Unstable_InteractableSnapshotEntry[]
 }
 
 function userMessage(item: Extract<ConversationItem, { type: "message" }>): ThreadMessageLike {
+  if(item.colleague) return {id:item.id,role:"user",content:[{type:"text",text:item.colleague.message}],metadata:{runId:item.turn_id,custom:{colleague:item.colleague}}};
   const content: ThreadPart[] = [];
   const attachments: ThreadAttachment[] = [];
   let quote: string | undefined;
@@ -317,7 +318,7 @@ function assistantParts(
       ...(interaction ? {unstable_interactions:{entries:[interaction]} as never} : {}),
       ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
-      ...(promptState ? { artifact: promptState } : missingResult ? { artifact: "native_result_unavailable" } : {}),
+      ...(item.colleague ? {artifact:{colleague:item.colleague}} : promptState ? { artifact: promptState } : missingResult ? { artifact: "native_result_unavailable" } : {}),
       ...(nested?.length ? { messages: nested } : messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] }) } : {}),
     }];
   }

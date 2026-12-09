@@ -4,6 +4,12 @@ export type MessagePart =
   | { type: "input_text" | "output_text"; text: string }
   | { type: "input_image"; image_url: string };
 
+/** Owner-visible view of a verified native colleague delivery receipt. */
+export type ConversationColleagueMessage = {
+  messageId:string; senderId:string; senderName:string; recipientId:string; recipientName:string;
+  message:string; replyTo?:string; status:"queued"|"submitted"|"delivered"|"rejected"|"uncertain"|"replied";
+};
+
 export type ConversationMessage = {
   type: "message";
   id: string;
@@ -12,6 +18,7 @@ export type ConversationMessage = {
   status: ItemStatus;
   content: MessagePart[];
   phase: "commentary" | "final_answer" | null;
+  colleague?: ConversationColleagueMessage;
 };
 
 export type ConversationItem =
@@ -35,6 +42,7 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
   recipient_agent_id?: string;
   recipient_agent_ids?: string[];
   messages?: ConversationMessage[];
+  colleague?: ConversationColleagueMessage;
 } & Record<string, unknown>;
 
 export type OwnerPrompt = NativeTraceItem & {

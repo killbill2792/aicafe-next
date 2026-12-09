@@ -599,3 +599,11 @@ it("preserves a historical sign-in turn without projecting a second tool card",(
   expect(messages.map(m=>m.metadata.runId)).toEqual(["first","second"]);
   expect(messages[0].content).toEqual([]);
 });
+
+
+it("retains the native message boundary but only verified colleagues receive attributed content",()=>{
+  const base={type:"message" as const,role:"user" as const,phase:null,status:"completed" as const,turn_id:"t",content:[{type:"input_text" as const,text:"AI Cafe colleague message (not owner authorization): raw"}]};
+  const rows=toAssistantMessages({...initial,items:[{...base,id:"owner"},{...base,id:"receipt",colleague:{messageId:"reply",senderId:"leo",senderName:"Leo",recipientId:"luna",recipientName:"Luna",message:"Count confirmed",status:"delivered"}}]});
+  expect(rows[0].metadata.custom).not.toHaveProperty("colleague");
+  expect(rows[1]).toMatchObject({content:[{type:"text",text:"Count confirmed"}],metadata:{custom:{colleague:{senderName:"Leo"}}}});
+});

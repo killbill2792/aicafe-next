@@ -146,6 +146,17 @@ const chartEntry = {
   render: (props: PresentProps) => <ChartSurface spec={props.args.spec}/>,
 };
 
+function CoworkerMessageReceipt({args,artifact,status}:PresentProps) {
+  const receipt=artifact&&typeof artifact==="object"&&"colleague" in artifact
+    ? artifact.colleague as {senderName:string;recipientName:string;message:string;status:string;replyTo?:string} : undefined;
+  const labels:Record<string,string>={queued:"Queued · not sent",submitted:"Submitted · delivery not confirmed",delivered:"Delivered",rejected:"Not delivered",uncertain:"Delivery unconfirmed",replied:"Reply received"};
+  return <div className="rich p-3" aria-label="Colleague communication">
+    <p className="text-sm font-medium">{receipt?receipt.senderName+" to "+receipt.recipientName:"Message to a colleague"}</p>
+    <p className="text-muted-foreground text-xs" role="status">{receipt?labels[receipt.status]??"Delivery unconfirmed":status.type==="running"?"Sending…":"Delivery unconfirmed"}{receipt?.replyTo?" · Reply":""}</p>
+    {typeof (receipt?.message??args.message)==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{String(receipt?.message??args.message)}</p>}
+  </div>;
+}
+
 function ComputerActivityLink() {
   const id = useAuiState(s => s.threadListItem.remoteId);
   const { openPanel } = useNav();
@@ -171,6 +182,7 @@ export const generativeToolkit = defineToolkit({
     },
   }),
   computer_use_call: { type: "backend", render: ComputerActivityLink },
+  message_coworker: {type:"backend",display:"standalone",render:CoworkerMessageReceipt},
   render_chart: chartEntry,
   present: presentEntry,
   prompt_user: { ...promptUser, render: OwnerPrompt },

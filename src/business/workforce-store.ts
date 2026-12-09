@@ -7,6 +7,11 @@ export type WorkforceConnection = PoolClient;
 export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
 export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
 export type Owner = { userId: string; businessId: string };
+export type ColleagueReceipt = {
+  messageId: string; senderId: string; senderName: string; recipientId: string; recipientName: string;
+  nativeItemId: string | null; direction: "incoming" | "outgoing";
+  status: "queued" | "submitted" | "delivered" | "rejected" | "uncertain";
+};
 export type Employee = {
   id: string;
   business_id: string;
@@ -358,6 +363,24 @@ export class WorkforceStore {
       [...requestKeys(request), recipientId, digest],
     );
     return inserted.rowCount === 1;
+  }
+
+  /** Read-only presentation join over the existing colleague delivery receipts (#60).
+   * Scope both employees to the owner; an owner-entered lookalike cannot match the native item ID. */
+  async colleagueReceipts(owner:Owner,employeeId:string,sessionId:string,outgoing:string[],incoming:string[],connection:WorkforceConnection) {
+    if (!outgoing.length && !incoming.length) return [];
+    return (await connection.query<ColleagueReceipt>(
+      `select r.request_id::text as "messageId",r.requester_id::text as "senderId",sender.name as "senderName",
+        r.recipient_id::text as "recipientId",recipient.name as "recipientName",r.native_id as "nativeItemId",
+        case when r.message_source_session_id=$4 and r.requester_id=$3 then 'outgoing' else 'incoming' end as direction,
+        r.message_status as status
+       from aicafe_workforce.work_requests r
+       join aicafe_workforce.employees sender on sender.id=r.requester_id and sender.business_id=r.business_id and sender.authorized_by=$2
+       join aicafe_workforce.employees recipient on recipient.id=r.recipient_id and recipient.business_id=r.business_id and recipient.authorized_by=$2
+       where r.business_id=$1 and r.kind='message' and
+         ((r.requester_id=$3 and r.message_source_session_id=$4 and r.request_id::text=any($5::text[]))
+           or (r.recipient_id=$3 and r.message_target_session_id=$4 and r.message_status='delivered' and r.native_id=any($6::text[])))`,
+      [owner.businessId,owner.userId,employeeId,sessionId,outgoing,incoming])).rows;
   }
 
   async workRequest(connection: PoolClient, request: WorkRequest) {
