@@ -569,3 +569,11 @@ it("keeps the native root message and widget identity across interleaved child e
   const early: ConversationItem = {...child,id:"root-progress",turn_id:"root",phase:"commentary"};
   expect(containingWidget(toAssistantMessages({...live,items:[owner,early,task,secondTask,child,widget,secondChild]}))).toMatchObject({id:"turn:root"});
 });
+
+
+test("native required actions expose a blocking question even before the item-done event", () => {
+  const prompt: ConversationItem = { id: "item", call_id: "call", type: "function_call", turn_id: "root", name: "prompt_user", status: "in_progress", arguments: { _type: "Button", label: "Continue" } };
+  const history: ConversationHistory = { ...initial, status: "requires_action", activeTurnId: "root", promptActions: [{ callId: "call", turnId: "root" }], items: [prompt] };
+  expect(toAssistantMessages(history)[0]).toMatchObject({ status: { type: "requires-action" }, content: [{ toolCallId: "call", artifact: "prompt_pending" }] });
+  expect(toAssistantMessages({ ...history, promptActions: [] })[0].content[0]).not.toHaveProperty("artifact", "prompt_pending");
+});

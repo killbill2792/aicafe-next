@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { toJSONSchema } from "assistant-stream";
 import {
-  JSONGenerativeUI, buildPresentParameters, defaultGenerativeUILibrary, type GenerativeUILibrary,
+  JSONGenerativeUI, defaultGenerativeUILibrary, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 
 /**
@@ -31,11 +31,11 @@ const present = tools.present();
 const promptUser = tools.promptUser();
 
 /** The `present` tool's contract, served by the business MCP server: show a composed UI and continue. */
-export const presentTool = { name: "present", description: present.description ?? "", parameters: buildPresentParameters(employeeComponentSchemas) };
+export const presentTool = { name: "present", description: present.description ?? "", parameters: present.parameters };
 
 /** The `prompt_user` tool's contract, a native function tool: ask the owner through composed UI. The employee keeps
  * working, and the owner's answer returns as the call's native tool result. */
-export const promptUserTool = { name: "prompt_user", description: promptUser.description ?? "", parameters: buildPresentParameters(employeeComponentSchemas) };
+export const promptUserTool = { name: "prompt_user", description: promptUser.description ?? "", parameters: promptUser.parameters };
 
 // Provider-neutral tools from upstream. Each authorized conversation restores
 // its native registry from provider-owned items; no parallel widget store.

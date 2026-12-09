@@ -91,9 +91,9 @@ export type ConversationHistory = {
 
 /** Native required_actions is authoritative for blocking prompts. Older async sessions retain their original lifecycle. */
 export function pendingPrompt(item: ConversationItem, activeTurnId: string | undefined, actions?: ConversationHistory["promptActions"]): item is OwnerPrompt {
-  return item.type === "function_call" && item.name === "prompt_user" && item.status === "completed"
+  return item.type === "function_call" && item.name === "prompt_user"
     && !!item.call_id && !!item.arguments && item.output === undefined
-    && (actions !== undefined ? actions.some(action => action.callId === item.call_id && action.turnId === item.turn_id) : item.turn_id === activeTurnId);
+    && (actions !== undefined ? actions.some(action => action.callId === item.call_id && action.turnId === item.turn_id) : item.status === "completed" && item.turn_id === activeTurnId);
 }
 
 /** Pure browser preview may return only while its native call is still live.

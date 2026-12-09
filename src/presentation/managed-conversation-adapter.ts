@@ -293,8 +293,8 @@ function assistantParts(
     const client = prompt || preview;
     const result = output === undefined && client && call_id ? answered[call_id] : output;
     const missingResult = result === undefined && !client && status !== "in_progress";
-    const promptState = prompt && result === undefined && status !== "in_progress"
-      ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : "prompt_pending") : "prompt_closed"
+    const promptState = prompt && result === undefined
+      ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : "prompt_pending") : status !== "in_progress" ? "prompt_closed" : undefined
       : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
     // Native widgets read initial state at mount. Wait for the existing authorized snapshot.
