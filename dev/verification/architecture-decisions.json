@@ -10329,7 +10329,7 @@
           "observation": "71 actual upstream-generated definitions with 11 source checksums and 3 documented gaps."
         },
         {
-          "path": "dev/verification/architecture-decisions.json",
+          "path": ".github/workflows/development-verification.yml",
           "observation": "Exact 42-candidate architecture inventory from run 48211310644, not fabricated fingerprints. First candidate failed only the architecture evidence gate before product tests; reconciled exact inventory without weakening gate."
         }
       ],
