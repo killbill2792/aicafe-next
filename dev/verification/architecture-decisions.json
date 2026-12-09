@@ -10017,7 +10017,7 @@
     },
     {
       "id": "native-owner-friendly-browser-permission-dec8",
-      "title": "Reuse native Assistant UI approval labels and verify the final native reply",
+      "title": "Native conversation presentation consolidation and acceptance",
       "owner": "presentation",
       "evidence": [
         {
@@ -10039,6 +10039,26 @@
         {
           "path": "src/presentation/hosted-computer.tsx",
           "observation": "Deleted permission-grant.tsx is absent from the final tree; CI inventory 48131931749 records deletion and both removed external import occurrences. Neutral acknowledgment does not imply credentials were supplied on cancel. Browser checks on final head remain pending."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Project saved native form results to answered interaction values; required action may precede saved call, using same native call and turn identity. Regression tests added, not yet executed on this head."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Use original turn IDs for file and approval cards; historical sign-in receipt hides stale pending card and never exposes credential fields."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Open individual artifacts directly and distinguish versions by provider metadata."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Mobile glow adjustment uses existing composer styling; mobile screenshot validation pending."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Render verified colleague receipt labels and handle native chart data without a duplicate renderer."
         }
       ],
       "changes": [
@@ -10050,7 +10070,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "524adf09d7c273064ed67f9eb12fe5b17f8d6f9ec3ff41c7c14446ec7859d6c2",
-          "after": "9ecca98aec14efe318aef63d45b95ce46fe6eb70defccb592216ec953d23fd35"
+          "after": "4992e4780292ff7d82727dee54c4cab6ff87093945bfebd6e60198753aa133a8"
         },
         {
           "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
@@ -10068,9 +10088,54 @@
           "after": null
         },
         {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "6f896045070453d2b5ddafdebad7c16587066d0d0e3211ba152fb43ad0923531",
+          "after": "8453208b8249bd8b3b890e501f43a0745e174ca587f6bbbddca467d7c51f47ea"
+        },
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "f4e2acf2572b056af4ad2dae88c5cb5466c03531150f1fb26877b2ae49b1a4a4",
+          "after": "770d92ad75ec905c982cfd1f364bd773e010ee0c479a54234d93f891368291fd"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "0d6f0efda587cd924e067e159595ea1a03724938cad4c37b75119e5c478e6b22",
+          "after": "2891218b2f47098f5f7eec67e17d5d22c01ade9cebb0d2d3d8c7c223d4117fc5"
+        },
+        {
           "id": "artifact:src/presentation/hosted-computer.tsx",
           "before": "b74e88400552a2d299038c2590a16a79f4875fef3557e95e530785b6c39fd582",
-          "after": "300e03467d1a47c7e093ec3ff27f9e48a45b1ec5ca4ff4fc4bfd486d10565e72"
+          "after": "d6937e346e171648cc703ff9ad95ccb7dbb44dd016089ce7173ad212fe879586"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "68dfbfb273984f00458c5872bd6e9d064d73264240fc2a979a0a8400bb3b38ca",
+          "after": "eb7f8fa61a27e531ba99ddf00979123eb901ffe1643ad255e30f75fa7ab68752"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "3f39ea88e0b3b1e1ae2c56e4c27a15965719d1f4688e7441da793725a79ff75a",
+          "after": "4d5c1abedf5e509f0f6dd721d5fb399ad6ab49f2ca1bd4610487f299574deac8"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "1f58c0376c81e772d8ceedd0a0d18cbcef62bc1304d0684038b357f095581013",
+          "after": "fdc3bba203cae903db77f6e3d2eb836386454408605dd72b124bf0963c2c19ae"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "5065ec9baf01da3bb9d74243cc57361cb9ceef7623b756df7ee5e87d252d0e6b",
+          "after": "caf612ab8e0140a40e167034c3aef11bbea7868b956f03870efd8ec3e477c020"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "26d0daea8308ff7e880f3069d000f6ce83060fc7782fae30ec48b0f7ab9891b9",
+          "after": "4ba80bb49b510988ad5d710bb71ea67e79d451223946465ce3ab72b2e59bf465"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "041c3cacfe03953f65c26ece3c1aa38cf467896bd9e0c6eb38e0542acff6dfe4",
+          "after": "48742d0a4ca4e1a4f16d30ad039c32b3d8e562fbd07b5bad682e8a74671e032d"
         },
         {
           "id": "external-interface:presentation:lucide-react",
@@ -10083,12 +10148,32 @@
           "after": "0eeb8915a2f21bf4a76af9f9756880e7c0acf884007785f71129f9cda2181ce2"
         },
         {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "10ef7e00f16a2b3a5159ec0c83446c5bfb08abfade76670544db79d4185bde66",
+          "after": "34c5c86549fc53e4d69cfaeed49a882dcf6e2167a37a2d9e836a2dbd4c8df998"
+        },
+        {
+          "id": "transport:src/presentation/workspace.tsx",
+          "before": "935252317daeb61ad42fa2ad9c7902d4a882aa4603f32948396992c026bc5161",
+          "after": "94ad808b6b43b5c77116c6ae8d5e3a9e7b5c8bb997f09487fa696346e7ad352a"
+        },
+        {
           "id": "unclassified-artifact:src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
           "before": "420db54d2945789cf24ca8bfd5412c10dafa82c99105585c05926c85c6b598eb",
           "after": "18a138a7455f8f62da1d70ca505c4fd7aa13e61842e7769b088c099234354a8e"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "b414774dc77cdc7b576fe87554fca20aabf7404630b7d6764ef61df340af6180",
+          "after": "e7d2285e4db8437b61a52f0c53688ae5256a8136a74d5d46f62bca7082a59722"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "c83829fef30e3d5966b230006ccdd39db183e29ab64db12bf2d2e75aa88af7d4",
+          "after": "982387d13e0ff13a8f4278e313d6fcd1da473bc7152726fc7413456195848909"
         }
       ],
-      "necessity": "PR #54 screenshots show technical Allow origin/Deny wording and a completion capture with the Stop button still active. Reuse the already vendored Assistant UI ApprovalCard and its label props in the existing BrowserRequest, preserving the exact native browser_origin_access approve/deny responses, requester, destination, reason and no permanent grant. Retire the redundant active PermissionGrant presentation path; no new component, service, approval store, tool, schema, permission or dependency. The exact-head mobile reconnect screenshot on run 48078187292 shows no clipping of the new user message; add a visibility regression rather than speculative custom viewport logic. Test fixtures remain non-runtime. Owner explicitly requested full deletion, so remove the now-unreferenced permission-grant.tsx rather than keeping dormant duplicate code; update current capability documentation. Codex P2 found cancellation could be mislabeled as credential submission; use the existing ApprovalCard's neutral acknowledgement for either native sign-in answer.",
+      "necessity": "PR #54 screenshots show technical Allow origin/Deny wording and a completion capture with the Stop button still active. Reuse the already vendored Assistant UI ApprovalCard and its label props in the existing BrowserRequest, preserving the exact native browser_origin_access approve/deny responses, requester, destination, reason and no permanent grant. Retire the redundant active PermissionGrant presentation path; no new component, service, approval store, tool, schema, permission or dependency. The exact-head mobile reconnect screenshot on run 48078187292 shows no clipping of the new user message; add a visibility regression rather than speculative custom viewport logic. Test fixtures remain non-runtime. Owner explicitly requested full deletion, so remove the now-unreferenced permission-grant.tsx rather than keeping dormant duplicate code; update current capability documentation. Codex P2 found cancellation could be mislabeled as credential submission; use the existing ApprovalCard's neutral acknowledgement for either native sign-in answer. Place artifact and browser-request cards at the originating response; reuse direct profile artifact opening, native dialog focus, scoped mobile beam CSS, native answered form interactions and verified colleague metadata. No independent conversation or execution store.",
       "capabilities": [
         "conversation-presentation",
         "managed-tools-and-delegation",
@@ -10096,19 +10181,139 @@
       ],
       "nativeAlternatives": [
         {
-          "name": "Existing Assistant UI Approval Card",
-          "reference": "https://github.com/assistant-ui/assistant-ui/tree/51009a7c86704c6f3d75ada114f9636780402e14/packages/ui/src/components/react/assistant-ui",
-          "result": "Existing allowOnceLabel/denyLabel and callback props replace the redundant permission renderer; no second UI state or indefinite grant."
+          "name": "Assistant UI native renderer and interactions",
+          "reference": "https://www.assistant-ui.com/docs",
+          "result": "Native tool-call identity, action dispatch, message grouping and recorded interaction values; existing UI components remain the presentation authority."
         },
         {
-          "name": "OpenAI native browser authorization",
+          "name": "OpenAI Agents API session items and required actions",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
-          "result": "Keep exact native approve/deny and sign-in responses; no alternate policy or execution."
+          "result": "Use provider turn/call IDs, pending requests, sign-in request/result history, and artifact identities; do not invent historical grants or duplicate tool execution."
         }
       ],
-      "ownership": "Assistant UI owns presentation. OpenAI native required actions own browser permission and execution; existing application authorization and secure credential handoff remain. React and Lucide external-interface fingerprints change solely because the deleted component no longer imports either; no new package or authority.",
-      "replacementImpact": "Delete redundant local adapted renderer; existing ApprovalCard remains the single website and sign-in card. Existing React and Lucide dependencies remain required by other active native components. No storage, credential, schema or cross-block changes.",
-      "authorization": "Owner explicitly requested full removal of redundant custom code, native replacement and owner-friendly language in the December 8 follow-up to #54."
+      "ownership": "Assistant UI owns rendering, grouping, form and dialog behavior; provider records own execution and result state. CSS-only glow uses existing animation. Existing presentation routes open authorized artifacts.",
+      "replacementImpact": "Removed PermissionGrant and global file/approval trays; preserve only the originating native turn card. Reuse native tool results for answered controls. No new dependencies or production deployment.",
+      "authorization": "Owner explicitly requested #56 remaining implementation using minimal native connectors and removal of superseded paths on December 9."
+    },
+    {
+      "id": "native-conversation-result-projection-dec9",
+      "title": "Project native required action and verified receipt evidence",
+      "owner": "application",
+      "evidence": [
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Native required_actions supplies exact function arguments until saved call arrives; credential-safe browser sign-in receipt metadata and native artifact timestamps; incoming colleague attribution requires exact native delivered item ID, outgoing requires successful matching native tool result and receipt."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Regression cases distinguish verified input from lookalike owner text and reject failed duplicate request. Tests pending."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Reuse native schema definition instead of duplicating schema construction."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "e35ab608e82eadb38216332f24882cee3f4dded920c651df162e7efaad51a7aa",
+          "after": "89be863a3a91b11e1c72a6e10cdfbc84f32609cd9d59565f85618d54a83a6780"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "3ff7fefc90e1427ab161d917980758529dc8076d4da336d207075e7c7538a9e9",
+          "after": "781a2a0ccc76d76d9e3cd08e9f3b5b82397e45c8ddc2cb27228835445dbd286a"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "46f4d61cc8e7e40493fe7f0cc760b1ed825312a21f756bc38bc5f6e62baf39aa",
+          "after": "fbf17ecd03ce4ab6bd13e1167fd99eefdd1ad912f190a58ad148cca1377c40ea"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "4b4e9d3d6694026b831cd64f291d45dbc271ba812dfc69915e16c665a549b4de",
+          "after": "5cec580dc6ce1a5839a836373b6e3c964d0e5a10db2882a075fe2a3e72db6366"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "373faf5304b98f3532ce7e185c9ecd1ed890dad1dbc1463385fcd8afbc5fd40f",
+          "after": "f711f72714ae6ca776e6a261aafaeccfee4bff1b1600fa62138231a0686d4de3"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "88ff32151fedccd95bff2c5fbf88dd3ee2f9847c8d63f7ff1c4adc060c048bf5",
+          "after": "b0105e6da0c9903d3021e5a81b607264160360d3dba76982bd397f33d905f272"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "140a239be39b13058e8df8bf6084da7244d1ddf2b312ae2e8c1ee74b50ccc943",
+          "after": "bccaaffeb230e69d24cb88d37e83c586a2de45cdf379b35d6e180e8d093d9603"
+        }
+      ],
+      "necessity": "Make native evidence sufficient for durable owner presentation without storing another transcript. OpenAI does not expose durable origin/MCP approval result items in pinned SDK; no fabricated receipt.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI native renderer and interactions",
+          "reference": "https://www.assistant-ui.com/docs",
+          "result": "Native tool-call identity, action dispatch, message grouping and recorded interaction values; existing UI components remain the presentation authority."
+        },
+        {
+          "name": "OpenAI Agents API session items and required actions",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
+          "result": "Use provider turn/call IDs, pending requests, sign-in request/result history, and artifact identities; do not invent historical grants or duplicate tool execution."
+        }
+      ],
+      "ownership": "Application projects provider data and joins authorized business receipt evidence. Provider remains source of turn, action and artifact identity.",
+      "replacementImpact": "No new tool endpoint or execution path. Existing native result POST remains unchanged. No credential values in the historical projection.",
+      "authorization": "Owner explicitly requested #56 remaining implementation using minimal native connectors and removal of superseded paths on December 9."
+    },
+    {
+      "id": "existing-colleague-receipt-read-dec9",
+      "title": "Read existing coworker delivery receipts for presentation",
+      "owner": "business",
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Read-only scoped join to existing work_requests receipt rows, no new table, queue, or write path. The #60 receipt schema is on main, not this stacked #54 base; rebase/integration verification is required before merge."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "7ec2ad4bb58672ed98c62fd0ff322bbc2d8763243b0d77db7069053c4618521a",
+          "after": "576e7831761cc99cc10f1616b4d0ddd61204b4482486c934583e1add73fe766a"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "c80c45493e061f4159477cc0305199f08f9d88a08466338cb529aa95c0af317b",
+          "after": "2a8f572778af7c36b749926f9fd2aac76f898586d276fff518cdc5b85c47b188"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "6e6b2037da495bd12a0d1a0ee2b02b80834f32c9ec5cab4be7c6f3f340e576a9",
+          "after": "8059b5a6e794525d09569e55db61038f6e26ecdb93ca6cc403b7e8d677118520"
+        }
+      ],
+      "necessity": "Verified employee attribution needs the authoritative #60 delivered native item ID and request ID, rather than trusting arbitrary transcript text.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI managed session items",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Native item IDs identify delivered messages; existing business receipt binds them to verified sender and recipient. Provider transcript alone does not establish this authorization relationship."
+        }
+      ],
+      "ownership": "Business owns the existing receipt rows; application owns read projection only. #60/#70 owns coworker transport and receipt lifecycle.",
+      "replacementImpact": "Reuse existing receipt schema; no parallel storage or transport. Requires current main integration.",
+      "authorization": "Owner explicitly requested #56 remaining implementation using minimal native connectors and removal of superseded paths on December 9."
     }
   ]
 }
