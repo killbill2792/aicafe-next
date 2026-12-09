@@ -298,7 +298,7 @@ test("a recurring native required action creates a routine only after Add; Dismi
     await deleteHold.unroute();
   }
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Work", exact: true })).toBeVisible();
+  await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: "Morning trading check" })).toBeVisible();
   await expect(row).toHaveCount(0);
 });
 
@@ -790,18 +790,34 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
 });
 
 test("closes a native owner question when the turn is cancelled", async ({ page }, testInfo) => {
-  test.skip(!desktop(testInfo));
-  await signIn(page);
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const waitingCount = async () => {
+    const heading = (await page.locator(".lede b").textContent()) ?? "";
+    const count = heading.match(/^(One|\d+) decisions? needs? you\./);
+    return count ? Number(count[1] === "One" ? 1 : count[1]) : /all caught up|Nothing needs you/i.test(heading) ? 0 : -1;
+  };
+  await expect.poll(waitingCount).toBeGreaterThanOrEqual(0);
+  const before = await waitingCount();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Ask which day I want deliveries checked");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const answer = page.getByRole("button", { name: "Tuesday", exact: true });
   await expect(answer).toBeEnabled();
   // Exercise the same outstanding native question on the other surfaces,
   // including a reopened thread, before cancellation settles it.
-  await page.locator(".nav-item", { hasText: "Work" }).click();
+  await page.goto(url() + "/#work");
   const pending = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" });
   await expect(pending).toHaveCount(1);
+  await page.goto(url() + "/");
+  await expect.poll(waitingCount).toBe(before + 1);
+  await page.reload();
+  await expect.poll(waitingCount).toBe(before + 1);
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await expect(page.locator(".rail .emp-item", { hasText: "Luna" })).toContainText("Waiting for you");
   await page.locator(".rail .emp-item", { hasText: "Luna" }).click();
+  await expect(page.locator(".profile-hero [role=status]")).toContainText("Waiting for you");
   await page.locator(".pulse-row button", { hasText: "Needs you" }).click();
   await expect(page.locator(".lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(1);
   await page.locator(".lrow", { hasText: "Which day should I verify deliveries?" }).click();
@@ -828,6 +844,8 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await expect(answer).toBeDisabled();
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(0);
+  await page.goto(url() + "/");
+  await expect.poll(waitingCount).toBe(before);
 });
 
 test("recovers a native question whose generated form cannot submit", async ({ page }, testInfo) => {

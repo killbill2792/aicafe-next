@@ -10895,13 +10895,26 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Extended existing synthetic routine and employee journey with edit/delete/removal confirmed before held catalog GET, reload persistence, and native question across Work/Profile before cancel; no extra suite or production mutation."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Existing WebKit invocation now exercises the existing pause and native question status journeys, no additional CI job or runtime."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Desktop and mobile browser journey asserts native owner decision count, Work and Profile row, sidebar status, reload and authoritative cancellation; exact-head run pending."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709",
-          "after": "365ac7ea1e072343654b534d9c2b97930c6c6c9bc8df0084251e42452abe35ac"
+          "after": "24d49eaefaac91af9e6e86a9bd0584b2d2ead8475c003f0a297db55a74cba203"
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "a22a63405d541b0f2c9c85db60d5184d574b52c0d35479a760a54da6f8520205",
+          "after": "3a0180af918a81224cde77479bb28233699d2039aa17f484542f445af03e1090"
         }
       ]
     },
@@ -11036,6 +11049,14 @@
         {
           "path": "src/presentation/workspace-data.test.ts",
           "observation": "Tests unrelated history failure and delayed catalog with accepted result; exact-head tests pending."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Removed existing synthetic completion flash after input acknowledgement; employee mood now reflects native pending/working/paused state."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Team/sidebar activity uses existing shared employeeMood; incomplete profile does not claim Ready for work."
         }
       ],
       "changes": [
@@ -11052,12 +11073,12 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "0c404806382ef17ac1bfea60ec856a5a3f52e769725ff98127472677a61dfb91",
-          "after": "0afae9a07387e3568cc450c85ebcb70c33cdd6de120b25a3a6df8b76a0bfd4e7"
+          "after": "714519792768a197f069c4fae5c3dde4b27cb25e9bf7a28dfa880ecfc24fa7a8"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "17ee737a2f9fb1f7d84140e244b296aca19bf410c872abcdc8ca0ba389c8f4a2",
-          "after": "6a38aff80e7aa8f9ae766040c869cce018f449151f22c352e954e15ebe459685"
+          "after": "e04925eb4fc68b8e439798de1e3f76edde5574afc82b312e92d9cc0a9fb5e2b5"
         },
         {
           "id": "artifact:src/presentation/work.tsx",
@@ -11077,7 +11098,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "8ef130b164f0e9103dc11e6b4e07ccc2be2299d5ee3ae5cd9a0e8885857f94ca",
-          "after": "919f279105e9ccf31ea395a14ae41a5b75ac77adcb12d59dfc3b13636d2c0860"
+          "after": "7c25fde87cc37c6ecfa0d5b2f6949ff4ae6a2d35f2c8a90d7086893ea2ac8a41"
         },
         {
           "id": "native-capability-candidate:src/presentation/workspace.tsx",

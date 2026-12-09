@@ -484,7 +484,6 @@ function useWorkspaceState(account: Account) {
     loaded: false, failure: null, startupFailure: null, catalog: "unavailable", historyGaps: [], superseded: [], routineGaps: [], business: null, employees: [], conversations: [], routines: {}, histories: {},
   });
   const histories = useRef(new HistoryCache());
-  const [flashes, setFlashes] = useState<Record<string, number>>({});
   // This describes the outstanding owner request, not a provider execution state.
   const [employeeStatePending, setEmployeeStatePending] = useState<Record<string, "active" | "paused" | undefined>>({});
   const [seen, setSeen] = useState<Record<string, number>>(() => readLocal("aicafe:seen", {}));
@@ -609,15 +608,6 @@ function useWorkspaceState(account: Account) {
     return load();
   }, [load]);
 
-  const flash = useCallback((employeeId: string) => {
-    setFlashes((f) => ({ ...f, [employeeId]: Date.now() }));
-    setTimeout(() => setFlashes((f) => {
-      const next = { ...f };
-      delete next[employeeId];
-      return next;
-    }), 3600);
-  }, []);
-
   // Answers the provider accepted, until saved history shows their native results.
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -638,12 +628,10 @@ function useWorkspaceState(account: Account) {
     }
     const response = await postNativeToolResult(fetchAuthorized, conversationEndpoint(conversationId), call.call_id, call, output);
     if (!response.ok) throw new Error("Your answer was not confirmed. Try again.");
-    const conversation = state.conversations.find((c) => c.id === conversationId);
-    if (conversation) flash(conversation.employee.id);
     // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
     setAcknowledged((current) => new Set(current).add(nativePromptKey(conversationId, call.turn_id, call.call_id)));
     invalidate(conversationId);
-  }, [decisions, flash, invalidate, fetchAuthorized, state.catalog, state.conversations]);
+  }, [decisions, invalidate, fetchAuthorized, state.catalog]);
 
   const creating = useRef(new Map<string, string>());
   const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"], files?: File[]) => {
@@ -720,11 +708,10 @@ function useWorkspaceState(account: Account) {
   const employeeMood = useCallback((employee: EmployeeSummary, openThread?: { employeeId: string; running: boolean; awaitingReply: boolean }): AvatarState => {
     if (employee.state === "paused") return "paused";
     if (pending.some((p) => p.employeeId === employee.id)) return "needs";
-    if (flashes[employee.id]) return "done";
     if (openThread?.employeeId === employee.id && openThread.running && openThread.awaitingReply) return "thinking";
     if (state.conversations.some((c) => c.employee.id === employee.id && (c.status === "in_progress" || c.status === "requires_action"))) return "working";
     return "idle";
-  }, [flashes, pending, state.conversations]);
+  }, [pending, state.conversations]);
 
   /** A stable label: standing work is named by its opening finding. */
   const titleOf = useCallback((c: ConversationSummary) => {
@@ -743,7 +730,7 @@ function useWorkspaceState(account: Account) {
   // Routines and gaps are exposed only with their certainty, so no surface can mistake unknown for empty.
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, flash, respond, startConversation, employeeMood,
+    ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, startConversation, employeeMood,
     historyAvailable: (id: string) => state.catalog === "confirmed" && !!state.histories[id]
       && !state.historyGaps.includes(id) && !state.superseded.includes(id),
     refresh: load, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,

@@ -8,12 +8,15 @@ import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 
 function activity(data: ReturnType<typeof useWorkspace>, e: EmployeeSummary) {
-  if (e.state === "paused") return "Paused";
+  const mood = data.employeeMood(e);
+  if (mood === "paused") return "Paused";
+  if (mood === "needs") return "Waiting for you";
   if (e.state === "provisioning") return "Getting set up";
   if (e.autonomous && !e.conversationId) return e.role + " · Standing work not started";
-  const running = data.conversations.find((c) => c.employee.id === e.id && (c.status === "in_progress" || c.status === "requires_action"));
-  if (running) return "Working on " + data.titleOf(running);
-  if (data.pending.some((p) => p.employeeId === e.id)) return "Waiting for you";
+  if (mood === "working") {
+    const running = data.conversations.find((c) => c.employee.id === e.id && (c.status === "in_progress" || c.status === "requires_action"));
+    return running ? "Working on " + data.titleOf(running) : "Working";
+  }
   return e.role;
 }
 export { activity as employeeActivity };
@@ -165,7 +168,7 @@ export function Profile({ id }: { id: string }) {
   });
   const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");
   const statePending = data.employeeStatePending[id];
-  const moodLine = { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: employee.state === "provisioning" ? "Getting set up" : "Ready for work" }[mood];
+  const moodLine = { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: employee.state === "provisioning" ? "Getting set up" : unread ? "Status not confirmed" : "Ready for work" }[mood];
   const style = { maxWidth: 600, "--emp": look.accent } as CSSProperties;
 
   async function run(label: string, operation: () => Promise<unknown>, pendingLabel?: string) {
