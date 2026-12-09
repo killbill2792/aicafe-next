@@ -21,7 +21,8 @@ export function useWorkRows() {
       : p.kind === "approval" ? "Waiting for your approval to continue" : "Waiting for your answer";
     rows.push({ key: "p" + pendingKey(p), s: "needs", title: pendingTitle(p), why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
   }
-  for (const c of data.conversations) {
+  // Work spans employees and both session types. The catalog's order does not represent recency.
+  for (const c of data.conversations.toSorted((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0))) {
     if (c.status === "in_progress" || c.status === "requires_action") {
       rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Waiting for you" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs && !data.pending.some((p) => p.conversationId === c.id)) {

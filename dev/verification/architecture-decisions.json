@@ -10872,6 +10872,40 @@
           "after": "8278dd04b3844b56c4d977bb01f3cfaaae690693da8550f1511d7c044cf745ac"
         }
       ]
+    },
+    {
+      "id": "presentation-work-activity-order",
+      "title": "Order Work conversation activity by latest confirmed timestamp",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "The signed-in app showed older Work entries above newer entries because Work projected the catalog sequence as-is. The Work view now sorts a copy using the existing lastActiveAt field. No provider, public contract, renderer, dependency, or catalog state changes.",
+      "evidence": [
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "The Work projection uses the same existing activity field as Home to order sessions across employees and session types."
+        },
+        {
+          "path": "src/presentation/work.test.tsx",
+          "observation": "Rendered regression covers interleaved work and conversation entries across employees. Before the correction the oldest entry appeared first. The sorted view leaves the shared catalog order intact."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "fa254499f61a27d39879365c4c1df48970d82788f7acbcead48c98dffd3234bf",
+          "after": "3b12b676a8905fcc948251c7695068a9be263c8a520e9124b470ea124a797029"
+        },
+        {
+          "id": "artifact:src/presentation/work.test.tsx",
+          "before": null,
+          "after": "05cc82307f35b0af70ca5fea281f2f3ee52ecfbe8c66cc3b5eaf6530ae6e6642"
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "e23ac6d6df15482e9cb562058b3ad6465ef3914b7e128863958589a591c291c1",
+          "after": "c739b0f91c94a0f280262678df9eb5c42db502cf357cbf58ebf5a98ad6cfacf1"
+        }
+      ]
     }
   ]
 }

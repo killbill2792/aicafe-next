@@ -292,6 +292,11 @@
       "reason": "Vitest unit tests for presentation-derived owner decisions, schedules and avatar defaults."
     },
     {
+      "path": "src/presentation/work.test.tsx",
+      "role": "test",
+      "reason": "Vitest rendering regression for Work activity ordering. The application does not import this file."
+    },
+    {
       "path": "src/presentation/rich.test.tsx",
       "role": "test",
       "reason": "Vitest unit tests for generative UI components: readable fallbacks for incomplete drafts and choices, and charts beyond the palette rendered as tables."
