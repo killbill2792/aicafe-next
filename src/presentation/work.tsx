@@ -123,10 +123,12 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
   async function run(label: string, init: RequestInit & { json?: unknown }) {
     setBusy(true);
     try {
-      await data.mutate(path, init);
+      await data.changeRoutine(employeeId, routineId, init);
       nav.toast(label);
+      return true;
     } catch (error) {
       nav.toast(error instanceof Error ? error.message : "That didn't work. Try again.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -165,7 +167,7 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
           ? <button className="btn" disabled={busy} onClick={() => run("Routine resumed", { method: "PATCH", json: { operation: "resume" } })}><Icon n="play" sm />Resume</button>
           : routine.status === "active" ? <button className="btn" disabled={busy} onClick={() => run("Paused. Future scheduled deliveries are on hold.", { method: "PATCH", json: { operation: "pause" } })}><Icon n="pause" sm />Pause</button> : null}
         {confirm
-          ? <><button className="btn danger sm" disabled={busy} onClick={async () => { await run("Routine deleted", { method: "DELETE" }); nav.openPanel(null); }}>Delete routine</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></>
+          ? <><button className="btn danger sm" disabled={busy} onClick={async () => { if (await run("Routine deleted", { method: "DELETE" })) nav.openPanel(null); }}>Delete routine</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></>
           : <button className="btn danger ghost" onClick={() => setConfirm(true)}>Delete</button>}
       </div>
       {routine.status !== "completed" && routine.instructions !== undefined && (

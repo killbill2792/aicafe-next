@@ -316,7 +316,6 @@ export async function initializeWorkspace(request: Request): Promise<string | nu
 export async function readWorkspace(
   request: Request,
   histories: HistoryCache,
-  confirmedRoutines: Record<string, RoutineSummary[]>,
   base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] }; started?: number },
 ) {
   const started = base?.started ?? histories.begin();
@@ -330,11 +329,10 @@ export async function readWorkspace(
   const routineGaps: string[] = [];
   for (const e of team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused"))) {
     try {
-      routines[e.id] = confirmedRoutines[e.id] = (await request<{ routines: RoutineSummary[] }>(endpoints.employee(e.id) + "/routines")).routines;
+      routines[e.id] = (await request<{ routines: RoutineSummary[] }>(endpoints.employee(e.id) + "/routines")).routines;
     } catch {
-      // An unavailable list is not an empty one: keep what was last confirmed.
+      // Preserve the gap; the existing React state retains the last confirmed list.
       routineGaps.push(e.id);
-      if (confirmedRoutines[e.id]) routines[e.id] = confirmedRoutines[e.id];
     }
   }
   // Every conversation's saved history is read once and refreshed only when its activity changes,
@@ -364,6 +362,15 @@ export async function readWorkspace(
     business: workspace.business, employees: team.employees, conversations: catalog.conversations.map(c => histories.applyNativeStatus(c)), routines, routineGaps, historyGaps, superseded,
     catalog: current ? "confirmed" as const : "refreshing" as const,
   };
+}
+
+/** Merge an authorized read into the single workspace projection. Failed reads
+ * retain previous confirmed lists, and superseded reads cannot replace them. */
+export function mergeRoutineSnapshot(previous: State["routines"], read: Pick<State, "catalog" | "routines" | "routineGaps">): State["routines"] {
+  if (read.catalog !== "confirmed") return previous;
+  const next = { ...read.routines };
+  for (const id of read.routineGaps) if (previous[id]) next[id] = previous[id];
+  return next;
 }
 
 /** Runs `task` one call at a time. Calls made while it runs share one more run afterwards,
@@ -428,7 +435,6 @@ function useWorkspaceState(account: Account) {
     return (text ? JSON.parse(text) : null) as T;
   }, [fetchAuthorized]);
 
-  const confirmedRoutines = useRef<Record<string, RoutineSummary[]>>({});
   const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
@@ -449,8 +455,9 @@ function useWorkspaceState(account: Account) {
           setState((s) => ({ ...s, employees: histories.current.catalogSuperseded() ? s.employees : team.employees, startupFailure: startup.current.failure }));
         }
       }
-      const read = await readWorkspace(request, histories.current, confirmedRoutines.current, { workspace, team, started });
-      setState(s => ({ loaded: true, failure: null, startupFailure: startup.current.failure, ...read, employees: read.catalog === "confirmed" ? read.employees : s.employees, histories: histories.current.snapshot() }));
+      const read = await readWorkspace(request, histories.current, { workspace, team, started });
+      setState(s => ({ ...s, ...(read.catalog === "confirmed" ? read : { catalog: read.catalog, business: read.business }),
+        routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
     } catch (error) {
       // A provider catalog outage must not hide the independently persisted employee list.
       // The already confirmed employee read does not need repeating just
@@ -591,26 +598,48 @@ function useWorkspaceState(account: Account) {
     return created.id;
   }, [changed, request]);
 
-  const mutate = useCallback(async <T,>(path: string, init: RequestInit & { json?: unknown }, onConfirmed?: (result: T) => void) => {
+  // One confirmed-result path for owner mutations; unrelated catalog reads never delay it.
+  const mutate = useCallback(async <T,>(path: string, init: RequestInit & { json?: unknown }, onConfirmed: (result: T) => void) => {
     const result = await request<T>(path, init);
-    const refreshed = changed();
-    if (onConfirmed) onConfirmed(result);
-    else await refreshed;
+    void changed();
+    onConfirmed(result);
     return result;
   }, [changed, request]);
 
-  // Both employee controls project the confirmed API response into the existing
-  // workspace store; a catalog read started before it cannot replace that state.
+  const saveEmployee = useCallback((path: string, init: RequestInit & { json?: unknown }) =>
+    mutate<EmployeeSummary>(path, init, employee => {
+      setState(s => ({ ...s, employees: s.employees.some(e => e.id === employee.id)
+        ? s.employees.map(e => e.id === employee.id ? employee : e) : [...s.employees, employee] }));
+    }), [mutate]);
+
+  const removeEmployee = useCallback((id: string) =>
+    mutate<null>(endpoints.employee(id), { method: "DELETE" }, () => {
+      setState(s => ({ ...s, employees: s.employees.filter(e => e.id !== id),
+        conversations: s.conversations.filter(c => c.employee.id !== id),
+        routines: Object.fromEntries(Object.entries(s.routines).filter(([employeeId]) => employeeId !== id)) }));
+    }), [mutate]);
+
+  const changeRoutine = useCallback((employeeId: string, routineId: string, init: RequestInit & { json?: unknown }) =>
+    mutate<RoutineSummary | null>(endpoints.employee(employeeId) + "/routines/" + encodeURIComponent(routineId), init, result => {
+      setState(s => {
+        if (!s.employees.some(e => e.id === employeeId)) return s;
+        const current = s.routines[employeeId] ?? [];
+        const next = result ? current.some(r => r.id === routineId)
+          ? current.map(r => r.id === routineId ? result : r) : [...current, result]
+          : current.filter(r => r.id !== routineId);
+        return { ...s, routines: { ...s.routines, [employeeId]: next } };
+      });
+    }), [mutate]);
+
+  // Both employee controls consume the same confirmed employee response.
   const changeEmployeeState = useCallback(async (id: string, state: "active" | "paused") => {
     setEmployeeStatePending(s => ({ ...s, [id]: state }));
     try {
-      return await mutate<EmployeeSummary>(endpoints.employee(id) + "/state", { method: "POST", json: { state } }, employee => {
-        setState(s => ({ ...s, employees: s.employees.map(e => e.id === employee.id ? employee : e) }));
-      });
+      return await saveEmployee(endpoints.employee(id) + "/state", { method: "POST", json: { state } });
     } finally {
       setEmployeeStatePending(s => ({ ...s, [id]: undefined }));
     }
-  }, [mutate]);
+  }, [saveEmployee]);
 
   const employeeMood = useCallback((employee: EmployeeSummary, openThread?: { employeeId: string; running: boolean; awaitingReply: boolean }): AvatarState => {
     if (employee.state === "paused") return "paused";
@@ -639,11 +668,11 @@ function useWorkspaceState(account: Account) {
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, flash, respond, startConversation, employeeMood,
-    refresh: load, retryStartup, refreshCatalog: changed, request, mutate, changeEmployeeState, employeeStatePending,
+    refresh: load, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>
-      mutate(endpoints.employee(employeeId) + "/appearance", { method: "PATCH", json: appearance }),
+      saveEmployee(endpoints.employee(employeeId) + "/appearance", { method: "PATCH", json: appearance }),
   };
 }
 

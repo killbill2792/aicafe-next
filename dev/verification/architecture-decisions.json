@@ -10872,6 +10872,157 @@
           "after": "8278dd04b3844b56c4d977bb01f3cfaaae690693da8550f1511d7c044cf745ac"
         }
       ]
+    },
+    {
+      "id": "owner-settings-latency-regression-tests-dec8",
+      "title": "Add browser evidence for immediate owner settings and workspace projections",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "This checkpoint adds only disposable owner-app browser regressions. It holds existing Auth and workspace catalog responses open to expose delayed UI projection and captures the visible state; it adds no runtime code, dependency, provider contract, authority, service, or persisted data.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The new browser cases hold the existing Supabase Auth user update and the existing workforce catalog read open, then assert and capture the UI before those responses are released. The test fixture uses the existing disposable Auth/Agents/PostgreSQL boundaries. Theme and avatar preference reopening and reload also exercised. Held Auth write now exercises closing and reopening the Settings dialog without losing pending state."
+        },
+        {
+          "path": "dev/verification/architecture-decisions.json",
+          "observation": "Dec 9 squashed rebase onto main 7ce1c72786abd9158b53062ca3ff37536895648f; preserved all 90 main decision records and reapplied #55 browser/team hunks without replacing independent main changes. Exact-head checks and review pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709",
+          "after": "56c0a2ff95448fca6ee98c5822d8bafb92c242052cb16fa53090fe4e1e60b5af"
+        }
+      ]
+    },
+    {
+      "id": "owner-settings-native-confirmed-results-dec8",
+      "title": "Use native results and React optimistic preference rendering across owner controls",
+      "owner": "presentation",
+      "necessity": "Exact-head browser run 48085629867 reproduced stale avatar, routine, and Auth settings while unrelated requests were held. The existing optional mutation callback left a second blocking path. Reuse the existing authorized response contract for all mutations and native React optimistic Actions for pending preferences.",
+      "ownership": "Assistant UI retains the existing conversation runtime, OpenAI retains automation and note authority, Supabase Auth retains preferences, and the existing presentation state only projects confirmed provider/application results. No new runtime dependency, API, model, store, policy or scheduling authority.",
+      "replacementImpact": "The workspace public source fingerprint changes because existing Settings invokes a React Action, but no exported Account type or provider contract changes. All existing generic mutation consumers are migrated together; stale catalog refreshes cannot supersede confirmed changes. Supabase rejection reverts the native optimistic view.",
+      "authorization": "Owner's PR 55 instruction to remove redundant custom code and use native capabilities; ordinary implementation within existing architecture.",
+      "capabilities": [
+        "conversation-presentation",
+        "identity-and-session-mapping",
+        "managed-scheduling-and-recovery",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "React useOptimistic and useTransition",
+          "reference": "https://react.dev/reference/react/useOptimistic",
+          "result": "Pinned React 19 already provides pending optimistic display and rollback; use existing Auth subscription rather than a custom pending-state cache."
+        },
+        {
+          "name": "Supabase Auth native update and events",
+          "reference": "https://supabase.com/docs/reference/javascript/auth-onauthstatechange",
+          "result": "Existing Auth emits USER_UPDATED; no duplicate saved preference state or independent storage."
+        },
+        {
+          "name": "OpenAI native automations",
+          "reference": "https://developers.openai.com/api/reference/typescript/resources/beta/subresources/agents/subresources/automations",
+          "result": "Existing workforce route already returns native Automation results for pause/resume/edit; consume that response without replay or custom scheduling."
+        },
+        {
+          "name": "Assistant UI External Store Runtime",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Native chat/thread ownership is preserved; the runtime bridges external application state and does not own employee profile, Supabase preferences or OpenAI automation management."
+        },
+        {
+          "name": "React lifted state",
+          "reference": "https://react.dev/learn/sharing-state-between-components",
+          "result": "Single root theme state and routine projection remove duplicate writers; browser storage is only the existing device preference persistence, not a competing store."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "app/owner-app.tsx",
+          "observation": "React optimistic preference projection and Supabase USER_UPDATED subscription; no duplicate manual confirmed user assignment."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "All confirmed mutation callers use one path; old catalog reads cannot overwrite confirmed routine responses."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Employee creation/profile/appearance/removal and note forgetting use the confirmed result path."
+        },
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "Routine pause, resume, edit and delete use provider-confirmed response; failed deletion keeps detail open."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "New deterministic test checks a superseded read cannot overwrite the confirmed routine fallback. Existing browser regression at test-only head failed four cases; exact implementation head browser and independent review still pending."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Follow-up audit removed duplicate routine ref, duplicate theme hook, and duplicate initial Auth read; retained native external-store adapter and independent authorized overview. Added theme persistence/reopen browser checks and tested pure stale routine projection; new head evidence pending."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Exact-head CI inventory 48133041437 identifies a native-capability candidate from relocating the existing localStorage.setItem theme preference write into the single root theme setter. No new store, key, provider, dependency or authority; the architecture record now includes the exact reported before/after fingerprints."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Native useTransition is lifted above the dialog so pending cosmetic preference actions survive closing/reopening; no additional state tracker or provider mutation."
+        },
+        {
+          "path": "dev/verification/architecture-decisions.json",
+          "observation": "Dec 9 squashed rebase onto main 7ce1c72786abd9158b53062ca3ff37536895648f; preserved all 90 main decision records and reapplied #55 browser/team hunks without replacing independent main changes. Exact-head checks and review pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/owner-app.tsx",
+          "before": "c98b8c9730bf24232f42aaafaea029226d69b8d2e2f365ae6258769c0a729a6e",
+          "after": "e6dff1a460471a3852981f46688d3ccf00cc6e3191959eb9cbcc5c9a5ca3d8fe"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "041c3cacfe03953f65c26ece3c1aa38cf467896bd9e0c6eb38e0542acff6dfe4",
+          "after": "a4a77e890b3ad94bcb31b72a38b3648823a0fa7278ba3aaf86e0daca593e0c9d"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "0c404806382ef17ac1bfea60ec856a5a3f52e769725ff98127472677a61dfb91",
+          "after": "5e0915b100014373a533f1dd940e0ce73487af83b3736bf5fa777ce7dcb9745b"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "17ee737a2f9fb1f7d84140e244b296aca19bf410c872abcdc8ca0ba389c8f4a2",
+          "after": "d0262c23625628911a9cec7c2baf7c4e7adafb773e1d3ad5c2fa6163007a8fc8"
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "e23ac6d6df15482e9cb562058b3ad6465ef3914b7e128863958589a591c291c1",
+          "after": "248f49df280c1a28092c7d8ebed735cf36483567b657982c1ffe17a9b03f97c2"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "d1b384b516880ba95d2281ca1f3bc14b61e3f92d0485f59607f25517ad300302",
+          "after": "d54dd773071ef38cc027b2c4076ff9414f2ed63b4b2f454b09ba83dfd6b39bb4"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "10ef7e00f16a2b3a5159ec0c83446c5bfb08abfade76670544db79d4185bde66",
+          "after": "50077171efbef35e60986209e72dee915b674205a93a68dc3f2c9550f488ba27"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "8ef130b164f0e9103dc11e6b4e07ccc2be2299d5ee3ae5cd9a0e8885857f94ca",
+          "after": "a1816fe2019f2664f17b20829e525b932c41dad547d1fe88035065a96b5f28f5"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace.tsx",
+          "before": "28fd0649563ee71904ea8953fec43fd645c6d5d921e87b763890cb21441c24b8",
+          "after": "b15b9875ebe5be6ea1aad68954009a92d43b15e7f65df678b2d1ee98a009b080"
+        }
+      ]
     }
   ]
 }

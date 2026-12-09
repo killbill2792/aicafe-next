@@ -70,7 +70,7 @@ function AddEmployee({ close }: { close: () => void }) {
     event.preventDefault();
     setBusy(true); setFailure(null);
     try {
-      await data.mutate("/api/workforce", { method: "POST", json: { id, ...form } });
+      await data.saveEmployee("/api/workforce", { method: "POST", json: { id, ...form } });
       nav.toast(`${form.name} joined the team`);
       close();
       nav.go({ name: "employee", id });
@@ -192,7 +192,7 @@ export function Profile({ id }: { id: string }) {
     <div className="scroll"><div className="col mgmt" style={{ ...style, maxWidth: 640 }}>
       <div className="sub-h"><button className="round" aria-label={"Back to " + employee.name} onClick={() => setSub(null)}><Icon n="left" /></button><EmployeeMark employee={employee} size={28} /><h1>{titles[sub]}</h1></div>
       {(sub === "look" || sub === "brief") && (
-        <form onSubmit={async (e) => { e.preventDefault(); if (await run("Saved", () => data.mutate(base, { method: "PATCH", json: form }))) setSub(null); }}>
+        <form onSubmit={async (e) => { e.preventDefault(); if (await run("Saved", () => data.saveEmployee(base, { method: "PATCH", json: form }))) setSub(null); }}>
           {sub === "look" && <div className="field"><label htmlFor="f-name">Name</label><input id="f-name" className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>}
           {sub === "look" && <LookEditor employee={employee} onChange={async (appearance) => { try { await data.setAppearance(id, appearance); } catch { nav.toast("The new look wasn't saved. Try again."); } }} />}
           {sub === "brief" && <>
@@ -212,7 +212,7 @@ export function Profile({ id }: { id: string }) {
       {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
         ? <div className="group">{lessons.map((l) => (
             <div className="g-row static" key={l.id}><Icon n="check" /><span className="tt"><b>{l.lesson}</b><small>{l.topic} · {l.source}{l.scope ? (l.scope === "cafe" ? " · shared café" : " · private employee") : ""}{l.author === "owner" ? " · your correction" : ""}</small></span>
-              <button className="btn sm ghost" disabled={busy} onClick={async () => { if (await run(l.scope ? "Native note removed" : `${employee.name} will no longer use that`, () => data.mutate(`${base}/lessons/${encodeURIComponent(l.id)}`, { method: "PATCH", json: { revision: l.revision, ...(l.scope ? { scope: l.scope } : {}) } }))) setLessons(lessons.filter((x) => x.id !== l.id)); }}>Forget</button></div>
+              <button className="btn sm ghost" disabled={busy} onClick={() => run(l.scope ? "Native note removed" : `${employee.name} will no longer use that`, () => data.mutate(`${base}/lessons/${encodeURIComponent(l.id)}`, { method: "PATCH", json: { revision: l.revision, ...(l.scope ? { scope: l.scope } : {}) } }, () => setLessons(current => current?.filter(x => x.id !== l.id) ?? null)))}>Forget</button></div>
           ))}</div>
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Native notes show their scope. Removing a note does not erase earlier conversation history.</p>}
@@ -265,7 +265,7 @@ export function Profile({ id }: { id: string }) {
           ? <button className="g-row" disabled={busy || !!statePending} aria-busy={busy || !!statePending} onClick={() => run(`${employee.name} resumed`, () => data.changeEmployeeState(id, "active"), `Resuming ${employee.name}…`)}><Icon n="play" /><span>{statePending === "active" ? "Resuming…" : `Resume ${employee.name}`}</span></button>
           : <button className="g-row" disabled={busy || !!statePending || employee.state !== "active"} aria-busy={busy || !!statePending} onClick={() => run(`${employee.name} is paused`, () => data.changeEmployeeState(id, "paused"), `Pausing ${employee.name}…`)}><Icon n="pause" /><span>{statePending === "paused" ? "Pausing…" : `Pause ${employee.name}`}</span></button>}
         {confirm
-          ? <div className="g-row static"><span style={{ flex: 1 }}>Remove {employee.name}? Their access ends and ongoing work stops.</span><button className="btn danger sm" disabled={busy} onClick={async () => { if (await run(`${employee.name} removed`, () => data.mutate(base, { method: "DELETE" }))) nav.go({ name: "team" }); }}>Remove</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></div>
+          ? <div className="g-row static"><span style={{ flex: 1 }}>Remove {employee.name}? Their access ends and ongoing work stops.</span><button className="btn danger sm" disabled={busy} onClick={async () => { if (await run(`${employee.name} removed`, () => data.removeEmployee(id))) nav.go({ name: "team" }); }}>Remove</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></div>
           : <button className="g-row danger" onClick={() => setConfirm(true)}><Icon n="x" /><span>Remove from team</span></button>}
       </div>
       <p className="foot">Pausing stops {employee.name}&apos;s routines and ongoing work until you resume. Removing ends their access.</p>

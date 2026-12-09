@@ -22,6 +22,22 @@ async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-${name}.png`) });
 }
+async function holdNextRequest(page, pattern, matches) {
+  let startedResolve;
+  let releaseResolve;
+  let held = false;
+  const started = new Promise(resolve => { startedResolve = resolve; });
+  const gate = new Promise(resolve => { releaseResolve = resolve; });
+  await page.route(pattern, async route => {
+    if (!held && matches(route.request())) {
+      held = true;
+      startedResolve();
+      await gate;
+    }
+    await route.continue();
+  });
+  return { started, release: () => releaseResolve(), unroute: () => page.unroute(pattern) };
+}
 const desktop = (testInfo) => testInfo.project.name === "desktop";
 
 test("rejects a wrong password, then opens the workspace from real data", async ({ page }, testInfo) => {
@@ -358,7 +374,7 @@ test("approves an edited draft and opens a document beside the conversation", as
   await expect(panel).toHaveCount(0);
 });
 
-test("pauses and resumes a native routine from Work", async ({ page }, testInfo) => {
+test("pauses and resumes a native routine from Work without waiting for catalog refresh", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.locator(".nav-item", { hasText: "Work" }).click();
@@ -373,12 +389,52 @@ test("pauses and resumes a native routine from Work", async ({ page }, testInfo)
   await expect(page.getByRole("textbox", { name: "Message Leo" })).toBeVisible();
   await page.locator(".nav-item", { hasText: "Work" }).click();
   await page.locator(".lrow", { hasText: "Morning trading check" }).click();
-  await panel.getByRole("button", { name: "Pause" }).click();
+
+  let releasePauseResponse;
+  const pauseGate = new Promise(resolve => { releasePauseResponse = resolve; });
+  let pauseReadStarted = false;
+  await page.route("**/api/workforce*", async route => {
+    if (!pauseReadStarted && route.request().method() === "GET") {
+      pauseReadStarted = true;
+      await pauseGate;
+    }
+    await route.continue();
+  });
+  const pauseRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    await panel.getByRole("button", { name: "Pause" }).click();
+    await expect.poll(() => pauseReadStarted).toBe(true);
+    await capture(page, "work-routine-paused-before-catalog", testInfo);
+    await expect(page.locator("section[aria-label='Paused routines']")).toContainText("Morning trading check", { timeout: 750 });
+  } finally {
+    releasePauseResponse();
+    await Promise.race([pauseRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await page.unroute("**/api/workforce*");
+  }
   await expect(page.locator(".toast")).toContainText("Paused");
-  await expect(page.locator("section[aria-label='Paused routines']")).toContainText("Morning trading check");
   await capture(page, "work-routine", testInfo);
-  await panel.getByRole("button", { name: "Resume" }).click();
-  await expect(page.locator("section[aria-label='Routines']")).toContainText("Morning trading check");
+
+  let releaseResumeResponse;
+  const resumeGate = new Promise(resolve => { releaseResumeResponse = resolve; });
+  let resumeReadStarted = false;
+  await page.route("**/api/workforce*", async route => {
+    if (!resumeReadStarted && route.request().method() === "GET") {
+      resumeReadStarted = true;
+      await resumeGate;
+    }
+    await route.continue();
+  });
+  const resumeRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    await panel.getByRole("button", { name: "Resume" }).click();
+    await expect.poll(() => resumeReadStarted).toBe(true);
+    await capture(page, "work-routine-resumed-before-catalog", testInfo);
+    await expect(page.locator("section[aria-label='Routines']")).toContainText("Morning trading check", { timeout: 750 });
+  } finally {
+    releaseResumeResponse();
+    await Promise.race([resumeRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await page.unroute("**/api/workforce*");
+  }
 });
 
 // Runs after the routine journey: pausing an employee also puts their routines on hold.
@@ -406,7 +462,7 @@ test("slash commands run owner operations from the composer", async ({ page }, t
       if (route.request().method() === "GET") await refreshGate;
       await route.continue();
     };
-    await page.route("**/api/workforce", holdRefresh);
+    await page.route("**/api/workforce*", holdRefresh);
     try {
       await command("pause").click();
       await expect(page.locator(".toast")).toContainText("Leo is paused");
@@ -495,30 +551,100 @@ test("adds an employee, changes their look and forgets a lesson", async ({ page 
   await expect(page.locator(".profile-hero h1")).toHaveText("Noor", { timeout: 20_000 });
   await page.getByRole("button", { name: "Edit" }).click();
   await page.getByRole("button", { name: "Ceramics" }).click();
-  await page.getByRole("button", { name: /Storage jar/ }).click();
-  await expect(page.locator(".look-prev b")).toHaveText("Storage jar");
+  const appearanceHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  const appearanceRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    const appearanceStarted = Date.now();
+    const appearancePatch = page.waitForResponse(response => response.request().method() === "PATCH" && response.url().includes("/appearance"), { timeout: 5000 });
+    await page.getByRole("button", { name: /Storage jar/ }).click();
+    await appearancePatch;
+    await appearanceHold.started;
+    await capture(page, "look-editor-confirmed-before-catalog", testInfo);
+    await expect(page.locator(".look-prev b")).toHaveText("Storage jar", { timeout: 750 });
+    expect(Date.now() - appearanceStarted).toBeLessThan(1500);
+  } finally {
+    appearanceHold.release();
+    await Promise.race([appearanceRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await appearanceHold.unroute();
+  }
   await page.getByRole("button", { name: /Colour #12A5C9/i }).click();
   await expect(page.locator(".look-prev small")).toContainText("Custom colour");
   await capture(page, "look-editor", testInfo);
   await page.reload();
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(page.locator(".look-prev b")).toHaveText("Storage jar");
+
+  const profileHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  const profileRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    await page.fill("#f-name", "Noor Inventory");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await profileHold.started;
+    await capture(page, "profile-name-confirmed-before-catalog", testInfo);
+    await expect(page.locator(".profile-hero h1")).toHaveText("Noor Inventory", { timeout: 750 });
+  } finally {
+    profileHold.release();
+    await Promise.race([profileRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await profileHold.unroute();
+  }
+  await page.reload();
+  await expect(page.locator(".profile-hero h1")).toHaveText("Noor Inventory");
   await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
   await page.getByRole("button", { name: /Learned from you/ }).click();
   await expect(page.locator(".g-row.static")).toHaveCount(2);
-  await page.getByRole("button", { name: "Forget" }).first().click();
-  await expect(page.locator(".g-row.static")).toHaveCount(1);
+  const lessonHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  const lessonRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    await page.getByRole("button", { name: "Forget" }).first().click();
+    await lessonHold.started;
+    await capture(page, "learned-note-forgotten-before-catalog", testInfo);
+    await expect(page.locator(".g-row.static")).toHaveCount(1, { timeout: 750 });
+  } finally {
+    lessonHold.release();
+    await Promise.race([lessonRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await lessonHold.unroute();
+  }
 });
 
-test("changes appearance, avatar family and signs out from Settings", async ({ page }, testInfo) => {
+test("changes appearance and avatar family immediately, then signs out from Settings", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.getByRole("button", { name: /Settings and account/ }).click();
   await page.getByRole("button", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("group", { name: "Employee avatars" }).getByRole("button", { name: "Ceramics" }).click();
-  await expect(page.getByRole("group", { name: "Employee avatars" }).getByRole("button", { name: "Ceramics" })).toHaveAttribute("aria-pressed", "true");
+  const family = page.getByRole("group", { name: "Employee avatars" }).getByRole("button", { name: "Ceramics" });
+  const familyHold = await holdNextRequest(page, "**/auth/v1/user*", request => request.method() === "PUT");
+  const familyResponse = page.waitForResponse(response => response.request().method() === "PUT" && response.url().includes("/auth/v1/user"), { timeout: 5000 });
+  try {
+    const familyStarted = Date.now();
+    await family.click();
+    await familyHold.started;
+    await capture(page, "settings-avatar-family-before-auth-confirm", testInfo);
+    await expect(family).toHaveAttribute("aria-pressed", "true", { timeout: 750 });
+    expect(Date.now() - familyStarted).toBeLessThan(1500);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /Settings and account/ }).click();
+    await expect(family).toHaveAttribute("aria-pressed", "true");
+    await expect(family).toBeDisabled();
+    await expect(page.getByRole("switch", { name: "Ambient light on the home screen" })).toBeDisabled();
+  } finally {
+    familyHold.release();
+    await Promise.race([familyResponse.catch(() => {}), page.waitForTimeout(1500)]);
+    await familyHold.unroute();
+  }
+  await expect(family).toHaveAttribute("aria-pressed", "true");
+  await expect(family).toBeEnabled();
   await capture(page, "settings-dark", testInfo);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Settings and account/ }).click();
+  await expect(page.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+  await expect(family).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: /Settings and account/ }).click();
+  await expect(page.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+  await expect(family).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+k");
   await page.fill("#palette-q", "no-matching-destination-fixture");
@@ -531,6 +657,37 @@ test("changes appearance, avatar family and signs out from Settings", async ({ p
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
+test("updates ambient preference immediately and rolls back a rejected Auth write", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.getByRole("button", { name: /Settings and account/ }).click();
+  const toggle = page.getByRole("switch", { name: "Ambient light on the home screen" });
+  const initial = await toggle.getAttribute("aria-checked");
+  const hold = await holdNextRequest(page, "**/auth/v1/user*", request => request.method() === "PUT");
+  const response = page.waitForResponse(result => result.request().method() === "PUT" && result.url().includes("/auth/v1/user"));
+  try {
+    await toggle.click();
+    await hold.started;
+    await capture(page, "settings-ambient-before-auth-confirm", testInfo);
+    await expect(toggle).toHaveAttribute("aria-checked", initial === "true" ? "false" : "true", { timeout: 750 });
+  } finally {
+    hold.release();
+    await Promise.race([response.catch(() => {}), page.waitForTimeout(1500)]);
+    await hold.unroute();
+  }
+
+  const confirmed = await toggle.getAttribute("aria-checked");
+  await page.route("**/auth/v1/user*", async route => {
+    if (route.request().method() === "PUT") {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Fixture Auth rejection" }) });
+    } else await route.continue();
+  });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", confirmed, { timeout: 3000 });
+  await expect(page.locator(".toast")).toContainText("That setting wasn't saved");
+  await page.unroute("**/auth/v1/user*");
 });
 
 test("mobile: navigates with the drawer and reads a conversation without sideways scrolling", async ({ page }, testInfo) => {

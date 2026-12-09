@@ -1,7 +1,7 @@
 "use client";
 
 import "./design/index.css";
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant-ui/elements/canvas-split";
 import { AlertDialog, Dialog, DropdownMenu, Toast, VisuallyHidden } from "radix-ui";
 import { AvatarDefs, avatarFamilies, type AvatarFamily } from "./avatar";
@@ -44,15 +44,17 @@ function useTheme(): [Theme, (t: Theme) => void] {
   useEffect(() => {
     const root = document.documentElement;
     if (theme === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", theme);
-    try { localStorage.setItem("aicafe:theme", theme); } catch { /* convenience only */ }
   }, [theme]);
-  return [theme, setTheme];
+  return [theme, (next) => {
+    setTheme(next);
+    try { localStorage.setItem("aicafe:theme", next); } catch { /* convenience only */ }
+  }];
 }
 
 /** The owner experience: sign-in, then the conversational workspace. */
 export function Workspace({ session, auth }: { session: OwnerSession; auth: AuthActions }) {
-  useTheme();
-  if (session.status === "signed-in") return <WorkspaceProvider account={session.account}><Shell /></WorkspaceProvider>;
+  const themeState = useTheme();
+  if (session.status === "signed-in") return <WorkspaceProvider account={session.account}><Shell themeState={themeState} /></WorkspaceProvider>;
   return <SignIn session={session} auth={auth} />;
 }
 
@@ -151,7 +153,7 @@ function ConversationList() {
   </>}/>;
 }
 
-function Shell() {
+function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
   const account = useAccount();
   const [view, setView] = useState<View>(() => typeof location === "undefined" ? { name: "home" } : hashToView(location.hash));
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -192,12 +194,13 @@ function Shell() {
 
   return <NavContext.Provider value={nav}><Toast.Provider swipeDirection="down">
     <ConversationRuntimeProvider>
-      <ShellContent {...{ drawer, setDrawer, collapsed, setCollapsed, settings, setSettings, search, setSearch, toastMessage, setToast, headerSlot, setHeaderSlot }} />
+      <ShellContent {...{ drawer, setDrawer, collapsed, setCollapsed, settings, setSettings, search, setSearch, toastMessage, setToast, headerSlot, setHeaderSlot, themeState }} />
     </ConversationRuntimeProvider>
   </Toast.Provider></NavContext.Provider>;
 }
 
-function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, setSettings, search, setSearch, toastMessage, setToast, headerSlot, setHeaderSlot }: {
+function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, setSettings, search, setSearch, toastMessage, setToast, headerSlot, setHeaderSlot, themeState }: {
+  themeState: ReturnType<typeof useTheme>;
   drawer: boolean; setDrawer: Dispatch<SetStateAction<boolean>>;
   collapsed: boolean; setCollapsed: Dispatch<SetStateAction<boolean>>;
   settings: boolean; setSettings: Dispatch<SetStateAction<boolean>>;
@@ -208,6 +211,8 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const data = useWorkspace();
   const account = useAccount();
   const { view, go, panel, openPanel: setPanel, toast, family } = useNav();
+  // Keep the native Action alive when the settings dialog closes or reopens.
+  const preferenceAction = useTransition();
   const nativeThread = useAuiState((s) => s.threadListItem);
   const aui = useAui();
   const loadError = useAuiState((s) => s.threads.loadError);
@@ -299,7 +304,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           )}
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}
-          {view.name === "employee" && <Profile id={view.id} />}
+          {view.name === "employee" && <Profile key={view.id} id={view.id} />}
           {view.name === "connections" && <Connections />}
         </main>
         </CanvasSplitThread>
@@ -321,7 +326,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
         )}
         </CanvasSplit>
 
-        {settings && <Settings close={() => setSettings(false)} />}
+        {settings && <Settings close={() => setSettings(false)} themeState={themeState} preferenceAction={preferenceAction} />}
         {search && <Search close={() => setSearch(false)} />}
         {toastMessage && (
           <Toast.Root key={toastMessage.id} className="toast" duration={2800} onOpenChange={(open) => { if (!open) setToast(null); }}>
@@ -343,7 +348,7 @@ function FilePanel({ conversationId, artifactId, name }: { conversationId: strin
       .then((r) => { if (!r.ok) throw new Error(); return r.text(); })
       .then((t) => { if (live) setText(t); }, () => { if (live) setFailure(true); });
     return () => { live = false; };
-  }, [account, conversationId, artifactId]);
+  }, [account.fetch, conversationId, artifactId]);
   return (
     <div className="panel-body">
       {failure ? <p className="empty">This file is unavailable right now.</p> : text === null ? <div className="skeleton" style={{ height: 200 }} />
@@ -392,17 +397,20 @@ function ConnectionDetail() {
 }
 
 
-function Settings({ close }: { close: () => void }) {
+function Settings({ close, themeState, preferenceAction }: { close: () => void; themeState: ReturnType<typeof useTheme>; preferenceAction: ReturnType<typeof useTransition> }) {
   const account = useAccount();
   const data = useWorkspace();
   const nav = useNav();
-  const [theme, setTheme] = useTheme();
+  const [theme, setTheme] = themeState;
   const [tab, setTab] = useState<"general" | "business" | "account">("general");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const tabs: Array<[typeof tab, string, string]> = [["general", "General", "sliders"], ["business", "Business", "store"], ["account", "Account", "user"]];
-  async function save(change: Parameters<Account["savePreferences"]>[0]) {
-    try { await account.savePreferences(change); } catch { nav.toast("That setting wasn't saved. Try again."); }
+  const [savingPreferences, startPreferenceAction] = preferenceAction;
+  function save(change: Parameters<Account["savePreferences"]>[0]) {
+    startPreferenceAction(async () => {
+      try { await account.savePreferences(change); } catch { nav.toast("That setting wasn't saved. Try again."); }
+    });
   }
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
@@ -417,9 +425,9 @@ function Settings({ close }: { close: () => void }) {
             <div className="toggle-row"><span className="tt"><b>Appearance</b><small>Follows your device unless you choose</small></span>
               <div className="seg" role="group" aria-label="Appearance">{(["system", "light", "dark"] as const).map((k) => <button key={k} aria-pressed={theme === k} onClick={() => setTheme(k)}>{k[0].toUpperCase() + k.slice(1)}</button>)}</div></div>
             <div className="toggle-row"><span className="tt"><b>Employee avatars</b><small>Applies to the whole team. Each employee can still be changed on their profile.</small></span>
-              <div className="seg" role="group" aria-label="Employee avatars">{(Object.keys(avatarFamilies) as AvatarFamily[]).map((k) => <button key={k} aria-pressed={nav.family === k} onClick={() => save({ avatarFamily: k })}>{avatarFamilies[k]}</button>)}</div></div>
+              <div className="seg" role="group" aria-label="Employee avatars">{(Object.keys(avatarFamilies) as AvatarFamily[]).map((k) => <button key={k} aria-pressed={nav.family === k} disabled={savingPreferences} aria-busy={savingPreferences} onClick={() => save({ avatarFamily: k })}>{avatarFamilies[k]}</button>)}</div></div>
             <div className="toggle-row"><span className="tt"><b>Ambient light</b><small>Soft moving light on the home screen. Still when your device reduces motion.</small></span>
-              <button className="switch" role="switch" aria-checked={account.preferences.ambient !== false} aria-label="Ambient light on the home screen" onClick={() => save({ ambient: account.preferences.ambient === false })} /></div>
+              <button className="switch" role="switch" aria-checked={account.preferences.ambient !== false} aria-label="Ambient light on the home screen" disabled={savingPreferences} aria-busy={savingPreferences} onClick={() => save({ ambient: account.preferences.ambient === false })} /></div>
           </>}
           {tab === "business" && <>
             <h2>Business</h2>
