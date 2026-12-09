@@ -105,8 +105,9 @@ it("uses the native hosted Skills template without replacing existing tools or a
     files: [{ type: "inline" as const, path: "/workspace/notes.txt", data: "bm90ZXM=" }],
   };
   const responsibility = "Own the continuing improvement of this café.";
-  await new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp", [], undefined, template.id, responsibility).createSession(input);
-  await new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp", [], undefined, undefined, responsibility).createSession(input);
+  const sessionInput = { ...input, instructions: responsibility };
+  await new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp", [], undefined, template.id).createSession(sessionInput);
+  await new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp").createSession(sessionInput);
   expect(calls[0]).toEqual({ path: "/v1/agents/environments/templates", body: { skills } });
   const first = calls[1].body;
   const second = calls[2].body;
