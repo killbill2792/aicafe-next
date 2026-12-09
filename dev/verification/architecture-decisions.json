@@ -11188,6 +11188,35 @@
           "after": "390ca9c1e8ed5bd0bfc6f1945600c298bd5462ead4e3f85fc9691976653b2009"
         }
       ]
+    },
+    {
+      "id": "parallel-native-ci-dec9",
+      "title": "Parallel independent native GitHub verification jobs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Development-only scheduling correction; no changed product runtime or reduced merge evidence. Preserve exact commands and scope, use native isolated hosted jobs and shared-box concurrency rather than custom orchestration.",
+      "evidence": [
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Scope only, deterministic and toolkit preserved, three independent browser fixtures, existing owner-app check fails unless all suites succeed. All original operating systems and checks retained; private shared resources protected by native queue."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Observed serial timing and native contract sources; exact-head verification and independent review required."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "3a0180af918a81224cde77479bb28233699d2039aa17f484542f445af03e1090",
+          "after": "5e521004862c4606937e2083a69d272a9f3c0a8e8d7b9b6f97a3038be8d6c9e4"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "12d9f5af5df64706d001e9be4db38693c44047a8542078649f894a20a55e275f",
+          "after": "285079b81df7dc60b11a2701a0a14bc5009004d533fa3626054572c96ce84ff8"
+        }
+      ]
     }
   ]
 }
