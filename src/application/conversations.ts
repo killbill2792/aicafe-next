@@ -1,14 +1,13 @@
 import { z } from "zod";
-import { parseRoutineAction, routineApprovalId, routineToolName } from "./routines";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
-import { AccessError, hostedTaskTool, type Workforce, type EvidenceDelivery } from "./workforce";
+import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
-import { presentTool, promptUserTool } from "./generative-ui";
+import { presentTool } from "./generative-ui";
 import { pendingPrompt, pendingPreview, isBrowserPresentationTool } from "./conversation-contract";
 import type {
-  ConversationApproval, ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
+  ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError,
 } from "./conversation-contract";
 
@@ -141,38 +140,6 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
   }
 }
 
-function requiredActions(session: AgentSession) {
-  const approvals: ConversationApproval[] = [];
-  let unsupportedActions = 0;
-  const promptActions: NonNullable<ConversationHistory["promptActions"]> = [];
-  for (const action of session.required_actions ?? []) {
-    if (action.type === "mcp_approval_request") {
-      const args = object(parsed(action.request.arguments));
-      approvals.push({ id: action.request_id, turnId: action.turn_id, tool: action.request.name,
-        server: action.request.server_label, message: action.request.message,
-        ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
-      });
-    } else if (action.type === "computer_use_approval_request") {
-      const request = action.request;
-      const server = request.type === "browser_origin_access" ? request.origin : request.credential_origin ?? "Unknown origin";
-      approvals.push({ id: action.request_id, turnId: action.turn_id, tool: request.type, server,
-        message: request.reason ?? (request.type === "browser_origin_access" ? "Allow website access?" : "Sign in to continue."),
-        computerRequest: request });
-    } else if (action.type === "function_call" && action.name === routineToolName) {
-      const parsed = parseRoutineAction(action.arguments);
-      if (session.metadata?.kind === "conversation" && parsed.success && parsed.data.action.operation === "create" && parsed.data.action.schedule.type === "periodic") {
-        const schedule = parsed.data.action.schedule;
-        approvals.push({ id: routineApprovalId(action.turn_id, action.call_id), turnId: action.turn_id, tool: routineToolName,
-          server: "aicafe", message: `Add recurring routine “${schedule.name}”? Schedule: ${schedule.expression} (${schedule.timezone}). ${schedule.instructions}`,
-          arguments: schedule });
-      }
-    } else if (action.type === "function_call" && action.name === promptUserTool.name) {
-      promptActions.push({ callId: action.call_id, turnId: action.turn_id });
-    } else if (action.type !== "function_call" || action.name !== hostedTaskTool.name) unsupportedActions++;
-  }
-  const blocking = session.agent?.tools?.some(tool => tool.type === "function" && tool.name === promptUserTool.name && tool.async !== true);
-  return { approvals, unsupportedActions, ...(blocking || promptActions.length ? { promptActions } : {}) };
-}
 
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,

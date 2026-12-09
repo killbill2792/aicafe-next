@@ -81,7 +81,7 @@ export type ConversationHistory = {
   executionError?: NativeExecutionError;
   approvals?: ConversationApproval[];
   /** Native pending human function calls; absent only for historical async sessions. */
-  promptActions?: { callId: string; turnId: string }[];
+  promptActions?: { callId: string; turnId: string; arguments?: Record<string, unknown> }[];
   unsupportedActions?: number;
   /** Resource URIs discovered from the authorized native MCP tool catalog. */
   mcpApps?: Record<string,string>;
