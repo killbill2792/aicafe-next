@@ -10641,6 +10641,11 @@
           "name": "Supabase Queues (PGMQ)",
           "reference": "https://supabase.com/docs/guides/queues",
           "result": "Reuse installed native queue lease and existing lifecycle consumer; no custom scheduler. Delete pending payload only after terminal receipt or positive native delivery."
+        },
+        {
+          "name": "Native Agents session input / existing short admission boundary",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Current official contract supports same-session input and queueing for distinct turns; no need to replace native steer or native PGMQ. Correct only the custom authorization transaction boundary. Existing native Automations receipt reconciliation verified in #59 preserves prior standing effects rather than recreating schedules."
         }
       ],
       "evidence": [
@@ -10695,6 +10700,14 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Owner journey uses current message argument."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "P1 review e79e3bb9: release row locks during native steer/ensureSessionModel; short committed admission and immediate short pre-event authorization recheck. Existing native event and PGMQ remain authoritative. Incorporate independently reviewed #59 exact createRoutineLocked standing receipt compatibility from 62208fde, preserve old digest and verify native metadata and target."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Native event fixture verifies PostgreSQL membership and both employee row locks are available NOWAIT at dispatch; existing recovery/revocation test retained. Reuse #59 standing receipt regression unchanged. Actual final CI/live acceptance pending."
         }
       ],
       "changes": [
@@ -10756,12 +10769,12 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "e1ae669e2513d57d28980a4654593d3a7527616d2abe638ff18e67a222ea21cb",
-          "after": "701c66b39372964b47ac353b318c9e76e1346c900188c290b9782b15311deefd"
+          "after": "67737ddbf0881e0052358d80947bf59556387bfdb3baeeb0d0c3e38d8475cd08"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "e1bf5059037a49a42e607e9746b6c4f086fa7deebed33dc2059b9b70c0521be7",
-          "after": "ba88a92ea5908f212ee49db184880c0a6b80dd99606c9d396c3e36c5c18a5ce8"
+          "after": "f7057016cd0581c07a8f8f57b08f5723ff6b071afc7b9f0c6ae16a1793388b4b"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -10837,6 +10850,26 @@
           "id": "transport:src/business/workforce-store.ts",
           "before": "6e6b2037da495bd12a0d1a0ee2b02b80834f32c9ec5cab4be7c6f3f340e576a9",
           "after": "0843877a7681aac0492a5be5d11b92b5558e8892cf6d61a32aa0f96652565524"
+        }
+      ]
+    },
+    {
+      "id": "pr60-deterministic-ciphertext-tamper-regression",
+      "title": "Ensure ciphertext tamper test always changes decoded bytes",
+      "owner": "integration",
+      "disposition": "non-material",
+      "rationale": "Test-only. Windows run 48227525747 reproduced probabilistic unchanged base64 replacement; flip one ciphertext bit instead. Existing Node AES-GCM encrypt/decrypt unchanged.",
+      "evidence": [
+        {
+          "path": "src/integration/pos/security/tokenCrypto.test.ts",
+          "observation": "Require distinct ciphertext and native decipher authentication failure."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/pos/security/tokenCrypto.test.ts",
+          "before": "a1b18eec7d58c263430f7a2eda97323857ed51a51bce440ad39bb4207df3c3de",
+          "after": "8278dd04b3844b56c4d977bb01f3cfaaae690693da8550f1511d7c044cf745ac"
         }
       ]
     }

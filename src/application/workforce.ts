@@ -624,9 +624,11 @@ export class Workforce {
               await authorize();
               await this.store.recordColleagueMessage(connection,request,"submitted");
             });
-            await this.store.transaction(connection,async () => {
-              await authorize();
-              await this.agents.steer(target.id,[{type:"input_text",text:m.input}],this.digest(JSON.stringify(["colleague-message",m.businessId,m.senderId,m.requestId])),async()=>{await authorize();});
+            // Native reconciliation performs provider I/O. Release row locks
+            // before that call, then revalidate in a short transaction immediately
+            // before the native event, just as submitOwnerInput does.
+            await this.agents.steer(target.id,[{type:"input_text",text:m.input}],this.digest(JSON.stringify(["colleague-message",m.businessId,m.senderId,m.requestId])),async()=>{
+              await this.store.transaction(connection,authorize);
             });
             await defer();
           } catch (error) {
@@ -867,7 +869,13 @@ export class Workforce {
     const sessionId = employee.work_session_id;
     if (!employee.autonomous || !sessionId || (standing && standing.sessionId !== sessionId)) throw new AccessError(409, "The ongoing-work session is unavailable.");
     const receipt = await this.store.workRequest(connection, request);
-    if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== digest)) {
+    // The stable standing receipt identifies an already-authorized routine,
+    // not the current version of the default reminder. On explicit activation
+    // reconcile that exact native effect, preserving owner edits and its digest.
+    // Ordinary create/retry requests must still match their original payload.
+    const standingResume = !!(standing?.resume && receipt?.dispatched &&
+      request.id === starterId(owner, "standing-routine:" + sessionId));
+    if (receipt && (receipt.recipient_id !== employee.id || (!standingResume && receipt.input_digest !== digest))) {
       throw new AccessError(409, "This request ID already belongs to a different routine.");
     }
     if (receipt?.dispatched) {
@@ -878,7 +886,7 @@ export class Workforce {
         } else {
           for await (const candidate of this.agents.routines(sessionId)) {
             if (candidate.target.type === "existing_session" && candidate.target.session_id === sessionId
-                && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === digest) {
+                && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt.input_digest) {
               routine = candidate;
               break;
             }
@@ -886,6 +894,7 @@ export class Workforce {
         }
         if (!routine) throw new AccessError(409, "The routine is awaiting provider confirmation. Reuse the same request ID.");
         if (routine.target.type !== "existing_session" || routine.target.session_id !== sessionId) throw missing();
+        if (standingResume && (routine.metadata?.aicafe_request_id !== request.id || routine.metadata?.aicafe_request_digest !== receipt.input_digest)) throw missing();
         if (employee.state === "paused" && routine.status === "active") routine = await this.agents.pauseRoutine(routine.id);
         // Explicit employee activation resumes only its application-created
         // standing routine, never separately paused agent/owner follow-ups.
