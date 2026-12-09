@@ -838,7 +838,7 @@ export function useManagedConversation(
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
     const required=history.promptActions?.find(action=>action.callId===callId&&(!call||call.turn_id===action.turnId));
-    if ((call && call.output!==undefined) || (!required && (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))))) throw new Error("This question is no longer waiting for an answer.");
+    if ((call && "output" in call && call.output!==undefined) || (!required && (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))))) throw new Error("This question is no longer waiting for an answer.");
     const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, {turn_id:required?.turnId??call!.turn_id}, output);
     if (!response.ok) {
       report("Your answer was not confirmed. Try again.");

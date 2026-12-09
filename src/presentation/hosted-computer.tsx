@@ -86,7 +86,7 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
 export function BrowserApprovalHistory({history,turnId,exclude}: {
   history: ManagedConversation["history"]; turnId:string; exclude:ReadonlySet<string>;
 }) {
-  const items = history.items.filter(item => item.turn_id === turnId &&
+  const items = history.items.filter((item): item is NativeTraceItem => item.turn_id === turnId &&
     (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result"));
   const ids = [...new Set(items.flatMap(item => typeof item.request_id === "string" ? [item.request_id] : []))];
   return <>{ids.filter(id=>!exclude.has(id)).map(id=>{

@@ -10105,17 +10105,17 @@
         {
           "id": "artifact:src/presentation/hosted-computer.tsx",
           "before": "b74e88400552a2d299038c2590a16a79f4875fef3557e95e530785b6c39fd582",
-          "after": "d6937e346e171648cc703ff9ad95ccb7dbb44dd016089ce7173ad212fe879586"
+          "after": "ef5a1edea530fbacbc186c0de6d7508a031b59786b2286ea346a5d63cc9e4177"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "68dfbfb273984f00458c5872bd6e9d064d73264240fc2a979a0a8400bb3b38ca",
-          "after": "eb7f8fa61a27e531ba99ddf00979123eb901ffe1643ad255e30f75fa7ab68752"
+          "after": "c0459051531a6d378e89b8ca8126a85f2f0381b5d5925ab1c1c9e881cd0d7d1f"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "3f39ea88e0b3b1e1ae2c56e4c27a15965719d1f4688e7441da793725a79ff75a",
-          "after": "4d5c1abedf5e509f0f6dd721d5fb399ad6ab49f2ca1bd4610487f299574deac8"
+          "after": "4026aa8ae2258c91881a853e4475a671d1785f5f7997fcae910a1cd2db4be044"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
@@ -10130,7 +10130,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "26d0daea8308ff7e880f3069d000f6ce83060fc7782fae30ec48b0f7ab9891b9",
-          "after": "4ba80bb49b510988ad5d710bb71ea67e79d451223946465ce3ab72b2e59bf465"
+          "after": "78be0a88fc5295851f3c9b33808d8f4ec171576493a474223009d26dc518986f"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",

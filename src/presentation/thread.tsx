@@ -111,8 +111,8 @@ function ProactiveHeader() {
 const BrowserViewContext = createContext<{view?:ManagedConversation; employee?:EmployeeSummary; delegatedTurn?:string}>({});
 function MessageBrowserApprovals() {
   const {view,employee,delegatedTurn}=useContext(BrowserViewContext);
-  const runId=useAuiState(s=>s.message.metadata.runId);
-  const lastForTurn=useAuiState(s=>s.thread.messages.findLast(m=>m.role==="assistant"&&m.metadata.runId===s.message.metadata.runId)?.id===s.message.id);
+  const runId=useAuiState(s=>s.message.role==="assistant"?s.message.metadata.runId:undefined);
+  const lastForTurn=useAuiState(s=>s.message.role==="assistant"&&s.thread.messages.findLast(m=>m.role==="assistant"&&m.metadata.runId===runId)?.id===s.message.id);
   if(!view||!employee||!runId||!lastForTurn) return null;
   const child=delegatedTurn!==undefined;
   if(child&&runId!==delegatedTurn) return null;

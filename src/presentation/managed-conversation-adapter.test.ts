@@ -596,7 +596,7 @@ it("preserves a historical sign-in turn without projecting a second tool card",(
     {id:"follow",type:"message",role:"user",turn_id:"second",phase:null,status:"completed",content:[{type:"input_text",text:"Next question"}]},
   ];
   const messages=toAssistantMessages({...initial,items});
-  expect(messages.map(m=>m.metadata.runId)).toEqual(["first","second"]);
+  expect(messages.map(m=>m.id)).toEqual(["turn:first","follow"]);
   expect(messages[0].content).toEqual([]);
 });
 
