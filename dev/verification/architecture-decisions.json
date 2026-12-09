@@ -10339,6 +10339,10 @@
         {
           "path": "src/integration/business-mcp.ts",
           "observation": "Run 48211949793: architecture and TypeScript passed; 266/272 tests passed. Correct Kitchen optional schema by omitting entityId rather than representing undefined in JSON Schema, retired-tool protocol errors, and expected native query ordering."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Run 48212542084 passed architecture but TS2345 inferred conditional entityId as unknown. Explicitly type already SDK-schema-validated Kitchen input as ToastLiveInput; no runtime bypass or additional field."
         }
       ],
       "changes": [
@@ -10390,7 +10394,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1",
-          "after": "15ba2cbb202fe06c71732cf79f33ed5d890a16f29265b4184657244a6c1e7c98"
+          "after": "195c2d9be5a32df292445c7bafa4cde64377e9e51971d525ebacede26b0895f7"
         },
         {
           "id": "artifact:src/integration/pos/toast/generated-tools.json",
@@ -10485,7 +10489,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25",
-          "after": "3c87a9dfbc86128bb919d7c04d82c83ee92dd3a3650d30ec10e011844fb16b13"
+          "after": "3a786e01e2185c4f6dc1dc2a8da97422c928f277cb1118be2d69ce3169db2668"
         },
         {
           "id": "runtime-dependency:package.json:@modelcontextprotocol/client",

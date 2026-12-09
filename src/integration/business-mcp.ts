@@ -184,7 +184,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
           description:"Read live, read-only Toast "+operation.endpoint+" for a verified restaurant."+toastResponseDescription(operation),
           inputSchema:z.object({restaurantId:z.uuid(),...(entity?{entityId:z.uuid()}:{}),query:z.record(z.string(),z.string()).optional()}),
           annotations:{readOnlyHint:true},
-        },input=>result(()=>toast.read(operation.endpoint,input),true));
+        },input=>result(()=>toast.read(operation.endpoint,input as ToastLiveInput),true));
       }
     }
   }
