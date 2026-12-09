@@ -10891,13 +10891,17 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Existing decision and pause browser cases add shared Work status check, pending latency bound and separate API acknowledgement/toast timestamps in emulator; actual provider completion requires live evidence."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Extended existing synthetic routine and employee journey with edit/delete/removal confirmed before held catalog GET, reload persistence, and native question across Work/Profile before cancel; no extra suite or production mutation."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709",
-          "after": "01425ed0ffe83c2500b877c1f8cf42316939064b763b84f3e8ccb88a61b07a93"
+          "after": "365ac7ea1e072343654b534d9c2b97930c6c6c9bc8df0084251e42452abe35ac"
         }
       ]
     },
@@ -11020,6 +11024,18 @@
         {
           "path": "src/presentation/workspace-data.test.ts",
           "observation": "Same call IDs in different native turns/conversations cannot settle each other; full history remains accepted by the shared evidence selector."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Completion audit: fence old native catalog alongside history after acknowledged answer; retire existing acknowledgement only when exact result and native action disappearance agree. Explicit native actions do not depend on an unrelated failed history read. Existing confirmed employee result updates catalog display metadata."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Separate native decision certainty from saved document availability; unavailable file reads cannot claim an empty count."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "Tests unrelated history failure and delayed catalog with accepted result; exact-head tests pending."
         }
       ],
       "changes": [
@@ -11036,12 +11052,12 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "0c404806382ef17ac1bfea60ec856a5a3f52e769725ff98127472677a61dfb91",
-          "after": "385a3b3efcff3dcb865767eb1b26b5599da82ee289ee4968dc2cb3c5a9fce0b1"
+          "after": "0afae9a07387e3568cc450c85ebcb70c33cdd6de120b25a3a6df8b76a0bfd4e7"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "17ee737a2f9fb1f7d84140e244b296aca19bf410c872abcdc8ca0ba389c8f4a2",
-          "after": "4cc68fc4f9ecc13579ae775992e81f5d6a85d21bbb269ee2686bb1c13a1f2c8b"
+          "after": "6a38aff80e7aa8f9ae766040c869cce018f449151f22c352e954e15ebe459685"
         },
         {
           "id": "artifact:src/presentation/work.tsx",
@@ -11051,7 +11067,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "d1b384b516880ba95d2281ca1f3bc14b61e3f92d0485f59607f25517ad300302",
-          "after": "c6c66f64f714b4fb195073d3c97c33cde4a208c23b4b3493050776404457ca00"
+          "after": "4a78ee36e0cb3d8248faa9d145e4d2e34145632026d7f36e4fbd0de66261d98b"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
@@ -11061,7 +11077,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "8ef130b164f0e9103dc11e6b4e07ccc2be2299d5ee3ae5cd9a0e8885857f94ca",
-          "after": "61446886aa8d203914c6a499b7c9e2adb1a6c310b789dc1a10d70369498888a4"
+          "after": "919f279105e9ccf31ea395a14ae41a5b75ac77adcb12d59dfc3b13636d2c0860"
         },
         {
           "id": "native-capability-candidate:src/presentation/workspace.tsx",
@@ -11111,7 +11127,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": "a2ebc10ce8f1ffde8553594a2a0013ea0fc643b1dfb2d196a82309024e3211c1",
-          "after": "3b3eb048f162c22f55b468fca57cea1a7d098b6fbeb055c8941e8a3c7691f893"
+          "after": "6b9f880a8e1bf0c6dce483de6218162bf35e6f2f0e9fabbff162ec1486a45a2a"
         }
       ]
     }

@@ -153,7 +153,10 @@ export function deriveDecisions(
   const all = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
     .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
   // Missing required-action arguments are incomplete evidence, not an empty list.
-  const unchecked = [...new Set([...state.historyGaps, ...evidence.flatMap(({ c, history }) =>
+  // A native action list is independent of the historical document/title read.
+  const historyGaps = state.historyGaps.filter(id =>
+    !state.conversations.some(c => c.id === id && c.ownerActions?.promptActions !== undefined));
+  const unchecked = [...new Set([...historyGaps, ...evidence.flatMap(({ c, history }) =>
     !history || pendingNativePrompts(history)?.some(action => !action.arguments)
       || (history.promptActions === undefined && !state.histories[c.id]) ? [c.id] : [])])];
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
@@ -165,6 +168,28 @@ export function deriveDecisions(
     unchecked,
     reconciling: state.superseded.filter((id) => !unchecked.includes(id)),
   };
+}
+
+/** Retire accepted-answer markers only when their native evidence is current.
+ * No answer is written into a transcript or an alternate provider state. */
+export function reconciledAcknowledgements(
+  state: Pick<State, "catalog" | "historyGaps" | "superseded" | "conversations" | "histories">,
+  current: ReadonlySet<string>,
+): ReadonlySet<string> {
+  if (!current.size || state.catalog !== "confirmed") return current;
+  const settled = new Set<string>();
+  for (const c of state.conversations) {
+    if (state.superseded.includes(c.id)) continue;
+    const history = state.histories[c.id]?.history;
+    const pending = pendingItems(c.id, c.employee.id, decisionEvidence(c, history)).map(pendingKey);
+    for (const item of history?.items ?? []) {
+      if (item.type !== "function_call" || !item.call_id || item.output === undefined) continue;
+      const key = nativePromptKey(c.id, item.turn_id, item.call_id);
+      if (!pending.includes(key)) settled.add(key);
+    }
+  }
+  const next = new Set([...current].filter(key => !settled.has(key)));
+  return next.size === current.size ? current : next;
 }
 
 /** A decision can be answered only while its saved copy is confirmed: a copy that is behind (unreadable on the latest
@@ -569,8 +594,11 @@ function useWorkspaceState(account: Account) {
   /** An owner answer outside the open native stream requires a fresh saved read. */
   const invalidate = useCallback((id: string) => {
     histories.current.invalidate(id);
-    // Publish the supersession at once, so nothing reads as complete before the reconciling read finishes.
-    setState((s) => ({ ...s, superseded: histories.current.superseded().filter((cid) => s.conversations.some((c) => c.id === cid)) }));
+    // The action now comes from the native catalog, so a list that began before
+    // the accepted answer must not restore that action or assert completeness.
+    histories.current.invalidateCatalog();
+    setState((s) => ({ ...s, catalog: s.catalog === "confirmed" ? "refreshing" : s.catalog,
+      superseded: histories.current.superseded().filter((cid) => s.conversations.some((c) => c.id === cid)) }));
     void load();
   }, [load]);
 
@@ -593,14 +621,11 @@ function useWorkspaceState(account: Account) {
   // Answers the provider accepted, until saved history shows their native results.
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    setAcknowledged((current) => {
-      if (!current.size) return current;
-      const answered = new Set(state.conversations.flatMap((c) => (state.histories[c.id]?.history.items ?? [])
-        .flatMap((item) => item.type === "function_call" && item.call_id && item.output !== undefined ? [nativePromptKey(c.id, item.turn_id, item.call_id)] : [])));
-      const next = new Set([...current].filter((id) => !answered.has(id)));
-      return next.size === current.size ? current : next;
-    });
-  }, [state.conversations, state.histories]);
+    // A saved result must not retire an acknowledgement while an older
+    // native catalog still advertises that exact action.
+    if (state.catalog !== "confirmed") return;
+    setAcknowledged(current => reconciledAcknowledgements(state, current));
+  }, [state.catalog, state.conversations, state.histories, state.historyGaps, state.superseded]);
   const decisions = useMemo(() => deriveDecisions(state, acknowledged), [state, acknowledged]);
   const pending = decisions.actionable;
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
@@ -658,7 +683,9 @@ function useWorkspaceState(account: Account) {
   const saveEmployee = useCallback((path: string, init: RequestInit & { json?: unknown }) =>
     mutate<EmployeeSummary>(path, init, employee => {
       setState(s => ({ ...s, employees: s.employees.some(e => e.id === employee.id)
-        ? s.employees.map(e => e.id === employee.id ? employee : e) : [...s.employees, employee] }));
+        ? s.employees.map(e => e.id === employee.id ? employee : e) : [...s.employees, employee],
+        conversations: s.conversations.map(c => c.employee.id === employee.id
+          ? { ...c, employee: { id: employee.id, name: employee.name, role: employee.role } } : c) }));
     }), [mutate]);
 
   const removeEmployee = useCallback((id: string) =>
@@ -717,6 +744,8 @@ function useWorkspaceState(account: Account) {
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, flash, respond, startConversation, employeeMood,
+    historyAvailable: (id: string) => state.catalog === "confirmed" && !!state.histories[id]
+      && !state.historyGaps.includes(id) && !state.superseded.includes(id),
     refresh: load, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -396,4 +396,27 @@ it("scopes owner acknowledgement and React row identity to the native conversati
   expect(new Set(pending.map(pendingKey)).size).toBe(3);
   const remaining = deriveDecisions(state, new Set([pendingKey(pending[0])])).actionable;
   expect(remaining.map(pendingKey)).toEqual(pending.slice(1).map(pendingKey));
+});
+
+it("does not make a confirmed native owner action depend on an unrelated saved-history read", () => {
+  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], promptActions: [{ callId: "new", turnId: "t1", arguments: question }] } };
+  const state = { catalog: "confirmed" as const, historyGaps: ["c1"], superseded: [], conversations: [c] as never[], employees, histories: {} };
+  const decisions = deriveDecisions(state);
+  expect(decisionSummary(decisions, "confirmed", 1)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
+  expect(canAnswerDecision("c1", decisions, "confirmed")).toBe(true);
+  expect(canAnswerDecision("c1", deriveDecisions({ ...state, superseded: ["c1"] }), "confirmed")).toBe(false);
+});
+
+it("does not resurrect an accepted action when the saved result is newer than the catalog", () => {
+  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], promptActions: [{ callId: "a", turnId: "t1", arguments: question }] } };
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations: [c] as never[], employees,
+    histories: { c1: { history: historyOf(decision("a", "accepted")) } } };
+  const key = pendingKey(deriveDecisions(state).actionable[0]);
+  const acknowledged = new Set([key]);
+  expect(reconciledAcknowledgements(state, acknowledged)).toBe(acknowledged);
+  expect(deriveDecisions(state, acknowledged).actionable).toEqual([]);
+  const settled = { ...state, conversations: [{ ...c, ownerActions: { approvals: [], promptActions: [] } }] as never[] };
+  expect(reconciledAcknowledgements({ ...settled, catalog: "refreshing" }, acknowledged)).toBe(acknowledged);
+  expect(reconciledAcknowledgements(settled, acknowledged).size).toBe(0);
+  expect(deriveDecisions(settled).actionable).toEqual([]);
 });

@@ -150,9 +150,9 @@ export function Profile({ id }: { id: string }) {
   const needs = [...data.decisions.actionable, ...data.decisions.paused].filter((p) => p.employeeId === id);
   const active = conversations.filter((c) => (c.status === "in_progress" || c.status === "requires_action")
     && !(c.status === "requires_action" && needs.some(p => p.conversationId === c.id)));
-  // Files and decisions come from saved histories; say so when some of this employee's couldn't be read.
-  const unread = data.catalog !== "confirmed" || [...data.decisions.unchecked, ...data.decisions.reconciling].some(cid => conversations.some(c => c.id === cid))
-    || conversations.some(c => !data.histories[c.id]);
+  // Native owner actions and saved documents have different read certainty.
+  const unread = data.catalog !== "confirmed" || [...data.decisions.unchecked, ...data.decisions.reconciling].some(cid => conversations.some(c => c.id === cid));
+  const filesUnread = data.catalog !== "confirmed" || conversations.some(c => !data.historyAvailable(c.id));
   const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
   const { certainty: routineCertainty, routines } = data.routinesOf(id);
   const files = conversations.flatMap((c) => {
@@ -217,8 +217,8 @@ export function Profile({ id }: { id: string }) {
           ))}</div>
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Native notes show their scope. Removing a note does not erase earlier conversation history.</p>}
-      {(sub === "files" || sub === "needs") && unread && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
-      {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span>{f.title}</span><span className="v"><Icon n="right" sm /></span></button>)}</div> : (unread ? null : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>))}
+      {((sub === "files" && filesUnread) || (sub === "needs" && unread)) && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span>{f.title}</span><span className="v"><Icon n="right" sm /></span></button>)}</div> : (filesUnread ? null : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>))}
       {sub === "history" && list(conversations, "No conversations yet.")}
       {sub === "active" && list(active, "Nothing in progress right now.")}
       {sub === "finished" && list(finished, "Nothing finished this week.")}
@@ -253,7 +253,7 @@ export function Profile({ id }: { id: string }) {
       <div className="cap">Knowledge</div>
       <div className="group">
         <Row ic="sliders" label="Learned from you" value={lessonsFailed ? "Unavailable" : lessons === null ? "…" : lessons.length} onClick={() => setSub("learned")} />
-        <Row ic="folder" label="Files" value={files.length || "None"} onClick={() => setSub("files")} />
+        <Row ic="folder" label="Files" value={filesUnread ? files.length ? `${files.length}+` : "…" : files.length || "None"} onClick={() => setSub("files")} />
         <Row ic="compose" label="Conversations" value={conversations.length} onClick={() => setSub("history")} />
       </div>
       <div className="cap">Works with</div>

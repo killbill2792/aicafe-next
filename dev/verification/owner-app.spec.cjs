@@ -263,6 +263,43 @@ test("a recurring native required action creates a routine only after Add; Dismi
     await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(decision === "Add" ? 1 : 0);
     await openConversation();
   }
+  // Retire only the synthetic routine created by this journey; never remove
+  // the shared Morning trading check used by later employee-pause coverage.
+  await work();
+  const row = page.locator("section[aria-label='Routines'] .lrow", { hasText: "Fixture approved routine accepted" });
+  await row.click();
+  const panel = page.locator("aside.panel");
+  const instructions = panel.getByRole("textbox", { name: "Instructions for this routine" });
+  const updated = "Review delivery receipts and verify quantities every Monday.";
+  await instructions.fill(updated);
+  const editHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  try {
+    await panel.getByRole("button", { name: "Save instructions" }).click();
+    await editHold.started;
+    await expect(panel.getByRole("button", { name: "Save instructions" })).toBeDisabled({ timeout: 1500 });
+    await expect(page.locator(".toast")).toContainText("Instructions saved");
+  } finally {
+    editHold.release();
+    await editHold.unroute();
+  }
+  await page.reload();
+  await row.click();
+  await expect(instructions).toHaveValue(updated);
+  await panel.getByRole("button", { name: "Delete", exact: true }).click();
+  const deleteHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  try {
+    await panel.getByRole("button", { name: "Delete routine", exact: true }).click();
+    await deleteHold.started;
+    await expect(row).toHaveCount(0, { timeout: 1500 });
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator(".toast")).toContainText("Routine deleted");
+  } finally {
+    deleteHold.release();
+    await deleteHold.unroute();
+  }
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Work", exact: true })).toBeVisible();
+  await expect(row).toHaveCount(0);
 });
 
 test("a suggestion on Home starts a conversation with its prompt", async ({ page }, testInfo) => {
@@ -600,6 +637,20 @@ test("adds an employee, changes their look and forgets a lesson", async ({ page 
   }
   await page.reload();
   await expect(page.locator(".profile-hero h1")).toHaveText("Noor Inventory");
+  await page.getByRole("button", { name: "Remove from team" }).click();
+  const removalHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  try {
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await removalHold.started;
+    await expect(page.locator(".rail .emp-item", { hasText: "Noor Inventory" })).toHaveCount(0, { timeout: 1500 });
+    await expect(page.locator(".toast")).toContainText("Noor Inventory removed");
+  } finally {
+    removalHold.release();
+    await removalHold.unroute();
+  }
+  await page.reload();
+  await expect(page.locator(".rail .emp-item", { hasText: "Leo" })).toBeVisible();
+  await expect(page.locator(".rail .emp-item", { hasText: "Noor Inventory" })).toHaveCount(0);
   await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
   await page.getByRole("button", { name: /Learned from you/ }).click();
   await expect(page.locator(".g-row.static")).toHaveCount(2);
@@ -744,6 +795,16 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Ask which day I want deliveries checked");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const answer = page.getByRole("button", { name: "Tuesday", exact: true });
+  await expect(answer).toBeEnabled();
+  // Exercise the same outstanding native question on the other surfaces,
+  // including a reopened thread, before cancellation settles it.
+  await page.locator(".nav-item", { hasText: "Work" }).click();
+  const pending = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" });
+  await expect(pending).toHaveCount(1);
+  await page.locator(".rail .emp-item", { hasText: "Luna" }).click();
+  await page.locator(".pulse-row button", { hasText: "Needs you" }).click();
+  await expect(page.locator(".lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(1);
+  await page.locator(".lrow", { hasText: "Which day should I verify deliveries?" }).click();
   await expect(answer).toBeEnabled();
   let release,posts=0;
   const gate=new Promise(resolve=>{release=resolve});
