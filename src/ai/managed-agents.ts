@@ -33,7 +33,7 @@ export type HostedInputFile = { type: "inline"; path: string; data: string };
 
 type ConversationInput = {
   agentId: string;
-  /** Native additional session instructions; do not replace saved agent instructions. */
+  /** Complete native session instruction override; omitted fields inherit saved agent configuration. */
   instructions?: string;
   tools: AgentToolParam[];
   businessVault?: { vaultId: string; credentialId: string };

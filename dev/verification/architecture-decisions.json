@@ -10281,6 +10281,11 @@
           "name": "Installed official MCP v2 and OpenAPI generation",
           "reference": "https://github.com/killbill2792/aicafe-next/actions/runs/48210256721/job/147984344088",
           "result": "71 matched paths from 11 official specs; 3 Kitchen gaps. Codemod/npm install passed, mechanical app had one type error and one native unknown-tool protocol error test mismatch. Exact-head replacement tests required."
+        },
+        {
+          "name": "OpenAI native session configuration (Dec 8 fresh verification)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "Supplied create-session instructions replace saved value; update endpoint cannot mutate instructions. Preserve native history and current profile lookup; no custom instruction refresh. Peer final text receipt does not render widget guidance; remove extra peer-only request bytes while keeping owner-visible work/conversations unchanged."
         }
       ],
       "evidence": [
@@ -10343,6 +10348,14 @@
         {
           "path": "src/integration/business-mcp.ts",
           "observation": "Run 48212542084 passed architecture but TS2345 inferred conditional entityId as unknown. Explicitly type already SDK-schema-validated Kitchen input as ToastLiveInput; no runtime bypass or additional field."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Only peer-specific presentation instruction is omitted; #51 common instructions and all native tools/owner authorization remain unchanged."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing recorded-provider business lifecycle tests capture exact prior/new peer instruction size and preserve full standing-work and peer responsibilities, final text and grant binding."
         }
       ],
       "changes": [
@@ -10379,12 +10392,12 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "0a6da8c455a2a4b687a7c63bda24c5febcea98509b7b42935be2a585f74b63ff",
-          "after": "e1ae669e2513d57d28980a4654593d3a7527616d2abe638ff18e67a222ea21cb"
+          "after": "7bac26169b6f52d0bcf73391efca9ea0a629531c86866de73f11f9755c1ce49b"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "17ddc4a7a14622d30f19fdec8aaa2f443fb7405b5337b279f2f1faacb56ee0f2",
-          "after": "e1bf5059037a49a42e607e9746b6c4f086fa7deebed33dc2059b9b70c0521be7"
+          "after": "da3040cddd847309744d88c5afedbea2bbc7338b237ec6ebc573a2920b279310"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -10606,12 +10619,32 @@
         {
           "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
-          "after": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df"
+          "after": "a3d325d8c0cb767f7d78ca4fc7db85ce5cae0ad7d2b8125522784f834370014f"
         },
         {
           "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
-          "after": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df"
+          "after": "a3d325d8c0cb767f7d78ca4fc7db85ce5cae0ad7d2b8125522784f834370014f"
+        }
+      ]
+    },
+    {
+      "id": "issue-21-native-instruction-override-comment-dec8",
+      "title": "Correct session instruction override documentation",
+      "owner": "ai",
+      "disposition": "non-material",
+      "rationale": "Comment only: align native configuration wording with current documented override semantics. No SDK runtime change.",
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Instructions are a complete native override, not additive."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "18f7cec59b96df52fea552a98aa90c080c489f4e75d0d698cbe25a75d66dc23e",
+          "after": "b17eefb24924178d206c24e12902151683bb0e5fbf2b36ff86f41b1840a91c52"
         }
       ]
     }

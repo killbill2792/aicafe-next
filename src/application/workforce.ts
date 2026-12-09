@@ -1038,7 +1038,10 @@ export class Workforce {
         agentId, tools: tools.map(tool => tool.type === "mcp" && tool.server_label === "aicafe" && tool.transport.type === "http"
           ? { ...tool, transport: { ...tool.transport, headers: { ...tool.transport.headers, [presentationScopeHeader]: binding } } } : tool).concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
           .concat(assignment.hosted === false ? [hostedTaskTool] : []),
-        businessVault, instructions: [this.responsibility(employee), await presentationInstructions()].join("\n\n"),
+        // Peer receipts return final text to the requester, not owner widgets.
+        // Owner-visible standing work and conversations retain native presentation guidance.
+        businessVault, instructions: request.kind === "peer" ? this.responsibility(employee)
+          : [this.responsibility(employee), await presentationInstructions()].join("\n\n"),
         metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
         input: assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),

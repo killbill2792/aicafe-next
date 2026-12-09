@@ -1,7 +1,8 @@
 import { createHash, createHmac } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
-import { Workforce } from "../application/workforce";
+import { Workforce, employeeInstructions } from "../application/workforce";
+import { presentationInstructions } from "../application/generative-ui";
 import * as workforceRuntime from "../application/workforce";
 import { managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
@@ -2184,6 +2185,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await tools.profile()).toMatchObject({ role: profile.role, objectives: assignment });
     expect(starts[0]).toMatchObject({ agent_id: `agent_${requester}`, metadata: { kind: "work" }, agent: { instructions: expect.stringContaining(profile.objectives) } });
     expect(starts[0].input).not.toContain(profile.objectives);
+    const uiInstructions = await presentationInstructions();
+    const originalResponsibility = employeeInstructions + "\nYour role is " + profile.role + " (" + profile.name + ").\nCurrent owner-assigned responsibilities:\n" + profile.objectives;
+    expect(starts[0].agent).toMatchObject({ instructions: originalResponsibility + "\n\n" + uiInstructions });
     expect(await tools.coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
 
     // These calls exercise the provider boundary. Model-selected delegation and scheduling are live acceptance.
@@ -2193,6 +2197,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       agent: { tools: expect.arrayContaining([expect.objectContaining({ server_label: "aicafe",
         credential_id: expect.any(String), transport: { type: "http", server_url: "https://fixture.test/mcp", headers: { "x-aicafe-presentation-scope": expect.any(String) } } })]) },
     });
+    const peerResponsibility = employeeInstructions + "\nYour role is Packaging and waste investigator (Ibrahim).\nCurrent owner-assigned responsibilities:\n" + assignment;
+    expect(starts[2].agent).toMatchObject({ instructions: peerResponsibility });
+    // Compare the exact previous configuration with the actual captured request.
+    const previousPeerBytes = Buffer.byteLength(peerResponsibility + "\n\n" + uiInstructions);
+    const currentPeerBytes = Buffer.byteLength((starts[2].agent as {instructions:string}).instructions);
+    expect(previousPeerBytes - currentPeerBytes).toBe(Buffer.byteLength("\n\n" + uiInstructions));
+    console.info("Instruction request comparison (synthetic peer)", {previousPeerBytes,currentPeerBytes,removedBytes:previousPeerBytes-currentPeerBytes});
     expect(starts[2].vault_ids).toEqual(starts[1].vault_ids);
     expect(starts[2].vault_ids).not.toEqual(starts[0].vault_ids);
     expect(savedTools.get(colleague)).not.toContainEqual({ type: "automations" });
