@@ -10453,13 +10453,17 @@
         {
           "path": ".github/workflows/development-verification.yml",
           "observation": "Replace all four workflow Node pins with 26.14.0; isolated official spec downloads and native 2.5.0 SDK registration/call with synthetic response. Report operation and parameter differences; not full parity or migration. Prior local host DNS unavailable. Existing product CI retained. Remove evaluation-only branch after evidence consumed."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Run 48202629661 installed Node 26.14 and packages, downloaded four Toast specs and matched 60/61 paths; strict OpenAI target required lastModified and rejected omitted field. Upstream docs/client-targets.md documents optional-to-required-nullable conversion. Compare default MCP schema omission and strict explicit null, assert native builder does not transmit null query, native SDK roundtrips both. Verification only; no product changes."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
-          "after": "09fa504a7ce457ff4a0c6f3ba378dfada2dde5543d6441c0a220ce0711470728"
+          "after": "10e462660b2be89af56463cea1c323f106783228854d5e0ac8fbb51a4e4f7b4b"
         }
       ]
     }

@@ -81,10 +81,12 @@ jobs:
           import { Client } from "@modelcontextprotocol/client";
           const { TOAST_LIVE_READ_OPERATIONS } = await import(pathToFileURL(process.env.AICAFE_PROBE_REPO+"/src/integration/pos/toast/readOperations.ts").href);
           const norm = p => p.replace(/\{[^}]+\}/g,"{}");
-          const all=[];
+          const all=[], strictTools=[];
           for (const family of ["config","orders","labor","stock"]) {
             const generator=await OpenAPIToolGenerator.fromYAML(await readFile(family+".yaml","utf8"),{secureDefaults:true,documentUri:"https://doc.toasttab.com/toast-api-specifications/toast-"+family+"-api.yaml"});
-            const tools=await generator.generateTools({target:"openai",includeMethods:["get"],readOnlyOnly:true,includeSecurityInInput:false});
+            const options={includeMethods:["get"],readOnlyOnly:true,includeSecurityInInput:false};
+            const tools=await generator.generateTools(options);
+            for(const tool of await generator.generateTools({...options,target:"openai"})) strictTools.push({family,tool});
             assert(tools.length>0,"No tools generated for "+family);
             assert(tools.every(t=>t.metadata.method.toLowerCase()==="get"),"Non-GET operation generated");
             const old=TOAST_LIVE_READ_OPERATIONS.filter(t=>t.endpoint.startsWith(family+"/"));
@@ -99,7 +101,23 @@ jobs:
           const token=menu.mapper.find(m=>m.type==="query"&&m.key.toLowerCase()==="pagetoken");
           const rest=menu.mapper.find(m=>m.type==="header"&&m.key.toLowerCase()==="toast-restaurant-external-id");
           console.log("MENU_CONTRACT "+JSON.stringify({pageTokenDocumented:!!token,restaurantHeaderDocumented:!!rest,parameters:menu.inputSchema}));
-          const args={...(token?{[token.inputKey]:opaque}:{}),...(rest?{[rest.inputKey]:location}:{})};
+          assert(token&&rest,"Provider schema must describe restaurant and page token");
+          const args={[token.inputKey]:opaque,[rest.inputKey]:location};
+          const firstArgs={[rest.inputKey]:location};
+          const firstRequest=buildHttpRequest(menu,firstArgs,{baseUrl:"https://fixture.invalid"});
+          assert(!new URL(firstRequest.url).searchParams.has(token.key),"First page must omit continuation");
+          const strictMenu=strictTools.find(({family,tool})=>family==="config"&&tool.metadata.path.endsWith("/menuItems"))?.tool;
+          assert(strictMenu,"Strict client schema missing");
+          const strictArgs={...args};
+          for(const key of strictMenu.inputSchema.required??[]) {
+            if(Object.hasOwn(strictArgs,key))continue;
+            const schema=strictMenu.inputSchema.properties[key];
+            assert(Array.isArray(schema.type)&&schema.type.includes("null"),"Unexpected required non-null field "+key);
+            strictArgs[key]=null;
+          }
+          const strictRequest=buildHttpRequest(strictMenu,strictArgs,{baseUrl:"https://fixture.invalid"});
+          assert.equal(strictRequest.url,buildHttpRequest(menu,args,{baseUrl:"https://fixture.invalid"}).url,"Strict nullable optionals must not be serialized");
+          console.log("TOAST_OPTIONAL_PARITY "+JSON.stringify({nativeRequired:menu.inputSchema.required,strictRequired:strictMenu.inputSchema.required,strictNullOmitted:true}));
           const request=buildHttpRequest(menu,args,{baseUrl:"https://fixture.invalid"});
           assert.equal(request.method,"GET");
           assert.equal(new URL(request.url).hostname,"fixture.invalid");
@@ -120,8 +138,28 @@ jobs:
             const result=await client.callTool({name,arguments:args});
             assert(!result.isError,JSON.stringify(result));
             assert.deepEqual(JSON.parse(result.content[0].text),payload);
+            const first=await client.callTool({name,arguments:firstArgs});
+            assert(!first.isError,JSON.stringify(first));
+            assert.deepEqual(JSON.parse(first.content[0].text),payload);
+            const [strictName,strictConfig]=toSdkTool(strictMenu,{fromJsonSchema});
+            // Separate server registration before connect is preferable; validate the strict wire schema via a separate roundtrip below.
+            assert.strictEqual(strictName,name);
+            assert(strictConfig.inputSchema,"Strict native SDK schema missing");
             console.log("MCP_V2_GENERATED_MENU_ROUNDTRIP PASS (synthetic result; no vendor call)");
           } finally { await client.close(); await server.close(); }
+          const strictServer=new McpServer({name:"toast-strict-probe",version:"1.0.0"});
+          const [strictName,strictConfig]=toSdkTool(strictMenu,{fromJsonSchema});
+          const {outputSchema:ignoredStrictOutput,...strictNativeConfig}=strictConfig;
+          strictServer.registerTool(strictName,strictNativeConfig,async()=>({content:[{type:"text",text:JSON.stringify(payload)}]}));
+          const [strictCt,strictSt]=InMemoryTransport.createLinkedPair();
+          const strictClient=new Client({name:"toast-strict-probe-client",version:"1.0.0"});
+          try {
+            await strictServer.connect(strictSt); await strictClient.connect(strictCt);
+            const strictResult=await strictClient.callTool({name:strictName,arguments:strictArgs});
+            assert(!strictResult.isError,JSON.stringify(strictResult));
+            assert.deepEqual(JSON.parse(strictResult.content[0].text),payload);
+            console.log("MCP_V2_STRICT_NULL_ROUNDTRIP PASS");
+          } finally { await strictClient.close(); await strictServer.close(); }
           NODE
       - name: Obtain the production Supabase Queues version for PostgreSQL tests
         run: |
