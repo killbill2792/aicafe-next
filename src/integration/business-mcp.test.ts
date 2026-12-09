@@ -1,5 +1,4 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
@@ -53,11 +52,10 @@ describe("business MCP over the official HTTP transport", () => {
         "employee_profile", "ask_coworker", "present",
       ]));
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
-      const direct = await client.callTool({
+      await expect(client.callTool({
         name: "query_business", arguments: { sql: "select * from restricted_replica_fixture" },
-      });
-      expect(direct).toMatchObject({ isError: true });
-      expect(JSON.stringify(direct)).not.toContain("restricted-replica-sentinel");
+      })).rejects.toThrow(/Tool query_business not found/);
+      expect(query).not.toHaveBeenCalled();
       const names = listed.map(({name}) => name);
       const orderTool = toastReadToolName("orders/v2/ordersBulk");
       expect(names).toEqual(expect.arrayContaining(["toast_locations",orderTool]));
@@ -66,8 +64,8 @@ describe("business MCP over the official HTTP transport", () => {
       const bulkDefinition = listed.find(({name}) => name === orderTool)!;
       const menuDefinition = listed.find(({name}) => name === toastReadToolName("config/v2/menuItems"))!;
       expect(bulkDefinition.inputSchema).not.toHaveProperty("properties.operation");
-      expect(bulkDefinition.inputSchema.required).toContain("restaurantId");
-      expect(bulkDefinition.description).toContain("Provider request contract:");
+      expect(bulkDefinition.inputSchema.required).toContain("Toast-Restaurant-External-ID");
+      expect(bulkDefinition.inputSchema.properties).toHaveProperty("businessDate");
       expect(menuDefinition.description).toContain("Toast-Next-Page-Token");
       const toastTools = names.filter(name => name.startsWith("toast_"));
       expect(toastTools).toHaveLength(TOAST_LIVE_READ_OPERATIONS.length + 1);
@@ -76,12 +74,12 @@ describe("business MCP over the official HTTP transport", () => {
       expect(locationResult).toMatchObject({content:[{type:"text",text:expect.stringContaining("restaurant_guid")} ]});
       const locationText = (locationResult.content as Array<{ type: string; text: string }>)[0].text;
       expect(JSON.parse(locationText)).not.toHaveProperty("operations");
-      expect(await client.callTool({name:orderTool,arguments:{restaurantId:"00000000-0000-4000-8000-000000000001"}}))
+      expect(await client.callTool({name:orderTool,arguments:{"Toast-Restaurant-External-ID":"00000000-0000-4000-8000-000000000001"}}))
         .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}]});
       expect(query).not.toHaveBeenCalled();
       for (const name of ["employee_lessons", "remember_lesson", "revise_lesson"]) {
         expect(listed.map(tool => tool.name)).not.toContain(name);
-        expect(await client.callTool({ name, arguments: {} })).toMatchObject({ isError: true });
+        await expect(client.callTool({ name, arguments: {} })).rejects.toThrow(/not found/);
       }
       expect(await client.callTool({ name: "employee_profile" })).toMatchObject({
         content: [{ type: "text", text: expect.stringContaining("Luna") }],
@@ -312,9 +310,10 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   } satisfies EmployeeTools & { query: typeof archiveQuery };
   async function callToastWire(toast:EmployeeTools["toast"],operation:string,args?:ToastLiveInput){
     const name=operation==="locations"?"toast_locations":toastReadToolName(operation);
+    const wireArgs=args?{"Toast-Restaurant-External-ID":args.restaurantId,...(args.entityId?{guid:args.entityId}:{}),...Object.fromEntries(Object.entries(args.query??{}).map(([k,v])=>[k,k==="page"||k==="pageSize"?Number(v):v]))}:{};
     const request=new Request("https://fixture.test/mcp",{
       method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
-      body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args??{}}}),
+      body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:wireArgs}}),
     });
     const response=await serveBusinessMcp(request,{...employee,toast});
     expect(response.status).toBe(200);
@@ -455,9 +454,9 @@ it("binds presentation replay to the existing authenticated employee and exact n
 
 // Disposable native MCP Apps resource control. Production MCP remains
 // restricted to its configured business tools; this adds no public route.
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { z } from "zod";
 it("discovers MCP App metadata and reads its matching UI resource through the official MCP client",async()=>{
  const server=new McpServer({name:"native-ui-control",version:"1.0.0"});

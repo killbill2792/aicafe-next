@@ -20,9 +20,9 @@ describe("native Toast live read transport",()=>{
       .toBe("/kitchen/v1/published/prepStations?pageToken=opaque-next");
     expect(toastReadPath("orders/v2/ordersBulk",{restaurantId,query:{page:"2",pageSize:"100"}}).path)
       .toBe("/orders/v2/ordersBulk?page=2&pageSize=100");
-    expect(()=>toastReadPath("config/v2/menuItems",{restaurantId,query:{page:"1",pageSize:"100"}})).toThrow(/pageToken/);
-    expect(()=>toastReadPath("orders/v2/ordersBulk",{restaurantId,query:{pageToken:"opaque-next"}})).toThrow(/pageToken/);
-    expect(()=>toastReadPath("labor/v1/employees",{restaurantId,query:{pageToken:"opaque-next"}})).toThrow(/pageToken/);
+    expect(()=>toastReadPath("config/v2/menuItems",{restaurantId,query:{page:"1",pageSize:"100"}})).toThrow(/Unsupported Toast query parameter/);
+    expect(()=>toastReadPath("orders/v2/ordersBulk",{restaurantId,query:{pageToken:"opaque-next"}})).toThrow(/Unsupported Toast query parameter/);
+    expect(()=>toastReadPath("labor/v1/employees",{restaurantId,query:{pageToken:"opaque-next"}})).toThrow(/Unsupported Toast query parameter/);
   });
   it("publishes only supported location-scoped operations as unique fixed MCP tool names",()=>{
     const names=TOAST_LIVE_READ_OPERATIONS.map(operation=>toastReadToolName(operation.endpoint));

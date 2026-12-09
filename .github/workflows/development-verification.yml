@@ -35,7 +35,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '26.14.0'
       - name: Scope and review inventory
         id: scope
         shell: bash
@@ -101,7 +101,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '26.14.0'
       - name: Locked core setup
         run: node dev/verification/kit.cjs setup --core
       - name: Locked application dependencies
@@ -141,7 +141,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '26.14.0'
       - name: Portable common start entrypoint
         shell: bash
         run: |
@@ -197,7 +197,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '26.14.0'
       - name: Java for Linux formal verification
         if: runner.os == 'Linux'
         uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9

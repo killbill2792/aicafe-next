@@ -4,7 +4,8 @@ import {z} from "zod";
 import {ToolFailure,type ToastLiveInput,type ToastLiveTools} from "../../business-mcp";
 import {retainProviderPayload} from "../externalData/retainPayload";
 import {createToastClient,GUID,ToastApiError} from "./client";
-import {TOAST_LIVE_READ_OPERATIONS} from "./readOperations";
+import {TOAST_GENERATED_TOOLS,TOAST_KITCHEN_SPEC_GAPS,TOAST_LIVE_READ_OPERATIONS} from "./readOperations";
+import {buildHttpRequest} from "mcp-from-openapi";
 
 // Reuse the supported location-scoped inventory exposed as fixed MCP tools.
 // The saved connection uses the source family's keys from operationalArchive.server.ts.
@@ -17,7 +18,8 @@ function connectionPermissions(endpoint:string) {
   const permission=permissionKeys[family];
   return permission?[family,permission]:[family];
 }
-const queryNames = new Set(["businessDate","startDate","endDate","modifiedStartDate","modifiedEndDate","page","pageSize","pageToken","lastModified","includeArchived","includeDeleted","includeMissedBreaks","timeEntryIds"]);
+// Legacy query boundary only for the three documented Kitchen specification gaps.
+const kitchenQueryNames = new Set(["businessDate","startDate","endDate","modifiedStartDate","modifiedEndDate","page","pageSize","pageToken","lastModified","includeArchived","includeDeleted","includeMissedBreaks","timeEntryIds"]);
 
 
 // Provider request semantics transcribed from Toast's published operation
@@ -36,11 +38,36 @@ export function toastReadPath(operationName:string,input:ToastLiveInput) {
     path=path.replace(/\{[^}]+\}/,input.entityId);
   }else if(input.entityId)throw new ToolFailure("This Toast operation does not use an entity GUID.");
   if(path.includes("{"))throw new ToolFailure("The requested Toast operation is unavailable.");
+  const generated=TOAST_GENERATED_TOOLS[operation.endpoint];
+  if(generated){
+    const args:Record<string,unknown>={};
+    const queryParameters=new Map(generated.mapper.filter(m=>m.type==="query").map(m=>[m.key,m]));
+    for(const [key,value] of Object.entries(input.query??{})){
+      const parameter=queryParameters.get(key);
+      if(!parameter)throw new ToolFailure("Unsupported Toast query parameter: "+key);
+      if((key==="page"||key==="pageSize")&&(!/^\d+$/.test(String(value))||Number(value)<1||(key==="pageSize"&&Number(value)>100)))
+        throw new ToolFailure("Invalid Toast pagination parameter.");
+      if(key==="pageToken"&&!value)throw new ToolFailure("Invalid Toast page token.");
+      args[parameter.inputKey]=value;
+    }
+    for(const parameter of generated.mapper){
+      if(parameter.type==="header")args[parameter.inputKey]=input.restaurantId;
+      if(parameter.type==="path")args[parameter.inputKey]=operation.scope==="restaurant"?input.restaurantId:input.entityId;
+    }
+    // Pure upstream serialization; the existing secured client alone transmits.
+    const prefix=operation.path.split("/").slice(0,-(generated.metadata.path.split("/").length-1)).join("/");
+    const built=buildHttpRequest(generated,args,{baseUrl:"https://toast.invalid"+prefix});
+    const url=new URL(built.url);
+    if(built.method!=="GET"||url.origin!=="https://toast.invalid"||url.pathname!==path||url.hash)
+      throw new ToolFailure("The generated Toast request does not match the authorized operation.");
+    return {operation,path:url.pathname+url.search};
+  }
+  if(!TOAST_KITCHEN_SPEC_GAPS.has(operation.endpoint))throw new ToolFailure("The official Toast operation is unavailable.");
   const fixedPage=operation.endpoint==="orders/v2/ordersBulk";
   const tokenPage=Boolean(operation.page)&&!fixedPage;
   const query=new URLSearchParams();
   for(const [key,value] of Object.entries(input.query??{})){
-    if(!queryNames.has(key))throw new ToolFailure("Unsupported Toast query parameter: "+key);
+    if(!kitchenQueryNames.has(key)||typeof value!=="string")throw new ToolFailure("Unsupported Toast query parameter: "+key);
     if((key==="page"||key==="pageSize")&&!fixedPage)
       throw new ToolFailure("This Toast operation uses pageToken pagination, not page/pageSize.");
     if(key==="pageToken"&&!tokenPage)

@@ -118,8 +118,8 @@ test('Harbor & Bean: separate observed sales changes from an authorized supply d
 // This exercises the real MCP registry/HTTP transport with native-note callback doubles.
 // It is not a proof of storage isolation, model judgment or hosted Skill use.
 test('keeps profile, retained lessons and current vendor evidence distinct over MCP', async () => {
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const { Client } = await import('@modelcontextprotocol/client');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client');
   const { serveBusinessMcp, ToolFailure } = await import('../../src/integration/business-mcp.ts');
   const { toastReadToolName } = await import('../../src/integration/pos/toast/readOperations.ts');
   const { randomUUID } = await import('node:crypto');
@@ -168,7 +168,7 @@ test('keeps profile, retained lessons and current vendor evidence distinct over 
     }
     assert.deepEqual(await call('employee_profile'), profile);
     assert.deepEqual(await call('private_notes', { request: { operation: 'read', note_id: lesson.id } }), lesson);
-    const args = { restaurantId, query: { businessDate: '20261130', page: '1', pageSize: '100' } };
+    const args = { 'Toast-Restaurant-External-ID': restaurantId, businessDate: '20261130', page: 1, pageSize: 100 };
     const toastTool = toastReadToolName(operation);
     const before = await call(toastTool, args);
     assert.deepEqual(before, read(args));
@@ -222,14 +222,15 @@ function assertFreshnessReport(report, recalled, live, args) {
 test('fresh recorded sessions report a remembered vendor observation as historical, never current', async () => {
   const { default: OpenAI } = await import('openai');
   const { ManagedAgents } = await import('../../src/ai/managed-agents.ts');
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const { Client } = await import('@modelcontextprotocol/client');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client');
   const { serveBusinessMcp, ToolFailure } = await import('../../src/integration/business-mcp.ts');
   const { toastReadToolName } = await import('../../src/integration/pos/toast/readOperations.ts');
   const { randomUUID } = await import('node:crypto');
   const args = { restaurantId: randomUUID(), operation: 'orders/v2/orders/{guid}', entityId: randomUUID() };
   const toastTool = toastReadToolName(args.operation);
   const toastInput = { restaurantId: args.restaurantId, entityId: args.entityId };
+  const toastWireInput = { 'Toast-Restaurant-External-ID': args.restaurantId, guid: args.entityId };
   const metadata = { employee_id: randomUUID(), business_id: randomUUID() };
   const mcpUrl = 'https://fixture.test/mcp';
   const oldTime = '2026-11-30T16:00:00Z', newTime = '2026-12-01T16:00:00Z';
@@ -309,7 +310,7 @@ test('fresh recorded sessions report a remembered vendor observation as historic
   const call = (client, name, args = {}) => client.callTool({ name, arguments: args });
   const value = result => { assert.equal(result.isError ?? false, false); return JSON.parse(result.content[0].text); };
   await fresh(async (_sessionId, client) => {
-    const evidence = value(await call(client, toastTool, toastInput));
+    const evidence = value(await call(client, toastTool, toastWireInput));
     assert.equal(evidence.retrievedAt, oldTime);
     assert.equal(evidence.payload.checks[0].amount, 6.5);
     const saved = value(await call(client, 'private_notes', { request: { operation: 'create', path: 'order-observation.md', content: JSON.stringify(priorNote) } }));
@@ -323,7 +324,7 @@ test('fresh recorded sessions report a remembered vendor observation as historic
       const note = value(await call(client, 'private_notes', { request: { operation: 'read', note_id: retained.id } }));
       assert.deepEqual(note, retained);
       const recalled = [JSON.parse(note.content)];
-      const live = await call(client, toastTool, toastInput);
+      const live = await call(client, toastTool, toastWireInput);
       assert.equal(live.isError ?? false, index === 1);
       assert.deepEqual(recalled, [priorNote]);
       assert.equal(recalled[0].lesson, priorNote.lesson);

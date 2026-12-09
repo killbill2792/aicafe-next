@@ -41,7 +41,7 @@ export const promptUserTool = { name: "prompt_user", description: promptUser.des
 // its native registry from provider-owned items; no parallel widget store.
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { buildWidgetInstructions, createWidgetTools } from "generative-frame/tools";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { createSpecTools, specGuidanceModule, SPEC_TOOL_RESULTS_RULE } from "generative-frame/spec/tools";
 import { chartTool, diagrammaticGuidance } from "./diagrammatic";

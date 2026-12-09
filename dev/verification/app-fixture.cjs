@@ -901,8 +901,8 @@ async function seed(app) {
 /** Drives the deployed application handler with the SDK and the native session’s Vault-backed fixture credential. */
 async function verifyEmployeeMcp(app) {
   const assert = require("node:assert/strict");
-  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
-  const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
+  const { Client } = await import("@modelcontextprotocol/client");
+  const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/client");
   const deniedViews = ["aicafe_records.external_records", "aicafe_records.external_record_changes"];
   for (const relation of deniedViews) {
     const { rows: [row] } = await app.pg.db.query("select to_regclass($1) is not null as present", [relation]);
@@ -928,10 +928,9 @@ async function verifyEmployeeMcp(app) {
         assert.equal(result.isError ?? false, false, `Authorized ${name} must be available`);
       }
       for (const relation of deniedViews) {
-        const result = await client.callTool({ name: "query_business", arguments: {
+        await assert.rejects(client.callTool({ name: "query_business", arguments: {
           sql: `select 1 from ${relation} limit 1`,
-        } });
-        assert.equal(result.isError, true, `Employee MCP allowed ${relation}`);
+        } }), /Tool query_business not found/, `Employee MCP allowed ${relation}`);
       }
     } finally {
       await client.close();
