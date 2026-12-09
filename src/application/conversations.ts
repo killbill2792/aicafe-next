@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseRoutineAction, routineApprovalId, routineToolName } from "./routines";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import type { Owner } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, hostedTaskTool, type Workforce, type EvidenceDelivery } from "./workforce";

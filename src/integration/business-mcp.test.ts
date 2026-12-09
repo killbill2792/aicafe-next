@@ -1,8 +1,8 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
+import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
 import { createPresentationTools } from "../application/generative-ui";
 import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
@@ -31,8 +31,8 @@ describe("business MCP over the official HTTP transport", () => {
         return response;
       },
       toast: {
-        operations: async () => ({ locations: ["fixture"], operations: ["orders/v2/ordersBulk"] }),
-        read: async (input) => ({ source: "Live Toast API", input, payload: [{ guid: "fixture-order" }] }),
+        locations: async () => ({ locations: [{ restaurant_guid: "00000000-0000-4000-8000-000000000001" }] }),
+        read: async (operation, input) => ({ source: "Live Toast API", operation, input, payload: [{ guid: "fixture-order" }] }),
       },
       query, profile,
       coworkers: async () => [], askCoworker: async () => ({ status: "idle" }),
@@ -52,18 +52,34 @@ describe("business MCP over the official HTTP transport", () => {
         "employee_profile", "ask_coworker", "present",
       ]));
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
-      const direct = await client.callTool({
+      await expect(client.callTool({
         name: "query_business", arguments: { sql: "select * from restricted_replica_fixture" },
-      });
-      expect(direct).toMatchObject({ isError: true });
-      expect(JSON.stringify(direct)).not.toContain("restricted-replica-sentinel");
-      expect(listed.map(({name}) => name)).toEqual(expect.arrayContaining(["toast_operations","toast_read"]));
-      expect(await client.callTool({name:"toast_read",arguments:{restaurantId:"00000000-0000-4000-8000-000000000001",operation:"orders/v2/ordersBulk"}}))
+      })).rejects.toThrow(/Tool query_business not found/);
+      expect(query).not.toHaveBeenCalled();
+      const names = listed.map(({name}) => name);
+      const orderTool = toastReadToolName("orders/v2/ordersBulk");
+      expect(names).toEqual(expect.arrayContaining(["toast_locations",orderTool]));
+      expect(names).not.toContain("toast_operations");
+      expect(names).not.toContain("toast_read");
+      const bulkDefinition = listed.find(({name}) => name === orderTool)!;
+      const menuDefinition = listed.find(({name}) => name === toastReadToolName("config/v2/menuItems"))!;
+      expect(bulkDefinition.inputSchema).not.toHaveProperty("properties.operation");
+      expect(bulkDefinition.inputSchema.required).toContain("Toast-Restaurant-External-ID");
+      expect(bulkDefinition.inputSchema.properties).toHaveProperty("businessDate");
+      expect(menuDefinition.description).toContain("Toast-Next-Page-Token");
+      const toastTools = names.filter(name => name.startsWith("toast_"));
+      expect(toastTools).toHaveLength(TOAST_LIVE_READ_OPERATIONS.length + 1);
+      expect(new Set(toastTools).size).toBe(toastTools.length);
+      const locationResult = await client.callTool({name:"toast_locations"});
+      expect(locationResult).toMatchObject({content:[{type:"text",text:expect.stringContaining("restaurant_guid")} ]});
+      const locationText = (locationResult.content as Array<{ type: string; text: string }>)[0].text;
+      expect(JSON.parse(locationText)).not.toHaveProperty("operations");
+      expect(await client.callTool({name:orderTool,arguments:{"Toast-Restaurant-External-ID":"00000000-0000-4000-8000-000000000001"}}))
         .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}]});
       expect(query).not.toHaveBeenCalled();
       for (const name of ["employee_lessons", "remember_lesson", "revise_lesson"]) {
         expect(listed.map(tool => tool.name)).not.toContain(name);
-        expect(await client.callTool({ name, arguments: {} })).toMatchObject({ isError: true });
+        await expect(client.callTool({ name, arguments: {} })).rejects.toThrow(/not found/);
       }
       expect(await client.callTool({ name: "employee_profile" })).toMatchObject({
         content: [{ type: "text", text: expect.stringContaining("Luna") }],
@@ -292,50 +308,46 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     query:archiveQuery,profile:empty,
     coworkers:empty,askCoworker:empty,coworkerResult:empty,
   } satisfies EmployeeTools & { query: typeof archiveQuery };
-  async function callToastWire(toast:EmployeeTools["toast"],name:"toast_operations"|"toast_read",args?:ToastLiveInput){
+  async function callToastWire(toast:EmployeeTools["toast"],operation:string,args?:ToastLiveInput){
+    const name=operation==="locations"?"toast_locations":toastReadToolName(operation);
+    const wireArgs=args?{"Toast-Restaurant-External-ID":args.restaurantId,...(args.entityId?{guid:args.entityId}:{}),...Object.fromEntries(Object.entries(args.query??{}).map(([k,v])=>[k,k==="page"||k==="pageSize"?Number(v):v]))}:{};
     const request=new Request("https://fixture.test/mcp",{
       method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
-      body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args??{}}}),
+      body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:wireArgs}}),
     });
     const response=await serveBusinessMcp(request,{...employee,toast});
     expect(response.status).toBe(200);
     const {result}=await response.json();
     return result;
   }
-  async function callToast(toast:EmployeeTools["toast"],name:"toast_operations"|"toast_read",args?:ToastLiveInput){
-    const result=await callToastWire(toast,name,args);
+  async function callToast(toast:EmployeeTools["toast"],operation:string,args?:ToastLiveInput){
+    const result=await callToastWire(toast,operation,args);
     return result.isError?{error:result.content[0].text}:JSON.parse(result.content[0].text);
   }
-  const order={restaurantId,operation:"orders/v2/orders/{guid}",entityId};
+  const orderOperation="orders/v2/orders/{guid}";
+  const order={restaurantId,entityId};
   const path="/orders/v2/orders/"+entityId;
-  const discovery=await callToast(alderTools,"toast_operations");
-  expect(discovery).toMatchObject({
-    locations:[{restaurant_guid:restaurantId}],
-    operations:expect.arrayContaining([expect.objectContaining({operation:order.operation})]),
-  });
-  expect(discovery).not.toMatchObject({operations:expect.arrayContaining([
-    expect.objectContaining({operation:"restaurant-availability/v1/availability"}),
-  ])});
-  expect(await callToast(birchTools,"toast_operations")).toMatchObject({locations:[],operations:[]});
-  expect(await callToast(alderTools,"toast_read",{...order,restaurantId:birchLocation}))
+  const discovery=await callToast(alderTools,"locations");
+  expect(discovery).toMatchObject({locations:[{restaurant_guid:restaurantId}],source:"Live Toast API"});
+  expect(await callToast(birchTools,"locations")).toMatchObject({locations:[],source:"Live Toast API"});
+  expect(await callToast(alderTools,orderOperation,{...order,restaurantId:birchLocation}))
     .toEqual({error:expect.stringContaining("unauthorized_location")});
-  expect(await callToast(alderTools,"toast_read",{restaurantId,operation:"ordermgmt-config/v1/published/orderingSchedule"}))
+  expect(await callToast(alderTools,"ordermgmt-config/v1/published/orderingSchedule",{restaurantId}))
     .toEqual({error:expect.stringContaining("missing_permissions")});
   expect(providerRequests).toEqual([]);
-  const live=await callToast(alderTools,"toast_read",order);
+  const live=await callToast(alderTools,orderOperation,order);
   expect(live.source).toBe("Live Toast API");
   expect(live.payload).toEqual({guid:entityId,entityType:"Order",businessDate:20261201,checks:[{paymentStatus:"OPEN"}]});
   expect(providerRequests).toEqual([path,"/authentication/v1/authentication/login",path]);
   rotateOnRead=true;
-  expect(await callToast(alderTools,"toast_read",order)).toEqual({error:expect.stringContaining("authorization_changed")});
+  expect(await callToast(alderTools,orderOperation,order)).toEqual({error:expect.stringContaining("authorization_changed")});
   expect(providerRequests.slice(3)).toEqual([path]);
-  expect(await callToast(alderTools,"toast_read",order)).toMatchObject({source:"Live Toast API"});
+  expect(await callToast(alderTools,orderOperation,order)).toMatchObject({source:"Live Toast API"});
 
   const bulkInput:ToastLiveInput={
-    restaurantId,operation:"orders/v2/ordersBulk",
-    query:{businessDate:"20261201",page:"1",pageSize:"100"},
+    restaurantId,query:{businessDate:"20261201",page:"1",pageSize:"100"},
   };
-  const bulkFirstWire=await callToastWire(alderTools,"toast_read",bulkInput);
+  const bulkFirstWire=await callToastWire(alderTools,"orders/v2/ordersBulk",bulkInput);
   const bulkFirst=bulkFirstWire.structuredContent as {
     nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
   };
@@ -366,7 +378,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(bulkFirstText).toBe(JSON.stringify(bulkFirst));
   expect(JSON.parse(bulkFirstText)).toEqual(bulkFirst);
 
-  const bulkSecondWire=await callToastWire(alderTools,"toast_read",{
+  const bulkSecondWire=await callToastWire(alderTools,"orders/v2/ordersBulk",{
     ...bulkInput,query:bulkFirst.nextPageQuery!,
   });
   const bulkSecond=bulkSecondWire.structuredContent as {
@@ -378,13 +390,13 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(Buffer.byteLength(bulkSecondText)).toBeGreaterThan(116_000);
   expect(bulkSecondText).toBe(JSON.stringify(bulkSecond));
   expect(JSON.parse(bulkSecondText)).toEqual(bulkSecond);
-  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&page=1&pageSize=100");
-  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&page=2&pageSize=100");
+  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=100&page=1");
+  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=100&page=2");
 
-  const menuFirst=await callToast(alderTools,"toast_read",{restaurantId,operation:"config/v2/menuItems"});
+  const menuFirst=await callToast(alderTools,"config/v2/menuItems",{restaurantId});
   expect(menuFirst).toMatchObject({nextPageToken:"synthetic+/menu-page-2==",nextPageQuery:null,hasMore:true});
-  const menuSecond=await callToast(alderTools,"toast_read",{
-    restaurantId,operation:"config/v2/menuItems",query:{pageToken:menuFirst.nextPageToken},
+  const menuSecond=await callToast(alderTools,"config/v2/menuItems",{
+    restaurantId,query:{pageToken:menuFirst.nextPageToken},
   });
   expect(menuSecond).toMatchObject({
     nextPageToken:null,nextPageQuery:null,hasMore:false,payload:[{guid:"menu-page-2"}],
@@ -392,9 +404,9 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(providerRequestUrls).toContain("/config/v2/menuItems?pageToken=synthetic%2B%2Fmenu-page-2%3D%3D");
 
   disconnectOnRead=true;
-  expect(await callToast(alderTools,"toast_read",order)).toEqual({error:expect.stringContaining("not_configured")});
-  expect(await callToast(alderTools,"toast_operations")).toMatchObject({locations:[],operations:[]});
-  expect(await callToast(alderTools,"toast_read",order)).toEqual({error:expect.stringContaining("not_configured")});
+  expect(await callToast(alderTools,orderOperation,order)).toEqual({error:expect.stringContaining("not_configured")});
+  expect(await callToast(alderTools,"locations")).toMatchObject({locations:[],source:"Live Toast API"});
+  expect(await callToast(alderTools,orderOperation,order)).toEqual({error:expect.stringContaining("not_configured")});
   expect(providerRequests).toHaveLength(10);
   expect(archiveQuery).not.toHaveBeenCalled();
 }, 20_000); // Two native bulk page requests each observe Toast's five-second throttle.
@@ -442,9 +454,9 @@ it("binds presentation replay to the existing authenticated employee and exact n
 
 // Disposable native MCP Apps resource control. Production MCP remains
 // restricted to its configured business tools; this adds no public route.
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { z } from "zod";
 it("discovers MCP App metadata and reads its matching UI resource through the official MCP client",async()=>{
  const server=new McpServer({name:"native-ui-control",version:"1.0.0"});

@@ -506,7 +506,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const response = await rawCall(i, name, args);
       if (!response) throw Error("Expected active fixture grant");
       expect(response.status).toBe(200);
-      const { result } = await response.json();
+      const { result, error } = await response.json();
+      if (error) {
+        expect(result).toBeUndefined();
+        expect(error.message).toMatch(/Tool .* not found/);
+        return { error: error.message };
+      }
       return result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text);
     };
     // Scoped stable source identities from the synthetic menu and owner evidence.
@@ -852,7 +857,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         name: "query_business", arguments: { sql: "select 1 from aicafe_records.external_records limit 1" },
       } }),
     }), firstTools);
-    expect((await forbidden.json()).result).toMatchObject({ isError: true });
+    expect(await forbidden.json()).toMatchObject({ error: { message: expect.stringMatching(/Tool query_business not found/) } });
 
     blockHistory = true;
     const history = worker.conversationPage(first, { limit: 1 });
@@ -2080,10 +2085,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       return { source: "synthetic vendor", cups: 84 };
     };
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
-      store, "disposable-secret", async () => ({ read: vendorRead, operations: async () => ({}) }));
+      store, "disposable-secret", async () => ({ locations: async () => ({}), read: async () => vendorRead() }));
     const tools = (await workforce.tools(token))!;
-    const input = { restaurantId: "fixture-location", operation: "inventory" };
-    const run = () => tools.toast!.read(input);
+    const input = { restaurantId: "fixture-location" };
+    const operation = "stock/v1/inventory";
+    const run = () => tools.toast!.read(operation, input);
     const pending = run();
     await started;
     try {
@@ -2107,7 +2113,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(tools.releaseResponse(new Response("Private evidence already materialized"))).rejects.toThrow("inactive or revoked");
     await expect(run()).rejects.toThrow("inactive or revoked");
     const fresh = (await workforce.tools(token))!;
-    expect(await fresh.toast!.read(input)).toMatchObject({ source: "synthetic vendor", cups: 84 });
+    expect(await fresh.toast!.read(operation, input)).toMatchObject({ source: "synthetic vendor", cups: 84 });
     expect(await (await fresh.releaseResponse(new Response("New authorized result"))).text()).toBe("New authorized result");
   });
 

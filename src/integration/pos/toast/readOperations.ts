@@ -106,4 +106,23 @@ export const TOAST_READ_ENDPOINTS:readonly ToastReadOperation[] = [
   {"endpoint": "era/v1/payout/{reportRequestGuid}", "path": "/era/v1/payout/{reportRequestGuid}", "doc": "https://doc.toasttab.com/openapi/analytics/operation/getPayoutSettledDateReportingData/", "scope": "id", "source": "era/v1/payout/day"},
   {"endpoint": "era/v1/payout/payments/{reportRequestGuid}", "path": "/era/v1/payout/payments/{reportRequestGuid}", "doc": "https://doc.toasttab.com/openapi/analytics/operation/getPayoutPaymentsReportingData/", "scope": "id", "source": "era/v1/payout/payments/day"},
   {"endpoint": "era/v1/payout/sales-date/{reportRequestGuid}", "path": "/era/v1/payout/sales-date/{reportRequestGuid}", "doc": "https://doc.toasttab.com/openapi/analytics/operation/getPayoutSalesDateReportingData/", "scope": "id", "source": "era/v1/payout/sales-date/day"},
-];
+ ];
+ 
+// OpenAI Agents API performs native MCP tool discovery for supported models.
+// Publish supported location-scoped GETs as fixed tools so the model loads only
+// relevant provider operations instead of reading an endpoint catalogue.
+const locationFamilies = /^(orders|menus|config|labor|cashmgmt|stock|kitchen|packaging|restaurant-availability|ordermgmt-config)\//;
+export const TOAST_LIVE_READ_OPERATIONS = TOAST_READ_ENDPOINTS.filter(op =>
+  op.scope !== "unsupported" && op.scope !== "era_request" &&
+  (locationFamilies.test(op.endpoint) || op.endpoint === "restaurants/v1/restaurants/{restaurantGUID}"));
+
+export function toastReadToolName(endpoint: string) {
+  return "toast_" + endpoint.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "").toLowerCase();
+}
+
+// Actual upstream-generated contracts; existing inventory owns scope and archive identity.
+import generated from "./generated-tools.json" with {type:"json"};
+import type {McpOpenAPITool} from "mcp-from-openapi";
+export const TOAST_GENERATED_TOOLS=generated.tools as unknown as Readonly<Record<string,McpOpenAPITool>>;
+// The three Kitchen paths are the only documented source-spec gaps.
+export const TOAST_KITCHEN_SPEC_GAPS=new Set(generated.gaps.map(gap=>gap.endpoint));

@@ -27,8 +27,8 @@ async function main() {
   }
   const { startApp, verifyEmployeeMcp, ownerEmail, ownerPassword, businessId } =
     require('../../dev/verification/app-fixture.cjs');
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const { Client } = await import('@modelcontextprotocol/client');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client');
   const app = await startApp();
   // Same disposable application, real HTTP and database, recorded native SDK provider.
   // No model is called and no behavioral competence is inferred from this fixture.

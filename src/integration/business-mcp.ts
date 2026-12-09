@@ -1,12 +1,13 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { Client } from "@modelcontextprotocol/client";
+import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
+import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { presentTool, createPresentationTools, restorePresentationTools } from "../application/generative-ui";
+import { fromJsonSchema } from "@modelcontextprotocol/server";
+import { toSdkTool } from "mcp-from-openapi";
+import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
 
 
 /** The vocabulary schema as the MCP SDK takes it; the SDK publishes it back as JSON Schema with its recursion intact. */
@@ -14,13 +15,12 @@ const presentSchema = z.fromJSONSchema(presentTool.parameters as Parameters<type
 
 export type ToastLiveInput = {
   restaurantId: string;
-  operation: string;
   entityId?: string;
-  query?: Record<string, string>;
+  query?: Record<string, unknown>;
 };
 export type ToastLiveTools = {
-  operations: () => Promise<unknown>;
-  read: (input: ToastLiveInput) => Promise<unknown>;
+  locations: () => Promise<unknown>;
+  read: (operation: string, input: ToastLiveInput) => Promise<unknown>;
 };
 
 export async function connectLiveToast(businessId: string): Promise<ToastLiveTools> {
@@ -135,6 +135,28 @@ async function result(work: () => Promise<unknown>, structured = false) {
   }
 }
 
+function toastResponseDescription(operation: ToastReadOperation) {
+  const pagination = operation.page
+    ? operation.endpoint === "orders/v2/ordersBulk"
+      ? " Follow nextPageQuery from the provider Link rel=next response exactly; absence means terminal."
+      : " Follow nextPageToken unchanged as pageToken (query.pageToken for Kitchen); absence means terminal. Toast-Next-Page-Token is the provider header."
+    : "";
+  return " Original provider fields are returned under payload with native continuation metadata."+pagination+" Official Toast reference: "+operation.doc+".";
+}
+
+function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknown>):ToastLiveInput {
+  const tool=TOAST_GENERATED_TOOLS[operation.endpoint];
+  const location=tool.mapper.find(m=>m.type==="header"&&m.key.toLowerCase()==="toast-restaurant-external-id");
+  const restaurantId=location&&args[location.inputKey];
+  if(typeof restaurantId!=="string"||!z.uuid().safeParse(restaurantId).success)throw new ToolFailure("The Toast restaurant is unavailable.");
+  const pathParameter=tool.mapper.find(m=>m.type==="path");
+  const entity=pathParameter&&args[pathParameter.inputKey];
+  if(operation.scope==="restaurant"&&entity!==restaurantId)throw new ToolFailure("The Toast restaurant path must match the authorized location.");
+  if(operation.scope==="id"&&(typeof entity!=="string"||!z.uuid().safeParse(entity).success))throw new ToolFailure("This Toast operation requires a provider entity GUID.");
+  const query=Object.fromEntries(tool.mapper.filter(m=>m.type==="query"&&args[m.inputKey]!=null).map(m=>[m.key,args[m.inputKey]]));
+  return {restaurantId,...(operation.scope==="id"?{entityId:entity as string}:{}),...(Object.keys(query).length?{query}:{})};
+}
+
 function businessMcpServer(tools: EmployeeTools): McpServer {
   const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" });
   server.registerTool("employee_profile", {
@@ -143,45 +165,53 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   }, () => result(tools.profile));
   if (tools.toast) {
     const toast = tools.toast;
-    server.registerTool("toast_operations", {
-      description: "Discover verified Toast restaurant locations and official read-only Toast API operations. These are live provider capabilities, not stored POS records.",
+    server.registerTool("toast_locations", {
+      description: "List verified Toast restaurant GUIDs and location metadata available to this employee. Individual read-only Toast operations are discovered natively on demand.",
       annotations: { readOnlyHint: true },
-    }, () => result(toast.operations));
-    server.registerTool("toast_read", {
-      description: "Retrieve one live, read-only Toast API response for a verified restaurant. The result preserves the original provider payload and exposes its native continuation: nextPageQuery for ordersBulk Link rel=next, or nextPageToken for page-token endpoints (pass the token unchanged as pageToken). No continuation means this provider response is terminal; page fullness alone does not determine completion. Payment/authentication secrets are removed.",
-      inputSchema: {
-        restaurantId: z.uuid(),
-        operation: z.string().min(1),
-        entityId: z.uuid().optional(),
-        query: z.record(z.string(), z.string()).optional(),
-      },
-      annotations: { readOnlyHint: true },
-    }, input => result(() => toast.read(input), true));
+    }, () => result(toast.locations, true));
+    for (const operation of TOAST_LIVE_READ_OPERATIONS) {
+      const generated=TOAST_GENERATED_TOOLS[operation.endpoint];
+      if(generated){
+        const [,config]=toSdkTool(generated,{fromJsonSchema: schema=>fromJsonSchema<Record<string,unknown>>(schema as Parameters<typeof fromJsonSchema>[0])});
+        const {outputSchema: _providerBodySchema,...nativeConfig}=config;
+        server.registerTool(toastReadToolName(operation.endpoint), {
+          ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},
+        },args=>result(()=>toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>)),true));
+      }else{
+        if(!TOAST_KITCHEN_SPEC_GAPS.has(operation.endpoint))throw new Error("Missing official Toast definition: "+operation.endpoint);
+        const entity=operation.scope==="id";
+        server.registerTool(toastReadToolName(operation.endpoint), {
+          description:"Read live, read-only Toast "+operation.endpoint+" for a verified restaurant."+toastResponseDescription(operation),
+          inputSchema:z.object({restaurantId:z.uuid(),...(entity?{entityId:z.uuid()}:{}),query:z.record(z.string(),z.string()).optional()}),
+          annotations:{readOnlyHint:true},
+        },input=>result(()=>toast.read(operation.endpoint,input as ToastLiveInput),true));
+      }
+    }
   }
   if (tools.privateNotes) {
     const privateNotes = tools.privateNotes;
     server.registerTool("private_notes", {
       description: "Access your individual OpenAI memory notes, separate from shared café memory. Includes employee-specific owner instructions, working preferences and experience, even when not confidential. List returns native note paths, IDs and revisions; use after for pagination. Use the current revision for updates or deletion. If a create is uncertain, check existing notes before retrying.",
-      inputSchema: { request: privateNoteRequest },
+      inputSchema: z.object({ request: privateNoteRequest }),
     }, ({ request }) => result(() => privateNotes(request)));
   }
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
       description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. Optional subject, ranked lexical search, exact linked source reference and effective time. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
-      inputSchema: cafeKnowledgeQuery.shape,
+      inputSchema: cafeKnowledgeQuery,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
     // Authoritative café evidence stays readable; experience writes use native memory only at cutover.
     if (!tools.nativeLearning) {
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
-      inputSchema: { id: z.uuid(), ...cafeKnowledgeInput.shape },
+      inputSchema: z.object({ id: z.uuid(), ...cafeKnowledgeInput.shape }),
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, ...value }) => result(() => knowledge.remember(id, value)));
     server.registerTool("revise_cafe_knowledge", {
       description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. Omit replacement to retire.",
-      inputSchema: { id: z.uuid(), revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional() },
+      inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional() }),
     }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
     }
   }
@@ -192,12 +222,12 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   }, () => result(tools.coworkers));
   server.registerTool("ask_coworker", {
     description: "Assign work to a colleague in a managed session. The requestId identifies an idempotent handoff; the receipt contains its session ID.",
-    inputSchema: { employeeId: z.uuid(), requestId: z.uuid(), objective: z.string().min(1) },
+    inputSchema: z.object({ employeeId: z.uuid(), requestId: z.uuid(), objective: z.string().min(1) }),
     annotations: { destructiveHint: false },
   }, ({ employeeId, requestId, objective }) => result(() => tools.askCoworker(employeeId, requestId, objective)));
   server.registerTool("coworker_result", {
     description: "Retrieve the status and completed reply of the original colleague request, not the colleague’s later work or conversation history.",
-    inputSchema: { sessionId: z.string().min(1) },
+    inputSchema: z.object({ sessionId: z.string().min(1) }),
     annotations: { readOnlyHint: true },
   }, ({ sessionId }) => result(() => tools.coworkerResult(sessionId)));
   // Assistant UI's generative UI `present` tool: the schema comes from the owner client's component vocabulary,

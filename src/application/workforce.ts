@@ -1663,13 +1663,13 @@ export class Workforce {
         return value;
       } } : {}),
       ...(toast ? { toast: {
-        operations: async () => {
+        locations: async () => {
           const employee = await current();
-          return (await toast(employee.business_id)).operations();
+          return (await toast(employee.business_id)).locations();
         },
-        read: async (input) => {
+        read: async (operation, input) => {
           const employee = await current();
-          return (await toast(employee.business_id)).read(input);
+          return (await toast(employee.business_id)).read(operation, input);
         },
       } } : {}),
       releaseResponse: (response) => withCurrent(async (employee, connection) => {

@@ -1,0 +1,4009 @@
+{
+  "generator": "mcp-from-openapi@2.11.0",
+  "specs": {
+    "cashmgmt": "4f54b9b9cd2d2b9233762a8bc3d7b66a6a87707d5c4ecda88890c4761e50c48b",
+    "config": "a232692e4a21af1afa591492dedb06d44ccf1fd063a9b090d0e7e343ad39b22a",
+    "labor": "45c2ce1a797297e1a0772270667ab9803e28592e05e18c7a3046f02feca46a92",
+    "menus-v2": "e3eed27e22519a36c8d68385fe7bd0d0f3b0079acf72965751c2605cb4108440",
+    "menus-v3": "8f1c145ac66cf5058ff4b0c01c0877db48ef6273a9360229b84be4db5a0eb1eb",
+    "ordermgmt-config": "49afd5ee3fb64c9eac90df45c1d3336f34b40fda7c589de1fb3e41f789d57780",
+    "orders": "2d68baf49b37a00df50534ba7fe559072249e0e34563febf97f9c846980ac2e0",
+    "packaging": "140e4e9f38d3d9f603d900a997615cd22c6a2e6611e73305f3ebc13c5fa8e658",
+    "restaurant-availability": "0440fc07d569af0fe3c0d12e7ef820483a42e41ffafac585e0a408d574d95901",
+    "restaurants": "cc0e007deac01ad602abb030522a777580bfa350e3891cac5fc452bb3e599d05",
+    "stock": "fc85052d201940a1faae8c383cb97335542b3d8604e63cba8263d6ffc7cb335b"
+  },
+  "tools": {
+    "orders/v2/ordersBulk": {
+      "name": "ordersBulkGet",
+      "title": "Get multiple orders",
+      "description": "Get multiple orders",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The identifier for the restaurant that processed the orders.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "The inclusive start date and time. The results include orders with a modified\ndate and time that occur at or after the `startDate`,\nbut before the `endDate`.\n\nUse ISO-8601 format for the date and time, including a decimal fraction of\na second. For example, `2016-01-01T14:13:12.000+0400`. URL encode the date\nand time value.\n\nThe date must be after\n2015-12-01T00:00:00.000+0000.\n",
+            "x-parameter-location": "query"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "The exclusive end date and time. The results exclude any orders that have\na modified date and time that occurs at or after `endDate`.\n\nUse ISO-8601 format for the date and time, including a decimal\nfraction of a second. For example, `2016-01-01T14:13:12.000+0400`. URL\nencode the date and time value.\n\nThe `endDate` date and time\nmust be later than the `startDate` parameter value.\n",
+            "x-parameter-location": "query"
+          },
+          "businessDate": {
+            "type": "string",
+            "description": "The business date that same-day orders opened or that\nscheduled orders are promised, in the format `yyyymmdd`.\n\nThe business day of an order is determined by the time the\norder is opened or promised in the local time zone, and the\nrestaurant's business day cutoff time, which is available\nfrom  the `General` object of the restaurants API in the\n`closeoutHour` property.\n",
+            "x-parameter-location": "query"
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "The maximum number of objects to return in the array. If the\nnumber of objects selected by your request is greater than\nthe `pageSize`, the API uses response pagination for the\nremaining objects.\n\nThe maximum `pageSize` is `100`.\n\nFor more information, see [the _Toast Developer Guide_](https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html).\n",
+            "x-parameter-location": "query"
+          },
+          "page": {
+            "type": "integer",
+            "description": "The sequence number of the set of objects to return in\npaginated response data.\n\nFor example, if you set the\n`pageSize` parameter to `10`, and you set `page` to `2`, the\nAPI returns a set of objects that starts with the eleventh\nobject.\n\nFor more information, see [the _Toast Developer Guide_](https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html).\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "startDate",
+          "type": "query",
+          "key": "startDate",
+          "required": false
+        },
+        {
+          "inputKey": "endDate",
+          "type": "query",
+          "key": "endDate",
+          "required": false
+        },
+        {
+          "inputKey": "businessDate",
+          "type": "query",
+          "key": "businessDate",
+          "required": false
+        },
+        {
+          "inputKey": "pageSize",
+          "type": "query",
+          "key": "pageSize",
+          "required": false
+        },
+        {
+          "inputKey": "page",
+          "type": "query",
+          "key": "page",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/ordersBulk",
+        "method": "get"
+      }
+    },
+    "orders/v2/payments": {
+      "name": "paymentsGet",
+      "title": "Get payment identifiers",
+      "description": "Get payment identifiers",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The GUID of the restaurant used as the context of the request.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "paidBusinessDate": {
+            "type": "string",
+            "description": "Returns a list of the payments that were made during\none business day.\n\nSpecify the business day in the format yyyyMMdd.\nFor example, `20170101`.\n",
+            "x-parameter-location": "query"
+          },
+          "refundBusinessDate": {
+            "type": "string",
+            "description": "Returns a list of the payments that were refunded\nduring one business day.\n\nSpecify the business day in the format\nyyyyMMdd. For example, `20170101`.\n",
+            "x-parameter-location": "query"
+          },
+          "voidBusinessDate": {
+            "type": "string",
+            "description": "Returns a list of the payments that were voided during\none business day.\n\nSpecify the business day in the format yyyyMMdd.\nFor example, `20170101`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "paidBusinessDate",
+          "type": "query",
+          "key": "paidBusinessDate",
+          "required": false
+        },
+        {
+          "inputKey": "refundBusinessDate",
+          "type": "query",
+          "key": "refundBusinessDate",
+          "required": false
+        },
+        {
+          "inputKey": "voidBusinessDate",
+          "type": "query",
+          "key": "voidBusinessDate",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/payments",
+        "method": "get"
+      }
+    },
+    "orders/v2/orders": {
+      "name": "ordersGet",
+      "title": "Get order identifiers (deprecated)",
+      "description": "Get order identifiers (deprecated)",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The identifier for the restaurant to retrieve orders from.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "\\\nThe inclusive start date and time. The results exclude orders with an earlier modified date and time.\nUse ISO-8601 format for the date and time, including a decimal fraction of a second. For example, `2016-01-01T14:13:12.000+0400`. URL encode the date and time value.\nThe date must be after 2015-12-01T00:00:00.000+0000.",
+            "x-parameter-location": "query"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "\nThe exclusive end date and time. The results exclude orders with an equal\nor later modified date and time.\n\nUse ISO-8601 format for the date and time, including a decimal fraction of a\nsecond. For example,\n`2016-01-01T14:13:12.000+0400`. URL encode the date and time value.\n\nThe `endDate` date and time must be later than the `startDate`\nparameter value.\n",
+            "x-parameter-location": "query"
+          },
+          "businessDate": {
+            "type": "string",
+            "description": "The business date that same-day orders opened or that\nscheduled orders are promised, in the format `yyyyMMdd`.\n\nThe business day of an order is determined by the time the order is opened or\npromised in the local time zone, and by the restaurant's business day\ncutoff time, which is available from  the `General` object of the\nrestaurants API in the `closeoutHour` property.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "startDate",
+          "type": "query",
+          "key": "startDate",
+          "required": false
+        },
+        {
+          "inputKey": "endDate",
+          "type": "query",
+          "key": "endDate",
+          "required": false
+        },
+        {
+          "inputKey": "businessDate",
+          "type": "query",
+          "key": "businessDate",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/orders",
+        "method": "get"
+      }
+    },
+    "menus/v2/menus": {
+      "name": "menusGet",
+      "title": "Get menus",
+      "description": "Get menus",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The identifier for the restaurant.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/menus",
+        "method": "get"
+      }
+    },
+    "menus/v2/metadata": {
+      "name": "metadataGet",
+      "title": "Get menu last modified timestamp\n",
+      "description": "Get menu last modified timestamp",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The identifier for the restaurant.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/metadata",
+        "method": "get"
+      }
+    },
+    "menus/v3/menus": {
+      "name": "menusGet",
+      "title": "Get menus",
+      "description": "Get menus",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The identifier for the restaurant.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/menus",
+        "method": "get"
+      }
+    },
+    "menus/v3/metadata": {
+      "name": "metadataGet",
+      "title": "Get menu last modified timestamp\n",
+      "description": "Get menu last modified timestamp",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The identifier for the restaurant.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/metadata",
+        "method": "get"
+      }
+    },
+    "config/v2/alternatePaymentTypes": {
+      "name": "alternatePaymentTypesGet",
+      "title": "Get alternative payment types\n",
+      "description": "Get alternative payment types",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/alternatePaymentTypes",
+        "method": "get"
+      }
+    },
+    "config/v2/breakTypes": {
+      "name": "breakTypesGet",
+      "title": "Get break types\n",
+      "description": "Get break types",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/breakTypes",
+        "method": "get"
+      }
+    },
+    "config/v2/cashDrawers": {
+      "name": "cashDrawersGet",
+      "title": "Get cash drawers\n",
+      "description": "Get cash drawers",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/cashDrawers",
+        "method": "get"
+      }
+    },
+    "config/v2/diningOptions": {
+      "name": "diningOptionsGet",
+      "title": "Get dining options\n",
+      "description": "Get dining options",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/diningOptions",
+        "method": "get"
+      }
+    },
+    "config/v2/discounts": {
+      "name": "discountsGet",
+      "title": "Get discounts\n",
+      "description": "Get discounts",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/discounts",
+        "method": "get"
+      }
+    },
+    "config/v2/menuGroups": {
+      "name": "menuGroupsGet",
+      "title": "Get menu groups\n",
+      "description": "Get menu groups",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/menuGroups",
+        "method": "get"
+      }
+    },
+    "config/v2/menuItems": {
+      "name": "menuItemsGet",
+      "title": "Get menu items and modifiers\n",
+      "description": "Get menu items and modifiers",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/menuItems",
+        "method": "get"
+      }
+    },
+    "config/v2/menuOptionGroups": {
+      "name": "menuOptionGroupsGet",
+      "title": "Get modifier groups\n",
+      "description": "Get modifier groups",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/menuOptionGroups",
+        "method": "get"
+      }
+    },
+    "config/v2/menus": {
+      "name": "menusGet",
+      "title": "Get menus\n",
+      "description": "Get menus",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/menus",
+        "method": "get"
+      }
+    },
+    "config/v2/noSaleReasons": {
+      "name": "noSaleReasonsGet",
+      "title": "Get no sale reasons\n",
+      "description": "Get no sale reasons",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/noSaleReasons",
+        "method": "get"
+      }
+    },
+    "config/v2/payoutReasons": {
+      "name": "payoutReasonsGet",
+      "title": "Get payout reasons\n",
+      "description": "Get payout reasons",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/payoutReasons",
+        "method": "get"
+      }
+    },
+    "config/v2/preModifierGroups": {
+      "name": "preModifierGroupsGet",
+      "title": "Get pre modifier groups\n",
+      "description": "Get pre modifier groups",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/preModifierGroups",
+        "method": "get"
+      }
+    },
+    "config/v2/preModifiers": {
+      "name": "preModifiersGet",
+      "title": "Get pre-modifiers\n",
+      "description": "Get pre-modifiers",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/preModifiers",
+        "method": "get"
+      }
+    },
+    "config/v2/priceGroups": {
+      "name": "priceGroupsGet",
+      "title": "Get price levels for menu items\n",
+      "description": "Get price levels for menu items",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/priceGroups",
+        "method": "get"
+      }
+    },
+    "config/v2/printers": {
+      "name": "printersGet",
+      "title": "Get printers\n",
+      "description": "Get printers",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/printers",
+        "method": "get"
+      }
+    },
+    "config/v2/restaurantServices": {
+      "name": "restaurantServicesGet",
+      "title": "Get restaurant service periods\n",
+      "description": "Get restaurant service periods",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/restaurantServices",
+        "method": "get"
+      }
+    },
+    "config/v2/revenueCenters": {
+      "name": "revenueCentersGet",
+      "title": "Get revenue centers\n",
+      "description": "Get revenue centers",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/revenueCenters",
+        "method": "get"
+      }
+    },
+    "config/v2/salesCategories": {
+      "name": "salesCategoriesGet",
+      "title": "Get menu item sales categories\n",
+      "description": "Get menu item sales categories",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/salesCategories",
+        "method": "get"
+      }
+    },
+    "config/v2/serviceAreas": {
+      "name": "serviceAreasGet",
+      "title": "Get service areas\n",
+      "description": "Get service areas",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/serviceAreas",
+        "method": "get"
+      }
+    },
+    "config/v2/serviceCharges": {
+      "name": "serviceChargesGet",
+      "title": "Get service charges\n",
+      "description": "Get service charges",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/serviceCharges",
+        "method": "get"
+      }
+    },
+    "config/v2/tables": {
+      "name": "tablesGet",
+      "title": "Get tables\n",
+      "description": "Get tables",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/tables",
+        "method": "get"
+      }
+    },
+    "config/v2/taxRates": {
+      "name": "taxRatesGet",
+      "title": "Get tax rates\n",
+      "description": "Get tax rates",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/taxRates",
+        "method": "get"
+      }
+    },
+    "config/v2/tipWithholding": {
+      "name": "tipWithholdingGet",
+      "title": "Get the percentage withheld for credit card tips\n",
+      "description": "Get the percentage withheld for credit card tips",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration applies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/tipWithholding",
+        "method": "get"
+      }
+    },
+    "config/v2/voidReasons": {
+      "name": "voidReasonsGet",
+      "title": "Get void sale reasons\n",
+      "description": "Get void sale reasons",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "pageToken": {
+            "type": "string",
+            "description": "A string that identifies the set of data objects that the \nendpoint will return in its response data. You can use this \nparameter to retrieve one page of response data. You \nget the value that you supply in the `pageToken` parameter \nfrom the `Toast-Next-Page-Token` header field value of a \nprevious request to the endpoint. For more information, see \n<a href=\"https://doc.toasttab.com/doc/devguide/apiResponseDataPagination.html\">Paginating response data</a>.\n",
+            "x-parameter-location": "query"
+          },
+          "lastModified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Limits the return data to objects created or modified after\na specific date and time. For example:\n`2024-06-20T00:00:00.000%2B0000`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "pageToken",
+          "type": "query",
+          "key": "pageToken",
+          "required": false
+        },
+        {
+          "inputKey": "lastModified",
+          "type": "query",
+          "key": "lastModified",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/voidReasons",
+        "method": "get"
+      }
+    },
+    "labor/v1/employees": {
+      "name": "employeesGet",
+      "title": "Get employees",
+      "description": "Get employees",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID of the restaurant that is the \ncontext for this operation.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "employeeIds": {
+            "type": "string",
+            "format": "string",
+            "description": "An optional identifier that filters return values for a \nspecific employee. The identifier can be a Toast platform \nGUID or an external identifier. If present, the `employees` \nresource will only return the employees you specify. You \ncan include multiple `employeeIds` query parameters \n(maximum 100). If not present, the resource returns each \nemployee for the restaurant.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "employeeIds",
+          "type": "query",
+          "key": "employeeIds",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/employees",
+        "method": "get"
+      }
+    },
+    "labor/v1/jobs": {
+      "name": "jobsGet",
+      "title": "Get jobs",
+      "description": "Get jobs",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID of the restaurant that is the \ncontext for this operation.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "jobIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "An optional array of one or more job identifiers, either \nthe Toast platform GUID or an external identifier assigned \nby the client. 100 max. If not provided, all jobs known to \nthe Toast platform for this restaurant will be returned.\n",
+            "x-parameter-location": "query",
+            "x-parameter-style": "form",
+            "x-parameter-explode": false
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "jobIds",
+          "type": "query",
+          "key": "jobIds",
+          "required": false,
+          "style": "form",
+          "explode": false
+        }
+      ],
+      "metadata": {
+        "path": "/jobs",
+        "method": "get"
+      }
+    },
+    "labor/v1/shifts": {
+      "name": "shiftsGet",
+      "title": "Get shifts",
+      "description": "Get shifts",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID of the restaurant that is the \ncontext for this operation.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "shiftIds": {
+            "type": "string",
+            "format": "string",
+            "description": "An optional identifier that filters return values for a\nspecific shift. The identifier can be a Toast platform GUID\nor an external identifier. If present, the shifts\nresource will only return the shifts you specify. You\ncan include multiple `shiftIds` query parameters (maximum\n100).\n",
+            "x-parameter-location": "query"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "Optional start date and time of time period to match \nshifts. A shift matches the time period if the shift \n`inDate` is after (inclusive) the specified `startDate` and \nthe shift `outDate` is before the `endDate` (exclusive). \nThese parameters are required if the `shiftIds` parameter \nis not defined. The specified period cannot be longer than \none month.\n",
+            "x-parameter-location": "query"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "Optional end date and time of time period to match shifts. \nA shift matches the time period if the shift `inDate` is \nafter (inclusive) the specified `startDate` and the shift \n`outDate` is before the `endDate` (exclusive). These \nparameters are required if the `shiftIds` parameter is not \ndefined. The specified period cannot be longer than one \nmonth.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "shiftIds",
+          "type": "query",
+          "key": "shiftIds",
+          "required": false
+        },
+        {
+          "inputKey": "startDate",
+          "type": "query",
+          "key": "startDate",
+          "required": false
+        },
+        {
+          "inputKey": "endDate",
+          "type": "query",
+          "key": "endDate",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/shifts",
+        "method": "get"
+      }
+    },
+    "labor/v1/timeEntries": {
+      "name": "timeEntriesGet",
+      "title": "Get time entries",
+      "description": "Get time entries",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID of the restaurant that is the \ncontext for this operation.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "timeEntryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional array of one or more time entry identifiers, \neither the Toast platform GUID or an external identifier. \n100 max.\n",
+            "x-parameter-location": "query",
+            "x-parameter-style": "form",
+            "x-parameter-explode": true
+          },
+          "startDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "Optional start date and time of time period to match time \nentries. A time entry matches the time period if its \nclock-in `inDate` is after (inclusive) the specified \n`startDate` and before (exclusive) the `endDate`. The \nspecified period cannot be longer than one month.\n",
+            "x-parameter-location": "query"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "Optional end date and time of time period to match time \nentries. A time entry matches the time period if its \nclock-in `inDate` is after (inclusive) the specified \n`startDate` and before (exclusive) the `endDate`. The \nspecified period cannot be longer than one month.\n",
+            "x-parameter-location": "query"
+          },
+          "modifiedStartDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "Start date and time of the time period to match modified \ntime entries. A time entry matches the time period if that \nentry was modified after (inclusive) the \n`modifiedStartDate`. If you include this parameter, you \nmust also include the `modifiedEndDate` parameter.  The \nspecified period cannot be longer than one month.\n",
+            "x-parameter-location": "query"
+          },
+          "modifiedEndDate": {
+            "type": "string",
+            "format": "ISO-8601",
+            "description": "End date and time of the time period to match modified time \nentries. A time entry matches the time period if that entry \nwas modified before (exclusive) the `modifiedEndDate`. If \nyou include this parameter, you must also include the \n`modifiedStartDate` parameter.  The specified period cannot \nbe longer than one month.\n",
+            "x-parameter-location": "query"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "yyyymmdd",
+            "description": "Optional date to match time entries. A time entry matches \nthe business date if its clock-in `inDate` is during the \nbusiness date. The cutoff from one `businessDate` to the \nnext is the `closeoutHour` for the restaurant.\n",
+            "x-parameter-location": "query"
+          },
+          "includeMissedBreaks": {
+            "type": "boolean",
+            "description": "Optional flag to indicate whether missed breaks should be \nreturned in the breaks array for the time entries.\n",
+            "x-parameter-location": "query"
+          },
+          "includeArchived": {
+            "type": "boolean",
+            "description": "Controls whether the response includes archived time entries, when\nusing the `startDate` and `endDate` parameters.\n\n**Important**: this parameter _has no effect_ if you use the\n`modifiedStartDate` and `modifiedEndDate` parameters or the\n`businessDate` parameter to select time entries.\n\n* Querying by modified date range _always_ returns archived time entries.\n* Querying by businessDate _never_ returns archived time entries.\n\nThis parameter is optional and the default value is `false`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "timeEntryIds",
+          "type": "query",
+          "key": "timeEntryIds",
+          "required": false,
+          "style": "form",
+          "explode": true
+        },
+        {
+          "inputKey": "startDate",
+          "type": "query",
+          "key": "startDate",
+          "required": false
+        },
+        {
+          "inputKey": "endDate",
+          "type": "query",
+          "key": "endDate",
+          "required": false
+        },
+        {
+          "inputKey": "modifiedStartDate",
+          "type": "query",
+          "key": "modifiedStartDate",
+          "required": false
+        },
+        {
+          "inputKey": "modifiedEndDate",
+          "type": "query",
+          "key": "modifiedEndDate",
+          "required": false
+        },
+        {
+          "inputKey": "businessDate",
+          "type": "query",
+          "key": "businessDate",
+          "required": false
+        },
+        {
+          "inputKey": "includeMissedBreaks",
+          "type": "query",
+          "key": "includeMissedBreaks",
+          "required": false
+        },
+        {
+          "inputKey": "includeArchived",
+          "type": "query",
+          "key": "includeArchived",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/timeEntries",
+        "method": "get"
+      }
+    },
+    "cashmgmt/v1/deposits": {
+      "name": "depositsGet",
+      "title": "Get deposits\n",
+      "description": "Get deposits",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The GUID of the restaurant that is the context of the\nrequest.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "calendar-date",
+            "description": "The business date the deposits were created, in the\nformat `yyyymmdd`. For example, `20180228`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "businessDate"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "businessDate",
+          "type": "query",
+          "key": "businessDate",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/deposits",
+        "method": "get"
+      }
+    },
+    "cashmgmt/v1/entries": {
+      "name": "entriesGet",
+      "title": "Get cash entries\n",
+      "description": "Get cash entries",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The GUID of the restaurant that is the context of the\nrequest.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "yyyymmdd": {
+            "type": "string",
+            "format": "calendar-date",
+            "description": "Deprecated. Use the `businessDate` parameter. The business\ndate the cash entries were created, in the format\n`yyyymmdd`. For example, `20180228`.\n",
+            "x-parameter-location": "query"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "calendar-date",
+            "description": "The business date the cash entries were created, in the\nformat `yyyymmdd`. For example, `20180228`.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "businessDate"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "yyyymmdd",
+          "type": "query",
+          "key": "yyyymmdd",
+          "required": false
+        },
+        {
+          "inputKey": "businessDate",
+          "type": "query",
+          "key": "businessDate",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/entries",
+        "method": "get"
+      }
+    },
+    "stock/v1/inventory": {
+      "name": "getInventory",
+      "title": "Get menu item inventory for a restaurant",
+      "description": "Get menu item inventory for a restaurant",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast GUID of the restaurant queried for inventory information.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "status": {
+            "type": "string",
+            "description": "Limits the items in the response to those items with the specified\nstock status. Values are:\n\n* `OUT_OF_STOCK`- Returns all menu items that have the\n  `OUT_OF_STOCK` stock status.\n\n* `QUANTITY` - Returns all menu items that have the\n  `QUANTITY` stock status.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "status",
+          "type": "query",
+          "key": "status",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/v1/inventory",
+        "method": "get"
+      }
+    },
+    "packaging/v1/published/packagingConfig": {
+      "name": "getPackagingConfig",
+      "title": "Get a restaurant's published packaging configuration",
+      "description": "Get a restaurant's published packaging configuration",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/v1/published/packagingConfig",
+        "method": "get"
+      }
+    },
+    "restaurant-availability/v1/availability": {
+      "name": "availabilityGet",
+      "title": "Get online ordering availability",
+      "description": "Get online ordering availability",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast platform GUID of the restaurant that is the context for this operation.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/availability",
+        "method": "get"
+      }
+    },
+    "ordermgmt-config/v1/published/orderingSchedule": {
+      "name": "orderingScheduleGet",
+      "title": "Get online ordering schedule",
+      "description": "Get online ordering schedule",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The identifier of the restaurant location whose online ordering schedule is to be retrieved.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/published/orderingSchedule",
+        "method": "get"
+      }
+    },
+    "restaurants/v1/restaurants/{restaurantGUID}": {
+      "name": "restaurantsRestaurantGuidGet",
+      "title": "Get restaurant configuration information",
+      "description": "Get restaurant configuration information",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "restaurantGUID": {
+            "type": "string",
+            "description": "The Toast GUID of the restaurant that you want to get \ninformation about.\n",
+            "x-parameter-location": "path"
+          },
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast GUID of the restaurant that you want to get \ninformation about.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "includeArchived": {
+            "type": "boolean",
+            "default": false,
+            "description": "Set `includeArchived` to `true` if the API should return information\nabout the restaurant even if it is archived. The `General` object in\nthe response includes an `archived` value that your integration can\nuse to determine whether a restaurant is archived or not. A common\nreason for a restaurant being archived is if it was created in\nerror. Set `includeArchived` to `false` if the API should _not_\nreturn information about the restaurant if it is archived. Defaults\nto `false` if omitted.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "restaurantGUID",
+          "Toast-Restaurant-External-ID"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "restaurantGUID",
+          "type": "path",
+          "key": "restaurantGUID",
+          "required": true
+        },
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "includeArchived",
+          "type": "query",
+          "key": "includeArchived",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/restaurants/{restaurantGUID}",
+        "method": "get"
+      }
+    },
+    "orders/v2/payments/{guid}": {
+      "name": "paymentsGuidGet",
+      "title": "Get a payment",
+      "description": "Get a payment",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The GUID of the restaurant used as the context of the request.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The GUID for the payment you want to return.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/payments/{guid}",
+        "method": "get"
+      }
+    },
+    "orders/v2/orders/{guid}": {
+      "name": "ordersGuidGet",
+      "title": "Get an order",
+      "description": "Get an order",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The identifier of the restaurant where this order was placed.",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The GUID for the order to be returned.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/orders/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/alternatePaymentTypes/{guid}": {
+      "name": "alternatePaymentTypesGuidGet",
+      "title": "Get an alternative payment type\n",
+      "description": "Get an alternative payment type",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the alternate payment\ntype is configured for.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the alternative form of payment.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/alternatePaymentTypes/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/breakTypes/{guid}": {
+      "name": "breakTypesGuidGet",
+      "title": "Get a break type\n",
+      "description": "Get a break type",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the break is configured for.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the break config.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/breakTypes/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/cashDrawers/{guid}": {
+      "name": "cashDrawersGuidGet",
+      "title": "Get a cash drawer\n",
+      "description": "Get a cash drawer",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the cash drawer.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/cashDrawers/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/diningOptions/{guid}": {
+      "name": "diningOptionsGuidGet",
+      "title": "Get a dining option\n",
+      "description": "Get a dining option",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the dining option.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/diningOptions/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/discounts/{guid}": {
+      "name": "discountsGuidGet",
+      "title": "Get a discount\n",
+      "description": "Get a discount",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the discount.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/discounts/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/menuGroups/{guid}": {
+      "name": "menuGroupsGuidGet",
+      "title": "Get a menu group\n",
+      "description": "Get a menu group",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the menu group.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/menuGroups/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/menuItems/{guid}": {
+      "name": "menuItemsGuidGet",
+      "title": "Get a menu item or modifier\n",
+      "description": "Get a menu item or modifier",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID for the menu item.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/menuItems/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/menuOptionGroups/{guid}": {
+      "name": "menuOptionGroupsGuidGet",
+      "title": "Get a modifier group\n",
+      "description": "Get a modifier group",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the modifier group.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/menuOptionGroups/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/menus/{guid}": {
+      "name": "menusGuidGet",
+      "title": "Get a menu\n",
+      "description": "Get a menu",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the menu.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/menus/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/noSaleReasons/{guid}": {
+      "name": "noSaleReasonsGuidGet",
+      "title": "Get a no sale reason\n",
+      "description": "Get a no sale reason",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the no sale reason.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/noSaleReasons/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/payoutReasons/{guid}": {
+      "name": "payoutReasonsGuidGet",
+      "title": "Get a payout reason\n",
+      "description": "Get a payout reason",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the payout reason.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/payoutReasons/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/preModifierGroups/{guid}": {
+      "name": "preModifierGroupsGuidGet",
+      "title": "Get a pre-modifier group\n",
+      "description": "Get a pre-modifier group",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the pre-modifier.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/preModifierGroups/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/preModifiers/{guid}": {
+      "name": "preModifiersGuidGet",
+      "title": "Get a pre modifier\n",
+      "description": "Get a pre modifier",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the pre modifier.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/preModifiers/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/priceGroups/{guid}": {
+      "name": "priceGroupsGuidGet",
+      "title": "Get a price level for menu items\n",
+      "description": "Get a price level for menu items",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the price level.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/priceGroups/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/printers/{guid}": {
+      "name": "printersGuidGet",
+      "title": "Get a printer\n",
+      "description": "Get a printer",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the printer.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/printers/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/restaurantServices/{guid}": {
+      "name": "restaurantServicesGuidGet",
+      "title": "Get a restaurant service period\n",
+      "description": "Get a restaurant service period",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the service.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/restaurantServices/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/revenueCenters/{guid}": {
+      "name": "revenueCentersGuidGet",
+      "title": "Get a revenue center\n",
+      "description": "Get a revenue center",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the revenue center.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/revenueCenters/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/salesCategories/{guid}": {
+      "name": "salesCategoriesGuidGet",
+      "title": "Get a menu item sales category\n",
+      "description": "Get a menu item sales category",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the sales category.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/salesCategories/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/serviceAreas/{guid}": {
+      "name": "serviceAreasGuidGet",
+      "title": "Get a service area\n",
+      "description": "Get a service area",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the service area.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/serviceAreas/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/serviceCharges/{guid}": {
+      "name": "serviceChargesGuidGet",
+      "title": "Get a service charge type\n",
+      "description": "Get a service charge type",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the service charge.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/serviceCharges/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/tables/{guid}": {
+      "name": "tablesGuidGet",
+      "title": "Get a table\n",
+      "description": "Get a table",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the table.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/tables/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/taxRates/{guid}": {
+      "name": "taxRatesGuidGet",
+      "title": "Get a tax rate\n",
+      "description": "Get a tax rate",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the tax rate.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/taxRates/{guid}",
+        "method": "get"
+      }
+    },
+    "config/v2/voidReasons/{guid}": {
+      "name": "voidReasonsGuidGet",
+      "title": "Get a void sale reason\n",
+      "description": "Get a void sale reason",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "description": "The Toast POS GUID of the restaurant that the configuration\napplies to.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "guid": {
+            "type": "string",
+            "description": "The Toast POS GUID of the void reason.",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "guid"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "guid",
+          "type": "path",
+          "key": "guid",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/voidReasons/{guid}",
+        "method": "get"
+      }
+    },
+    "labor/v1/employees/{employeeId}": {
+      "name": "employeesEmployeeIdGet",
+      "title": "Get information about one employee",
+      "description": "Get information about one employee",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID of the restaurant that is the \ncontext for this operation.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "employeeId": {
+            "type": "string",
+            "description": "The Toast platform GUID or external identifier for the\nemployee to be returned.\n",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "employeeId"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "employeeId",
+          "type": "path",
+          "key": "employeeId",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/employees/{employeeId}",
+        "method": "get"
+      }
+    },
+    "labor/v1/jobs/{jobId}": {
+      "name": "jobsJobIdGet",
+      "title": "Get one job",
+      "description": "Get one job",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID of the restaurant that is the \ncontext for this operation.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "jobId": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID or an external identifier for the \njob.\n",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "jobId"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "jobId",
+          "type": "path",
+          "key": "jobId",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/jobs/{jobId}",
+        "method": "get"
+      }
+    },
+    "labor/v1/shifts/{shiftId}": {
+      "name": "shiftsShiftIdGet",
+      "title": "Get a shift",
+      "description": "Get a shift",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID of the restaurant that is the \ncontext for this operation.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "shiftId": {
+            "type": "string",
+            "description": "The Toast platform GUID or an external identifier for the \nshift.\n",
+            "x-parameter-location": "path"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "shiftId"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "shiftId",
+          "type": "path",
+          "key": "shiftId",
+          "required": true
+        }
+      ],
+      "metadata": {
+        "path": "/shifts/{shiftId}",
+        "method": "get"
+      }
+    },
+    "labor/v1/timeEntries/{timeEntryId}": {
+      "name": "timeEntriesTimeEntryIdGet",
+      "title": "Get one time entry",
+      "description": "Get one time entry",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "Toast-Restaurant-External-ID": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID of the restaurant that is the \ncontext for this operation.\n",
+            "x-parameter-location": "header",
+            "x-mcp-header": "Toast-Restaurant-External-ID"
+          },
+          "timeEntryId": {
+            "type": "string",
+            "format": "string",
+            "description": "The Toast platform GUID or an external identifier for the \ntime entry.\n",
+            "x-parameter-location": "path"
+          },
+          "includeMissedBreaks": {
+            "type": "boolean",
+            "description": "Optional flag to indicate whether missed breaks should be \nreturned in the breaks array for the time entries.\n",
+            "x-parameter-location": "query"
+          },
+          "includeArchived": {
+            "type": "boolean",
+            "description": "Controls whether the response includes an archived time entry.\nOptional.\n",
+            "x-parameter-location": "query"
+          }
+        },
+        "required": [
+          "Toast-Restaurant-External-ID",
+          "timeEntryId"
+        ],
+        "additionalProperties": false
+      },
+      "mapper": [
+        {
+          "inputKey": "Toast-Restaurant-External-ID",
+          "type": "header",
+          "key": "Toast-Restaurant-External-ID",
+          "required": true
+        },
+        {
+          "inputKey": "timeEntryId",
+          "type": "path",
+          "key": "timeEntryId",
+          "required": true
+        },
+        {
+          "inputKey": "includeMissedBreaks",
+          "type": "query",
+          "key": "includeMissedBreaks",
+          "required": false
+        },
+        {
+          "inputKey": "includeArchived",
+          "type": "query",
+          "key": "includeArchived",
+          "required": false
+        }
+      ],
+      "metadata": {
+        "path": "/timeEntries/{timeEntryId}",
+        "method": "get"
+      }
+    }
+  },
+  "gaps": [
+    {
+      "endpoint": "kitchen/v1/export/itemFulfillments",
+      "matches": []
+    },
+    {
+      "endpoint": "kitchen/v1/published/prepStations",
+      "matches": []
+    },
+    {
+      "endpoint": "kitchen/v1/published/prepStations/{guid}",
+      "matches": []
+    }
+  ]
+}

@@ -10219,6 +10219,401 @@
           "result": "Reuse existing approval projection and response route with Add/Dismiss options; generated presentation actions remain best effort and never authorize effects."
         }
       ]
+    },
+    {
+      "id": "issue-21-native-session-and-toast-tool-reduction-dec8",
+      "title": "Replace hand-maintained Toast contracts with official OpenAPI generation and native MCP v2",
+      "owner": "ai",
+      "disposition": "material",
+      "necessity": "Observed 26,820-byte Toast catalogue and 65,539-byte menu-items response in a 337,117-logical-token inventory investigation. A native SDK discovery loop reuses the pre-existing operation inventory without a catalogue tool result. Exact versioned FastMCP default response projection loses both required Toast continuation headers; existing transport preserves them and credential/location/release fences. Current maintained compiler candidates have runtime version or security gaps on the pinned environment; spec-generation parity remains preferred and unproven. No effective instruction or token saving claim.",
+      "ownership": "OpenAI owns native MCP discovery and session continuity. The official MCP SDK exposes candidate read-only Toast tools; the existing AI Cafe connector owns scoped location/permission checks, provider transport, pagination and complete payloads. #51 owns instructions and native routine authorization.",
+      "replacementImpact": "Remove direct v1 SDK, handwritten request-contract map, and broad query list for covered tools. Keep distinct authorization, archival and response handling, plus only three documented Kitchen spec-gap operations. #51 unchanged; no new exporter or paid inference.",
+      "authorization": "Owner/CTO explicitly directed implementation in PR #53 on 2026-12-08. No production data, credentials, database schema, or live business records were changed.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "business-mcp",
+        "conversation-presentation",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API native MCP discovery",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "The Agents API automatically discovers MCP tools on supported models/providers; MCP tools are deferred natively and do not require a custom catalogue result or an app-owned MCP tool_search wrapper. The Responses API defer_loading instructions do not apply to Agents API MCP servers."
+        },
+        {
+          "name": "OpenAI Programmatic Tool Calling",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling",
+          "result": "Agents API PTC is enabled by default and can invoke MCP tools. It is appropriate for a bounded predictable join/aggregation when the program can return a smaller structured result; use a specific stage, exact eligible tools, output shape and stop/failure conditions. Generic PTC coaching is not sufficient. This PR does not claim PTC was selected on the incident."
+        },
+        {
+          "name": "OpenAI Agents API session configuration",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
+          "result": "Supplied session fields override saved settings; omitted fields inherit. A presentation-only instructions override is not safe for #51. Retain complete instructions and measure effective context before optimization."
+        },
+        {
+          "name": "Toast official OpenAPI configuration 2.5.0",
+          "reference": "https://doc.toasttab.com/openapi/configuration/overview/",
+          "result": "Official API specifications exist; no Toast-owned public MCP URL found. Exact YAML download unavailable on connector-only host. Prefer spec-derived metadata when verified."
+        },
+        {
+          "name": "FastMCP TypeScript 4.28.2",
+          "reference": "https://github.com/punkpeye/fastmcp/blob/v4.28.2/src/openapi/requestBuilder.ts",
+          "result": "Source-level Node 22.16.0 reproduction returns identical json/text with and without Toast-Next-Page-Token or Link rel=next; fails required continuation contract. Converter expects FastMCP server. Custom fetch could bridge, but does not remove existing transport or employee grant requirements; full package parity not tested."
+        },
+        {
+          "name": "mcp-from-openapi 2.11.0",
+          "reference": "https://github.com/agentfront/mcp-from-openapi/blob/v2.11.0/package.json",
+          "result": "Examined 2.11.0, 2.9.2, 2.8.0 require Node >=22.19.0 vs current pin 22.16.0. Pure schema compiler remains plausible in isolated build-time generation; no exact package/spec/SDK parity proven."
+        },
+        {
+          "name": "mcp-from-openapi 2.7.0 security compatibility",
+          "reference": "https://github.com/advisories/GHSA-wfcf-h98w-gp9m",
+          "result": "Older Node-compatible 2.7.0 falls within published affected versions <2.9.0; do not introduce known affected package."
+        },
+        {
+          "name": "Truto managed Toast MCP",
+          "reference": "https://truto.one/integrations/detail/toast",
+          "result": "Advertises scopes and pagination, but requires external account/credential transfer and has no authorized in-flight employee revocation or full provider payload parity evidence here; no new service approved."
+        },
+        {
+          "name": "Installed official MCP v2 and OpenAPI generation",
+          "reference": "https://github.com/killbill2792/aicafe-next/actions/runs/48210256721/job/147984344088",
+          "result": "71 matched paths from 11 official specs; 3 Kitchen gaps. Codemod/npm install passed, mechanical app had one type error and one native unknown-tool protocol error test mismatch. Exact-head replacement tests required."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Records the production 337,117-token baseline, repeated Toast reads and payload sizes, implemented native-only reductions, and the remaining exact-session/production measurement gates."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "The live Toast MCP surface registers fixed read-only operation tools and no longer exposes toast_operations or the generic toast_read selector."
+        },
+        {
+          "path": "src/integration/pos/toast/readOperations.ts",
+          "observation": "Retains the verified provider endpoint inventory and request contracts, selecting the 74 supported location-scoped read operations for fixed tool registration."
+        },
+        {
+          "path": "src/integration/pos/toast/live-read.server.ts",
+          "observation": "Preserves existing verified location/grant checks, provider request construction, pagination metadata and complete provider payload handling behind the fixed operation names."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "MCP integration tests verify fixed Toast operation tools, authorization and result preservation, and absence of the old generic catalogue/selector surface."
+        },
+        {
+          "path": "src/integration/pos/toast/live-read.test.ts",
+          "observation": "Covers fixed operation lookup, endpoint scoping and native pagination behavior without truncating source results."
+        },
+        {
+          "path": "tests/business-intelligence/evidence.test.mjs",
+          "observation": "Exercises the revised business MCP evidence path with synthetic source records and checks current versus historical evidence."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Only Toast callback signatures change relative to merged #51; employee and standing instructions, saved agent setup, native routine function authorization and session creation remain identical."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Update only the existing in-flight Toast access revocation fixture to fixed-operation signatures; preserve #51 native routine tests."
+        },
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Pinned upstream source reproduction loses Toast continuation headers; existing exact prior head passed native SDK fixtures for wrong scope/location, token refresh, rotation, disconnection, two bulk pages and opaque menu continuation. This establishes current transport necessity, not complete third-party replacement parity."
+        },
+        {
+          "path": "src/integration/pos/toast/generated-tools.json",
+          "observation": "71 actual upstream-generated definitions with 11 source checksums and 3 documented gaps."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Exact 42-candidate architecture inventory from run 48211310644, not fabricated fingerprints. First candidate failed only the architecture evidence gate before product tests; reconciled exact inventory without weakening gate."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Run 48211691802 passed architecture evidence but TypeScript rejected two libraries' incompatible structural JSON Schema types ($vocabulary type). Use SDK's native fromJsonSchema in generator's wrapper with explicit record type and type-only adaptation; same runtime native validator. Exact new-head tests required."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Run 48211949793: architecture and TypeScript passed; 266/272 tests passed. Correct Kitchen optional schema by omitting entityId rather than representing undefined in JSON Schema, retired-tool protocol errors, and expected native query ordering."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Run 48212542084 passed architecture but TS2345 inferred conditional entityId as unknown. Explicitly type already SDK-schema-validated Kitchen input as ToastLiveInput; no runtime bypass or additional field."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
+          "after": "2be08c7e7604911cf8f9e679bc92d340df407139497803ee45909998593bc147"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "e36e91b0a9b88c5ec98af76b21663b23a350996897622623481f5fb0994c7010",
+          "after": "688b942fe490bbd57df02ebbd18ee4d319721ecd63c66258b98c9c21d4493cc2"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "b1b6eb0c157e962ef507ec40439c3f1c620fc5dfb2f243d50b379788adccb128",
+          "after": "6e6cb61e22fb44057a9a9c1df8ca73d714eb870c37dc586af0fb141cca94e74a"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "3f02d0b6f898be60b143199ad05a0566637e915a54b7458afa2ed98fc800ecc4",
+          "after": "18882bff066578461b2d73bf80de922123a3b4a2d6fab5e2410d53b4bf10cc14"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "70db3ce4515dd8226b34e74f97cf2d46a6f75591b1ebf89cd057ba4b0e97e1d5",
+          "after": "318849de39f4b1adb0b6ee1d84189de2b2345844083efedd0f04311547ffc7cb"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "4b4e9d3d6694026b831cd64f291d45dbc271ba812dfc69915e16c665a549b4de",
+          "after": "a5ae202d8d17d25a9eccbc3bc491f6198e1467cae0d01fcfd0d3694324606b50"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0a6da8c455a2a4b687a7c63bda24c5febcea98509b7b42935be2a585f74b63ff",
+          "after": "e1ae669e2513d57d28980a4654593d3a7527616d2abe638ff18e67a222ea21cb"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "17ddc4a7a14622d30f19fdec8aaa2f443fb7405b5337b279f2f1faacb56ee0f2",
+          "after": "e1bf5059037a49a42e607e9746b6c4f086fa7deebed33dc2059b9b70c0521be7"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "10f25d9b72934b65e078109d94920934daf2e14c8749297697314b17ad68a7a2",
+          "after": "f4b8adbcfe5b342cd8c4331449f621741ef2b1c2703adcfb7ebc066a6b70722d"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "4a1cd32785b266ebce284da486fba199d811e69875d1142f60c25b64b67e42b1",
+          "after": "195c2d9be5a32df292445c7bafa4cde64377e9e51971d525ebacede26b0895f7"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/generated-tools.json",
+          "before": null,
+          "after": "dc00d6c577703735af03c3e5b2bc5d91df0ccad3460a11b34231ccd87bfa593c"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "3381e7886c6ec47768534edb913db7b568b13bd7acf844b8411b1c60bac0ef2f",
+          "after": "f6c04f29428f0f8b024ca257be764d6e51cc2ee2dba03ff3b2b64ef6cfd30afb"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.test.ts",
+          "before": "7f8a817def3b74d64a9c763eee9168a6c8ab43c3c573955482bc15956c5f8601",
+          "after": "f42fbfef6fadce0922a1b913dd8cccb693d44ad19e8c12f5226f104a490b79f8"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/readOperations.ts",
+          "before": "e139f1bb56fa290ec04cc252370f832c7dcd3539e0a3ffe4a742a26f1bfe7709",
+          "after": "00fdbcb59f50cc073a9a7ca0ac150f03f3f100b6c0b161f16d9b642aa65457df"
+        },
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": "a2fa916a9648966983d88499662439d6db00ca7b49765709de8205bdb67dae4d",
+          "after": "6d820f2a81318570677ced7135a766523bc2a66d2258ec83ed51d609d9da47d1"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "0f90d031d3545ee249740084677f62bc9442873a78d8b5e22187a5001c598dd9",
+          "after": "c66efe24be6124aa972f7980fe627a3e52fb25274f0f46946ddc112eb396f674"
+        },
+        {
+          "id": "external-interface:application:@modelcontextprotocol/core",
+          "before": null,
+          "after": "ff27c2def060982a7cad956c94ee887a7313cfec4d4247f9edb2eb8bf4f472c9"
+        },
+        {
+          "id": "external-interface:application:@modelcontextprotocol/sdk/types.js",
+          "before": "6770e14b63fb4d4b5ff9f4ed91210cb4bbb6e326b23544722ffdd6c1583d3fd8",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/client",
+          "before": null,
+          "after": "6f37300727ba49ce026d3fb7155106892e76905aef2a14e240f46fb4b03c2cb5"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/client/index.js",
+          "before": "1ace988befb370d075ddb1fd4253a9f302b6fed5766289b461dadf1b1064c33e",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/inMemory.js",
+          "before": "4687ae94ca78cbcc9010d1711b8cdb2912c598563ad2b32c6ebb4c8ff9e8e2c4",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/server/mcp.js",
+          "before": "20b17dc975195fb57f77c16353f2ef9c377d0f6c63eb234f0c39980da4440d92",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js",
+          "before": "634c5a943f322b13585f1c892f0f9b0cb56840317933e4dc2f051b4465e06471",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/sdk/types.js",
+          "before": "9abd0242d1bc5bf70b45186c31666db0204d4c930d2d4b7d70a8f85e6653487b",
+          "after": null
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/server",
+          "before": null,
+          "after": "d2ebf7946a2675a4a2b398107eac27c3002c3f72df2f624a5b3edf88a05c6a3d"
+        },
+        {
+          "id": "external-interface:integration:mcp-from-openapi",
+          "before": null,
+          "after": "60e4a331402fbd23006c50948c51a063d6a17f20b6a824b2389eea11af71ac17"
+        },
+        {
+          "id": "package-runtime-config:package.json:engines",
+          "before": null,
+          "after": "9386ffb62b2e72d1906a41cd58778c79d2e01a8433edfd121eb434cd36dffda7"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "140a239be39b13058e8df8bf6084da7244d1ddf2b312ae2e8c1ee74b50ccc943",
+          "after": "60f1ef1febb5b1abb0a7c67cc7b0ffcedc74d56f74b3bb9711f7965e626cf083"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "dee90086bb44fe422916112ab3e92c4343a0b6ac4949211968c3b2fa08687a25",
+          "after": "3a786e01e2185c4f6dc1dc2a8da97422c928f277cb1118be2d69ce3169db2668"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/client",
+          "before": null,
+          "after": "cbdd80ec50045a2deb9b303e28647cab489070c4e6b3de7fa2c26d253e58ae54"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/core",
+          "before": null,
+          "after": "cbdd80ec50045a2deb9b303e28647cab489070c4e6b3de7fa2c26d253e58ae54"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/ext-apps",
+          "before": "08fdde3fd35b200648983f088615b3ccdd49997aa89f256281c7f269b06f4396",
+          "after": "1602dbae8c393cd8c030a74daf551bc100f2b1e9a618fec50a3ad2bae9d8bb07"
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/sdk",
+          "before": "d59b130b87a7609421803888dddae370dde061f19a943fb7f1ff002540675392",
+          "after": null
+        },
+        {
+          "id": "runtime-dependency:package.json:@modelcontextprotocol/server",
+          "before": null,
+          "after": "cbdd80ec50045a2deb9b303e28647cab489070c4e6b3de7fa2c26d253e58ae54"
+        },
+        {
+          "id": "runtime-dependency:package.json:mcp-from-openapi",
+          "before": null,
+          "after": "d4d50f675fcdb78c55eec232b1ed7ce6b181cb17f983bf1e48d72951cd85f15a"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "ab609f186b60679ade1751354ebd0e699303c97318faa3a4c21ed0b1bb2e2d9f",
+          "after": "6f5d8dd8b47abffe80a11d83a49cea1dac16e747334145fbc4ef7d20319e4268"
+        },
+        {
+          "id": "service-or-data-config:src/integration/pos/toast/generated-tools.json",
+          "before": null,
+          "after": "dc00d6c577703735af03c3e5b2bc5d91df0ccad3460a11b34231ccd87bfa593c"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/live-read.server.ts",
+          "before": "3c0d3ca73e78093e7472089ec228de69b9aef23edb6f51bac34af69d99a0c25f",
+          "after": "d4dcee154f884fd8f999aef5a68c9f8867387231b325f26708c283526cabec72"
+        }
+      ]
+    },
+    {
+      "id": "issue-21-owner-app-screenshot-completion-dec8",
+      "disposition": "non-material",
+      "title": "Wait for the owner-app screenshot to capture the completed parent turn",
+      "owner": "development",
+      "rationale": "This changes only the deterministic browser-test wait and screenshot timing; it does not change runtime dependencies, authority, service, protocol or public product behavior.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Count previous matching assistant roots before final follow-up, wait for one new matching root and acknowledgement in latest assistant root, then idle Send; prevents historical acknowledgement or strict locator failure."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "78b41b7c735d009e84afa1a693989895bf3d4f679a9c6298879c8b124da7d997",
+          "after": "a1ce267f24b6c23c22e4dc77ee38dba8526dee887690c20d7884d5fc06f2fd52"
+        }
+      ]
+    },
+    {
+      "id": "issue-21-native-continuation-regression-dec8",
+      "title": "Verify native continuation submits only new messages",
+      "owner": "ai",
+      "disposition": "non-material",
+      "rationale": "Adds a recorded-provider regression to existing test only; no runtime change or new history path.",
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Existing native session receives two distinct message events, no transcript replay."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "68f296e18ab71ab9a1fc13f8663c9f502b4b9da184404f25f4c4b00adaf0c183",
+          "after": "f5c42763e5fb09c5d81081f5c97c9828ec9b64e94b06f259be239063e493f9e9"
+        }
+      ]
+    },
+    {
+      "id": "issue-21-token-usage-findings-dec8",
+      "title": "Record production token-usage evidence and native capability gates",
+      "owner": "ai",
+      "disposition": "non-material",
+      "rationale": "Record production evidence, preserve merged #51 instructions, concrete maintained-connector version/source comparison and limitations, and review correction. No model-token savings claim.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Records production run/session/turn identifiers, observed tool result sizes and calls, per-cause status, sanitized Platform export request, native test caveats and acceptance gates."
+        },
+        {
+          "path": "docs/native-workforce-capability-audit-dec6.md",
+          "observation": "Existing architecture decision deliberately avoids mandatory PTC/tool-route instructions and custom selectors because native capabilities are already available by default."
+        },
+        {
+          "path": "docs/toast-live-pagination-investigation.md",
+          "observation": "Existing synthetic native MCP/PTC acceptance and provider payload preservation remain unchanged."
+        },
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Version-pinned upstream comparison includes a locally executed FastMCP source response projection, Node version/advisory mismatch, existing fixture evidence and exact-head limitations."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
+          "before": null,
+          "after": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df"
+        },
+        {
+          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
+          "before": null,
+          "after": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df"
+        }
+      ]
     }
   ]
 }
