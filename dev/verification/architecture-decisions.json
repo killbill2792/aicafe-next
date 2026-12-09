@@ -10625,13 +10625,17 @@
         {
           "path": ".github/workflows/development-verification.yml",
           "observation": "Run unchanged upstream example blob 02b467dfbb1ca9ef5a7c748f3886d147ea4cdc4a plus verify trace hierarchy and duration metric. Uses documented OTel packages pinned to compatible 3.0.0. Existing #53 verification remains unchanged."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Run 48216546388 failed npm peer resolution: OTel SDK 3.0.0 requires API >=1.10.0 <1.11.0. Official https://opentelemetry.io/blog/2026/otel-js-sdk-3-0/ and 3.x migration guide confirm. Pin 1.10.0; no forced install/peer bypass, verify MCP's own compatible API copy actually joins traces."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "2be08c7e7604911cf8f9e679bc92d340df407139497803ee45909998593bc147",
-          "after": "01420f709437ae0fbdd97e96f2a4a1d0440b6b360e0e6fa90e6426494150cb8a"
+          "after": "c7699fc348d6ca6708e3752acf25f0482717942dc127214f61bea508d30d0462"
         }
       ]
     }
