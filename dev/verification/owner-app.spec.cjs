@@ -13,7 +13,10 @@ async function signIn(page) {
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator(".rail .emp-item").first()).toBeVisible({ timeout: 30_000 });
+  // The authenticated Home composer is visible in every viewport; the rail is
+  // intentionally hidden until the mobile owner opens the native dialog.
+  await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".rail .emp-item").first()).toBeAttached({ timeout: 30_000 });
 }
 async function noHorizontalScroll(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -199,7 +202,10 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     await page.getByRole("button", { name: /^Send(?: direction)?$/ }).click();
     const allow = page.getByRole("button", { name: "Allow", exact: true });
     await expect(allow).toBeVisible({ timeout: 20_000 });
+    await expect(allow).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Deny", exact: true })).toHaveCount(1);
     await expect(page.getByText(request)).toBeVisible();
+    await expect(page.getByRole("status").filter({hasText:"Delivery unconfirmed"})).toHaveCount(0);
     await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"message"\s*:\s*"Review Saturday staffing"/);
     // While it waits, the request is listed on Work as needing the owner.
     await page.goto(url() + "/#work");
@@ -535,14 +541,20 @@ test("changes appearance, avatar family and signs out from Settings", async ({ p
 
 test("mobile: navigates with the drawer and reads a conversation without sideways scrolling", async ({ page }, testInfo) => {
   test.skip(desktop(testInfo));
-  await signIn(page).catch(async () => {
-    await page.getByRole("button", { name: /Open menu/ }).click();
-    await expect(page.locator(".rail .emp-item").first()).toBeVisible();
-  });
+  await signIn(page);
+  await expect(page.locator(".rail")).toBeHidden();
   await noHorizontalScroll(page);
   await capture(page, "home-light", testInfo);
-  await page.getByRole("button", { name: /Open menu/ }).click();
+  const menu = page.getByRole("button", { name: /Open menu/ });
+  await menu.click();
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
+  await expect(page.locator(".rail .emp-item").first()).toBeVisible();
+  await page.getByRole("button", { name: "Close menu" }).click();
+  await expect(menu).toBeFocused();
+  await expect(page.locator(".rail")).toBeHidden();
+  await menu.click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
   await expect(page.locator(".title-pill")).toContainText("Luna");
   await expect(page.locator('[data-aui="root"] table')).toBeVisible();
   await noHorizontalScroll(page);

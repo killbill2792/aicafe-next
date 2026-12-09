@@ -10921,6 +10921,10 @@
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
           "observation": "Run 48379902070 failed only the new historical sign-in identity regression after successful typecheck. The correction emits one empty placeholder per sign-in-only turn; exact-head retest pending."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Run 48381972163 traces confirmed the named coworker renderer intercepted native approval and omitted Allow/Deny. Delegate approval/required-action rendering to the existing native ToolFallback; verified delivery receipt remains separate only when no pending approval. No new execution path."
         }
       ],
       "changes": [
@@ -10977,7 +10981,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "1f58c0376c81e772d8ceedd0a0d18cbcef62bc1304d0684038b357f095581013",
-          "after": "fdc3bba203cae903db77f6e3d2eb836386454408605dd72b124bf0963c2c19ae"
+          "after": "15c15b98ebcef22cee205a925137e95837026b8dc5c846d509d44a1d3004cebc"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
@@ -11194,6 +11198,10 @@
         {
           "path": ".github/workflows/development-verification.yml",
           "observation": "Execute actual beam journey on desktop Chromium, mobile Chromium and iPhone-profile WebKit. Preserve all per-invocation traces and running/idle screenshots outside Next.js build output."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Run 48381972163 exposed desktop-only sidebar sign-in readiness and drawer double-open. Wait for actual visible authenticated composer plus attached data, then exercise mobile dialog open, close, restored focus and navigation. Preserve approve/deny native result assertions and enforce single approval controls."
         }
       ],
       "changes": [
@@ -11210,7 +11218,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709",
-          "after": "d2b2b3080c7810e0899a9f0130ee310386db86fa45a8da1cede8f9b1e2b557c3"
+          "after": "97ae6301889c67055613f24b200452e265970d75b1e172f7b3d42b019c90176e"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",

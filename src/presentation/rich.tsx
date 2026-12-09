@@ -5,6 +5,7 @@ import { Component, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { Monitor } from "lucide-react";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
+import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { styledGenerativeUILibrary } from "./assistant-ui/elements/generative-ui";
 import { CollapsibleRoot, CollapsibleTrigger, CollapsibleContent } from "./assistant-ui/elements/collapsible-root";
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
@@ -146,15 +147,21 @@ const chartEntry = {
   render: (props: PresentProps) => <ChartSurface spec={props.args.spec}/>,
 };
 
-function CoworkerMessageReceipt({args,artifact,status}:PresentProps) {
+function CoworkerMessageReceipt(props:PresentProps) {
+  const {args,artifact,status,approval}=props;
   const receipt=artifact&&typeof artifact==="object"&&"colleague" in artifact
     ? artifact.colleague as {senderName:string;recipientName:string;message:string;status:string;replyTo?:string} : undefined;
+  // A named toolkit renderer takes precedence over Assistant UI's fallback.
+  // Never replace its native approval controls with a delivery receipt.
+  if (status.type==="requires-action" || (approval && approval.approved===undefined && approval.resolution===undefined)) {
+    return <ToolFallback {...props}/>;
+  }
   const labels:Record<string,string>={queued:"Queued · not sent",submitted:"Submitted · delivery not confirmed",delivered:"Delivered",rejected:"Not delivered",uncertain:"Delivery unconfirmed",replied:"Reply received"};
-  return <div className="rich p-3" aria-label="Colleague communication">
+  return <>{approval && <ToolFallback {...props}/>}<div className="rich p-3" aria-label="Colleague communication">
     <p className="text-sm font-medium">{receipt?receipt.senderName+" to "+receipt.recipientName:"Message to a colleague"}</p>
     <p className="text-muted-foreground text-xs" role="status">{receipt?labels[receipt.status]??"Delivery unconfirmed":status.type==="running"?"Sending…":"Delivery unconfirmed"}{receipt?.replyTo?" · Reply":""}</p>
     {typeof (receipt?.message??args.message)==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{String(receipt?.message??args.message)}</p>}
-  </div>;
+  </div></>;
 }
 
 function ComputerActivityLink() {
