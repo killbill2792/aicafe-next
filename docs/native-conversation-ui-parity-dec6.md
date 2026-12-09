@@ -42,7 +42,7 @@ Other changed blobs (catalog scan, not all source-diff inspected): assistant-mod
 | workspace-data.tsx | Consumes projected conversation evidence indirectly | Custom cross-thread catalog/HistoryCache/LiveReconciler/decisions, polling. Native state outside active thread and remote list may replace overlapping UI derivation, not cross-employee required actions or authorization. Narrow reads only after proof. |
 | rich.tsx | MarkdownTextPrimitive, JSONGenerativeUI, native widget/spec toolkit, Diagrammatic, native interaction callback | Custom OwnerPrompt compatibility, expandable portal, chart/document exports and share-settings draft. Adopt native tool lifecycle, interaction/context and Markdown privacy; keep genuine resource/security/export requirements. |
 | document-attachment.ts | Extends SimpleTextAttachmentAdapter | Retain actual hosted original file mounting and document envelope compatibility; use native attachment UI, not custom upload execution. |
-| hosted-computer.tsx | Vendored ComputerUse, TerminalBlock, ToolTimeline, ApprovalCard, PermissionGrant, FileTree | Already upstream visuals; custom BrowserRequest acceptance state and open panel, file list/tree upload glue. Native approvals where representable, no screenshot takeover or false permanent approval. |
+| hosted-computer.tsx | Vendored ComputerUse, TerminalBlock, ToolTimeline, ApprovalCard, FileTree | Already upstream visuals; custom BrowserRequest acceptance state and open panel, file list/tree upload glue. Native approvals where representable, no screenshot takeover or false permanent approval. |
 | documents.tsx / file-export.ts | Native Markdown via rich.tsx; maintained export helpers | Editable report pane, copy/CSV/XLSX/print/file downloads are real product needs; evaluate CanvasSplit, DocumentReference/ArtifactCard and Interactables for editing; don't discard exports. |
 | work.tsx / team.tsx | No direct Assistant UI runtime | Business tasks, routines, role/profile/lesson operations. Not a chat reimplementation; native BackgroundInbox/AgentStatus/TaskTray/ScheduleCard are optional view components only, do not substitute fake task data or rewrite business controls. |
 | ui.tsx / avatar.tsx / icons.tsx | Product-specific React/context/theme | Keep branding, employee identity, nav route, icons; adopt native SpeakerIdentity or surface styles only if useful. |
@@ -66,7 +66,7 @@ Direct blob comparison: 1 byte-identical current element (directive-text.aui.tsx
 | collapsible-root.tsx | Different Base UI type/export spellings; verify installed UI dependency compatibility, no upgrade merely to match spelling. |
 | terminal-block.tsx | Local undefined exit code stays unknown; upstream assumes zero. KEEP local truthful status. |
 | file-tree.tsx | Local workspace mode avoids fictional diff counts. KEEP. |
-| permission-grant.tsx | Local allowAlways/sessionLabel permits exact OpenAI approval policy. KEEP. |
+| Former permission-grant.tsx | SUPERSEDED: the existing ApprovalCard label/callback props cover the same native browser approval without a second renderer; the unused adaptation is deleted in the #56 follow-up. |
 | receipt-focus.ts | Local helper with no exact upstream filename; upstream fallback now uses callback receipt focus, compare existing approval focus tests then remove only if redundant. |
 
 ## 3. Missing maintained components beyond the prior audit

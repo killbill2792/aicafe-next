@@ -67,6 +67,10 @@ function answered(output) {
 
 function respond({ agent, session, input, answer, text, present, generated, reasoning, task, prompt, preview, document, approve }) {
   const name = agent?.name;
+  if(input==="Fixture failed colleague delivery") {
+    return [generated("message_coworker",{message:"Review staffing"},{isError:true,content:[{type:"text",text:"Colleague unavailable"}]}),
+      text("assistant","The colleague was unavailable.")];
+  }
   if(input==="Fixture terminal only" || input==="Fixture browser only") {
     const {id,turn_id}=text("assistant","");
     const terminal=input==="Fixture terminal only";

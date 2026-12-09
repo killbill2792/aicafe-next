@@ -11,7 +11,6 @@ import type { ComputerApprovalResponse, ConversationApproval, NativeTraceItem, W
 import { useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
 import { useAccount, useWorkspace } from "./workspace-data";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
-import { PermissionGrant } from "./assistant-ui/elements/permission-grant";
 import { FileTree, type FileTreeNode } from "./assistant-ui/elements/file-tree";
 
 export function BrowserRequest({ approval, employee, enabled, answer }: {
@@ -32,7 +31,7 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
       await answer(approval.id, response);
       setAccepted(true);
     } catch {
-      setError("Response not confirmed. Check the current provider request before retrying.");
+      setError("Your choice could not be confirmed. Check the request before trying again.");
     } finally {
       // Values never enter chat, runtime state, storage, or logs.
       form.current?.reset();
@@ -40,10 +39,12 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
     }
   }
   if (request.type === "browser_origin_access") return <div className="aui-kit">
-    <PermissionGrant capability="Website access" requester={employee} reach={[request.origin, ...(request.reason ? [request.reason] : [])]}
-      scope="pending" allowAlways={false} sessionLabel="Allow origin"
-      onGrant={canAnswer ? scope => void send({ type: "browser_origin_access", decision: scope === "denied" ? "deny" : "approve" }) : undefined} />
-    {accepted && <p role="status">Response accepted; waiting for OpenAI to continue.</p>}
+    <ApprovalCard state={accepted ? "done" : "request"} title="Website access" subtitle={request.origin}
+      description={request.reason ?? "Your employee needs to open this website to continue."}
+      details={[{ label: "Requested by", value: employee }]} icon={<Monitor size={16} />}
+      allowOnceLabel="Add" denyLabel="Dismiss" statusLabel="Your choice was received."
+      onAllowOnce={canAnswer ? () => void send({ type: "browser_origin_access", decision: "approve" }) : undefined}
+      onDeny={canAnswer ? () => void send({ type: "browser_origin_access", decision: "deny" }) : undefined} />
     {error && <p role="alert">{error}</p>}
   </div>;
   const option = request.options.find(o => o.id === method);
@@ -62,7 +63,7 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
   return <div className="aui-kit">
     <ApprovalCard state={accepted ? "done" : "request"} title="Website sign-in" subtitle={request.credential_origin ?? "Unverified destination"}
       description={request.reason ?? "Enter credentials only for a website you recognize."}
-      statusLabel="Response accepted; sign-in not yet confirmed"
+      statusLabel="Your choice was received."
       allowOnceLabel="Submit securely" denyLabel="Cancel sign-in"
       onAllowOnce={ready ? () => form.current?.requestSubmit() : undefined}
       onDeny={canAnswer ? () => void send({ type: "browser_authentication", action: "cancel" }) : undefined} />
@@ -78,6 +79,27 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
     </form>}
     {error && <p role="alert">{error}</p>}
   </div>;
+}
+
+/** Native historical sign-in items are credential-free. A result is admission,
+ * never confirmation that the website actually signed in. */
+export function BrowserApprovalHistory({history,turnId,exclude}: {
+  history: ManagedConversation["history"]; turnId:string; exclude:ReadonlySet<string>;
+}) {
+  const items = history.items.filter((item): item is NativeTraceItem => item.turn_id === turnId &&
+    (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result"));
+  const ids = [...new Set(items.flatMap(item => typeof item.request_id === "string" ? [item.request_id] : []))];
+  return <>{ids.filter(id=>!exclude.has(id)).map(id=>{
+    const request=items.find(item=>item.type==="computer_use_approval_request"&&item.request_id===id);
+    const result=items.findLast(item=>item.type==="computer_use_approval_request_result"&&item.request_id===id);
+    const action=result?.approvalAction;
+    return <div className="aui-kit" key={id}><ApprovalCard
+      title="Website sign-in" subtitle={typeof request?.approvalOrigin==="string"?request.approvalOrigin:"Website authentication"}
+      description={typeof request?.approvalReason==="string"?request.approvalReason:undefined}
+      icon={<Monitor size={16}/>} state={action==="cancel"?"denied":"done"}
+      statusLabel={action==="submit"?"Sign-in details received. Access not yet confirmed.":action==="cancel"?"Sign-in cancelled.":"Request no longer awaiting an answer."}
+    /></div>;
+  })}</>;
 }
 
 export function workspaceNodes(files: readonly WorkspaceFile[]): FileTreeNode[] {

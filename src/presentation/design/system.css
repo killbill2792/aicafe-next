@@ -647,10 +647,11 @@ html{scrollbar-color:var(--line-strong) transparent}
 @media (max-width: 1100px){ .panel{position:fixed;right:0;top:0;bottom:0;z-index:45;width:min(520px,100vw);box-shadow:var(--shadow)} }
 @media (max-width: 860px){
   .app{grid-template-columns:minmax(0,1fr)}
-  .rail{position:fixed;left:0;top:0;bottom:0;z-index:55;width:min(320px,86vw);transform:translateX(-102%);transition:transform .22s ease;padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px)}
-  .app.drawer .rail{transform:none;box-shadow:var(--shadow)}
+  .rail{position:fixed;left:0;top:0;bottom:0;z-index:55;width:min(320px,86vw);transform:translateX(-102%);visibility:hidden;transition:transform .22s ease;padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px)}
+  .app.drawer .rail{transform:none;visibility:visible;box-shadow:var(--shadow)}
   .app.collapsed .rail{width:min(320px,86vw)}
   .only-mobile{display:grid}
+  .icon-btn{min-width:44px;min-height:44px}
   .only-desktop{display:none!important}
   .panel{width:100vw;border-left:0}
   .modal{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:calc(100vh - 48px)}

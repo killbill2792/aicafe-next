@@ -183,7 +183,7 @@ function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch(true); }
       // Radix dialogs close themselves on Escape.
       if (e.key === "Escape" && !search && !settings) {
-        if (drawer) setDrawer(false); else if (panel) setPanel(null);
+        if (!drawer && panel) setPanel(null);
       }
     };
     addEventListener("keydown", key);
@@ -227,7 +227,15 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
     : draft && threadEmployee ? { id: nativeThread.remoteId ?? nativeThread.id, title: "New conversation", employee: threadEmployee, kind: "conversation" } : undefined;
   const unread = data.conversations.filter((c) => c.lastActiveAt && (data.seen[c.id] ?? 0) < c.lastActiveAt && c.id !== conversation?.id).length;
   const needsCount = data.pending.length;
+  const searchTrigger = useRef<HTMLButtonElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   const isThread = (view.name === "thread" || draft) && !!conversation && !!threadEmployee;
+  useEffect(() => {
+    const mobile = matchMedia("(max-width: 860px)");
+    const closeOnDesktop = () => { if (!mobile.matches) setDrawer(false); };
+    mobile.addEventListener("change", closeOnDesktop);
+    return () => mobile.removeEventListener("change", closeOnDesktop);
+  }, [setDrawer]);
   const selectedView = useManagedConversationView(conversation?.id ?? "");
   const delegated = isThread && !selectedView?.history.environment
     ? data.conversations.find(c => c.hostedParent === conversation?.id && c.employee.id === threadEmployee?.id) : undefined;
@@ -252,20 +260,17 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
       root.style.removeProperty("--owner-viewport-top");
     };
   }, []);
-  return <>
-      <AvatarDefs />
-      <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
-        {drawer && <div className="scrim only-mobile" style={{ zIndex: 54 }} onClick={() => setDrawer(false)} />}
-        <aside className="rail" aria-label="Navigation">
+  const rail = <aside className="rail" aria-label="Navigation">
+          {drawer && <Dialog.Title asChild><VisuallyHidden.Root>Navigation</VisuallyHidden.Root></Dialog.Title>}
           <div className="rail-top">
             <button className="biz" onClick={() => go({ name: "home" })}><span className="biz-mark">{initials(data.business?.name)}</span><span style={{ minWidth: 0 }}><b>{data.business?.name ?? "Your business"}</b><small>AI Cafe</small></span></button>
             <button className="icon-btn only-desktop" aria-label="Collapse sidebar" onClick={() => setCollapsed(true)}><Icon n="panel" /></button>
-            <button className="icon-btn only-mobile" aria-label="Close menu" onClick={() => setDrawer(false)}><Icon n="x" /></button>
+            {drawer && <Dialog.Close asChild><button className="icon-btn only-mobile" aria-label="Close menu"><Icon n="x" /></button></Dialog.Close>}
           </div>
           <div className="rail-scroll">
             <nav className="nav" aria-label="Main">
               <ThreadListNew className="nav-item" aria-current={view.name === "home" ? "page" : undefined}><Icon n="compose" />New conversation</ThreadListNew>
-              <button className="nav-item" onClick={() => { setSearch(true); setDrawer(false); }}><Icon n="search" />Search<span className="kbd only-desktop">⌘K</span></button>
+              <button ref={searchTrigger} className="nav-item" onClick={() => setSearch(true)}><Icon n="search" />Search<span className="kbd only-desktop">⌘K</span></button>
               <button className="nav-item" onClick={() => go({ name: "work" })} aria-current={view.name === "work" ? "page" : undefined}><Icon n="work" />Work{needsCount > 0 && <span className="count attn">{needsCount}</span>}</button>
               <button className="nav-item" onClick={() => go({ name: "connections" })} aria-current={view.name === "connections" ? "page" : undefined}><Icon n="plug" />Connections</button>
             </nav>
@@ -279,15 +284,20 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             <ConversationList />
           </div>
           <div className="rail-foot"><button className="me" onClick={() => { setSettings(true); setDrawer(false); }}><span className="av-me">{initials(account.email?.split("@")[0])}</span><span style={{ minWidth: 0 }}><b>{account.email ?? "Owner"}</b><small>Settings and account</small></span></button></div>
-        </aside>
+        </aside>;
+  return <Dialog.Root open={drawer} onOpenChange={setDrawer}>
+      <AvatarDefs />
+      <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
+        {drawer && <Dialog.Overlay className="scrim only-mobile" style={{ zIndex: 54 }} />}
+        {drawer ? <Dialog.Content asChild aria-describedby={undefined}>{rail}</Dialog.Content> : rail}
 
         <CanvasSplit className="owner-canvas"><CanvasSplitThread className="owner-canvas-thread">
         <main className={"main" + (view.name === "home" && !draft ? " home-view" : "")}>
           {view.name === "home" && !draft && account.preferences.ambient !== false && <Ambient />}
           <header className={"topbar" + (view.name !== "home" && !isThread ? " lined" : "") + (isThread ? " float" : "") + (panel ? " narrow" : "")}>
-            <button className={"icon-btn only-mobile" + (isThread ? " round" : "")} aria-label={"Open menu" + (unread ? `, ${unread} unread` : "")} onClick={() => setDrawer(true)}>
+            <Dialog.Trigger asChild><button ref={menuTrigger} className={"icon-btn only-mobile" + (isThread ? " round" : "")} aria-label={"Open menu" + (unread ? `, ${unread} unread` : "")} >
               <Icon n={isThread ? "left" : "menu"} />{isThread && unread ? <span className="badge">{unread}</span> : null}
-            </button>
+            </button></Dialog.Trigger>
             {collapsed && <button className="icon-btn only-desktop" aria-label="Expand sidebar" onClick={() => setCollapsed(false)}><Icon n="panel" /></button>}
             {view.name === "employee" && <button className="icon-btn round" aria-label="Back to team" onClick={() => go({ name: "team" })}><Icon n="left" /></button>}
             {isThread && threadEmployee
@@ -318,7 +328,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
               <button className="icon-btn only-desktop" aria-label="Close" onClick={() => setPanel(null)}><Icon n="x" /></button>
             </div>
             {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} />}
-            {panel.kind === "file" && <FilePanel conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
+            {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail />}
             {panel.kind === "computer" && threadEmployee && <HostedComputerWorkspace key={panel.conversationId} managed={computerView} employee={threadEmployee} />}
@@ -327,7 +337,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
         </CanvasSplit>
 
         {settings && <Settings close={() => setSettings(false)} themeState={themeState} preferenceAction={preferenceAction} />}
-        {search && <Search close={() => setSearch(false)} />}
+        {search && <Search close={() => setSearch(false)} restoreFocus={() => (matchMedia("(max-width: 860px)").matches && !drawer ? menuTrigger.current : searchTrigger.current)?.focus()} />}
         {toastMessage && (
           <Toast.Root key={toastMessage.id} className="toast" duration={2800} onOpenChange={(open) => { if (!open) setToast(null); }}>
             <Toast.Description>{toastMessage.text}</Toast.Description>
@@ -335,27 +345,41 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
         )}
         <Toast.Viewport className="toast-viewport" label="Notifications" />
       </div>
-  </>;
+  </Dialog.Root>;
 }
 
 function FilePanel({ conversationId, artifactId, name }: { conversationId: string; artifactId: string; name: string }) {
   const account = useAccount();
-  const [text, setText] = useState<string | null>(null);
+  const [file, setFile] = useState<{blob: Blob; text?: string} | null>(null);
   const [failure, setFailure] = useState(false);
   useEffect(() => {
-    let live = true;
-    account.fetch(conversationEndpoint(conversationId) + "/artifacts/" + encodeURIComponent(artifactId))
-      .then((r) => { if (!r.ok) throw new Error(); return r.text(); })
-      .then((t) => { if (live) setText(t); }, () => { if (live) setFailure(true); });
-    return () => { live = false; };
-  }, [account.fetch, conversationId, artifactId]);
-  return (
-    <div className="panel-body">
-      {failure ? <p className="empty">This file is unavailable right now.</p> : text === null ? <div className="skeleton" style={{ height: 200 }} />
-        : /\.(md|markdown)$/i.test(name) ? <article className="doc"><Markdown text={text} /></article>
-          : <pre style={{ whiteSpace: "pre-wrap", fontSize: 13.5, margin: 0 }}>{text}</pre>}
-    </div>
-  );
+    const controller = new AbortController();
+    setFile(null); setFailure(false);
+    account.fetch(conversationEndpoint(conversationId) + "/artifacts/" + encodeURIComponent(artifactId), {signal:controller.signal})
+      .then(async r => {
+        if (!r.ok) throw new Error();
+        const blob = await r.blob();
+        return {blob, ...(/\.(md|markdown|txt|csv|json)$/i.test(name) ? {text:await blob.text()} : {})};
+      })
+      .then(value => { if (!controller.signal.aborted) setFile(value); }, () => { if (!controller.signal.aborted) setFailure(true); });
+    return () => controller.abort();
+  }, [account.fetch, conversationId, artifactId, name]);
+  function download() {
+    if (!file) return;
+    const url = URL.createObjectURL(file.blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = name; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+  return <div className="panel-body">
+    {failure ? <p className="empty">This file is unavailable right now.</p> : file === null ? <div className="skeleton" style={{ height: 200 }} />
+      : <>
+        <button type="button" className="btn" onClick={download}>Download {name}</button>
+        {file.text === undefined ? <p className="foot">Download this file to open it in a compatible application.</p>
+          : /\.(md|markdown)$/i.test(name) ? <article className="doc"><Markdown text={file.text} /></article>
+            : <pre style={{ whiteSpace: "pre-wrap", fontSize: 13.5, margin: 0 }}>{file.text}</pre>}
+      </>}
+  </div>;
 }
 
 function Connections() {
@@ -452,7 +476,7 @@ function Settings({ close, themeState, preferenceAction }: { close: () => void; 
   );
 }
 
-function Search({ close }: { close: () => void }) {
+function Search({ close, restoreFocus }: { close: () => void; restoreFocus: () => void }) {
   const data = useWorkspace();
   const nav = useNav();
   const [query, setQuery] = useState("");
@@ -469,7 +493,7 @@ function Search({ close }: { close: () => void }) {
   return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="scrim" />
-      <Dialog.Content className="palette aui-kit" aria-describedby={undefined}>
+      <Dialog.Content className="palette aui-kit" aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
         <Dialog.Title asChild><VisuallyHidden.Root>Search</VisuallyHidden.Root></Dialog.Title>
         <CommandPalette className="max-w-none border-0" commands={commands} query={query} activeId={activeId}
           onQueryChange={value => { setQuery(value); setActiveId(""); }} onActiveChange={setActiveId}
