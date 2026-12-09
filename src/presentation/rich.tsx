@@ -153,7 +153,8 @@ function CoworkerMessageReceipt(props:PresentProps) {
     ? artifact.colleague as {senderName:string;recipientName:string;message:string;status:string;replyTo?:string} : undefined;
   // A named toolkit renderer takes precedence over Assistant UI's fallback.
   // Never replace its native approval controls with a delivery receipt.
-  if (status.type==="requires-action" || (approval && approval.approved===undefined && approval.resolution===undefined)) {
+  if (status.type==="requires-action" || (approval && approval.approved===undefined && approval.resolution===undefined) ||
+      (!receipt && (props.isError || status.type==="incomplete"))) {
     return <ToolFallback {...props}/>;
   }
   const labels:Record<string,string>={queued:"Queued · not sent",submitted:"Submitted · delivery not confirmed",delivered:"Delivered",rejected:"Not delivered",uncertain:"Delivery unconfirmed",replied:"Reply received"};

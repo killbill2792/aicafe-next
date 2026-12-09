@@ -896,6 +896,21 @@ test("native terminal stays in chat and browser activity opens its existing pane
 });
 
 
+test("a failed native colleague call keeps the original failed-tool presentation", async ({page},testInfo) => {
+  await signIn(page);
+  const composer=page.locator(".aui-composer-root textarea");
+  await composer.fill("Fixture failed colleague delivery");
+  await page.getByRole("button",{name:"Send",exact:true}).click();
+  await expect(page.getByText("The colleague was unavailable.",{exact:true})).toBeVisible({timeout:30000});
+  const failure=page.locator('[data-slot="tool-fallback-trigger"]').filter({hasText:"Failed tool: message_coworker"});
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toBeVisible();
+  await expect(page.getByRole("status").filter({hasText:"Delivery unconfirmed"})).toHaveCount(0);
+  await page.reload();
+  await expect(failure).toBeVisible();
+  await expect(page.getByRole("status").filter({hasText:"Delivery unconfirmed"})).toHaveCount(0);
+});
+
 // Native reference: use installed Assistant UI primitives/runtime without the
 // AI Cafe adapter, thread promotion, indicators or any paid provider request.
 // The existing Vite dependency bundles this disposable page for Playwright only.

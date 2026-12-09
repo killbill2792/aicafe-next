@@ -10925,6 +10925,10 @@
         {
           "path": "src/presentation/rich.tsx",
           "observation": "Run 48381972163 traces confirmed the named coworker renderer intercepted native approval and omitted Allow/Deny. Delegate approval/required-action rendering to the existing native ToolFallback; verified delivery receipt remains separate only when no pending approval. No new execution path."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Independent review of 84a609a identified unverified native failed/cancelled calls being mislabeled as uncertain. Preserve existing native fallback when no authoritative receipt and isError or incomplete; do not override verified receipt state."
         }
       ],
       "changes": [
@@ -10981,7 +10985,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "1f58c0376c81e772d8ceedd0a0d18cbcef62bc1304d0684038b357f095581013",
-          "after": "15c15b98ebcef22cee205a925137e95837026b8dc5c846d509d44a1d3004cebc"
+          "after": "548fab56848306daa661eeb4ae0b70c60024826bf2116b82033306a4337f630f"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
@@ -11202,6 +11206,10 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Run 48381972163 exposed desktop-only sidebar sign-in readiness and drawer double-open. Wait for actual visible authenticated composer plus attached data, then exercise mobile dialog open, close, restored focus and navigation. Preserve approve/deny native result assertions and enforce single approval controls."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Native MCP fixture isError result, failed-tool label and no false delivery uncertainty, including after reload. Previous run 48392547575 passed 41 desktop/mobile tests, 5 WebKit tests, 2 on-demand tests and both beam motion modes across all three browsers."
         }
       ],
       "changes": [
@@ -11218,12 +11226,17 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709",
-          "after": "97ae6301889c67055613f24b200452e265970d75b1e172f7b3d42b019c90176e"
+          "after": "24387da8123b2b184cc1526a245c23301c9edc91db666a451b6376635a64ed64"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "f7057016cd0581c07a8f8f57b08f5723ff6b071afc7b9f0c6ae16a1793388b4b",
           "after": "49c34e047f03c67ecbad020372ed8c8bdd4a8493ef9d858adcf732824316e695"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "243fd3ac6746e63355c54471263360630fac64cfb1e84988afddb1bc706ca66c",
+          "after": "d4a01ed24bc7506b3c8563b4f7497075cbcffbc6c3555c1a3fbff93d543a9a7c"
         }
       ]
     }
