@@ -10887,13 +10887,17 @@
         {
           "path": "dev/verification/production-natural-pr60.test.ts",
           "observation": "Typecheck corrected native non-function approval union; original root identified by exact saved question; include only verified hosted child; correlate reply identity by sender+request and delete only routines with request IDs derived from observed native test calls. Unknown usage reported separately."
+        },
+        {
+          "path": "dev/verification/production-natural-pr60.test.ts",
+          "observation": "Exact-head Codex P2 addressed: correlate native function_call_output by turn/call identity before measuring errors and output bytes; sanitize thrown diagnostic errors."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/production-natural-pr60.test.ts",
           "before": null,
-          "after": "96748c8c4013a41da0b6f86dd336ad6874e73a1c5d806fa77396fc5088358c6b"
+          "after": "a012d1c3f8a3812b90c9b172b7b6b74aa5a7e26db03a4a6007644f6e69229e58"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",

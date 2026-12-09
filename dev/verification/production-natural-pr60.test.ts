@@ -99,8 +99,10 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
         const prior=turns.get(t.id);if(prior&&prior.usage)continue;
         const calls:Record<string,number>={},seenArgs=new Map<string,number>();
         let errors=0,outputBytes=0,answerChars=0,nativePrograms=0,mcpCalls=0,toastReads=0,legacyCalls=0;
-        for await(const item of w.agents.turnItems(sid,t.id)){
-          const x=item as any;
+        const items:any[]=[];
+        for await(const item of w.agents.turnItems(sid,t.id))items.push(item);
+        const functionResults=new Map(items.filter(x=>x.type==="function_call_output").map(x=>[x.turn_id+"/"+x.call_id,x]));
+        for(const x of items){
           if(["function_call","mcp_call","mcp_tool_call"].includes(x.type)){
             const name=String(x.name??x.tool_name??x.type);
             if(name==="manage_routine"&&x.call_id){
@@ -109,13 +111,15 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
             }
             calls[name]=(calls[name]??0)+1;
             const sig=digest([name,x.arguments??x.action??null]);seenArgs.set(sig,(seenArgs.get(sig)??0)+1);
-            let output=x.output;if(typeof output==="string")try{output=JSON.parse(output)}catch{}
-            const bad=!!x.error||x.status==="failed"||output?.isError===true||output?.result?.isError===true;
+            const result=x.type==="function_call"?functionResults.get(x.turn_id+"/"+x.call_id):x;
+            let output=result?.output;
+            if(typeof output==="string")try{output=JSON.parse(output)}catch{}
+            const bad=!!x.error||!!result?.error||x.status==="failed"||result?.status==="failed"||output?.isError===true||output?.result?.isError===true;
             if(bad)errors++;
             if(x.type.startsWith("mcp"))mcpCalls++;
             if(name==="toast_read"||name==="toast_operations"||name==="ask_coworker"||name==="coworker_result")legacyCalls++;
             if(name.startsWith("toast_")&&!["toast_read","toast_operations","toast_locations"].includes(name)&&!bad&&x.status==="completed")toastReads++;
-            outputBytes+=Buffer.byteLength(JSON.stringify(x.output??null));
+            outputBytes+=Buffer.byteLength(JSON.stringify(result?.output??null));
           }
           if(["command_execution","program","programmatic_tool_call","code_interpreter_call"].includes(x.type))nativePrograms++;
           if(x.type==="message"&&x.role==="assistant"&&x.phase==="final_answer"&&x.status==="completed")for(const p of x.content??[])if(p.type==="output_text")answerChars+=p.text.length;
@@ -200,7 +204,7 @@ it.skipIf(process.env.AICAFE_LIVE_PRODUCTION_ACCEPTANCE!=="1")("natural owner qu
     emit("SUMMARY",summary);
     expect(summary.legacyCalls).toBe(0);expect(summary.newPeerCount).toBe(0);expect(summary.invalid).toBe(0);
     expect(rootComplete).toBe(true);
-  }catch(e:any){measurementError=true;emit("ERROR",{name:e.name,status:e.status??null,code:e.code??null});throw e;}
+  }catch(e:any){measurementError=true;emit("ERROR",{name:e.name,status:e.status??null,code:e.code??null});throw Error("Production acceptance failed; inspect sanitized evidence");}
   finally{
     // Restore all originally paused employees; never delete historical sessions.
     if(initialized){
