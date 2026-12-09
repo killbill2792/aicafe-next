@@ -93,11 +93,15 @@ export function BrowserApprovalHistory({history,turnId,exclude}: {
     const request=items.find(item=>item.type==="computer_use_approval_request"&&item.request_id===id);
     const result=items.findLast(item=>item.type==="computer_use_approval_request_result"&&item.request_id===id);
     const action=result?.approvalAction;
+    // Native item arrival and required_actions updates are independent.
+    // No result is not proof of closure, even after a reconnect.
+    const resolved=action==="submit"||action==="cancel";
+    const reason=typeof request?.approvalReason==="string"?request.approvalReason:undefined;
     return <div className="aui-kit" key={id}><ApprovalCard
       title="Website sign-in" subtitle={typeof request?.approvalOrigin==="string"?request.approvalOrigin:"Website authentication"}
-      description={typeof request?.approvalReason==="string"?request.approvalReason:undefined}
-      icon={<Monitor size={16}/>} state={action==="cancel"?"denied":"done"}
-      statusLabel={action==="submit"?"Sign-in details received. Access not yet confirmed.":action==="cancel"?"Sign-in cancelled.":"Request no longer awaiting an answer."}
+      description={resolved?reason:[reason,"Sign-in request status not confirmed."].filter(Boolean).join(" ")}
+      icon={<Monitor size={16}/>} state={action==="cancel"?"denied":action==="submit"?"done":"request"}
+      statusLabel={action==="submit"?"Sign-in details received. Access not yet confirmed.":action==="cancel"?"Sign-in cancelled.":undefined}
     /></div>;
   })}</>;
 }

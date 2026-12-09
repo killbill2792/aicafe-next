@@ -1229,6 +1229,27 @@ test("native terminal stays in chat and browser activity opens its existing pane
 });
 
 
+test("native sign-in history does not infer closure without a matching result", async ({page},testInfo) => {
+  await signIn(page);
+  const composer=page.locator(".aui-composer-root textarea");
+  await composer.fill("Fixture sign-in history evidence");
+  await page.getByRole("button",{name:"Send",exact:true}).click();
+  await expect(page.getByText("Sign-in history evidence recorded.",{exact:true})).toBeVisible({timeout:30000});
+  const card=origin=>page.getByRole("group",{name:"Website sign-in",exact:true}).filter({hasText:origin});
+  const check=async()=>{
+    const pending=card("https://unconfirmed.example.test");
+    await expect(pending).toContainText("Sign-in request status not confirmed.");
+    await expect(pending.getByRole("status")).toHaveCount(0);
+    await expect(pending.getByRole("button")).toHaveCount(0);
+    await expect(card("https://submitted.example.test").getByRole("status")).toHaveText("Sign-in details received. Access not yet confirmed.");
+    await expect(card("https://cancelled.example.test").getByRole("status")).toHaveText("Sign-in cancelled.");
+    await expect(page.getByText("fixture-private-history-secret")).toHaveCount(0);
+  };
+  await check();
+  await page.reload();
+  await check();
+});
+
 test("a failed native colleague call keeps the original failed-tool presentation", async ({page},testInfo) => {
   await signIn(page);
   const composer=page.locator(".aui-composer-root textarea");

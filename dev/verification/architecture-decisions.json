@@ -11274,6 +11274,10 @@
         {
           "path": "src/presentation/rich.tsx",
           "observation": "Independent review of 84a609a identified unverified native failed/cancelled calls being mislabeled as uncertain. Preserve existing native fallback when no authoritative receipt and isError or incomplete; do not override verified receipt state."
+        },
+        {
+          "path": "src/presentation/hosted-computer.tsx",
+          "observation": "Address d055a39 review P2: absence of native sign-in result never proves closure. Reuse ApprovalCard request state with neutral unconfirmed description and no unauthorized controls; only matching submit/cancel result gets a receipt. No new state or execution."
         }
       ],
       "changes": [
@@ -11315,7 +11319,7 @@
         {
           "id": "artifact:src/presentation/hosted-computer.tsx",
           "before": "b74e88400552a2d299038c2590a16a79f4875fef3557e95e530785b6c39fd582",
-          "after": "ef5a1edea530fbacbc186c0de6d7508a031b59786b2286ea346a5d63cc9e4177"
+          "after": "9cb03a7e0fb01990ec828cc27a7f8132e33e2bf3180be9213bbdb1b891ca3e32"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
@@ -11563,6 +11567,10 @@
         {
           "path": ".github/workflows/development-verification.yml",
           "observation": "Rebase onto live main 0cf23315: preserve merged parallel independent browser suites; add shipped beam to existing WebKit grep and include legacy trace directory in artifact upload. No pipeline redesign; runtime blobs identical to d055a39. Exact architecture inventory from 48401017317 resolves stale shared interface hashes."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Browser fixture exercises unresolved, submitted and cancelled native sign-in items and verifies status after reload without exposing credential fields. Prior a5eaeb09 deterministic, all browser suites, Linux and Windows checks passed; macOS jobs were cancelled before any runner was assigned."
         }
       ],
       "changes": [
@@ -11579,7 +11587,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "e2472bc2b2abe61ea8450506ae31b23c8c91b02d7bd0850e20ebb6255075b78e",
-          "after": "29b52bac6ae07866d73af94060a68dfb5441da4a880b03828314258ff61df5b1"
+          "after": "635d45551145ebf25aeace38bd0135a6cacb373348cacb76caf63edf2540ad52"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -11589,7 +11597,7 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": "243fd3ac6746e63355c54471263360630fac64cfb1e84988afddb1bc706ca66c",
-          "after": "d4a01ed24bc7506b3c8563b4f7497075cbcffbc6c3555c1a3fbff93d543a9a7c"
+          "after": "bf1a74527fb621f11b0b1582c05f8737fa6f26177869c379f82a3175c28cf410"
         }
       ]
     }

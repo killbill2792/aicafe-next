@@ -67,6 +67,20 @@ function answered(output) {
 
 function respond({ agent, session, input, answer, text, present, generated, reasoning, task, prompt, preview, document, approve }) {
   const name = agent?.name;
+  if(input==="Fixture sign-in history evidence") {
+    const request=(origin)=>{
+      const {id,turn_id}=text("assistant","");
+      return {type:"computer_use_approval_request",id,turn_id,request_id:id+"-request",status:"completed",request:{type:"browser_authentication",credential_origin:origin,reason:"Verify your account",fields:[],options:[]}};
+    };
+    const unresolved=request("https://unconfirmed.example.test");
+    const submitted=request("https://submitted.example.test");
+    const cancelled=request("https://cancelled.example.test");
+    const result=(asked,action)=>{
+      const {id,turn_id}=text("assistant","");
+      return {type:"computer_use_approval_request_result",id,turn_id,request_id:asked.request_id,status:"completed",response:{type:"browser_authentication",action,...(action==="submit"?{fields:[{field_id:"code",value:"fixture-private-history-secret"}]}:{})}};
+    };
+    return [unresolved,submitted,result(submitted,"submit"),cancelled,result(cancelled,"cancel"),text("assistant","Sign-in history evidence recorded.")];
+  }
   if(input==="Fixture failed colleague delivery") {
     return [generated("message_coworker",{message:"Review staffing"},{isError:true,content:[{type:"text",text:"Colleague unavailable"}]}),
       text("assistant","The colleague was unavailable.")];
