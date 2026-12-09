@@ -10457,13 +10457,17 @@
         {
           "path": ".github/workflows/development-verification.yml",
           "observation": "Run 48202629661 installed Node 26.14 and packages, downloaded four Toast specs and matched 60/61 paths; strict OpenAI target required lastModified and rejected omitted field. Upstream docs/client-targets.md documents optional-to-required-nullable conversion. Compare default MCP schema omission and strict explicit null, assert native builder does not transmit null query, native SDK roundtrips both. Verification only; no product changes."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Run 48208029196 deterministic succeeded with default MCP and strict nullable roundtrips. New isolated exact #53 worktree executes official v2 codemod, npm lock generation, all 12 provider specs including deprecated GETs, one-to-one 74 operation match, no exposed credential parameters, product typecheck/targeted tests. Prints actual candidate bytes only for connector application. Verification only; no product mutation, no new production service. Product schema replacement requires separate actual runtime changes."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "cb47a046f36ccd9458c35b147bc59ce92460b2dde3c652d66a26965de03fdee2",
-          "after": "10e462660b2be89af56463cea1c323f106783228854d5e0ac8fbb51a4e4f7b4b"
+          "after": "4d127dfe39b24f7d02fd201febd6c566968072b24bc2690e4c0d250f20266820"
         }
       ]
     }
