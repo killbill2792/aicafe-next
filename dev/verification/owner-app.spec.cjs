@@ -1497,10 +1497,14 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   expect(afterSecond.roots.find(r=>r.id===root).hosted).toBe(false);
   if(await pane.isVisible())await pane.getByRole("button",{name:desktop(testInfo)?"Close":"Back",exact:true}).click();
   await expect(page.getByText("Reused the same browser session.",{exact:true})).toBeVisible({timeout:30000});
+  const acknowledgement = "I'll post what I find here, even if you close the app.";
+  const replies = thread.locator("[data-slot=aui_assistant-message-root]", {hasText:acknowledgement});
+  const previousReplies = await replies.count();
   await send("Fixture ordinary follow-up");
   await expect.poll(async()=> (await proof()).rootCalls).toBe(afterSecond.rootCalls);
   expect((await proof()).children.filter(c=>c.parent===root)).toHaveLength(1);
-  await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:false})).toBeVisible({timeout:30000});
+  await expect(replies).toHaveCount(previousReplies+1,{timeout:30000});
+  await expect(thread.locator("[data-slot=aui_assistant-message-root]").last().getByText(acknowledgement,{exact:true})).toBeVisible({timeout:30000});
   await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
   await capture(page,"on-demand-parent-completed",testInfo);
 });

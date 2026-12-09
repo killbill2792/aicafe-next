@@ -10225,9 +10225,9 @@
       "title": "Use native MCP discovery for fixed read-only Toast operations; preserve #51 instructions",
       "owner": "ai",
       "disposition": "material",
-      "necessity": "Observed 26,820-byte Toast catalogue and 65,539-byte menu-items response in a 337,117-logical-token inventory investigation; actual per-generation attribution and savings remain unproven. Fixed operation discovery removes the explicit catalogue result while maintained connector alternatives are investigated. Session-only instruction override is retired because supplied fields override saved configuration.",
+      "necessity": "Observed 26,820-byte Toast catalogue and 65,539-byte menu-items response in a 337,117-logical-token inventory investigation. A native SDK discovery loop reuses the pre-existing operation inventory without a catalogue tool result. Exact versioned FastMCP default response projection loses both required Toast continuation headers; existing transport preserves them and credential/location/release fences. Current maintained compiler candidates have runtime version or security gaps on the pinned environment; spec-generation parity remains preferred and unproven. No effective instruction or token saving claim.",
       "ownership": "OpenAI owns native MCP discovery and session continuity. The official MCP SDK exposes candidate read-only Toast tools; the existing AI Cafe connector owns scoped location/permission checks, provider transport, pagination and complete payloads. #51 owns instructions and native routine authorization.",
-      "replacementImpact": "Retain #51’s instructions and all native required-action scheduling changes. Replace model-facing catalogue/selector with fixed read-only operation registrations as a candidate, preserving existing grant and payload behavior. Evaluate official or maintained spec-driven MCP alternatives before merge. No new reasoning route, transcript replay, or PTC executor.",
+      "replacementImpact": "Preserve #51’s exact instructions and native routine authorization. Replace model-facing catalogue/selector with fixed tool registrations via one native SDK loop over existing provider metadata. Retain scoped read transport because default maintained server loses native pagination. No new dependencies, reasoning route, transcript replay or PTC executor. Verified spec generation remains preferred if compatible and secure; no new external account or known affected version.",
       "authorization": "Owner/CTO explicitly directed implementation in PR #53 on 2026-12-08. No production data, credentials, database schema, or live business records were changed.",
       "capabilities": [
         "managed-sessions-and-history",
@@ -10249,6 +10249,31 @@
           "name": "OpenAI Agents API session configuration",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/configuration",
           "result": "Supplied session fields override saved settings; omitted fields inherit. A presentation-only instructions override is not safe for #51. Retain complete instructions and measure effective context before optimization."
+        },
+        {
+          "name": "Toast official OpenAPI configuration 2.5.0",
+          "reference": "https://doc.toasttab.com/openapi/configuration/overview/",
+          "result": "Official API specifications exist; no Toast-owned public MCP URL found. Exact YAML download unavailable on connector-only host. Prefer spec-derived metadata when verified."
+        },
+        {
+          "name": "FastMCP TypeScript 4.28.2",
+          "reference": "https://github.com/punkpeye/fastmcp/blob/v4.28.2/src/openapi/requestBuilder.ts",
+          "result": "Source-level Node 22.16.0 reproduction returns identical json/text with and without Toast-Next-Page-Token or Link rel=next; fails required continuation contract. Converter expects FastMCP server. Custom fetch could bridge, but does not remove existing transport or employee grant requirements; full package parity not tested."
+        },
+        {
+          "name": "mcp-from-openapi 2.11.0",
+          "reference": "https://github.com/agentfront/mcp-from-openapi/blob/v2.11.0/package.json",
+          "result": "Examined 2.11.0, 2.9.2, 2.8.0 require Node >=22.19.0 vs current pin 22.16.0. Pure schema compiler remains plausible in isolated build-time generation; no exact package/spec/SDK parity proven."
+        },
+        {
+          "name": "mcp-from-openapi 2.7.0 security compatibility",
+          "reference": "https://github.com/advisories/GHSA-wfcf-h98w-gp9m",
+          "result": "Older Node-compatible 2.7.0 falls within published affected versions <2.9.0; do not introduce known affected package."
+        },
+        {
+          "name": "Truto managed Toast MCP",
+          "reference": "https://truto.one/integrations/detail/toast",
+          "result": "Advertises scopes and pagination, but requires external account/credential transfer and has no authorized in-flight employee revocation or full provider payload parity evidence here; no new service approved."
         }
       ],
       "evidence": [
@@ -10287,6 +10312,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Update only the existing in-flight Toast access revocation fixture to fixed-operation signatures; preserve #51 native routine tests."
+        },
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Pinned upstream source reproduction loses Toast continuation headers; existing exact prior head passed native SDK fixtures for wrong scope/location, token refresh, rotation, disconnection, two bulk pages and opaque menu continuation. This establishes current transport necessity, not complete third-party replacement parity."
         }
       ],
       "changes": [
@@ -10346,14 +10375,14 @@
       "evidence": [
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "The on-demand-parent-completed screenshot previously captured the 'Checking the business records' commentary while the composer still showed Stop. The test now waits for the final acknowledgement and the Send control before capturing."
+          "observation": "Count previous matching assistant roots before final follow-up, wait for one new matching root and acknowledgement in latest assistant root, then idle Send; prevents historical acknowledgement or strict locator failure."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "78b41b7c735d009e84afa1a693989895bf3d4f679a9c6298879c8b124da7d997",
-          "after": "0fc734dc7c9049e59bd04bdf4d05d8fa8f98c4facafa41b2b64f72ae5a8aa01d"
+          "after": "a1ce267f24b6c23c22e4dc77ee38dba8526dee887690c20d7884d5fc06f2fd52"
         }
       ]
     },
@@ -10382,7 +10411,7 @@
       "title": "Record production token-usage evidence and native capability gates",
       "owner": "ai",
       "disposition": "non-material",
-      "rationale": "Record historical production token evidence, correction of unsafe session override hypothesis, merged #51 preservation, maintained Toast connector alternatives and release gates; no production savings claimed.",
+      "rationale": "Record production evidence, preserve merged #51 instructions, concrete maintained-connector version/source comparison and limitations, and review correction. No model-token savings claim.",
       "evidence": [
         {
           "path": "docs/issue-21-token-usage-findings-dec8.md",
@@ -10395,18 +10424,22 @@
         {
           "path": "docs/toast-live-pagination-investigation.md",
           "observation": "Existing synthetic native MCP/PTC acceptance and provider payload preservation remain unchanged."
+        },
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Version-pinned upstream comparison includes a locally executed FastMCP source response projection, Node version/advisory mismatch, existing fixture evidence and exact-head limitations."
         }
       ],
       "changes": [
         {
           "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
-          "after": "914875f92e0a72d8493321e4909cba5280c3b7abe9201220a85c05dad8f4ad06"
+          "after": "61761d5146aeafe6be536e958d670c0699a6c47b90ee3c5bf4a67219549a6460"
         },
         {
           "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
           "before": null,
-          "after": "914875f92e0a72d8493321e4909cba5280c3b7abe9201220a85c05dad8f4ad06"
+          "after": "61761d5146aeafe6be536e958d670c0699a6c47b90ee3c5bf4a67219549a6460"
         }
       ]
     }
