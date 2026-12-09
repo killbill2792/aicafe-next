@@ -117,11 +117,12 @@ jobs:
       - name: Owner journeys (desktop and mobile)
         env:
           AICAFE_TEST_PGMQ_SQL: ${{ runner.temp }}/aicafe-pgmq.sql
+          OWNER_APP_SCREENSHOTS: ${{ runner.temp }}/aicafe-owner-app-evidence/screens
         run: |
           export PATH="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1):$PATH"
-          node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs
-          OWNER_APP_WEBKIT=1 node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --project mobile-webkit --grep "mobile composer remains"
-          AICAFE_NATIVE_ON_DEMAND_HOSTED=1 OWNER_APP_SKIP_BUILD=1 OWNER_APP_OUTPUT=.next/owner-app-results/on-demand node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --grep "native on-demand hosted handoff"
+          OWNER_APP_OUTPUT="$RUNNER_TEMP/aicafe-owner-app-evidence/desktop-mobile" node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs
+          OWNER_APP_OUTPUT="$RUNNER_TEMP/aicafe-owner-app-evidence/webkit" OWNER_APP_WEBKIT=1 node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --project mobile-webkit --grep "mobile composer remains|shipped composer glow"
+          AICAFE_NATIVE_ON_DEMAND_HOSTED=1 OWNER_APP_SKIP_BUILD=1 OWNER_APP_OUTPUT="$RUNNER_TEMP/aicafe-owner-app-evidence/on-demand" node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --grep "native on-demand hosted handoff"
       - name: Rendered screens for review
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -131,6 +132,7 @@ jobs:
             .next/owner-app-screenshots
             .next/owner-app-results
             dev/verification/.next/owner-app-results
+            ${{ runner.temp }}/aicafe-owner-app-evidence
           if-no-files-found: ignore
           retention-days: 14
   tool-compatibility:

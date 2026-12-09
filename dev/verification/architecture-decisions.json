@@ -11177,7 +11177,7 @@
       "title": "Capture active beam frames and verify existing coworker receipt boundary",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Existing disposable native session and browser journeys retain main's final-response and exact-once transport assertions. Capture active motionpath frames at separated phases, reduced motion and final idle state. Signed-webhook fixture holds dispatch until the acknowledged owner page disconnects, then checks actual result. CI includes both existing screenshot/result directories. No production runtime configuration or effect.",
+      "rationale": "Existing disposable native session and browser journeys retain main's final-response and exact-once transport assertions. Capture active motionpath frames at separated phases, reduced motion and final idle state. Signed-webhook fixture holds dispatch until the acknowledged owner page disconnects, then checks actual result. CI includes both existing screenshot/result directories. No production runtime configuration or effect. Include the shipped beam journey explicitly in the WebKit invocation; isolate evidence outside .next so subsequent Next builds cannot erase earlier browser captures.",
       "evidence": [
         {
           "path": "dev/verification/owner-app.spec.cjs",
@@ -11193,14 +11193,14 @@
         },
         {
           "path": ".github/workflows/development-verification.yml",
-          "observation": "Retain owner-app screenshots and both Playwright result directories."
+          "observation": "Execute actual beam journey on desktop Chromium, mobile Chromium and iPhone-profile WebKit. Preserve all per-invocation traces and running/idle screenshots outside Next.js build output."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "a22a63405d541b0f2c9c85db60d5184d574b52c0d35479a760a54da6f8520205",
-          "after": "875f9dd93f311a758e18b834e50f465d4612924837ac4bcb78aad2a1ab0dcbd2"
+          "after": "189eb363e2cbcbea7b1b97607c93cd093d38e7edc28f105972d5b71674c902ad"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
