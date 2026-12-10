@@ -11737,8 +11737,8 @@
           "observation": "Extend existing PostgreSQL coworker acceptance with a lost standing-session scope and actual effective binding, not another suite. Not run at commit."
         },
         {
-          "path": "dev/verification/architecture-decisions.json",
-          "observation": "Exact semantic fingerprints from Actions 48440569767 deterministic inventory; gate stopped before runtime verification because these three entries were not yet recorded. Runtime files unchanged by this ledger correction."
+          "path": "dev/verification/ARCHITECTURE-REVIEW.md",
+          "observation": "Exact semantic fingerprints from Actions 48440569767 deterministic inventory; gate stopped before runtime verification because these three entries were not yet recorded. Runtime files unchanged by this ledger correction. The gate prohibits the ledger from citing itself, so cite the existing review contract instead."
         }
       ],
       "changes": [
