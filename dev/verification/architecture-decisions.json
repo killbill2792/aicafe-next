@@ -12905,7 +12905,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "e0c029c3732abf8921aa9c93f0c4341800436e71abf646d233de6ddf18678b41",
-          "after": "9e2b4c06b9860885f84e4156337f20888b70c0354da17cef308a37ab7971b290"
+          "after": "abc79af1bba97ae2c5452475e807e11f2e1cbd247c0f8d234c71380379ce1ed4"
         }
       ]
     },

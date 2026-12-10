@@ -912,11 +912,11 @@ async function seed(app) {
   const OpenAI = require("openai").default;
   const sdk = new OpenAI({apiKey:"fixture-key",baseURL:app.agents.url,maxRetries:0});
   // Each employee's own native memory holds its notes; there is no business-wide memory store.
-  const lunaMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "private" && store.metadata.business_id === businessId && store.metadata.employee_id === ids.Luna);
-  if (!lunaMemory) throw Error("Luna's own native memory was not attached");
+  const leoMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "private" && store.metadata.business_id === businessId && store.metadata.employee_id === ids.Leo);
+  if (!leoMemory) throw Error("Leo's own native memory was not attached");
   if ([...app.agents.api.memoryStores.values()].some(store => store.metadata.scope === "cafe")) throw Error("No business-wide memory store may be created");
   for (const [path,content] of [["sales.md","Count card tips separately from sales"],["banking.md","Bank deposits land two working days after Square payouts"]])
-    await sdk.beta.agents.memoryStores.notes.create(lunaMemory.id,{path,content});
+    await sdk.beta.agents.memoryStores.notes.create(leoMemory.id,{path,content});
   const {rows:[legacy]}=await app.pg.db.query("select count(*)::int as total from aicafe_workforce.lessons");
   if (legacy.total !== 0) throw Error("Native owner journey must not write Supabase lessons");
   // Some work is still running when the owner opens the app.
