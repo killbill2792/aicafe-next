@@ -12128,6 +12128,14 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Extended existing disposable PostgreSQL/native SDK journey: lost empty hosted session, pause/resume in existing conversation, stable standing input despite metadata loss and rename, disconnection. No local execution claimed; exact final-head evidence pending."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Actual local application browser fixture exercises the existing authenticated Connections screen, single Google account navigation, synthetic provider return, partial grant rendering, callback fragment cleanup, reload and disconnect. Live provider authorization not simulated as successful."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Earlier 297/298 run (48458059886) passed typecheck and all Google composition unit tests; corrected failing native list fixture to honor exact metadata filters. Recovery verifies native identity and re-reads existing receipt before recording. Codex review of 37fe439913d4aea545e3b4ba09e95175a5ddfe9b found no issues; fresh review after correction required."
         }
       ],
       "changes": [
@@ -12145,6 +12153,11 @@
           "id": "artifact:dev/verification/feature-map.json",
           "before": "645921bf4ab21917db9fa1fa87c55d05ee1fe4f4c225c6486706ed7fba479969",
           "after": "8f09db4fa53e98f9e3188b14bde25399ed2a01fa0d4c84ffc0d032015ce99b91"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "06ddad463ff61389489e77580d342ea8516ada4a77c21773cb7845f3ab233dad",
+          "after": "ce5adf92d494f20b4632b2753155498102a87dfcabba3da133829b69ade6c573"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
@@ -12169,7 +12182,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "43fe5755a7ccd05b52c9122099bd924429be914609fc70325d295bed82eb7f03",
-          "after": "8b4c367e3a8ec14fa0384a2b646661004badf153947a6727112d789d6ef7bc24"
+          "after": "4fa731ef2bf0f66796689747163262dfe60a975f5d9a4130ed77f7280e9d3a62"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -12179,7 +12192,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "f957eabedd331275ee0ba478b39cc6687f57e7c8b1f381260b363ce793009f01",
-          "after": "b372e9fac71b253a8718a7ce51310c5c182f4b93513d27c993f128cb4e5c8e0a"
+          "after": "b2042f5d9b395daf06d7b498dcbd38f365de293ef20a2e574a4ffa79889c81ea"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
