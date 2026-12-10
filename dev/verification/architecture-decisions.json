@@ -12035,6 +12035,353 @@
           "after": "6de16ea6ec4e576c9d700166116f5b86a9b709b3f853d7e732ce433d5ff7fdc1"
         }
       ]
+    },
+    {
+      "id": "native-google-workspace-single-grant-dec9",
+      "title": "One Google account across five official read-only remote MCPs",
+      "owner": "integration",
+      "necessity": "Google-hosted Workspace MCP exposes provider-owned tools; OpenAI Vault does not perform the initial owner consent, correlate the returning OAuth state with current AI Cafe membership, or attach a changing authorized grant to existing workforce sessions. The existing immutable prewarm request must remain stable across changes in Google authorization. Only the owner consent binding and existing native resource/dispatch receipts are extended; no local credential store or MCP proxy. Standing-work first input is identity-independent and native receipt-bound to survive mutable employee names; recover empty hosted child before its first native input using existing provider lifecycle.",
+      "capabilities": [
+        "business-mcp",
+        "identity-and-session-mapping",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Google Workspace official hosted MCP",
+          "reference": "https://developers.google.com/workspace/guides/mcp",
+          "result": "Use native Gmail, Drive, Calendar, Sheets and Docs endpoints and read-only scopes; Google performs authorization and tool execution. Docs and Sheets selected read tools accept Drive read-only scope. Real account consent and live authorized reads remain unverified."
+        },
+        {
+          "name": "MCP TypeScript SDK 2.5.0",
+          "reference": "https://github.com/modelcontextprotocol/typescript-sdk/blob/v2.5.0/packages/client/src/client/auth.ts",
+          "result": "Installed official discovery, PKCE startAuthorization and exchangeAuthorization functions; app only binds existing owner identity and verified provider grant. No replacement OAuth client or refresh engine."
+        },
+        {
+          "name": "OpenAI native Vault",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/vaults",
+          "result": "Native mcp_oauth credential stores write-only token and refresh, exact server URL; owner consent explicitly remains application responsibility. Existing receipt stores native IDs and pending consent digest only."
+        },
+        {
+          "name": "OpenAI SDK 7.71.0 native hosted creation",
+          "reference": "https://github.com/openai/openai-node/blob/v7.71.0/src/resources/beta/agents/sessions/sessions.ts",
+          "result": "Non-streaming hosted sessions can be created without input; no-executor creation requires input. Preserve existing standalone environment idempotency contract, attach current Google Vault through native session update, then reuse native input event key; pending marker and provider history support recovery."
+        },
+        {
+          "name": "OpenAI native session and input lifecycle",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Native session continuation, session items and 24-hour idempotency replay window; avoid submitting an ambiguous expired input. Session update API replaces tools and vault_ids; preserve existing known tools, signed business header and session identity. Live attach, detach and revocation must still be verified."
+        },
+        {
+          "name": "Current shared receipt-scoped session composition merged in #70",
+          "reference": "https://github.com/killbill2792/aicafe-next/pull/70",
+          "result": "Rebased onto 67ca80f9. Reuse withSessionMcpScope and confirmedSessionMcpScope, removing duplicate roundTripSessionTools and header reconstruction. Extend the one composition boundary only for positive owner-authorized endpoint/credential/Vault/read-only tool identities; provider readback has no secret headers. Current upstream checked December 9: official OpenAI v7.71.0 MCP credential_id and native session update vault_ids; Google official five MCP tools with v1self support. Native provider does not bind a Google callback to current AI Cafe membership or recover its own application receipt; no additional execution layer."
+        }
+      ],
+      "ownership": "Integration owns provider consent parameters and read-only MCP descriptors; existing application owns owner/session authorization, consent fence, native references and webhook; AI block invokes official SDK; business block retains existing work_requests; presentation extends the existing Connections view only. Google and OpenAI remain authoritative for grants and execution.",
+      "replacementImpact": "Reuse existing SDK, Vault, workforce receipt table, session update/input, existing pause/revoke lifecycle, owner auth and screen. No Terraform, new runtime packages, new tables, custom MCP server, scheduling, token refresh, or production changes. Native hosted session creation retains original environment parameters. #70's single native session scope composition now owns all signed-header restoration; removed the parallel roundtrip helper. Provider account configuration names now present in Vercel (verified without decrypting); owner consent remains separate.",
+      "authorization": "Owner-approved Google Workspace implementation in #54 and #73, December 9, including Docs; read-only and Terraform excluded.",
+      "evidence": [
+        {
+          "path": "src/integration/google-workspace.ts",
+          "observation": "Official SDK calls and native endpoint-bound credentials; requested versus actually granted scopes and verified Google identity."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Existing receipt digest invalidates pending consent under shared lock; recover native session receipt from metadata on disconnection. Keep external Vault out of prewarm request; native hosted session update before first input. Independent review of corrections and real provider acceptance pending."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Native session update and full tool-list reconstitution; no new execution layer."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Existing Connections UI and owner-authorized fetch."
+        },
+        {
+          "path": "src/integration/google-workspace.test.ts",
+          "observation": "Provider fixtures test consent, scope and Vault configuration; actual passing test evidence not yet established."
+        },
+        {
+          "path": "src/application/google-session.test.ts",
+          "observation": "Native SDK fixture tests session attachment/detachment preserving other tools; live provider operation unconfirmed."
+        },
+        {
+          "path": "src/application/google-http.ts",
+          "observation": "Short-lived signed consent cookie and existing authenticated owner boundary; Google callback returns to existing screen."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL + native SDK fixture covers consent invalidation, stable prewarm retry after Google connection, exact native first input, lost session receipt recovery and disconnection. Earlier CI fd855b49 passed architecture gate, typecheck and 9 Google-specific tests; 4 legacy fixture failures caused by absent metadata/tool fields corrected in current code. Exact current-head test evidence still pending."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Exact rebased scope reuse: pending consent/receipt recovery, stable standing input, empty hosted child recovery before first native input, same receipt and native session, Google effect admission via existing locks, pause/revoke detaches Google before native learning cleanup. Current code must pass CI and independent review; live Google grant not yet established."
+        },
+        {
+          "path": "src/application/google-session.test.ts",
+          "observation": "Added actual SDK fixture regression for shared native model/function, memory/history and document update paths preserving five external credential references and rejecting foreign credential and missing Vault."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extended existing disposable PostgreSQL/native SDK journey: lost empty hosted session, pause/resume in existing conversation, stable standing input despite metadata loss and rename, disconnection. No local execution claimed; exact final-head evidence pending."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/api/workspace/google/callback/route.ts",
+          "before": null,
+          "after": "d948fe77e03059e3fcb3eaf8a42c3c1ad2ecf3e5f9115f9ac74c9f411d24ec05"
+        },
+        {
+          "id": "artifact:app/api/workspace/google/route.ts",
+          "before": null,
+          "after": "a1dbbfc3fff953568efe2b8be9f98ca3dcd0387980e1ff18e082d996357d316a"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "645921bf4ab21917db9fa1fa87c55d05ee1fe4f4c225c6486706ed7fba479969",
+          "after": "8f09db4fa53e98f9e3188b14bde25399ed2a01fa0d4c84ffc0d032015ce99b91"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "3fcb410f845d1a033b098263bf4caf148a94d63c95a68b72860f118aa4cedf0a",
+          "after": "387cfd843b132e01fbe8abfe4e514225a90dfee94ea760cd1a8e5cd00edf462a"
+        },
+        {
+          "id": "artifact:src/application/google-http.ts",
+          "before": null,
+          "after": "32afa6b5166a28a7f9798fcec30b91089f8777193a84794fb0be1b159ba3a8e0"
+        },
+        {
+          "id": "artifact:src/application/google-session.test.ts",
+          "before": null,
+          "after": "d894e102101d799df59debc971740cf7a0758fe9c258831bb065d7ae8f641fa9"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "df98c9b365c1e6f2e9712268f5d943e323360446fe49e712852465acc380fac3",
+          "after": "dc9d471d5f80d57e3ee9a5696f2dd2149e315af19012913591f03e84f7cecc7a"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "43fe5755a7ccd05b52c9122099bd924429be914609fc70325d295bed82eb7f03",
+          "after": "8b4c367e3a8ec14fa0384a2b646661004badf153947a6727112d789d6ef7bc24"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "f1bdf3ec392e3b8d878c652b7e3bbb7126d29d210af67ffa5db63796a6c05d1d",
+          "after": "a53d647a08d3ed27397f572b97ccdbdb79d3f2c0d3606529195a13c6c41b7fa7"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "f957eabedd331275ee0ba478b39cc6687f57e7c8b1f381260b363ce793009f01",
+          "after": "b372e9fac71b253a8718a7ce51310c5c182f4b93513d27c993f128cb4e5c8e0a"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "b384433dcdfce6286bc39ec27b6ed590a5298ad5aa26f949d892ab883c99f1cf",
+          "after": "92da3ab78dd2d452a555f9ff933690c6c15241adc7af954bcf527e4e859ec7d8"
+        },
+        {
+          "id": "artifact:src/integration/google-workspace.test.ts",
+          "before": null,
+          "after": "5e6c7e98ddcfc82cfccc6a6c66d62ababac19340f5d9f4c1db2c1d1b1c6188a4"
+        },
+        {
+          "id": "artifact:src/integration/google-workspace.ts",
+          "before": null,
+          "after": "9271cf26cc2115df2e09e95d7bd37b28af8b3fba1d4f27963a2ebbfca98431c5"
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "3670323572c5427aac237ddb50122037457d384afe78b32adf04fa85edea5f3b",
+          "after": "7722ac6a8c5df1c030043eb2d5e26701343e854618319a4e42a0553a309aaa2d"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "49ae714cf8ff0b88174e3c00f05e47c895211e6cc629185393dddc9359b93ea9",
+          "after": "cc6ff946db9b03a01728ebae6eea7e52c5f72ca1c8801def1e6c9228ad7d645e"
+        },
+        {
+          "id": "contract:application->src/integration/google-workspace.ts",
+          "before": null,
+          "after": "882e671f49d65478522ca946b0ec65480d85eac7c21ad81f2a7271a6e61e5481"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "22b312e3efa1169095da1353964956618cb60a809607ce6901c7696acca87d52",
+          "after": "0dbed16293e9fb0e543e4182cfcb08ec9e96658b1af7243a79728ac0bce79b0f"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": null,
+          "after": "f0444eea90545a9385c66a172dcf787cefc42b351a3ff0cbd111bf339a561c90"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "9929646284e7d9b9a8f25cc51845d2195200db903262e60d072ecd1b1226760c",
+          "after": "09b38d66db100d59646bf24190736c21ebc09c13d20cb93c014865116754bf91"
+        },
+        {
+          "id": "endpoint:app/api/workspace/google/callback/route.ts",
+          "before": null,
+          "after": "63b839f1193d3ef76bde72d750f5a620cabb097dc7661bc43cb429a813b0896b"
+        },
+        {
+          "id": "endpoint:app/api/workspace/google/route.ts",
+          "before": null,
+          "after": "d3f5a2db66b9a04c0d3f8b38c0ec478ff59f21fc2096e20c32ca6b1313708f13"
+        },
+        {
+          "id": "external-interface:ai:openai/resources/beta/agents/vaults/credentials",
+          "before": null,
+          "after": "e0d69e2e0c10944a2bc2dd0e57c180b3ebfbcbe96b659b33b27860f08c87a5b4"
+        },
+        {
+          "id": "external-interface:application:next/server",
+          "before": null,
+          "after": "aaa219f8a1bfd308893a9fbd9dc63919b6a72f88c0f42294d970c763040358a3"
+        },
+        {
+          "id": "external-interface:application:openai",
+          "before": "3988b937421723b8c9dc180ada3ec1eb069b6b5d29994c856dac02c016c4ec9f",
+          "after": "114c6bd6cc306cf629213e82d822a1da8f2acab053e6743db54fd6578a7b486b"
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "f633e17c5ece8f17bcc14b6d9ca9b0fc679e6af47220a30e874b2b7ecb11315c",
+          "after": "5662e190cda9309e9535a62ad7a6a7175d6fbf9e04a7556b36a4ff9f4ab97be8"
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "e5082e087fcf7881674d3ac0375383b2a8e06521b648d76db4762ad0c23fa89a",
+          "after": "32c64d29ab6bc07ed4f51cbd192155274fc6aa0fcf02a387ae4ad78bad07ccaf"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/client",
+          "before": "6f37300727ba49ce026d3fb7155106892e76905aef2a14e240f46fb4b03c2cb5",
+          "after": "fd0361378620a3a94f7dd1885a8cf01c38254287bf4ddfc84372fc2e967a0acd"
+        },
+        {
+          "id": "external-interface:integration:node:crypto",
+          "before": "dc79ef6768e691bdff9fa4ac88dc47df3c68c162d7725a37b623eb6009700003",
+          "after": "df3dabf4f0ada7cc26ce926f6e04ba1ffd793bfcbcc4bcde13f499bb90e2f501"
+        },
+        {
+          "id": "external-interface:integration:openai/resources/beta/agents",
+          "before": null,
+          "after": "188027d7bd09644e8e324fd5a3a1ec4a6dc0808ecf1fa50921756bb4e30c7b1e"
+        },
+        {
+          "id": "external-interface:integration:openai/resources/beta/agents/vaults/credentials",
+          "before": null,
+          "after": "9f1e0ab52d349a1476a9e7b56f53077d84ac01f48ac30a42565ff3bddd8315ee"
+        },
+        {
+          "id": "external-interface:integration:vitest",
+          "before": "8f3a9068af8d96490d69518053cc32db8b9e6cf2cef10342b84098e9ffd493d4",
+          "after": "a0a211ad7878d197de214fd922b340f61766a138165425ed6c8c789e40749f63"
+        },
+        {
+          "id": "external-interface:integration:zod",
+          "before": "b97ec16aee9c3048430c66410aec079ac1aaba5c560dd7e29abdea9bbe71f400",
+          "after": "9391e3ae2074def322bca10c3c456899ca9e7a9ecba35436875df605c58c457f"
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/google/callback/route.ts",
+          "before": null,
+          "after": "11d4df3d61cfeb52580b71460cbf002568fc93019d91d02f78169a53e2eb7099"
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/google/route.ts",
+          "before": null,
+          "after": "f2a1a6300debfcdaed89a6f702b33124c7c46338c74d8d48de13a0fbbf9c64dc"
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "b2cf9ae054cf34913f221aa027b35593126f6a68b8c4ae8f958e4d3efc889ace",
+          "after": "218c39e24df1dc16816bd4016185b0c60641dbe7a7db1bf63addaa81ae331310"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "f8f362bfe662f393b5bedfbab688dfdc5b6a83ee69db469e0795338f3035ab21",
+          "after": "8c8f3c57eacc820e8be66b527cc7c34c1e43cba456f933c15e6717f9f1f09e05"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/google-workspace.test.ts",
+          "before": null,
+          "after": "50566fb0ee55e370a5a96512d7266b7c1a685c214ad481f787a58d4554da3fbd"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/google-workspace.ts",
+          "before": null,
+          "after": "c49fee59ae97de698c8d114b0c29de26d3bf0203799a1ea2550ad28ec51df491"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "fcec56eb3e27db1cdcea2f021aca7f9bc4fa0417a34edf6cb8a088a06b1f399f",
+          "after": "ff31af2b07f65dad50409fa9bc2d33435b1ef019eab4bc3eb1e16d5e2e9a0cd4"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "47880bf3e30a8bfe8df8abdd39dffaf698631b5e809d278037ada2af0361b23d",
+          "after": "9ae6bae0a10a25baa271d9e3c62d572cff06bfaabdc53c05c2d90a1c05877263"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "cc28b5a7551857289f0d85086e0d3d6f6e4491f0d02b0875b8db77f42ab83098",
+          "after": "344db28f26280f762c9a7fd2e3f90e583a99240a0039352a5dd08627a10ef853"
+        },
+        {
+          "id": "public-interface:src/integration/google-workspace.ts",
+          "before": null,
+          "after": "1eec6cbe8e6dabb0e9b099c4972dd6735fa7871a066853c785009cce50d55ab1"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "683173e3af6c72519841125a1e4eba8dc8d806af625d56ac8263b1b940d6f2af",
+          "after": "1c89ceb88cfecd2a6d927e5f7f9010e58b40fb37b986f9451eccf1a74f9b4579"
+        },
+        {
+          "id": "runtime-env:application:GOOGLE_OAUTH_REDIRECT_URI",
+          "before": null,
+          "after": "74b39115bd37be0bdaf21f9fb9fd9a6183439eb015938ab23d24fe83a8087aaa"
+        },
+        {
+          "id": "transport:src/application/google-http.ts",
+          "before": null,
+          "after": "134c408ade92100781d49f24ef0dfa39f56ff5c921ae7146b38c66eac9f29df2"
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "7bb45763cd19d1b96fd198daa1b21c5cab997ca550d01742f8b11176733d15f5",
+          "after": "98d711852d116a3158ee256e8c03df0318f0a009d9d12d8ba723536fdf3f190f"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "9b88e2ccbe2903a4e0e2ab035ef669b843f6cb2ff1c427236ef2b679a35ac6cb",
+          "after": "c5eafc6530159846d2582da56c08c014b6ce73eee785907047d5e831597cf50b"
+        },
+        {
+          "id": "transport:src/integration/google-workspace.ts",
+          "before": null,
+          "after": "e40530c5df4edc6f200ee537398c6ed69c64b07e222328c51a567426d9b8e103"
+        },
+        {
+          "id": "transport:src/presentation/workspace.tsx",
+          "before": "94ad808b6b43b5c77116c6ae8d5e3a9e7b5c8bb997f09487fa696346e7ad352a",
+          "after": "67a80432442d00b7618b0118b6eea99b56fb423cd48b7d2d1bca34e5684c02d1"
+        },
+        {
+          "id": "wire-format:src/presentation/workspace.tsx",
+          "before": null,
+          "after": "5ac618573537ed2d691f187d6b8f154dcb51bf5e7ef0e5b7efc58e8554f2e1cd"
+        }
+      ]
     }
   ]
 }
