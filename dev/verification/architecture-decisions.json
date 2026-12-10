@@ -11992,6 +11992,10 @@
         {
           "path": "package-lock.json",
           "observation": "Actual npm-generated lock entries captured from isolated run 48452336546; preserve required ExcelJS transitive version and pin maintained direct uuid. No workflow on diagnostic branch will merge."
+        },
+        {
+          "path": "dev/verification/ARCHITECTURE-REVIEW.md",
+          "observation": "Exact CI 48452619357 semantic inventory recorded without changing any runtime or test. Official CodeQL check 148832580055 reported no new alerts at 2517c6b0; final exact-head full CI and CodeQL still required."
         }
       ],
       "changes": [
@@ -12009,6 +12013,26 @@
           "id": "artifact:package-lock.json",
           "before": "6e6cb61e22fb44057a9a9c1df8ca73d714eb870c37dc586af0fb141cca94e74a",
           "after": "70ff379522d5e8dc23f00cf9d3ffcf4b6ed7d8158de0068e2ce641ad1a674df8"
+        },
+        {
+          "id": "external-interface:application:uuid",
+          "before": null,
+          "after": "af0bab7c0bd26f550b70c6eef2f241cdd2b806b4e31535c2efce15d82ea0b3c1"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "34dc383ee85263118681fa9a8bcf97af19a96e625afb26846d3c0040c24a3526",
+          "after": "f8f362bfe662f393b5bedfbab688dfdc5b6a83ee69db469e0795338f3035ab21"
+        },
+        {
+          "id": "runtime-dependency:package.json:uuid",
+          "before": null,
+          "after": "d9dfd38fbd76b9639c9cc193271b29d4ad7727ab71420c99e81bc0aadad8dc24"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "6f5d8dd8b47abffe80a11d83a49cea1dac16e747334145fbc4ef7d20319e4268",
+          "after": "6de16ea6ec4e576c9d700166116f5b86a9b709b3f853d7e732ce433d5ff7fdc1"
         }
       ]
     }
