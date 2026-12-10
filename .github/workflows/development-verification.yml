@@ -181,19 +181,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event.repository.private == false && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"},{"os":"macos-15","runner":"macos-15"},{"os":"windows-2025","runner":"windows-2025"}]' || '[{"os":"linux","runner":["self-hosted","linux","x64","aicafe-box"]}]') }}
+        include: ${{ fromJSON(github.event.repository.private == false && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"},{"os":"windows-2025","runner":"windows-2025"}]' || '[{"os":"linux","runner":["self-hosted","linux","x64","aicafe-box"]}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - &checkout_exact
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - &setup_node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '26.14.0'
-      - name: Portable common start entrypoint
+      - &compat_start
+        name: Portable common start entrypoint
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
@@ -201,7 +204,8 @@ jobs:
           else
             node dev/verification/kit.cjs start --portable
           fi
-      - name: Raw verification
+      - &compat_check
+        name: Raw verification
         run: node dev/verification/kit.cjs check
       - name: Optional Windows lifecycle adapter command execution
         if: runner.os == 'Windows'
@@ -220,13 +224,17 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or $stopResult.Trim() -ne '{}') { throw "Windows Stop hook failed" }
             Write-Output "Windows optional lifecycle command contract PASS"
           } finally { Pop-Location }
-      - name: Shared context
+      - &compat_context
+        name: Shared context
         run: node dev/verification/kit.cjs context
-      - name: Design system smoke
+      - &compat_design
+        name: Design system smoke
         run: node dev/verification/kit.cjs design-search "AI conversational business management" --design-system -p "AI Cafe"
-      - name: Measure RTK output and diagnostic preservation
+      - &compat_benchmark
+        name: Measure RTK output and diagnostic preservation
         run: node dev/verification/kit.cjs benchmark
-      - name: Verify unsafe RTK wrapper is rejected
+      - &compat_rtk_safety
+        name: Verify unsafe RTK wrapper is rejected
         shell: bash
         run: |
           if node dev/verification/kit.cjs rtk test node --test; then exit 1; fi
@@ -239,64 +247,132 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event.repository.private == false && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"},{"os":"macos-15","runner":"macos-15"}]' || '[{"os":"linux","runner":["self-hosted","linux","x64","aicafe-box"]}]') }}
+        include: ${{ fromJSON(github.event.repository.private == false && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"}]' || '[{"os":"linux","runner":["self-hosted","linux","x64","aicafe-box"]}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
+    env:
+      TOOLKIT_ARTIFACT_OS: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '26.14.0'
+      - *checkout_exact
+      - *setup_node
       - name: Java for Linux formal verification
         if: runner.os == 'Linux'
         uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
         with:
           distribution: temurin
           java-version: '17'
-      - name: Fresh portable terminal initialization (no agent host)
+      - &toolkit_start
+        name: Fresh portable terminal initialization (no agent host)
         run: node dev/verification/kit.cjs start
-      - name: Optional Codex adapter contract and warm initialization
+      - &toolkit_warm
+        name: Optional Codex adapter contract and warm initialization
         shell: bash
         run: |
           printf '%s' '{"source":"startup","hook_event_name":"SessionStart","cwd":"."}' | node .codex/lifecycle.cjs start > "$RUNNER_TEMP/aicafe-start.json"
           node -e 'const x=require(process.argv[1]); if(!x.hookSpecificOutput?.additionalContext?.includes("DEVELOPMENT.md")) throw Error(JSON.stringify(x)); console.log("SessionStart contract PASS")' "$RUNNER_TEMP/aicafe-start.json"
           node dev/verification/kit.cjs bootstrap
-      - name: Repair missing required artifact on warm checkout
+      - &toolkit_repair
+        name: Repair missing required artifact on warm checkout
         shell: bash
         run: |
           CACHE=$(node dev/verification/kit.cjs cache-path)
           rm "$CACHE/formal/tla2tools.jar"
           node dev/verification/kit.cjs bootstrap
           test -s "$CACHE/formal/tla2tools.jar"
-      - name: Optional lifecycle adapter exact-tree checks
+      - &toolkit_lifecycle
+        name: Optional lifecycle adapter exact-tree checks
         shell: bash
         run: |
           printf '%s' '{"stop_hook_active":false,"hook_event_name":"Stop","cwd":"."}' | node .codex/lifecycle.cjs stop > "$RUNNER_TEMP/aicafe-stop.json"
           node -e 'const x=require(process.argv[1]); if(Object.keys(x).length) throw Error(JSON.stringify(x)); console.log("Stop contract PASS")' "$RUNNER_TEMP/aicafe-stop.json"
-      - name: Actual Bombadil defect and corrected browser property
+      - &toolkit_bombadil
+        name: Actual Bombadil defect and corrected browser property
         run: node dev/verification/kit.cjs bombadil-smoke
-      - name: Actual PStack statechart TLA and Lean
+      - &toolkit_formal
+        name: Actual PStack statechart TLA and Lean
         run: node dev/verification/kit.cjs formal-smoke
-      - name: Verify real upstream capabilities and local browser
+      - &toolkit_native
+        name: Verify real upstream capabilities and local browser
         run: node dev/verification/kit.cjs verify-tools
-      - name: Portable completion without agent host
+      - &toolkit_finish
+        name: Portable completion without agent host
         run: node dev/verification/kit.cjs finish
-      - name: RTK actual token benchmark
+      - &toolkit_benchmark
+        name: RTK actual token benchmark
         run: node dev/verification/kit.cjs benchmark
 
-      - name: Locate sanitized toolkit fixture evidence
+      - &toolkit_evidence
+        name: Locate sanitized toolkit fixture evidence
         id: evidence
         if: always()
         shell: bash
         run: echo "path=$(node dev/verification/kit.cjs cache-path)/evidence" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - &toolkit_upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && steps.evidence.outputs.path != ''
         with:
-          name: toolkit-fixture-${{ matrix.os }}
+          name: toolkit-fixture-${{ env.TOOLKIT_ARTIFACT_OS }}
           path: ${{ steps.evidence.outputs.path }}/
           retention-days: 3
           if-no-files-found: ignore
+
+  # One scarce hosted macOS allocation executes both original suites.
+  # Separate fresh caches and checkout preserve each suite's initialization evidence.
+  macos-verification:
+    name: integrated-toolkit (macos-15, macos-15)
+    needs: scope
+    if: github.event.repository.private == false && needs.scope.outputs.tool_changes == 'true'
+    concurrency:
+      group: development-verification-${{ github.run_id }}-macos
+      queue: max
+    runs-on: macos-15
+    timeout-minutes: 55
+    env:
+      TOOLKIT_ARTIFACT_OS: macos-15
+    outputs:
+      compatibility: ${{ steps.compatibility.outcome }}
+    steps:
+      - *checkout_exact
+      - *setup_node
+      - name: Isolate compatibility cache
+        shell: bash
+        run: echo "AICAFE_DEV_CACHE=$RUNNER_TEMP/aicafe-compatibility" >> "$GITHUB_ENV"
+      - *compat_start
+      - *compat_check
+      - *compat_context
+      - *compat_design
+      - *compat_benchmark
+      - *compat_rtk_safety
+      - name: Record completed macOS compatibility suite
+        id: compatibility
+        shell: bash
+        run: 'true'
+      - *checkout_exact
+      - name: Isolate fresh integrated toolkit cache
+        shell: bash
+        run: echo "AICAFE_DEV_CACHE=$RUNNER_TEMP/aicafe-integrated-toolkit" >> "$GITHUB_ENV"
+      - *toolkit_start
+      - *toolkit_warm
+      - *toolkit_repair
+      - *toolkit_lifecycle
+      - *toolkit_bombadil
+      - *toolkit_formal
+      - *toolkit_native
+      - *toolkit_finish
+      - *toolkit_benchmark
+      - *toolkit_evidence
+      - *toolkit_upload
+  # Retain the exact historical compatibility check name. Only the native
+  # success outcome from the actual macOS suite may satisfy it.
+  macos-compatibility:
+    name: tool-compatibility (macos-15, macos-15)
+    needs: [scope, macos-verification]
+    if: always() && github.event.repository.private == false && (needs.scope.result != 'success' || needs.scope.outputs.tool_changes == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require completed macOS compatibility suite
+        shell: bash
+        env:
+          RESULT: ${{ needs.macos-verification.outputs.compatibility }}
+        run: test "$RESULT" = success

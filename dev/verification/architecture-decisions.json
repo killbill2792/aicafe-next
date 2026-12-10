@@ -11602,6 +11602,39 @@
       ]
     },
     {
+      "id": "single-macos-native-ci-dec9",
+      "title": "Share one hosted macOS runner across the original verification suites",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Development-only runner scheduling; preserve original commands, check names, private runner and exact gate semantics. Use native anchors, outputs and job dependencies without new product runtime or orchestration.",
+      "evidence": [
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Original macOS matrix entries retired; existing shared steps reused on one macOS runner with isolated cache roots and fresh checkout; compatibility success marker projects to original check name. No coverage removed. Cancellation or failed compatibility cannot pass."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Observed actual queue cancellation and successful retry evidence from #56; documented native alternatives and limitations."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Actual first Actions run 48436548480 expanded singleton matrix suffix onto explicit macOS job name; remove singleton matrix, keep exact literal check name and use explicit artifact OS env for shared upload step. Original macOS artifact name retained."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "b408a69ae578f8fb5cdb2d9e23c1d8e6159e2f3918d2603f327ffdb0ba395a6a",
+          "after": "11b2f3f43db5038e2c6772826e15b664050e2c1ba2c9cbbba34eddec8f587b5e"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "285079b81df7dc60b11a2701a0a14bc5009004d533fa3626054572c96ce84ff8",
+          "after": "00c271a15bde909b6c8add27465983dacd515bc20c3c12365d7e6e52401596d7"
+        }
+      ]
+    },
+    {
       "id": "presentation-work-activity-order-consolidated-dec9",
       "title": "Consolidate #68 native activity ordering into #70",
       "owner": "presentation",
