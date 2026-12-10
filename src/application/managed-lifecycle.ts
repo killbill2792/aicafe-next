@@ -18,7 +18,11 @@ export async function managedLifecycleRequest(request: Request, source: string) 
       const event = await workforce.agents.unwrapWebhook(payload, request.headers, secret).catch(() => {
         throw new AccessError(401, "OpenAI webhook rejected.");
       });
-      if (event?.type === "agent.session.in_progress" || event?.type === "agent.session.action_required") {
+      // Cancel acceptance is asynchronous. The same existing authority/stop
+      // reconciliation must also run after the provider settles the turn.
+      // An active authorized employee is a no-op in stopRevokedNativeSession.
+      if (event?.type === "agent.session.in_progress" || event?.type === "agent.session.action_required" ||
+          event?.type === "agent.session.idle" || event?.type === "agent.session.failed") {
         if (!event.data?.id) throw new AccessError(400, "OpenAI session ID is missing.");
         settled = await workforce.stopRevokedNativeSession(event.data.id);
       }

@@ -1571,10 +1571,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
   });
 
-  it("uses signed native wakeups to stop work after an external membership revocation", async () => {
-    const id = "9621904b-4231-4a5b-aa67-8d6bd79ac43b";
-    const sessionId = "native-revoked-session";
-    const agentId = "saved-revoked-agent";
+  it.each(["membership", "owner"] as const)("reconciles asynchronous native cancellation on signed idle after %s revocation", async (mode) => {
+    const id = mode === "membership" ? "9621904b-4231-4a5b-aa67-8d6bd79ac43b" : "9621904b-4231-4a5b-aa67-8d6bd79ac43c";
+    const sessionId = "native-revoked-session-" + mode;
+    const agentId = "saved-revoked-agent-" + mode;
     await store.lock(id, async (connection) => {
       let employee = await store.reserve(connection, owner, id, {
         name: "Inventory lead", role: "Stock", objectives: "Check spoilage trends.", autonomous: true,
@@ -1583,16 +1583,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employee = await store.providerReference(connection, employee, "work_session_id", sessionId);
       await store.setState(connection, employee, "active");
     });
-    const session = { id: sessionId, status: "in_progress", agent: { model: "fixture-model", id: agentId },
+    const session = { id: sessionId, status: "requires_action", agent: { model: "fixture-model", id: agentId,
+      tools: [{ type: "history", store_id: "fixture-history" }, { type: "memory", store_id: "fixture-memory" }, { type: "web_search" }] },
       metadata: { kind: "work", business_id: businessId, employee_id: id } };
-    const automation = { id: "native-revoked-routine", status: "active",
+    const automation = { id: "native-revoked-routine-" + mode, status: "active",
       target: { type: "existing_session", session_id: sessionId } };
     const mutations: string[] = [];
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
-        if (path.endsWith(`/sessions/${sessionId}`)) return Response.json(session);
+        if (path.endsWith(`/sessions/${sessionId}`) && init?.method === "GET") return Response.json(session);
         if (path.endsWith("/sessions")) return Response.json({ data: [session], has_more: false });
         if (path.endsWith("/automations")) return Response.json({ data: [automation], has_more: false });
         if (init?.method === "POST") {
@@ -1602,8 +1603,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             return Response.json(automation);
           }
           if (path.endsWith("/events")) {
-            session.status = "idle";
+            // Native cancellation receipt is not yet a stopped turn. The
+            // Dec 9 native SDK probe observed 8.49s before idle.
+            expect(JSON.parse(String(init.body)).events).toEqual([{ type: "agent.session.input.cancel" }]);
             return new Response(null, { status: 202 });
+          }
+          if (path.endsWith(`/sessions/${sessionId}`)) {
+            expect(session.status).toBe("idle");
+            session.agent.tools = JSON.parse(String(init.body)).agent.tools;
+            return Response.json(session);
           }
         }
         return Response.json({}, { status: 404 });
@@ -1624,18 +1632,35 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     try {
-      expect((await deliver("agent.session.in_progress")).status).toBe(204);
-      expect(mutations).toHaveLength(0);
-      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
-      expect((await deliver("agent.session.in_progress", false)).status).toBe(401);
-      for (const type of ["agent.session.created", "agent.session.idle", "agent.session.failed"]) {
+      for (const type of ["agent.session.in_progress", "agent.session.idle", "agent.session.failed"]) {
         expect((await deliver(type)).status).toBe(204);
       }
       expect(mutations).toHaveLength(0);
-      expect((await deliver("agent.session.action_required")).status).toBe(204);
-      expect((await deliver("agent.session.in_progress")).status).toBe(204);
+      expect((await deliver("agent.session.in_progress", false)).status).toBe(401);
+      if (mode === "membership") {
+        await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+        expect((await deliver("agent.session.created")).status).toBe(204);
+        expect((await deliver("agent.session.action_required")).status).toBe(503);
+      } else {
+        await expect(workforce.changeState(owner, id, "paused")).rejects.toMatchObject({ status: 409 });
+      }
       expect((await store.employee(owner, id)).state).toBe("paused");
-      expect(mutations).toEqual([`/v1/agents/automations/${automation.id}/pause`, `/v1/agents/sessions/${sessionId}/events`]);
+      const firstEffects = [`/v1/agents/automations/${automation.id}/pause`, `/v1/agents/sessions/${sessionId}/events`];
+      expect(mutations).toEqual(firstEffects);
+      expect(session.agent.tools.some(tool => tool.type === "history")).toBe(true);
+      // No owner retry, new session, or custom scheduler: native idle wakeup
+      // re-enters the same positive stop/detach path after the provider settles.
+      session.status = "idle";
+      expect((await deliver("agent.session.idle", false)).status).toBe(401);
+      expect(mutations).toEqual(firstEffects);
+      expect((await deliver("agent.session.idle")).status).toBe(204);
+      expect(session.agent.tools).toEqual([{ type: "web_search" }]);
+      const settledEffects = [...firstEffects, `/v1/agents/sessions/${sessionId}`];
+      expect(mutations).toEqual(settledEffects);
+      for (const type of ["agent.session.idle", "agent.session.failed", "agent.session.in_progress"]) {
+        expect((await deliver(type)).status).toBe(204);
+      }
+      expect(mutations).toEqual(settledEffects);
     } finally {
       runtime.mockRestore();
       vi.unstubAllEnvs();

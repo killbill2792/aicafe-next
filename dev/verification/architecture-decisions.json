@@ -11758,11 +11758,6 @@
           "after": "d5665327ec2fe5e9a04296b8aa6addbcc86caa34d99c9dc7c6321d7564dfafbb"
         },
         {
-          "id": "artifact:src/business/business-records.test.ts",
-          "before": "04603a57879fcd56d37c65ce4d5ae176aa55d7765c0708a480a68f61fefdc82b",
-          "after": "087c9ef4c0af3e00501fffb8c044f89a65197bd113a493c7755e4571b5307fe5"
-        },
-        {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
           "before": "62211c76a8fd84f2d5272a5f9bc85102434d1ffe6b9300700d487c3d571062a5",
           "after": "b2cf9ae054cf34913f221aa027b35593126f6a68b8c4ae8f958e4d3efc889ace"
@@ -11776,6 +11771,49 @@
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "c12483e3211e105d442b2fabaa3942cc0c692db45f56fecb7d5e5fa57a4c6f91",
           "after": "c2588dd13a11d85575dc7ed95c6d9ef58cea0173c8e8fc20c78e562ddb888255"
+        }
+      ]
+    },
+    {
+      "id": "native-pause-terminal-webhook-dec9",
+      "title": "Reenter existing pause reconciliation when native cancellation settles",
+      "owner": "application",
+      "disposition": "material",
+      "necessity": "Production #65 recorded four pause conflicts and retained native learning attachments. Disposable OpenAI SDK 7.71.0 test on Dec 9 reproduced asynchronous cancellation: 482ms acceptance, requires_action at 780ms, idle at 8493ms, successful history detach and positive cancelled-turn readback. The existing lifecycle routes idle/failed to hosted/queue reconciliation but skips the authority/stop reconciliation; a paused employee may otherwise require manual retry.",
+      "ownership": "OpenAI owns cancellation, session status, tool replacement and signed webhooks. Existing Workforce authorization, employee lock and positive reconciliation remain the only authority and stop path.",
+      "replacementImpact": "Replace the narrow in_progress/action_required event filter with inclusion of idle/failed; use the same stopRevokedNativeSession and existing authorization on every relevant event, preserving all previous outcomes and fail-closed 409. No timer, worker, polling service or alternate pause state. Existing test now covers delayed cancellation for membership and explicit owner pause, preserving prior signed-event guard and no-op active owner.",
+      "authorization": "Owner Dec 9 requested native-first correction and small targeted pause test; no production activation or new runtime authority.",
+      "capabilities": [
+        "managed-scheduling-and-recovery",
+        "identity-and-session-mapping"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native asynchronous cancellation and session webhooks",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks",
+          "result": "Actual disposable native test verified cancellation accepted before idle, history tool detached after idle, same session and unrelated function retained. No extra polling runtime required; signed idle/failed can re-enter existing reconciliation."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "Existing signed webhook branch now reuses stopRevokedNativeSession on idle and failed; active authorized employee remains a no-op. Native SDK experiment evidence https://vercel.com/stylits-projects/aicafe-next/FzSMBB8gU8cSGEQFQfsaTsM9wQw6; synthetic one turn capped at 10 cents, 7808 tokens, observed native consumed 0 not final billing; session, agent and history deletion confirmed. History only tested live; memory tool removal covered in deterministic fixture."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing PostgreSQL signed lifecycle test extended for cancellation receipt while still requires_action, owner pause and external membership revocation, forged idle rejection, native idle detach of memory/history and idempotent replay; existing coworker regression also retained. Exact-head CI still required."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "ac08379dfb291dd9e41c7271ab9ae113c971e11408e3e558aa71d099ac19e9b8",
+          "after": "df98c9b365c1e6f2e9712268f5d943e323360446fe49e712852465acc380fac3"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "04603a57879fcd56d37c65ce4d5ae176aa55d7765c0708a480a68f61fefdc82b",
+          "after": "dead5eeccc6d72d0248f28adf7f30ffecbf11fd4dda6e87b868511a517d54139"
         }
       ]
     }
