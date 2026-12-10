@@ -63,9 +63,13 @@ export type NativeSessionOptions = {
 // Alternate authorized OpenAI projects may explicitly configure their equivalent template.
 export const nativeWorkforceSkillTemplateId = "envtmpl_6b15c3e4942081918f3f9a56f4aa46da";
 
+/** Provider resource identities. "private" memory and "cafe" history are each one
+ * store per employee; "cafe" memory is the retired business-wide store, kept
+ * readable only for owner review of legacy notes. */
 export type LearningScope = "private" | "cafe";
 export type LearningStoreKind = "memory" | "history";
-export type LearningStores = { memory: string; history: string; scope: LearningScope };
+/** The employee's own native memory and history, attached to every session. */
+export type LearningStores = { memory: string; history: string };
 
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
   role: "user",
@@ -331,28 +335,18 @@ export class ManagedAgents {
   }
 
   learningTools(tools: AgentToolParam[], stores: LearningStores): AgentToolParam[] {
-    // Live provider configuration rejected two memory tools in one session.
-    // OpenAI already supplies memory discovery and retention guidance by
-    // default. Override it only for the café-shared confidentiality boundary.
-    const sharedInstructions = "Café-wide memory is for shareable verified experience and corrections only. Keep employee-specific instructions, preferences and confidential or private information out of it. Consult relevant notes, save useful verified outcomes with source and applicable scope, and update superseded notes. Business records and owner decisions remain authoritative.";
+    // The provider accepts one memory and one history tool per session. Both are
+    // the employee's own stores; OpenAI's default guidance owns note-taking and recall.
+    // Cross-employee knowledge is the business-owned cafe_knowledge MCP capability.
     return this.withNativeDiscovery([
       ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
-      { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },
+      { type: "memory", store_id: stores.memory },
       { type: "history", store_id: stores.history },
     ]);
   }
 
-  async nativeNotePage(storeId: string, query: { after?: string; limit?: number }) {
-    const page = await this.api.memoryStores.notes.list(storeId, query);
-    return { data: page.data, has_more: page.has_more };
-  }
-
   readNativeNote(storeId: string, noteId: string) {
     return this.api.memoryStores.notes.retrieve(noteId, { store_id: storeId });
-  }
-
-  createNativeNote(storeId: string, note: { path: string; content: string }) {
-    return this.api.memoryStores.notes.create(storeId, note, { maxRetries: 0 });
   }
 
   async nativeNotes(storeId: string) {

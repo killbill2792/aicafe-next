@@ -97,7 +97,7 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
       if (update.operation === "resume") {
         const binding = await workforce.restoreNativeLearning(current, session, async () => {
           if (!await workforce.store.authorizedEmployee(owner, employee.id, connection)) throw new AccessError(403, "Employee authority changed.");
-        });
+        }, true);
         return json(routineSummary(await workforce.agents.resumeRoutine(existing.id, binding)));
       }
       if (update.operation === "pause") return json(routineSummary(await workforce.agents.pauseRoutine(existing.id)));

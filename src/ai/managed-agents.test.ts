@@ -549,7 +549,7 @@ it("restores a confirmed MCP scope after native header-redacted tool replacement
   expect(await agents.detachLearning(session)).toBe(true);
   expect(session.agent.tools[0].request_metadata).toEqual({retained:"native"});
   expect(session.agent.tools.some((tool:any)=>tool.type==="memory"||tool.type==="history")).toBe(false);
-  expect(await agents.restoreLearning(session,{memory:"memory",history:"history",scope:"private"},binding)).toBe(true);
+  expect(await agents.restoreLearning(session,{memory:"memory",history:"history"},binding)).toBe(true);
   expect(updates).toHaveLength(3);
   expect(updates[2][0]).toMatchObject({credential_id:"cred",transport:{headers:{[binding.header]:binding.value}}});
   expect(session.agent.tools.some((tool:any)=>tool.type==="web_search")).toBe(true);

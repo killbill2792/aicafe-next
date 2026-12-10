@@ -530,10 +530,12 @@ function emulator() {
       const scope = s.metadata.aicafe_learning_scope;
       const memoryMeta = memoryStores.get(memory[0]?.store_id)?.metadata;
       const historyMeta = historyStores.get(history[0]?.store_id)?.metadata;
-      if (memory.length !== 1 || history.length !== 1 || !["private","cafe"].includes(scope) ||
-          memoryMeta?.business_id !== s.metadata.business_id || memoryMeta?.scope !== scope ||
-          (scope === "private" && memoryMeta?.employee_id !== s.metadata.employee_id) ||
-          historyMeta?.business_id !== s.metadata.business_id || historyMeta?.employee_id !== s.metadata.employee_id || historyMeta?.scope !== scope)
+      // Every session carries the employee's own memory ("private" identity) and
+      // its own history (per-employee "cafe"-labelled identity); never a business-wide store.
+      if (memory.length !== 1 || history.length !== 1 || scope !== "employee" || memory[0].instructions ||
+          memoryMeta?.business_id !== s.metadata.business_id || memoryMeta?.scope !== "private" ||
+          memoryMeta?.employee_id !== s.metadata.employee_id ||
+          historyMeta?.business_id !== s.metadata.business_id || historyMeta?.employee_id !== s.metadata.employee_id || historyMeta?.scope !== "cafe")
         return send(400, {error:{message:"Expected scoped native memory and history"}});
       s.skillTemplateId = environment?.environment_template_id;
       if (s.hosted) {

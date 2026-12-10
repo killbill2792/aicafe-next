@@ -55,7 +55,7 @@ it("round-trips only the confirmed Google grant through model, learning and docu
   });
   const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp");
   await agents.ensureSessionModel(native.id, scope);
-  expect(await agents.restoreLearning(native, { memory: "memory", history: "history", scope: "cafe" }, scope)).toBe(true);
+  expect(await agents.restoreLearning(native, { memory: "memory", history: "history" }, scope)).toBe(true);
   await agents.updateDocumentTool(native, { name: "update_document_draft", description: "Native draft update", parameters: {type:"object"} },
     scope.value, scope.header, external);
   for (const update of requests) {

@@ -208,7 +208,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
-  it("uses shared native learning and individual histories across ordinary conversations and standing work without legacy MCP writes", async () => {
+  it("gives each employee its own native memory and history in every session kind, without the private_notes side door", async () => {
     const principal = { businessId, userId: "ca350000-0000-4000-8000-000000000001" };
     const foreign = { businessId: otherBusiness, userId: "ca350000-0000-4000-8000-000000000002" };
     const ids = ["ca351000-0000-4000-8000-000000000001", "ca351000-0000-4000-8000-000000000002", "ca351000-0000-4000-8000-000000000003"];
@@ -323,7 +323,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions).toHaveLength(3);
     const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
     const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
-    expect(memory(0)).toBe(memory(1));
+    // Each employee owns one memory store; colleagues share through cafe_knowledge.
+    expect(memory(0)).not.toBe(memory(1));
     expect(memory(0)).not.toBe(memory(2));
     expect(history(0)).not.toBe(history(1));
     expect(history(0)).not.toBe(history(2));
@@ -331,15 +332,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await start(0, 1);
     await start(0, 2);
     await start(1, 3);
+    // Owner chats and standing work of the same employee share its memory and history.
     expect(memory(3)).toBe(memory(4));
     expect(history(3)).toBe(history(4));
     expect(memory(3)).toBe(memory(0));
-    expect(memory(3)).toBe(memory(5));
+    expect(memory(5)).toBe(memory(1));
+    expect(memory(3)).not.toBe(memory(5));
     expect(history(3)).toBe(history(0));
     expect(history(3)).not.toBe(history(5));
-    expect(sessions[3].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(sessions[0].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(resources.size).toBe(5);
+    for (const session of sessions) {
+      expect(session.metadata.aicafe_learning_scope).toBe("employee");
+      expect(session.agent.tools.find(tool => tool.type === "memory")!.instructions).toBeUndefined();
+    }
+    expect([...resources.values()].every(store => store.metadata.employee_id)).toBe(true);
+    expect(resources.size).toBe(6);
     const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
     const tools = await workforce.tools(token);
     expect(tools).not.toBeNull();
@@ -349,7 +355,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }), tools!);
     const names = (await listing.json()).result.tools.map((tool: {name:string}) => tool.name);
     expect(names).toContain("cafe_knowledge");
-    for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
+    for (const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
     const receipts = await admin.query("select native_id from aicafe_workforce.work_requests where kind in ('memory','history') and recipient_id = any($1::uuid[])", [ids]);
     expect(receipts.rows).toHaveLength(resources.size);
     expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
@@ -393,7 +399,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const originalStanding = [...standing.values()].find(auto=>auto.target.session_id===predecessor)!;
     await workforce.changeState(principal, ids[0], "paused");
     expect(originalStanding.status).toBe("paused");
+    // A legacy session that still carries the retired café-wide store is
+    // reconciled to the employee's own memory on activation.
+    sessions[0].metadata.aicafe_learning_scope = "cafe";
+    sessions[0].agent.tools = sessions[0].agent.tools.map(tool => tool.type === "memory"
+      ? { type: "memory", store_id: "legacy_cafe_memory", instructions: "Retired shared guidance" } : tool);
     await workforce.changeState(principal, ids[0], "active");
+    expect(memory(0)).toBe(priorMemory);
+    expect(sessions[0].agent.tools.find(tool => tool.type === "memory")!.instructions).toBeUndefined();
     expect(originalStanding.status).toBe("active");
     expect(standing.size).toBe(3);
     expect(routineStatus).toBe("paused"); // separate follow-up not revived
@@ -410,17 +423,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions[6].environment).toMatchObject({ type: "openai_hosted", skills });
     expect(memory(6)).toBe(priorMemory);
     expect(history(6)).toBe(priorHistory);
-    expect(resources.size).toBe(5);
+    expect(resources.size).toBe(6);
     expect(sessions[0].id).toBe(predecessor);
     expect(routineStatus).toBe("paused");
     expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
     expect(sessions).toHaveLength(7);
-    // An ordinary owner conversation can contribute directly to café learning.
+    // An ordinary owner conversation uses the same employee's memory and history.
     const beforeShared = sessions.length;
     const sharedRequest = "ca352000-0000-4000-8000-000000000098";
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
-    expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(memory(beforeShared)).toBe(memory(1));
+    expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("employee");
+    expect(memory(beforeShared)).toBe(priorMemory);
     expect(history(beforeShared)).toBe(history(6));
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions).toHaveLength(beforeShared + 1);
