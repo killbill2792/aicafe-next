@@ -1,0 +1,38 @@
+# Native upstream maintenance
+
+Owner direction (2026-12-08): keep the infrastructure current without repeatedly rebuilding features that upstream already supplies. This is development maintenance, not an AI Cafe employee or product runtime service. Follow AGENTS.md, ARCHITECTURE.md and DEVELOPMENT.md; do not create a second architecture authority.
+
+## Two complementary mechanisms
+
+- GitHub's [native Dependabot version updates](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-version-updates) monitor the root npm manifest and development verification npm manifest, and GitHub Actions, through .github/dependabot.yml. Weekly grouped minor/patch proposals reduce churn; major updates remain eligible for separate proposals. Pre-1.0 minor releases may be breaking and need the same verification. No automatic merge, unpinned runtime upgrade or new service is introduced. Dependabot starts version monitoring only when configuration reaches the default branch. Repository security alerts/security-update settings must be verified separately; this file alone does not prove they are enabled.
+- A capability review checks official upstream release notes and product documentation against the actual current main and relevant open PRs. It covers service-side releases, protocol changes, security, deprecations, model/provider capabilities, official connector availability and manually pinned tools that Dependabot cannot discover. It is separate from existing per-PR architecture review/CTO coordination: identify upstream changes and their concrete replacement opportunity, not another comprehensive PR watchdog.
+
+## Coverage (reconcile with the current tree each review)
+
+| Area | Official source | What to look for |
+| --- | --- | --- |
+| OpenAI managed Agents API, native tools, memory, sessions, Skills, automation, approvals, PTC, model support | https://developers.openai.com/api/docs/changelog and https://developers.openai.com/api/docs/guides/agents-api/overview | Native features, availability/entitlement, changed semantics, deprecations, current SDK |
+| Assistant UI, assistant-stream, Generative UI | https://www.assistant-ui.com/changelog and https://github.com/assistant-ui/assistant-ui/releases | Native rendering, composer, tools, approvals, interaction, streaming and state |
+| MCP protocol, TypeScript SDK, Apps and connectors | https://modelcontextprotocol.io/ and https://github.com/modelcontextprotocol/typescript-sdk/releases and https://github.com/modelcontextprotocol/ext-apps/releases | Native protocol/SDK migration, auth, transport, discovery, Apps and official connectors |
+| Node.js, Next.js, React and Vercel | https://nodejs.org/en/about/previous-releases and https://github.com/vercel/next.js/releases and https://github.com/facebook/react/releases and https://vercel.com/changelog | Supported LTS, framework changes, managed runtime, deployment, jobs and compatibility |
+| Supabase, PostgreSQL and pgmq | https://supabase.com/changelog and https://www.postgresql.org/docs/release/ and https://github.com/pgmq/pgmq/releases | Auth/RLS, queues, DB lifecycle, native reliability and supported extensions |
+| Toast and other POS/business services | https://doc.toasttab.com/openapi/ and https://developers.google.com/ and https://developers.facebook.com/ and https://developer.squareup.com/ | Official OpenAPI, provider-owned MCP or APIs, permission/credential changes and pagination semantics; verify actual connected scope |
+| Development tools and future infrastructure | Current dev/verification/tools.lock.json, docs/approved-research.md, workflow pins, manifests and upstream release sources | Maintained tooling, Playwright, formal verification, Terraform providers when manifests are merged, other new native dependencies |
+
+Expand coverage from actual repository inventory instead of adding speculative services. When Terraform or other supported package ecosystems land, add their actual manifest directories to Dependabot; do not create an empty or overlapping update configuration. Manual source/commit pins, service settings and OpenAPI specs require capability review even when no npm version changes.
+
+## Freshness at each material change
+
+Use the existing mandatory native replacement gate in AGENTS.md at implementation start and again at independent final-head review. Read current official documentation/changelog and the installed or eligible upstream implementation, not just previous handoffs. Where supported, use the official OpenAI developer documentation MCP (https://developers.openai.com/mcp) or the official web documentation; do not add a runtime documentation connector to AI Cafe for development research. A reviewer must independently check whether the source or version changed during the PR. If a relevant release invalidates an assumption, reconcile before extending or merging the old path. Record the evidence in the existing PR and decision ledger; ordinary unrelated edits need no broad research sweep. Scheduled watch findings should be routed once to the existing owning PR or issue; do not duplicate work or start a replacement without a real benefit and verified parity.
+
+## Adoption gate
+
+For each materially relevant release, report installed version/actual effective capability, released version and date, official source, existing file/symbol and open owning PR, whether it replaces app-owned behavior, compatibility/security/cost or authorization constraints, and the smallest test that establishes parity. Prioritize security fixes, breaking/deprecation deadlines, correctness and meaningful deletion; defer unrelated churn. A changelog claim or newer version is not proof of account access or equivalent behavior.
+
+Use a single owning PR for a replacement: adopt the maintained capability **and remove superseded code, configuration, schemas, instructions, dependencies and obsolete tests in that same verified change**, preserving necessary tenant, employee and provider security and business outcomes. Do not install a second execution path or upgrade for its own sake. Record concrete gaps for retained adapters. No unattended production deployment, paid inference, credentials transfer, branch protection changes or auto-merge.
+
+Dependabot proposals do not carry AI Cafe's exact base-relative architecture ledger and independent review on their own. An update PR must be reconciled with existing work, have exact architecture evidence added under the existing gate, and pass the applicable exact-head CI and independent review before merge. Do not exempt bot PRs or bypass the gate. If a security update is urgent, prioritize the same process. Existing PR #53/#61 owns the current Toast/Node/MCP investigation; do not duplicate its migration.
+
+Report meaningful changes only; do not publish repeated release alerts or create duplicate PRs. Track the disposition in the owning GitHub issue/PR and existing decision ledger when a change is adopted. Prefer an agreed stable baseline and deliberate upgrades over endless feature churn.
+
+Native OpenAI Health Alerts are an operational configuration item, tracked in [#63](https://github.com/killbill2792/aicafe-next/issues/63) with #62 as maintenance coordination. Use the official [Alerts guide](https://developers.openai.com/api/docs/guides/health-alerts) and existing authorized project settings or Admin API; no custom poller. Actual rules, thresholds, allowance, notification destinations and readback remain unverified until configured by an authorized project administrator. MCP v2 native OpenTelemetry evaluation belongs to #53/#61; no duplicate exporter or tracing layer.

@@ -11633,6 +11633,62 @@
           "after": "00c271a15bde909b6c8add27465983dacd515bc20c3c12365d7e6e52401596d7"
         }
       ]
+    },
+    {
+      "id": "native-upstream-maintenance-dependabot-dec8",
+      "title": "Use GitHub-native dependency proposals and upstream capability review",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Owner authorized native dependency monitoring. Only GitHub development configuration, explicit scope and development guidance change; no product dependency, native authority, runtime service, code execution path, security grant or automatic merge is added.",
+      "evidence": [
+        {
+          "path": ".github/dependabot.yml",
+          "observation": "Native Dependabot covers actual two npm manifest directories and GitHub Actions weekly, groups related compatible updates, keeps major updates eligible, limits proposal volume. Requires default branch merge and repository settings verification."
+        },
+        {
+          "path": "docs/native-upstream-maintenance.md",
+          "observation": "Maintained official release sources, service-side capability watch, evidence-driven same-PR retirement of custom code, no duplicate PR watchdog or automatic deploy; existing architecture and CI gates remain mandatory."
+        },
+        {
+          "path": "AGENTS.md",
+          "observation": "Explicit fresh current upstream evidence at implementation and final independent review; existing replacement/retirement gate remains authoritative. No new enforcement runtime."
+        },
+        {
+          "path": ".github/pull_request_template.md",
+          "observation": "Freshness check and evidence fields in existing PR template and merge checklist; no duplicate workflow."
+        },
+        {
+          "path": "docs/native-upstream-maintenance.md",
+          "observation": "Native monitoring and health alert operational owner #63; MCP tracing #53/#61; no custom poller or tracing service."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/dependabot.yml",
+          "before": null,
+          "after": "e9240bc54f6bc3b61510576ed9a6c7c51b371d6dd2a491ac8ffa344babf7bf07"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "fa254499f61a27d39879365c4c1df48970d82788f7acbcead48c98dffd3234bf",
+          "after": "d4e8955fa7c0d7cc5ef5d85cf90e3133448cd15607afbf3cd55d24562fc73585"
+        },
+        {
+          "id": "artifact:docs/native-upstream-maintenance.md",
+          "before": null,
+          "after": "53a9adb78a4567ea9b22b2971db9382fb655ab5a6ae362832e4974e57b93182d"
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "a72addfb642804322334cd1ed7c4605be6f862e4974c046ebd801fcc29ccbb41",
+          "after": "fce0bc03c5d0e0cba768129f667d7a564b3ed6ad24d6329ea6b2efeae6800272"
+        },
+        {
+          "id": "artifact:.github/pull_request_template.md",
+          "before": "de438a37793a82a12c9911e835dfcfd5ae4f8e4fbb0caa434a7ab0bbe0534357",
+          "after": "676574a17fbe5c8b073fc131482921619762b6e21f4adb859ae487eb459983b7"
+        }
+      ]
     }
   ]
 }
