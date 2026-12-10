@@ -12395,6 +12395,26 @@
           "after": "5ac618573537ed2d691f187d6b8f154dcb51bf5e7ef0e5b7efc58e8554f2e1cd"
         }
       ]
+    },
+    {
+      "id": "google-standing-work-fixture-parity-dec9",
+      "title": "Keep disposable owner fixture compatible with rename-independent native standing input",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "The fixture's scripted model output is gated on the former initial message prefix. The accepted runtime change intentionally removes the mutable employee name. Accept the new prefix in the existing deterministic fixture without changing product code, native session authority, dependencies, or browser assertions. The exact prior reviewed runtime diff is unchanged.",
+      "evidence": [
+        {
+          "path": "dev/verification/app-fixture-script.cjs",
+          "observation": "The fixture recognizes both historical and rename-independent native standing input. Chromium run 48458901100 passed the Google journeys but six existing owner journeys failed because the fixture did not generate its proactive examples. Correct the cause, not the assertions. New exact-head CI still required."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "bf1a74527fb621f11b0b1582c05f8737fa6f26177869c379f82a3175c28cf410",
+          "after": "3705f2b693172670452b27a14a6a863c61f4684e8316f52e7399833d3b3336a6"
+        }
+      ]
     }
   ]
 }
