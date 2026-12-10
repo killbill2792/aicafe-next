@@ -176,7 +176,7 @@ function respond({ agent, session, input, answer, text, present, generated, reas
   if (input.includes("Ask which day I want deliveries checked") || input === "Make sure our next oat milk delivery is covered") {
     return [prompt(choice("Which day should I verify deliveries?", "I can check the supplier records on either day.", ["Tuesday", "Wednesday"]))];
   }
-  if (session.metadata.kind === "work" && input.startsWith("Start your standing work")) return (proactive[name] ?? (() => [text("assistant", "I've started on my standing work and will share findings here.")]))({ text, present, prompt });
+  if (session.metadata.kind === "work" && (input.startsWith("Start your standing work") || input.startsWith("Start your assigned standing work"))) return (proactive[name] ?? (() => [text("assistant", "I've started on my standing work and will share findings here.")]))({ text, present, prompt });
   // A chat reply doesn't answer Olivia's open shift question: only the owner's answer on it does.
   if (name === "Olivia" && session.metadata.kind === "work") {
     if (/\?\s*$/.test(input)) return [text("assistant", "Priya's rate is **$23 an hour**, so six hours is **$138**. The shift decision is still yours whenever you're ready.")];
