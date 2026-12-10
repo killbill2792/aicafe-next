@@ -32,7 +32,8 @@ export type Routine = Omit<
 /** Original bytes mounted by the native hosted environment, never document text in the prompt. */
 export type HostedInputFile = { type: "inline"; path: string; data: string };
 
-type SessionMcpScope = { header: string; value: string };
+type ExternalMcpBinding = { vaultId: string; tools: Extract<AgentToolParam, { type: "mcp" }>[] };
+type SessionMcpScope = { header: string; value: string; external?: ExternalMcpBinding };
 
 type ConversationInput = {
   agentId: string;
@@ -251,7 +252,25 @@ export class ManagedAgents {
     return createHash("sha256").update(JSON.stringify([scope.header, scope.value])).digest("hex");
   }
 
+  /** Only the application-confirmed native endpoint/credential may be round-tripped.
+   * The provider omits write-only transport fields from its readback. Never infer
+   * authorization from a returned server label or from service origin alone. */
+  private confirmedExternalMcp(tool: Extract<AgentToolParam, { type: "mcp" }>, scope?: SessionMcpScope) {
+    return scope?.external?.tools.find(allowed =>
+      tool.server_label === allowed.server_label && !!tool.credential_id &&
+      tool.credential_id === allowed.credential_id &&
+      tool.transport.type === "http" && allowed.transport.type === "http" &&
+      tool.transport.server_url === allowed.transport.server_url &&
+      (tool.connection_origin ?? "service") === "service" &&
+      !tool.transport.authorization && !tool.transport.headers &&
+      Array.isArray(tool.allowed_tools) && Array.isArray(allowed.allowed_tools) &&
+      isDeepStrictEqual([...tool.allowed_tools].sort(), [...allowed.allowed_tools].sort()));
+  }
+
   private hasSessionMcpScope(session: AgentSession, scope: SessionMcpScope) {
+    const external = session.agent.tools.filter(tool => tool.type === "mcp" && tool.server_label !== "aicafe");
+    if (external.length && (!scope.external || !session.vault_ids?.includes(scope.external.vaultId) ||
+        external.some(tool => tool.type !== "mcp" || !this.confirmedExternalMcp(tool, scope)))) return false;
     const mcp = session.agent.tools.filter(tool => tool.type === "mcp" && tool.server_label === "aicafe");
     return mcp.length === 1 && mcp.some(tool => tool.type === "mcp" && tool.transport.type === "http" &&
       tool.transport.server_url === this.businessMcpUrl && !!tool.credential_id &&
@@ -263,12 +282,10 @@ export class ManagedAgents {
     const result = tools.map(tool => {
       if (tool.type !== "mcp") return tool;
       if (tool.server_label !== "aicafe") {
-        // Native service-origin OAuth tools can round-trip by credential reference.
-        // No inline authorization or redacted custom headers are reconstructed.
-        if (scope && !(tool.connection_origin === "service" && tool.credential_id &&
-            tool.transport.type === "http" && !tool.transport.headers && !tool.transport.authorization))
-          throw new Error("Cannot safely preserve the session's MCP tool configuration.");
-        return tool;
+        if (!scope) return tool; // legacy unscoped configuration; callers with external grants require confirmed scope
+        const confirmed = this.confirmedExternalMcp(tool, scope);
+        if (!confirmed) throw new Error("Cannot safely preserve the session's MCP tool configuration.");
+        return confirmed;
       }
       // A full replacement without a scope must not retain a false readback marker.
       const { aicafe_scope_fingerprint: previous, ...request_metadata } = tool.request_metadata ?? {};
@@ -459,6 +476,10 @@ export class ManagedAgents {
     if (modelChanged && (session.status === "in_progress" || session.status === "requires_action"))
       throw new Error("Stop the previous model's active turn before continuing with the required workforce model.");
     const currentTools = session.agent.tools;
+    if (currentTools?.some(tool => tool.type === "mcp" && tool.server_label !== "aicafe" && tool.credential_id) &&
+        (!scope || currentTools.some(tool => tool.type === "mcp" && tool.server_label !== "aicafe" && !this.confirmedExternalMcp(tool, scope)) ||
+         !scope.external || !session.vault_ids?.includes(scope.external.vaultId)))
+      throw new Error("Cannot safely preserve the session's MCP tool configuration.");
     const unrestricted = Array.isArray(currentTools) && currentTools.some(tool => tool.type === "automations");
     if (unrestricted && !idle) throw new Error("Pause and reconcile the older unrestricted automation grant before continuing.");
     const functions = [...this.functionTools, ...(this.sessionOptions.sessionFunctions?.(session.metadata ?? {}) ?? [])];
@@ -512,10 +533,10 @@ export class ManagedAgents {
       current.server_label === tool.server_label && current.credential_id === tool.credential_id &&
       isDeepStrictEqual(current.allowed_tools, tool.allowed_tools))) &&
       session.vault_ids.length === vaultIds.length && vaultIds.every(id => session.vault_ids.includes(id));
-    if (same && this.hasSessionMcpScope(session, { header, value: binding })) return true;
+    const scope = { header, value: binding, external: { vaultId, tools: external } };
+    if (same && this.hasSessionMcpScope(session, scope)) return true;
     if (session.status !== "idle" && session.status !== "failed" && session.status !== "budget_reached") return false;
     const preserved = session.agent.tools.filter(tool => !isExternal(tool));
-    const scope = { header, value: binding };
     const tools = this.withSessionMcpScope(this.withNativeDiscovery([...preserved, ...external]), scope);
     const updated = await this.api.sessions.update(session.id, { agent: { tools }, vault_ids: vaultIds }, { maxRetries: 0 });
     const actual = updated.agent.tools.filter(isExternal);
@@ -528,10 +549,10 @@ export class ManagedAgents {
       preserved.filter(tool => tool.type !== "automations" && !(tool.type === "mcp" && tool.server_label === "aicafe")).every(tool => updated.agent.tools.some(current => isDeepStrictEqual(current, tool)));
   }
 
-  async updateDocumentTool(session: AgentSession, tool: { name: "update_document_draft"; description: string; parameters: Record<string, unknown> }, binding: string, header: string) {
+  async updateDocumentTool(session: AgentSession, tool: { name: "update_document_draft"; description: string; parameters: Record<string, unknown> }, binding: string, header: string, external?: ExternalMcpBinding) {
     const definition = { ...tool, type: "function" as const, async: true, defer_loading: true };
     const existing = session.agent.tools.find(item => item.type === "function" && item.name === definition.name);
-    const scope = { header, value: binding };
+    const scope = { header, value: binding, external };
     if (existing?.type === "function" && existing.description === definition.description &&
         JSON.stringify(existing.parameters) === JSON.stringify(definition.parameters) && existing.async === true &&
         this.hasSessionMcpScope(session, scope)) return;
