@@ -947,7 +947,7 @@ async function verifyEmployeeMcp(app) {
       assert.ok(tools.some(tool => tool.name === "employee_profile"));
       assert.ok(!tools.some(tool => tool.name === "query_business"));
       assert.ok(!tools.some(tool => tool.name === "edit_widget"), "Legacy unbound MCP transport must not advertise stateful edits");
-      for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"])
+      for (const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes"])
         assert.ok(!tools.some(tool => tool.name === name), "Legacy AI memory tool must not be exposed: "+name);
       for (const name of ["employee_profile"]) {
         const result = await client.callTool({ name, arguments: {} });

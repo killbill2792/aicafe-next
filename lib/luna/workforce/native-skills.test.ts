@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { expect, it } from "vitest";
 import { ManagedAgents } from "../../../src/ai/managed-agents";
-import { professionalGuidance } from "../../../src/application/workforce";
+import { professionalGuidance, universalReference } from "../../../src/application/workforce";
 import { createHash } from "node:crypto";
 
 
@@ -57,7 +57,7 @@ it("places the exact reviewed professional guidance files in every employee sess
     "cafe-experiential-learning/SKILL.md": "593f3a92161ad441523aab8fc13d5cce2514c7b8ed1ab5a50d49125cd34fe68a",
     "cafe-finance/SKILL.md": "2384b5e144c702c6ef71d6beb067a8419ac2bde4c2fd7807ee2fd58bb6512a1e",
     "cafe-general-management/SKILL.md": "1f9becef5b030d78b6ee62c53e7d171737ef3902e3bbc5d34cf67e0406a0d54e",
-    "cafe-operations/SKILL.md": "304de3c3e314da7028fb55ed5e9a75e1186d55b7c9617bd5a31348f6bcad7934",
+    "cafe-operations/SKILL.md": "f28e5a7af35704718a0bdb3675957ac58811c338dff9a5dbad5e88c87b1d597f",
     "cafe-operations/references/cafe-activities-and-methods.md": "55837fc47005f2f12563f5084f533f4bafc2283f20770d7e8a96f3aa34799a71",
     "cafe-operations/references/foodon-source.md": "566f4cefceabb96ead5521f35357434a93a57e102e9e303aa412eb1b162bdf59",
     "cafe-operations/references/foodon-v2025-02-01.tsv": "bd7b741d8047ea7e1a3529c14b082fd706384471d6248e4d6ece15aad11080c9",
@@ -74,4 +74,15 @@ it("places the exact reviewed professional guidance files in every employee sess
     expect(guidance, name).toContain(body);
     expect(guidance, name).not.toContain("\nname: ");
   }
+});
+
+it("searches the versioned universal references with their source, including linked concepts", () => {
+  const oat = universalReference({ search: "oat milk" });
+  expect(oat.records).toContainEqual({ source: "skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
+    record: expect.objectContaining({ concept_id: "FOODON:00004515", label: "oat milk", parent_ids: "FOODON:00001189|FOODON:00001253" }) });
+  const linked = universalReference({ id: "FOODON:00001139" }).records.map(({ record }) => typeof record === "string" ? record : record.concept_id);
+  expect(linked).toEqual(expect.arrayContaining(["FOODON:00001139", "FOODON:00001244", "FOODON:03301477"]));
+  expect(universalReference({ search: "menu engineering" }).records[0].source).toBe("skills/workforce/cafe-operations/references/cafe-activities-and-methods.md");
+  expect(universalReference({ search: "no-such-café-term" })).toEqual({ records: [], total: 0 });
+  expect(() => universalReference({})).toThrow();
 });

@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
@@ -40,6 +40,30 @@ export function professionalGuidance() {
       .join("\n\n");
   }
   return guidance;
+}
+
+// Versioned public reference records (skills/workforce/*/references), searched
+// through the business MCP so ordinary chats can use them without a workspace.
+type ReferenceRecord = { source: string; record: string | Record<string, string> };
+let references: ReferenceRecord[] | undefined;
+export function universalReference(query: { search?: string; id?: string }) {
+  if (!query.search && !query.id) throw new ToolFailure("Provide search words or an exact source identifier.");
+  references ??= readdirSync(join(process.cwd(), "skills", "workforce")).sort().flatMap(skill => {
+    const dir = join(process.cwd(), "skills", "workforce", skill, "references");
+    return existsSync(dir) ? readdirSync(dir).sort().flatMap((file): ReferenceRecord[] => {
+      const source = ["skills/workforce", skill, "references", file].join("/");
+      const lines = readFileSync(join(dir, file), "utf8").split(/\r?\n/).filter(line => line.trim());
+      if (!file.endsWith(".tsv")) return lines.map(record => ({ source, record }));
+      const header = lines[0].split("\t");
+      return lines.slice(1).map(line => ({ source, record: Object.fromEntries(line.split("\t").map((value, i) => [header[i], value])) }));
+    }) : [];
+  });
+  const words = query.search?.toLowerCase().split(/[^\p{L}\p{N}:]+/u).filter(Boolean) ?? [];
+  const matches = references.filter(({ record }) => {
+    const text = typeof record === "string" ? record : Object.values(record).join(" ");
+    return (!query.id || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
+  });
+  return { records: matches.slice(0, 50), total: matches.length };
 }
 
 export const employeeDisplay = (e: Employee) => ({ id: e.id, name: e.name, role: e.role });
@@ -2358,7 +2382,7 @@ export class Workforce {
         await current();
         return this.agents.items(session.id);
       } } : {}),
-      nativeLearning: this.nativeLearning,
+      reference: query => withCurrent(async () => universalReference(query)),
       ...(toast ? { toast: {
         locations: async () => {
           const employee = await current();

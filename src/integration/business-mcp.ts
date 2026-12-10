@@ -31,9 +31,9 @@ export async function connectLiveToast(businessId: string): Promise<ToastLiveToo
 export type EmployeeTools = {
   /** Only present for a verified native session binding. */
   presentationHistory?: () => Promise<Parameters<typeof restorePresentationTools>[0]>;
-  nativeLearning?: boolean;
   toast?: ToastLiveTools;
   knowledge?: CafeKnowledgeTools;
+  reference?: (query: z.infer<typeof universalReferenceQuery>) => Promise<unknown>;
   releaseResponse: (response: Response) => Promise<Response>;
   profile: () => Promise<unknown>;
   coworkers: () => Promise<unknown>;
@@ -73,6 +73,10 @@ export const cafeKnowledgeQuery = z.object({
   asOf: z.iso.datetime({ offset: true }).optional(),
   pageSize: z.number().int().positive().optional().describe("Explicit page size; returns knowledge and nextOffset. Omit for the complete array."),
   offset: z.number().int().nonnegative().optional().describe("Continue with the previous nextOffset and identical filters."),
+});
+export const universalReferenceQuery = z.object({
+  search: z.string().min(1).optional().describe("Words that must all appear in a record, such as a product, ingredient, process or activity"),
+  id: z.string().min(1).optional().describe("Exact source identifier such as FOODON:00001244; also returns records linked to it"),
 });
 export type CafeKnowledgeTools = {
   discover: (query: z.infer<typeof cafeKnowledgeQuery>) => Promise<unknown>;
@@ -184,8 +188,6 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
       inputSchema: cafeKnowledgeQuery,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
-    // Authoritative café evidence stays readable; experience writes use native memory only at cutover.
-    if (!tools.nativeLearning) {
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
       inputSchema: z.object({ id: z.uuid(), ...cafeKnowledgeInput.shape }),
@@ -195,7 +197,14 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
       description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. Omit replacement to retire.",
       inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional() }),
     }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
-    }
+  }
+  if (tools.reference) {
+    const reference = tools.reference;
+    server.registerTool("universal_reference", {
+      description: "Search versioned public reference knowledge shared by every café: food vocabulary (FoodOn concepts with parent classes), occupational activities and food-service methods. Each record names its source file and release. Universal knowledge, not this café's recipes, suppliers, prices or facts.",
+      inputSchema: universalReferenceQuery,
+      annotations: { readOnlyHint: true },
+    }, query => result(() => reference(query)));
   }
 
   server.registerTool("list_coworkers", {

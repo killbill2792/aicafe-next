@@ -22,7 +22,7 @@ Every employee, in every session (owner chat, standing work, colleague message),
 | Personal memory (corrections, preferences, own lessons) | One OpenAI memory store per employee, native default guidance | Attached as the session's native `memory` tool in every session kind |
 | Personal experience | One OpenAI history store per employee (existing) | Attached as the native `history` tool in every session kind |
 | Professional judgment (how each role thinks) | `skills/workforce/*/SKILL.md` in Git | Included in the employee's native agent instructions |
-| Universal reference (FoodOn, O*NET activities, methods) | Versioned files under `skills/workforce/*/references/` in Git | Read-only records returned by the existing `cafe_knowledge` MCP tool |
+| Universal reference (FoodOn, O*NET activities, methods) | Versioned files under `skills/workforce/*/references/` in Git | Read-only `universal_reference` search on the existing business MCP (records carry source file and release); add a reference set by adding a file |
 | Shared café knowledge / ontology (facts, verified lessons, mappings, links to source objects) | `aicafe_workforce.cafe_knowledge` | `cafe_knowledge` read, `remember_cafe_knowledge` / `revise_cafe_knowledge` write, in every session; owner correct/retire through the owner surface |
 | Live business objects and actions (Toast, Google, future Meta) | Provider via MCP | Existing granted MCP tools; owner-added connectors |
 
@@ -44,7 +44,7 @@ Privacy model: personal memory is visible to that employee in all its sessions (
 
 ### Phase 3: one shared knowledge layer
 - Enable employee `remember_cafe_knowledge` / `revise_cafe_knowledge` in all sessions (current-grant checks unchanged).
-- `cafe_knowledge` read also returns universal reference records from the versioned Git files (read-only, `system` = source ontology).
+- Universal reference records from the versioned Git files are searched through a separate read-only `universal_reference` MCP tool, keeping the `cafe_knowledge` contract unchanged; `cafe_knowledge` entries link to them by `conceptIds`.
 - Owner facts (`public.owner_facts`) are private owner records: they are not exposed directly; the owner moves needed facts into `cafe_knowledge` through the existing owner surface.
 - Legacy café memory notes: owner reviews and moves useful notes into `cafe_knowledge`; then remove the café-scope listing and store receipts path.
 
@@ -66,3 +66,4 @@ Scenarios (synthetic, disposable, one live run each, outcome and native trace gr
 - 2026-12-10: plan written; Phase 1 started.
 - 2026-12-10: Phase 1 committed (per-employee memory in every session; `private_notes` and shared café memory attachment removed). Tests: unit 167, DB 43/43, real-app disposable learning journey passed.
 - 2026-12-10: Phase 2: all `skills/workforce/*/SKILL.md` bodies are loaded at runtime into every session's instructions (`professionalGuidance()` in `src/application/workforce.ts`; files traced into the build by `outputFileTracingIncludes`). Removed the Skill template constant, `AICAFE_WORKFORCE_SKILL_TEMPLATE_ID`, `workforceSkillsConfigured`, the Skill comparison and the routine hosted guard that only existed for Skill currency. On owner activation, standing work without the current guidance is replaced (session instructions cannot be updated natively). Owner step after deploy: retire provider template `envtmpl_6b15c3e4942081918f3f9a56f4aa46da` and unset the env var if set.
+- 2026-12-10: Phase 3: `remember_cafe_knowledge` / `revise_cafe_knowledge` available in every session (the `nativeLearning` gate and `EmployeeTools.nativeLearning` removed). Added read-only `universal_reference` (search words or exact ID; returns the concept and records linked to it) over `skills/workforce/*/references`. Real-app journey now proves: owner fact shared; one employee writes a sourced lesson from a chat; a brand-new replacement employee finds it and resolves its FoodOn concept. Remaining owner steps: review the legacy café memory notes in the owner lessons view, re-enter the useful ones through `POST /api/workforce/cafe-knowledge`, then a follow-up PR removes the legacy café-scope listing; move any needed `owner_facts` the same way.

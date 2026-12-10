@@ -130,11 +130,12 @@ async function main() {
       links:[{from:variant,relation:"uses_ingredient",to:ingredient}]};
     await owner("/api/workforce/cafe-knowledge","POST",businessFact);
     const credential=s=>app.agents.api.credentials.get(s.agent.tools.find(t=>t.type==="mcp"&&t.server_label==="aicafe").credential_id);
-    async function knowledge(session,args) {
+    const knowledge=(session,args)=>mcp(session,"cafe_knowledge",args);
+    async function mcp(session,name,args) {
       const client=new Client({name:"team4-native-learning",version:"1.0.0"});
       try{
         await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),{requestInit:{headers:{Authorization:"Bearer "+credential(session).auth.token}}}));
-        const result=await client.callTool({name:"cafe_knowledge",arguments:args});
+        const result=await client.callTool({name,arguments:args});
         assert.equal(Boolean(result.isError),false);
         const {tools}=await client.listTools();
         for(const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes"])
@@ -143,6 +144,12 @@ async function main() {
       } finally {await client.close();}
     }
     assert.equal((await knowledge(b,{reference:ingredient}))[0].id,sourceId);
+    // Employees write verified experience to the shared layer from an ordinary chat session.
+    const lessonId=randomUUID();
+    const learned=await mcp(b,"remember_cafe_knowledge",{id:lessonId,subject:"synthetic:receiving",topic:"Delivery check",
+      lesson:"Count oat milk cartons at delivery; the synthetic supplier shorted them twice.",source:"synthetic verified delivery counts",
+      effectiveFrom:"2026-01-01T00:00:00Z",conceptIds:["FOODON:00004515"]});
+    assert.equal(learned.contributor_id,peer.id);
     const oldToken=credential(a).auth.token;
     await owner("/api/workforce/"+worker.id,"DELETE");
     const denied=await fetch(app.url+"/api/employee-mcp",{method:"POST",headers:{Authorization:"Bearer "+oldToken,"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
@@ -156,14 +163,17 @@ async function main() {
     assert.notEqual(historyId(e),personal);
     assert.ok(!(await visible(replacement)).some(n=>n.id===note.id));
     assert.equal((await knowledge(e,{reference:ingredient}))[0].id,sourceId);
+    assert.ok((await knowledge(e,{search:"oat milk delivery"})).some(r=>r.id===lessonId),"A replacement finds a colleague's shared lesson");
+    const oat=await mcp(e,"universal_reference",{id:"FOODON:00004515"});
+    assert.ok(oat.records.some(r=>r.record.label==="oat milk"),"Universal reference resolves the lesson's concept");
     const {rows:[counts]}=await app.pg.db.query("select (select count(*)::int from aicafe_workforce.lessons) as lessons,(select count(*)::int from aicafe_workforce.cafe_knowledge) as facts");
-    assert.deepEqual(counts,{lessons:0,facts:1},"Only the actual owner business fact is stored in Supabase, no AI lessons");
+    assert.deepEqual(counts,{lessons:0,facts:2},"Shared knowledge holds the owner fact and the employee's sourced lesson; no legacy AI lessons");
     assert.deepEqual((await persistent.query("select id from aicafe_workforce.cafe_knowledge")).rows,[],"Unscoped RLS denies owner fact");
     const receipts=await app.pg.db.query("select kind,native_id,recipient_id from aicafe_workforce.work_requests where kind in ('memory','history') and business_id=$1",[businessId]);
     const memoryReceipts=receipts.rows.filter(r=>r.kind==="memory");
     assert.equal(new Set(memoryReceipts.map(r=>r.recipient_id)).size,memoryReceipts.length,"One native memory store per employee");
     assert.ok(receipts.rows.every(r=>r.native_id));
-    console.log(JSON.stringify({distinctNativeSessions:sessions.size,employeeMemoryStores:memoryReceipts.length,sharedMemoryStores:0,colleagueMemoryDenied:true,ownerCorrection:true,staleRevisionDenied:true,replacementSharedKnowledge:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:1,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
+    console.log(JSON.stringify({distinctNativeSessions:sessions.size,employeeMemoryStores:memoryReceipts.length,sharedMemoryStores:0,colleagueMemoryDenied:true,ownerCorrection:true,staleRevisionDenied:true,replacementSharedKnowledge:true,employeeSharedLesson:true,universalReference:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:2,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
   }finally{await persistent.end().catch(()=>{});await app.stop();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

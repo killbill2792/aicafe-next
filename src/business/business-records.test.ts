@@ -351,8 +351,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       body: JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{}}),
     }), tools!);
     const names = (await listing.json()).result.tools.map((tool: {name:string}) => tool.name);
-    expect(names).toContain("cafe_knowledge");
-    for (const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
+    for (const name of ["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge","universal_reference"]) expect(names).toContain(name);
+    for (const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes"]) expect(names).not.toContain(name);
     const receipts = await admin.query("select native_id from aicafe_workforce.work_requests where kind in ('memory','history') and recipient_id = any($1::uuid[])", [ids]);
     expect(receipts.rows).toHaveLength(resources.size);
     expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
