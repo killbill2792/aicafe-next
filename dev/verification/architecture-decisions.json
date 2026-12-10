@@ -13386,7 +13386,7 @@
         }
       ],
       "ownership": "Business database owns knowledge, retirement and ranked lexical search (unchanged query language). Application passes the session's opening request to that search and puts its results first in the working context. A targeted lookup returns matching retired entries flagged retired; unfiltered listings stay active-only; competing and owner evidence count only active entries.",
-      "replacementImpact": "No migration, table, service or dependency. Behaviour change: subject, search and reference lookups now include matching retired entries marked retired:true (historical content was already readable through asOf). Tool descriptions state this and ask employees to search before contributing.",
+      "replacementImpact": "No migration, table, service or dependency. Behaviour change: subject, search and reference lookups now include matching retired entries marked retired:true (historical content was already readable through asOf). Tool descriptions state this factually, with no workflow instruction (AGENTS.md); the #89 revise description is corrected to the same standard.",
       "authorization": "Owner directive Dec 10/11: fix the recall-relevance and resurrection gaps at the root cause without breaking working behaviour.",
       "evidence": [
         {
@@ -13412,7 +13412,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "a278ea749b42c74bcec003fbcf993db291162629f601fb423fb84c1b38cce20d",
-          "after": "b1868d60f531880bc43be1c3e0561cd34a4ac27dd041766e4143c235b84b85eb"
+          "after": "8f63a35f0fb433df0430886d5f54c9c45ff3ede1e1c50aa48963f0297a5026ee"
         },
         {
           "id": "cross-block-use:application->src/business/workforce-store.ts",
@@ -13427,7 +13427,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "5a046af08a53bd4d8f1d751f0acaa228d3a603e1467cbf66ea44e028be416690",
-          "after": "b38b90156746b2f1bf40a903c2673f6b7f8db476220396a3729518103b5a2b51"
+          "after": "f353ea251a0d8de635249cd42e39fa76de837dc06fe92aa8acc26fa950d8706b"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
@@ -13452,7 +13452,7 @@
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "1126e4a7cfbc48aaa698fd0c9aae0c1f61e2bdc4d7f5a15e56f10c5fac9837bc",
-          "after": "ba97ae20da104f869168e6f26fabebcfeeb810415becb67081b8aea43d58aee6"
+          "after": "bfde6f6b5bd1689ea0d30ddd1b7e4b41429bb2442829492e239cd9c8fe02208e"
         }
       ]
     },
@@ -13472,7 +13472,7 @@
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": "1126e4a7cfbc48aaa698fd0c9aae0c1f61e2bdc4d7f5a15e56f10c5fac9837bc",
-          "after": "ba97ae20da104f869168e6f26fabebcfeeb810415becb67081b8aea43d58aee6"
+          "after": "bfde6f6b5bd1689ea0d30ddd1b7e4b41429bb2442829492e239cd9c8fe02208e"
         }
       ]
     },
@@ -13513,6 +13513,26 @@
           "id": "artifact:src/business/business-records.test.ts",
           "before": "a53c8d3259b4da3769f16e3fd358300f57da0dd8e7c7d808b718d1ddd371a01b",
           "after": "1330a98e8ae248952460a359c3c0fd8095e659fba27e5b376b874532431285ef"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11b",
+      "title": "Supporting change for recall relevance and visible retirement: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Correction log row for the factual tool-description rule; no runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Records the factual tool-description correction."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "fa750b3aaf2046d5960d2411d0675a0edc2e0c5737bbfb6781db198705c9637e",
+          "after": "1fe105380ca8b199b8e822f1ade03ca0ca83b3da21df7f199c0811962b3b9508"
         }
       ]
     }
