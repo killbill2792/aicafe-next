@@ -11955,14 +11955,14 @@
       "evidence": [
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Desktop Search open focus and Escape return; mobile drawer focus and 44 CSS pixel menu/composer dimensions. Run existing Chromium and WebKit jobs; no new app code."
+          "observation": "Desktop Search open focus and Escape return; mobile drawer focus and 44 CSS pixel menu/composer dimensions. Run existing Chromium and WebKit jobs; no new app code. Measure menu opener before modal hides background, Close after modal opens; retain focus containment and all 44px assertions."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "635d45551145ebf25aeace38bd0135a6cacb373348cacb76caf63edf2540ad52",
-          "after": "5ecb78a5877e5fcd9a3c43e88904b280a9fc538f9d9184a8b2694f5be9a9d6d4"
+          "after": "06ddad463ff61389489e77580d342ea8516ada4a77c21773cb7845f3ab233dad"
         }
       ]
     }

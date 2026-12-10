@@ -856,17 +856,20 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await noHorizontalScroll(page);
   await capture(page, "home-light", testInfo);
   const menu = page.getByRole("button", { name: /Open menu/ });
+  const menuBox=await menu.boundingBox();
+  expect(menuBox.width).toBeGreaterThanOrEqual(44);
+  expect(menuBox.height).toBeGreaterThanOrEqual(44);
   await menu.click();
   const navigation=page.getByRole("dialog", { name: "Navigation" });
   await expect(navigation).toBeVisible();
   await expect(page.locator(".rail .emp-item").first()).toBeVisible();
   await expect.poll(()=>navigation.evaluate(node=>node.contains(document.activeElement))).toBe(true);
+  // Radix hides the background opener from the accessibility tree while
+  // the modal is open. Measure each control while it is actionable.
   const close=page.getByRole("button", { name: "Close menu" });
-  for(const control of [menu,close]){
-    const box=await control.boundingBox();
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
-  }
+  const closeBox=await close.boundingBox();
+  expect(closeBox.width).toBeGreaterThanOrEqual(44);
+  expect(closeBox.height).toBeGreaterThanOrEqual(44);
   await close.click();
   await expect(menu).toBeFocused();
   await expect(page.locator(".rail")).toBeHidden();
