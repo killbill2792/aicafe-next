@@ -11636,10 +11636,10 @@
     },
     {
       "id": "native-upstream-maintenance-dependabot-dec8",
-      "title": "Use GitHub-native dependency proposals and upstream capability review",
+      "title": "Native upstream maintenance and risk-proportional development verification",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Owner authorized native dependency monitoring. Only GitHub development configuration, explicit scope and development guidance change; no product dependency, native authority, runtime service, code execution path, security grant or automatic merge is added.",
+      "rationale": "Owner authorized native dependency monitoring and proportional CI/Codex review. Changes are development-only: GitHub workflow job/step conditions, exact Git path selection and its disposable regression fixture, native YAML parsing, supported hosted browser OS pin, documentation and exact architecture evidence. Existing enforcement remains; application and toolkit suites run when relevant or impact is unknown, including this change itself. No product dependency, runtime authority, production deployment, branch-protection change or auto-merge.",
       "evidence": [
         {
           "path": ".github/dependabot.yml",
@@ -11660,6 +11660,18 @@
         {
           "path": "docs/native-upstream-maintenance.md",
           "observation": "Native monitoring and health alert operational owner #63; MCP tracing #53/#61; no custom poller or tracing service."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Native GitHub job conditions, needs and conditional service image; existing scope job uses exact Git pathspecs and real disposable fixture assertions. Unknown paths and workflow/policy changes select full CI, owner-app fails unless applicable results are successful or intentionally skipped by successful scope. Official references: https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/control-jobs-with-conditions and https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax . The previous on-demand runner on Ubuntu 26.04 failed apt font installation before application tests; select documented Ubuntu 24.04 hosted browser image (https://playwright.dev/docs/intro), preserve actual browser tests. Exact-head execution and independent review pending."
+        },
+        {
+          "path": "DEVELOPMENT.md",
+          "observation": "Owner-authorized scope-based verification and risk-proportional independent review; no change to runtime, branch protection or external Codex auto-review settings."
+        },
+        {
+          "path": "dev/verification/architecture-audit.cjs",
+          "observation": "Only success-message text follows updated review policy; enforcing audit remains unchanged and runs for every diff."
         }
       ],
       "changes": [
@@ -11676,17 +11688,57 @@
         {
           "id": "artifact:docs/native-upstream-maintenance.md",
           "before": null,
-          "after": "53a9adb78a4567ea9b22b2971db9382fb655ab5a6ae362832e4974e57b93182d"
+          "after": "9032dc81f8cc0d2b587436589c780cadd41cabd7ca809f6fe67c299066ef20b7"
         },
         {
           "id": "artifact:AGENTS.md",
           "before": "a72addfb642804322334cd1ed7c4605be6f862e4974c046ebd801fcc29ccbb41",
-          "after": "fce0bc03c5d0e0cba768129f667d7a564b3ed6ad24d6329ea6b2efeae6800272"
+          "after": "ec873fc87b55e31b28eab2c53ab41dbdc3d72c5b7f502f45c0620ddd69fecaae"
         },
         {
           "id": "artifact:.github/pull_request_template.md",
           "before": "de438a37793a82a12c9911e835dfcfd5ae4f8e4fbb0caa434a7ab0bbe0534357",
-          "after": "676574a17fbe5c8b073fc131482921619762b6e21f4adb859ae487eb459983b7"
+          "after": "ecfa43d039f3d4fd28695ab495a21415f535e0cf8e837eb49be91d4ef349c768"
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "11b2f3f43db5038e2c6772826e15b664050e2c1ba2c9cbbba34eddec8f587b5e",
+          "after": "0b81f867294a22b2298849a195402e4599b5c1752862c4cb51250747ff3f31e1"
+        },
+        {
+          "id": "artifact:DEVELOPMENT.md",
+          "before": "5a1789536ef75e9a992e0eb8c1885600649b8d772cbb9667a6e4bb86a4b9520d",
+          "after": "50937307fa9425f43e6d6832809ab6da59bb35ce68585b81eeb5cd627bddb19c"
+        },
+        {
+          "id": "artifact:dev/verification/ARCHITECTURE-REVIEW.md",
+          "before": "89f88a9e9ea1d041ab647ad8f00b009c55f674e9e558220d1da1b2a4444ce8af",
+          "after": "c0f5054c931d8cc5cb0924e82cddcae08c09b07b8fc7a94ac49c8182f6be441f"
+        },
+        {
+          "id": "artifact:.agents/skills/aicafe-development/SKILL.md",
+          "before": "2472eeb28a37b688b161a3157fc37b4e597e8ce005eea491a4c93676dfee2f26",
+          "after": "0bb0594be07b6268d110ff6c8f25849f119bef5ce77b9773b462ae8fb0d9cea1"
+        },
+        {
+          "id": "artifact:dev/verification/README.md",
+          "before": "76e03c112093cc3f2ce571941fc584425c9924bfb033a2fac6968a44ef268763",
+          "after": "dae32a798b13e5d47ab89de48054a4a76e1b48fde3235c559fb9d08487f5a402"
+        },
+        {
+          "id": "artifact:dev/verification/HOSTS.md",
+          "before": "c861e716921cceb310a4ac8b9bbd99a65ba4cd3b4ed2e46062f750ec25916665",
+          "after": "728c21537bd9d39ef88de2612c3ae7b72e232021fb8194d311ea51f434c14c89"
+        },
+        {
+          "id": "artifact:dev/verification/SCOPE.md",
+          "before": "9b286bea0656b7a984dbae8b18c774fa58e1762da5d5da8407cec64e04b9a049",
+          "after": "4fcbcdf8d570cfbe5768c777d7647fd8a9dc6a60c8cdb018be0e98364012cea4"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-audit.cjs",
+          "before": "622da990cf35606967656797b54268f5149fbe09240ee30f1c15930514665449",
+          "after": "b727f35d16c36bf64836d6b134b9115007c68f936a87b2064f8da34efb94cd13"
         }
       ]
     }
