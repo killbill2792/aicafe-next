@@ -1,0 +1,35 @@
+name: Temporary PR70 CodeQL diagnostic
+on:
+  push:
+    branches: [diagnostics/pr70-codeql-readback]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 56da455228fd94c5d4d0cb656a4269f00e6f24fd
+          persist-credentials: false
+      - name: Run installed native CodeQL against exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          q=/opt/hostedtoolcache/CodeQL/2.27.6/x64/codeql/codeql
+          test -x "$q"
+          "$q" version
+          "$q" database create "$RUNNER_TEMP/pr70-db" --language=javascript --source-root="$GITHUB_WORKSPACE" --build-mode=none
+          "$q" database analyze "$RUNNER_TEMP/pr70-db" 'codeql/javascript-queries:codeql-suites/javascript-code-scanning.qls' --format=sarif-latest --output="$RUNNER_TEMP/pr70.sarif" --threads=4
+          python - "$RUNNER_TEMP/pr70.sarif" <<'PY'
+          import json,sys
+          s=json.load(open(sys.argv[1]))
+          for run in s.get("runs",[]):
+              for result in run.get("results",[]):
+                  locs=[]
+                  for loc in result.get("locations",[]):
+                      p=loc.get("physicalLocation",{})
+                      locs.append({"path":p.get("artifactLocation",{}).get("uri"),"line":p.get("region",{}).get("startLine")})
+                  print("PR70_CODEQL",json.dumps({"rule":result.get("ruleId"),"locations":locs}))
+          PY
