@@ -396,7 +396,7 @@ export class ManagedAgents {
     return [...new Set([...(input.businessVault ? [input.businessVault.vaultId] : []), ...(input.externalVaultIds ?? [])])];
   }
 
-  async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata" | "businessVault" | "externalVaultIds">) {
+  async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata" | "businessVault">) {
     const hosted = { type: "openai_hosted" as const, desktop: { enabled: true }, network: { access: "enabled" as const },
       ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
       ...(input.files?.length ? { files: input.files } : {}) };
@@ -412,7 +412,7 @@ export class ManagedAgents {
       ? { type: "openai_hosted" as const, environment_id: (await this.api.environments.create({
           // Native attachment requires identical vault_ids in both requests.
           environment: hosted,
-          ...(this.sessionVaultIds(input).length ? { vault_ids: this.sessionVaultIds(input) } : {}),
+          ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
           "Idempotency-Key": "aicafe-env-" + createHash("sha256").update(JSON.stringify(receipt)).digest("hex"),
         }, { maxRetries: 0 })).id }
       : { ...hosted, ...(this.sessionOptions.containerSize ? { container_size: this.sessionOptions.containerSize } : {}) };

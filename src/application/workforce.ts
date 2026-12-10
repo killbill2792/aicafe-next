@@ -687,7 +687,7 @@ export class Workforce {
           };
           try {
             const {sender,recipient} = await this.store.transaction(connection,authorize);
-            const target = await this.agents.session(m.targetSessionId);
+            let target = await this.agents.session(m.targetSessionId);
             this.verifyNativeSession(owner,recipient,target);
             if (target.metadata.kind==="work" && recipient.work_session_id!==target.id) throw missing();
             if (target.metadata.kind==="conversation" && target.metadata.requester!==owner.userId) throw missing();
@@ -717,6 +717,16 @@ export class Workforce {
             }
             // A recipient without its own confirmed scope cannot reply to the
             // original source. Do not accept another unreplyable assignment.
+            if (this.googleConfig) {
+              const google = await this.googleBinding(owner, connection);
+              if (!google && this.hasGoogleTools(target)) throw conflict();
+              if (google) {
+                await this.store.transaction(connection, authorize);
+                const applied = await this.applyGoogleBinding(recipient, target, google, connection);
+                if (!applied && !google.tools.length) { await defer(); return; }
+                if (applied) target = await this.agents.session(target.id);
+              }
+            }
             const binding = await this.confirmedSessionMcpScope(recipient, target, connection);
             if (!binding) throw missing();
             // Commit the attempt fence before the provider call. Retry only
@@ -1016,7 +1026,15 @@ export class Workforce {
         // standing routine, never separately paused agent/owner follow-ups.
         if (standing?.resume && routine.status === "paused" &&
             await this.store.authorizedEmployee(owner, employeeId, connection) && employee.state === "active") {
-          const session = await this.agents.session(sessionId);
+          let session = await this.agents.session(sessionId);
+          if (this.googleConfig) {
+            const google = await this.googleBinding(owner, connection);
+            if (!google && this.hasGoogleTools(session)) throw conflict();
+            if (google) {
+              if (!await this.applyGoogleBinding(employee, session, google, connection)) throw conflict();
+              session = await this.agents.session(session.id);
+            }
+          }
           const binding = await this.confirmedSessionMcpScope(employee, session, connection);
           routine = await this.agents.resumeRoutine(routine.id, binding);
         }
@@ -1031,7 +1049,15 @@ export class Workforce {
         if (!await this.store.authorizedEmployee(owner, employeeId, connection)) {
           throw new AccessError(409, "The employee is paused.");
         }
-        const session = await this.agents.session(sessionId);
+        let session = await this.agents.session(sessionId);
+        if (this.googleConfig) {
+          const google = await this.googleBinding(owner, connection);
+          if (!google && this.hasGoogleTools(session)) throw conflict();
+          if (google) {
+            if (!await this.applyGoogleBinding(employee, session, google, connection)) throw conflict();
+            session = await this.agents.session(session.id);
+          }
+        }
         const binding = await this.confirmedSessionMcpScope(employee, session, connection);
         return this.agents.schedule(sessionId, {
           ...schedule, metadata: { aicafe_request_id: request.id, aicafe_request_digest: digest, ...(managed ? { aicafe_managed_routine: "true" } : {}) },
@@ -1302,7 +1328,7 @@ export class Workforce {
       // A historical session without its original receipt cannot acquire a
       // new owner grant. If it already has Google tools, fail closed.
       if (this.hasGoogleTools(session) || session.vault_ids?.includes(binding.vaultId)) throw conflict();
-      return !binding.tools.length;
+      return true;
     }
     return this.agents.updateExternalMcp(session, binding.vaultId, binding.tools, googleEndpoints, scope.value, scope.header);
   }
@@ -1403,7 +1429,8 @@ export class Workforce {
   async reconcileGoogleNativeSession(sessionId: string) {
     if (!this.googleConfig) return true;
     const session = await this.sessionIfPresent(sessionId);
-    if (!session || session.status !== "idle" || !["conversation", "work"].includes(session.metadata.kind)) return true;
+    if (!session || !["conversation", "work"].includes(session.metadata.kind) ||
+        (session.status !== "idle" && !this.hasGoogleTools(session))) return true;
     const { business_id, employee_id } = session.metadata;
     if (!z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
@@ -1416,8 +1443,17 @@ export class Workforce {
       const binding = await this.googleBinding(owner, connection);
       const current = await this.sessionIfPresent(sessionId);
       if (!current) return true;
-      if (!binding) return !this.hasGoogleTools(current);
       await this.store.transaction(connection, () => this.dispatchEmployee(connection, owner, employee_id));
+      if (current.status === "in_progress" || current.status === "requires_action") {
+        if (this.hasGoogleTools(current) && !binding?.tools.length) {
+          // A native routine may wake during a pending disconnect. Cancel
+          // through the existing provider boundary; do not certify detach yet.
+          await this.agents.cancel(current.id);
+          return false;
+        }
+        return true;
+      }
+      if (!binding) return !this.hasGoogleTools(current);
       const settled = await this.applyGoogleBinding(employee, current, binding, connection);
       await this.store.transaction(connection, () => this.dispatchEmployee(connection, owner, employee_id));
       return settled;

@@ -1024,6 +1024,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = "12345678-1234-4234-8234-123456789af2";
     const request = "12345678-1234-4234-8234-123456789af3";
     const lostRequest = "12345678-1234-4234-8234-123456789af4";
+    const emptyRequest = "12345678-1234-4234-8234-123456789af5";
     await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [businessId, principal.userId]);
     await store.lock(id, async connection => {
       let employee = await store.reserve(connection, principal, id, { name: "Google reader", role: "Owner choice", objectives: "Read authorized documents", autonomous: false }, "fixture-grant");
@@ -1052,7 +1053,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
     const vaults = new Map<string, any>(), credentials = new Map<string, any>(), sessions = new Map<string, any>();
     const environments = new Map<string, string>(), messages = new Map<string, any[]>(), inputKeys = new Set<string>();
-    let environmentLost = true, sessionLost = false;
+    let environmentLost = true, sessionLost = false, initialMetadataLost = false;
     const publicTool = (tool: any) => tool.type === "mcp" && tool.transport?.headers
       ? { ...tool, transport: { type: tool.transport.type, server_url: tool.transport.server_url } } : tool;
     const client = new OpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -1115,6 +1116,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             return new Response(null, { status: 202 });
           }
           if (method === "POST") {
+            if (initialMetadataLost && body.metadata?.aicafe_google_initial === "accepted") {
+              initialMetadataLost = false;
+              return Response.json({ error: { message: "Metadata acknowledgement lost" } }, { status: 503 });
+            }
             if (body.agent) session.agent = { ...session.agent, ...body.agent, ...(body.agent.tools ? { tools: body.agent.tools.map(publicTool) } : {}) };
             if (body.vault_ids) session.vault_ids = body.vault_ids;
             if (body.metadata) session.metadata = body.metadata;
@@ -1149,6 +1154,34 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await begin(request)).id).toBe(first.id);
       expect(messages.get(first.id)).toHaveLength(1);
 
+      // Lost empty hosted creation must attach the grant before any delegated/owner input.
+      const empty = () => workforce.createConversation(principal, id, undefined, "Hosted task", true, emptyRequest);
+      sessionLost = true;
+      await expect(empty()).rejects.toMatchObject({ status: 502 });
+      const emptySession = await empty();
+      expect(emptySession.agent.tools.filter(t => t.type === "mcp" && t.server_label.startsWith("google_"))).toHaveLength(5);
+      await workforce.submitConversation(principal, id, emptySession.id, [{type:"input_text",text:"Read authorized documents"}], "fixture-empty-input");
+      expect(messages.get(emptySession.id)).toHaveLength(1);
+
+      // Pause detaches provider access and resume keeps the same session and receipt.
+      await workforce.changeState(principal, id, "paused");
+      expect(sessions.get(first.id).agent.tools.some((t: any) => t.server_label?.startsWith("google_"))).toBe(false);
+      await workforce.changeState(principal, id, "active");
+      await workforce.submitConversation(principal, id, first.id, [{type:"input_text",text:"Continue reading"}], "fixture-resume-input");
+      expect(sessions.get(first.id).agent.tools.filter((t: any) => t.server_label?.startsWith("google_"))).toHaveLength(5);
+
+      // Standing input is immutable across an employee profile rename even if
+      // the provider accepted the first input but metadata acknowledgement failed.
+      await admin.query("update aicafe_workforce.employees set autonomous=true where id=$1", [id]);
+      initialMetadataLost = true;
+      await expect(workforce.changeState(principal, id, "active")).rejects.toMatchObject({ status: 503 });
+      const standing = [...sessions.values()].find(s => s.metadata.kind === "work");
+      expect(messages.get(standing.id)).toHaveLength(1);
+      await admin.query("update aicafe_workforce.employees set name='Renamed reader' where id=$1", [id]);
+      const resumed = await workforce.changeState(principal, id, "active");
+      expect(resumed.work_session_id).toBe(standing.id);
+      expect(messages.get(standing.id)).toHaveLength(1);
+
       sessionLost = true;
       await expect(begin(lostRequest)).rejects.toMatchObject({ status: 502 });
       const lostSession = [...sessions.values()].find(s => s.metadata.request === lostRequest);
@@ -1159,7 +1192,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(sessions.get(first.id).agent.tools.some((t: any) => t.server_label?.startsWith("google_"))).toBe(false);
       expect(sessions.get(first.id).vault_ids).toHaveLength(1);
       expect(vaults.size).toBe(1); // the employee's unrelated business Vault survives
-      expect(sessions.size).toBe(2);
+      expect(sessions.size).toBe(4);
     } finally { vi.unstubAllGlobals(); }
   });
 
