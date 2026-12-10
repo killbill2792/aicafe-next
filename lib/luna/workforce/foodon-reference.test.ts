@@ -29,7 +29,7 @@ it("parses pinned FoodOn release references through the installed ExcelJS reader
     expect(parentIds.every(parent => /^FOODON:\d{8}$/.test(parent))).toBe(true);
     concepts.push({ id, label, parentIds, source });
   });
-  expect(concepts).toHaveLength(42);
+  expect(concepts).toHaveLength(83);
   expect(new Set(concepts.map(entry => entry.id)).size).toBe(concepts.length);
   const byId = (id: string) => concepts.find(entry => entry.id === id);
   expect(byId("FOODON:00005575")).toMatchObject({ label: "espresso", parentIds: ["FOODON:00001244"] });
@@ -38,7 +38,10 @@ it("parses pinned FoodOn release references through the installed ExcelJS reader
   expect(byId("FOODON:00004515")).toMatchObject({ label: "oat milk", parentIds: ["FOODON:00001189", "FOODON:00001253"] });
   expect(byId("FOODON:03306581")).toMatchObject({ label: "cow whole milk (pasteurized)", parentIds: ["FOODON:03302116"] });
   expect(byId("FOODON:00004533")).toMatchObject({ label: "food grinding", parentIds: ["FOODON:00002409"] });
-  for (const label of ["almond milk", "soybean milk", "tea (steeped)", "syrup", "croissant", "muffin"]) {
+  expect(byId("FOODON:00002924")).toMatchObject({ label: "green cardamom pod", parentIds: ["FOODON:00001683"] });
+  expect(byId("FOODON:00001085")).toMatchObject({ label: "evaporated milk food product", parentIds: ["FOODON:00001257"] });
+  for (const label of ["almond milk", "soybean milk", "tea (steeped)", "syrup", "croissant", "muffin",
+    "cinnamon", "ginger food product", "whipped cream", "cane sugar", "honey food product", "cocoa", "vanilla bean food product"]) {
     expect(concepts.some(entry => entry.label === label)).toBe(true);
   }
   expect(concepts.find(entry => entry.label === "fictional cafe seasonal drink")).toBeUndefined();
@@ -56,4 +59,6 @@ it("ships the source-attributed café activities and methods in the canonical na
   expect(reference).toContain("CC BY 4.0");
   expect(reference).toContain("BC Cook Articulation Committee");
   expect(reference).toContain("not the factual recipe");
+  expect(reference).toContain("### Business things and relations");
+  expect(reference).toContain("*is kept in* a source");
 });

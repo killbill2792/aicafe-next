@@ -65,7 +65,7 @@ export const cafeKnowledgeInput = z.object({
   links: z.array(knowledgeLink).optional().describe("Durable source-backed relationships using original scoped identifiers, not copied vendor records. Omit unknown links; use source and lesson to retain uncertainty."),
   effectiveFrom: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).describe("When this became true: a date or a date-time with offset"),
   effectiveUntil: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).optional(),
-  kind: z.enum(["fact", "decision", "playbook"]).optional().describe("fact (default): something true about the café. decision: a recommendation or action taken, with its expected result and when to check it. playbook: a proven way to do a recurring task"),
+  kind: z.enum(["fact", "decision", "playbook", "source"]).optional().describe("fact (default): something true about the café. decision: a recommendation or action taken, with its expected result and when to check it. playbook: a proven way to do a recurring task. source: where this café keeps a kind of business information (a system, file, site or person), with links to the exact location"),
   status: z.enum(["proposed", "confirmed", "contradicted"]).optional().describe("Default proposed. Use confirmed or contradicted only when live data or an observed outcome, cited in source, supports it"),
   role: z.string().min(1).optional().describe("For a playbook: the role it belongs to. Omit when it applies to everyone"),
 });
@@ -156,7 +156,7 @@ function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknow
 function businessMcpServer(tools: EmployeeTools): McpServer {
   const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" });
   server.registerTool("employee_profile", {
-    description: "Read your current name, responsibilities and operating objectives.",
+    description: "Read your current name, responsibilities and operating objectives, and the café's connected integrations and their state.",
     annotations: { readOnlyHint: true },
   }, () => result(tools.profile));
   if (tools.toast) {

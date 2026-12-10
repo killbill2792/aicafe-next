@@ -41,3 +41,44 @@ FOODON:00002351	wheat bread food product	bread food product|multi-component whea
 FOODON:00002665	quick bread	bread food product	foodon_product_import.ofn	FOODON:00001183
 FOODON:00002409	food physical forming	physical/chemical modification process	robot_process.ofn	FOODON:03460130
 FOODON:03450004	cooking by dry heat	food cooking	robot_process.ofn	FOODON:03450002
+FOODON:00001683	cardamom food product		foodon_product_import.ofn	FOODON:03303380
+FOODON:00002924	green cardamom pod	cardamom food product	foodon_product_import.ofn	FOODON:00001683
+FOODON:03301175	cinnamon	cinnamon food product	foodon_product_import.ofn	FOODON:00001738
+FOODON:00001738	cinnamon food product		foodon_product_import.ofn	FOODON:03303380
+FOODON:00001901	ginger food product		foodon_product_import.ofn	FOODON:03303380
+FOODON:00001745	clove food product		foodon_product_import.ofn	FOODON:03303380
+FOODON:00001085	evaporated milk food product	milk or milk based food product	foodon_product_import.ofn	FOODON:00001257
+FOODON:00001257	milk or milk based food product	dairy food product	foodon_product_import.ofn	FOODON:00001256
+FOODON:00001216	cream food product	milk or milk based food product	foodon_product_import.ofn	FOODON:00001257
+FOODON:00001775	cow milk cream food product	cream food product|cow milk based food product	foodon_product_import.ofn	FOODON:00001216|FOODON:00001771
+FOODON:03301486	light cream	cream (pasteurized)	foodon_product_import.ofn	FOODON:03302330
+FOODON:03302330	cream (pasteurized)	cow milk cream food product	foodon_product_import.ofn	FOODON:00001775
+FOODON:03302897	whipped cream	cream (pasteurized)	foodon_product_import.ofn	FOODON:03302330
+FOODON:00003237	skim milk (liquid)	skim milk food product|cow milk (liquid)	foodon_product_import.ofn	FOODON:03301484|FOODON:03302116
+FOODON:03301484	skim milk food product	cow milk based food product	foodon_product_import.ofn	FOODON:00001771
+FOODON:03301348	cane sugar	sugar cane food product	foodon_product_import.ofn	FOODON:00002291
+FOODON:00002291	sugar cane food product	sugar product	foodon_product_import.ofn	FOODON:03316271
+FOODON:00002847	demerara sugar	sugar cane food product	foodon_product_import.ofn	FOODON:00002291
+FOODON:00001083	sugar condiment	condiment	foodon_product_import.ofn	FOODON:00001133
+FOODON:00001133	condiment		foodon_product_import.ofn	FOODON:00001002
+FOODON:00001178	honey food product	bee food product	foodon_product_import.ofn	FOODON:00001218
+FOODON:00001218	bee food product	insect food product	foodon_product_import.ofn	FOODON:00001177
+FOODON:00001280	chocolate food product	cacao food product	foodon_product_import.ofn	FOODON:00001215
+FOODON:00001215	cacao food product	plant seed food product	foodon_product_import.ofn	FOODON:00001173
+FOODON:03301317	chocolate syrup	multi-component corn food product	foodon_product_import.ofn	FOODON:00002330
+FOODON:00002330	multi-component corn food product	multi-component plant food product	foodon_product_import.ofn	FOODON:03316579
+FOODON:03301072	cocoa	cocoa food product	foodon_product_import.ofn	FOODON:03315302
+FOODON:03315302	cocoa food product	cacao food product	foodon_product_import.ofn	FOODON:00001215
+FOODON:00001246	hot chocolate food product	nonfermented plant derived beverage product	foodon_product_import.ofn	FOODON:00001255
+FOODON:00002328	vanilla bean food product		foodon_product_import.ofn	FOODON:03303380
+FOODON:00002396	synthetic vanilla extract		foodon_product_import.ofn	FOODON:03412972
+FOODON:00002340	water food product	beverage food product	foodon_product_import.ofn	FOODON:03301977
+FOODON:03301977	beverage food product	food by meal type	foodon_product_import.ofn	FOODON:00002373
+FOODON:00004500	ice cream	ice cream food product	foodon_product_import.ofn	FOODON:00001045
+FOODON:00001045	ice cream food product	confectionery food|milk or milk based food product|frozen dairy dessert	foodon_product_import.ofn	FOODON:00001149|FOODON:00001257|FOODON:00001878
+FOODON:00003274	coffee (liquid, no cream or sugar)	coffee beverage	foodon_product_import.ofn	FOODON:00001244
+FOODON:00001762	cookie food product		foodon_product_import.ofn	FOODON:00001626
+FOODON:00001278	cake food product		foodon_product_import.ofn	FOODON:00001626
+FOODON:00002222	sandwich food product	prepared food product	foodon_product_import.ofn	FOODON:00001180
+FOODON:00001180	prepared food product		foodon_product_import.ofn	FOODON:00001002
+FOODON:00001183	bread food product		foodon_product_import.ofn	FOODON:00002456

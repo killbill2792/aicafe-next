@@ -32,3 +32,21 @@ Adapted from BC Cook Articulation Committee, *Basic Kitchen and Food Service Man
 ## Relating universal and café knowledge
 
 FoodOn identifiers describe food classes and named relationships. The actual vendor product/variant/modifier identifier, recipe revision, ingredient identifier, amount/unit/yield, supplier item/pack and effective time describe a particular café. Preserve each as evidence with the source identity; a classification is not the factual recipe. Durable café mappings and owner corrections belong to the existing café knowledge contract, private employee experience stays private, and current vendor observations belong to authorized live tools. The same distinction applies to demand and worked shifts, campaign and outcomes, cash and obligations. None of these references conveys authority to make an external commitment.
+
+### Business things and relations
+
+Every café has the same kinds of business things, whatever software holds them. Name them consistently so a café's knowledge can be linked across its systems:
+
+| Thing | Meaning |
+| --- | --- |
+| Menu item | Something the café sells, with its variants and modifiers |
+| Recipe | The applicable quantities, units and yield for a menu item, variant or modifier |
+| Ingredient | Something used in recipes, classified with a FoodOn concept where one applies |
+| Supplier item | A product and pack a supplier sells, at a price for a period |
+| Purchase | An order, delivery, invoice or receipt from a supplier |
+| Order | A customer sale, with its items, payments, refunds and voids |
+| Shift | Scheduled or worked time of a staff member |
+| Staff member | A person who works at the café |
+| Source | Where the café keeps a kind of information: a system, file, site or person |
+
+Relations: a menu item *has recipe*; a recipe *uses* an ingredient (quantity, unit); an ingredient *is supplied as* a supplier item; a supplier item *is priced by* a purchase; a menu item *is sold in* an order; a staff member *works* a shift; any thing *is kept in* a source. A link joins the source identifiers of two things (for example a point-of-sale item ID and a spreadsheet row), never a copy of their records.

@@ -144,6 +144,16 @@ async function main() {
       } finally {await client.close();}
     }
     assert.equal((await knowledge(b,{reference:ingredient}))[0].id,sourceId);
+    // An employee records where the café keeps its recipes (a source entry) and which supplier
+    // item the milk is bought as; neither shares a word with a later question about lattes.
+    const sheet=ref("spreadsheet","kitchen-recipes"),supplierItem=ref("supplier-item","dairy-case");
+    const whereId=randomUUID(),supplyId=randomUUID();
+    await mcp(b,"remember_cafe_knowledge",{id:whereId,subject:"synthetic:where-recipes",topic:"Recipe records",kind:"source",
+      lesson:"Kept in the Kitchen spreadsheet, tab Drinks.",source:"synthetic owner answer",effectiveFrom:"2026-01-01T00:00:00Z",
+      links:[{from:ref("thing","recipe"),relation:"is_kept_in",to:sheet}]});
+    await mcp(b,"remember_cafe_knowledge",{id:supplyId,subject:"synthetic:dairy",topic:"Supply",
+      lesson:"Bought as the Acme dairy case, delivered Mondays.",source:"synthetic invoice",effectiveFrom:"2026-01-01T00:00:00Z",
+      links:[{from:ingredient,relation:"is_supplied_as",to:supplierItem}]});
     // Employees write verified experience to the shared layer from an ordinary chat session.
     const lessonId=randomUUID();
     const learned=await mcp(b,"remember_cafe_knowledge",{id:lessonId,subject:"synthetic:receiving",topic:"Delivery check",
@@ -165,21 +175,35 @@ async function main() {
     const recalled=e.agent.instructions.split("\n").filter(line=>line.startsWith("- café knowledge: ")).map(line=>JSON.parse(line.slice(18)));
     assert.ok(recalled.some(k=>k.id===lessonId&&k.subject==="synthetic:receiving"&&k.topic==="Delivery check"&&k.kind==="fact"&&k.status==="proposed"&&k.author==="employee"&&/Count oat milk cartons at delivery/.test(k.lesson)),"replacement recalls the shared record as cafe_knowledge returns it");
     assert.ok(!e.agent.instructions.includes(privateContent),"A predecessor's private note is not auto-loaded");
+    // A question about lattes recalls the latte recipe first, then what is linked to it through the
+    // same source record (the milk's supplier item), then the café's source map, then the rest.
+    const asked=await fresh(replacement,"What does a whole milk latte cost us?");
+    const order=asked.agent.instructions.split("\n").filter(line=>line.startsWith("- café knowledge: ")).map(line=>JSON.parse(line.slice(18)).id);
+    assert.equal(order[0],sourceId,"the latte recipe matches the question");
+    // Without following links the supplier fact (an unconfirmed fact) would come after the source map.
+    assert.ok(order.indexOf(supplyId)>=0&&order.indexOf(supplyId)<order.indexOf(whereId),"knowledge linked to the same source record is recalled with it");
+    assert.ok(order.indexOf(whereId)>=0,"the café's source map is recalled");
     assert.notEqual(notesId(e),mem);
     assert.notEqual(historyId(e),personal);
     assert.ok(!(await visible(replacement)).some(n=>n.id===note.id));
-    assert.equal((await knowledge(e,{reference:ingredient}))[0].id,sourceId);
+    assert.deepEqual((await knowledge(e,{reference:ingredient})).map(k=>k.id).sort(),[sourceId,supplyId].sort(),"a source record's lookup returns every entry linked to it");
     assert.ok((await knowledge(e,{search:"oat milk delivery"})).some(r=>r.id===lessonId),"A replacement finds a colleague's shared lesson");
+    // An integration that is not connected has no tool; the profile is how an employee can tell, and ask the owner.
+    const {connections}=await mcp(e,"employee_profile",{});
+    // This disposable café has no Toast credentials; the state is the café's own, not the server's configuration.
+    assert.deepEqual(connections.pointOfSale,{system:"Toast",state:"not connected"});
+    assert.ok(connections.googleWorkspace.state,"the profile reports Google Workspace's state");
+    assert.match(connections.managedBy,/owner connects these in Settings/);
     const oat=await mcp(e,"universal_reference",{id:"FOODON:00004515"});
     assert.ok(oat.some(r=>r.record.label==="oat milk"),"Universal reference resolves the lesson's concept");
     const {rows:[counts]}=await app.pg.db.query("select (select count(*)::int from aicafe_workforce.lessons) as lessons,(select count(*)::int from aicafe_workforce.cafe_knowledge) as facts");
-    assert.deepEqual(counts,{lessons:0,facts:2},"Shared knowledge holds the owner fact and the employee's sourced lesson; no legacy AI lessons");
+    assert.deepEqual(counts,{lessons:0,facts:4},"Shared knowledge holds the owner fact and the employees' sourced entries; no legacy AI lessons");
     assert.deepEqual((await persistent.query("select id from aicafe_workforce.cafe_knowledge")).rows,[],"Unscoped RLS denies owner fact");
     const receipts=await app.pg.db.query("select kind,native_id,recipient_id from aicafe_workforce.work_requests where kind in ('memory','history') and business_id=$1",[businessId]);
     const memoryReceipts=receipts.rows.filter(r=>r.kind==="memory");
     assert.equal(new Set(memoryReceipts.map(r=>r.recipient_id)).size,memoryReceipts.length,"One native memory store per employee");
     assert.ok(receipts.rows.every(r=>r.native_id));
-    console.log(JSON.stringify({distinctNativeSessions:sessions.size,employeeMemoryStores:memoryReceipts.length,sharedMemoryStores:0,colleagueMemoryDenied:true,ownerCorrection:true,staleRevisionDenied:true,replacementSharedKnowledge:true,employeeSharedLesson:true,universalReference:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:2,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
+    console.log(JSON.stringify({distinctNativeSessions:sessions.size,employeeMemoryStores:memoryReceipts.length,sharedMemoryStores:0,colleagueMemoryDenied:true,ownerCorrection:true,staleRevisionDenied:true,replacementSharedKnowledge:true,employeeSharedLesson:true,universalReference:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:counts.facts,sourceMapRecalled:true,linkedRecall:true,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
   }finally{await persistent.end().catch(()=>{});await app.stop();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
