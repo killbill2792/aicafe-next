@@ -13781,6 +13781,133 @@
           "after": "46f58bcc24fb07edbc26b9748134f088851ccb6d1afd12b8ada23b3e29119b23"
         }
       ]
+    },
+    {
+      "id": "owner-or-colleague-routing-dec12b",
+      "title": "Base coordination rule: ask colleagues for their work, the owner for owner-only information; acknowledgements need no message",
+      "owner": "application",
+      "necessity": "Unbiased production trace after PR #92 (Adeni tea question): 0 owner questions (no prompt_user call, no pending prompt) and 8 colleague messages per employee, mostly asking colleagues for information they could not have (they share café knowledge and tools) and acknowledging acknowledgements. Cause: the base instruction routed coordination to 'people whose action is needed' through message_coworker and required replying to every message; the PR #92 guidance bullet competed with it and said only to tell the owner what was missing.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native session instructions, message_coworker and prompt_user",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Unchanged. The fix corrects the existing base instruction text that every session already carries; no new tool, store or instruction layer."
+        }
+      ],
+      "ownership": "Application owns the base employee instructions; Git owns the learning guidance.",
+      "replacementImpact": "Replaces the base coordination sentences and removes the competing PR #92 guidance bullet (its location-repair clause moves into the source-map bullet). Standing sessions pick up the new instructions when reactivated, as before.",
+      "authorization": "Owner directive in session Dec 10: fix the colleague-communication and owner-asking issues at the base level, without competing instructions.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Reviewed guidance hash updated; every session's instructions contain the exact guidance."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Competing-instruction defect class recorded with the production evidence."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "a6739989c3f448d03e75175d9d9322ca43c5c74de5760ea778dfb6409952e978",
+          "after": "289b4fc19883c7d79cbea31cb94e7fedf762b8a312e1e8bd6f0e989f687fa5fd"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "b72d173364aa1711c49f3b1f3b8d67bfba24734dafd6e81fe5accaf2c63c6d93",
+          "after": "f09e052d5a5f5b36e3cdd760bea375e21307e81cd8dc6c79ea86d03199d84474"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "13c5563fa802d3ad3cca73216333b9ffe4a8f54d468c9320074142c7a3a2fdff",
+          "after": "e4e24ca777e91fd686729b2f89108ef3a018ef60cc9d5e356be25d0bb9f2e5e8"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-architecture-proposal-dec12b",
+      "title": "Supporting change for the Dec 12 owner-or-colleague routing: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 owner-or-colleague routing decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "44d132730ff438401e9e1d2e3e21fdecf6e54586c854ee67f61aef51bd62a2db",
+          "after": "8e59008eb39b18f6d07c68f84b8fc6b141ea8454de20d195a0900f5010f4a334"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec12b",
+      "title": "Supporting change for the Dec 12 owner-or-colleague routing: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 owner-or-colleague routing decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "1fe105380ca8b199b8e822f1ade03ca0ca83b3da21df7f199c0811962b3b9508",
+          "after": "2c3b9ed8388a64ae52536a46248cc30f6464fbd2bc020c931447e475146fc370"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-artifact-dec12b",
+      "title": "Supporting change for the Dec 12 owner-or-colleague routing: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 owner-or-colleague routing decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "44d132730ff438401e9e1d2e3e21fdecf6e54586c854ee67f61aef51bd62a2db",
+          "after": "8e59008eb39b18f6d07c68f84b8fc6b141ea8454de20d195a0900f5010f4a334"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec12b",
+      "title": "Supporting change for the Dec 12 owner-or-colleague routing: lib/luna/workforce/native-skills.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 owner-or-colleague routing decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "d627e1ad9723b31a0f4a080e982d9b28328d8d24848aba6b649d1afbd46574d0",
+          "after": "b66761c5438af523691e6b4937e2bea48b1d0b5908247f44c92ba38c01282bc9"
+        }
+      ]
     }
   ]
 }
