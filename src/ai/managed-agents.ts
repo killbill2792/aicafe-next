@@ -31,12 +31,15 @@ export type Routine = Omit<
 /** Original bytes mounted by the native hosted environment, never document text in the prompt. */
 export type HostedInputFile = { type: "inline"; path: string; data: string };
 
+type SessionMcpScope = { header: string; value: string };
+
 type ConversationInput = {
   agentId: string;
   /** Native additional session instructions; do not replace saved agent instructions. */
   instructions?: string;
   tools: AgentToolParam[];
   businessVault?: { vaultId: string; credentialId: string };
+  mcpScope?: SessionMcpScope;
   metadata: Record<string, string>;
   input?: string | AgentInput;
   files?: HostedInputFile[];
@@ -205,6 +208,46 @@ export class ManagedAgents {
       && !tools.some(tool => tool.type === "tool_search") ? [...tools, { type: "tool_search" }] : tools;
   }
 
+  // Session GET returns MCP transport origin, not write-only HTTP headers.
+  // Every replacement of the native tool list must reconstruct our known
+  // header from the authorized receipt, never round-trip a redacted secret.
+  // The provider's request_metadata is a non-secret configuration fingerprint,
+  // NOT authorization or proof of delivery. The MCP receipt guard is unchanged.
+  private scopeFingerprint(scope: SessionMcpScope) {
+    return createHash("sha256").update(JSON.stringify([scope.header, scope.value])).digest("hex");
+  }
+
+  private hasSessionMcpScope(session: AgentSession, scope: SessionMcpScope) {
+    const mcp = session.agent.tools.filter(tool => tool.type === "mcp" && tool.server_label === "aicafe");
+    return mcp.length === 1 && mcp.some(tool => tool.type === "mcp" && tool.transport.type === "http" &&
+      tool.transport.server_url === this.businessMcpUrl && !!tool.credential_id &&
+      tool.request_metadata?.aicafe_scope_fingerprint === this.scopeFingerprint(scope));
+  }
+
+  private withSessionMcpScope(tools: AgentToolParam[], scope?: SessionMcpScope): AgentToolParam[] {
+    let found = false;
+    const result = tools.map(tool => {
+      if (tool.type !== "mcp") return tool;
+      if (tool.server_label !== "aicafe") {
+        if (scope) throw new Error("Cannot safely preserve the session's MCP tool configuration.");
+        return tool;
+      }
+      // A full replacement without a scope must not retain a false readback marker.
+      const { aicafe_scope_fingerprint: previous, ...request_metadata } = tool.request_metadata ?? {};
+      if (!scope) return previous === undefined ? tool : { ...tool, request_metadata };
+      if (found || tool.transport.type !== "http" || tool.transport.server_url !== this.businessMcpUrl || !tool.credential_id)
+        throw new Error("Cannot safely preserve the session's MCP tool configuration.");
+      found = true;
+      return { ...tool, request_metadata: { ...request_metadata, aicafe_scope_fingerprint: this.scopeFingerprint(scope) },
+        transport: { ...tool.transport, headers: {
+          ...(this.stagingMcp ? { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } : {}),
+          [scope.header]: scope.value,
+        } } };
+    });
+    if (scope && !found) throw new Error("Cannot safely preserve the session's MCP tool configuration.");
+    return result;
+  }
+
   // The provider stores notes/history; application receipts retain IDs only.
   createLearningStore(kind: LearningStoreKind, metadata: Record<string, string>) {
     const stores = kind === "memory" ? this.api.memoryStores : this.api.historyStores;
@@ -274,20 +317,20 @@ export class ManagedAgents {
   async detachLearning(session: AgentSession) {
     if (!session.agent.tools?.some(tool => tool.type === "memory" || tool.type === "history" || tool.type === "automations")) return true;
     const updated = await this.api.sessions.update(session.id, {
-      agent: { tools: this.withNativeDiscovery(session.agent.tools.filter(tool => tool.type !== "memory" && tool.type !== "history")) },
+      agent: { tools: this.withSessionMcpScope(this.withNativeDiscovery(session.agent.tools.filter(tool => tool.type !== "memory" && tool.type !== "history"))) },
     }, { maxRetries: 0 });
     return !updated.agent.tools.some(tool => tool.type === "memory" || tool.type === "history" || tool.type === "automations");
   }
 
-  async restoreLearning(session: AgentSession, stores: LearningStores) {
+  async restoreLearning(session: AgentSession, stores: LearningStores, scope?: SessionMcpScope) {
     const tools = this.learningTools(session.agent.tools, stores);
     const expected = tools.filter(tool => tool.type === "memory" || tool.type === "history");
     const attached = session.agent.tools.filter(tool => tool.type === "memory" || tool.type === "history");
     if (attached.length === 2 && expected.every(tool => attached.some(current => current.type === tool.type &&
       current.store_id === tool.store_id &&
-      (tool.type !== "memory" || (current.type === "memory" && (current.instructions ?? undefined) === (tool.instructions ?? undefined)))))) return true;
-    const updated = await this.api.sessions.update(session.id, { agent: { tools } }, { maxRetries: 0 });
-    return updated.agent.tools.some(tool => tool.type === "memory" && tool.store_id === stores.memory)
+      (tool.type !== "memory" || (current.type === "memory" && (current.instructions ?? undefined) === (tool.instructions ?? undefined))))) && (!scope || this.hasSessionMcpScope(session, scope))) return true;
+    const updated = await this.api.sessions.update(session.id, { agent: { tools: this.withSessionMcpScope(tools, scope) } }, { maxRetries: 0 });
+    return (!scope || this.hasSessionMcpScope(updated, scope)) && updated.agent.tools.some(tool => tool.type === "memory" && tool.store_id === stores.memory)
       && updated.agent.tools.some(tool => tool.type === "history" && tool.store_id === stores.history);
   }
 
@@ -326,8 +369,8 @@ export class ManagedAgents {
     const environment = prepared ?? await this.prepareSessionEnvironment(input);
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, multi_agent: { enabled: false }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
-        ? { ...tool, credential_id: input.businessVault.credentialId } : tool) },
+      agent: { model: this.model, multi_agent: { enabled: false }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: this.withSessionMcpScope(tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+        ? { ...tool, credential_id: input.businessVault.credentialId } : tool), input.mcpScope) },
       ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
       environment,
       ...(this.sessionOptions.promptCacheTtl ? { prompt_cache_options: { ttl: this.sessionOptions.promptCacheTtl } } : {}),
@@ -363,7 +406,7 @@ export class ManagedAgents {
   /** Saved-agent changes do not propagate to existing native sessions.
    * Reconcile only the provider's mutable configuration, never replace history.
    */
-  async ensureSessionModel(sessionId: string) {
+  async ensureSessionModel(sessionId: string, scope?: SessionMcpScope, revalidate?: () => Promise<void>) {
     const session = await this.session(sessionId);
     const modelChanged = session.agent.model !== this.model;
     // Do not replace an outstanding function contract mid-turn. A later idle
@@ -387,15 +430,18 @@ export class ManagedAgents {
     // AgentTool resource. Reapply it with the deferred function when that
     // contract changes; validate the returned function rather than assuming
     // the provider serializes its internal discovery mechanism.
-    if (!modelChanged && !needsFunctions && !unrestricted) return session;
-    const tools = needsFunctions || unrestricted ? this.withFunctionTools(currentTools, functions) : undefined;
+    const needsScope = !!scope && !this.hasSessionMcpScope(session, scope);
+    if (!modelChanged && !needsFunctions && !unrestricted && !needsScope) return session;
+    const tools = needsFunctions || unrestricted || needsScope
+      ? this.withSessionMcpScope(needsFunctions || unrestricted ? this.withFunctionTools(currentTools, functions) : this.withNativeDiscovery(currentTools), scope) : undefined;
+    await revalidate?.();
     const updated = await this.api.sessions.update(sessionId, {
       agent: { ...(modelChanged ? { model: this.model } : {}), ...(tools ? { tools } : {}) },
     }, { maxRetries: 0 });
-    if (updated.agent.model !== this.model || (tools && (updated.agent.tools.some(tool => tool.type === "automations") || !functions.every(configured => updated.agent.tools.some(tool =>
+    if (updated.agent.model !== this.model || (scope && !this.hasSessionMcpScope(updated, scope)) || (tools && (updated.agent.tools.some(tool => tool.type === "automations") || ((needsFunctions || unrestricted) && !functions.every(configured => updated.agent.tools.some(tool =>
       tool.type === "function" && tool.name === configured.name && tool.description === configured.description
       && !!tool.defer_loading === !!configured.defer_loading && !!tool.async === !!configured.async
-      && isDeepStrictEqual(tool.parameters, configured.parameters))))))
+      && isDeepStrictEqual(tool.parameters, configured.parameters)))))))
       throw new Error("OpenAI has not confirmed the current session configuration.");
     return updated;
   }
@@ -411,21 +457,15 @@ export class ManagedAgents {
   async updateDocumentTool(session: AgentSession, tool: { name: "update_document_draft"; description: string; parameters: Record<string, unknown> }, binding: string, header: string) {
     const definition = { ...tool, type: "function" as const, async: true, defer_loading: true };
     const existing = session.agent.tools.find(item => item.type === "function" && item.name === definition.name);
+    const scope = { header, value: binding };
     if (existing?.type === "function" && existing.description === definition.description &&
-        JSON.stringify(existing.parameters) === JSON.stringify(definition.parameters) && existing.async === true) return;
-    // Native update replaces the full tool list. Reconstitute only our known
-    // service-origin MCP transport; unknown write-only credentials cannot be
-    // safely round-tripped. Never change saved agent tools.
-    const tools: AgentToolParam[] = session.agent.tools.filter(item => item.type !== "function" || item.name !== definition.name).map(item => {
-      if (item.type !== "mcp") return item;
-      if (item.server_label !== "aicafe" || item.transport.type !== "http" || item.transport.server_url !== this.businessMcpUrl || !item.credential_id)
-        throw new Error("Cannot safely preserve the session's MCP tool configuration.");
-      return { ...item, transport: { ...item.transport, headers: {
-        ...(this.stagingMcp ? { "x-vercel-protection-bypass": this.stagingMcp.protectionSecret } : {}),
-        [header]: binding,
-      } } };
-    });
-    await this.api.sessions.update(session.id, { agent: { tools: this.withNativeDiscovery([...tools, definition]) } }, { maxRetries: 0 });
+        JSON.stringify(existing.parameters) === JSON.stringify(definition.parameters) && existing.async === true &&
+        this.hasSessionMcpScope(session, scope)) return;
+    const tools = session.agent.tools.filter(item => item.type !== "function" || item.name !== definition.name);
+    const updated = await this.api.sessions.update(session.id, {
+      agent: { tools: this.withSessionMcpScope(this.withNativeDiscovery([...tools, definition]), scope) },
+    }, { maxRetries: 0 });
+    if (!this.hasSessionMcpScope(updated, scope)) throw new Error("OpenAI has not confirmed the current session configuration.");
   }
 
   updateSessionMetadata(id: string, metadata: Record<string, string>) {
@@ -482,8 +522,8 @@ export class ManagedAgents {
     return this.client.webhooks.unwrap(payload, headers, secret);
   }
 
-  async steer(sessionId: string, input: AgentInput, key: string, revalidate?: () => Promise<void>) {
-    await this.ensureSessionModel(sessionId);
+  async steer(sessionId: string, input: AgentInput, key: string, revalidate?: () => Promise<void>, scope?: SessionMcpScope) {
+    await this.ensureSessionModel(sessionId, scope, revalidate);
     // Model/tool reconciliation is a remote lookup. Recheck the admission
     // before dispatching the actual native input, even during an active turn.
     await revalidate?.();

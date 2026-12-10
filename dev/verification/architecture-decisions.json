@@ -11659,6 +11659,73 @@
           "after": "f3e5d26d329202d0155df308c4a309daf0db0dc67f8a78fbc10a41aeab171244"
         }
       ]
+    },
+    {
+      "id": "native-scope-tool-reconciliation-dec9",
+      "title": "Preserve the single authorized MCP receipt binding across native session tool replacement",
+      "owner": "ai",
+      "disposition": "material",
+      "necessity": "The signed-in product audit observed a successful fresh assignment but verified-source errors in old conversation and standing-session replies. Pinned OpenAI SDK 7.71.0 exposes no HTTP headers in session resource responses; the existing tool update round-trips that redacted list. This is a concrete structural loss path; actual affected session configurations and live parity remain unverified.",
+      "ownership": "OpenAI owns saved sessions, MCP tool replacement and input events. Existing Workforce signed receipt and grant guard owns identity; readback configuration fingerprint is non-secret and is not authority or delivery proof.",
+      "replacementImpact": "Centralize fresh and replacement MCP header composition in the existing native adapter. Remove the document-only reconstruction, retire false fingerprint on detach, preserve original receipt guard, no secondary messaging, queue, scheduler, transcript, token cap or inference.",
+      "authorization": "Dec 9 owner instruction consolidate #68 and #70; authorized branch implementation only. No production mutation or new paid inference.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "identity-and-session-mapping"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native session update and MCP request metadata (SDK 7.71.0)",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/sessions/methods/update",
+          "result": "Native full tool replacement and readback request_metadata are supported. HTTP write-only headers are absent from the native session resource. Reconstruct only known app scope from exact confirmed receipt; fingerprint allows idempotent configuration checks, not proof of actual transport."
+        },
+        {
+          "name": "Existing OpenAI native input events and Supabase PGMQ",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Preserved #60 existing transport/queue and exact reply target; no second delivery path."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "One scope composition for creation, native model/function replacement, document update and learning detach/restore. Revalidate before native configuration mutation."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Reconstruct only exact confirmed dispatched receipt for the employee and native session. Old source authorization check stays."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Official SDK fixture emulates redacted headers and native config readback, repeated reconciliation, detach and restore. Not run at commit."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend existing PostgreSQL coworker acceptance with a lost standing-session scope and actual effective binding, not another suite. Not run at commit."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "2e259770e023ab986b4b50fd5b243b0013472cea573683229eb95225784630cd",
+          "after": "b6942335c907d1d7c7e63c10846ca0d63e62984fbeaddee675f170f702359648"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "299e6ea0b843800c9a25c5e79ac235dc746381de6e75801a96ef47a878a4633c",
+          "after": "f0d978e90286e47f5af7f8179168d9054c57fc2225d572d3498663d3bc6341fa"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "f5c42763e5fb09c5d81081f5c97c9828ec9b64e94b06f259be239063e493f9e9",
+          "after": "d5665327ec2fe5e9a04296b8aa6addbcc86caa34d99c9dc7c6321d7564dfafbb"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "04603a57879fcd56d37c65ce4d5ae176aa55d7765c0708a480a68f61fefdc82b",
+          "after": "087c9ef4c0af3e00501fffb8c044f89a65197bd113a493c7755e4571b5307fe5"
+        }
+      ]
     }
   ]
 }

@@ -436,14 +436,15 @@ it("adds the native document update tool without replacing credentials or unrela
   const update = {name:"update_document_draft" as const,description:"Update editable document",parameters:{type:"object",properties:{id:{type:"string"},markdown:{type:"string"}}}};
   const requests: unknown[] = [];
   const client = new OpenAI({apiKey:"k",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async (_url,init)=>{
-    requests.push(JSON.parse(String(init?.body)));
-    return Response.json(native);
+    const body = JSON.parse(String(init?.body));
+    requests.push(body);
+    return Response.json({ ...native, agent: { ...native.agent, tools: body.agent.tools } });
   }});
   const agents = new ManagedAgents(client,"m","https://fixture.test/mcp");
   type Session = Parameters<typeof agents.updateDocumentTool>[0];
   await agents.updateDocumentTool(native as unknown as Session,update,"scope","x-scope");
   expect(requests).toEqual([{agent:{tools:[
-    {...mcp,transport:{...mcp.transport,headers:{"x-scope":"scope"}}},
+    {...mcp,request_metadata:{aicafe_scope_fingerprint:expect.any(String)},transport:{...mcp.transport,headers:{"x-scope":"scope"}}},
     {type:"web_search"},{type:"computer_use"},{...update,type:"function",async:true,defer_loading:true},{type:"tool_search"}
   ]}}]);
   await expect(agents.updateDocumentTool({...native,agent:{tools:[{...mcp,server_label:"unknown"}]}} as unknown as Session,update,"scope","x-scope")).rejects.toThrow("Cannot safely preserve");
@@ -523,4 +524,35 @@ it("attaches a native suspendable environment using the existing scoped dispatch
   expect(calls[2].key).toBe(calls[0].key);
   await agents.createSession({...input,metadata:{...metadata,business_id:"different-business"}});
   expect(calls[4].key).not.toBe(calls[0].key);
+});
+
+it("restores a confirmed MCP scope after native header-redacted tool replacement without another session or repeated update", async () => {
+  const binding = { header: "x-aicafe-presentation-scope", value: "signed-fixture-receipt" };
+  const mcp = { type: "mcp", server_label: "aicafe", credential_id: "cred", request_metadata: { retained: "native" },
+    transport: { type: "http", server_url: "https://fixture.test/mcp" } };
+  const session: any = { id: "saved-session", status: "idle", agent: { model: "m", tools: [mcp, {type:"web_search"}, {type:"memory",store_id:"memory"}, {type:"history",store_id:"history"}] } };
+  const updates: any[] = [];
+  const client = new OpenAI({ apiKey:"fixture", baseURL:"https://fixture.test/v1", maxRetries:0, fetch:async (_url,init)=>{
+    if (init?.method === "GET") return Response.json(session);
+    const body=JSON.parse(String(init?.body));
+    updates.push(body.agent.tools);
+    session.agent.tools=body.agent.tools.filter((tool:any)=>tool.type!=="tool_search").map((tool:any)=>tool.type==="mcp"
+      ? {...tool,transport:{type:"http",server_url:tool.transport.server_url}} : tool);
+    return Response.json(session);
+  }});
+  const agents = new ManagedAgents(client,"m","https://fixture.test/mcp");
+  await agents.ensureSessionModel(session.id,binding);
+  expect(updates).toHaveLength(1);
+  expect(updates[0][0]).toMatchObject({credential_id:"cred",request_metadata:{retained:"native",aicafe_scope_fingerprint:expect.any(String)},transport:{headers:{[binding.header]:binding.value}}});
+  await agents.ensureSessionModel(session.id,binding);
+  expect(updates).toHaveLength(1);
+  expect(await agents.detachLearning(session)).toBe(true);
+  expect(session.agent.tools[0].request_metadata).toEqual({retained:"native"});
+  expect(session.agent.tools.some((tool:any)=>tool.type==="memory"||tool.type==="history")).toBe(false);
+  expect(await agents.restoreLearning(session,{memory:"memory",history:"history",scope:"private"},binding)).toBe(true);
+  expect(updates).toHaveLength(3);
+  expect(updates[2][0]).toMatchObject({credential_id:"cred",transport:{headers:{[binding.header]:binding.value}}});
+  expect(session.agent.tools.some((tool:any)=>tool.type==="web_search")).toBe(true);
+  await agents.ensureSessionModel(session.id,binding);
+  expect(updates).toHaveLength(3);
 });

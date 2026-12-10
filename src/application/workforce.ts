@@ -133,6 +133,26 @@ export class Workforce {
     return createHmac("sha256", this.grantSecret).update(JSON.stringify(["presentation", employee.business_id, employee.id, payload])).digest();
   }
 
+  private presentationBinding(employee: Employee, request: { kind: string; requesterId: string; id: string }) {
+    const payload = Buffer.from(JSON.stringify({ kind: request.kind, requesterId: request.requesterId, id: request.id })).toString("base64url");
+    return { header: presentationScopeHeader, value: payload + "." + this.presentationSignature(employee, payload).toString("base64url") };
+  }
+
+  /** Restore only a provider session whose original application receipt
+   * positively binds this employee and exact native ID. No model-supplied
+   * identity, fallback to a different conversation, or authority expansion. */
+  private async confirmedSessionMcpScope(employee: Employee, session: AgentSession, connection?: WorkforceConnection) {
+    this.verifyNativeSession(delegatedOwner(employee), employee, session);
+    const binding = presentationRequest.safeParse({kind: session.metadata.kind, requesterId: session.metadata.requester, id: session.metadata.request});
+    if (!binding.success || binding.data.kind === "peer" || binding.data.requesterId !== employee.authorized_by ||
+        (binding.data.kind === "work" && employee.work_session_id !== session.id)) return undefined;
+    const request = { ...binding.data, businessId: employee.business_id };
+    const receipt = connection ? await this.store.workRequest(connection, request)
+      : await this.store.withConnection(c => this.store.workRequest(c, request));
+    if (!receipt?.dispatched || receipt.recipient_id !== employee.id || receipt.native_id !== session.id) return undefined;
+    return this.presentationBinding(employee, binding.data);
+  }
+
   private digest(token: string) {
     return createHash("sha256").update(token).digest("hex");
   }
@@ -311,7 +331,8 @@ export class Workforce {
           throw new AccessError(409, "The standing session reached its spending limit. Resolve the native spending limit before continuing.");
         if (prior.status !== "failed" && prior.agent.multi_agent?.enabled !== true && await this.agents.hasCurrentHostedCapabilities(prior) &&
             (!this.nativeLearning || prior.metadata.aicafe_learning_scope === "cafe")) {
-          const reconciled = await this.agents.ensureSessionModel(prior.id);
+          const binding = await this.confirmedSessionMcpScope(current, prior, connection);
+          const reconciled = await this.agents.ensureSessionModel(prior.id, binding);
           await this.restoreNativeLearning(current, reconciled, async () => { await this.dispatchEmployee(connection, owner, id); });
           return { current, replace: false };
         }
@@ -667,9 +688,10 @@ export class Workforce {
             // Native reconciliation performs provider I/O. Release row locks
             // before that call, then revalidate in a short transaction immediately
             // before the native event, just as submitOwnerInput does.
+            const binding = await this.confirmedSessionMcpScope(recipient, target, connection);
             await this.agents.steer(target.id,[{type:"input_text",text:m.input}],this.digest(JSON.stringify(["colleague-message",m.businessId,m.senderId,m.requestId])),async()=>{
               await this.store.transaction(connection,authorize);
-            });
+            }, binding);
             await defer();
           } catch (error) {
             if (error instanceof AccessError && [403,404,409].includes(error.status)) {
@@ -833,9 +855,10 @@ export class Workforce {
       return result({status:"failed",sessionId:child.id,error:"Hosted session is unavailable."});
     if (!await pending()) return true;
     try {
+      const binding = await this.confirmedSessionMcpScope(admitted.employee, child);
       await this.agents.steer(child.id, [{type:"input_text",text}], this.digest("hosted-input:" + parent.id + ":" + action.call_id), async () => {
         if (!await pending()) throw new AccessError(409, "The delegated native call is no longer pending.");
-      });
+      }, binding);
     } catch (error) {
       // An uncertain native input may have been accepted after cancellation.
       // If the call is still pending the provider webhook must retry.
@@ -1111,7 +1134,11 @@ export class Workforce {
   }
 
   async restoreNativeLearning(employee: Employee, session: AgentSession, revalidate: () => Promise<void>) {
-    if (!this.nativeLearning || !session.metadata.aicafe_learning_scope) return;
+    const binding = await this.confirmedSessionMcpScope(employee, session);
+    if (!this.nativeLearning || !session.metadata.aicafe_learning_scope) {
+      if (binding) await this.agents.ensureSessionModel(session.id, binding, revalidate);
+      return binding;
+    }
     const learningScope = session.metadata.aicafe_learning_scope;
     if ((learningScope !== "private" && learningScope !== "cafe") || (session.metadata.kind !== "conversation" && learningScope !== "cafe") || session.agent.id !== employee.agent_id ||
         session.metadata.business_id !== employee.business_id || session.metadata.employee_id !== employee.id) throw missing();
@@ -1124,8 +1151,9 @@ export class Workforce {
     const memory = await this.agents.verifyLearningStore("memory", refs.memory.id, refs.memory.metadata);
     const history = await this.agents.verifyLearningStore("history", refs.history.id, refs.history.metadata);
     await revalidate();
-    if (!await this.agents.restoreLearning(session, { memory, history, scope: learningScope })) throw conflict();
+    if (!await this.agents.restoreLearning(session, { memory, history, scope: learningScope }, binding)) throw conflict();
     await revalidate();
+    return binding;
   }
 
   private async requestedSession(
@@ -1193,13 +1221,10 @@ export class Workforce {
     try {
       // The committed receipt prevents duplicate dispatch and lets revocation
       // reconcile the native session even if the provider response is lost.
-      const payload = Buffer.from(JSON.stringify({ kind: request.kind, requesterId: request.requesterId, id: request.id })).toString("base64url");
-      const binding = payload + "." + this.presentationSignature(employee, payload).toString("base64url");
       session = await this.agents.createSession({
-        agentId, tools: tools.map(tool => tool.type === "mcp" && tool.server_label === "aicafe" && tool.transport.type === "http"
-          ? { ...tool, transport: { ...tool.transport, headers: { ...tool.transport.headers, [presentationScopeHeader]: binding } } } : tool).concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
+        agentId, tools: tools.concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
           .concat(assignment.hosted === false ? [hostedTaskTool] : []),
-        businessVault, instructions: [this.responsibility(employee), await presentationInstructions()].join("\n\n"),
+        businessVault, mcpScope: this.presentationBinding(employee, request), instructions: [this.responsibility(employee), await presentationInstructions()].join("\n\n"),
         metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
         input: assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
@@ -1237,11 +1262,14 @@ export class Workforce {
 
   submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool) {
     return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
-      if (!documentTool && !this.nativeLearning) return this.agents.steer(sessionId, input, key, revalidate);
-      const session = await this.agents.session(sessionId);
+      let session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
-      if (this.nativeLearning) await this.restoreNativeLearning(employee, session, revalidate);
-      if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate);
+      const binding = this.nativeLearning ? await this.restoreNativeLearning(employee, session, revalidate)
+        : await this.confirmedSessionMcpScope(employee, session);
+      if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate, binding);
+      // Learning restoration may have replaced the native tool list. Never
+      // overwrite the new list with the earlier snapshot during document editing.
+      if (this.nativeLearning) session = await this.agents.session(sessionId);
       if (session.metadata.kind !== "conversation" || !session.agent.tools.some(tool => tool.type === "function" && tool.name === documentDraftTool.name))
         throw new AccessError(409, "This conversation has no native editable document capability.");
       const drafts = new Set<string>();
@@ -1251,13 +1279,11 @@ export class Workforce {
         if (item.type === "function_call_output" && drafts.has(item.call_id) && item.status === "completed" && item.error == null) { hasDraft = true; break; }
       }
       if (!hasDraft) throw new AccessError(409, "No confirmed editable document exists in this conversation.");
-      const binding = presentationRequest.safeParse({kind:session.metadata.kind,requesterId:session.metadata.requester,id:session.metadata.request});
-      if (!binding.success) throw new AccessError(409, "The native session scope cannot be restored.");
-      const payload = Buffer.from(JSON.stringify(binding.data)).toString("base64url");
+      if (!binding) throw new AccessError(409, "The native session scope cannot be restored.");
       await revalidate();
-      await this.agents.updateDocumentTool(session, documentTool, payload + "." + this.presentationSignature(employee, payload).toString("base64url"), presentationScopeHeader);
+      await this.agents.updateDocumentTool(session, documentTool, binding.value, binding.header);
       await revalidate();
-      return this.agents.steer(sessionId, input, key, revalidate);
+      return this.agents.steer(sessionId, input, key, revalidate, binding);
     });
   }
 
@@ -1603,8 +1629,7 @@ export class Workforce {
       !session.agent.tools.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe"&&tool.transport.type==="http"&&tool.transport.server_url===this.agents.businessMcpUrl&&!!tool.credential_id)) return null;
     const binding=presentationRequest.safeParse({kind:session.metadata.kind,requesterId:session.metadata.requester,id:session.metadata.request});
     if(!binding.success)return null;
-    const payload=Buffer.from(JSON.stringify(binding.data)).toString("base64url");
-    return this.tools(this.token(employee.id),payload+"."+this.presentationSignature(employee,payload).toString("base64url"));
+    return this.tools(this.token(employee.id), this.presentationBinding(employee, binding.data).value);
   }
 
   /** Call only inside the existing owner evidence boundary. */

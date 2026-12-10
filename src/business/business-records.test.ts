@@ -2136,6 +2136,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const starts: any[] = [];
     const sessions = new Map<string, any>();
     const deliveries: {sessionId:string;input:string;key:string}[] = [];
+    const effectiveBindings = new Map<string,string>();
+    let scopeUpdates = 0;
     let loseAcknowledgment = false;
     let unlockedDispatches = 0;
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
@@ -2166,8 +2168,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           starts.push(body);
           const session = { id: `session_${starts.length}`, status: "in_progress", metadata:body.metadata,
             agent:{...body.agent,id:body.agent_id,model:"fixture-model"},environment:{type:"openai_hosted"} };
+          const mcp=session.agent.tools.find((tool:any)=>tool.server_label==="aicafe");
+          effectiveBindings.set(session.id,mcp.transport.headers["x-aicafe-presentation-scope"]);
+          session.agent.tools=session.agent.tools.map((tool:any)=>tool.type==="mcp"?{...tool,transport:{type:"http",server_url:tool.transport.server_url}}:tool);
           sessions.set(session.id,session);
           return Response.json(session);
+        }
+        const existingSession=sessions.get(path.split("/").at(-1)!);
+        if (existingSession && body.agent?.tools) {
+          scopeUpdates++;
+          const mcp=body.agent.tools.find((tool:any)=>tool.server_label==="aicafe");
+          effectiveBindings.set(existingSession.id,mcp.transport.headers?.["x-aicafe-presentation-scope"]);
+          existingSession.agent.tools=body.agent.tools.map((tool:any)=>tool.type==="mcp"?{...tool,transport:{type:"http",server_url:tool.transport.server_url}}:tool);
+          return Response.json(existingSession);
         }
         if (path.endsWith("/events")) {
           // The actual native HTTP effect must never hold membership or
@@ -2194,7 +2207,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.provision(owner,colleague,{name:"Ibrahim",role:"Packaging and waste investigator",objectives:assignment,autonomous:true});
     await workforce.edit(owner,requester,{...profile,objectives:assignment});
     await workforce.createConversation(owner,requester,"How are things looking?","Owner conversation",false,chatId);
-    const binding=(n:number)=>starts[n].agent.tools.find((tool:any)=>tool.server_label==="aicafe").transport.headers["x-aicafe-presentation-scope"];
+    const binding=(n:number)=>effectiveBindings.get("session_"+(n+1))!;
+    // Older saved session has no configuration fingerprint and lost the
+    // write-only header after an earlier tool-list update.
+    const olderMcp=sessions.get("session_2").agent.tools.find((tool:any)=>tool.server_label==="aicafe");
+    delete olderMcp.request_metadata.aicafe_scope_fingerprint;
+    effectiveBindings.delete("session_2");
     const senderTools=async()=>(await workforce.tools(tokens.get(requester)!,binding(2)))!;
     const recipientTools=async()=>(await workforce.tools(tokens.get(colleague)!,binding(1)))!;
     const flush=async()=>{
@@ -2208,6 +2226,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(deliveries).toHaveLength(1);
     expect(unlockedDispatches).toBe(1);
     expect(deliveries[0]).toMatchObject({sessionId:"session_2",input:expect.stringContaining(assignment)});
+    expect(scopeUpdates).toBe(1);
+    expect(binding(1)).toBeTruthy();
     expect(await send(requestId,assignment)).toMatchObject({messageId:requestId});
     await expect(send(requestId,"Different payload")).rejects.toThrow();
     await flush();
@@ -2216,6 +2236,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect((await recipientTools()).messageCoworker(requester,replyId,"Wrong request",waitId,"now")).rejects.toThrow("original colleague message");
     expect(await (await recipientTools()).messageCoworker(requester,replyId,"Verified packaging count: 84.",requestId,"now")).toMatchObject({status:"submitted"});
     expect(deliveries[1]).toMatchObject({sessionId:"session_3",input:expect.stringContaining(requestId)});
+    expect(scopeUpdates).toBe(1);
     await flush();
     // Presentation uses the same persisted receipt and exact native item IDs.
     await store.withConnection(async connection=>{
