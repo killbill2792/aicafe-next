@@ -63,7 +63,7 @@ export function universalReference(query: { search?: string; id?: string }) {
     const text = typeof record === "string" ? record : Object.values(record).join(" ");
     return (!query.id || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
   });
-  return { records: matches.slice(0, 50), total: matches.length };
+  return matches;
 }
 
 export const employeeDisplay = (e: Employee) => ({ id: e.id, name: e.name, role: e.role });
@@ -1830,7 +1830,8 @@ export class Workforce {
         if (applied) session = await this.agents.session(sessionId);
         await revalidate();
       }
-      const binding = await this.restoreNativeLearning(employee, session, revalidate);
+      // With Google configured, send() runs while this employee's lock is held.
+      const binding = await this.restoreNativeLearning(employee, session, revalidate, !!this.googleConfig);
       if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate, binding);
       // Learning restoration may have replaced the native tool list. Never
       // overwrite the new list with the earlier snapshot during document editing.

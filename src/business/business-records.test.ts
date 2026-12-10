@@ -1032,6 +1032,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it("links one Google account, fences old consent, recovers the same environment and detaches recovered sessions", async () => {
     const principal = { businessId, userId: "12345678-1234-4234-8234-123456789af1" };
     const id = "12345678-1234-4234-8234-123456789af2";
+    const googleLearningStores = new Map<string, { id: string; metadata: Record<string, string> }>();
+    const googleRoutines = new Map<string, Record<string, unknown>>();
     const request = "12345678-1234-4234-8234-123456789af3";
     const lostRequest = "12345678-1234-4234-8234-123456789af4";
     const emptyRequest = "12345678-1234-4234-8234-123456789af5";
@@ -1092,6 +1094,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (method === "POST") { vault.metadata = body.metadata; return Response.json(vault); }
           return Response.json(vault);
         }
+        const automation = /^\/v1\/agents\/automations(?:\/([^/]+))?/.exec(path);
+        if (automation) {
+          if (method === "POST" && !automation[1]) {
+            const created = { ...body, id: "google-routine-" + googleRoutines.size, object: "agent.automation", status: "active", metadata: body.metadata ?? {} };
+            googleRoutines.set(created.id, created);
+            return Response.json(created);
+          }
+          if (automation[1]) return Response.json(googleRoutines.get(automation[1]));
+          return Response.json({ data: [...googleRoutines.values()], has_more: false });
+        }
+        const learningStore = /^\/v1\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?$/.exec(path);
+        if (learningStore) {
+          if (method === "POST") {
+            const created = { id: learningStore[1] + "_google_" + googleLearningStores.size, metadata: body.metadata };
+            googleLearningStores.set(created.id, created);
+            return Response.json(created);
+          }
+          if (learningStore[2]) return Response.json(googleLearningStores.get(learningStore[2]));
+          return Response.json({ data: [...googleLearningStores.values()].filter(store => store.id.startsWith(learningStore[1])), has_more: false });
+        }
         if (path === "/v1/agents/environments" && method === "POST") {
           const key = new Headers(init?.headers).get("idempotency-key")!;
           const parameters = JSON.stringify(body);
@@ -1147,7 +1169,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (isSavedAgentRead(path, method)) return Response.json({ id: "google-fixture-agent", model: "fixture-model", tools: [businessTool] });
         throw new Error("Unexpected native route " + path);
       } });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, false, false, config);
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, true, false, config);
     const start = () => workforce.startGoogle(principal, "https://cafe.test");
     const complete = (consent: Awaited<ReturnType<typeof start>>) => workforce.completeGoogle(principal, consent.sealed, new URL(consent.url).searchParams.get("state")!, "fixture-code");
     try {

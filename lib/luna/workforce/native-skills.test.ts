@@ -78,11 +78,12 @@ it("places the exact reviewed professional guidance files in every employee sess
 
 it("searches the versioned universal references with their source, including linked concepts", () => {
   const oat = universalReference({ search: "oat milk" });
-  expect(oat.records).toContainEqual({ source: "skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
+  expect(oat).toContainEqual({ source: "skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
     record: expect.objectContaining({ concept_id: "FOODON:00004515", label: "oat milk", parent_ids: "FOODON:00001189|FOODON:00001253" }) });
-  const linked = universalReference({ id: "FOODON:00001139" }).records.map(({ record }) => typeof record === "string" ? record : record.concept_id);
+  const linked = universalReference({ id: "FOODON:00001139" }).map(({ record }) => typeof record === "string" ? record : record.concept_id);
   expect(linked).toEqual(expect.arrayContaining(["FOODON:00001139", "FOODON:00001244", "FOODON:03301477"]));
-  expect(universalReference({ search: "menu engineering" }).records[0].source).toBe("skills/workforce/cafe-operations/references/cafe-activities-and-methods.md");
-  expect(universalReference({ search: "no-such-café-term" })).toEqual({ records: [], total: 0 });
+  expect(universalReference({ search: "food" }).length).toBeGreaterThan(50);
+  expect(universalReference({ search: "menu engineering" })[0].source).toBe("skills/workforce/cafe-operations/references/cafe-activities-and-methods.md");
+  expect(universalReference({ search: "no-such-café-term" })).toEqual([]);
   expect(() => universalReference({})).toThrow();
 });

@@ -165,7 +165,7 @@ async function main() {
     assert.equal((await knowledge(e,{reference:ingredient}))[0].id,sourceId);
     assert.ok((await knowledge(e,{search:"oat milk delivery"})).some(r=>r.id===lessonId),"A replacement finds a colleague's shared lesson");
     const oat=await mcp(e,"universal_reference",{id:"FOODON:00004515"});
-    assert.ok(oat.records.some(r=>r.record.label==="oat milk"),"Universal reference resolves the lesson's concept");
+    assert.ok(oat.some(r=>r.record.label==="oat milk"),"Universal reference resolves the lesson's concept");
     const {rows:[counts]}=await app.pg.db.query("select (select count(*)::int from aicafe_workforce.lessons) as lessons,(select count(*)::int from aicafe_workforce.cafe_knowledge) as facts");
     assert.deepEqual(counts,{lessons:0,facts:2},"Shared knowledge holds the owner fact and the employee's sourced lesson; no legacy AI lessons");
     assert.deepEqual((await persistent.query("select id from aicafe_workforce.cafe_knowledge")).rows,[],"Unscoped RLS denies owner fact");
