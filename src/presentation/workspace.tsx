@@ -411,7 +411,7 @@ function GoogleConnection() {
       try {
         if (params?.get("state")) {
           const code = params.get("code");
-          setSummary(await request("POST", { action: "complete", state: params.get("state"), ...(code ? { code } : {}) }));
+          setSummary(await request("POST", { action: "complete", state: params.get("state"), ...(code ? { code } : {}), ...(params.get("iss") ? { iss: params.get("iss") } : {}) }));
         } else await refresh();
       } catch (failure) {
         setError(failure instanceof Error ? failure.message : "Google connection could not be checked.");

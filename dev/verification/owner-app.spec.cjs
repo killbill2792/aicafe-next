@@ -864,7 +864,7 @@ test("one Google account connection returns through the existing owner workspace
         starts++;
         return route.fulfill({json:{url:"https://accounts.google.com/o/oauth2/v2/auth?state=fixture-owner-consent"}});
       }
-      expect(input).toEqual({action:"complete",state:"fixture-owner-consent",code:"fixture-code"});
+      expect(input).toEqual({action:"complete",state:"fixture-owner-consent",code:"fixture-code",iss:"https://accounts.google.com"});
       completions++;
       summary = {state:"connected",account:"owner@example.test",services:["drive","sheets","docs"]};
     } else if (request.method() === "DELETE") {
@@ -874,7 +874,7 @@ test("one Google account connection returns through the existing owner workspace
     return route.fulfill({json:summary});
   });
   await page.route("https://accounts.google.com/**", route => route.fulfill({status:303,
-    headers:{location:url()+"/#google-consent?state=fixture-owner-consent&code=fixture-code"}}));
+    headers:{location:url()+"/#google-consent?state=fixture-owner-consent&code=fixture-code&iss=https%3A%2F%2Faccounts.google.com"}}));
   if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
   await page.getByRole("button",{name:"Connections",exact:true}).click();
   const google = page.getByRole("region",{name:"Google Workspace"});
