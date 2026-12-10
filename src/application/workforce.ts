@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
+import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import { parseRoutineAction, routineApprovalId, routineFunctions, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
@@ -95,16 +96,11 @@ const threadSummary = (session: AgentSession, employee: Employee): ConversationT
   lastActiveAt: session.last_active_at,
 });
 
-// Stable UUIDv5 for starter identities and endpoint-scoped provider receipts. Ordinary employees remain owner-selected.
+// Stable RFC 9562 UUIDv5 for persisted identity/receipt keys, never authentication.
+// Preserve the exact historical namespace bytes and UTF-8 name; changing the
+// UUID version or input could duplicate employees, credentials or routines.
 function starterId(owner: Owner, key: string) {
-  const bytes = createHash("sha1")
-    .update(Buffer.from(owner.businessId.replaceAll("-", ""), "hex"))
-    .update(`aicafe:starter:${owner.userId.toLowerCase()}:${key}`)
-    .digest().subarray(0, 16);
-  bytes[6] = (bytes[6] & 0x0f) | 0x50;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytes.toString("hex");
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+  return uuidv5(`aicafe:starter:${owner.userId.toLowerCase()}:${key}`, Buffer.from(owner.businessId.replaceAll("-", ""), "hex"));
 }
 
 type EmployeeAuthority = { employee: Employee & { row_version: string }; ownerVersion: string };
