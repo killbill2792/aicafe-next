@@ -12415,6 +12415,91 @@
           "after": "3705f2b693172670452b27a14a6a863c61f4684e8316f52e7399833d3b3336a6"
         }
       ]
+    },
+    {
+      "id": "google-connection-native-row-dec9",
+      "title": "Restore discoverable Google connection action and recognizable local mark",
+      "owner": "presentation",
+      "necessity": "Production owner report and deployed source confirm a non-interactive Google row with hover styling and a separate action that was not discoverable. Use one native button within the existing Connections surface; preserve the existing consent handler and lifecycle. A local static Google brand asset is required because the installed Lucide icons are not Google brand marks.",
+      "capabilities": [
+        "conversation-presentation",
+        "identity-and-session-mapping"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Native HTML button and existing Connections row",
+          "reference": "https://developer.apple.com/design/human-interface-guidelines/buttons",
+          "result": "Reviewed Dec 9: native button provides keyboard and pointer interaction, explicit action, disabled/busy feedback, at least 44px target. Reuse existing CSS and existing Google OAuth handler; no new component library."
+        },
+        {
+          "name": "Google brand guidance",
+          "reference": "https://developers.google.com/identity/branding-guidelines",
+          "result": "Reviewed Dec 9: standard gradient Google G on white. Google Identity Services sign-in widget would change the already implemented owner-linking flow, not required for this already-authenticated Workspace authorization. Use local static SVG of 2025 gradient mark from Wikimedia Commons, mirrored in pinned Atomic-Chat source, without remote requests."
+        }
+      ],
+      "ownership": "Presentation owns the existing Connections row and decorative static logo only. Existing application OAuth endpoint, owner auth, native Vault and session configuration unchanged.",
+      "replacementImpact": "Remove the detached connect button and dead hover row for connectable states. No new dependency, connector, API, auth flow, database or service.",
+      "authorization": "Owner production feedback requesting clickable connection row and proper Google logo, Dec 9.",
+      "evidence": [
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Whole row is one native button with visible Connect Google label for disconnected/incomplete state; other rows static; explicit disconnect remains independent."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Existing connection layout, white local mark, wrapping service/status label and larger hit target."
+        },
+        {
+          "path": "src/presentation/design/google-mark.svg",
+          "observation": "Local SVG from https://github.com/AtomicBot-ai/Atomic-Chat/blob/93e73ced5e9d2e4c8c33a9ee14688da546019972/web-app/public/svg/google-color.svg; Wikimedia source attribution retained; only declarative SVG, no external references or script."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing desktop/mobile browser journey now requires visible enabled action, local decoded asset, minimum hit region and actual click on Google row text; retains mocked consent and disconnect acceptance."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "cc6ff946db9b03a01728ebae6eea7e52c5f72ca1c8801def1e6c9228ad7d645e",
+          "after": "c87b386b6baa59db630bfc00fa37d817a46c6474284ca7a4be34c941a6df20c7"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "1c89ceb88cfecd2a6d927e5f7f9010e58b40fb37b986f9451eccf1a74f9b4579",
+          "after": "84d722b3f59b4674ad04c6d2ef9eb9ad028601a14f2b0abbe1972d757658a457"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "2891218b2f47098f5f7eec67e17d5d22c01ade9cebb0d2d3d8c7c223d4117fc5",
+          "after": "8c0bee00cc78e808b4da891f3f7288be116b2894063eb36607098a4806e2149e"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "982387d13e0ff13a8f4278e313d6fcd1da473bc7152726fc7413456195848909",
+          "after": "4748465f0dd8866a7a1bd566e71d8280dde1b5cf9f1c058e03c090b6a14fa63e"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "ce5adf92d494f20b4632b2753155498102a87dfcabba3da133829b69ade6c573",
+          "after": "5b163ad03aae4e7c66e1f62cce89a93c4a21f417612e90e8250a9f168636a7ea"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "00c271a15bde909b6c8add27465983dacd515bc20c3c12365d7e6e52401596d7",
+          "after": "1d9850c3653c2e92daddfe2de96ec7c65d5f23508a8a539bf44b6d2a22803912"
+        },
+        {
+          "id": "artifact:src/presentation/design/google-mark.svg",
+          "before": null,
+          "after": "b6bc5d0190aa8b80dc8ec6068ba0bc65c0de57fc7da489b99b5e31351c85c2fa"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/google-mark.svg",
+          "before": null,
+          "after": "ed0f1a6dac9bc410d2ff522d1e704fc1706439375a43a800e2370887c4dcac7e"
+        }
+      ]
     }
   ]
 }
