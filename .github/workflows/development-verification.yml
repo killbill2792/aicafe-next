@@ -14,7 +14,9 @@ jobs:
     runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 5
     outputs:
+      app_changes: ${{ steps.scope.outputs.app_changes }}
       tool_changes: ${{ steps.scope.outputs.tool_changes }}
+      dependabot_changes: ${{ steps.scope.outputs.dependabot_changes }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -27,15 +29,100 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ -z "$BASE" ]; then
-            echo "tool_changes=true" >> "$GITHUB_OUTPUT"
-          else
-            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md .codex .agents .claude .cursor; then
-              echo "tool_changes=false" >> "$GITHUB_OUTPUT"
-            else
-              echo "tool_changes=true" >> "$GITHUB_OUTPUT"
+          # Exact known development prose/config only; never infer that every .md is inert.
+          # Git mode/type changes, added/deleted paths, workflow/verification edits and
+          # unknown impact take the full lane. Keep the existing workflow required.
+          classify() {
+            local base summary app=true tool=true dependabot=true
+            local -a metadata=(
+              ':(top,literal,exclude).github/dependabot.yml'
+              ':(top,literal,exclude).github/pull_request_template.md'
+              ':(top,literal,exclude)docs/native-upstream-maintenance.md'
+              ':(top,literal,exclude)dev/verification/README.md'
+              ':(top,literal,exclude)dev/verification/HOSTS.md'
+              ':(top,literal,exclude)dev/verification/TOOL-EVALUATION.md'
+              ':(top,literal,exclude)dev/verification/architecture-decisions.json'
+            )
+            if [[ -z "$1" ]] || ! base=$(git merge-base "$1" "$2"); then
+              echo 'true true true'
+              return
             fi
-          fi
+            if git diff --quiet --no-renames "$base" "$2" -- .github/dependabot.yml; then
+              dependabot=false
+            fi
+            if summary=$(git diff --summary --no-renames "$base" "$2") && [[ -z "$summary" ]]; then
+              if git diff --quiet --no-renames "$base" "$2" -- . "${metadata[@]}"; then
+                app=false
+                tool=false
+              elif git diff --quiet --no-renames "$base" "$2" -- . "${metadata[@]}" \
+                ':(top,glob,exclude)src/**' ':(top,glob,exclude)app/**' ':(top,glob,exclude)public/**'; then
+                # Existing product paths still run app/database/browser checks.
+                tool=false
+              fi
+            fi
+            echo "$app $tool $dependabot"
+          }
+          
+          # Exercise the very same Git predicate in a disposable repository, not a
+          # second classifier. Changes to this workflow itself must select full CI.
+          (
+            fixture=$(mktemp -d)
+            trap 'rm -rf "$fixture"' EXIT
+            cd "$fixture"
+            git init -q
+            git config user.email scope-fixture@example.invalid
+            git config user.name 'Scope fixture'
+            git config commit.gpgsign false
+            git config core.hooksPath /dev/null
+            mkdir -p .github/workflows docs dev/verification src
+            for file in .github/dependabot.yml .github/pull_request_template.md \
+              docs/native-upstream-maintenance.md dev/verification/architecture-decisions.json \
+              src/example.ts .github/workflows/development-verification.yml unknown.txt; do
+              printf 'baseline\n' > "$file"
+            done
+            git add .
+            git commit -qm baseline
+            baseline=$(git rev-parse HEAD)
+            assert_scope() {
+              local expected="$1" observed
+              observed=$(classify "$baseline" HEAD)
+              [[ "$observed" == "$expected" ]] || { echo "expected $expected, got $observed" >&2; exit 1; }
+            }
+            changed() {
+              local expected="$1"
+              shift
+              for file in "$@"; do printf 'changed\n' >> "$file"; done
+              git add .
+              git commit -qm change
+              assert_scope "$expected"
+              git reset --hard -q "$baseline"
+            }
+            assert_scope 'false false false'
+            changed 'false false false' docs/native-upstream-maintenance.md dev/verification/architecture-decisions.json
+            changed 'false false true' .github/dependabot.yml
+            changed 'true false false' src/example.ts
+            changed 'true false false' src/example.ts docs/native-upstream-maintenance.md
+            changed 'true true false' .github/workflows/development-verification.yml
+            changed 'true true false' unknown.txt
+            git update-index --chmod=+x docs/native-upstream-maintenance.md
+            git commit -qm mode
+            assert_scope 'true true false'
+            git reset --hard -q "$baseline"
+            git rm -q docs/native-upstream-maintenance.md
+            git commit -qm removal
+            assert_scope 'true true false'
+            git reset --hard -q "$baseline"
+            changed 'true true false' docs/new.md
+            [[ "$(classify '' HEAD)" == 'true true true' ]]
+            echo 'Verification scope Git fixtures PASS'
+          )
+          read -r app tool dependabot <<< "$(classify "$BASE" HEAD)"
+          case "$app:$tool:$dependabot" in
+            false:false:true|false:false:false|true:false:true|true:false:false|true:true:true|true:true:false) ;;
+            *) echo 'Invalid verification scope output' >&2; exit 1 ;;
+          esac
+          printf 'app_changes=%s\ntool_changes=%s\ndependabot_changes=%s\n' "$app" "$tool" "$dependabot" >> "$GITHUB_OUTPUT"
+          printf 'Application/database/browser=%s; toolkit=%s; Dependabot syntax=%s\n' "$app" "$tool" "$dependabot"
   deterministic:
     needs: scope
     concurrency:
@@ -45,7 +132,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:17
+        image: ${{ needs.scope.outputs.app_changes == 'true' && 'postgres:17' || '' }}
         env:
           POSTGRES_DB: aicafe_workforce_test
           # The fixture creates independent login roles in this disposable runner.
@@ -73,13 +160,26 @@ jobs:
         run: node dev/verification/kit.cjs setup --core
       - name: Exact architecture change inventory (hashes only)
         run: node dev/verification/kit.cjs architecture-audit --inventory
+      - name: Enforce architecture evidence on every change
+        run: node dev/verification/kit.cjs architecture-audit
+      - name: Dependabot YAML syntax (provider validates effective configuration after merge)
+        if: needs.scope.outputs.dependabot_changes == 'true'
+        shell: bash
+        run: |
+          if [[ -f .github/dependabot.yml ]]; then
+            ruby -ryaml -e 'YAML.safe_load_file(ARGV.fetch(0)); puts "Dependabot YAML parsed"' .github/dependabot.yml
+          else
+            echo 'No Dependabot file; review removal if applicable'
+          fi
       - name: Obtain the production Supabase Queues version for PostgreSQL tests
+        if: needs.scope.outputs.app_changes == 'true'
         run: |
           curl --fail --silent --show-error --location --retry 3 \
             https://raw.githubusercontent.com/pgmq/pgmq/7fd411d8ffd53b5313039f59167124c861d46430/pgmq-extension/sql/pgmq.sql \
             --output "$RUNNER_TEMP/aicafe-pgmq.sql"
           printf '65b9302faa660539584769a572b57f2df76ccf1b3a2153c37cefc57b8db633e9  %s\n' "$RUNNER_TEMP/aicafe-pgmq.sql" | sha256sum --check
       - name: Raw verification
+        if: needs.scope.outputs.app_changes == 'true'
         env:
           AICAFE_TEST_PGMQ_SQL: ${{ runner.temp }}/aicafe-pgmq.sql
           AICAFE_TEST_POSTGRES_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/aicafe_workforce_test
@@ -106,6 +206,8 @@ jobs:
         if: needs.scope.outputs.tool_changes == 'true'
         run: node dev/verification/kit.cjs architecture-replay
   owner-browser:
+    needs: scope
+    if: needs.scope.outputs.app_changes == 'true'
     # Isolated hosted runners execute the same existing suites side by side.
     # The private shared box retains native queued exclusive execution.
     strategy:
@@ -116,7 +218,7 @@ jobs:
       group: ${{ github.event.repository.private && 'development-verification-aicafe-box' || format('development-verification-{0}-browser-{1}', github.run_id, matrix.suite) }}
       queue: max
     # Each job starts its own real application, disposable PostgreSQL and provider emulator.
-    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-24.04' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -160,18 +262,26 @@ jobs:
             dev/verification/.next/owner-app-results
           if-no-files-found: ignore
           retention-days: 14
-  # Retain the existing owner-app check name and require every browser suite.
+  # Retain the required owner-app check name; only a successful scope decision
+  # can accept an intentional skip. A failed/cancelled required suite stays red.
   owner-app:
-    needs: owner-browser
+    needs: [scope, owner-browser]
     if: always()
     runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 5
     steps:
-      - name: Require all owner browser suites
+      - name: Require applicable owner browser suites
         env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          APP_CHANGES: ${{ needs.scope.outputs.app_changes }}
           RESULT: ${{ needs.owner-browser.result }}
         shell: bash
-        run: test "$RESULT" = success
+        run: |
+          case "$SCOPE_RESULT:$APP_CHANGES:$RESULT" in
+            success:true:success) echo 'All required browser suites passed' ;;
+            success:false:skipped) echo 'Browser suites not applicable to this exact metadata-only diff' ;;
+            *) echo 'Required browser or scope verification missing or failed' >&2; exit 1 ;;
+          esac
   tool-compatibility:
     needs: scope
     if: needs.scope.outputs.tool_changes == 'true'

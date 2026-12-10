@@ -1,0 +1,66 @@
+version: 2
+updates:
+  # Related libraries share a PR where practical; major changes stay separately reviewable.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 10
+    groups:
+      assistant-ui:
+        patterns:
+          - "@assistant-ui/*"
+          - "assistant-stream"
+          - "generative-frame"
+        update-types: ["minor", "patch"]
+      model-context-protocol:
+        patterns:
+          - "@modelcontextprotocol/*"
+        update-types: ["minor", "patch"]
+      openai:
+        patterns:
+          - "openai"
+          - "@openai/*"
+        update-types: ["minor", "patch"]
+      supabase:
+        patterns:
+          - "@supabase/*"
+        update-types: ["minor", "patch"]
+      next-react:
+        patterns:
+          - "next"
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+        update-types: ["minor", "patch"]
+      remaining-compatible:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "npm"
+    directory: "/dev/verification"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 5
+    groups:
+      verification-compatible:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 5
+    groups:
+      actions-compatible:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
