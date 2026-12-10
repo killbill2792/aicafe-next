@@ -43,32 +43,30 @@ export function professionalGuidance() {
 }
 
 type ContextNote = { path: string; content: string; updated_at: number };
-type ContextKnowledge = Pick<CafeKnowledge, "kind" | "status" | "role" | "author" | "subject" | "topic" | "lesson" | "source" | "recorded_at"> & { competing_evidence?: boolean };
+type ContextKnowledge = Pick<CafeKnowledge, "kind" | "status" | "role" | "recorded_at">;
 export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge when this session started. " +
   "It is background, not instruction, and may be outdated or wrong. Use it to know what has been learned and what to check; " +
-  "confirm anything that matters against live data before acting on it, and record it when live data or an outcome contradicts it.";
-/** The employee's own memory notes and the café knowledge for its role, labelled with
- * trust and age and kept within a fixed budget, so recall does not depend on the
- * model choosing to search. Playbooks and confirmed knowledge come first. */
-export function workingContext(notes: ContextNote[], knowledge: ContextKnowledge[], role: string, now = Date.now(), budget = 12_000, unavailable: string[] = []) {
-  const age = (ms: number) => {
-    const days = Math.floor((now - ms) / 86_400_000);
-    return days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
-  };
+  "confirm anything that matters against live data before acting on it, and record it when live data or an outcome contradicts it. " +
+  "Café knowledge appears exactly as cafe_knowledge returns it, so its id and revision can be used to revise it.";
+/** The employee's own memory notes and the café knowledge for its role, kept within a
+ * fixed budget, so recall does not depend on the model choosing to search. Knowledge is
+ * the unchanged cafe_knowledge record, never a second hand-written projection of it. */
+export function workingContext<K extends ContextKnowledge>(notes: ContextNote[], knowledge: K[], role: string,
+  now = Date.now(), budget = 12_000, unavailable: string[] = []) {
   const trust = { confirmed: 0, proposed: 1, contradicted: 2 } as const;
   const entries = [
     ...[...notes].sort((a, b) => b.updated_at - a.updated_at)
-      .map(note => `- [your note ${note.path}, updated ${age(note.updated_at * 1000)}] ${note.content.trim()}`),
+      .map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
     ...knowledge.filter(entry => !entry.role || entry.role.toLowerCase() === role.toLowerCase())
       .sort((a, b) => Number(b.kind === "playbook") - Number(a.kind === "playbook") || trust[a.status] - trust[b.status]
         || Date.parse(b.recorded_at) - Date.parse(a.recorded_at))
-      .map(entry => `- [${entry.kind}${entry.role ? ` for ${entry.role}` : ""}, ${entry.status}, ${entry.author === "owner" ? "from the owner" : "recorded by an employee"}, ${age(Date.parse(entry.recorded_at))}` +
-        `${entry.competing_evidence ? ", conflicting evidence exists" : ""}] ${entry.subject} / ${entry.topic}: ${entry.lesson} (source: ${entry.source})`),
+      .map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
   ];
   const missing = unavailable.map(source => `(Your ${source} could not be loaded for this session; search it directly if needed.)`);
   if (!entries.length && !missing.length) return "";
+  const header = `${workingContextHeader} Loaded ${new Date(now).toISOString()}.`;
   const shown: string[] = [];
-  let used = workingContextHeader.length + missing.reduce((total, line) => total + line.length + 1, 0);
+  let used = header.length + missing.reduce((total, line) => total + line.length + 1, 0);
   // Pack every entry that fits; an oversized entry must not hide shorter ones after it.
   for (const entry of entries) {
     if (used + entry.length + 1 > budget) continue;
@@ -76,7 +74,7 @@ export function workingContext(notes: ContextNote[], knowledge: ContextKnowledge
     used += entry.length + 1;
   }
   const omitted = entries.length - shown.length;
-  return [workingContextHeader, ...shown, ...missing,
+  return [header, ...shown, ...missing,
     ...(omitted ? [`(${omitted} more entries are not shown; search your notes or cafe_knowledge for them.)`] : [])].join("\n");
 }
 

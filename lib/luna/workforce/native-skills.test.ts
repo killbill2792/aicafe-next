@@ -88,35 +88,31 @@ it("searches the versioned universal references with their source, including lin
   expect(() => universalReference({})).toThrow();
 });
 
-it("auto-loads own notes and role-applicable café knowledge, labelled, trusted first and within budget", () => {
+it("auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget", () => {
   const now = Date.parse("2026-12-11T12:00:00Z");
-  const entry = (over: Partial<Parameters<typeof workingContext>[1][number]>) => ({
-    kind: "fact" as const, status: "proposed" as const, role: null, author: "employee" as const,
-    subject: "subject", topic: "general", lesson: "lesson", source: "source", recorded_at: "2026-12-10T12:00:00Z", ...over,
+  const entry = (over: Record<string, unknown>) => ({
+    id: "k", revision: 1, kind: "fact" as const, status: "proposed" as const, role: null as string | null, author: "employee",
+    subject: "subject", topic: "general", lesson: "lesson", source: "source", recorded_at: "2026-12-10T12:00:00Z",
+    competing_evidence: false, ...over,
   });
-  const context = workingContext(
-    [{ path: "prefs.md", content: "Owner prefers short summaries", updated_at: now / 1000 }],
-    [
-      entry({ subject: "Bank timing", lesson: "Deposits post two business days late" }),
-      entry({ subject: "Supplier", lesson: "Milk arrives Tuesdays", status: "confirmed", author: "owner" }),
-      entry({ subject: "Old price", lesson: "Oat milk was $4", status: "contradicted", competing_evidence: true }),
-      entry({ subject: "Weekly post", lesson: "Draft, get approval, post", kind: "playbook", role: "Growth and Marketing Manager" }),
-      entry({ subject: "Close", lesson: "Count drawer at 3pm", kind: "playbook", role: "Finance Manager", status: "confirmed" }),
-    ], "finance manager", now);
+  const records = [
+    entry({ subject: "Bank timing", lesson: "Deposits post two business days late" }),
+    entry({ subject: "Supplier", lesson: "Milk arrives Tuesdays", status: "confirmed", author: "owner" }),
+    entry({ subject: "Old price", lesson: "Oat milk was $4", status: "contradicted", competing_evidence: true }),
+    entry({ subject: "Weekly post", lesson: "Draft, get approval, post", kind: "playbook", role: "Growth and Marketing Manager" }),
+    entry({ subject: "Close", lesson: "Count drawer at 3pm", kind: "playbook", role: "Finance Manager", status: "confirmed" }),
+  ];
+  const context = workingContext([{ path: "prefs.md", content: "Owner prefers short summaries", updated_at: now / 1000 }],
+    records, "finance manager", now);
   const lines = context.split("\n");
-  expect(lines[0]).toBe(workingContextHeader);
-  expect(lines[1]).toBe("- [your note prefs.md, updated today] Owner prefers short summaries");
-  expect(lines[2]).toMatch(/^- \[playbook for Finance Manager, confirmed, recorded by an employee, 1 day ago\] Close \/ general: Count drawer at 3pm/);
-  expect(lines[3]).toMatch(/^- \[fact, confirmed, from the owner, 1 day ago\] Supplier \/ general:/);
-  expect(lines[4]).toMatch(/^- \[fact, proposed, recorded by an employee, 1 day ago\] Bank timing \/ general: Deposits post two business days late \(source: source\)$/);
-  expect(lines[5]).toMatch(/contradicted.*conflicting evidence exists\] Old price/);
+  expect(lines[0]).toBe(`${workingContextHeader} Loaded 2026-12-11T12:00:00.000Z.`);
+  expect(lines[1]).toBe("- your note prefs.md (updated 2026-12-11T12:00:00.000Z): Owner prefers short summaries");
+  // Every recalled record is exactly what cafe_knowledge returns, so no field (topic, id, revision) can drift.
+  expect(lines.slice(2).map(line => JSON.parse(line.replace("- café knowledge: ", ""))))
+    .toEqual([records[4], records[1], records[0], records[2]]);
   expect(context).not.toContain("Weekly post");
-  // The topic is part of the meaning: same subject, different topics stay distinguishable.
-  const topics = workingContext([], [entry({ subject: "opening", topic: "Oven temperature", lesson: "180°C" }),
-    entry({ subject: "opening", topic: "Proofing temperature", lesson: "28°C" })], "Finance Manager", now);
-  expect(topics).toContain("opening / Oven temperature: 180°C");
-  expect(topics).toContain("opening / Proofing temperature: 28°C");
-  const small = workingContext([], [entry({ lesson: "a".repeat(400) }), entry({ lesson: "b".repeat(400) })], "Finance Manager", now, workingContextHeader.length + 600);
+  const small = workingContext([], [entry({ lesson: "a".repeat(400) }), entry({ lesson: "b".repeat(400) })], "Finance Manager", now,
+    workingContextHeader.length + 1100);
   expect(small).toContain("a".repeat(400));
   expect(small).not.toContain("b".repeat(400));
   expect(small.endsWith("(1 more entries are not shown; search your notes or cafe_knowledge for them.)")).toBe(true);
@@ -124,12 +120,12 @@ it("auto-loads own notes and role-applicable café knowledge, labelled, trusted 
   // An oversized first entry is skipped, not a reason to stop: later entries that fit still load.
   const packed = workingContext([{ path: "huge.md", content: "x".repeat(20_000), updated_at: now / 1000 }],
     [entry({ subject: "Correction", lesson: "Use 4°C", status: "confirmed", author: "owner" })], "Finance Manager", now);
-  expect(packed).toContain("Correction / general: Use 4°C");
+  expect(packed).toContain('"lesson":"Use 4°C"');
   expect(packed).not.toContain("x".repeat(100));
   expect(packed).toContain("(1 more entries are not shown");
   // A failed source is named; the other source still loads.
   const partial = workingContext([], [entry({ subject: "Bank", lesson: "Late deposits" })], "Finance Manager", now, 12_000, ["memory notes"]);
-  expect(partial).toContain("Bank / general: Late deposits");
+  expect(partial).toContain('"lesson":"Late deposits"');
   expect(partial).toContain("(Your memory notes could not be loaded for this session; search it directly if needed.)");
   expect(workingContext([], [], "Finance Manager", now, 12_000, ["shared café knowledge"])).toContain("shared café knowledge could not be loaded");
 });

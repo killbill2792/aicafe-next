@@ -13111,7 +13111,7 @@
     },
     {
       "id": "learning-loop-auto-recall-dec11",
-      "title": "Automatic recall with trust labels, knowledge learning state and a nightly native learning review",
+      "title": "Automatic recall of café knowledge records, knowledge learning state and a nightly native learning review",
       "owner": "application",
       "necessity": "Unbiased live production test (Dec 10): an employee saved a casually mentioned café fact to cafe_knowledge unprompted, but fresh chats with two employees never recalled it; recall depended on the model choosing to search (2 of 4 runs). A pre-implementation A/B in production with the stored knowledge added to the turn made both runs use it and cut tool calls (19 to 11, 6 to 2). Learning also had no outcome signal, no consolidation and no way of working that improves.",
       "capabilities": [
@@ -13147,21 +13147,21 @@
           "result": "Adopted incremental playbook entries rather than rewriting context, to avoid context collapse."
         }
       ],
-      "ownership": "Business database owns knowledge kind, trust status and role with immutable revisions. Application assembles the working context and binds routines. Provider owns memory storage, sessions and scheduling. Git owns the learning guidance.",
+      "ownership": "Business database owns knowledge kind, trust status and role with immutable revisions. Application assembles the working context and binds routines. Provider owns memory storage, sessions and scheduling. Git owns the learning guidance. A correction is a complete version under the same defaults as a first contribution; retirement copies the current version. Recall reuses the cafe_knowledge record rather than a separate projection.",
       "replacementImpact": "Additive migration (three columns with defaults; owner rows set confirmed); no table, service, dependency or paid infrastructure. effectiveFrom now also accepts a date. The experiential-learning guidance drops the statement that no learning workflow is needed. Working context is read-only and failure-tolerant. The standing-routine resume path now covers both routines.",
       "authorization": "Owner directive in session Dec 11: add background save and learn-by-showing to the plan and complete the implementation end to end with native capabilities.",
       "evidence": [
         {
           "path": "lib/luna/workforce/native-skills.test.ts",
-          "observation": "Working context: own notes first, role playbooks and confirmed entries before proposals, contradictions and conflicts labelled, other roles excluded, budget enforced, empty when nothing is stored."
+          "observation": "Working context: own notes first, role playbooks and confirmed entries before proposals, each knowledge line parses back to the exact cafe_knowledge record, other roles excluded, budget enforced with oversized entries skipped, failed sources named, empty when nothing is stored."
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Real PostgreSQL: defaults (fact, proposed), owner correction confirmed, decision with role and date-only start revised to confirmed, invalid status rejected; each standing session has daily and learning routines paused and resumed together."
+          "observation": "Real PostgreSQL: defaults (fact, proposed), owner correction confirmed, decision with role and date-only start revised to confirmed, invalid status rejected; each standing session has daily and learning routines paused and resumed together. A correction without a role applies café-wide; retirement keeps kind, status and role."
         },
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
-          "observation": "Real app build: a replacement employee's first session auto-loads a colleague's shared lesson with its trust label and not the predecessor's private note."
+          "observation": "Real app build: a replacement employee's first session auto-loads a colleague's shared lesson as the cafe_knowledge record and not the predecessor's private note."
         }
       ],
       "changes": [
@@ -13178,32 +13178,32 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "344db28f26280f762c9a7fd2e3f90e583a99240a0039352a5dd08627a10ef853",
-          "after": "27f9e038747038695fe1810c297f5a680a3607469dc11dce9cd385d3d37fb02b"
+          "after": "df7a714928ff8f95197be5a7f09a753e3fa78479af333717a2cf4926fd3b3827"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "de37fb798cf4b292bf868ebbe466e9f357bd68e941c79bda1e93cf5d8dd2249a",
-          "after": "4fc344c97edfc8f07acd731977cb3a0eedd4c1e3d4949f21f4b81f233b24cd0d"
+          "after": "5a046af08a53bd4d8f1d751f0acaa228d3a603e1467cbf66ea44e028be416690"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "c5eafc6530159846d2582da56c08c014b6ce73eee785907047d5e831597cf50b",
-          "after": "61ab343aa18b8c0a293bdee675d8f585b4468e389ab4e96301e2be994b9aa2b5"
+          "after": "845a6a31f4c4339391d4f6e2b0c833a9c10cc798059832f4fde4b66fdaaa3e00"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "a23d58b5e5345620560540a1a25071d2df8a3c598b5cb7478cc41d7d33d2a570",
-          "after": "02ccd1dea39bf4e5be46932f70a3b20c198b2a45ac368044691209ad05a272eb"
+          "after": "87ae8bb91d2771dc609de4ce627cb304124992cc89878539e9359e3aa3398acc"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "92da3ab78dd2d452a555f9ff933690c6c15241adc7af954bcf527e4e859ec7d8",
-          "after": "0aca1c254d115f8aa18186f2e7083b58359c7bacf421564d93c9edbea0efac56"
+          "after": "628b253454202a93a173c795c2953de37a0812cdb33f63ef44f118a0230f04a5"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "915e7d5fd420e4c895c34b983152a3bf7efd60600d68a71cd051cf69066c77af",
-          "after": "8c92bfb48a6c0fe4cafd6b15eee16c1b05be1649ddc72d08a822ef117a20f9e7"
+          "after": "a278ea749b42c74bcec003fbcf993db291162629f601fb423fb84c1b38cce20d"
         },
         {
           "id": "artifact:supabase/migrations/20261211000000_cafe_knowledge_learning_state.sql",
@@ -13243,7 +13243,7 @@
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "546546b3344e548efddf37814d85ee0238829756a7107b4df71179d0e8ab1195",
-          "after": "8196102b39562ac235a64629f5d1d542b281052f0634f8a517245ba4bf7288a5"
+          "after": "1126e4a7cfbc48aaa698fd0c9aae0c1f61e2bdc4d7f5a15e56f10c5fac9837bc"
         }
       ]
     },
@@ -13263,7 +13263,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "120928b2d083bbc7b07ee48c5cd70500f3c0f5d225ea39a961d2c562437623d4",
-          "after": "d7cc50f01c213f8099aaa0d1c223c163028a54abf12cd47173ca49ca025efb1c"
+          "after": "fa750b3aaf2046d5960d2411d0675a0edc2e0c5737bbfb6781db198705c9637e"
         }
       ]
     },
@@ -13283,7 +13283,7 @@
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": "546546b3344e548efddf37814d85ee0238829756a7107b4df71179d0e8ab1195",
-          "after": "8196102b39562ac235a64629f5d1d542b281052f0634f8a517245ba4bf7288a5"
+          "after": "1126e4a7cfbc48aaa698fd0c9aae0c1f61e2bdc4d7f5a15e56f10c5fac9837bc"
         }
       ]
     },
@@ -13303,7 +13303,7 @@
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "a85a5afa28c9a5d157c375c2feb54bc8c6767c4c6e9609d00c217d8b78577cfc",
-          "after": "d21bccf4554042030b54737887a0877b9f126c0c616cf04272efc5ef4920d76f"
+          "after": "70eb83888dec18a24b60950906879e98ba138a6e400146e7e7ee2ae5f3b95858"
         }
       ]
     },
@@ -13323,7 +13323,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "4d5dbd2d3ffc3dbfa7ccccb97946a22acdbc9cf3a8bf4d5f326fe4a093f24532",
-          "after": "0257fd99fccbc486cc27254c24802e3fdc0d6956ddf7e10c97f5aa4e8a538cea"
+          "after": "a53c8d3259b4da3769f16e3fd358300f57da0dd8e7c7d808b718d1ddd371a01b"
         }
       ]
     },
@@ -13343,7 +13343,7 @@
         {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
           "before": "1af16847534f61982ab11c7314e2693dcd601c44d5cfe919d6f9bb620a66a73b",
-          "after": "091b7880236d02045298640f0fe2fc1dc340feb4e93b814a03b6048a24ad2b7b"
+          "after": "ba398b93798b3bc8380818c5d5507405d7fd8e3001d3b41cad07d4ad65e39436"
         }
       ]
     }

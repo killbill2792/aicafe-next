@@ -160,9 +160,10 @@ async function main() {
     const replacement=await owner("/api/workforce","POST",{id:randomUUID(),name:"Synthetic replacement",role:worker.role,objectives:"Continue authorized cafe work.",autonomous:true});
     const e=await fresh(replacement,"Synthetic replacement recall");
     // Auto-load: the replacement's new session starts with the shared lesson in its working context,
-    // labelled with its trust, while the predecessor's private memory stays out.
+    // as the same record cafe_knowledge returns, while the predecessor's private memory stays out.
     assert.match(e.agent.instructions,/Working context, loaded automatically/);
-    assert.match(e.agent.instructions,/\[fact, proposed, recorded by an employee, [^\]]+\] synthetic:receiving \/ Delivery check: Count oat milk cartons at delivery/);
+    const recalled=e.agent.instructions.split("\n").filter(line=>line.startsWith("- café knowledge: ")).map(line=>JSON.parse(line.slice(18)));
+    assert.ok(recalled.some(k=>k.id===lessonId&&k.subject==="synthetic:receiving"&&k.topic==="Delivery check"&&k.kind==="fact"&&k.status==="proposed"&&k.author==="employee"&&/Count oat milk cartons at delivery/.test(k.lesson)),"replacement recalls the shared record as cafe_knowledge returns it");
     assert.ok(!e.agent.instructions.includes(privateContent),"A predecessor's private note is not auto-loaded");
     assert.notEqual(notesId(e),mem);
     assert.notEqual(historyId(e),personal);

@@ -66,6 +66,12 @@ export type CafeKnowledge = {
   kind: KnowledgeKind; status: KnowledgeStatus; role: string | null;
 };
 const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,links,effective_from,effective_until,retired,recorded_at,kind,status,role";
+/** The one set of defaults for a knowledge version, shared by first contributions and
+ * replacements: owner statements are confirmed, employee contributions are proposals
+ * unless they cite evidence for a status, and no role means the whole café. */
+const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
+  value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,
+  JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null];
 
 export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message"; requesterId: string; id: string };
 type WorkReceipt = {
@@ -618,10 +624,7 @@ export class WorkforceStore {
 
   async rememberCafeKnowledge(businessId: string, actor: KnowledgeActor, id: string, value: CafeKnowledgeInput, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
-    // Owner statements are confirmed by default; employee contributions start as proposals.
-    const args = [businessId,id,actor.id,actor.kind,value.subject,value.topic,value.lesson,value.source,
-      value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,JSON.stringify(value.links ?? []),
-      value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null];
+    const args = [businessId,id,actor.id,actor.kind,...knowledgeVersion(actor,value)];
     const inserted = await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
        (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,links,kind,status,role)
@@ -639,30 +642,26 @@ export class WorkforceStore {
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
   }
 
+  /** A replacement is a complete new version under the same rules as a first contribution;
+   * retirement copies the current version. Prior revisions stay as immutable evidence. */
   async reviseCafeKnowledge(businessId: string, actor: KnowledgeActor, id: string, revision: number,
     value: CafeKnowledgeInput | undefined, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
+    const version = value
+      ? "$6,$7,$8,$9,$10::text[],$11::timestamptz,$12::timestamptz,false,$13::jsonb,$14,$15,$16"
+      : "subject,topic,lesson,source,concept_ids,transaction_timestamp(),null,true,links,kind,status,role";
     // Immutable evidence revisions; the unique revision key resolves concurrent CAS writes.
     return (await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
        (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired,links,kind,status,role)
-       select business_id,id,revision+1,contributor_id,contributor_kind,$3,$4,
-         coalesce($6,subject),coalesce($7,topic),coalesce($8,lesson),coalesce($9,source),
-         coalesce($10::text[],concept_ids),coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,$13,
-         coalesce($14::jsonb,links),coalesce($15,kind),coalesce($16,status),coalesce($17,role)
+       select business_id,id,revision+1,contributor_id,contributor_kind,$3,$4,${version}
        from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and revision=$5 and not retired
          and ($4='owner' or (author='employee' and contributor_kind='employee' and contributor_id=$3))
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)
        on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`,
-      [businessId,id,actor.id,actor.kind,revision,value?.subject ?? null,value?.topic ?? null,
-        value?.lesson ?? null,value?.source ?? null,value ? value.conceptIds ?? [] : null,
-        value?.effectiveFrom ?? null,value?.effectiveUntil ?? null,!value,
-        value ? JSON.stringify(value.links ?? []) : null,value?.kind ?? null,
-        // A replacement is new evidence: owner corrections are confirmed; an employee's replacement is a
-        // proposal unless it states an evidence-backed status. Retirement keeps the last status.
-        value ? value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed") : null,value?.role ?? null],
+      [businessId,id,actor.id,actor.kind,revision,...(value ? knowledgeVersion(actor,value) : [])],
     )).rows[0];
   }
 

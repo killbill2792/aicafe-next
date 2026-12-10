@@ -197,7 +197,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, ...value }) => result(() => knowledge.remember(id, value)));
     server.registerTool("revise_cafe_knowledge", {
-      description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. Omit replacement to retire.",
+      description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version with the same defaults as a new contribution, so restate kind, status and role when they still apply. Omit replacement to retire.",
       inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional() }),
     }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
   }

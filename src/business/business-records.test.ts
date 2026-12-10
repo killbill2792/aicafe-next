@@ -624,6 +624,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // A changed replacement without a stated status is a new proposal, not inherited confirmation.
     expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 2, replacement: { ...decided, lesson: "Order 30 L next time" } }))
       .toMatchObject({ revision: 3, status: "proposed" });
+    // A replacement is a complete version under the first-contribution defaults: no role means the whole café.
+    const { role: _role, ...cafeWide } = decided;
+    expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 3, replacement: { ...cafeWide, status: "confirmed" } }))
+      .toMatchObject({ revision: 4, kind: "decision", status: "confirmed", role: null });
+    // Retirement copies the current version, including its kind, status and role.
+    const roleBound = randomUUID();
+    await call(3,"remember_cafe_knowledge",{ id: roleBound, ...decided, kind: "playbook" });
+    expect(await call(3,"revise_cafe_knowledge",{ id: roleBound, revision: 1 })).toMatchObject({ revision: 2 });
+    expect((await admin.query("select kind,status,role,retired,lesson from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,roleBound])).rows)
+      .toEqual([1,2].map(n => ({ kind:"playbook", status:"proposed", role:"Operations", retired: n === 2, lesson: decided.lesson })));
     expect((await admin.query("select status from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 and revision=2",[businessId,record])).rows)
       .toEqual([{status:"confirmed"}]);
     const grants = await admin.query("select has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','select,insert') as access, has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','update,delete') as mutation, has_table_privilege('aicafe_fixture_read','aicafe_workforce.cafe_knowledge','select') as reader");
@@ -651,7 +661,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const all = await call(3,"cafe_knowledge",{asOf:query.asOf});
     const allMs = performance.now()-allStarted;
     expect(selected).toHaveLength(18);
-    expect(all).toHaveLength(148);
+    expect(all).toHaveLength(149);
     expect(selected[0]).toMatchObject({id:record,author:"owner",revision:2,competing_evidence:true,owner_evidence:true});
     expect(selected.every((row:{subject:string}) => row.subject === value.subject)).toBe(true);
     expect(await call(2,"cafe_knowledge",measuredQuery)).toEqual([]);
