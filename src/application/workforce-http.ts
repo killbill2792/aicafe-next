@@ -83,7 +83,7 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
     const existing = await workforce.agents.routine(scheduleId);
     if (existing.target.type !== "existing_session") throw new AccessError(404, "Routine unavailable.");
     const sessionId = existing.target.session_id;
-    await workforce.verifyRoutineSession(current, sessionId);
+    const session = await workforce.verifyRoutineSession(current, sessionId);
     if (request.method === "DELETE") {
       await workforce.agents.deleteRoutine(existing.id);
       return new Response(null, { status: 204, headers: noCache });
@@ -95,13 +95,10 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
         z.object({ operation: z.literal("edit"), schedule: routine }),
       ]));
       if (update.operation === "resume") {
-        if (workforce.nativeLearning) {
-          const session = await workforce.agents.session(sessionId);
-          await workforce.restoreNativeLearning(current, session, async () => {
-            if (!await workforce.store.authorizedEmployee(owner, employee.id, connection)) throw new AccessError(403, "Employee authority changed.");
-          });
-        }
-        return json(routineSummary(await workforce.agents.resumeRoutine(existing.id)));
+        const binding = await workforce.restoreNativeLearning(current, session, async () => {
+          if (!await workforce.store.authorizedEmployee(owner, employee.id, connection)) throw new AccessError(403, "Employee authority changed.");
+        });
+        return json(routineSummary(await workforce.agents.resumeRoutine(existing.id, binding)));
       }
       if (update.operation === "pause") return json(routineSummary(await workforce.agents.pauseRoutine(existing.id)));
       const { type, instructions, ...timing } = update.schedule;

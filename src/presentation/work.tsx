@@ -21,7 +21,8 @@ export function useWorkRows() {
       : p.kind === "approval" ? "Waiting for your approval to continue" : "Waiting for your answer";
     rows.push({ key: "p" + pendingKey(p), s: "needs", title: pendingTitle(p), why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
   }
-  for (const c of data.conversations) {
+  // Work spans employees and session types; the shared catalog order is not recency.
+  for (const c of data.conversations.toSorted((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0))) {
     // The shared decision list alone identifies owner-required actions.
     // Session requires_action also covers non-human work such as environments.
     const waiting = [...actionable, ...pausedDecisions].some(p => p.conversationId === c.id);
