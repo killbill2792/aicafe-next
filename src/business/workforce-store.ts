@@ -54,7 +54,7 @@ export type CafeKnowledgeInput = Learning & {
   status?: KnowledgeStatus;
   role?: string;
 };
-export type KnowledgeKind = "fact" | "decision" | "playbook";
+export type KnowledgeKind = "fact" | "decision" | "playbook" | "source";
 export type KnowledgeStatus = "proposed" | "confirmed" | "contradicted";
 export type CafeKnowledgeQuery = { subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };

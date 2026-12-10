@@ -54,13 +54,13 @@ it("preserves explicitly configured native memory and history stores across fres
 
 it("places the exact reviewed professional guidance files in every employee session's instructions", () => {
   const hashes: Record<string,string> = {
-    "cafe-experiential-learning/SKILL.md": "971ebc0e31e25084da2773ee9712d28624a3f54cab8fea2a29f0e4183748d890",
+    "cafe-experiential-learning/SKILL.md": "5e9e730e4be8adae8074355008159b2c36bf3c5fc021dc3a6e3e3ad9f2fb6e0c",
     "cafe-finance/SKILL.md": "2384b5e144c702c6ef71d6beb067a8419ac2bde4c2fd7807ee2fd58bb6512a1e",
     "cafe-general-management/SKILL.md": "1f9becef5b030d78b6ee62c53e7d171737ef3902e3bbc5d34cf67e0406a0d54e",
     "cafe-operations/SKILL.md": "f28e5a7af35704718a0bdb3675957ac58811c338dff9a5dbad5e88c87b1d597f",
-    "cafe-operations/references/cafe-activities-and-methods.md": "55837fc47005f2f12563f5084f533f4bafc2283f20770d7e8a96f3aa34799a71",
-    "cafe-operations/references/foodon-source.md": "566f4cefceabb96ead5521f35357434a93a57e102e9e303aa412eb1b162bdf59",
-    "cafe-operations/references/foodon-v2025-02-01.tsv": "bd7b741d8047ea7e1a3529c14b082fd706384471d6248e4d6ece15aad11080c9",
+    "cafe-operations/references/cafe-activities-and-methods.md": "7b1336c86a2fc8d416a658121eb2794fb3999d4de2b326bdf34d557fedeb8cf1",
+    "cafe-operations/references/foodon-source.md": "e6661f7057bf58f3f7a6ada8c14dd672bf41281f65610c5ab9bd4ac512bb1253",
+    "cafe-operations/references/foodon-v2025-02-01.tsv": "262098d4b2b783c1c96c2ad0adb01433571d0bd50a4c4a98769bceabe92c0d23",
     "cafe-people-management/SKILL.md": "b0f60b5b779b29c165493eb64dc090344bad00200741fca2e6df0fd8427d69d3",
     "cafe-revenue-growth/SKILL.md": "a48dbfba5ff814f614c5ea760869136dd58f50f1e9efbb33a7e653be27ddf33d",
   };
@@ -117,6 +117,12 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   const ranked = workingContext([], [...records, freezer], "Finance Manager", now, 12_000, [], [freezer, records[3]]);
   const order = ranked.split("\n").slice(1).map(line => JSON.parse(line.replace("- café knowledge: ", "")).subject);
   expect(order).toEqual(["Freezer", "Close", "Supplier", "Bank timing", "Old price"]);
+  // Where the café keeps things is standing knowledge, recalled with playbooks ahead of other facts;
+  // an entry found both by search and through a shared link appears once.
+  const recipes = entry({ subject: "Recipes", lesson: "Kept in the Kitchen spreadsheet", kind: "source" });
+  const mapped = workingContext([], [...records, recipes], "Finance Manager", now, 12_000, [], [freezer, freezer]);
+  expect(mapped.split("\n").slice(1).map(line => JSON.parse(line.replace("- café knowledge: ", "")).subject))
+    .toEqual(["Freezer", "Close", "Recipes", "Supplier", "Bank timing", "Old price"]);
   const small = workingContext([], [entry({ lesson: "a".repeat(400) }), entry({ lesson: "b".repeat(400) })], "Finance Manager", now,
     workingContextHeader.length + 1100);
   expect(small).toContain("a".repeat(400));

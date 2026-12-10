@@ -2,7 +2,7 @@
 
 Source: Food Ontology (FoodOn), release [v2025-02-01](https://github.com/FoodOntology/foodon/releases/tag/v2025-02-01), immutable commit `9e189e6fa6e5d9ba20dde5885f21d356eddb35ea`. [CC BY 4.0](https://github.com/FoodOntology/foodon/blob/9e189e6fa6e5d9ba20dde5885f21d356eddb35ea/LICENSE.txt), [license terms](https://creativecommons.org/licenses/by/4.0/). Attribution: FoodOn contributors.
 
-The café-oriented projection selects 27 source concepts for coffee beans, roasting, grinding, espresso/coffee drinks, cow milk, alternative milks, tea, syrups and bakery products, plus their available immediate named parent concepts (42 rows total). It replaces the earlier general food-process sample. The exact release sources are:
+The café-oriented projection selects 55 source concepts for coffee beans, roasting, grinding, espresso/coffee drinks, cow milk, skim milk, evaporated milk, creams, alternative milks, tea, syrups, sugars, honey, chocolate and cocoa, vanilla, spices (cardamom, cinnamon, ginger, clove), water, ice cream and bakery, sandwich and bread products, plus their available immediate named parent concepts (83 rows total). It replaces the earlier general food-process sample. The exact release sources are:
 
 - [foodon_product_import.ofn](https://github.com/FoodOntology/foodon/blob/9e189e6fa6e5d9ba20dde5885f21d356eddb35ea/src/ontology/imports/foodon_product_import.ofn) (blob `6e0bdd3e624b26d61382c48a4b5416ecb883981e`).
 - [robot_food_process.ofn](https://github.com/FoodOntology/foodon/blob/9e189e6fa6e5d9ba20dde5885f21d356eddb35ea/src/ontology/imports/robot_food_process.ofn) (blob `62e6c1734599861d5bdfe37ca985ce28b5ae38c0`).

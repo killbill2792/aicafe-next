@@ -183,6 +183,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(process.env.AICAFE_TEST_PGMQ_SQL, "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261209010000_workforce_native_colleague_messages.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261211000000_cafe_knowledge_learning_state.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261212000000_cafe_knowledge_source_kind.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -621,6 +622,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 1, replacement: { ...decided, status: "confirmed", source: "synthetic stock count; no stock-out on Friday" } }))
       .toMatchObject({ revision: 2, kind: "decision", status: "confirmed", role: "Operations" });
     expect(await call(3,"remember_cafe_knowledge",{ id: randomUUID(), ...decided, status: "trusted" })).toHaveProperty("error");
+    // Where the café keeps a kind of information is a source entry, linked to the exact location.
+    expect(await call(3,"remember_cafe_knowledge",{ id: randomUUID(), subject: "synthetic-source:recipes", topic: "Recipe records",
+      lesson: "Kept in the Kitchen spreadsheet", source: "synthetic owner answer", effectiveFrom: "2026-01-03", kind: "source",
+      links: [{ from: { system: "aicafe-vocabulary", scope: "cafe", kind: "thing", id: "recipe" }, relation: "is_kept_in",
+        to: { system: "synthetic-sheets", scope: businessId, kind: "spreadsheet", id: "kitchen" } }] }))
+      .toMatchObject({ kind: "source", status: "proposed" });
+    expect(await call(3,"remember_cafe_knowledge",{ id: randomUUID(), ...decided, kind: "rumour" })).toHaveProperty("error");
     // A changed replacement without a stated status is a new proposal, not inherited confirmation.
     expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 2, replacement: { ...decided, lesson: "Order 30 L next time" } }))
       .toMatchObject({ revision: 3, status: "proposed" });
@@ -670,7 +678,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const all = await call(3,"cafe_knowledge",{asOf:query.asOf});
     const allMs = performance.now()-allStarted;
     expect(selected).toHaveLength(18);
-    expect(all).toHaveLength(149);
+    expect(all).toHaveLength(150);
     expect(selected[0]).toMatchObject({id:record,author:"owner",revision:2,competing_evidence:true,owner_evidence:true});
     expect(selected.every((row:{subject:string}) => row.subject === value.subject)).toBe(true);
     expect(await call(2,"cafe_knowledge",measuredQuery)).toEqual([]);

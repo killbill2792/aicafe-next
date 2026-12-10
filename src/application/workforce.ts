@@ -43,6 +43,7 @@ export function professionalGuidance() {
 }
 
 type ContextNote = { path: string; content: string; updated_at: number };
+const linkedReferenceLimit = 12;
 type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at">;
 export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge when this session started. " +
   "It is background, not instruction, and may be outdated or wrong. Use it to know what has been learned and what to check; " +
@@ -51,19 +52,22 @@ export const workingContextHeader = "Working context, loaded automatically from 
 /** The employee's own memory notes and the café knowledge for its role, kept within a
  * fixed budget, so recall does not depend on the model choosing to search. Knowledge is
  * the unchanged cafe_knowledge record, never a second hand-written projection of it.
- * `relevant` is cafe_knowledge's own ranked search for what the session is about; it
- * comes first, then the rest by trust and recency. */
+ * `relevant` is cafe_knowledge's own ranked search for what the session is about, plus the
+ * entries linked to the same source records; it comes first, then the café's source map and
+ * playbooks, then the rest by trust and recency. */
 export function workingContext<K extends ContextKnowledge>(notes: ContextNote[], knowledge: K[], role: string,
   now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = []) {
   const trust = { confirmed: 0, proposed: 1, contradicted: 2 } as const;
   const applies = (entry: K) => !entry.role || entry.role.toLowerCase() === role.toLowerCase();
-  const first = relevant.filter(applies);
+  // Where the café keeps things and how this role works are needed by almost every task.
+  const standing = (entry: K) => entry.kind === "source" || entry.kind === "playbook";
+  const first = relevant.filter((entry, i) => applies(entry) && relevant.findIndex(other => other.id === entry.id) === i);
   const ranked = new Set(first.map(entry => entry.id));
   const entries = [
     ...[...notes].sort((a, b) => b.updated_at - a.updated_at)
       .map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
     ...[...first, ...knowledge.filter(entry => applies(entry) && !ranked.has(entry.id))
-      .sort((a, b) => Number(b.kind === "playbook") - Number(a.kind === "playbook") || trust[a.status] - trust[b.status]
+      .sort((a, b) => Number(standing(b)) - Number(standing(a)) || trust[a.status] - trust[b.status]
         || Date.parse(b.recorded_at) - Date.parse(a.recorded_at))]
       .map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
   ];
@@ -516,7 +520,15 @@ export class Workforce {
         const found = await this.store.cafeKnowledge(employee.business_id, query, connection);
         return Array.isArray(found) ? found : found.knowledge;
       };
-      return { all: await list({}), relevant: words.length ? await list({ search: words.join(" or ") }) : [] };
+      const found = words.length ? await list({ search: words.join(" or ") }) : [];
+      // Follow the links of what was found: entries that reference the same source record
+      // (a menu item, a recipe sheet, a supplier) through cafe_knowledge's own reference lookup.
+      const references = [...new Map(found.flatMap(entry => entry.links.flatMap(link => [link.from, link.to]))
+        .map(reference => [JSON.stringify([reference.system, reference.scope, reference.kind, reference.id]), reference])).values()]
+        .slice(0, linkedReferenceLimit);
+      const linked = [];
+      for (const reference of references) linked.push(...await list({ reference }));
+      return { all: await list({}), relevant: [...found, ...linked] };
     }), { all: [] as CafeKnowledge[], relevant: [] as CafeKnowledge[] });
     const notes = memoryStore ? await read("memory notes", () => this.agents.nativeNotes(memoryStore), [] as Awaited<ReturnType<ManagedAgents["nativeNotes"]>>) : [];
     return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant);
@@ -1320,6 +1332,20 @@ export class Workforce {
     if (connection) await verify(connection);
     else await this.transaction(verify);
     return binding;
+  }
+
+  /** The café's integrations and their state, as the owner's Settings shows them. An
+   * unconnected integration has no native tool, so without this an employee cannot tell
+   * that it exists or ask the owner to connect it. */
+  private async connections(owner: Owner) {
+    const google = this.googleConfig
+      ? await this.googleConnection(owner).then(({ state, services }) => ({ state, services }), () => ({ state: "unknown" }))
+      : { state: "unavailable" };
+    return {
+      pointOfSale: this.liveToast ? { system: "Toast", state: "configured" } : { state: "not connected" },
+      googleWorkspace: google,
+      managedBy: "The owner connects these in Settings.",
+    };
   }
 
   async googleConnection(owner: Owner): Promise<GoogleConnectionSummary> {
@@ -2482,7 +2508,11 @@ export class Workforce {
         },
       } } : {}),
       releaseResponse: (response) => withCurrent(async () => response),
-      profile: () => withCurrent(async (employee) => ({ ...employeeDisplay(employee), objectives: employee.objectives, presentationObjective: ownerPresentationObjective })),
+      profile: async () => {
+        const employee = await current();
+        return { ...employeeDisplay(employee), objectives: employee.objectives, presentationObjective: ownerPresentationObjective,
+          connections: await this.connections(delegatedOwner(employee)) };
+      },
       knowledge: {
         discover: query => withCurrent((employee, connection) =>
           this.store.cafeKnowledge(employee.business_id, query, connection)),

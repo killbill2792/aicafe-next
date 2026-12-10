@@ -13535,6 +13535,252 @@
           "after": "1fe105380ca8b199b8e822f1ade03ca0ca83b3da21df7f199c0811962b3b9508"
         }
       ]
+    },
+    {
+      "id": "source-learning-and-linked-recall-dec12",
+      "title": "Employees learn where the café keeps information, see unconnected integrations, ask the owner when blocked, and recall linked knowledge",
+      "owner": "application",
+      "necessity": "Unbiased live production test (Dec 11): asked 'How much does it cost us to make one Adeni tea?', the operations employee searched café knowledge and history, asked a colleague, scheduled a wait and stopped. It did not ask the owner where recipes are kept, did not use the hosted computer, and recorded nothing about where recipes live. Google was not connected, and an employee cannot see that: an unconnected integration has no native tool. Recall only matched words, so knowledge linked to the same source record (a recipe's ingredient supplier) was not recalled with it.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native session tools (prompt_user, hosted computer, automations, memory)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Reused unchanged: asking the owner, opening files and sites, follow-up routines and storage already exist. No native capability reports integrations that are configured for the owner but not attached to the session, so the existing employee_profile tool reports the same connection state the owner's Settings shows."
+        },
+        {
+          "name": "Palantir Ontology object and link types",
+          "reference": "https://www.palantir.com/docs/foundry/architecture-center/ontology-system",
+          "result": "Adopted the pattern without a new store: a system-neutral vocabulary of café things and relations in the existing reference file, and links between source identifiers in the existing cafe_knowledge links. Each café's mapping is learned by its employees, not configured by AI Cafe."
+        },
+        {
+          "name": "FoodOn release v2025-02-01",
+          "reference": "https://github.com/FoodOntology/foodon/releases/tag/v2025-02-01",
+          "result": "Extended the pinned projection with the café's real ingredient classes using the documented method; no new release or parser."
+        }
+      ],
+      "ownership": "Business database owns knowledge kinds including source entries, with immutable revisions. Application assembles the working context and reports connection state already owned by the Google connection receipt and Toast configuration. Provider owns sessions and tools. Git owns guidance, vocabulary and the FoodOn projection.",
+      "replacementImpact": "Additive: the kind check constraint gains 'source'; no table, service, dependency or paid infrastructure. Recall's playbook-first ordering is replaced by one standing-knowledge rule (sources and playbooks); link-following reuses the existing reference lookup. employee_profile gains connections. Legacy Supabase menu, recipe, ingredient and price tables remain unused by employees.",
+      "authorization": "Owner directive in session Dec 11: write the plan and build source learning, connection visibility, the blocked-then-ask cycle, the universal vocabulary and link-following recall at once, using native capabilities without parallel paths.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Working context: source entries recalled with playbooks ahead of other facts; an entry found by search and through a link appears once."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: a source entry with links is accepted; an unknown kind is rejected."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Real app build: a question about lattes recalls the latte recipe, then the supplier entry linked through the same ingredient ahead of the source map; the profile reports each integration's state and that the owner connects them in Settings."
+        },
+        {
+          "path": "lib/luna/workforce/foodon-reference.test.ts",
+          "observation": "83 FoodOn rows parse with valid identifiers; new ingredient classes and the vocabulary section are present."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "895e66c43e9e577458a6b82c9d694caeb387a6f33baa769c296f7f4cf4296816",
+          "after": "b1ffd366c689c8bcafdd707180c079f4e251d2d0297389c5dfbf9e03e63852cd"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "f353ea251a0d8de635249cd42e39fa76de837dc06fe92aa8acc26fa950d8706b",
+          "after": "4ab663f7ab72698f4abac63ffe111dc65c224da914bfe799e8368edc08758a47"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "460df3519977aa9c4e0bc564e2bcd194e171661e14764094578f5d7619bdbc0d",
+          "after": "a01374e92cb88facbabc6e7e301de5e1cbe8a2bfbb8f8659242b3f6fdf200dcb"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "7aa33eb09eaa63af849d60a6c1d7ca4b7c3a68e6e79d99d19769ffeef0dd4bcb",
+          "after": "f0e26ca4c0b692cbda4c3e15062895733e2b7577e905ed80e03eace4ae3f5828"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "8f63a35f0fb433df0430886d5f54c9c45ff3ede1e1c50aa48963f0297a5026ee",
+          "after": "0ea2dd18b7e80c2a0d7243087816f8694ab5290fd153da9fca557dc0cfc22994"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261212000000_cafe_knowledge_source_kind.sql",
+          "before": null,
+          "after": "6280da53c6df8e89ca38cca272600cf31f1b94a3bf74b6e5d0e0ee4dd79ad2f8"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261212000000_cafe_knowledge_source_kind.sql",
+          "before": null,
+          "after": "6280da53c6df8e89ca38cca272600cf31f1b94a3bf74b6e5d0e0ee4dd79ad2f8"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "2d53f0d8b43e3b0beed7f673d7e058530a83fc2272f70888f25aa06af372825b",
+          "after": "b72d173364aa1711c49f3b1f3b8d67bfba24734dafd6e81fe5accaf2c63c6d93"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "355ed6ba341f4e99e559cd10e3b781ae78255fb3fc3283555d10d279b02d4b3c",
+          "after": "13c5563fa802d3ad3cca73216333b9ffe4a8f54d468c9320074142c7a3a2fdff"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/cafe-activities-and-methods.md",
+          "before": "0a3aaa8dee685d3b13a319539ff546de6f11372c53047cbcf680a8cdd6391181",
+          "after": "dfe34e50070f6f016fb69b5f9fbc6ad09f2de55d7079c3b1fd77060c0de07908"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/cafe-activities-and-methods.md",
+          "before": "f8ec37fd296f51f990840cc160b8b6cac56514154e7ba7573402b55beb6745a7",
+          "after": "33162e017f913ec91544a3143ba3afa3d6d89e9b0f6ff92affb6f5e5421f3ec7"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
+          "before": "7a30fb30893408c0d6dee85a40c73ca44e97ae8a6a43988fac783100929b5ba9",
+          "after": "e737e786160b9fea515bc4380afee9903d557619c2b740819f8d86be34c2e2a7"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
+          "before": "88f270547fd0f7fdb8024d4554e37c10a28e9c9d7ea8181080f5084968af3de3",
+          "after": "7fc93ecad0fe0a34d157f50641cbb01ae67dbeb9e4e3f95f461964ba7f0b92cd"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/foodon-source.md",
+          "before": "9d853b49f89cfbf355302c6c0a014d61bec960b4fdbd37ca2f0b1416a39eb397",
+          "after": "62dc49878dcdd69917117e342908efb4947d45ca79df661bd2235e309375d281"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-source.md",
+          "before": "a273298bf1b7f8f6b71223e4d4d29077801fa3f4635c55074498d473dcf70286",
+          "after": "a5239d8877cd1eb537d7f5b57266e8297c534bef071dd1c32147e6911790b600"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-architecture-proposal-dec12",
+      "title": "Supporting change for the Dec 12 source learning: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 source learning decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "bfde6f6b5bd1689ea0d30ddd1b7e4b41429bb2442829492e239cd9c8fe02208e",
+          "after": "66d11f022dc00ff494de1e8904d9480f449d652d35b882c71f6420f27ef511de"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-artifact-dec12",
+      "title": "Supporting change for the Dec 12 source learning: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 source learning decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "bfde6f6b5bd1689ea0d30ddd1b7e4b41429bb2442829492e239cd9c8fe02208e",
+          "after": "66d11f022dc00ff494de1e8904d9480f449d652d35b882c71f6420f27ef511de"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-foodon-reference-test-ts-artifact-dec12",
+      "title": "Supporting change for the Dec 12 source learning: lib/luna/workforce/foodon-reference.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 source learning decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/foodon-reference.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/foodon-reference.test.ts",
+          "before": "52426970cddee718b23f0975e2b58cb4658855fc99ec992525ca1f3251aa4080",
+          "after": "ec7e31065c75e208a8b7aff66ac85d37e114852005f1234d1f6ada831b4cf871"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec12",
+      "title": "Supporting change for the Dec 12 source learning: lib/luna/workforce/native-skills.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 source learning decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "b4e52bca59362460fe3053fd246660913be09a1f868150d1c5152bd8833c788a",
+          "after": "d627e1ad9723b31a0f4a080e982d9b28328d8d24848aba6b649d1afbd46574d0"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec12",
+      "title": "Supporting change for the Dec 12 source learning: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 source learning decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "1330a98e8ae248952460a359c3c0fd8095e659fba27e5b376b874532431285ef",
+          "after": "2fb8a2222d6701a67210a4696c925cbe9115895d5ed96f6e6c3a3892f569a29a"
+        }
+      ]
+    },
+    {
+      "id": "nm-tests-cognitive-learning-disposable-learning-cjs-artifact-dec12",
+      "title": "Supporting change for the Dec 12 source learning: tests/cognitive-learning/disposable-learning.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 12 source learning decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "ba398b93798b3bc8380818c5d5507405d7fd8e3001d3b41cad07d4ad65e39436",
+          "after": "20d26371b143bbb186356b3b77c0ec56925edd5927a5b6583ecc705c6591b818"
+        }
+      ]
     }
   ]
 }
