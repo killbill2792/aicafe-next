@@ -4,6 +4,12 @@ export type MessagePart =
   | { type: "input_text" | "output_text"; text: string }
   | { type: "input_image"; image_url: string };
 
+/** Owner-visible view of a verified native colleague delivery receipt. */
+export type ConversationColleagueMessage = {
+  messageId:string; senderId:string; senderName:string; recipientId:string; recipientName:string;
+  message:string; replyTo?:string; status:"queued"|"submitted"|"delivered"|"rejected"|"uncertain"|"replied";
+};
+
 export type ConversationMessage = {
   type: "message";
   id: string;
@@ -12,6 +18,7 @@ export type ConversationMessage = {
   status: ItemStatus;
   content: MessagePart[];
   phase: "commentary" | "final_answer" | null;
+  colleague?: ConversationColleagueMessage;
 };
 
 export type ConversationItem =
@@ -35,6 +42,7 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
   recipient_agent_id?: string;
   recipient_agent_ids?: string[];
   messages?: ConversationMessage[];
+  colleague?: ConversationColleagueMessage;
 } & Record<string, unknown>;
 
 export type OwnerPrompt = NativeTraceItem & {
@@ -44,7 +52,7 @@ export type OwnerPrompt = NativeTraceItem & {
   arguments: Record<string, unknown>;
 };
 
-export type ConversationArtifact = { id: string; turnId: string; name: string; size: number };
+export type ConversationArtifact = { id: string; turnId: string; name: string; size: number; createdAt?: number };
 
 /** Customer-safe error information supplied by OpenAI, without an error-code allowlist. */
 export type NativeExecutionError = { code?: string | null; message: string; type?: string; param?: string | null };
@@ -91,9 +99,9 @@ export type ConversationHistory = {
 
 /** Native required_actions is authoritative for blocking prompts. Older async sessions retain their original lifecycle. */
 export function pendingPrompt(item: ConversationItem, activeTurnId: string | undefined, actions?: ConversationHistory["promptActions"]): item is OwnerPrompt {
-  return item.type === "function_call" && item.name === "prompt_user" && item.status === "completed"
+  return item.type === "function_call" && item.name === "prompt_user"
     && !!item.call_id && !!item.arguments && item.output === undefined
-    && (actions !== undefined ? actions.some(action => action.callId === item.call_id && action.turnId === item.turn_id) : item.turn_id === activeTurnId);
+    && (actions !== undefined ? actions.some(action => action.callId === item.call_id && action.turnId === item.turn_id) : item.status === "completed" && item.turn_id === activeTurnId);
 }
 
 /** Pure browser preview may return only while its native call is still live.

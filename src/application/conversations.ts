@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
-import type { Owner } from "../business/workforce-store";
+import type { Owner, ColleagueReceipt } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
@@ -119,9 +119,12 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
       return { ...native, title: item.title, ...(hosted && item.output?.type === "computer_screenshot" &&
         /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.output.image_url) ? { screenshot: item.output.image_url } : {}) };
     case "computer_use_approval_request":
+      // Historical browser-authentication records expose origin and reason, not values.
+      return { ...native, request_id: item.request_id, approvalOrigin: item.request.credential_origin,
+        approvalReason: item.request.reason };
     case "computer_use_approval_request_result":
-      // Credential-free history metadata only; form values never enter a transcript.
-      return { ...native, request_id: item.request_id };
+      // Explicit whitelist: never serialize fields, secrets, or the whole native response.
+      return { ...native, request_id: item.request_id, approvalAction: item.response.action };
     case "create_subagent_call":
       return { ...native, agent_id: item.agent_id, model: item.model, reasoning_effort: item.reasoning_effort,
         content: item.content.filter((part) => part.type === "output_text") };
@@ -140,10 +143,59 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
   }
 }
 
+// The native input envelope is only a candidate, never evidence of identity.
+const colleaguePrefix="AI Cafe colleague message (not owner authorization):\n";
+function colleagueEnvelope(item:ConversationItem) {
+  if(item.type!=="message"||item.role!=="user"||item.content.length!==1) return;
+  const part=item.content[0];
+  if(part?.type!=="input_text"||!part.text.startsWith(colleaguePrefix)) return;
+  return object(parsed(part.text.slice(colleaguePrefix.length)));
+}
+function outgoingColleague(item:ConversationItem) {
+  if(item.type!=="mcp_call"||item.server_label!=="aicafe"||item.name!=="message_coworker"||item.status!=="completed"||item.failed) return;
+  const args=item.arguments, result=object(item.output);
+  // A reused request ID on a failed or mismatched invocation is not a receipt.
+  return typeof args?.requestId==="string"&&typeof args.employeeId==="string"&&
+    result?.messageId===args.requestId.toLowerCase()&&result.employeeId===args.employeeId.toLowerCase()?args:undefined;
+}
+type ReadColleagueReceipts=(outgoing:string[],incoming:string[])=>Promise<ColleagueReceipt[]>;
+export async function projectColleagueMessages(items:ConversationItem[],read:ReadColleagueReceipts) {
+  const outgoing=items.flatMap(item=>{const args=outgoingColleague(item);return typeof args?.requestId==="string"?[args.requestId.toLowerCase()]:[];});
+  const incoming=items.filter(item=>colleagueEnvelope(item)).map(item=>item.id);
+  if(!outgoing.length&&!incoming.length) return items;
+  const receipts=await read(outgoing,incoming);
+  const projected=items.map(item=>{
+    const envelope=colleagueEnvelope(item);
+    if(item.type==="message"&&envelope) {
+      const receipt=receipts.find(r=>r.direction==="incoming"&&r.status==="delivered"&&r.nativeItemId===item.id&&
+        r.messageId===envelope.messageId&&r.senderId===object(envelope.from)?.id);
+      if(receipt&&typeof envelope.message==="string") return {...item,colleague:{messageId:receipt.messageId,
+        senderId:receipt.senderId,senderName:receipt.senderName,recipientId:receipt.recipientId,recipientName:receipt.recipientName,
+        message:envelope.message,status:receipt.status,...(typeof envelope.replyTo==="string"?{replyTo:envelope.replyTo}:{})}};
+    }
+    const args=outgoingColleague(item);
+    if(item.type==="mcp_call"&&args&&typeof args.message==="string"&&typeof args.requestId==="string"&&typeof args.employeeId==="string") {
+      const receipt=receipts.find(r=>r.direction==="outgoing"&&r.messageId===String(args.requestId).toLowerCase()&&r.recipientId===String(args.employeeId).toLowerCase());
+      if(receipt) return {...item,colleague:{messageId:receipt.messageId,senderId:receipt.senderId,senderName:receipt.senderName,
+        recipientId:receipt.recipientId,recipientName:receipt.recipientName,message:args.message,status:receipt.status,
+        ...(typeof args.replyTo==="string"?{replyTo:args.replyTo}:{})}};
+    }
+    return item;
+  });
+  // A reply is proven only by its separately delivered native input and original ID.
+  return projected.map(item=>{
+    if(item.type!=="mcp_call"||!item.colleague) return item;
+    const original=item.colleague;
+    const replied=projected.some(candidate=>candidate.type==="message"&&candidate.colleague?.replyTo===original.messageId&&
+      candidate.colleague.senderId===original.recipientId&&candidate.colleague.recipientId===original.senderId);
+    return replied?{...item,colleague:{...original,status:"replied" as const}}:item;
+  });
+}
+
 
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
-  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>> },
+  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>>; colleagueReceipts?:ReadColleagueReceipts },
 ): Promise<ConversationHistory> {
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
@@ -169,7 +221,7 @@ export async function conversationHistory(
   }
   if (session.environment.type === "openai_hosted") {
     for await (const file of workforce.agents.artifacts(id, signal)) {
-      files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes });
+      files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes, ...(Number.isFinite(file.created_at) ? { createdAt:file.created_at } : {}) });
     }
   }
   let latestTurn: ConversationTurn | undefined;
@@ -184,7 +236,7 @@ export async function conversationHistory(
   // Keep the provider's items and relationships intact. The native UI
   // converter consumes the same shape during streaming and saved history.
   const subagentTurns = Object.fromEntries([...agentsByTurn].filter((entry): entry is [string, string] => entry[1] !== null));
-  const items = messages;
+  const items = scope?.colleagueReceipts ? await projectColleagueMessages(messages,scope.colleagueReceipts) : messages;
   if (scope) {
     const peers = new Map<string, ConversationMessage[]>();
     for (const item of items) {
@@ -294,6 +346,7 @@ const accessRefreshMs = 30_000;
 const streamLifetimeMs = 120_000;
 
 function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request) {
+  const readColleagueReceipts:ReadColleagueReceipts=(outgoing,incoming)=>workforce.withEmployeeRead(owner,employeeId,(_employee,connection)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
   const reader = new AbortController();
   const signal = AbortSignal.any([request.signal, reader.signal]);
   const encoder = new TextEncoder();
@@ -347,7 +400,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         // Subscribe before reading persisted state. The provider does not replay deltas.
         const stream = await workforce.agents.subscribe(id, signal);
         const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
-          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee) }),
+          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }),
           history => emit({ type: "aicafe.session.snapshot", history }));
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
@@ -413,12 +466,18 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
               }
             }
             if (visible.type === "agent.session.turn.item.done") complete.add(visible.item.id);
-            await workforce.withEmployeeRead(owner, employeeId, async () => emit(visible));
+            await workforce.withEmployeeRead(owner, employeeId, async (_employee,connection) => {
+              if ((visible.type==="agent.session.turn.item.added"||visible.type==="agent.session.turn.item.done") && visible.item.type!=="function_call_output") {
+                const [item]=await projectColleagueMessages([visible.item],(outgoing,incoming)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
+                if(item) { emit({...visible,item});return; }
+              }
+              emit(visible);
+            });
           }
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
             await workforce.withEmployeeEvidence(owner, employeeId,
-              (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee) }),
+              (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }),
               history => emit({ type: "aicafe.session.snapshot", history }));
           }
           if (event.type === "agent.session.failed" || event.type === "error") break;
@@ -530,7 +589,7 @@ export async function managedConversationRequest(request: Request, path: string[
           const page = await workforce.agents.environmentFiles(session.environment.id, new URL(request.url).searchParams.get("page") ?? undefined, request.signal);
           return json({ files: page.data.map(file => ({ path: file.path, size: file.size_bytes })), next: page.next ?? undefined });
         }
-        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer, mcpApps: native=>workforce.nativeMcpApps(native,employee) }));
+        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer, mcpApps: native=>workforce.nativeMcpApps(native,employee), colleagueReceipts:(outgoing,incoming)=>workforce.withEmployeeRead(owner,employee.id,(_current,connection)=>workforce.store.colleagueReceipts(owner,employee.id,session.id,outgoing,incoming,connection)) }));
         throw new AccessError(404, "Conversation unavailable.");
       }, request.signal);
     }

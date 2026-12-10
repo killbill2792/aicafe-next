@@ -145,7 +145,7 @@ jobs:
           export PATH="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1):$PATH"
           case "${{ matrix.suite }}" in
             chromium) node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs ;;
-            webkit) OWNER_APP_WEBKIT=1 node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --project mobile-webkit --grep "mobile composer remains|closes a native owner question|shows pause progress" ;;
+            webkit) OWNER_APP_WEBKIT=1 node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --project mobile-webkit --grep "mobile composer remains|closes a native owner question|shows pause progress|shipped composer glow" ;;
             on-demand) AICAFE_NATIVE_ON_DEMAND_HOSTED=1 OWNER_APP_OUTPUT=.next/owner-app-results/on-demand node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --grep "native on-demand hosted handoff" ;;
             *) exit 1 ;;
           esac
@@ -157,6 +157,7 @@ jobs:
           path: |
             .next/owner-app-screenshots
             .next/owner-app-results
+            dev/verification/.next/owner-app-results
           if-no-files-found: ignore
           retention-days: 14
   # Retain the existing owner-app check name and require every browser suite.
