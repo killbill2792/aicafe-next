@@ -11868,11 +11868,6 @@
           "after": "3fcb410f845d1a033b098263bf4caf148a94d63c95a68b72860f118aa4cedf0a"
         },
         {
-          "id": "artifact:src/application/workforce.ts",
-          "before": "299e6ea0b843800c9a25c5e79ac235dc746381de6e75801a96ef47a878a4633c",
-          "after": "9c1e36db8ebd547620840b0ead8144d17df4d4e17bd589c4eea6f31999dcdff7"
-        },
-        {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "f5c42763e5fb09c5d81081f5c97c9828ec9b64e94b06f259be239063e493f9e9",
           "after": "d5665327ec2fe5e9a04296b8aa6addbcc86caa34d99c9dc7c6321d7564dfafbb"
@@ -11886,11 +11881,6 @@
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
           "before": "62211c76a8fd84f2d5272a5f9bc85102434d1ffe6b9300700d487c3d571062a5",
           "after": "b2cf9ae054cf34913f221aa027b35593126f6a68b8c4ae8f958e4d3efc889ace"
-        },
-        {
-          "id": "native-capability-candidate:src/application/workforce.ts",
-          "before": "34dc383ee85263118681fa9a8bcf97af19a96e625afb26846d3c0040c24a3526",
-          "after": "a5b74c8d594052ada1e67171e3db9df3ec387c45f062d8e50da33388e42e5cc9"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
@@ -11963,6 +11953,62 @@
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "635d45551145ebf25aeace38bd0135a6cacb373348cacb76caf63edf2540ad52",
           "after": "06ddad463ff61389489e77580d342ea8516ada4a77c21773cb7845f3ab233dad"
+        }
+      ]
+    },
+    {
+      "id": "native-uuid-v5-receipt-parity-dec9",
+      "title": "Retire hand-coded deterministic UUIDv5 without changing persistent receipt identity",
+      "owner": "application",
+      "disposition": "material",
+      "necessity": "Exact 56da4552 all 11 development jobs/287 tests and independent review passed, but CodeQL check 148819740434 reported one high alert. Isolated read-only native CLI 2.27.6 analysis of same exact source (run 48451878984) reproduced js/weak-cryptographic-algorithm at existing workforce.ts:101 createHash(sha1). That function is byte-identical in prior main and used only for deterministic persisted UUIDv5 identities, not authentication. Changing to SHA256/random IDs would break idempotent owner/employee/native receipts and risk duplicate effects. RFC 9562 mandates SHA-1 for v5; Node 26.14.0 randomUUID/v7 cannot generate name-based IDs. Existing ExcelJS transitive uuid@8.3.2 is deprecated; use maintained pinned uuid 14.0.2 (MIT, no extra dependencies).",
+      "ownership": "Application owns owner-scoped receipt identity and authorization. Maintained uuid.v5 owns name-based UUID generation only; existing HMAC-SHA256 authorization, digest, receipt constraints and native execution remain unchanged.",
+      "replacementImpact": "Replace the entire handwritten SHA-1/version/variant/format algorithm with one maintained v5 call using original namespace bytes/name. Preserve every historical ID. No fallback or data migration, no CodeQL suppression or change to required checks. ExcelJS's unchanged transitive UUID8 remains its own dependency, not a second AI Cafe ID derivation. npm-generated lock delta only.",
+      "authorization": "Owner requested complete PR70 verification/security repair, native-first replacement and preservation of prior outcomes; one maintained no-cost standard implementation justified by actual security gate and native gap.",
+      "capabilities": [
+        "identity-and-session-mapping"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "RFC 9562 section 5.5 UUIDv5 and maintained uuid 14.0.2",
+          "reference": "https://www.rfc-editor.org/rfc/rfc9562.html#section-5.5",
+          "result": "Current official RFC and upstream release https://github.com/uuidjs/uuid/releases/tag/v14.0.2 verified Dec 9; actual Node 26.14.0 npm resolution and 24 legacy-v5 parity vectors (all pass) in isolated run 48452336546. Pinned package integrity from actual registry, supports Uint8Array namespace and identical UTF-8 names."
+        },
+        {
+          "name": "Node 26.14.0 native crypto.randomUUID/randomUUIDv7",
+          "reference": "https://nodejs.org/api/crypto.html",
+          "result": "Random/time-based IDs cannot preserve existing v5 IDs. Retain HMAC-SHA256 native auth separately; no replacement of security authorization."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "One uuid.v5 path replaces the direct weak-hash operation; exact same legacy namespace byte sequence and name, identity only. All other #70 scope fixes retained. Actual security check and final CI required; no claim the alert is cleared until rerun."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing standing-routine compatibility regression independently derives the historical ID and exercises same routine/resume/receipt, preventing a changed algorithm from creating a duplicate. Actual isolated npm parity probe 24/24 against old algorithm. Existing authorization and native delivery tests retained."
+        },
+        {
+          "path": "package-lock.json",
+          "observation": "Actual npm-generated lock entries captured from isolated run 48452336546; preserve required ExcelJS transitive version and pin maintained direct uuid. No workflow on diagnostic branch will merge."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "299e6ea0b843800c9a25c5e79ac235dc746381de6e75801a96ef47a878a4633c",
+          "after": "43fe5755a7ccd05b52c9122099bd924429be914609fc70325d295bed82eb7f03"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "18882bff066578461b2d73bf80de922123a3b4a2d6fab5e2410d53b4bf10cc14",
+          "after": "1c79a836bd7519defcc446180b4d9fac0415adf693ed1fec9f816101987c0f50"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "6e6cb61e22fb44057a9a9c1df8ca73d714eb870c37dc586af0fb141cca94e74a",
+          "after": "70ff379522d5e8dc23f00cf9d3ffcf4b6ed7d8158de0068e2ce641ad1a674df8"
         }
       ]
     }
