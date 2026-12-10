@@ -649,7 +649,7 @@ export class WorkforceStore {
        select business_id,id,revision+1,contributor_id,contributor_kind,$3,$4,
          coalesce($6,subject),coalesce($7,topic),coalesce($8,lesson),coalesce($9,source),
          coalesce($10::text[],concept_ids),coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,$13,
-         coalesce($14::jsonb,links),coalesce($15,kind),coalesce($16,case when $4='owner' then 'confirmed' else status end),coalesce($17,role)
+         coalesce($14::jsonb,links),coalesce($15,kind),coalesce($16,status),coalesce($17,role)
        from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and revision=$5 and not retired
          and ($4='owner' or (author='employee' and contributor_kind='employee' and contributor_id=$3))
@@ -659,7 +659,10 @@ export class WorkforceStore {
       [businessId,id,actor.id,actor.kind,revision,value?.subject ?? null,value?.topic ?? null,
         value?.lesson ?? null,value?.source ?? null,value ? value.conceptIds ?? [] : null,
         value?.effectiveFrom ?? null,value?.effectiveUntil ?? null,!value,
-        value ? JSON.stringify(value.links ?? []) : null,value?.kind ?? null,value?.status ?? null,value?.role ?? null],
+        value ? JSON.stringify(value.links ?? []) : null,value?.kind ?? null,
+        // A replacement is new evidence: owner corrections are confirmed; an employee's replacement is a
+        // proposal unless it states an evidence-backed status. Retirement keeps the last status.
+        value ? value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed") : null,value?.role ?? null],
     )).rows[0];
   }
 

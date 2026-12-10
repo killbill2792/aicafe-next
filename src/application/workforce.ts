@@ -50,7 +50,7 @@ export const workingContextHeader = "Working context, loaded automatically from 
 /** The employee's own memory notes and the café knowledge for its role, labelled with
  * trust and age and kept within a fixed budget, so recall does not depend on the
  * model choosing to search. Playbooks and confirmed knowledge come first. */
-export function workingContext(notes: ContextNote[], knowledge: ContextKnowledge[], role: string, now = Date.now(), budget = 12_000) {
+export function workingContext(notes: ContextNote[], knowledge: ContextKnowledge[], role: string, now = Date.now(), budget = 12_000, unavailable: string[] = []) {
   const age = (ms: number) => {
     const days = Math.floor((now - ms) / 86_400_000);
     return days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
@@ -65,16 +65,19 @@ export function workingContext(notes: ContextNote[], knowledge: ContextKnowledge
       .map(entry => `- [${entry.kind}${entry.role ? ` for ${entry.role}` : ""}, ${entry.status}, ${entry.author === "owner" ? "from the owner" : "recorded by an employee"}, ${age(Date.parse(entry.recorded_at))}` +
         `${entry.competing_evidence ? ", conflicting evidence exists" : ""}] ${entry.subject}: ${entry.lesson} (source: ${entry.source})`),
   ];
-  if (!entries.length) return "";
+  const missing = unavailable.map(source => `(Your ${source} could not be loaded for this session; search it directly if needed.)`);
+  if (!entries.length && !missing.length) return "";
   const shown: string[] = [];
-  let used = workingContextHeader.length;
+  let used = workingContextHeader.length + missing.reduce((total, line) => total + line.length + 1, 0);
+  // Pack every entry that fits; an oversized entry must not hide shorter ones after it.
   for (const entry of entries) {
-    if (used + entry.length + 1 > budget) break;
+    if (used + entry.length + 1 > budget) continue;
     shown.push(entry);
     used += entry.length + 1;
   }
   const omitted = entries.length - shown.length;
-  return [workingContextHeader, ...shown, ...(omitted ? [`(${omitted} more entries are not shown; search your notes or cafe_knowledge for them.)`] : [])].join("\n");
+  return [workingContextHeader, ...shown, ...missing,
+    ...(omitted ? [`(${omitted} more entries are not shown; search your notes or cafe_knowledge for them.)`] : [])].join("\n");
 }
 
 // Versioned public reference records (skills/workforce/*/references), searched
@@ -489,20 +492,26 @@ export class Workforce {
     }
   }
 
-  /** Read-only: a failed read leaves the session without auto-loaded context rather than blocking work. */
+  /** Read-only and per source: a failed read is named in the context and never blocks the session or the other source. */
   private async loadWorkingContext(employee: Employee, memoryStore: string | undefined,
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>) {
-    try {
-      const knowledge = await this.transaction(async connection => {
+    const unavailable: string[] = [];
+    const read = async <T,>(source: string, load: () => Promise<T>, empty: T) => {
+      try { return await load(); } catch (error) {
+        console.error("Working context source unavailable", { employee: employee.id, source, error: error instanceof Error ? error.name : "unknown" });
+        unavailable.push(source);
+        return empty;
+      }
+    };
+    const knowledge = await read("shared café knowledge", async () => {
+      const found = await this.transaction(async connection => {
         await verifyRequester(connection);
         return this.store.cafeKnowledge(employee.business_id, {}, connection);
       });
-      const notes = memoryStore ? await this.agents.nativeNotes(memoryStore) : [];
-      return workingContext(notes, Array.isArray(knowledge) ? knowledge : knowledge.knowledge, employee.role);
-    } catch (error) {
-      console.error("Working context unavailable", { employee: employee.id, error: error instanceof Error ? error.name : "unknown" });
-      return "";
-    }
+      return Array.isArray(found) ? found : found.knowledge;
+    }, [] as CafeKnowledge[]);
+    const notes = memoryStore ? await read("memory notes", () => this.agents.nativeNotes(memoryStore), [] as Awaited<ReturnType<ManagedAgents["nativeNotes"]>>) : [];
+    return workingContext(notes, knowledge, employee.role, Date.now(), 12_000, unavailable);
   }
 
   private async sessionInstructions(employee: Pick<Employee, "name" | "role" | "objectives">) {

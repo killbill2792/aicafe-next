@@ -621,6 +621,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 1, replacement: { ...decided, status: "confirmed", source: "synthetic stock count; no stock-out on Friday" } }))
       .toMatchObject({ revision: 2, kind: "decision", status: "confirmed", role: "Operations" });
     expect(await call(3,"remember_cafe_knowledge",{ id: randomUUID(), ...decided, status: "trusted" })).toHaveProperty("error");
+    // A changed replacement without a stated status is a new proposal, not inherited confirmation.
+    expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 2, replacement: { ...decided, lesson: "Order 30 L next time" } }))
+      .toMatchObject({ revision: 3, status: "proposed" });
     expect((await admin.query("select status from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 and revision=2",[businessId,record])).rows)
       .toEqual([{status:"confirmed"}]);
     const grants = await admin.query("select has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','select,insert') as access, has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','update,delete') as mutation, has_table_privilege('aicafe_fixture_read','aicafe_workforce.cafe_knowledge','select') as reader");

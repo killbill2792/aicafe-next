@@ -116,4 +116,15 @@ it("auto-loads own notes and role-applicable café knowledge, labelled, trusted 
   expect(small).not.toContain("b".repeat(400));
   expect(small.endsWith("(1 more entries are not shown; search your notes or cafe_knowledge for them.)")).toBe(true);
   expect(workingContext([], [], "Finance Manager", now)).toBe("");
+  // An oversized first entry is skipped, not a reason to stop: later entries that fit still load.
+  const packed = workingContext([{ path: "huge.md", content: "x".repeat(20_000), updated_at: now / 1000 }],
+    [entry({ subject: "Correction", lesson: "Use 4°C", status: "confirmed", author: "owner" })], "Finance Manager", now);
+  expect(packed).toContain("Correction: Use 4°C");
+  expect(packed).not.toContain("x".repeat(100));
+  expect(packed).toContain("(1 more entries are not shown");
+  // A failed source is named; the other source still loads.
+  const partial = workingContext([], [entry({ subject: "Bank", lesson: "Late deposits" })], "Finance Manager", now, 12_000, ["memory notes"]);
+  expect(partial).toContain("Bank: Late deposits");
+  expect(partial).toContain("(Your memory notes could not be loaded for this session; search it directly if needed.)");
+  expect(workingContext([], [], "Finance Manager", now, 12_000, ["shared café knowledge"])).toContain("shared café knowledge could not be loaded");
 });

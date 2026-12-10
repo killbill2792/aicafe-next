@@ -13178,7 +13178,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "344db28f26280f762c9a7fd2e3f90e583a99240a0039352a5dd08627a10ef853",
-          "after": "23ec67ed35e9998264c0bf5c539ad239fd2865173d2a98e3359a40bfc9a3399e"
+          "after": "27f9e038747038695fe1810c297f5a680a3607469dc11dce9cd385d3d37fb02b"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -13188,17 +13188,17 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "c5eafc6530159846d2582da56c08c014b6ce73eee785907047d5e831597cf50b",
-          "after": "8bad4d3830f922f4cb4079f88336050711cbacf8843aaa7c143461203f788a94"
+          "after": "61ab343aa18b8c0a293bdee675d8f585b4468e389ab4e96301e2be994b9aa2b5"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "a23d58b5e5345620560540a1a25071d2df8a3c598b5cb7478cc41d7d33d2a570",
-          "after": "c718cde9e94f953edc12189d9a4df5d00ac8350629705db874a4bf31f0a81d12"
+          "after": "e1ad2c30d22f8f9cfab04c60364d418edd824e2419486d5870d8bfdb3acebcc5"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "92da3ab78dd2d452a555f9ff933690c6c15241adc7af954bcf527e4e859ec7d8",
-          "after": "9c9bbf1f884ebcb62398e466a1c0a94d252d237d61a12f091e6db2e4bbeecbfd"
+          "after": "0aca1c254d115f8aa18186f2e7083b58359c7bacf421564d93c9edbea0efac56"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -13303,7 +13303,7 @@
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "a85a5afa28c9a5d157c375c2feb54bc8c6767c4c6e9609d00c217d8b78577cfc",
-          "after": "7fce894d7e1d5464675cd330e75a04e5ae15e19d4ca562daffcc58f4c7ecda6e"
+          "after": "a3c2b51de24a27e79283ff1e8b85b652c2c46cb128844c6b0b3f41cf709423fe"
         }
       ]
     },
@@ -13323,7 +13323,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "4d5dbd2d3ffc3dbfa7ccccb97946a22acdbc9cf3a8bf4d5f326fe4a093f24532",
-          "after": "d0f6f3a3701763043b23858cc85b5bf5753cd87494a1318d088ad5f213b323b5"
+          "after": "0257fd99fccbc486cc27254c24802e3fdc0d6956ddf7e10c97f5aa4e8a538cea"
         }
       ]
     },
