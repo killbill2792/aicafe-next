@@ -28,7 +28,8 @@ export async function managedLifecycleRequest(request: Request, source: string) 
       }
       if (settled && (event?.type === "agent.session.action_required" || event?.type === "agent.session.idle" || event?.type === "agent.session.failed")) {
         if (!event.data?.id) throw new AccessError(400, "OpenAI session ID is missing.");
-        settled = await workforce.reconcileHostedTask(event.data.id);
+        if (event.type === "agent.session.idle") settled = await workforce.reconcileGoogleNativeSession(event.data.id);
+        if (settled) settled = await workforce.reconcileHostedTask(event.data.id);
         if (settled && event.type === "agent.session.action_required") settled = await workforce.reconcileRoutineAction(event.data.id);
         if (settled && event.type === "agent.session.idle") settled = await workforce.reconcileColleagueMessages({targetSessionId:event.data.id});
       }

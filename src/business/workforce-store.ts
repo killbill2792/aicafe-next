@@ -477,6 +477,17 @@ export class WorkforceStore {
     );
   }
 
+  /** Only retire a confirmed native resource reference after the owning provider
+   * positively confirms deletion. Never erase an uncertain dispatch receipt. */
+  async retireVaultReceipt(connection: PoolClient, request: WorkRequest, nativeId: string) {
+    if (request.kind !== "vault") throw new Error("Only a retired native Vault receipt is removable.");
+    return (await connection.query(
+      `delete from aicafe_workforce.work_requests where business_id=$1 and kind=$2
+        and requester_id=$3 and request_id=$4 and native_id=$5 and dispatched`,
+      [...requestKeys(request), nativeId],
+    )).rowCount === 1;
+  }
+
   async recordRequest(connection: PoolClient, request: WorkRequest, nativeId: string) {
     await connection.query(
       `update aicafe_workforce.work_requests set native_id = $5, dispatched = true,

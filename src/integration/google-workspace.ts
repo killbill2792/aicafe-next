@@ -1,0 +1,143 @@
+import { discoverAuthorizationServerMetadata, startAuthorization, exchangeAuthorization } from "@modelcontextprotocol/client";
+import type { AgentToolParam } from "openai/resources/beta/agents";
+import type { CredentialCreateParams } from "openai/resources/beta/agents/vaults/credentials";
+import { z } from "zod";
+
+const issuer = "https://accounts.google.com";
+const authorizationEndpoint = issuer + "/o/oauth2/v2/auth";
+const tokenEndpoint = "https://oauth2.googleapis.com/token";
+const userInfoEndpoint = "https://openidconnect.googleapis.com/v1/userinfo";
+const scope = (name: string) => "https://www.googleapis.com/auth/" + name;
+const gmail = scope("gmail.readonly");
+const drive = scope("drive.readonly");
+const events = scope("calendar.events.readonly");
+const calendars = scope("calendar.calendarlist.readonly");
+const identity = scope("userinfo.email");
+
+/** Docs and Sheets accept drive.readonly: no duplicate consent for these reads. */
+export const googleScopes = ["openid", identity, gmail, drive, events, calendars] as const;
+
+const readTools = {
+  gmail: { scope: gmail, tools: ["search_threads", "get_thread", "get_message"] },
+  drive: { scope: drive, tools: ["search_files", "get_file_metadata", "read_file_content", "list_recent_files", "list_file_revisions"] },
+  calendar: { scope: events, tools: ["list_events", "search_events"] },
+  sheets: { scope: drive, tools: ["get_values", "get_spreadsheet"] },
+  docs: { scope: drive, tools: ["read_doc"] },
+} as const;
+
+export type GoogleService = keyof typeof readTools;
+export const googleEndpoints = Object.fromEntries(Object.keys(readTools).map(service => ["google_" + service, "https://" + service + "mcp.googleapis.com/mcp/v1self"])) as Readonly<Record<string, string>>;
+export type GoogleOAuthConfig = { clientId: string; clientSecret: string; redirectUri: string };
+export type GoogleGrant = {
+  account: { sub: string; email: string };
+  scopes: string[];
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string;
+};
+
+/** Google, not AI Cafe, owns MCP schemas and execution. Only the permission boundary is selected here. */
+export function googleReadTools(scopes: readonly string[]) {
+  const granted = new Set(scopes);
+  return (Object.keys(readTools) as GoogleService[]).flatMap(service => {
+    const product = readTools[service];
+    const names: string[] = granted.has(product.scope) ? [...product.tools] : [];
+    if (service === "calendar" && granted.has(calendars)) names.push("list_calendars");
+    return names.length ? [{
+      service, serverLabel: "google_" + service,
+      endpoint: googleEndpoints["google_" + service], names,
+    }] : [];
+  });
+}
+
+function validateConfig(config: GoogleOAuthConfig) {
+  const redirect = new URL(config.redirectUri);
+  if (!config.clientId || !config.clientSecret || redirect.protocol !== "https:" ||
+      redirect.username || redirect.password || redirect.hash || redirect.search) {
+    throw new Error("Google OAuth is not configured.");
+  }
+  return redirect;
+}
+
+async function googleMetadata(fetchFn: typeof fetch) {
+  const metadata = await discoverAuthorizationServerMetadata(issuer, { fetchFn });
+  if (!metadata || metadata.issuer !== issuer || metadata.authorization_endpoint !== authorizationEndpoint ||
+      metadata.token_endpoint !== tokenEndpoint) throw new Error("Google authorization endpoints could not be verified.");
+  return metadata;
+}
+
+/** Use the installed MCP SDK's authorization URL and PKCE helper. Google requires its offline-access parameter. */
+export async function startGoogleConsent(config: GoogleOAuthConfig, state: string, fetchFn: typeof fetch = fetch) {
+  const redirectUrl = validateConfig(config);
+  if (!state) throw new Error("Missing owner authorization state.");
+  const metadata = await googleMetadata(fetchFn);
+  const result = await startAuthorization(issuer, {
+    metadata, clientInformation: { client_id: config.clientId }, redirectUrl,
+    scope: googleScopes.join(" "), state,
+  });
+  result.authorizationUrl.searchParams.set("access_type", "offline");
+  result.authorizationUrl.searchParams.set("prompt", "consent select_account");
+  // Do not merge an earlier potentially broader project grant into this read-only request.
+  result.authorizationUrl.searchParams.set("include_granted_scopes", "false");
+  return result;
+}
+
+const accountIdentity = z.object({ sub: z.string().min(1), email: z.email(), email_verified: z.literal(true) });
+
+/** Called only after the existing owner boundary has validated and consumed the matching state. */
+export async function exchangeGoogleConsent(config: GoogleOAuthConfig, code: string, codeVerifier: string, fetchFn: typeof fetch = fetch): Promise<GoogleGrant> {
+  const redirectUri = validateConfig(config);
+  if (!code || !codeVerifier) throw new Error("Missing Google consent response.");
+  const metadata = await googleMetadata(fetchFn);
+  const tokens = await exchangeAuthorization(issuer, {
+    metadata, clientInformation: { client_id: config.clientId, client_secret: config.clientSecret },
+    authorizationCode: code, codeVerifier, redirectUri, fetchFn,
+    // Google's web client authenticates in the token request body.
+    addClientAuthentication: (_headers, params) => {
+      params.set("client_id", config.clientId);
+      params.set("client_secret", config.clientSecret);
+    },
+  });
+  // Google returns the actual granted scopes, not necessarily every requested permission.
+  const scopes = [...new Set((tokens.scope ?? "").split(/\s+/).filter(Boolean))];
+  const allowed = new Set<string>([...googleScopes, "email"]);
+  if (!scopes.includes("openid") || (!scopes.includes(identity) && !scopes.includes("email")) ||
+      scopes.some(value => !allowed.has(value)) || !googleReadTools(scopes).length ||
+      tokens.token_type.toLowerCase() !== "bearer" || !tokens.access_token || !tokens.refresh_token ||
+      !tokens.expires_in || !Number.isFinite(tokens.expires_in) || tokens.expires_in <= 0) {
+    throw new Error("Google did not return a verified read-only offline grant.");
+  }
+  const response = await fetchFn(userInfoEndpoint, {
+    headers: { Authorization: "Bearer " + tokens.access_token }, cache: "no-store", redirect: "error",
+  });
+  if (!response.ok) throw new Error("Google account identity could not be verified.");
+  const account = accountIdentity.safeParse(await response.json());
+  if (!account.success) throw new Error("Google account identity could not be verified.");
+  return { account: { sub: account.data.sub, email: account.data.email }, scopes,
+    accessToken: tokens.access_token, refreshToken: tokens.refresh_token,
+    expiresAt: new Date(Date.now() + tokens.expires_in * 1000).toISOString() };
+}
+
+/** Native Vault credential parameters; caller must transfer these directly to Vault, never persist the grant. */
+export function googleCredentialParams(config: GoogleOAuthConfig, grant: GoogleGrant, owner: { businessId: string; userId: string }) {
+  return googleReadTools(grant.scopes).map(product => {
+    const params: CredentialCreateParams = {
+      name: "Google " + product.service,
+      metadata: { business_id: owner.businessId, owner_id: owner.userId, google_sub: grant.account.sub,
+        provider: "google", product: product.service },
+      auth: { type: "mcp_oauth", mcp_server_url: product.endpoint,
+        access_token: grant.accessToken, expires_at: grant.expiresAt,
+        refresh: { token_endpoint: tokenEndpoint, client_id: config.clientId, refresh_token: grant.refreshToken,
+          token_endpoint_auth: { type: "client_secret_post", client_secret: config.clientSecret } } },
+    };
+    return { ...product, params };
+  });
+}
+
+/** The credential ID must be verified against the corresponding native Vault endpoint and owner first. */
+export function googleSessionTool(product: ReturnType<typeof googleReadTools>[number], credentialId: string): Extract<AgentToolParam, { type: "mcp" }> {
+  if (!credentialId) throw new Error("Google credential has not been confirmed.");
+  return { type: "mcp", server_label: product.serverLabel, connection_origin: "service", required: false,
+    transport: { type: "http", server_url: product.endpoint }, credential_id: credentialId,
+    allowed_tools: product.names };
+}

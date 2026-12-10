@@ -1019,6 +1019,150 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(start(firstId, "12345678-1234-4234-8234-123456789ac7")).rejects.toMatchObject({ status: 404 });
   });
 
+  it("links one Google account, fences old consent, recovers the same environment and detaches recovered sessions", async () => {
+    const principal = { businessId, userId: "12345678-1234-4234-8234-123456789af1" };
+    const id = "12345678-1234-4234-8234-123456789af2";
+    const request = "12345678-1234-4234-8234-123456789af3";
+    const lostRequest = "12345678-1234-4234-8234-123456789af4";
+    await admin.query("insert into public.memberships values ($1, $2, 'owner', true)", [businessId, principal.userId]);
+    await store.lock(id, async connection => {
+      let employee = await store.reserve(connection, principal, id, { name: "Google reader", role: "Owner choice", objectives: "Read authorized documents", autonomous: false }, "fixture-grant");
+      employee = await store.providerReference(connection, employee, "agent_id", "google-fixture-agent");
+      await store.setState(connection, employee, "active");
+    });
+
+    const scopes = ["openid", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
+    const config = { clientId: "fixture-google", clientSecret: "fixture-secret", redirectUri: "https://cafe.test/api/workspace/google/callback" };
+    let exchanges = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/.well-known/")) return Response.json({
+        issuer: "https://accounts.google.com", authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+        token_endpoint: "https://oauth2.googleapis.com/token", jwks_uri: "https://www.googleapis.com/oauth2/v3/certs",
+        response_types_supported: ["code"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"],
+        code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["client_secret_post"],
+      });
+      if (url === "https://oauth2.googleapis.com/token") {
+        exchanges++;
+        return Response.json({ access_token: "fixture-access", refresh_token: "fixture-refresh", token_type: "Bearer", expires_in: 3600, scope: scopes.join(" ") });
+      }
+      if (url === "https://openidconnect.googleapis.com/v1/userinfo") return Response.json({ sub: "google-fixture-account", email: "owner@example.test", email_verified: true });
+      throw new Error("Unexpected Google fixture URL");
+    });
+    const vaults = new Map<string, any>(), credentials = new Map<string, any>(), sessions = new Map<string, any>();
+    const environments = new Map<string, string>(), messages = new Map<string, any[]>(), inputKeys = new Set<string>();
+    let environmentLost = true, sessionLost = false;
+    const publicTool = (tool: any) => tool.type === "mcp" && tool.transport?.headers
+      ? { ...tool, transport: { type: tool.transport.type, server_url: tool.transport.server_url } } : tool;
+    const client = new OpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async (request, init) => {
+        const url = new URL(String(request)), path = url.pathname, method = init?.method ?? "GET";
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        if (path === "/v1/vaults") {
+          if (method === "GET") return Response.json({ data: [...vaults.values()], has_more: false });
+          const vault = { id: "google-test-vault-" + (vaults.size + 1), metadata: body.metadata };
+          vaults.set(vault.id, vault); return Response.json(vault);
+        }
+        const vaultPath = path.match(/^\/v1\/vaults\/([^/]+)(?:\/credentials(?:\/([^/]+))?)?$/);
+        if (vaultPath) {
+          const vault = vaults.get(vaultPath[1]);
+          if (!vault) return Response.json({ error: { message: "Not found" } }, { status: 404 });
+          if (path.endsWith("/credentials")) {
+            if (method === "GET") return Response.json({ data: [...credentials.values()].filter(c => c.vault_id === vault.id), has_more: false });
+            const auth = body.auth.type === "mcp_oauth"
+              ? { type: "mcp_oauth", mcp_server_url: body.auth.mcp_server_url, refresh: { token_endpoint: body.auth.refresh.token_endpoint } }
+              : { type: "static_bearer", mcp_server_url: body.auth.mcp_server_url };
+            const credential = { id: "google-test-credential-" + (credentials.size + 1), vault_id: vault.id, metadata: body.metadata, auth };
+            credentials.set(credential.id, credential); return Response.json(credential);
+          }
+          if (vaultPath[2]) return Response.json(credentials.get(vaultPath[2]));
+          if (method === "DELETE") { vaults.delete(vault.id); return Response.json({ id: vault.id, deleted: true }); }
+          if (method === "POST") { vault.metadata = body.metadata; return Response.json(vault); }
+          return Response.json(vault);
+        }
+        if (path === "/v1/agents/environments" && method === "POST") {
+          const key = new Headers(init?.headers).get("idempotency-key")!;
+          const parameters = JSON.stringify(body);
+          if (environments.has(key)) expect(parameters).toBe(environments.get(key));
+          else environments.set(key, parameters);
+          if (environmentLost) { environmentLost = false; return Response.json({ error: { message: "Environment acknowledgement lost" } }, { status: 503 }); }
+          return Response.json({ id: "env_" + key.slice(-64), status: "pending" });
+        }
+        if (path === "/v1/agents/sessions") {
+          if (method === "GET") return Response.json({ data: [...sessions.values()], has_more: false });
+          const session = { id: "google-test-session-" + (sessions.size + 1), status: "idle", created_at: Math.floor(Date.now() / 1000),
+            metadata: body.metadata, vault_ids: body.vault_ids ?? [], agent: { ...body.agent, id: body.agent_id, tools: body.agent.tools.map(publicTool) },
+            environment: { type: "openai_hosted", id: body.environment.environment_id }, required_actions: [] };
+          sessions.set(session.id, session); messages.set(session.id, []);
+          if (sessionLost) { sessionLost = false; return Response.json({ error: { message: "Session acknowledgement lost" } }, { status: 503 }); }
+          expect(body.input).toBeUndefined();
+          return Response.json(session);
+        }
+        const sessionPath = path.match(/^\/v1\/agents\/sessions\/([^/]+)(?:\/(items|events))?$/);
+        if (sessionPath) {
+          const session = sessions.get(sessionPath[1]);
+          if (!session) return Response.json({ error: { message: "Not found" } }, { status: 404 });
+          if (sessionPath[2] === "items") return Response.json({ data: messages.get(session.id), has_more: false });
+          if (sessionPath[2] === "events") {
+            const key = new Headers(init?.headers).get("idempotency-key")!;
+            if (!inputKeys.has(key)) {
+              inputKeys.add(key);
+              expect(session.agent.tools.filter((t: any) => t.server_label?.startsWith("google_"))).toHaveLength(5);
+              for (const event of body.events) if (event.type === "agent.session.input.message")
+                messages.get(session.id)!.push(...event.input.map((item: any) => ({ ...item, id: "native-first-input", type: "message", status: "completed" })));
+            }
+            return new Response(null, { status: 202 });
+          }
+          if (method === "POST") {
+            if (body.agent) session.agent = { ...session.agent, ...body.agent, ...(body.agent.tools ? { tools: body.agent.tools.map(publicTool) } : {}) };
+            if (body.vault_ids) session.vault_ids = body.vault_ids;
+            if (body.metadata) session.metadata = body.metadata;
+          }
+          return Response.json(session);
+        }
+        if (isSavedAgentRead(path, method)) return Response.json({ id: "google-fixture-agent", model: "fixture-model", tools: [businessTool] });
+        throw new Error("Unexpected native route " + path);
+      } });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, false, false, config);
+    const start = () => workforce.startGoogle(principal, "https://cafe.test");
+    const complete = (consent: Awaited<ReturnType<typeof start>>) => workforce.completeGoogle(principal, consent.sealed, new URL(consent.url).searchParams.get("state")!, "fixture-code");
+    try {
+      const stale = await start();
+      expect(await workforce.disconnectGoogle(principal)).toMatchObject({ state: "disconnected" });
+      await expect(complete(stale)).rejects.toMatchObject({ status: 409 });
+      expect(exchanges).toBe(0);
+      const superseded = await start(), latest = await start();
+      await expect(complete(superseded)).rejects.toMatchObject({ status: 409 });
+      expect(exchanges).toBe(0);
+
+      const begin = (requestId: string) => workforce.createConversation(principal, id, "Read my documents", "Google work", true, requestId);
+      await expect(begin(request)).rejects.toMatchObject({ status: 502 });
+      expect(environments.size).toBe(1);
+      expect(await complete(latest)).toMatchObject({ state: "connected", services: ["gmail", "drive", "calendar", "sheets", "docs"] });
+      expect(exchanges).toBe(1);
+      const first = await begin(request);
+      expect(environments.size).toBe(1);
+      expect(first.metadata.aicafe_google_initial).toBe("accepted");
+      expect(first.agent.tools.filter(t => t.type === "mcp" && t.server_label.startsWith("google_"))).toHaveLength(5);
+      expect(messages.get(first.id)).toHaveLength(1);
+      expect((await begin(request)).id).toBe(first.id);
+      expect(messages.get(first.id)).toHaveLength(1);
+
+      sessionLost = true;
+      await expect(begin(lostRequest)).rejects.toMatchObject({ status: 502 });
+      const lostSession = [...sessions.values()].find(s => s.metadata.request === lostRequest);
+      expect(lostSession).toBeDefined();
+      expect(await workforce.disconnectGoogle(principal)).toMatchObject({ state: "disconnected", services: [] });
+      const recovered = await store.withConnection(connection => store.workRequest(connection, { businessId, kind: "conversation", requesterId: principal.userId, id: lostRequest }));
+      expect(recovered?.native_id).toBe(lostSession.id);
+      expect(sessions.get(first.id).agent.tools.some((t: any) => t.server_label?.startsWith("google_"))).toBe(false);
+      expect(sessions.get(first.id).vault_ids).toHaveLength(1);
+      expect(vaults.size).toBe(1); // the employee's unrelated business Vault survives
+      expect(sessions.size).toBe(2);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("keeps owner-private session history and peer results within the authorizing workforce", async () => {
     const requester = "88888888-1111-4888-8888-888888888881";
     const colleague = "88888888-1111-4888-8888-888888888882";
