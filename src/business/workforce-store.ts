@@ -589,7 +589,10 @@ export class WorkforceStore {
       ), active as (
         select *,subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') ||
           ' ' || jsonb_path_query_array(links, '$[*].relation')::text as document
-        from applicable where not retired and
+        from applicable where
+          -- A targeted lookup also returns matching retirements, so a retired proposition reads as
+          -- retired rather than unknown and is not re-learned from older conversations.
+          (not retired or $3::text is not null or $4::text is not null or $7::jsonb is not null) and
           (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
       ), matches as (
         select subject,topic,case when $4::text is null then 0::real else
@@ -604,10 +607,10 @@ export class WorkforceStore {
         select subject,topic,max(relevance) as relevance from matches group by subject,topic
       )
       select ${knowledgeFields},
-        count(*) over (partition by subject,topic) > 1 as competing_evidence,
-        bool_or(author='owner') over (partition by subject,topic) as owner_evidence
+        count(*) filter (where not retired) over (partition by subject,topic) > 1 as competing_evidence,
+        coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
-      order by relevance desc,subject,topic,(author='owner') desc,id
+      order by relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, query.search ?? null,
         query.pageSize === undefined ? null : query.pageSize + 1, query.offset ?? 0,
