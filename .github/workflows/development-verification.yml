@@ -250,6 +250,8 @@ jobs:
         include: ${{ fromJSON(github.event.repository.private == false && '[{"os":"ubuntu-latest","runner":"ubuntu-latest"}]' || '[{"os":"linux","runner":["self-hosted","linux","x64","aicafe-box"]}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
+    env:
+      TOOLKIT_ARTIFACT_OS: ${{ matrix.os }}
     steps:
       - *checkout_exact
       - *setup_node
@@ -309,7 +311,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && steps.evidence.outputs.path != ''
         with:
-          name: toolkit-fixture-${{ matrix.os }}
+          name: toolkit-fixture-${{ env.TOOLKIT_ARTIFACT_OS }}
           path: ${{ steps.evidence.outputs.path }}/
           retention-days: 3
           if-no-files-found: ignore
@@ -323,11 +325,10 @@ jobs:
     concurrency:
       group: development-verification-${{ github.run_id }}-macos
       queue: max
-    strategy:
-      matrix:
-        os: [macos-15]
     runs-on: macos-15
     timeout-minutes: 55
+    env:
+      TOOLKIT_ARTIFACT_OS: macos-15
     outputs:
       compatibility: ${{ steps.compatibility.outcome }}
     steps:

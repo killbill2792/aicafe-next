@@ -11615,13 +11615,17 @@
         {
           "path": "dev/verification/CORRECTIONS.md",
           "observation": "Observed actual queue cancellation and successful retry evidence from #56; documented native alternatives and limitations."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Actual first Actions run 48436548480 expanded singleton matrix suffix onto explicit macOS job name; remove singleton matrix, keep exact literal check name and use explicit artifact OS env for shared upload step. Original macOS artifact name retained."
         }
       ],
       "changes": [
         {
           "id": "artifact:.github/workflows/development-verification.yml",
           "before": "b408a69ae578f8fb5cdb2d9e23c1d8e6159e2f3918d2603f327ffdb0ba395a6a",
-          "after": "2085dcb6c96ad134599688c476bb02ea90c904039812388208fda2ffd589ca73"
+          "after": "11b2f3f43db5038e2c6772826e15b664050e2c1ba2c9cbbba34eddec8f587b5e"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
