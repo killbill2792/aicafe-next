@@ -13193,7 +13193,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "a23d58b5e5345620560540a1a25071d2df8a3c598b5cb7478cc41d7d33d2a570",
-          "after": "e1ad2c30d22f8f9cfab04c60364d418edd824e2419486d5870d8bfdb3acebcc5"
+          "after": "02ccd1dea39bf4e5be46932f70a3b20c198b2a45ac368044691209ad05a272eb"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -13303,7 +13303,7 @@
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "a85a5afa28c9a5d157c375c2feb54bc8c6767c4c6e9609d00c217d8b78577cfc",
-          "after": "a3c2b51de24a27e79283ff1e8b85b652c2c46cb128844c6b0b3f41cf709423fe"
+          "after": "d21bccf4554042030b54737887a0877b9f126c0c616cf04272efc5ef4920d76f"
         }
       ]
     },
@@ -13343,7 +13343,7 @@
         {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
           "before": "1af16847534f61982ab11c7314e2693dcd601c44d5cfe919d6f9bb620a66a73b",
-          "after": "14e58087102d25941297468cddaafa1b4bfb576c310a2b05298cd7612c6ddcd5"
+          "after": "091b7880236d02045298640f0fe2fc1dc340feb4e93b814a03b6048a24ad2b7b"
         }
       ]
     }

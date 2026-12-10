@@ -162,7 +162,7 @@ async function main() {
     // Auto-load: the replacement's new session starts with the shared lesson in its working context,
     // labelled with its trust, while the predecessor's private memory stays out.
     assert.match(e.agent.instructions,/Working context, loaded automatically/);
-    assert.match(e.agent.instructions,/\[fact, proposed, recorded by an employee, [^\]]+\] synthetic:receiving: Count oat milk cartons at delivery/);
+    assert.match(e.agent.instructions,/\[fact, proposed, recorded by an employee, [^\]]+\] synthetic:receiving \/ Delivery check: Count oat milk cartons at delivery/);
     assert.ok(!e.agent.instructions.includes(privateContent),"A predecessor's private note is not auto-loaded");
     assert.notEqual(notesId(e),mem);
     assert.notEqual(historyId(e),personal);
