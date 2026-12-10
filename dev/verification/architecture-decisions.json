@@ -13598,7 +13598,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "460df3519977aa9c4e0bc564e2bcd194e171661e14764094578f5d7619bdbc0d",
-          "after": "a01374e92cb88facbabc6e7e301de5e1cbe8a2bfbb8f8659242b3f6fdf200dcb"
+          "after": "a6739989c3f448d03e75175d9d9322ca43c5c74de5760ea778dfb6409952e978"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -13678,7 +13678,7 @@
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "bfde6f6b5bd1689ea0d30ddd1b7e4b41429bb2442829492e239cd9c8fe02208e",
-          "after": "66d11f022dc00ff494de1e8904d9480f449d652d35b882c71f6420f27ef511de"
+          "after": "44d132730ff438401e9e1d2e3e21fdecf6e54586c854ee67f61aef51bd62a2db"
         }
       ]
     },
@@ -13698,7 +13698,7 @@
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": "bfde6f6b5bd1689ea0d30ddd1b7e4b41429bb2442829492e239cd9c8fe02208e",
-          "after": "66d11f022dc00ff494de1e8904d9480f449d652d35b882c71f6420f27ef511de"
+          "after": "44d132730ff438401e9e1d2e3e21fdecf6e54586c854ee67f61aef51bd62a2db"
         }
       ]
     },
@@ -13778,7 +13778,7 @@
         {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
           "before": "ba398b93798b3bc8380818c5d5507405d7fd8e3001d3b41cad07d4ad65e39436",
-          "after": "20d26371b143bbb186356b3b77c0ec56925edd5927a5b6583ecc705c6591b818"
+          "after": "46f58bcc24fb07edbc26b9748134f088851ccb6d1afd12b8ada23b3e29119b23"
         }
       ]
     }

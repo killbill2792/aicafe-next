@@ -1342,7 +1342,11 @@ export class Workforce {
       ? await this.googleConnection(owner).then(({ state, services }) => ({ state, services }), () => ({ state: "unknown" }))
       : { state: "unavailable" };
     return {
-      pointOfSale: this.liveToast ? { system: "Toast", state: "configured" } : { state: "not connected" },
+      // The café's own connection: live Toast returns its verified locations only while its
+      // credentials are connected, the same answer the toast_locations tool gives.
+      pointOfSale: { system: "Toast", state: !this.liveToast ? "not connected"
+        : await this.liveToast(owner.businessId).then(toast => toast.locations())
+          .then(found => (found as { locations: unknown[] }).locations.length ? "connected" : "not connected", () => "unknown") },
       googleWorkspace: google,
       managedBy: "The owner connects these in Settings.",
     };

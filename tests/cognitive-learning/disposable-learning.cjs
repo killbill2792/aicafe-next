@@ -190,7 +190,9 @@ async function main() {
     assert.ok((await knowledge(e,{search:"oat milk delivery"})).some(r=>r.id===lessonId),"A replacement finds a colleague's shared lesson");
     // An integration that is not connected has no tool; the profile is how an employee can tell, and ask the owner.
     const {connections}=await mcp(e,"employee_profile",{});
-    assert.ok(connections.pointOfSale.state&&connections.googleWorkspace.state,"the profile reports each integration's state");
+    // This disposable café has no Toast credentials; the state is the café's own, not the server's configuration.
+    assert.deepEqual(connections.pointOfSale,{system:"Toast",state:"not connected"});
+    assert.ok(connections.googleWorkspace.state,"the profile reports Google Workspace's state");
     assert.match(connections.managedBy,/owner connects these in Settings/);
     const oat=await mcp(e,"universal_reference",{id:"FOODON:00004515"});
     assert.ok(oat.some(r=>r.record.label==="oat milk"),"Universal reference resolves the lesson's concept");
