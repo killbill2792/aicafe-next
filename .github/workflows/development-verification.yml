@@ -18,7 +18,7 @@ jobs:
       tool_changes: ${{ steps.scope.outputs.tool_changes }}
       dependabot_changes: ${{ steps.scope.outputs.dependabot_changes }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -143,7 +143,7 @@ jobs:
           --health-interval 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -188,7 +188,7 @@ jobs:
         run: node dev/verification/kit.cjs context
       - name: Read historical PR 6 snapshot
         if: needs.scope.outputs.tool_changes == 'true'
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -196,7 +196,7 @@ jobs:
           path: .historical/pr6
       - name: Read historical PR 9 snapshot
         if: needs.scope.outputs.tool_changes == 'true'
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -221,7 +221,7 @@ jobs:
     runs-on: ${{ github.event.repository.private == false && 'ubuntu-24.04' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -296,7 +296,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - &checkout_exact
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
