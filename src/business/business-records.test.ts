@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
@@ -182,6 +182,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     if (!process.env.AICAFE_TEST_PGMQ_SQL) throw new Error("The disposable workforce test requires the pinned upstream PGMQ SQL.");
     await admin.query(readFileSync(process.env.AICAFE_TEST_PGMQ_SQL, "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261209010000_workforce_native_colleague_messages.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261211000000_cafe_knowledge_learning_state.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -227,6 +228,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const path = new URL(String(request)).pathname;
         const method = init?.method ?? "GET";
         const body = init?.body ? JSON.parse(String(init.body)) : {};
+        if (method === "GET" && /^\/v1\/agents\/memory_stores\/[^/]+\/notes$/.test(path)) return Response.json({ data: [], has_more: false });
         const resource = /^\/v1\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?$/.exec(path);
         if (resource) {
           if (method === "POST" && !resource[2]) {
@@ -266,7 +268,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (method === "POST" && path === "/v1/agents/automations") {
           expect(body.type).toBe("periodic");
           expect(body.target.type).toBe("existing_session");
-          expect(body.target.instructions).toContain("unresolved commitments");
+          expect(body.target.instructions).toMatch(body.name === "Learning review" ? /decisions whose expected result is now due/ : /unresolved commitments/);
           expect(body.target.instructions).not.toContain("subagents");
           const auto = { ...body, id: "standing-" + (standing.size + 1), status: "active" };
           standing.set(auto.id, auto);
@@ -313,10 +315,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       {containerSize:"small",promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
     const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
     for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
-    expect(standing.size).toBe(3);
+    // Daily standing work and the nightly learning review share each standing session.
+    expect(standing.size).toBe(6);
     expect(new Set([...standing.values()].map(auto=>auto.target.session_id)).size).toBe(3);
+    expect([...standing.values()].filter(auto=>auto.name==="Learning review")).toHaveLength(3);
     await workforce.provision(principal, ids[0], profile);
-    expect(standing.size).toBe(3);
+    expect(standing.size).toBe(6);
     expect(sessions).toHaveLength(3);
     const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
     const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
@@ -393,9 +397,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // pause/activation path with a legacy standing session and one existing routine.
     const predecessor = sessions[0].id;
     const priorMemory = memory(0), priorHistory = history(0);
-    const originalStanding = [...standing.values()].find(auto=>auto.target.session_id===predecessor)!;
+    const originalStanding = [...standing.values()].find(auto=>auto.target.session_id===predecessor && auto.name!=="Learning review")!;
+    const originalLearning = [...standing.values()].find(auto=>auto.target.session_id===predecessor && auto.name==="Learning review")!;
     await workforce.changeState(principal, ids[0], "paused");
     expect(originalStanding.status).toBe("paused");
+    expect(originalLearning.status).toBe("paused");
     // A legacy session that still carries the retired café-wide store is
     // reconciled to the employee's own memory on activation.
     sessions[0].metadata.aicafe_learning_scope = "cafe";
@@ -405,7 +411,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(memory(0)).toBe(priorMemory);
     expect(sessions[0].agent.tools.find(tool => tool.type === "memory")!.instructions).toBeUndefined();
     expect(originalStanding.status).toBe("active");
-    expect(standing.size).toBe(3);
+    expect(originalLearning.status).toBe("active");
+    expect(standing.size).toBe(6);
     expect(routineStatus).toBe("paused"); // separate follow-up not revived
     sessions[0].environment = { type: "none" };
     sessions[0].agent.model = "legacy-model";
@@ -459,7 +466,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // still have the retired immutable native subagent configuration.
     const oldDelegate = sessions[1];
     const oldDelegateMemory = memory(1), oldDelegateHistory = history(1);
-    const oldDelegateRoutine = [...standing.values()].find(auto => auto.target.session_id === oldDelegate.id)!;
+    const oldDelegateRoutine = [...standing.values()].find(auto => auto.target.session_id === oldDelegate.id && auto.name !== "Learning review")!;
     oldDelegate.agent.multi_agent.enabled = true;
     const beforeDelegationTransition = sessions.length;
     await workforce.changeState(principal, ids[1], "paused");
@@ -474,7 +481,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(history(beforeDelegationTransition)).toBe(oldDelegateHistory);
     expect(oldDelegate.agent.multi_agent.enabled).toBe(true);
     expect(oldDelegateRoutine.status).toBe("paused");
-    expect([...standing.values()].filter(auto => auto.target.session_id === successor.id && auto.status === "active")).toHaveLength(1);
+    expect([...standing.values()].filter(auto => auto.target.session_id === successor.id && auto.status === "active").map(auto => auto.name).sort())
+      .toEqual(["Learning review", "Standing responsibilities"]);
     expect((await workforce.changeState(principal, ids[1], "active")).work_session_id).toBe(successor.id);
     expect(sessions).toHaveLength(beforeDelegationTransition + 1);
   });
@@ -544,7 +552,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       effectiveFrom: "2026-02-01T00:00:00Z" };
     const query = { subject: value.subject, search: "milk recipe", asOf: "2026-03-01T00:00:00Z" };
     expect(await call(0,"cafe_knowledge",query)).toEqual([]);
-    expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1, contributor_id: ids[0] });
+    expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1, contributor_id: ids[0], kind: "fact", status: "proposed", role: null });
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1 });
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value, source: "conflicting retry" })).toHaveProperty("error");
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value, links:[] })).toHaveProperty("error");
@@ -605,6 +613,29 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       {revision:1,author:"employee",contributor_id:ids[0],lesson:value.lesson},
       {revision:2,author:"owner",contributor_id:ids[0],lesson:corrected.lesson},
     ]);
+    // Decisions carry a role and a date-only start; their contributor records the checked outcome.
+    const decision = randomUUID();
+    const decided = { subject: "synthetic-decision:milk-order", topic: "Reorder size", lesson: "Ordered 20 L; expect no stock-out before Friday",
+      source: "synthetic stock count", effectiveFrom: "2026-01-03", kind: "decision", role: "Operations" };
+    expect(await call(3,"remember_cafe_knowledge",{ id: decision, ...decided })).toMatchObject({ id: decision, kind: "decision", status: "proposed", role: "Operations" });
+    expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 1, replacement: { ...decided, status: "confirmed", source: "synthetic stock count; no stock-out on Friday" } }))
+      .toMatchObject({ revision: 2, kind: "decision", status: "confirmed", role: "Operations" });
+    expect(await call(3,"remember_cafe_knowledge",{ id: randomUUID(), ...decided, status: "trusted" })).toHaveProperty("error");
+    // A changed replacement without a stated status is a new proposal, not inherited confirmation.
+    expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 2, replacement: { ...decided, lesson: "Order 30 L next time" } }))
+      .toMatchObject({ revision: 3, status: "proposed" });
+    // A replacement is a complete version under the first-contribution defaults: no role means the whole café.
+    const { role: _role, ...cafeWide } = decided;
+    expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 3, replacement: { ...cafeWide, status: "confirmed" } }))
+      .toMatchObject({ revision: 4, kind: "decision", status: "confirmed", role: null });
+    // Retirement copies the current version, including its kind, status and role.
+    const roleBound = randomUUID();
+    await call(3,"remember_cafe_knowledge",{ id: roleBound, ...decided, kind: "playbook" });
+    expect(await call(3,"revise_cafe_knowledge",{ id: roleBound, revision: 1 })).toMatchObject({ revision: 2 });
+    expect((await admin.query("select kind,status,role,retired,lesson from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,roleBound])).rows)
+      .toEqual([1,2].map(n => ({ kind:"playbook", status:"proposed", role:"Operations", retired: n === 2, lesson: decided.lesson })));
+    expect((await admin.query("select status from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 and revision=2",[businessId,record])).rows)
+      .toEqual([{status:"confirmed"}]);
     const grants = await admin.query("select has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','select,insert') as access, has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','update,delete') as mutation, has_table_privilege('aicafe_fixture_read','aicafe_workforce.cafe_knowledge','select') as reader");
     expect(grants.rows).toEqual([{access:true,mutation:false,reader:false}]);
     const unscoped = await store.withConnection(connection => connection.query("select id from aicafe_workforce.cafe_knowledge"));
@@ -630,7 +661,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const all = await call(3,"cafe_knowledge",{asOf:query.asOf});
     const allMs = performance.now()-allStarted;
     expect(selected).toHaveLength(18);
-    expect(all).toHaveLength(147);
+    expect(all).toHaveLength(149);
     expect(selected[0]).toMatchObject({id:record,author:"owner",revision:2,competing_evidence:true,owner_evidence:true});
     expect(selected.every((row:{subject:string}) => row.subject === value.subject)).toBe(true);
     expect(await call(2,"cafe_knowledge",measuredQuery)).toEqual([]);

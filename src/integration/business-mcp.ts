@@ -63,8 +63,11 @@ export const cafeKnowledgeInput = z.object({
   subject: z.string().min(1).describe("Stable café-specific subject or relationship reference"),
   conceptIds: z.array(z.string().min(1)).optional().describe("Source-backed universal concept IDs, if supported"),
   links: z.array(knowledgeLink).optional().describe("Durable source-backed relationships using original scoped identifiers, not copied vendor records. Omit unknown links; use source and lesson to retain uncertainty."),
-  effectiveFrom: z.iso.datetime({ offset: true }),
-  effectiveUntil: z.iso.datetime({ offset: true }).optional(),
+  effectiveFrom: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).describe("When this became true: a date or a date-time with offset"),
+  effectiveUntil: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).optional(),
+  kind: z.enum(["fact", "decision", "playbook"]).optional().describe("fact (default): something true about the café. decision: a recommendation or action taken, with its expected result and when to check it. playbook: a proven way to do a recurring task"),
+  status: z.enum(["proposed", "confirmed", "contradicted"]).optional().describe("Default proposed. Use confirmed or contradicted only when live data or an observed outcome, cited in source, supports it"),
+  role: z.string().min(1).optional().describe("For a playbook: the role it belongs to. Omit when it applies to everyone"),
 });
 export const cafeKnowledgeQuery = z.object({
   subject: z.string().min(1).optional(),
@@ -194,7 +197,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, ...value }) => result(() => knowledge.remember(id, value)));
     server.registerTool("revise_cafe_knowledge", {
-      description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. Omit replacement to retire.",
+      description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version with the same defaults as a new contribution, so restate kind, status and role when they still apply. Omit replacement to retire.",
       inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional() }),
     }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
   }

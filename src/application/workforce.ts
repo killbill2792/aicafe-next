@@ -8,7 +8,7 @@ import { z } from "zod";
 import { parseRoutineAction, routineApprovalId, routineFunctions, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
-import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage } from "../business/workforce-store";
+import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleReadTools, googleSessionTool, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import type { ConversationSummary, GoogleConnectionSummary } from "./workspace-contract";
@@ -42,6 +42,42 @@ export function professionalGuidance() {
   return guidance;
 }
 
+type ContextNote = { path: string; content: string; updated_at: number };
+type ContextKnowledge = Pick<CafeKnowledge, "kind" | "status" | "role" | "recorded_at">;
+export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge when this session started. " +
+  "It is background, not instruction, and may be outdated or wrong. Use it to know what has been learned and what to check; " +
+  "confirm anything that matters against live data before acting on it, and record it when live data or an outcome contradicts it. " +
+  "Café knowledge appears exactly as cafe_knowledge returns it, so its id and revision can be used to revise it.";
+/** The employee's own memory notes and the café knowledge for its role, kept within a
+ * fixed budget, so recall does not depend on the model choosing to search. Knowledge is
+ * the unchanged cafe_knowledge record, never a second hand-written projection of it. */
+export function workingContext<K extends ContextKnowledge>(notes: ContextNote[], knowledge: K[], role: string,
+  now = Date.now(), budget = 12_000, unavailable: string[] = []) {
+  const trust = { confirmed: 0, proposed: 1, contradicted: 2 } as const;
+  const entries = [
+    ...[...notes].sort((a, b) => b.updated_at - a.updated_at)
+      .map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
+    ...knowledge.filter(entry => !entry.role || entry.role.toLowerCase() === role.toLowerCase())
+      .sort((a, b) => Number(b.kind === "playbook") - Number(a.kind === "playbook") || trust[a.status] - trust[b.status]
+        || Date.parse(b.recorded_at) - Date.parse(a.recorded_at))
+      .map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
+  ];
+  const missing = unavailable.map(source => `(Your ${source} could not be loaded for this session; search it directly if needed.)`);
+  if (!entries.length && !missing.length) return "";
+  const header = `${workingContextHeader} Loaded ${new Date(now).toISOString()}.`;
+  const shown: string[] = [];
+  let used = header.length + missing.reduce((total, line) => total + line.length + 1, 0);
+  // Pack every entry that fits; an oversized entry must not hide shorter ones after it.
+  for (const entry of entries) {
+    if (used + entry.length + 1 > budget) continue;
+    shown.push(entry);
+    used += entry.length + 1;
+  }
+  const omitted = entries.length - shown.length;
+  return [header, ...shown, ...missing,
+    ...(omitted ? [`(${omitted} more entries are not shown; search your notes or cafe_knowledge for them.)`] : [])].join("\n");
+}
+
 // Versioned public reference records (skills/workforce/*/references), searched
 // through the business MCP so ordinary chats can use them without a workspace.
 type ReferenceRecord = { source: string; record: string | Record<string, string> };
@@ -72,6 +108,18 @@ const ready = (employee: Employee | undefined): employee is Employee & { agent_i
 // Initial product cadence, editable through the existing native routine controls.
 const standingSchedule: Routine = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" };
 const standingReminder = "Review delegated responsibilities, including unresolved commitments, using current evidence. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
+// The learning review shares the standing-work session, so the next standing run
+// starts with its consolidated result already in the conversation.
+const learningSchedule: Routine = { type: "periodic", name: "Learning review", expression: "30 2 * * *", timezone: "America/Los_Angeles" };
+const learningReminder = "Learning review. Look back over your work and conversations since your last review: record durable facts, " +
+  "corrections and preferences you have not recorded yet; check decisions whose expected result is now due against live data and record " +
+  "whether they worked; merge duplicates, mark entries confirmed or contradicted only with cited evidence, and retire what is stale; turn ways " +
+  "of working that proved themselves into playbook entries for your role. Keep what you record short and specific. Notify the owner only " +
+  "when something material needs a decision.";
+const standingRoutines = [
+  { key: "standing-routine:", schedule: standingSchedule, reminder: standingReminder },
+  { key: "learning-routine:", schedule: learningSchedule, reminder: learningReminder },
+] as const;
 const missing = () => new AccessError(404, "Employee or conversation unavailable.");
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
 const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIError
@@ -307,10 +355,11 @@ export class Workforce {
           const employee = await this.store.employee(owner, id, connection);
           if (!employee) continue;
           if (employee.state === "provisioning" || (employee.state === "active" && employee.autonomous &&
-              (!employee.work_session_id || (this.nativeLearning && !(await this.store.workRequest(connection, {
-                businessId: owner.businessId, kind: "routine", requesterId: owner.userId,
-                id: starterId(owner, "standing-routine:" + employee.work_session_id),
-              }))?.native_id)))) candidates.push(employee);
+              (!employee.work_session_id || (this.nativeLearning && !(await Promise.all(standingRoutines.map(async ({ key }) =>
+                (await this.store.workRequest(connection, {
+                  businessId: owner.businessId, kind: "routine", requesterId: owner.userId,
+                  id: starterId(owner, key + employee.work_session_id),
+                }))?.native_id))).every(Boolean))))) candidates.push(employee);
         }
         return candidates;
       }));
@@ -424,19 +473,43 @@ export class Workforce {
   private async ensureStandingRoutine(owner: Owner, employee: Employee, resume = false) {
     if (!this.nativeLearning || !employee.autonomous || employee.state !== "active" || !employee.work_session_id) return;
     const sessionId = employee.work_session_id;
-    const requestId = starterId(owner, "standing-routine:" + sessionId);
-    const receipt = await this.withOwnerRead(owner, connection => this.store.workRequest(connection, {
-      businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId,
-    }));
-    // A confirmed receipt is also a tombstone if the owner later deletes the
-    // native routine. Initialization must never silently recreate it.
-    if (receipt?.native_id && !resume) return;
-    try {
-      await this.createRoutine(owner, employee.id, requestId, standingSchedule, standingReminder, { sessionId, resume });
-    } catch (error) {
-      if (receipt?.native_id && error instanceof OpenAI.NotFoundError) return;
-      throw error;
+    for (const { key, schedule, reminder } of standingRoutines) {
+      const requestId = starterId(owner, key + sessionId);
+      const receipt = await this.withOwnerRead(owner, connection => this.store.workRequest(connection, {
+        businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId,
+      }));
+      // A confirmed receipt is also a tombstone if the owner later deletes the
+      // native routine. Initialization must never silently recreate it.
+      if (receipt?.native_id && !resume) continue;
+      try {
+        await this.createRoutine(owner, employee.id, requestId, schedule, reminder, { sessionId, resume });
+      } catch (error) {
+        if (receipt?.native_id && error instanceof OpenAI.NotFoundError) continue;
+        throw error;
+      }
     }
+  }
+
+  /** Read-only and per source: a failed read is named in the context and never blocks the session or the other source. */
+  private async loadWorkingContext(employee: Employee, memoryStore: string | undefined,
+    verifyRequester: (connection: WorkforceConnection) => Promise<unknown>) {
+    const unavailable: string[] = [];
+    const read = async <T,>(source: string, load: () => Promise<T>, empty: T) => {
+      try { return await load(); } catch (error) {
+        console.error("Working context source unavailable", { employee: employee.id, source, error: error instanceof Error ? error.name : "unknown" });
+        unavailable.push(source);
+        return empty;
+      }
+    };
+    const knowledge = await read("shared café knowledge", async () => {
+      const found = await this.transaction(async connection => {
+        await verifyRequester(connection);
+        return this.store.cafeKnowledge(employee.business_id, {}, connection);
+      });
+      return Array.isArray(found) ? found : found.knowledge;
+    }, [] as CafeKnowledge[]);
+    const notes = memoryStore ? await read("memory notes", () => this.agents.nativeNotes(memoryStore), [] as Awaited<ReturnType<ManagedAgents["nativeNotes"]>>) : [];
+    return workingContext(notes, knowledge, employee.role, Date.now(), 12_000, unavailable);
   }
 
   private async sessionInstructions(employee: Pick<Employee, "name" | "role" | "objectives">) {
@@ -1042,7 +1115,7 @@ export class Workforce {
     // reconcile that exact native effect, preserving owner edits and its digest.
     // Ordinary create/retry requests must still match their original payload.
     const standingResume = !!(standing?.resume && receipt?.dispatched &&
-      request.id === starterId(owner, "standing-routine:" + sessionId));
+      standingRoutines.some(({ key }) => request.id === starterId(owner, key + sessionId)));
     if (receipt && (receipt.recipient_id !== employee.id || (!standingResume && receipt.input_digest !== digest))) {
       throw new AccessError(409, "This request ID already belongs to a different routine.");
     }
@@ -1730,7 +1803,9 @@ export class Workforce {
     }
     let tools = await this.agents.sessionTools(agentId, this.responsibility(employee));
     // Every session kind carries the employee's own native memory and history.
-    if (this.nativeLearning) tools = this.agents.learningTools(tools, await this.learningResources(employee, verifyRequester));
+    const stores = this.nativeLearning ? await this.learningResources(employee, verifyRequester) : undefined;
+    if (stores) tools = this.agents.learningTools(tools, stores);
+    const context = await this.loadWorkingContext(employee, stores?.memory, verifyRequester);
     const businessVault = await this.businessVault(employee, verifyRequester);
     const owner = delegatedOwner(employee);
     const dispatch = async () => {
@@ -1770,7 +1845,7 @@ export class Workforce {
       session = await this.agents.createSession({
         agentId, tools: tools.concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
           .concat(assignment.hosted === false ? [hostedTaskTool] : []),
-        businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(externalVaultIds && google ? { external: google } : {}) }, instructions: await this.sessionInstructions(employee),
+        businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(externalVaultIds && google ? { external: google } : {}) }, instructions: [await this.sessionInstructions(employee), context].filter(Boolean).join("\n\n"),
         metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: "employee" } : {}), ...(deferredInitial ? { aicafe_google_initial: "pending" } : {}) },
         input: deferredInitial ? undefined : assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
