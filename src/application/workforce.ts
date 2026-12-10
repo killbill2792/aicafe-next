@@ -1647,6 +1647,11 @@ export class Workforce {
       const session = confirmed ? await this.agents.session(confirmed) : (await this.agents.sessions(agentId, metadata)).data[0];
       if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
       const owner = delegatedOwner(employee);
+      if (this.googleConfig || this.hasGoogleTools(session)) {
+        this.verifyNativeSession(owner, employee, session);
+        if (!Object.entries(metadata).every(([key, value]) => session.metadata[key] === value))
+          throw new AccessError(409, "The native session does not match this assignment receipt.");
+      }
       const settle = async () => {
         const revalidate = () => this.transaction(async connection => {
           await verifyRequester(connection);
@@ -1654,7 +1659,12 @@ export class Workforce {
         });
         await this.transaction(async connection => {
           await verifyRequester(connection);
-          if (!confirmed) await this.store.recordRequest(connection, request, session.id);
+          if (!confirmed) {
+            const recovered = await this.store.workRequest(connection, request);
+            if (!recovered?.dispatched || recovered.recipient_id !== employee.id ||
+                recovered.input_digest !== assignment.digest || recovered.native_id && recovered.native_id !== session.id) throw conflict();
+            if (!recovered.native_id) await this.store.recordRequest(connection, request, session.id);
+          }
         });
         const current = await this.finishGoogleInitialInput(owner, employee, session, assignment.input, revalidate);
         if (this.googleConfig && assignment.hosted !== false && assignment.input === undefined && current.status === "idle") {

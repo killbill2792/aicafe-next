@@ -1091,7 +1091,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return Response.json({ id: "env_" + key.slice(-64), status: "pending" });
         }
         if (path === "/v1/agents/sessions") {
-          if (method === "GET") return Response.json({ data: [...sessions.values()], has_more: false });
+          if (method === "GET") {
+            const filters = [...url.searchParams.entries()].flatMap(([key, value]) => {
+              const match = /^metadata\[([^\]]+)\]$/.exec(key);
+              return match ? [{ key: match[1], value }] : [];
+            });
+            const agentId = url.searchParams.get("agent_id");
+            return Response.json({ data: [...sessions.values()].filter(session =>
+              (!agentId || session.agent.id === agentId) && filters.every(({key,value}) => session.metadata[key] === value)), has_more: false });
+          }
           const session = { id: "google-test-session-" + (sessions.size + 1), status: "idle", created_at: Math.floor(Date.now() / 1000),
             metadata: body.metadata, vault_ids: body.vault_ids ?? [], agent: { ...body.agent, id: body.agent_id, tools: body.agent.tools.map(publicTool) },
             environment: { type: "openai_hosted", id: body.environment.environment_id }, required_actions: [] };
