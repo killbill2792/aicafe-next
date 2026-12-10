@@ -142,7 +142,6 @@ export class Workforce {
    * positively binds this employee and exact native ID. No model-supplied
    * identity, fallback to a different conversation, or authority expansion. */
   private async confirmedSessionMcpScope(employee: Employee, session: AgentSession, connection?: WorkforceConnection) {
-    this.verifyNativeSession(delegatedOwner(employee), employee, session);
     const binding = presentationRequest.safeParse({kind: session.metadata.kind, requesterId: session.metadata.requester, id: session.metadata.request});
     if (!binding.success || binding.data.kind === "peer" || binding.data.requesterId !== employee.authorized_by ||
         (binding.data.kind === "work" && employee.work_session_id !== session.id)) return undefined;
@@ -150,6 +149,7 @@ export class Workforce {
     const receipt = connection ? await this.store.workRequest(connection, request)
       : await this.store.withConnection(c => this.store.workRequest(c, request));
     if (!receipt?.dispatched || receipt.recipient_id !== employee.id || receipt.native_id !== session.id) return undefined;
+    this.verifyNativeSession(delegatedOwner(employee), employee, session);
     return this.presentationBinding(employee, binding.data);
   }
 
@@ -679,6 +679,10 @@ export class Workforce {
             if (target.status==="requires_action" || (m.delivery==="when_idle" && target.status!=="idle")) {
               await defer(); return;
             }
+            // A recipient without its own confirmed scope cannot reply to the
+            // original source. Do not accept another unreplyable assignment.
+            const binding = await this.confirmedSessionMcpScope(recipient, target, connection);
+            if (!binding) throw missing();
             // Commit the attempt fence before the provider call. Retry only
             // the identical destination/input/key inside the documented window.
             await this.store.transaction(connection,async () => {
@@ -688,7 +692,6 @@ export class Workforce {
             // Native reconciliation performs provider I/O. Release row locks
             // before that call, then revalidate in a short transaction immediately
             // before the native event, just as submitOwnerInput does.
-            const binding = await this.confirmedSessionMcpScope(recipient, target, connection);
             await this.agents.steer(target.id,[{type:"input_text",text:m.input}],this.digest(JSON.stringify(["colleague-message",m.businessId,m.senderId,m.requestId])),async()=>{
               await this.store.transaction(connection,authorize);
             }, binding);
@@ -914,6 +917,7 @@ export class Workforce {
         || session.metadata.employee_id !== employee.id) {
       throw new AccessError(404, "Routine unavailable.");
     }
+    return session;
   }
 
   async createRoutine(owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
@@ -963,7 +967,9 @@ export class Workforce {
         // standing routine, never separately paused agent/owner follow-ups.
         if (standing?.resume && routine.status === "paused" &&
             await this.store.authorizedEmployee(owner, employeeId, connection) && employee.state === "active") {
-          routine = await this.agents.resumeRoutine(routine.id);
+          const session = await this.agents.session(sessionId);
+          const binding = await this.confirmedSessionMcpScope(employee, session, connection);
+          routine = await this.agents.resumeRoutine(routine.id, binding);
         }
         if (!receipt.native_id) await this.store.recordRequest(connection, request, routine.id);
         return routine;
@@ -976,9 +982,11 @@ export class Workforce {
         if (!await this.store.authorizedEmployee(owner, employeeId, connection)) {
           throw new AccessError(409, "The employee is paused.");
         }
+        const session = await this.agents.session(sessionId);
+        const binding = await this.confirmedSessionMcpScope(employee, session, connection);
         return this.agents.schedule(sessionId, {
           ...schedule, metadata: { aicafe_request_id: request.id, aicafe_request_digest: digest, ...(managed ? { aicafe_managed_routine: "true" } : {}) },
-        }, instructions);
+        }, instructions, binding);
       });
     } catch (error) {
       if (error instanceof AccessError || definitivelyRejected(error)) {
@@ -1135,10 +1143,7 @@ export class Workforce {
 
   async restoreNativeLearning(employee: Employee, session: AgentSession, revalidate: () => Promise<void>) {
     const binding = await this.confirmedSessionMcpScope(employee, session);
-    if (!this.nativeLearning || !session.metadata.aicafe_learning_scope) {
-      if (binding) await this.agents.ensureSessionModel(session.id, binding, revalidate);
-      return binding;
-    }
+    if (!this.nativeLearning || !session.metadata.aicafe_learning_scope) return binding;
     const learningScope = session.metadata.aicafe_learning_scope;
     if ((learningScope !== "private" && learningScope !== "cafe") || (session.metadata.kind !== "conversation" && learningScope !== "cafe") || session.agent.id !== employee.agent_id ||
         session.metadata.business_id !== employee.business_id || session.metadata.employee_id !== employee.id) throw missing();
@@ -1264,8 +1269,7 @@ export class Workforce {
     return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
       let session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
-      const binding = this.nativeLearning ? await this.restoreNativeLearning(employee, session, revalidate)
-        : await this.confirmedSessionMcpScope(employee, session);
+      const binding = await this.restoreNativeLearning(employee, session, revalidate);
       if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate, binding);
       // Learning restoration may have replaced the native tool list. Never
       // overwrite the new list with the earlier snapshot during document editing.

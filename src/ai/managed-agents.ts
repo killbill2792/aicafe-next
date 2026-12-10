@@ -566,8 +566,8 @@ export class ManagedAgents {
     return (await this.api.automations.invocations.list(id, { order: "desc", limit: 1 })).data[0] ?? null;
   }
 
-  async schedule(sessionId: string, schedule: Routine, instructions: string) {
-    const session = await this.ensureSessionModel(sessionId);
+  async schedule(sessionId: string, schedule: Routine, instructions: string, scope?: SessionMcpScope) {
+    const session = await this.ensureSessionModel(sessionId, scope);
     if (!await this.hasCurrentHostedCapabilities(session)) throw new Error("Use current hosted standing work for new routines.");
     return this.api.automations.create({
       ...schedule,
@@ -583,10 +583,10 @@ export class ManagedAgents {
     return this.api.automations.pause(id, { maxRetries: 0 });
   }
 
-  async resumeRoutine(id: string) {
+  async resumeRoutine(id: string, scope?: SessionMcpScope) {
     const routine = await this.routine(id);
     if (routine.target.type === "existing_session") {
-      const session = await this.ensureSessionModel(routine.target.session_id);
+      const session = await this.ensureSessionModel(routine.target.session_id, scope);
       if (!await this.hasCurrentHostedCapabilities(session))
         throw new Error("This routine belongs to older work. Create its replacement in current hosted work before resuming.");
     }

@@ -800,6 +800,11 @@ test("changes appearance and avatar family immediately, then signs out from Sett
   await expect(page.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
   await expect(family).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
+  const searchButton=page.getByRole("button",{name:/^Search/});
+  await searchButton.click();
+  await expect(page.getByRole("combobox",{name:"Search conversations, people and pages"})).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(searchButton).toBeFocused();
   await page.keyboard.press("Control+k");
   await page.fill("#palette-q", "no-matching-destination-fixture");
   await expect(page.getByRole("combobox",{name:"Search conversations, people and pages"})).toHaveAttribute("aria-expanded","false");
@@ -852,9 +857,17 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await capture(page, "home-light", testInfo);
   const menu = page.getByRole("button", { name: /Open menu/ });
   await menu.click();
-  await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
+  const navigation=page.getByRole("dialog", { name: "Navigation" });
+  await expect(navigation).toBeVisible();
   await expect(page.locator(".rail .emp-item").first()).toBeVisible();
-  await page.getByRole("button", { name: "Close menu" }).click();
+  await expect.poll(()=>navigation.evaluate(node=>node.contains(document.activeElement))).toBe(true);
+  const close=page.getByRole("button", { name: "Close menu" });
+  for(const control of [menu,close]){
+    const box=await control.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  await close.click();
   await expect(menu).toBeFocused();
   await expect(page.locator(".rail")).toBeHidden();
   await menu.click();
@@ -870,10 +883,16 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await expect(attachment).toBeVisible();
   await expect(send).toBeVisible();
   const attachmentBox = await attachment.boundingBox(), sendBox = await send.boundingBox();
+  for(const box of [attachmentBox,sendBox]){
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
   expect(Math.abs(attachmentBox.y + attachmentBox.height / 2 - sendBox.y - sendBox.height / 2)).toBeLessThan(4);
   expect(sendBox.x).toBeGreaterThan(attachmentBox.x + attachmentBox.width);
   if (await dictate.isVisible()) {
     const micBox = await dictate.boundingBox();
+    expect(micBox.width).toBeGreaterThanOrEqual(44);
+    expect(micBox.height).toBeGreaterThanOrEqual(44);
     expect(Math.abs(micBox.y + micBox.height / 2 - sendBox.y - sendBox.height / 2)).toBeLessThan(4);
     expect(micBox.x).toBeGreaterThanOrEqual(attachmentBox.x + attachmentBox.width);
   }

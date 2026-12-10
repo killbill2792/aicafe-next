@@ -11847,18 +11847,26 @@
         {
           "path": "dev/verification/ARCHITECTURE-REVIEW.md",
           "observation": "Exact semantic fingerprints from Actions 48440569767 deterministic inventory; gate stopped before runtime verification because these three entries were not yet recorded. Runtime files unchanged by this ledger correction. The gate prohibits the ledger from citing itself, so cite the existing review contract instead."
+        },
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Manual routine resumption carries the same exact authorized binding as standing routine creation/resumption and owner/coworker input. No new scheduling implementation; remove unnecessary learning-disabled model reconciliation, preserving verified receipt and native full-list replacement. #73 must reuse this composition boundary."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Extend existing standing routine receipt regression with a signed work scope and old header-redacted native replacement; assert exact same routine and original reminder, one repair per missing configuration, and retained unrelated tool. Existing coworker delivery now rejects unconfirmed destination before marking a native attempt."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "2e259770e023ab986b4b50fd5b243b0013472cea573683229eb95225784630cd",
-          "after": "b6942335c907d1d7c7e63c10846ca0d63e62984fbeaddee675f170f702359648"
+          "after": "3fcb410f845d1a033b098263bf4caf148a94d63c95a68b72860f118aa4cedf0a"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "299e6ea0b843800c9a25c5e79ac235dc746381de6e75801a96ef47a878a4633c",
-          "after": "f0d978e90286e47f5af7f8179168d9054c57fc2225d572d3498663d3bc6341fa"
+          "after": "9c1e36db8ebd547620840b0ead8144d17df4d4e17bd589c4eea6f31999dcdff7"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
@@ -11866,19 +11874,9 @@
           "after": "d5665327ec2fe5e9a04296b8aa6addbcc86caa34d99c9dc7c6321d7564dfafbb"
         },
         {
-          "id": "native-capability-candidate:src/ai/managed-agents.ts",
-          "before": "62211c76a8fd84f2d5272a5f9bc85102434d1ffe6b9300700d487c3d571062a5",
-          "after": "b2cf9ae054cf34913f221aa027b35593126f6a68b8c4ae8f958e4d3efc889ace"
-        },
-        {
-          "id": "native-capability-candidate:src/application/workforce.ts",
-          "before": "34dc383ee85263118681fa9a8bcf97af19a96e625afb26846d3c0040c24a3526",
-          "after": "6b7c20bd7589cb65076a7bd0316b9e0d96557603055d2c348f6ada58a42a8f01"
-        },
-        {
-          "id": "public-interface:src/ai/managed-agents.ts",
-          "before": "c12483e3211e105d442b2fabaa3942cc0c692db45f56fecb7d5e5fa57a4c6f91",
-          "after": "c2588dd13a11d85575dc7ed95c6d9ef58cea0173c8e8fc20c78e562ddb888255"
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "0f688e2e510aeaa67bec9aa1edf7ca9eae095efa380800f3be57cf003613bc7b",
+          "after": "370fd666191005783a4067e65a5f857809c1c7f7396fbcba9cec44578cd76919"
         }
       ]
     },
@@ -11921,7 +11919,27 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "04603a57879fcd56d37c65ce4d5ae176aa55d7765c0708a480a68f61fefdc82b",
-          "after": "dead5eeccc6d72d0248f28adf7f30ffecbf11fd4dda6e87b868511a517d54139"
+          "after": "40d5cdc1be2de92ac692f3b5c24faa1a3771e0700d3d56b4d4523087c65e12ff"
+        }
+      ]
+    },
+    {
+      "id": "issue69-existing-navigation-acceptance-dec9",
+      "title": "Complete #69 acceptance in existing owner browser journey",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Existing merged #56 implements native Radix focus and mobile target sizes. Extend its existing browser checks only, with no runtime or parallel test suite.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Desktop Search open focus and Escape return; mobile drawer focus and 44 CSS pixel menu/composer dimensions. Run existing Chromium and WebKit jobs; no new app code."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "635d45551145ebf25aeace38bd0135a6cacb373348cacb76caf63edf2540ad52",
+          "after": "5ecb78a5877e5fcd9a3c43e88904b280a9fc538f9d9184a8b2694f5be9a9d6d4"
         }
       ]
     }
