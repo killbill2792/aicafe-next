@@ -1042,7 +1042,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         issuer: "https://accounts.google.com", authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
         token_endpoint: "https://oauth2.googleapis.com/token", jwks_uri: "https://www.googleapis.com/oauth2/v3/certs",
         response_types_supported: ["code"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"],
-        code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["client_secret_post"],
+        code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["client_secret_post"], authorization_response_iss_parameter_supported: true,
       });
       if (url === "https://oauth2.googleapis.com/token") {
         exchanges++;
@@ -1139,7 +1139,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       } });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, false, false, config);
     const start = () => workforce.startGoogle(principal, "https://cafe.test");
-    const complete = (consent: Awaited<ReturnType<typeof start>>) => workforce.completeGoogle(principal, consent.sealed, new URL(consent.url).searchParams.get("state")!, "fixture-code");
+    const complete = (consent: Awaited<ReturnType<typeof start>>) => workforce.completeGoogle(principal, consent.sealed, new URL(consent.url).searchParams.get("state")!, "fixture-code", "https://accounts.google.com");
     try {
       const stale = await start();
       expect(await workforce.disconnectGoogle(principal)).toMatchObject({ state: "disconnected" });
