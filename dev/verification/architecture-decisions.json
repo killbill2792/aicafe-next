@@ -11855,6 +11855,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Extend existing standing routine receipt regression with a signed work scope and old header-redacted native replacement; assert exact same routine and original reminder, one repair per missing configuration, and retained unrelated tool. Existing coworker delivery now rejects unconfirmed destination before marking a native attempt."
+        },
+        {
+          "path": "dev/verification/ARCHITECTURE-REVIEW.md",
+          "observation": "Exact current candidate fingerprints from CI 48447678908 inventory on rebased main b37fafdb; ledger-only correction records the actual native capability and public interface changes, without changing code or weakening checks."
         }
       ],
       "changes": [
@@ -11877,6 +11881,21 @@
           "id": "artifact:src/application/workforce-http.ts",
           "before": "0f688e2e510aeaa67bec9aa1edf7ca9eae095efa380800f3be57cf003613bc7b",
           "after": "370fd666191005783a4067e65a5f857809c1c7f7396fbcba9cec44578cd76919"
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "62211c76a8fd84f2d5272a5f9bc85102434d1ffe6b9300700d487c3d571062a5",
+          "after": "b2cf9ae054cf34913f221aa027b35593126f6a68b8c4ae8f958e4d3efc889ace"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "34dc383ee85263118681fa9a8bcf97af19a96e625afb26846d3c0040c24a3526",
+          "after": "a5b74c8d594052ada1e67171e3db9df3ec387c45f062d8e50da33388e42e5cc9"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "c12483e3211e105d442b2fabaa3942cc0c692db45f56fecb7d5e5fa57a4c6f91",
+          "after": "fcec56eb3e27db1cdcea2f021aca7f9bc4fa0417a34edf6cb8a088a06b1f399f"
         }
       ]
     },
