@@ -13108,6 +13108,66 @@
           "after": "1af16847534f61982ab11c7314e2693dcd601c44d5cfe919d6f9bb620a66a73b"
         }
       ]
+    },
+    {
+      "id": "nm-architecture-proposal-docs-intelligence-layer-plan-md-dec10-learning-gap",
+      "title": "Plan: Phase 5 learning gap and unbiased acceptance protocol",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Documentation of the Dec 10 live verification, the learning-gap analysis and the corrected acceptance protocol; no runtime, dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Adds research comparison, Phase 5 direction and the corrected test protocol; proposal only."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "546546b3344e548efddf37814d85ee0238829756a7107b4df71179d0e8ab1195",
+          "after": "2ba8436ab6b6249454d44a84bc9a0bd14ff9b713dcb379fab25a6044d225c054"
+        }
+      ]
+    },
+    {
+      "id": "nm-artifact-docs-intelligence-layer-plan-md-dec10-learning-gap",
+      "title": "Plan document update after live verification",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Documentation of the Dec 10 live verification, the learning-gap analysis and the corrected acceptance protocol; no runtime, dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Progress log and Phase 5 text."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "546546b3344e548efddf37814d85ee0238829756a7107b4df71179d0e8ab1195",
+          "after": "2ba8436ab6b6249454d44a84bc9a0bd14ff9b713dcb379fab25a6044d225c054"
+        }
+      ]
+    },
+    {
+      "id": "nm-artifact-dev-verification-corrections-md-dec10-learning-gap",
+      "title": "Correction: leading intelligence acceptance tests",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Documentation of the Dec 10 live verification, the learning-gap analysis and the corrected acceptance protocol; no runtime, dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "One sanitized correction row with live evidence."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "120928b2d083bbc7b07ee48c5cd70500f3c0f5d225ea39a961d2c562437623d4",
+          "after": "d7cc50f01c213f8099aaa0d1c223c163028a54abf12cd47173ca49ca025efb1c"
+        }
+      ]
     }
   ]
 }

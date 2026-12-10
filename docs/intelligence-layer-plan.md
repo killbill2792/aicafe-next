@@ -57,6 +57,32 @@ Scenarios (synthetic, disposable, one live run each, outcome and native trace gr
 5. A task needing FoodOn returns the referenced ID from our file.
 6. Marketing weekly loop (after the owner connects Meta): posts with approval, measures, writes a lesson, next week changes.
 
+**Correction (Dec 10, live):** scenarios 1–5 above were *leading*: the owner message said "remember this" and the follow-up named the exact code word, which tells the model to save and to search. They prove storage, not learning. An unbiased live run failed: the owner mentioned a bank change casually; Leo saved it to `cafe_knowledge` unprompted, but fresh chats with Leo and Maya asked about missing deposits never looked it up and never used it. Rules for every intelligence acceptance test from now on:
+- The owner message is natural conversation. Never "remember", "save", "check your memory", a code word, or a hint of where the answer is.
+- The follow-up asks the real business question the knowledge should change ("Toast shows no deposits, should I worry?"), in a fresh session, with enough delay that saving has finished.
+- Pass = the answer changes because of the earlier knowledge; the native trace shows where it came from. Storing alone is not a pass.
+- Include a control: the same question to a café without that knowledge.
+- No instruction text may be written to make a specific scenario pass. Fix the mechanism, then rerun the unchanged scenario.
+
+### Phase 5: learning that does not depend on the owner's wording
+Research (CoALA; ChatGPT memory; Claude memory tool; Letta; OpenAI context-personalization and self-evolving-agents cookbooks; ACE, ICLR 2026; Palantir Ontology) agrees on one structure. Measured against it:
+
+| Capability | Others | AI Cafe after #88 |
+|---|---|---|
+| Decide what to keep without being told | ChatGPT, Grok, Claude: model decides | ✅ Works (Leo saved the bank fact unprompted) |
+| Small core of what matters is **in context every turn** | ChatGPT saved memories and synthesis are part of context; Letta core blocks; OpenAI cookbook injects state at run start; Claude memory tool checks memory before every task | ❌ Missing. Native OpenAI `memory` and `cafe_knowledge` are pull-only tools; the model rarely chooses to search before answering |
+| Searchable archive for detail | All | ✅ history, memory notes, `cafe_knowledge` |
+| Background consolidation: dedupe, merge, resolve contradictions, expire, keep the core small | ChatGPT synthesis; Letta sleep-time agents; OpenAI cookbook post-session consolidation; ACE incremental curation (no full rewrites, avoids context collapse) | ❌ Missing |
+| Outcome signals without owner effort | Palantir writes decisions and their results back; OpenAI improvement loop uses traces | ❌ Missing. Thumbs exist but are not used (0 in production) and owners rarely give them; signals must be implicit: corrections, recommendations followed or ignored, later live Toast results |
+| Way of working improves from outcomes | ACE evolving playbook; CoALA procedural memory (guarded) | ❌ Missing. Role guidance is fixed text |
+
+Direction, native-first, no fixed scenario text:
+1. **Automatic recall.** Every turn (chat, coworker, standing work) starts with the employee's small core memory and the café knowledge relevant to that turn already in context, assembled by the application from the native stores, not by asking the model to search. Use the native memory tool `instructions` only as a supplement.
+2. **Consolidation run.** A native scheduled run per employee distills recent history into the core, merges duplicates, retires contradicted or stale entries and keeps the core within a fixed budget.
+3. **Implicit outcomes.** Record each recommendation or action with its expected effect; a later run checks live Toast data and owner reaction and records the result. No owner rating required, and no owner-set goals required (role objectives already exist).
+4. **Evolving playbook.** Lessons proven by outcomes become small additions to that role's playbook, which is part of the core. Additions are incremental and can be rolled back when results get worse.
+5. **Proof.** The unbiased scenarios above, rerun weekly in production, plus a measure of whether corrections become less frequent.
+
 ## PR coordination
 - #50: closed by Phase 1 after deployed verification (scenario 1).
 - #47: evidence-only draft; its findings are carried here. Recommend closing it as superseded (owner action).
@@ -67,3 +93,4 @@ Scenarios (synthetic, disposable, one live run each, outcome and native trace gr
 - 2026-12-10: Phase 1 committed (per-employee memory in every session; `private_notes` and shared café memory attachment removed). Tests: unit 167, DB 43/43, real-app disposable learning journey passed.
 - 2026-12-10: Phase 2: all `skills/workforce/*/SKILL.md` bodies are loaded at runtime into every session's instructions (`professionalGuidance()` in `src/application/workforce.ts`; files traced into the build by `outputFileTracingIncludes`). Removed the Skill template constant, `AICAFE_WORKFORCE_SKILL_TEMPLATE_ID`, `workforceSkillsConfigured`, the Skill comparison and the routine hosted guard that only existed for Skill currency. On owner activation, standing work without the current guidance is replaced (session instructions cannot be updated natively). Owner step after deploy: retire provider template `envtmpl_6b15c3e4942081918f3f9a56f4aa46da` and unset the env var if set.
 - 2026-12-10: Phase 3: `remember_cafe_knowledge` / `revise_cafe_knowledge` available in every session (the `nativeLearning` gate and `EmployeeTools.nativeLearning` removed). Added read-only `universal_reference` (search words or exact ID; returns the concept and records linked to it) over `skills/workforce/*/references`. Real-app journey now proves: owner fact shared; one employee writes a sourced lesson from a chat; a brand-new replacement employee finds it and resolves its FoodOn concept. Remaining owner steps: review the legacy café memory notes in the owner lessons view, re-enter the useful ones through `POST /api/workforce/cafe-knowledge`, then a follow-up PR removes the legacy café-scope listing; move any needed `owner_facts` the same way.
+- 2026-12-10: #88 merged and deployed (`a14d7c2`). Live leading scenarios passed (storage and retrieval work). Unbiased live scenario failed: knowledge saved unprompted but not recalled when relevant. Gap analysis and Phase 5 added; leading-test defect recorded in `dev/verification/CORRECTIONS.md`. Also observed: the first `remember_cafe_knowledge` call fails when `effectiveFrom` is a date without a time, forcing a retry every time.
