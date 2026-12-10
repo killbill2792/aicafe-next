@@ -1885,6 +1885,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employee = await store.providerReference(connection, employee, "agent_id", agentId);
       employee = await store.providerReference(connection, employee, "work_session_id", standing);
       await store.setState(connection, employee, "active");
+      const request={businessId,kind:"work" as const,requesterId:owner.userId,id};
+      await store.reserveRequest(connection,request,id,"standing work");
+      await store.dispatchRequest(connection,request);
+      await store.recordRequest(connection,request,standing);
     });
     const periodic = {type:"periodic",name:"Verify deliveries",expression:"0 9 * * 1",timezone:"America/New_York",instructions:"Check delivery receipts"};
     const once = {type:"once",name:"Check delivery",run_at:1801999000,instructions:"Verify this receipt"};
@@ -1897,6 +1901,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let rejectCreate = false;
     const created: Array<Record<string,any>> = [];
     const results: any[] = [];
+    // Saved session tool readback omits write-only HTTP headers; native
+    // replacement retains its nonsecret metadata and credential reference.
+    const toolLists=new Map<string,any[]>([standing,sessionId].map(nativeId=>[nativeId,[{...businessTool,credential_id:"fixture-routine-credential"},{type:"web_search"}]]));
+    const scopeUpdates:string[]=[];
     const client = fixtureOpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async(request,init)=>{
       const path = new URL(String(request)).pathname;
       if (path.endsWith("/events")) {
@@ -1917,8 +1925,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const item = created.find(item=>path.endsWith("/"+item.id));
         return item ? Response.json(item) : Response.json({error:{message:"Missing routine"}},{status:404});
       }
-      if (path.endsWith("/"+sessionId)) return Response.json({id:sessionId,status:"requires_action",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
-      if (path.endsWith("/"+standing)) return Response.json({id:standing,status:"idle",agent:{id:agentId,model:"fixture-model",tools:[]},metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId},required_actions:kind==="work"?actions:[]});
+      const nativeId=[standing,sessionId].find(candidate=>path.endsWith("/"+candidate));
+      if(nativeId){
+        if(init?.method==="POST"){
+          const tools=JSON.parse(String(init.body)).agent.tools;
+          const mcp=tools.find((tool:any)=>tool.server_label==="aicafe");
+          expect(mcp.credential_id).toBe("fixture-routine-credential");
+          expect(mcp.transport.headers["x-aicafe-presentation-scope"]).toBeTruthy();
+          expect(tools.some((tool:any)=>tool.type==="web_search")).toBe(true);
+          toolLists.set(nativeId,tools.map((tool:any)=>tool.type==="mcp"?{...tool,transport:{type:"http",server_url:tool.transport.server_url}}:tool));
+          scopeUpdates.push(nativeId);
+        }
+        const agent={id:agentId,model:"fixture-model",tools:toolLists.get(nativeId)};
+        if(nativeId===sessionId)return Response.json({id:sessionId,status:"requires_action",agent,metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
+        return Response.json({id:standing,status:"idle",agent,metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId,request:id},required_actions:kind==="work"?actions:[]});
+      }
       throw Error("Unexpected native route "+path);
     }});
     const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
@@ -1933,6 +1954,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await answer("approve","approve");
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({type:"periodic",target:{type:"existing_session",session_id:standing,instructions:periodic.instructions}});
+    expect(scopeUpdates).toEqual([standing]);
     await expect(answer("approve","approve")).rejects.toMatchObject({status:409});
     actions = [call("dismiss",periodic)];
     loseResult = true;
@@ -1984,6 +2006,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await workforce.reconcileRoutineAction(sessionId)).toBe(true);
     expect(created).toHaveLength(3);
     expect(created[2]).toMatchObject({target:{type:"existing_session",session_id:sessionId}});
+    expect(scopeUpdates).toEqual([standing,sessionId]);
     // An obsolete work session may not dispatch a new routine to its successor.
     await store.lock(id, async connection => {
       const e = await store.employee(owner,id,connection);

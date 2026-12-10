@@ -11927,6 +11927,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Existing PostgreSQL signed lifecycle test extended for cancellation receipt while still requires_action, owner pause and external membership revocation, forged idle rejection, native idle detach of memory/history and idempotent replay; existing coworker regression also retained. Exact-head CI still required."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "CI 48447954711: 286 passed, one existing required-action routine test failed because its now-confirmed standing successor had no native MCP credential/tools in the synthetic response. Correct fixture to include actual native credential reference, redacted readback and work receipts for original and successor; assert one scope update per exact session, preserve all approval, denial, retry, and obsolete-work rejection assertions. No product weakening."
         }
       ],
       "changes": [
@@ -11938,7 +11942,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "04603a57879fcd56d37c65ce4d5ae176aa55d7765c0708a480a68f61fefdc82b",
-          "after": "40d5cdc1be2de92ac692f3b5c24faa1a3771e0700d3d56b4d4523087c65e12ff"
+          "after": "f957eabedd331275ee0ba478b39cc6687f57e7c8b1f381260b363ce793009f01"
         }
       ]
     },
