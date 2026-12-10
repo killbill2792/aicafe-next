@@ -12500,6 +12500,124 @@
           "after": "ed0f1a6dac9bc410d2ff522d1e704fc1706439375a43a800e2370887c4dcac7e"
         }
       ]
+    },
+    {
+      "id": "google-native-oauth-issuer-dec9",
+      "title": "Preserve Google authorization response issuer and safe failure diagnostics",
+      "owner": "integration",
+      "necessity": "Production consent reaches callback but generic error hides actual cause. Google documents issuer in response; installed official MCP SDK requires matching issuer when advertised. Existing callback stripped it. Pass actual issuer through existing signed owner consent flow; do not bypass SDK security. Log only bounded stage names.",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "business-mcp",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Google OpenID Connect",
+          "reference": "https://developers.google.com/identity/openid-connect/reference",
+          "result": "Use returned issuer and existing Google consent; no new authorization implementation."
+        },
+        {
+          "name": "MCP SDK 2.5.0",
+          "reference": "https://github.com/modelcontextprotocol/typescript-sdk/blob/v2.5.0/packages/client/src/client/auth.ts",
+          "result": "Native exchangeAuthorization accepts iss and validates RFC 9207; preserve actual response rather than bypass validation."
+        }
+      ],
+      "ownership": "Existing integration owns provider verification; existing application callback and authenticated owner action forward issuer; presentation only preserves returned field.",
+      "replacementImpact": "No new dependencies, data stores, OAuth flow, token refresh, MCP server or approval framework. Fixed diagnostic messages instead of suppressed errors. Existing read-only scope unchanged pending verified native Gmail write support.",
+      "authorization": "Owner production report and requested repair, Dec 9.",
+      "evidence": [
+        {
+          "path": "src/integration/google-workspace.ts",
+          "observation": "Pass actual issuer to installed SDK, reject missing or wrong issuer; fixed diagnostic stages without raw OAuth secrets."
+        },
+        {
+          "path": "src/application/google-http.ts",
+          "observation": "Preserve actual bounded issuer through existing callback and authorized request."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Existing one-use receipt and signed owner verification retained; log fixed stage only."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Forward issuer through existing callback POST."
+        },
+        {
+          "path": "src/integration/google-workspace.test.ts",
+          "observation": "Provider fixture advertises issuer support, tests missing/wrong issuer and safe failure diagnostics."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing browser acceptance includes provider issuer in simulated callback."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Production error reported; previous logs missing; issuer defect proven from source, not confirmed as actual live root cause."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "1d9850c3653c2e92daddfe2de96ec7c65d5f23508a8a539bf44b6d2a22803912",
+          "after": "120928b2d083bbc7b07ee48c5cd70500f3c0f5d225ea39a961d2c562437623d4"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "5b163ad03aae4e7c66e1f62cce89a93c4a21f417612e90e8250a9f168636a7ea",
+          "after": "e20775c77d59dec482cbe2553a8a6c27de22e3092921953b3ddae9cc1749dd31"
+        },
+        {
+          "id": "artifact:src/application/google-http.ts",
+          "before": "32afa6b5166a28a7f9798fcec30b91089f8777193a84794fb0be1b159ba3a8e0",
+          "after": "e875c2edadb6eb22e0a43d11dfbd4ae8eafdb91acde3a3b324f506d27219c56d"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "4fa731ef2bf0f66796689747163262dfe60a975f5d9a4130ed77f7280e9d3a62",
+          "after": "c1a5d34726ae7f52da91daa64d5d104d6e1473fd8aad598b45f660c2d4626655"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "b2042f5d9b395daf06d7b498dcbd38f365de293ef20a2e574a4ffa79889c81ea",
+          "after": "b0d5a39f57867473e16df00a0ad1fdb7dd20ddc1d5a2d5bf03a5bc02bb15794c"
+        },
+        {
+          "id": "artifact:src/integration/google-workspace.test.ts",
+          "before": "5e6c7e98ddcfc82cfccc6a6c66d62ababac19340f5d9f4c1db2c1d1b1c6188a4",
+          "after": "cf62b5859f458fda3daf3b82c1bd9c947a1113c8e2f0837543e7a1414e7e4d8c"
+        },
+        {
+          "id": "artifact:src/integration/google-workspace.ts",
+          "before": "9271cf26cc2115df2e09e95d7bd37b28af8b3fba1d4f27963a2ebbfca98431c5",
+          "after": "c3b5749b26225bc659934054d58388ff28310b95c6bd694b6714ee44a6fd9a05"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "c87b386b6baa59db630bfc00fa37d817a46c6474284ca7a4be34c941a6df20c7",
+          "after": "74213cd8f756ec2d508359b6b30d8ef7cb7e3c6beaccfb5886d49e7ed4d3ff2a"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": "f0444eea90545a9385c66a172dcf787cefc42b351a3ff0cbd111bf339a561c90",
+          "after": "cb75d4d8efe53bd4dd644f9546cdf236e3d94dd7d5f6b8d1a2d6f556030c7111"
+        },
+        {
+          "id": "public-interface:src/integration/google-workspace.ts",
+          "before": "1eec6cbe8e6dabb0e9b099c4972dd6735fa7871a066853c785009cce50d55ab1",
+          "after": "6121d0220609e5d995dcdb1a015fa8e39e332752de0d350c089a367998818b01"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "84d722b3f59b4674ad04c6d2ef9eb9ad028601a14f2b0abbe1972d757658a457",
+          "after": "8b972498e691d332f82507336965be7902cc125728d87b2f7e0d07ea5a741a89"
+        },
+        {
+          "id": "transport:src/presentation/workspace.tsx",
+          "before": "67a80432442d00b7618b0118b6eea99b56fb423cd48b7d2d1bca34e5684c02d1",
+          "after": "0538c9e16685eab635f2e02e1e6cdc6772741d53112763e2873809bdfa02e855"
+        }
+      ]
     }
   ]
 }
