@@ -82,37 +82,56 @@ export async function startGoogleConsent(config: GoogleOAuthConfig, state: strin
   return result;
 }
 
+// Fixed diagnostic categories only. Never log provider error messages, raw responses,
+// authorization codes, tokens, PKCE verifiers, scopes supplied by untrusted clients or secrets.
+export class GoogleConsentFailure extends Error {
+  constructor(readonly stage: "issuer" | "discovery" | "exchange" | "permissions" | "offline" | "identity") {
+    super({
+      issuer: "Google authorization could not be verified. Start connecting again.",
+      discovery: "Google authorization service is temporarily unavailable.",
+      exchange: "Google rejected the authorization exchange. Try connecting again.",
+      permissions: "No supported Google permissions were granted, or the grant included unexpected permissions. Select the permissions you want and try again.",
+      offline: "Google did not confirm renewable offline access. Try connecting again.",
+      identity: "Google account identity could not be verified. Try connecting again.",
+    }[stage]);
+  }
+}
+
 const accountIdentity = z.object({ sub: z.string().min(1), email: z.email(), email_verified: z.literal(true) });
 
 /** Called only after the existing owner boundary has validated and consumed the matching state. */
-export async function exchangeGoogleConsent(config: GoogleOAuthConfig, code: string, codeVerifier: string, fetchFn: typeof fetch = fetch): Promise<GoogleGrant> {
+export async function exchangeGoogleConsent(config: GoogleOAuthConfig, code: string, codeVerifier: string, responseIssuer: string | undefined, fetchFn: typeof fetch = fetch): Promise<GoogleGrant> {
   const redirectUri = validateConfig(config);
   if (!code || !codeVerifier) throw new Error("Missing Google consent response.");
-  const metadata = await googleMetadata(fetchFn);
+  // Google documents that the authorization response always contains its RFC 9207 issuer.
+  if (responseIssuer !== issuer) throw new GoogleConsentFailure("issuer");
+  const metadata = await googleMetadata(fetchFn).catch(() => { throw new GoogleConsentFailure("discovery"); });
   const tokens = await exchangeAuthorization(issuer, {
     metadata, clientInformation: { client_id: config.clientId, client_secret: config.clientSecret },
-    authorizationCode: code, codeVerifier, redirectUri, fetchFn,
+    authorizationCode: code, iss: responseIssuer, codeVerifier, redirectUri, fetchFn,
     // Google's web client authenticates in the token request body.
     addClientAuthentication: (_headers, params) => {
       params.set("client_id", config.clientId);
       params.set("client_secret", config.clientSecret);
     },
-  });
+  }).catch(() => { throw new GoogleConsentFailure("exchange"); });
   // Google returns the actual granted scopes, not necessarily every requested permission.
   const scopes = [...new Set((tokens.scope ?? "").split(/\s+/).filter(Boolean))];
   const allowed = new Set<string>([...googleScopes, "email"]);
   if (!scopes.includes("openid") || (!scopes.includes(identity) && !scopes.includes("email")) ||
-      scopes.some(value => !allowed.has(value)) || !googleReadTools(scopes).length ||
-      tokens.token_type.toLowerCase() !== "bearer" || !tokens.access_token || !tokens.refresh_token ||
+      scopes.some(value => !allowed.has(value)) || !googleReadTools(scopes).length) {
+    throw new GoogleConsentFailure("permissions");
+  }
+  if (tokens.token_type.toLowerCase() !== "bearer" || !tokens.access_token || !tokens.refresh_token ||
       !tokens.expires_in || !Number.isFinite(tokens.expires_in) || tokens.expires_in <= 0) {
-    throw new Error("Google did not return a verified read-only offline grant.");
+    throw new GoogleConsentFailure("offline");
   }
   const response = await fetchFn(userInfoEndpoint, {
     headers: { Authorization: "Bearer " + tokens.access_token }, cache: "no-store", redirect: "error",
-  });
-  if (!response.ok) throw new Error("Google account identity could not be verified.");
-  const account = accountIdentity.safeParse(await response.json());
-  if (!account.success) throw new Error("Google account identity could not be verified.");
+  }).catch(() => { throw new GoogleConsentFailure("identity"); });
+  if (!response.ok) throw new GoogleConsentFailure("identity");
+  const account = accountIdentity.safeParse(await response.json().catch(() => null));
+  if (!account.success) throw new GoogleConsentFailure("identity");
   return { account: { sub: account.data.sub, email: account.data.email }, scopes,
     accessToken: tokens.access_token, refreshToken: tokens.refresh_token,
     expiresAt: new Date(Date.now() + tokens.expires_in * 1000).toISOString() };

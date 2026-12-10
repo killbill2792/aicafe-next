@@ -8,7 +8,7 @@ const endpoint = "/api/workspace/google";
 const cookieOptions = { httpOnly: true, secure: true, sameSite: "lax" as const, path: endpoint };
 const consentInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start") }).strict(),
-  z.object({ action: z.literal("complete"), state: z.string().min(1).max(256), code: z.string().min(1).max(4096).optional() }).strict(),
+  z.object({ action: z.literal("complete"), state: z.string().min(1).max(256), code: z.string().min(1).max(4096).optional(), iss: z.string().min(1).max(256).optional() }).strict(),
 ]);
 
 export async function googleConnectionRequest(request: NextRequest) {
@@ -34,7 +34,7 @@ export async function googleConnectionRequest(request: NextRequest) {
     clear = true;
     const sealed = request.cookies.get(cookieName)?.value;
     if (!sealed) throw new AccessError(400, "Google authorization expired. Start again.");
-    const response = NextResponse.json(await workforce.completeGoogle(owner, sealed, input.data.state, input.data.code), { headers: noCache });
+    const response = NextResponse.json(await workforce.completeGoogle(owner, sealed, input.data.state, input.data.code, input.data.iss), { headers: noCache });
     response.cookies.set(cookieName, "", { ...cookieOptions, maxAge: 0 });
     return response;
   } catch (error) {
@@ -53,6 +53,7 @@ export function googleCallbackRequest(request: Request) {
   const state = url.searchParams.get("state");
   const code = url.searchParams.get("code");
   const denied = url.searchParams.has("error");
+  const iss = url.searchParams.get("iss");
   const configured = process.env.GOOGLE_OAUTH_REDIRECT_URI;
   const redirect = new URL("/", url.origin);
   redirect.hash = "connections";
@@ -60,6 +61,7 @@ export function googleCallbackRequest(request: Request) {
       state && state.length <= 256 && ((code && code.length <= 4096 && !denied) || denied)) {
     const params = new URLSearchParams({ state });
     if (!denied && code) params.set("code", code);
+    if (iss && iss.length <= 256) params.set("iss", iss);
     redirect.hash = "google-consent?" + params;
   }
   return new Response(null, { status: 303, headers: { ...noCache, Location: redirect.toString(), "Referrer-Policy": "no-referrer" } });

@@ -4,6 +4,7 @@ import { googleScopes, googleReadTools, googleCredentialParams, googleSessionToo
 
 const config = { clientId: "test-client", clientSecret: "test-secret", redirectUri: "https://cafe.test/google" };
 const metadata = {
+  authorization_response_iss_parameter_supported: true,
   issuer: "https://accounts.google.com",
   authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
   token_endpoint: "https://oauth2.googleapis.com/token",
@@ -49,7 +50,7 @@ describe("single Google account native MCP grant", () => {
     expect(googleReadTools(googleScopes).map(x => x.service)).toEqual(["gmail", "drive", "calendar", "sheets", "docs"]);
   });
   it("passes the one verified provider grant into native endpoint-specific Vault credentials", async () => {
-    const grant = await exchangeGoogleConsent(config, "single-use-code", "native-verifier", provider());
+    const grant = await exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer, provider());
     expect(grant.account).toEqual({ sub: account.sub, email: account.email });
     const credentials = googleCredentialParams(config, grant, { businessId: "business-a", userId: "owner-a" });
     expect(credentials).toHaveLength(5);
@@ -70,7 +71,7 @@ describe("single Google account native MCP grant", () => {
   });
   it("exposes only what Google actually granted, including independent Calendar permissions", async () => {
     const partial = googleScopes.filter(x => !x.endsWith("gmail.readonly") && !x.endsWith("calendar.events.readonly"));
-    const grant = await exchangeGoogleConsent(config, "single-use-code", "native-verifier", provider({ ...token, scope: partial.join(" ") }));
+    const grant = await exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer, provider({ ...token, scope: partial.join(" ") }));
     expect(googleReadTools(grant.scopes).map(x => x.service)).toEqual(["drive", "calendar", "sheets", "docs"]);
     expect(googleReadTools(grant.scopes).find(x => x.service === "calendar")?.names).toEqual(["list_calendars"]);
   });
@@ -80,10 +81,22 @@ describe("single Google account native MCP grant", () => {
     { ...token, refresh_token: undefined },
     { ...token, scope: "openid https://www.googleapis.com/auth/userinfo.email" },
   ])("rejects missing, broader, identity-only or non-offline grants", async response => {
-    await expect(exchangeGoogleConsent(config, "single-use-code", "native-verifier", provider(response))).rejects.toThrow("read-only offline grant");
+    await expect(exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer, provider(response))).rejects.toMatchObject({ stage: expect.stringMatching(/^(permissions|offline)$/) });
+  });
+  it.each([undefined, "https://wrong-issuer.test"])("rejects a missing or foreign authorization issuer before exchanging a code", async responseIssuer => {
+    const fetchFn = provider();
+    await expect(exchangeGoogleConsent(config, "single-use-code", "native-verifier", responseIssuer, fetchFn)).rejects.toMatchObject({ stage: "issuer" });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+  it("does not expose provider errors containing secrets", async () => {
+    const fetchFn = provider();
+    fetchFn.mockImplementationOnce(async () => Response.json(metadata))
+      .mockImplementation(async () => Response.json({error:"invalid_client",error_description:"private-secret-and-code"}, {status:400}));
+    await expect(exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer, fetchFn))
+      .rejects.toMatchObject({stage:"exchange",message:"Google rejected the authorization exchange. Try connecting again."});
   });
   it("rejects unverified account identity and an insecure redirect", async () => {
-    await expect(exchangeGoogleConsent(config, "single-use-code", "native-verifier", provider(token, { ...account, email_verified: false }))).rejects.toThrow("account identity");
+    await expect(exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer, provider(token, { ...account, email_verified: false }))).rejects.toThrow("account identity");
     await expect(startGoogleConsent({ ...config, redirectUri: "http://cafe.test/google" }, "owner-state", provider())).rejects.toThrow("not configured");
     expect(() => googleSessionTool(googleReadTools(googleScopes)[0], "")).toThrow("not been confirmed");
   });

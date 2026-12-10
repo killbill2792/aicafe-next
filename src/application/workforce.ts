@@ -8,7 +8,7 @@ import { ownerPresentationObjective, presentationInstructions, presentationScope
 import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
-import { exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleReadTools, googleSessionTool, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
+import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleReadTools, googleSessionTool, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import type { ConversationSummary, GoogleConnectionSummary } from "./workspace-contract";
 import type { ApprovalDecision, ConversationApproval, ConversationHistory, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
 
@@ -1247,7 +1247,7 @@ export class Workforce {
     return result;
   }
 
-  async completeGoogle(owner: Owner, sealed: string, state: string, code?: string): Promise<GoogleConnectionSummary> {
+  async completeGoogle(owner: Owner, sealed: string, state: string, code?: string, iss?: string): Promise<GoogleConnectionSummary> {
     const config = this.googleConfig;
     const [payload, signature, extra] = sealed.split(".");
     if (!config || !payload || !signature || extra !== undefined || payload.length > 4096)
@@ -1277,8 +1277,10 @@ export class Workforce {
         await this.store.releaseRequest(connection, request);
       });
       if (!code) return this.googleConnection(owner);
-      const grant = await exchangeGoogleConsent(config, code, consent.verifier).catch(() => {
-        throw new AccessError(400, "Google did not confirm read-only access. Try connecting again.");
+      const grant = await exchangeGoogleConsent(config, code, consent.verifier, iss).catch(error => {
+        // Fixed stage names only; never pass through raw OAuth errors.
+        console.warn("Google authorization failed", { stage: error instanceof GoogleConsentFailure ? error.stage : "unexpected" });
+        throw new AccessError(400, error instanceof GoogleConsentFailure ? error.message : "Google authorization could not be completed. Try connecting again.");
       });
       await authorize();
       const existing = await this.googleVaultReference(owner, connection);
