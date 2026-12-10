@@ -220,9 +220,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active";
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
-    const skills = ["general", "finance", "operations", "people", "growth", "experience"].map(name => ({
-      type: "skill_reference", skill_id: "fixture-skill-" + name, version: "1", name, description: name,
-    }));
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
       agent: { id: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -244,8 +241,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (path === "/v1/agents" && method === "POST") return Response.json({ id: "native-agent-" + body.metadata.employee_id });
         if (path === "/v1/agents/sessions" && method === "POST") {
           const session = { id: "native-learning-session-" + (sessions.length + 1), status: "idle", metadata: body.metadata,
-            agent: { ...body.agent, id: body.agent_id }, environment: { ...body.environment, id: "fixture-environment", skills } };
-          expect(body.environment.environment_template_id).toBe("fixture-six-skills");
+            agent: { ...body.agent, id: body.agent_id }, environment: { ...body.environment, id: "fixture-environment" } };
+          expect(body.environment.environment_template_id).toBeUndefined();
+          expect(body.agent.instructions).toContain("Café professional guidance");
           expect(body.environment.container_size).toBe("small");
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
           expect(body.spend_control).toEqual({ limit: 100 });
@@ -257,7 +255,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           sessions.push(session);
           return Response.json(session);
         }
-        if (method === "GET" && path === "/v1/agents/environments/templates/fixture-six-skills") return Response.json({ id: "fixture-six-skills", skills });
         const routine = () => ({
           id: "native-routine", type: "once", name: "Synthetic scheduled review", status: routineStatus,
           target: { type: "existing_session", session_id: sessions[0].id, instructions: "Review the outcome" },
@@ -312,7 +309,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
         throw Error("Unexpected native learning fixture route " + path);
       } });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, "fixture-six-skills", undefined,
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, undefined,
       {containerSize:"small",promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
     const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
     for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
@@ -420,7 +417,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(activated.work_session_id).toBe(sessions[6].id);
     expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor });
     expect(sessions[6].agent.model).toBe("fixture-model");
-    expect(sessions[6].environment).toMatchObject({ type: "openai_hosted", skills });
+    expect(sessions[6].environment).toMatchObject({ type: "openai_hosted" });
     expect(memory(6)).toBe(priorMemory);
     expect(history(6)).toBe(priorHistory);
     expect(resources.size).toBe(6);
@@ -1900,7 +1897,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = operation === "retry" ? "99999999-9999-4999-8999-999999999999" : "88888888-8888-4888-8888-888888888888";
     const session = {
       id: "native-ongoing-" + operation, status: "in_progress", metadata: {} as Record<string, string>,
-      agent: { model: "fixture-model", tools: [] },
+      agent: { id: "", model: "fixture-model", tools: [{ type: "computer_use" }], instructions: "" },
+      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } },
     };
     let starts = 0;
     let indexed = false;
@@ -1919,7 +1917,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             return Response.json({ data: indexed ? [session] : [], has_more: false });
           }
           starts++;
-          session.metadata = JSON.parse(String(init.body)).metadata;
+          const created = JSON.parse(String(init.body));
+          session.metadata = created.metadata;
+          Object.assign(session.agent, { id: created.agent_id, instructions: created.agent.instructions, tools: created.agent.tools });
           return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
         }
         return init?.method === "POST"
@@ -2033,7 +2033,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it.each(["conversation", "peer"] as const)("requires native cleanup of an unindexed %s before restoring authority", async (kind) => {
     const id = kind === "peer" ? "11111111-7141-4111-8111-111111111111" : "11111111-7141-4111-8111-111111111112";
     const request = { businessId, kind, requesterId: kind === "peer" ? colleagueId : owner.userId, id };
-    const standing = { id: `standing-${kind}`, status: "idle", metadata: { kind: "work" } };
+    const standing = { id: `standing-${kind}`, status: "idle", metadata: { kind: "work", business_id: businessId, employee_id: id },
+      agent: { id: `agent-${kind}`, model: "fixture-model", tools: [{ type: "computer_use" }], instructions: workforceRuntime.professionalGuidance() },
+      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } };
     const hidden = { id: `unindexed-${kind}`, status: "in_progress",
       metadata: { kind, requester: request.requesterId, request: request.id } };
     await store.lock(id, async (connection) => {

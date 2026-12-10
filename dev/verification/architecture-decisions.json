@@ -12533,37 +12533,13 @@
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
           "observation": "Full app run: owner correction recalled in a fresh chat and in standing work; colleague memory denied; zero shared memory stores attached."
-        },
-        {
-          "path": "docs/intelligence-layer-plan.md",
-          "observation": "Plan, phases and PR #47/#50 coordination for following agents."
         }
       ],
       "changes": [
         {
-          "id": "native-capability-candidate:src/application/workforce.ts",
-          "before": "8c8f3c57eacc820e8be66b527cc7c34c1e43cba456f933c15e6717f9f1f09e05",
-          "after": "1fa5c9bf855375a6a73dec5e8574617d76dba448d2b423f32943a4485b962068"
-        },
-        {
-          "id": "public-interface:src/ai/managed-agents.ts",
-          "before": "ff31af2b07f65dad50409fa9bc2d33435b1ef019eab4bc3eb1e16d5e2e9a0cd4",
-          "after": "f9dd5596f3ce4ce4a3bf0366e8a82b847b36ce10b83e7b576f27b91305d101a5"
-        },
-        {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "760e91881f5803707e2300690f8323770fc1e16fddb65bbe74c39b79f4a6e8b8",
           "after": "96dcb9f197ab1e9619669f6fe75eab652d52f9d20f90d74f9098228164169c06"
-        },
-        {
-          "id": "artifact:src/application/workforce.ts",
-          "before": "4fa731ef2bf0f66796689747163262dfe60a975f5d9a4130ed77f7280e9d3a62",
-          "after": "be33250dd6173e5b39fc8af5b0ca5ce6b3e36dba99cfb8c6aa7507f01e20b4d6"
-        },
-        {
-          "id": "artifact:src/ai/managed-agents.ts",
-          "before": "387cfd843b132e01fbe8abfe4e514225a90dfee94ea760cd1a8e5cd00edf462a",
-          "after": "4918232935de97f895781d82125e67f4c031f33bce5471acfbff34cf993765c4"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -12578,115 +12554,262 @@
       ]
     },
     {
+      "id": "professional-guidance-in-instructions-dec10",
+      "title": "Place café professional guidance in every session's native instructions; retire the hosted-only Skill template",
+      "owner": "application",
+      "necessity": "Owner live test (PR #47 comment, Dec 10): ordinary chats run with environment none, and the pinned SDK attaches Skills only to hosted environments, so the six professional Skills were unreachable from normal chats. Owner directed that intelligence must reach every chat without hosted-workspace cost.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-execution",
+        "managed-scheduling-and-recovery"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI hosted Skills via environment template",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-skills",
+          "result": "Reviewed Dec 10 in SDK 7.71.0: HostedSkillParam exists only on openai_hosted environments; giving every chat a hosted workspace adds cost and startup time. Retired for this purpose."
+        },
+        {
+          "name": "Native session instructions with prompt caching",
+          "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/sessions/sessions.ts",
+          "result": "Adopted: session create accepts agent.instructions (not updatable later); about 12 KB of guidance forms a stable cached prefix. Stale standing work is replaced on owner activation, reusing the existing replacement path."
+        },
+        {
+          "name": "Next.js output file tracing",
+          "reference": "https://nextjs.org/docs/app/api-reference/config/next-config-js/output",
+          "result": "Adopted outputFileTracingIncludes so the versioned guidance files ship with server routes; verified in .next nft traces."
+        }
+      ],
+      "ownership": "Git owns the guidance text (skills/workforce). Application reads it into session instructions. Provider owns caching and execution. No role router: each employee applies the parts relevant to its editable role.",
+      "replacementImpact": "Removed nativeWorkforceSkillTemplateId, AICAFE_WORKFORCE_SKILL_TEMPLATE_ID, the ManagedAgents template constructor parameter, workforceSkillsConfigured, the Skill comparison in hasCurrentHostedCapabilities, the Skill-era routine hosted guards, template fixture routes and template tests. Owner step after deploy: retire provider template envtmpl_6b15c3e4942081918f3f9a56f4aa46da.",
+      "authorization": "Owner directive in session Dec 10: skills are not the right container when the sandbox is unavailable; implement with native capabilities and remove superseded code.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Exact reviewed guidance file hashes and every SKILL.md body present in professionalGuidance()."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Real app build: every conversation session carries the guidance in its native instructions."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Emulator rejects a template on environments and requires every standing session to carry the guidance."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "ff31af2b07f65dad50409fa9bc2d33435b1ef019eab4bc3eb1e16d5e2e9a0cd4",
+          "after": "6b1202263dfc504b139da281988f41ab67b395b21f82be14280007a7f76adb2f"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "387cfd843b132e01fbe8abfe4e514225a90dfee94ea760cd1a8e5cd00edf462a",
+          "after": "22ae082f4b06f8d28c1334409549f29e1f89d41bf650fb189053aa62fd70a5dd"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "0dbed16293e9fb0e543e4182cfcb08ec9e96658b1af7243a79728ac0bce79b0f",
+          "after": "3f3cb70de577ac6c7a7719235ef8a6c330e60fef4b3f672b1ffe1250eaafbfe2"
+        },
+        {
+          "id": "external-interface:application:node:fs",
+          "before": null,
+          "after": "308c942bf978948b695374458ef5328a709bb72cc97d8810918b0f30fb2fc3f3"
+        },
+        {
+          "id": "external-interface:application:node:path",
+          "before": null,
+          "after": "f0d4f51f9a169907527fb73f74238e04ed197e0f7157fca5de0b641a8b3acbce"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "8c8f3c57eacc820e8be66b527cc7c34c1e43cba456f933c15e6717f9f1f09e05",
+          "after": "12d3c9d2d8d8e14ae110334738df267e6105f472ae66774b5b05d80f9fa8dc31"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "4fa731ef2bf0f66796689747163262dfe60a975f5d9a4130ed77f7280e9d3a62",
+          "after": "5fb8233b2f22a27fc6b3b6cff1bf1f9c2ae73dd7936cbd93797d5064b528c274"
+        },
+        {
+          "id": "artifact:next.config.ts",
+          "before": "a879df527def1a27c6847b488e28567ce3930a9585720ee50544f2d61fedbca2",
+          "after": "fb631bc286a10d6827b0c1b27b297bba15f78b45da8e25baa8e502a4de7052ac"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "7188f26cb7ffa3cf95530dfd619c4e39ecc16650ac6fd0b3d64bb2832e1a00c5",
+          "after": "cc620cd7d89226310b0705931b1c259588b70eccbcf0c55b9a29c38693e3df72"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "ed8d6cbaa7c3c4416cb8bd06bd8982097510d8f90a87c043d0968153985a6037",
+          "after": "41fd62e0bbc567d2878b23d8e241c7f66befde400187b9c1e8831a1fa7aefd8c"
+        },
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "7c1f44e83171995105264cac2ee692c150eb3c25d1dad26c22a2b22d4ae9178b",
+          "after": "7ff8cd00c3a4328bac528496eaae5706454033cbc27a9a0abe949a38cd0df2cb"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "7c1f44e83171995105264cac2ee692c150eb3c25d1dad26c22a2b22d4ae9178b",
+          "after": "7ff8cd00c3a4328bac528496eaae5706454033cbc27a9a0abe949a38cd0df2cb"
+        }
+      ]
+    },
+    {
       "id": "nm-docs-intelligence-layer-plan-md-architecture-proposal-dec10",
-      "title": "Supporting change for employee native memory: docs/intelligence-layer-plan.md",
+      "title": "Supporting change for the Dec 10 intelligence layer: docs/intelligence-layer-plan.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Tests, provider emulator and plan document aligned with decision employee-native-memory-every-session-dec10; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "docs/intelligence-layer-plan.md",
-          "observation": "Aligned with per-employee native memory and removal of private_notes."
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": null,
-          "after": "523df3848ce2dcf8083a2fb0b5382ad5cb298c237f67e9dde8c198df32efd2f5"
+          "after": "b7b451d689de6e41c976263d095fa37ea81dc7e06aa7e1d2dc6373e36d4aa5c3"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-workforce-operating-manuals-md-architecture-proposal-dec10",
+      "title": "Supporting change for the Dec 10 intelligence layer: docs/workforce/operating-manuals.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/workforce/operating-manuals.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/workforce/operating-manuals.md",
+          "before": "8588e8755118a3c2550562286b35f0e80fedff6059dc372e9b0b50657d2e7a85",
+          "after": "a1d6467a14ee5ab549d6bc00b203f3015e83ead1106696cc95205c59537352f3"
         }
       ]
     },
     {
       "id": "nm-dev-verification-app-fixture-cjs-artifact-dec10",
-      "title": "Supporting change for employee native memory: dev/verification/app-fixture.cjs",
+      "title": "Supporting change for the Dec 10 intelligence layer: dev/verification/app-fixture.cjs",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Tests, provider emulator and plan document aligned with decision employee-native-memory-every-session-dec10; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "dev/verification/app-fixture.cjs",
-          "observation": "Aligned with per-employee native memory and removal of private_notes."
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "e0c029c3732abf8921aa9c93f0c4341800436e71abf646d233de6ddf18678b41",
-          "after": "843b71200135fe465661372a8d88e96c9c07ca440e09fb4c7427bf511db120f1"
+          "after": "36471619ac4e875edbf2825bbb67cb21cd6668e9834a795acbf35bcdd1b42157"
         }
       ]
     },
     {
       "id": "nm-docs-intelligence-layer-plan-md-artifact-dec10",
-      "title": "Supporting change for employee native memory: docs/intelligence-layer-plan.md",
+      "title": "Supporting change for the Dec 10 intelligence layer: docs/intelligence-layer-plan.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Tests, provider emulator and plan document aligned with decision employee-native-memory-every-session-dec10; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "docs/intelligence-layer-plan.md",
-          "observation": "Aligned with per-employee native memory and removal of private_notes."
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
         }
       ],
       "changes": [
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": null,
-          "after": "523df3848ce2dcf8083a2fb0b5382ad5cb298c237f67e9dde8c198df32efd2f5"
+          "after": "b7b451d689de6e41c976263d095fa37ea81dc7e06aa7e1d2dc6373e36d4aa5c3"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-workforce-operating-manuals-md-artifact-dec10",
+      "title": "Supporting change for the Dec 10 intelligence layer: docs/workforce/operating-manuals.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/workforce/operating-manuals.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/workforce/operating-manuals.md",
+          "before": "8588e8755118a3c2550562286b35f0e80fedff6059dc372e9b0b50657d2e7a85",
+          "after": "a1d6467a14ee5ab549d6bc00b203f3015e83ead1106696cc95205c59537352f3"
         }
       ]
     },
     {
       "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec10",
-      "title": "Supporting change for employee native memory: lib/luna/workforce/native-skills.test.ts",
+      "title": "Supporting change for the Dec 10 intelligence layer: lib/luna/workforce/native-skills.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Tests, provider emulator and plan document aligned with decision employee-native-memory-every-session-dec10; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "lib/luna/workforce/native-skills.test.ts",
-          "observation": "Aligned with per-employee native memory and removal of private_notes."
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
         }
       ],
       "changes": [
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "0205884db6f388c7edd7f0af1309a19faad844b2c1064ad143a385686698c2fc",
-          "after": "9517d5e1da394a8e31b5c29e43f4561b6cd890fdae44c53cb2e818fb31c553d5"
+          "after": "197a7d01ebef295fe93dc0283ef8dcce314d93d9bd4820d7a852b0ced0e1fd8b"
         }
       ]
     },
     {
       "id": "nm-src-ai-managed-agents-test-ts-artifact-dec10",
-      "title": "Supporting change for employee native memory: src/ai/managed-agents.test.ts",
+      "title": "Supporting change for the Dec 10 intelligence layer: src/ai/managed-agents.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Tests, provider emulator and plan document aligned with decision employee-native-memory-every-session-dec10; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/ai/managed-agents.test.ts",
-          "observation": "Aligned with per-employee native memory and removal of private_notes."
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "d5665327ec2fe5e9a04296b8aa6addbcc86caa34d99c9dc7c6321d7564dfafbb",
-          "after": "c9289b75438d496b3dc0af41da9c3e40abe0969ed32094ebe20bfd5bf3141381"
+          "after": "5cc20631a4c831302bf2c84eea3a533cac86118110676c2d697b5fbb8a37cbc4"
         }
       ]
     },
     {
       "id": "nm-src-application-google-session-test-ts-artifact-dec10",
-      "title": "Supporting change for employee native memory: src/application/google-session.test.ts",
+      "title": "Supporting change for the Dec 10 intelligence layer: src/application/google-session.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Tests, provider emulator and plan document aligned with decision employee-native-memory-every-session-dec10; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/application/google-session.test.ts",
-          "observation": "Aligned with per-employee native memory and removal of private_notes."
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
         }
       ],
       "changes": [
@@ -12699,34 +12822,34 @@
     },
     {
       "id": "nm-src-business-business-records-test-ts-artifact-dec10",
-      "title": "Supporting change for employee native memory: src/business/business-records.test.ts",
+      "title": "Supporting change for the Dec 10 intelligence layer: src/business/business-records.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Tests, provider emulator and plan document aligned with decision employee-native-memory-every-session-dec10; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Aligned with per-employee native memory and removal of private_notes."
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "b2042f5d9b395daf06d7b498dcbd38f365de293ef20a2e574a4ffa79889c81ea",
-          "after": "44db7e83af8620dec43d4fc223cfe3a44c9e467b9af452339b338fd5e273ea96"
+          "after": "4c1aec23e41f9ab67892aa811e919591aeb33dd2ae7c93ceff67557447efba26"
         }
       ]
     },
     {
       "id": "nm-tests-business-intelligence-evidence-test-mjs-artifact-dec10",
-      "title": "Supporting change for employee native memory: tests/business-intelligence/evidence.test.mjs",
+      "title": "Supporting change for the Dec 10 intelligence layer: tests/business-intelligence/evidence.test.mjs",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Tests, provider emulator and plan document aligned with decision employee-native-memory-every-session-dec10; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "tests/business-intelligence/evidence.test.mjs",
-          "observation": "Aligned with per-employee native memory and removal of private_notes."
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
         }
       ],
       "changes": [
@@ -12738,22 +12861,42 @@
       ]
     },
     {
-      "id": "nm-tests-cognitive-learning-disposable-learning-cjs-artifact-dec10",
-      "title": "Supporting change for employee native memory: tests/cognitive-learning/disposable-learning.cjs",
+      "id": "nm-tests-cognitive-learning-acceptance-test-ts-artifact-dec10",
+      "title": "Supporting change for the Dec 10 intelligence layer: tests/cognitive-learning/acceptance.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Tests, provider emulator and plan document aligned with decision employee-native-memory-every-session-dec10; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "tests/cognitive-learning/acceptance.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:tests/cognitive-learning/acceptance.test.ts",
+          "before": "6e3d4c12a55df2f0ec026ee377841835f752acae63e322881c48108325dd6dae",
+          "after": "732cb80590d8a28d013ac5543ea7d949e6ae5abcfe47cbf1e04820750b9f67f5"
+        }
+      ]
+    },
+    {
+      "id": "nm-tests-cognitive-learning-disposable-learning-cjs-artifact-dec10",
+      "title": "Supporting change for the Dec 10 intelligence layer: tests/cognitive-learning/disposable-learning.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 10 intelligence layer decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "tests/cognitive-learning/disposable-learning.cjs",
-          "observation": "Aligned with per-employee native memory and removal of private_notes."
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
         }
       ],
       "changes": [
         {
           "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
           "before": "da2664c71229fca19a913fec2bb545d730731a8640324e5751278c3b89001203",
-          "after": "028bfd75302a684e1caa011cfc620b9c81f60eee2f77e74dec66c1e55c5ea428"
+          "after": "e6ad33b0dc9c9370bf94b67a070966b41285a9811bc81eab290b3577146acd47"
         }
       ]
     }

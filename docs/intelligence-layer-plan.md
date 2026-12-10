@@ -64,3 +64,5 @@ Scenarios (synthetic, disposable, one live run each, outcome and native trace gr
 
 ## Progress log
 - 2026-12-10: plan written; Phase 1 started.
+- 2026-12-10: Phase 1 committed (per-employee memory in every session; `private_notes` and shared café memory attachment removed). Tests: unit 167, DB 43/43, real-app disposable learning journey passed.
+- 2026-12-10: Phase 2: all `skills/workforce/*/SKILL.md` bodies are loaded at runtime into every session's instructions (`professionalGuidance()` in `src/application/workforce.ts`; files traced into the build by `outputFileTracingIncludes`). Removed the Skill template constant, `AICAFE_WORKFORCE_SKILL_TEMPLATE_ID`, `workforceSkillsConfigured`, the Skill comparison and the routine hosted guard that only existed for Skill currency. On owner activation, standing work without the current guidance is replaced (session instructions cannot be updated natively). Owner step after deploy: retire provider template `envtmpl_6b15c3e4942081918f3f9a56f4aa46da` and unset the env var if set.

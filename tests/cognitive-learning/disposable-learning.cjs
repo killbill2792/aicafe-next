@@ -80,7 +80,7 @@ async function main() {
       assert.equal(s.metadata.employee_id,employee.id);
       assert.equal(s.agent.model,"gpt-6-luna");
       assert.equal(s.environment.type,"openai_hosted");
-      assert.equal(s.environment.skills.length,6);
+      assert.match(s.agent.instructions??"",/Café professional guidance/,"Professional guidance in every session");
       assert.equal(s.agent.tools.filter(t=>t.type==="memory").length,1);
       assert.equal(s.agent.tools.filter(t=>t.type==="history").length,1);
       assert.equal(s.metadata.aicafe_learning_scope,"employee");
