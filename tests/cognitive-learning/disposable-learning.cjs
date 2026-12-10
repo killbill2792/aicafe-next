@@ -80,33 +80,49 @@ async function main() {
       assert.equal(s.metadata.employee_id,employee.id);
       assert.equal(s.agent.model,"gpt-6-luna");
       assert.equal(s.environment.type,"openai_hosted");
-      assert.equal(s.environment.skills.length,6);
+      assert.match(s.agent.instructions??"",/Café professional guidance/,"Professional guidance in every session");
       assert.equal(s.agent.tools.filter(t=>t.type==="memory").length,1);
       assert.equal(s.agent.tools.filter(t=>t.type==="history").length,1);
-      assert.equal(s.metadata.aicafe_learning_scope,"cafe");
+      assert.equal(s.metadata.aicafe_learning_scope,"employee");
+      assert.equal(s.agent.tools.find(t=>t.type==="memory").instructions??undefined,undefined,"Native default memory guidance");
       return s;
     }
     const a=await fresh(worker,"Synthetic acquisition"),b=await fresh(peer,"Synthetic colleague application");
     const mem=notesId(a),personal=historyId(a);
-    assert.equal(notesId(b),mem);
+    // Each employee has its own native memory; colleagues never share a memory store.
+    assert.notEqual(notesId(b),mem);
     assert.notEqual(historyId(b),personal);
-    assert.equal((await api.memoryStores.retrieve(mem)).metadata.business_id,businessId);
+    const memoryMeta=(await api.memoryStores.retrieve(mem)).metadata;
+    assert.equal(memoryMeta.business_id,businessId);
+    assert.equal(memoryMeta.employee_id,worker.id);
+    assert.equal(memoryMeta.scope,"private");
     assert.equal((await api.historyStores.retrieve(personal)).metadata.employee_id,worker.id);
-    // Recorded model-side note, not a claim that a live model chose to write it.
-    const note=await api.memoryStores.notes.create(mem,{path:"inventory/reconciliation.md",
-      content:"Synthetic result: separate actual waste from donations; source: count reconciliation 001."});
+    // Recorded model-side note through the native memory tool, not a claim that a live model chose to write it.
+    const privateContent="Synthetic owner instruction only for this employee: put the vendor reference before the item name in reports. Reference TULIP-735.";
+    const note=await api.memoryStores.notes.create(mem,{path:"working-method.md",content:privateContent});
     const visible=async employee=>(await owner("/api/workforce/"+employee.id+"/lessons")).lessons;
-    assert.equal((await visible(peer)).find(n=>n.id===note.id).lesson,note.content);
+    assert.ok((await visible(worker)).some(n=>n.id===note.id&&n.scope==="private"&&n.lesson===privateContent));
+    assert.ok(!(await visible(peer)).some(n=>n.id===note.id));
+    // The owner corrects the same native note (compare-and-swap); no second store.
     const url="/api/workforce/"+worker.id+"/lessons/"+encodeURIComponent(note.id);
-    const correction="Synthetic verified correction: reconcile opening, receipts and closing counts; donations are not waste.";
-    const revised=await owner(url,"PATCH",{scope:"cafe",revision:note.revision,replacement:{content:correction}});
+    const correction="Synthetic owner correction: item name before vendor reference. Reference TULIP-736.";
+    const revised=await owner(url,"PATCH",{scope:"private",revision:note.revision,replacement:{content:correction}});
     assert.equal(revised.revision,note.revision+1);
-    await owner(url,"PATCH",{scope:"cafe",revision:note.revision,replacement:{content:"Stale"}},409);
+    await owner(url,"PATCH",{scope:"private",revision:note.revision,replacement:{content:"Stale"}},409);
+    // Fresh chats of the same employee attach the corrected memory and its own history.
     const c=await fresh(worker,"Synthetic later recall"),d=await fresh(peer,"Synthetic corrected outcome");
     assert.equal(notesId(c),mem);assert.equal(historyId(c),personal);
-    assert.equal(notesId(d),mem);assert.equal(historyId(d),historyId(b));
-    assert.equal((await visible(peer)).find(n=>n.id===note.id).lesson,correction);
-    // Business-owned source relationships are not AI lessons.
+    assert.equal(notesId(d),notesId(b));assert.equal(historyId(d),historyId(b));
+    assert.equal((await api.memoryStores.notes.retrieve(note.id,{store_id:notesId(c)})).content,correction);
+    assert.ok(!(await visible(peer)).some(n=>n.lesson.includes("TULIP-73")));
+    // The employee's standing work uses the same memory as its owner chats.
+    const standingSessions=await Promise.all(standing.map(auto=>api.sessions.retrieve(auto.target.session_id)));
+    const workerStanding=standingSessions.filter(session=>session.metadata.employee_id===worker.id);
+    assert.equal(workerStanding.length,1);
+    assert.equal(workerStanding[0].metadata.kind,"work");
+    assert.equal(notesId(workerStanding[0]),mem,"Chat corrections reach the employee's standing work");
+    assert.equal(historyId(workerStanding[0]),personal);
+    // Business-owned source relationships are shared through cafe_knowledge, not memory.
     const ref=(kind,id)=>({system:"synthetic-fixture",scope:businessId,kind,id});
     const sourceId=randomUUID(),ingredient=ref("ingredient","whole-milk"),variant=ref("variant","latte-whole");
     const businessFact={id:sourceId,subject:"synthetic:recipe",topic:"Owner recipe",lesson:"Whole milk latte uses 8 fl oz milk.",
@@ -114,82 +130,50 @@ async function main() {
       links:[{from:variant,relation:"uses_ingredient",to:ingredient}]};
     await owner("/api/workforce/cafe-knowledge","POST",businessFact);
     const credential=s=>app.agents.api.credentials.get(s.agent.tools.find(t=>t.type==="mcp"&&t.server_label==="aicafe").credential_id);
-    // The very same normal shared-memory session can independently choose to
-    // save an individual note through the existing authenticated MCP boundary.
-    async function privateNote(session,request,denied=false) {
-      const client=new Client({name:"team4-private-native-note",version:"1.0.0"});
-      try {
-        await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),
-          {requestInit:{headers:{Authorization:"Bearer "+credential(session).auth.token}}}));
-        const result=await client.callTool({name:"private_notes",arguments:{request}});
-        assert.equal(Boolean(result.isError),denied,result.content[0].text);
-        return denied?null:JSON.parse(result.content[0].text);
-      }finally{await client.close();}
+    const knowledge=(session,args)=>mcp(session,"cafe_knowledge",args);
+    async function mcp(session,name,args) {
+      const client=new Client({name:"team4-native-learning",version:"1.0.0"});
+      try{
+        await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),{requestInit:{headers:{Authorization:"Bearer "+credential(session).auth.token}}}));
+        const result=await client.callTool({name,arguments:args});
+        assert.equal(Boolean(result.isError),false);
+        const {tools}=await client.listTools();
+        for(const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes"])
+          assert.ok(!tools.some(t=>t.name===name),name+" must be retired from native runtime");
+        return JSON.parse(result.content[0].text);
+      } finally {await client.close();}
     }
-    assert.deepEqual((await privateNote(a,{operation:"list"})).data,[]);
-    const privateContent="Synthetic owner instruction only for this employee, not confidential: put the vendor reference before the item name in reports. Reference TULIP-735.";
-    const privateSaved=await privateNote(a,{operation:"create",path:"working-method.md",content:privateContent});
-    const privateStore=[...app.agents.api.memoryStores.values()].find(store=>store.metadata.scope==="private"&&store.metadata.employee_id===worker.id);
-    assert.ok(privateStore);
-    assert.notEqual(privateStore.id,mem);
-    assert.equal((await api.memoryStores.notes.retrieve(privateSaved.id,{store_id:privateStore.id})).content,privateContent);
-    assert.equal((await privateNote(c,{operation:"read",note_id:privateSaved.id})).content,privateContent);
-    const listed=await privateNote(c,{operation:"list",limit:1});
-    assert.equal(listed.data[0].id,privateSaved.id);
-    assert.equal("content" in listed.data[0],false,"List must not replay note contents");
-    assert.deepEqual((await privateNote(b,{operation:"list"})).data,[]);
-    await privateNote(b,{operation:"read",note_id:privateSaved.id},true);
-    await privateNote(b,{operation:"update",note_id:privateSaved.id,expected_revision:privateSaved.revision,content:"Unauthorized"},true);
-    const privateRevised=await privateNote(c,{operation:"update",note_id:privateSaved.id,expected_revision:privateSaved.revision,content:"Revised individual technique"});
-    assert.equal(privateRevised.revision,privateSaved.revision+1);
-    await privateNote(c,{operation:"update",note_id:privateSaved.id,expected_revision:privateSaved.revision,content:"Stale"},true);
-    assert.ok((await visible(worker)).some(n=>n.id===privateSaved.id&&n.scope==="private"));
-    assert.ok(!(await visible(peer)).some(n=>n.id===privateSaved.id));
-    // A nonconfidential owner preference is still employee-specific. Owner
-    // correction must persist through the same native note, not a second store.
-    const individualCorrection="Synthetic owner instruction only for this employee: item name before vendor reference. Reference TULIP-736.";
-    const ownerCorrected=await owner("/api/workforce/"+worker.id+"/lessons/"+encodeURIComponent(privateSaved.id),"PATCH",{scope:"private",revision:privateRevised.revision,replacement:{content:individualCorrection}});
-    assert.equal(ownerCorrected.revision,privateRevised.revision+1);
-    await owner("/api/workforce/"+worker.id+"/lessons/"+encodeURIComponent(privateSaved.id),"PATCH",{scope:"private",revision:privateRevised.revision,replacement:{content:"Stale"}},409);
-    assert.equal((await privateNote(c,{operation:"read",note_id:privateSaved.id})).content,individualCorrection);
-    await privateNote(d,{operation:"read",note_id:privateSaved.id},true);
-    assert.ok(!(await visible(peer)).some(n=>n.lesson.includes("TULIP-73")));
-    assert.ok(!(await visible(worker)).some(n=>n.scope==="cafe"&&n.lesson.includes("TULIP-73")));
-    const token=credential(b).auth.token;
-    const client=new Client({name:"team4-native-learning",version:"1.0.0"});
-    try{
-      await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),{requestInit:{headers:{Authorization:"Bearer "+token}}}));
-      const result=await client.callTool({name:"cafe_knowledge",arguments:{reference:ingredient}});
-      assert.equal(Boolean(result.isError),false);
-      assert.equal(JSON.parse(result.content[0].text)[0].id,sourceId);
-      const {tools}=await client.listTools();
-      for(const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"])
-        assert.ok(!tools.some(t=>t.name===name),name+" must be retired from native runtime");
-    } finally {await client.close();}
+    assert.equal((await knowledge(b,{reference:ingredient}))[0].id,sourceId);
+    // Employees write verified experience to the shared layer from an ordinary chat session.
+    const lessonId=randomUUID();
+    const learned=await mcp(b,"remember_cafe_knowledge",{id:lessonId,subject:"synthetic:receiving",topic:"Delivery check",
+      lesson:"Count oat milk cartons at delivery; the synthetic supplier shorted them twice.",source:"synthetic verified delivery counts",
+      effectiveFrom:"2026-01-01T00:00:00Z",conceptIds:["FOODON:00004515"]});
+    assert.equal(learned.contributor_id,peer.id);
     const oldToken=credential(a).auth.token;
     await owner("/api/workforce/"+worker.id,"DELETE");
     const denied=await fetch(app.url+"/api/employee-mcp",{method:"POST",headers:{Authorization:"Bearer "+oldToken,"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
       body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"cafe_knowledge",arguments:{}}})});
     assert.equal(denied.status,401);
     assert.equal(await denied.text(),"");
+    // A replacement employee starts with its own empty memory but finds shared café knowledge.
     const replacement=await owner("/api/workforce","POST",{id:randomUUID(),name:"Synthetic replacement",role:worker.role,objectives:"Continue authorized cafe work.",autonomous:true});
     const e=await fresh(replacement,"Synthetic replacement recall");
-    assert.equal(notesId(e),mem);
+    assert.notEqual(notesId(e),mem);
     assert.notEqual(historyId(e),personal);
-    assert.equal((await visible(replacement)).find(n=>n.id===note.id).lesson,correction);
-    await privateNote(e,{operation:"read",note_id:privateSaved.id},true);
-    assert.ok(!(await visible(replacement)).some(n=>n.id===privateSaved.id));
-    const deleted=await owner("/api/workforce/"+replacement.id+"/lessons/"+encodeURIComponent(note.id),"PATCH",{scope:"cafe",revision:revised.revision});
-    assert.equal(deleted.deleted,true);
-    assert.ok(!(await visible(peer)).some(n=>n.id===note.id));
-    await assert.rejects(()=>api.memoryStores.notes.retrieve(note.id,{store_id:mem}),error=>error.status===404);
+    assert.ok(!(await visible(replacement)).some(n=>n.id===note.id));
+    assert.equal((await knowledge(e,{reference:ingredient}))[0].id,sourceId);
+    assert.ok((await knowledge(e,{search:"oat milk delivery"})).some(r=>r.id===lessonId),"A replacement finds a colleague's shared lesson");
+    const oat=await mcp(e,"universal_reference",{id:"FOODON:00004515"});
+    assert.ok(oat.some(r=>r.record.label==="oat milk"),"Universal reference resolves the lesson's concept");
     const {rows:[counts]}=await app.pg.db.query("select (select count(*)::int from aicafe_workforce.lessons) as lessons,(select count(*)::int from aicafe_workforce.cafe_knowledge) as facts");
-    assert.deepEqual(counts,{lessons:0,facts:1},"Only the actual owner business fact is stored in Supabase, no AI lessons");
+    assert.deepEqual(counts,{lessons:0,facts:2},"Shared knowledge holds the owner fact and the employee's sourced lesson; no legacy AI lessons");
     assert.deepEqual((await persistent.query("select id from aicafe_workforce.cafe_knowledge")).rows,[],"Unscoped RLS denies owner fact");
-    const receipts=await app.pg.db.query("select kind,native_id from aicafe_workforce.work_requests where kind in ('memory','history') and business_id=$1",[businessId]);
-    assert.equal(receipts.rows.filter(r=>r.kind==="memory").length,2,"One café store and one lazily created individual store, both native");
+    const receipts=await app.pg.db.query("select kind,native_id,recipient_id from aicafe_workforce.work_requests where kind in ('memory','history') and business_id=$1",[businessId]);
+    const memoryReceipts=receipts.rows.filter(r=>r.kind==="memory");
+    assert.equal(new Set(memoryReceipts.map(r=>r.recipient_id)).size,memoryReceipts.length,"One native memory store per employee");
     assert.ok(receipts.rows.every(r=>r.native_id));
-    console.log(JSON.stringify({distinctNativeSessions:sessions.size,sharedMemoryStores:1,privateNativeStores:1,privateNoteScopeAndCAS:true,employeeHistories:receipts.rows.filter(r=>r.kind==="history").length,ownerCorrection:true,staleRevisionDenied:true,replacementRecall:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:1,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
+    console.log(JSON.stringify({distinctNativeSessions:sessions.size,employeeMemoryStores:memoryReceipts.length,sharedMemoryStores:0,colleagueMemoryDenied:true,ownerCorrection:true,staleRevisionDenied:true,replacementSharedKnowledge:true,employeeSharedLesson:true,universalReference:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:2,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
   }finally{await persistent.end().catch(()=>{});await app.stop();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

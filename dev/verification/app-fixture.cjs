@@ -14,8 +14,6 @@ const businessId = "11111111-1111-4111-8111-111111111111";
 const ownerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ownerEmail = "owner@example.test";
 const ownerPassword = "fixture-password";
-const workforceSkillTemplate = "fixture-professional-skills-template";
-const workforceSkillRefs = ["experiential-learning","finance","general-management","operations","people-management","revenue-growth"].map(name => ({type:"skill_reference",skill_id:"fixture-"+name,version:"1",name:"cafe-"+name,description:"Recorded professional Skill"}));
 
 function pgBin(name) {
   for (const dir of ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/local/bin", "/usr/bin"]) {
@@ -214,12 +212,12 @@ function emulator() {
     setTimeout(()=>void deliver(),20);
   };
   const sessionView = (s) => ({
-    id: s.id, object: "agent.session", agent: { id: s.agentId, model: s.model, tools: s.tools.map((tool) => {
+    id: s.id, object: "agent.session", agent: { id: s.agentId, model: s.model, instructions: s.instructions ?? null, tools: s.tools.map((tool) => {
       if (tool.type !== "mcp" || tool.transport.type !== "http") return tool;
       const { authorization, headers, ...transport } = tool.transport;
       return { ...tool, transport };
     }) }, created_at: s.created, last_active_at: s.active,
-    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, desktop: { enabled: true }, network: { access: "enabled" }, skills: workforceSkillRefs } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
+    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, desktop: { enabled: true }, network: { access: "enabled" } } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
@@ -436,7 +434,6 @@ function emulator() {
       return proof ? send(200, proof) : send(404, { error: "Unknown fixture replay" });
     }
     let m;
-    if (p === "/agents/environments/templates/"+workforceSkillTemplate && req.method === "GET") return send(200, {id:workforceSkillTemplate,desktop:{enabled:true},network:{access:"enabled"},skills:workforceSkillRefs});
     const matchesMetadata = (value) => [...url.searchParams].filter(([k]) => k.startsWith("metadata["))
       .every(([k, v]) => value.metadata?.[k.slice(9, -1)] === v);
     if ((m = p.match(/^\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?(?:\/notes(?:\/([^/]+))?)?$/))) {
@@ -488,7 +485,7 @@ function emulator() {
     if ((m = p.match(/^\/agents\/(agent_[a-f0-9]+)$/))) { const a = agents.get(m[1]); if (!a) return send(404, { error: { message: "No agent" } }); Object.assign(a, body); return send(200, a); }
     if (p === "/agents/environments" && req.method === "POST") {
       const key = req.headers["idempotency-key"], configuration = body.environment;
-      if (!key || configuration?.type !== "openai_hosted" || configuration.environment_template_id !== workforceSkillTemplate ||
+      if (!key || configuration?.type !== "openai_hosted" || configuration.environment_template_id ||
           configuration.desktop?.enabled !== true || configuration.network?.access !== "enabled")
         return send(400, {error:{message:"Expected native scoped standalone environment configuration"}});
       const earlier = environmentKeys.get(key);
@@ -522,20 +519,19 @@ function emulator() {
       if (s.hosted && !prepared) return send(400,{error:{message:"Expected standalone native environment attachment"}});
       if (prepared && JSON.stringify(prepared.vaultIds) !== JSON.stringify(s.vaultIds)) return send(400,{error:{message:"session vault_ids must match the prewarmed environment vault_ids"}});
       const environment = prepared?.configuration;
-      if (s.hosted && environment.environment_template_id !== workforceSkillTemplate) {
-        return send(400, { error: { message: "Expected deployment-configured native professional Skills template" } });
-      }
       const memory = s.tools.filter(tool => tool.type === "memory");
       const history = s.tools.filter(tool => tool.type === "history");
       const scope = s.metadata.aicafe_learning_scope;
       const memoryMeta = memoryStores.get(memory[0]?.store_id)?.metadata;
       const historyMeta = historyStores.get(history[0]?.store_id)?.metadata;
-      if (memory.length !== 1 || history.length !== 1 || !["private","cafe"].includes(scope) ||
-          memoryMeta?.business_id !== s.metadata.business_id || memoryMeta?.scope !== scope ||
-          (scope === "private" && memoryMeta?.employee_id !== s.metadata.employee_id) ||
-          historyMeta?.business_id !== s.metadata.business_id || historyMeta?.employee_id !== s.metadata.employee_id || historyMeta?.scope !== scope)
+      // Every session carries the employee's own memory ("private" identity) and
+      // its own history (per-employee "cafe"-labelled identity); never a business-wide store.
+      if (memory.length !== 1 || history.length !== 1 || scope !== "employee" || memory[0].instructions ||
+          memoryMeta?.business_id !== s.metadata.business_id || memoryMeta?.scope !== "private" ||
+          memoryMeta?.employee_id !== s.metadata.employee_id ||
+          historyMeta?.business_id !== s.metadata.business_id || historyMeta?.employee_id !== s.metadata.employee_id || historyMeta?.scope !== "cafe")
         return send(400, {error:{message:"Expected scoped native memory and history"}});
-      s.skillTemplateId = environment?.environment_template_id;
+      s.instructions = body.agent?.instructions;
       if (s.hosted) {
         if (!environment.desktop?.enabled || environment.network?.access !== "enabled" ||
             !s.tools.some(tool => tool.type === "computer_use" && tool.include_screenshots) || s.model !== "gpt-6-luna") {
@@ -844,7 +840,6 @@ async function startApp({ port, build = true } = {}) {
     OPENAI_API_KEY: "fixture-key",
     OPENAI_BASE_URL: agents.url,
     OPENAI_AGENT_MODEL: "gpt-6-luna",
-    AICAFE_WORKFORCE_SKILL_TEMPLATE_ID: workforceSkillTemplate,
      AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
     AICAFE_WORKFORCE_DATABASE_URL: pg.app,
     AICAFE_EMPLOYEE_GRANT_SECRET: "fixture-grant-secret-0123456789",
@@ -898,10 +893,10 @@ async function seed(app) {
   if (app.agents.api.vaults.size !== employees.length || app.agents.api.credentials.size !== employees.length) throw new Error("Starter workforce native credentials were missing or duplicated");
   const standing = [...app.agents.api.sessions.values()].filter(s => s.metadata.kind === "work");
   if (standing.length !== employees.length || employees.some(employee =>
-    !standing.some(s => s.metadata.employee_id === employee.id && s.skillTemplateId === workforceSkillTemplate))) {
-    throw new Error("Every starter employee must inherit the native Skills template in independent standing work");
+    !standing.some(s => s.metadata.employee_id === employee.id && s.instructions?.includes("Café professional guidance")))) {
+    throw new Error("Every starter employee's standing work must carry the café professional guidance");
   }
-  console.log("Recorded workforce: all five independent standing sessions inherited the native Skills template");
+  console.log("Recorded workforce: all five independent standing sessions carry the café professional guidance");
   // Starter reservations share a transaction timestamp; UUID ordering is not
   // the order assumed by the shared decision journeys. Give fixture employees
   // explicit creation times, without changing the product's decision ordering.
@@ -916,10 +911,12 @@ async function seed(app) {
   // Seed provider-owned fixture notes through the actual SDK, not Supabase.
   const OpenAI = require("openai").default;
   const sdk = new OpenAI({apiKey:"fixture-key",baseURL:app.agents.url,maxRetries:0});
-  const cafeMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "cafe" && store.metadata.business_id === businessId);
-  if (!cafeMemory) throw Error("The native café memory was not attached");
+  // Each employee's own native memory holds its notes; there is no business-wide memory store.
+  const leoMemory = [...app.agents.api.memoryStores.values()].find(store => store.metadata.scope === "private" && store.metadata.business_id === businessId && store.metadata.employee_id === ids.Leo);
+  if (!leoMemory) throw Error("Leo's own native memory was not attached");
+  if ([...app.agents.api.memoryStores.values()].some(store => store.metadata.scope === "cafe")) throw Error("No business-wide memory store may be created");
   for (const [path,content] of [["sales.md","Count card tips separately from sales"],["banking.md","Bank deposits land two working days after Square payouts"]])
-    await sdk.beta.agents.memoryStores.notes.create(cafeMemory.id,{path,content});
+    await sdk.beta.agents.memoryStores.notes.create(leoMemory.id,{path,content});
   const {rows:[legacy]}=await app.pg.db.query("select count(*)::int as total from aicafe_workforce.lessons");
   if (legacy.total !== 0) throw Error("Native owner journey must not write Supabase lessons");
   // Some work is still running when the owner opens the app.
@@ -952,7 +949,7 @@ async function verifyEmployeeMcp(app) {
       assert.ok(tools.some(tool => tool.name === "employee_profile"));
       assert.ok(!tools.some(tool => tool.name === "query_business"));
       assert.ok(!tools.some(tool => tool.name === "edit_widget"), "Legacy unbound MCP transport must not advertise stateful edits");
-      for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"])
+      for (const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes"])
         assert.ok(!tools.some(tool => tool.name === name), "Legacy AI memory tool must not be exposed: "+name);
       for (const name of ["employee_profile"]) {
         const result = await client.callTool({ name, arguments: {} });

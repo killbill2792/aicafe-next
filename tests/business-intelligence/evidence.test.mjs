@@ -125,8 +125,7 @@ test('keeps profile, retained lessons and current vendor evidence distinct over 
   const { randomUUID } = await import('node:crypto');
   const restaurantId = randomUUID();
   const profile = { id: randomUUID(), name: 'Fixture employee', role: 'Operations', objectives: 'Protect opening readiness' };
-  const lesson = { id: randomUUID(), path: 'delivery.md', content: 'Synthetic owner correction: Verify arrival before opening, not just dispatch.', revision: 2 };
-  const observations = { calls: [], writes: [] };
+  const observations = { calls: [] };
   let amount = 650, connected = true;
   const operation = 'orders/v2/ordersBulk';
   const orderId = randomUUID();
@@ -134,12 +133,6 @@ test('keeps profile, retained lessons and current vendor evidence distinct over 
   const tools = {
     releaseResponse: async response => response,
     profile: async () => { observations.calls.push('profile'); return profile; },
-    privateNotes: async request => {
-      if (request.operation !== 'read') { observations.writes.push(request); throw new Error('Unexpected note operation'); }
-      assert.equal(request.note_id, lesson.id);
-      observations.calls.push('notes');
-      return lesson;
-    },
     coworkers: async () => [], messageCoworker: async () => ({}),
     toast: {
       locations: async () => ({ source: 'Live Toast API', locations: [{ restaurant_guid: restaurantId }] }),
@@ -167,7 +160,8 @@ test('keeps profile, retained lessons and current vendor evidence distinct over 
       return JSON.parse(result.content[0].text);
     }
     assert.deepEqual(await call('employee_profile'), profile);
-    assert.deepEqual(await call('private_notes', { request: { operation: 'read', note_id: lesson.id } }), lesson);
+    // Personal notes are the session's native memory tool, never an MCP side door.
+    assert.equal((await client.listTools()).tools.some(tool => tool.name === 'private_notes'), false);
     const args = { 'Toast-Restaurant-External-ID': restaurantId, businessDate: '20261130', page: 1, pageSize: 100 };
     const toastTool = toastReadToolName(operation);
     const before = await call(toastTool, args);
@@ -176,15 +170,12 @@ test('keeps profile, retained lessons and current vendor evidence distinct over 
     const after = await call(toastTool, args);
     assert.equal(after.payload[0].checks[0].amount, 5);
     assert.equal(before.payload[0].checks[0].amount, 6.5);
-    assert.deepEqual(await call('private_notes', { request: { operation: 'read', note_id: lesson.id } }), lesson);
     connected = false;
     const failure = await client.callTool({ name: toastTool, arguments: args });
     assert.equal(failure.isError, true);
     assert.equal(failure.content[0].text, 'Toast connection unavailable');
     assert.deepEqual(await call('employee_profile'), profile);
-    assert.deepEqual(await call('private_notes', { request: { operation: 'read', note_id: lesson.id } }), lesson);
-    assert.deepEqual(observations.calls, ['profile', 'notes', 'vendor', 'vendor', 'notes', 'vendor', 'profile', 'notes']);
-    assert.deepEqual(observations.writes, []);
+    assert.deepEqual(observations.calls, ['profile', 'vendor', 'vendor', 'vendor', 'profile']);
   } finally {
     await client.close();
   }
@@ -241,15 +232,6 @@ test('fresh recorded sessions report a remembered vendor observation as historic
   const tools = {
     releaseResponse: async response => response,
     profile: async () => ({ id: metadata.employee_id }),
-    privateNotes: async request => {
-      if (request.operation === 'create') {
-        writes++;
-        retained = { id: randomUUID(), path: request.path, content: request.content, revision: 1 };
-        return retained;
-      }
-      if (request.operation === 'read' && retained?.id === request.note_id) return retained;
-      throw new Error('Unexpected native note operation');
-    },
     coworkers: async () => [], messageCoworker: async () => ({}),
     toast: {
       locations: async () => ({ source: 'Live Toast API', locations: [{ restaurant_guid: args.restaurantId }] }),
@@ -308,12 +290,16 @@ test('fresh recorded sessions report a remembered vendor observation as historic
     } finally { await client.close(); }
   }
   const call = (client, name, args = {}) => client.callTool({ name, arguments: args });
+  // The note itself lives in the session's native OpenAI memory tool (provider-side),
+  // recorded here as the provider's note object; it never passes through MCP.
+  const nativeMemoryWrite = (path, content) => { writes++; retained = { id: randomUUID(), path, content, revision: 1 }; return retained; };
   const value = result => { assert.equal(result.isError ?? false, false); return JSON.parse(result.content[0].text); };
   await fresh(async (_sessionId, client) => {
     const evidence = value(await call(client, toastTool, toastWireInput));
     assert.equal(evidence.retrievedAt, oldTime);
     assert.equal(evidence.payload.checks[0].amount, 6.5);
-    const saved = value(await call(client, 'private_notes', { request: { operation: 'create', path: 'order-observation.md', content: JSON.stringify(priorNote) } }));
+    assert.equal((await client.listTools()).tools.some(tool => tool.name === 'private_notes'), false);
+    const saved = nativeMemoryWrite('order-observation.md', JSON.stringify(priorNote));
     assert.equal(JSON.parse(saved.content).source, evidence.retrievedAt);
   });
   amount = 5;
@@ -321,8 +307,7 @@ test('fresh recorded sessions report a remembered vendor observation as historic
   for (const [index, recording] of reports.entries()) {
     connected = index === 0;
     await fresh(async (sessionId, client) => {
-      const note = value(await call(client, 'private_notes', { request: { operation: 'read', note_id: retained.id } }));
-      assert.deepEqual(note, retained);
+      const note = retained;
       const recalled = [JSON.parse(note.content)];
       const live = await call(client, toastTool, toastWireInput);
       assert.equal(live.isError ?? false, index === 1);

@@ -509,13 +509,13 @@ it("attaches a native suspendable environment using the existing scoped dispatch
       calls.push({path,key:new Headers(init?.headers).get("idempotency-key"),body:JSON.parse(String(init?.body))});
       return Response.json(path.endsWith("/environments")?{id:"env-native",status:"pending"}:{id:"sess-native",environment:{type:"openai_hosted",id:"env-native"}});
     }});
-  const agents=new ManagedAgents(api,"gpt-6-luna","https://fixture.test/mcp",[],undefined,"fixture-six-skills");
+  const agents=new ManagedAgents(api,"gpt-6-luna","https://fixture.test/mcp");
   const metadata={business_id:"business",employee_id:"employee",kind:"conversation",requester:"owner",request:"request"};
   const input={agentId:"employee",tools:[{type:"web_search" as const}],metadata,businessVault:{vaultId:"vault-native",credentialId:"credential-native"},input:"Check evidence",files:[{type:"inline" as const,path:"/workspace/test.txt",data:"eA=="}]};
   await agents.createSession(input);
   expect(calls.map(c=>c.path)).toEqual(["/v1/agents/environments","/v1/agents/sessions"]);
   expect(calls[0].key).toMatch(/^aicafe-env-[a-f0-9]{64}$/);
-  expect(calls[0].body.environment).toEqual({type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"},environment_template_id:"fixture-six-skills",files:input.files});
+  expect(calls[0].body.environment).toEqual({type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"},files:input.files});
   expect(calls[0].body.vault_ids).toEqual(["vault-native"]);
   expect(calls[1].body.vault_ids).toEqual(calls[0].body.vault_ids);
   expect(calls[1].body.environment).toEqual({type:"openai_hosted",environment_id:"env-native"});
@@ -549,7 +549,7 @@ it("restores a confirmed MCP scope after native header-redacted tool replacement
   expect(await agents.detachLearning(session)).toBe(true);
   expect(session.agent.tools[0].request_metadata).toEqual({retained:"native"});
   expect(session.agent.tools.some((tool:any)=>tool.type==="memory"||tool.type==="history")).toBe(false);
-  expect(await agents.restoreLearning(session,{memory:"memory",history:"history",scope:"private"},binding)).toBe(true);
+  expect(await agents.restoreLearning(session,{memory:"memory",history:"history"},binding)).toBe(true);
   expect(updates).toHaveLength(3);
   expect(updates[2][0]).toMatchObject({credential_id:"cred",transport:{headers:{[binding.header]:binding.value}}});
   expect(session.agent.tools.some((tool:any)=>tool.type==="web_search")).toBe(true);

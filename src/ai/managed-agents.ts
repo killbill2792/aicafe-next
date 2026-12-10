@@ -59,13 +59,13 @@ export type NativeSessionOptions = {
   sessionFunctions?: (metadata: Record<string, string>) => Extract<PersistedAgentToolParam, { type: "function" }>[];
 };
 
-// Reviewed provider-owned template, pinned to six exact professional Skill versions.
-// Alternate authorized OpenAI projects may explicitly configure their equivalent template.
-export const nativeWorkforceSkillTemplateId = "envtmpl_6b15c3e4942081918f3f9a56f4aa46da";
-
+/** Provider resource identities. "private" memory and "cafe" history are each one
+ * store per employee; "cafe" memory is the retired business-wide store, kept
+ * readable only for owner review of legacy notes. */
 export type LearningScope = "private" | "cafe";
 export type LearningStoreKind = "memory" | "history";
-export type LearningStores = { memory: string; history: string; scope: LearningScope };
+/** The employee's own native memory and history, attached to every session. */
+export type LearningStores = { memory: string; history: string };
 
 const message = (input: AgentInput): AgentSessionInputMessageParam => ({
   role: "user",
@@ -82,8 +82,6 @@ export class ManagedAgents {
     /** Native function tools the owner's client answers, such as Assistant UI's `prompt_user`. */
     private readonly functionTools: Extract<PersistedAgentToolParam, { type: "function" }>[] = [],
     private readonly stagingMcp?: { url: string; protectionSecret: string },
-    /** Provider-owned, deployment-configured template with versioned professional Skills. */
-    private readonly workforceSkillTemplateId?: string,
     /** Current application-owned professional responsibility, passed through native session configuration. */
     private readonly employeeInstructions?: string,
     private readonly sessionOptions: NativeSessionOptions = {},
@@ -331,28 +329,18 @@ export class ManagedAgents {
   }
 
   learningTools(tools: AgentToolParam[], stores: LearningStores): AgentToolParam[] {
-    // Live provider configuration rejected two memory tools in one session.
-    // OpenAI already supplies memory discovery and retention guidance by
-    // default. Override it only for the café-shared confidentiality boundary.
-    const sharedInstructions = "Café-wide memory is for shareable verified experience and corrections only. Keep employee-specific instructions, preferences and confidential or private information out of it. Consult relevant notes, save useful verified outcomes with source and applicable scope, and update superseded notes. Business records and owner decisions remain authoritative.";
+    // The provider accepts one memory and one history tool per session. Both are
+    // the employee's own stores; OpenAI's default guidance owns note-taking and recall.
+    // Cross-employee knowledge is the business-owned cafe_knowledge MCP capability.
     return this.withNativeDiscovery([
       ...tools.filter(tool => tool.type !== "memory" && tool.type !== "history"),
-      { type: "memory", store_id: stores.memory, ...(stores.scope === "cafe" ? { instructions: sharedInstructions } : {}) },
+      { type: "memory", store_id: stores.memory },
       { type: "history", store_id: stores.history },
     ]);
   }
 
-  async nativeNotePage(storeId: string, query: { after?: string; limit?: number }) {
-    const page = await this.api.memoryStores.notes.list(storeId, query);
-    return { data: page.data, has_more: page.has_more };
-  }
-
   readNativeNote(storeId: string, noteId: string) {
     return this.api.memoryStores.notes.retrieve(noteId, { store_id: storeId });
-  }
-
-  createNativeNote(storeId: string, note: { path: string; content: string }) {
-    return this.api.memoryStores.notes.create(storeId, note, { maxRetries: 0 });
   }
 
   async nativeNotes(storeId: string) {
@@ -398,7 +386,6 @@ export class ManagedAgents {
 
   async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata" | "businessVault">) {
     const hosted = { type: "openai_hosted" as const, desktop: { enabled: true }, network: { access: "enabled" as const },
-      ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
       ...(input.files?.length ? { files: input.files } : {}) };
     // Standalone native environments suspend when idle. The provider's
     // idempotency key uses the existing scoped dispatch receipt, not a new
@@ -443,23 +430,11 @@ export class ManagedAgents {
     return this.api.sessions.retrieve(id, { signal });
   }
 
-  get workforceSkillsConfigured() { return !!this.workforceSkillTemplateId; }
-
-  /** Read the actual native environment and versioned Skill references. A
-   * session's environment cannot be changed by the native session update API.
-   */
-  async hasCurrentHostedCapabilities(session: AgentSession) {
-    if (!this.workforceSkillTemplateId) return true;
+  /** A session's environment cannot be changed by the native session update API. */
+  hasCurrentHostedCapabilities(session: AgentSession) {
     const environment = session.environment;
-    if (environment?.type !== "openai_hosted" || environment.desktop?.enabled !== true ||
-        environment.network?.access !== "enabled" || !session.agent.tools?.some(tool => tool.type === "computer_use") ||
-        !Array.isArray(environment.skills)) return false;
-    const template = await this.api.environments.templates.retrieve(this.workforceSkillTemplateId);
-    return template.skills.length > 0 && template.skills.every(required => environment.skills.some(installed =>
-      required.type === "skill_reference"
-        ? installed.type === "skill_reference" && installed.skill_id === required.skill_id &&
-          (!required.version || required.version === "latest" || installed.version === required.version)
-        : installed.type === "inline" && installed.name === required.name && installed.description === required.description));
+    return environment?.type === "openai_hosted" && environment.desktop?.enabled === true &&
+      environment.network?.access === "enabled" && !!session.agent.tools?.some(tool => tool.type === "computer_use");
   }
 
   /** Saved-agent changes do not propagate to existing native sessions.
@@ -662,8 +637,7 @@ export class ManagedAgents {
   }
 
   async schedule(sessionId: string, schedule: Routine, instructions: string, scope?: SessionMcpScope) {
-    const session = await this.ensureSessionModel(sessionId, scope);
-    if (!await this.hasCurrentHostedCapabilities(session)) throw new Error("Use current hosted standing work for new routines.");
+    await this.ensureSessionModel(sessionId, scope);
     return this.api.automations.create({
       ...schedule,
       target: { type: "existing_session", session_id: sessionId, instructions },
@@ -680,11 +654,7 @@ export class ManagedAgents {
 
   async resumeRoutine(id: string, scope?: SessionMcpScope) {
     const routine = await this.routine(id);
-    if (routine.target.type === "existing_session") {
-      const session = await this.ensureSessionModel(routine.target.session_id, scope);
-      if (!await this.hasCurrentHostedCapabilities(session))
-        throw new Error("This routine belongs to older work. Create its replacement in current hosted work before resuming.");
-    }
+    if (routine.target.type === "existing_session") await this.ensureSessionModel(routine.target.session_id, scope);
     return this.api.automations.resume(id, { maxRetries: 0 });
   }
 

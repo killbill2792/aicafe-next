@@ -208,7 +208,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
   });
 
-  it("uses shared native learning and individual histories across ordinary conversations and standing work without legacy MCP writes", async () => {
+  it("gives each employee its own native memory and history in every session kind, without the private_notes side door", async () => {
     const principal = { businessId, userId: "ca350000-0000-4000-8000-000000000001" };
     const foreign = { businessId: otherBusiness, userId: "ca350000-0000-4000-8000-000000000002" };
     const ids = ["ca351000-0000-4000-8000-000000000001", "ca351000-0000-4000-8000-000000000002", "ca351000-0000-4000-8000-000000000003"];
@@ -220,9 +220,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active";
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
-    const skills = ["general", "finance", "operations", "people", "growth", "experience"].map(name => ({
-      type: "skill_reference", skill_id: "fixture-skill-" + name, version: "1", name, description: name,
-    }));
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
       agent: { id: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -244,8 +241,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (path === "/v1/agents" && method === "POST") return Response.json({ id: "native-agent-" + body.metadata.employee_id });
         if (path === "/v1/agents/sessions" && method === "POST") {
           const session = { id: "native-learning-session-" + (sessions.length + 1), status: "idle", metadata: body.metadata,
-            agent: { ...body.agent, id: body.agent_id }, environment: { ...body.environment, id: "fixture-environment", skills } };
-          expect(body.environment.environment_template_id).toBe("fixture-six-skills");
+            agent: { ...body.agent, id: body.agent_id }, environment: { ...body.environment, id: "fixture-environment" } };
+          expect(body.environment.environment_template_id).toBeUndefined();
+          expect(body.agent.instructions).toContain("Café professional guidance");
           expect(body.environment.container_size).toBe("small");
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
           expect(body.spend_control).toEqual({ limit: 100 });
@@ -257,7 +255,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           sessions.push(session);
           return Response.json(session);
         }
-        if (method === "GET" && path === "/v1/agents/environments/templates/fixture-six-skills") return Response.json({ id: "fixture-six-skills", skills });
         const routine = () => ({
           id: "native-routine", type: "once", name: "Synthetic scheduled review", status: routineStatus,
           target: { type: "existing_session", session_id: sessions[0].id, instructions: "Review the outcome" },
@@ -312,7 +309,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
         throw Error("Unexpected native learning fixture route " + path);
       } });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, "fixture-six-skills", undefined,
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, undefined,
       {containerSize:"small",promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
     const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
     for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
@@ -323,7 +320,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions).toHaveLength(3);
     const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
     const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
-    expect(memory(0)).toBe(memory(1));
+    // Each employee owns one memory store; colleagues share through cafe_knowledge.
+    expect(memory(0)).not.toBe(memory(1));
     expect(memory(0)).not.toBe(memory(2));
     expect(history(0)).not.toBe(history(1));
     expect(history(0)).not.toBe(history(2));
@@ -331,15 +329,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await start(0, 1);
     await start(0, 2);
     await start(1, 3);
+    // Owner chats and standing work of the same employee share its memory and history.
     expect(memory(3)).toBe(memory(4));
     expect(history(3)).toBe(history(4));
     expect(memory(3)).toBe(memory(0));
-    expect(memory(3)).toBe(memory(5));
+    expect(memory(5)).toBe(memory(1));
+    expect(memory(3)).not.toBe(memory(5));
     expect(history(3)).toBe(history(0));
     expect(history(3)).not.toBe(history(5));
-    expect(sessions[3].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(sessions[0].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(resources.size).toBe(5);
+    for (const session of sessions) {
+      expect(session.metadata.aicafe_learning_scope).toBe("employee");
+      expect(session.agent.tools.find(tool => tool.type === "memory")!.instructions).toBeUndefined();
+    }
+    expect([...resources.values()].every(store => store.metadata.employee_id)).toBe(true);
+    expect(resources.size).toBe(6);
     const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
     const tools = await workforce.tools(token);
     expect(tools).not.toBeNull();
@@ -348,8 +351,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       body: JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{}}),
     }), tools!);
     const names = (await listing.json()).result.tools.map((tool: {name:string}) => tool.name);
-    expect(names).toContain("cafe_knowledge");
-    for (const name of ["employee_lessons","remember_lesson","revise_lesson","remember_cafe_knowledge","revise_cafe_knowledge"]) expect(names).not.toContain(name);
+    for (const name of ["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge","universal_reference"]) expect(names).toContain(name);
+    for (const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes"]) expect(names).not.toContain(name);
     const receipts = await admin.query("select native_id from aicafe_workforce.work_requests where kind in ('memory','history') and recipient_id = any($1::uuid[])", [ids]);
     expect(receipts.rows).toHaveLength(resources.size);
     expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
@@ -393,7 +396,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const originalStanding = [...standing.values()].find(auto=>auto.target.session_id===predecessor)!;
     await workforce.changeState(principal, ids[0], "paused");
     expect(originalStanding.status).toBe("paused");
+    // A legacy session that still carries the retired café-wide store is
+    // reconciled to the employee's own memory on activation.
+    sessions[0].metadata.aicafe_learning_scope = "cafe";
+    sessions[0].agent.tools = sessions[0].agent.tools.map(tool => tool.type === "memory"
+      ? { type: "memory", store_id: "legacy_cafe_memory", instructions: "Retired shared guidance" } : tool);
     await workforce.changeState(principal, ids[0], "active");
+    expect(memory(0)).toBe(priorMemory);
+    expect(sessions[0].agent.tools.find(tool => tool.type === "memory")!.instructions).toBeUndefined();
     expect(originalStanding.status).toBe("active");
     expect(standing.size).toBe(3);
     expect(routineStatus).toBe("paused"); // separate follow-up not revived
@@ -407,20 +417,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(activated.work_session_id).toBe(sessions[6].id);
     expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor });
     expect(sessions[6].agent.model).toBe("fixture-model");
-    expect(sessions[6].environment).toMatchObject({ type: "openai_hosted", skills });
+    expect(sessions[6].environment).toMatchObject({ type: "openai_hosted" });
     expect(memory(6)).toBe(priorMemory);
     expect(history(6)).toBe(priorHistory);
-    expect(resources.size).toBe(5);
+    expect(resources.size).toBe(6);
     expect(sessions[0].id).toBe(predecessor);
     expect(routineStatus).toBe("paused");
     expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
     expect(sessions).toHaveLength(7);
-    // An ordinary owner conversation can contribute directly to café learning.
+    // An ordinary owner conversation uses the same employee's memory and history.
     const beforeShared = sessions.length;
     const sharedRequest = "ca352000-0000-4000-8000-000000000098";
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
-    expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("cafe");
-    expect(memory(beforeShared)).toBe(memory(1));
+    expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("employee");
+    expect(memory(beforeShared)).toBe(priorMemory);
     expect(history(beforeShared)).toBe(history(6));
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions).toHaveLength(beforeShared + 1);
@@ -1022,6 +1032,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it("links one Google account, fences old consent, recovers the same environment and detaches recovered sessions", async () => {
     const principal = { businessId, userId: "12345678-1234-4234-8234-123456789af1" };
     const id = "12345678-1234-4234-8234-123456789af2";
+    const googleLearningStores = new Map<string, { id: string; metadata: Record<string, string> }>();
+    const googleRoutines = new Map<string, Record<string, unknown>>();
     const request = "12345678-1234-4234-8234-123456789af3";
     const lostRequest = "12345678-1234-4234-8234-123456789af4";
     const emptyRequest = "12345678-1234-4234-8234-123456789af5";
@@ -1082,6 +1094,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (method === "POST") { vault.metadata = body.metadata; return Response.json(vault); }
           return Response.json(vault);
         }
+        const automation = /^\/v1\/agents\/automations(?:\/([^/]+))?/.exec(path);
+        if (automation) {
+          if (method === "POST" && !automation[1]) {
+            const created = { ...body, id: "google-routine-" + googleRoutines.size, object: "agent.automation", status: "active", metadata: body.metadata ?? {} };
+            googleRoutines.set(created.id, created);
+            return Response.json(created);
+          }
+          if (automation[1]) return Response.json(googleRoutines.get(automation[1]));
+          return Response.json({ data: [...googleRoutines.values()], has_more: false });
+        }
+        const learningStore = /^\/v1\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?$/.exec(path);
+        if (learningStore) {
+          if (method === "POST") {
+            const created = { id: learningStore[1] + "_google_" + googleLearningStores.size, metadata: body.metadata };
+            googleLearningStores.set(created.id, created);
+            return Response.json(created);
+          }
+          if (learningStore[2]) return Response.json(googleLearningStores.get(learningStore[2]));
+          return Response.json({ data: [...googleLearningStores.values()].filter(store => store.id.startsWith(learningStore[1])), has_more: false });
+        }
         if (path === "/v1/agents/environments" && method === "POST") {
           const key = new Headers(init?.headers).get("idempotency-key")!;
           const parameters = JSON.stringify(body);
@@ -1137,7 +1169,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (isSavedAgentRead(path, method)) return Response.json({ id: "google-fixture-agent", model: "fixture-model", tools: [businessTool] });
         throw new Error("Unexpected native route " + path);
       } });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, false, false, config);
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, true, false, config);
     const start = () => workforce.startGoogle(principal, "https://cafe.test");
     const complete = (consent: Awaited<ReturnType<typeof start>>) => workforce.completeGoogle(principal, consent.sealed, new URL(consent.url).searchParams.get("state")!, "fixture-code", "https://accounts.google.com");
     try {
@@ -1887,7 +1919,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = operation === "retry" ? "99999999-9999-4999-8999-999999999999" : "88888888-8888-4888-8888-888888888888";
     const session = {
       id: "native-ongoing-" + operation, status: "in_progress", metadata: {} as Record<string, string>,
-      agent: { model: "fixture-model", tools: [] },
+      agent: { id: "", model: "fixture-model", tools: [{ type: "computer_use" }], instructions: "" },
+      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } },
     };
     let starts = 0;
     let indexed = false;
@@ -1906,7 +1939,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             return Response.json({ data: indexed ? [session] : [], has_more: false });
           }
           starts++;
-          session.metadata = JSON.parse(String(init.body)).metadata;
+          const created = JSON.parse(String(init.body));
+          session.metadata = created.metadata;
+          Object.assign(session.agent, { id: created.agent_id, instructions: created.agent.instructions, tools: created.agent.tools });
           return Response.json({ error: { message: "Provider receipt lost" } }, { status: 503 });
         }
         return init?.method === "POST"
@@ -2020,7 +2055,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it.each(["conversation", "peer"] as const)("requires native cleanup of an unindexed %s before restoring authority", async (kind) => {
     const id = kind === "peer" ? "11111111-7141-4111-8111-111111111111" : "11111111-7141-4111-8111-111111111112";
     const request = { businessId, kind, requesterId: kind === "peer" ? colleagueId : owner.userId, id };
-    const standing = { id: `standing-${kind}`, status: "idle", metadata: { kind: "work" } };
+    const standing = { id: `standing-${kind}`, status: "idle", metadata: { kind: "work", business_id: businessId, employee_id: id },
+      agent: { id: `agent-${kind}`, model: "fixture-model", tools: [{ type: "computer_use" }], instructions: workforceRuntime.professionalGuidance() },
+      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } };
     const hidden = { id: `unindexed-${kind}`, status: "in_progress",
       metadata: { kind, requester: request.requesterId, request: request.id } };
     await store.lock(id, async (connection) => {
