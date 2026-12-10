@@ -228,7 +228,7 @@ function main(){
   console.log('Architecture baseline '+base+'; '+result.changes.length+' architecture review candidate(s)');
   if(args.includes('--inventory')){console.log(JSON.stringify(result.changes,null,2));return;}
   for(const error of result.errors)console.error(error);
-  if(result.errors.length)process.exitCode=1;else console.log('Architecture evidence gate PASS; independent exact-head review still required.');
+  if(result.errors.length)process.exitCode=1;else console.log('Architecture evidence gate PASS; apply the risk-proportional review rule in AGENTS.md.');
 }
 if(require.main===module){try{main();}catch(e){console.error(e.message);process.exitCode=1;}}
 module.exports={filesAt,inventory,diff,verify,checkAuthorities,baseRef};

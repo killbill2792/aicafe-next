@@ -42,6 +42,11 @@
       "reason": "Optional coding-host adapter or portable development skill; not product execution."
     },
     {
+      "path": ".github/dependabot.yml",
+      "role": "development",
+      "reason": "GitHub-native version update proposals only; not product execution or automatic deployment."
+    },
+    {
       "path": ".github/pull_request_template.md",
       "role": "development",
       "reason": "Repository development verification workflow or PR evidence template; no product service deployment."
@@ -52,6 +57,11 @@
       "reason": "Repository development verification workflow or PR evidence template; no product service deployment."
     },
     {
+      "path": ".github/workflows/hosted-toolkit-verification.yml",
+      "role": "development",
+      "reason": "Manually dispatched macOS and Windows toolkit verification; not a product runtime or deployment workflow."
+    },
+    {
       "path": "AGENTS.md",
       "role": "development",
       "reason": "Repository development instructions, not product execution."
@@ -60,41 +70,6 @@
       "path": "CLAUDE.md",
       "role": "development",
       "reason": "Repository development instructions, not product execution."
-    },
-    {
-      "path": "DEVELOPMENT.md",
-      "role": "development",
-      "reason": "Repository development instructions, not product execution."
-    },
-    {
-      "path": "dev/verification/ARCHITECTURE-REVIEW.md",
-      "role": "development",
-      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
-    },
-    {
-      "path": "dev/verification/CORRECTIONS.md",
-      "role": "development",
-      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
-    },
-    {
-      "path": "dev/verification/HOSTS.md",
-      "role": "development",
-      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
-    },
-    {
-      "path": "dev/verification/README.md",
-      "role": "development",
-      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
-    },
-    {
-      "path": "dev/verification/SCOPE.md",
-      "role": "development",
-      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
-    },
-    {
-      "path": "dev/verification/TOOL-EVALUATION.md",
-      "role": "development",
-      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
     },
     {
       "path": "dev/verification/app-fixture-script.cjs",
@@ -123,6 +98,11 @@
     },
     {
       "path": "dev/verification/architecture-replay.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/ARCHITECTURE-REVIEW.md",
       "role": "development",
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
     },
@@ -157,6 +137,11 @@
       "reason": "Repository-owned verification regression; executed by the development test runner."
     },
     {
+      "path": "dev/verification/CORRECTIONS.md",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
       "path": "dev/verification/download.test.cjs",
       "role": "test",
       "reason": "Repository-owned verification regression; executed by the development test runner."
@@ -173,6 +158,11 @@
     },
     {
       "path": "dev/verification/gate-policy.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/HOSTS.md",
       "role": "development",
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
     },
@@ -222,7 +212,22 @@
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
     },
     {
+      "path": "dev/verification/README.md",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
       "path": "dev/verification/run.cjs",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/SCOPE.md",
+      "role": "development",
+      "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "dev/verification/TOOL-EVALUATION.md",
       "role": "development",
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
     },
@@ -230,6 +235,16 @@
       "path": "dev/verification/tools.lock.json",
       "role": "development",
       "reason": "Repository-owned isolated development verification toolkit or its documentation/configuration; not part of product deployment."
+    },
+    {
+      "path": "DEVELOPMENT.md",
+      "role": "development",
+      "reason": "Repository development instructions, not product execution."
+    },
+    {
+      "path": "docs/native-upstream-maintenance.md",
+      "role": "development",
+      "reason": "Upstream maintenance and adoption guidance; no runtime implementation."
     },
     {
       "path": "lib/calc/alexPricingMath.test.ts",
@@ -245,6 +260,16 @@
       "path": "lib/calc/statementReconciliation.test.ts",
       "role": "test",
       "reason": "Existing transferred unit test, not adopted product execution."
+    },
+    {
+      "path": "lib/luna/workforce/foodon-reference.test.ts",
+      "role": "test",
+      "reason": "Vitest proof of installed ExcelJS parsing native Skill's pinned FoodOn source projection; no product loader or runtime import."
+    },
+    {
+      "path": "lib/luna/workforce/native-skills.test.ts",
+      "role": "test",
+      "reason": "Team 6 Vitest recorded HTTP contract for the pinned OpenAI SDK Skill version references; not imported by product runtime."
     },
     {
       "path": "lib/luna/workforce/roster.test.ts",
@@ -287,9 +312,9 @@
       "reason": "Vitest regressions for the native remote thread adapter against disposable HTTP responses; never imported by the application."
     },
     {
-      "path": "src/presentation/workspace-data.test.ts",
+      "path": "src/presentation/native-recovery-baseline.test.ts",
       "role": "test",
-      "reason": "Vitest unit tests for presentation-derived owner decisions, schedules and avatar defaults."
+      "reason": "Standalone pinned Assistant UI Core and OpenAI SDK recovery transport test, no product imports, synthetic HTTP responses only."
     },
     {
       "path": "src/presentation/rich.test.tsx",
@@ -297,24 +322,19 @@
       "reason": "Vitest unit tests for generative UI components: readable fallbacks for incomplete drafts and choices, and charts beyond the palette rendered as tables."
     },
     {
+      "path": "src/presentation/work.test.tsx",
+      "role": "test",
+      "reason": "Vitest rendering regression for Work activity ordering. The application does not import this file."
+    },
+    {
+      "path": "src/presentation/workspace-data.test.ts",
+      "role": "test",
+      "reason": "Vitest unit tests for presentation-derived owner decisions, schedules and avatar defaults."
+    },
+    {
       "path": "tests/business-intelligence/evidence.test.mjs",
       "role": "test",
       "reason": "Evaluator-only synthetic arithmetic assertions discovered by the existing Vitest test command; never imported by application or employee runtime. Replaces standalone Python oracle."
-    },
-    {
-      "path": "lib/luna/workforce/native-skills.test.ts",
-      "role": "test",
-      "reason": "Team 6 Vitest recorded HTTP contract for the pinned OpenAI SDK Skill version references; not imported by product runtime."
-    },
-    {
-      "path": ".github/workflows/hosted-toolkit-verification.yml",
-      "role": "development",
-      "reason": "Manually dispatched macOS and Windows toolkit verification; not a product runtime or deployment workflow."
-    },
-    {
-      "path": "lib/luna/workforce/foodon-reference.test.ts",
-      "role": "test",
-      "reason": "Vitest proof of installed ExcelJS parsing native Skill's pinned FoodOn source projection; no product loader or runtime import."
     },
     {
       "path": "tests/cognitive-learning/acceptance.test.ts",
@@ -365,16 +385,6 @@
       "path": "tests/cognitive-learning/shared-knowledge-evidence.cjs",
       "role": "test",
       "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
-    },
-    {
-      "path": "src/presentation/native-recovery-baseline.test.ts",
-      "role": "test",
-      "reason": "Standalone pinned Assistant UI Core and OpenAI SDK recovery transport test, no product imports, synthetic HTTP responses only."
-    },
-    {
-      "path": "src/presentation/work.test.tsx",
-      "role": "test",
-      "reason": "Vitest rendering regression for Work activity ordering. The application does not import this file."
     }
   ]
 }
