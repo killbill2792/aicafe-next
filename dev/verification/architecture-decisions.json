@@ -11600,6 +11600,35 @@
           "after": "bf1a74527fb621f11b0b1582c05f8737fa6f26177869c379f82a3175c28cf410"
         }
       ]
+    },
+    {
+      "id": "single-macos-native-ci-dec9",
+      "title": "Share one hosted macOS runner across the original verification suites",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Development-only runner scheduling; preserve original commands, check names, private runner and exact gate semantics. Use native anchors, outputs and job dependencies without new product runtime or orchestration.",
+      "evidence": [
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Original macOS matrix entries retired; existing shared steps reused on one macOS runner with isolated cache roots and fresh checkout; compatibility success marker projects to original check name. No coverage removed. Cancellation or failed compatibility cannot pass."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Observed actual queue cancellation and successful retry evidence from #56; documented native alternatives and limitations."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "b408a69ae578f8fb5cdb2d9e23c1d8e6159e2f3918d2603f327ffdb0ba395a6a",
+          "after": "2085dcb6c96ad134599688c476bb02ea90c904039812388208fda2ffd589ca73"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "285079b81df7dc60b11a2701a0a14bc5009004d533fa3626054572c96ce84ff8",
+          "after": "00c271a15bde909b6c8add27465983dacd515bc20c3c12365d7e6e52401596d7"
+        }
+      ]
     }
   ]
 }
