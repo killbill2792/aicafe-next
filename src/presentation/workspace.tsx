@@ -440,18 +440,21 @@ function GoogleConnection() {
   const status = state === "connected" ? "Connected" : state === "connecting" ? "Incomplete connection" :
     state === "disconnecting" ? "Disconnecting" : state === "needs-reconnect" ? "Reconnect required" :
     state === "unavailable" ? "Not set up" : state === "disconnected" ? "Not connected" : "Checking";
+  const canConnect = state === "disconnected" || state === "connecting";
+  const rowContents = <>
+    <span className="conn-logo google-mark" role="img" aria-label="Google logo" />
+    <span className="tt"><b>Google</b><small>{summary?.account ? summary.account + " · " : ""}{summary?.services.length ? summary.services.map(s => names[s]).join(", ") : "Gmail, Drive, Calendar, Sheets and Docs"} · read only</small>{canConnect && <small>{status}</small>}</span>
+    <span className="side">{canConnect ? <span className="btn primary">{busy ? "Connecting…" : "Connect Google"}</span> : <span className={state === "connected" ? "tag ok" : "tag"}>{status}</span>}</span>
+  </>;
   return <section aria-label="Google Workspace">
     <div className="group-h">Google Workspace</div>
-    <ul className="row-list"><li><div className="lrow conn">
-      <span className="conn-logo">G</span>
-      <span className="tt"><b>Google</b><small>{summary?.account ? summary.account + " · " : ""}{summary?.services.length ? summary.services.map(s => names[s]).join(", ") : "Gmail, Drive, Calendar, Sheets and Docs"} · read only</small></span>
-      <span className="side"><span className={state === "connected" ? "tag ok" : "tag"}>{status}</span></span>
-    </div></li></ul>
+    <ul className="row-list"><li>{canConnect
+      ? <button type="button" className="lrow conn google-connect" aria-label="Connect Google" disabled={busy} aria-busy={busy} onClick={() => void change(false)}>{rowContents}</button>
+      : <div className="lrow conn google-static">{rowContents}</div>}</li></ul>
     <p style={{ fontSize: 13, color: "var(--fg-3)" }}>One Google account. Active employees can use the services you approve. Disconnect removes access from AI Cafe.</p>
     {summary?.sessionsPending && <p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
     {error && <p role="alert">{error}</p>}
     <div className="btnrow">
-      {state === "disconnected" || state === "connecting" ? <button className="btn" disabled={busy} onClick={() => void change(false)}>Connect Google</button> : null}
       {state && !["disconnected", "unavailable"].includes(state) ? <button className="btn" disabled={busy} onClick={() => void change(true)}>{state === "disconnecting" ? "Finish disconnecting" : "Disconnect Google"}</button> : null}
       {!summary && !busy && <button className="btn" onClick={() => { setBusy(true); setError(null); void refresh().catch(e => setError(e.message)).finally(() => setBusy(false)); }}>Retry</button>}
     </div>

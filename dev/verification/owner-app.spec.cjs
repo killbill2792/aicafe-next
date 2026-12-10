@@ -878,10 +878,28 @@ test("one Google account connection returns through the existing owner workspace
   if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
   await page.getByRole("button",{name:"Connections",exact:true}).click();
   const google = page.getByRole("region",{name:"Google Workspace"});
-  await expect(google.getByRole("button",{name:"Connect Google"})).toHaveCount(1);
+  const connect = google.getByRole("button",{name:"Connect Google",exact:true});
+  await expect(connect).toHaveCount(1);
+  await expect(connect).toBeVisible();
+  await expect(connect).toBeEnabled();
+  await expect(connect.getByText("Connect Google",{exact:true})).toBeVisible();
   await expect(google.getByText("Not connected",{exact:true})).toBeVisible();
   await expect(google).toContainText("Gmail, Drive, Calendar, Sheets and Docs");
-  await google.getByRole("button",{name:"Connect Google"}).click();
+  const mark = connect.locator(".google-mark");
+  await expect(mark).toBeVisible();
+  // The branded asset is local, not a third-party runtime image request.
+  await expect.poll(() => mark.evaluate(async node => {
+    const url = getComputedStyle(node).backgroundImage.match(/url\(["']?([^"')]+)["']?\)/)?.[1];
+    if (!url || !url.includes("google-mark")) return false;
+    const image = new Image();
+    image.src = url;
+    try { await image.decode(); return image.naturalWidth > 0; } catch { return false; }
+  })).toBe(true);
+  expect((await connect.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await noHorizontalScroll(page);
+  await capture(page,"google-connect-visible",testInfo);
+  // Click the actual Google account row, not a detached button below it.
+  await connect.getByText("Google",{exact:true}).click();
   await expect(google.getByText("Connected",{exact:true})).toBeVisible({timeout:30000});
   await expect(page).toHaveURL(/#connections$/);
   expect(starts).toBe(1); expect(completions).toBe(1);
