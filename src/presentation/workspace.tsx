@@ -17,7 +17,7 @@ import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./wor
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
-import type { ConversationSummary } from "../application/workspace-contract";
+import { workspaceEndpoints, type ConversationSummary, type GoogleConnectionSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
@@ -382,6 +382,82 @@ function FilePanel({ conversationId, artifactId, name }: { conversationId: strin
   </div>;
 }
 
+function GoogleConnection() {
+  const { fetch: authorizedFetch } = useAccount();
+  const [summary, setSummary] = useState<GoogleConnectionSummary | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const returned = useRef(false);
+  const refresh = useCallback(async () => {
+    const response = await authorizedFetch(workspaceEndpoints.google);
+    if (!response.ok) throw new Error("Google connection status could not be checked.");
+    setSummary(await response.json());
+  }, [authorizedFetch]);
+  const request = useCallback(async (method: "POST" | "DELETE", body?: object) => {
+    const response = await authorizedFetch(workspaceEndpoints.google, { method,
+      ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+    const value = await response.json();
+    if (!response.ok) throw new Error(value.error ?? "Google connection could not be updated.");
+    return value;
+  }, [authorizedFetch]);
+  useEffect(() => {
+    if (returned.current) return;
+    returned.current = true;
+    const fragment = window.location.hash;
+    const complete = fragment.startsWith("#google-consent?");
+    const params = complete ? new URLSearchParams(fragment.slice("#google-consent?".length)) : null;
+    if (complete) window.history.replaceState(null, "", "#connections");
+    void (async () => {
+      try {
+        if (params?.get("state")) {
+          const code = params.get("code");
+          setSummary(await request("POST", { action: "complete", state: params.get("state"), ...(code ? { code } : {}) }));
+        } else await refresh();
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : "Google connection could not be checked.");
+        await refresh().catch(() => {});
+      } finally { setBusy(false); }
+    })();
+  }, [request, refresh]);
+  const change = async (disconnect: boolean) => {
+    setBusy(true); setError(null);
+    try {
+      if (disconnect) setSummary(await request("DELETE"));
+      else {
+        const result = await request("POST", { action: "start" });
+        const url = new URL(result.url);
+        if (url.origin !== "https://accounts.google.com") throw new Error("Google authorization address was not confirmed.");
+        window.location.assign(url.toString());
+        return;
+      }
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Google connection could not be updated.");
+      await refresh().catch(() => {});
+    } finally { setBusy(false); }
+  };
+  const names = { gmail: "Gmail", drive: "Drive", calendar: "Calendar", sheets: "Sheets", docs: "Docs" };
+  const state = summary?.state;
+  const status = state === "connected" ? "Connected" : state === "connecting" ? "Incomplete connection" :
+    state === "disconnecting" ? "Disconnecting" : state === "needs-reconnect" ? "Reconnect required" :
+    state === "unavailable" ? "Not set up" : state === "disconnected" ? "Not connected" : "Checking";
+  return <section aria-label="Google Workspace">
+    <div className="group-h">Google Workspace</div>
+    <ul className="row-list"><li><div className="lrow conn">
+      <span className="conn-logo">G</span>
+      <span className="tt"><b>Google</b><small>{summary?.account ? summary.account + " · " : ""}{summary?.services.length ? summary.services.map(s => names[s]).join(", ") : "Gmail, Drive, Calendar, Sheets and Docs"} · read only</small></span>
+      <span className="side"><span className={state === "connected" ? "tag ok" : "tag"}>{status}</span></span>
+    </div></li></ul>
+    <p style={{ fontSize: 13, color: "var(--fg-3)" }}>One Google account. Active employees can use the services you approve. Disconnect removes access from AI Cafe.</p>
+    {summary?.sessionsPending && <p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
+    {error && <p role="alert">{error}</p>}
+    <div className="btnrow">
+      {state === "disconnected" || state === "connecting" ? <button className="btn" disabled={busy} onClick={() => void change(false)}>Connect Google</button> : null}
+      {state && !["disconnected", "unavailable"].includes(state) ? <button className="btn" disabled={busy} onClick={() => void change(true)}>{state === "disconnecting" ? "Finish disconnecting" : "Disconnect Google"}</button> : null}
+      {!summary && !busy && <button className="btn" onClick={() => { setBusy(true); setError(null); void refresh().catch(e => setError(e.message)).finally(() => setBusy(false)); }}>Retry</button>}
+    </div>
+  </section>;
+}
+
 function Connections() {
   const data = useWorkspace();
   const nav = useNav();
@@ -398,6 +474,7 @@ function Connections() {
           <span className="side"><span className="tag ok">Connected</span></span>
         </button></li></ul>
       </section>
+      <GoogleConnection />
       <div className="notice plain" style={{ marginTop: 18 }}><Icon n="plug" /><div>Accounts such as your point of sale, email and staff messaging are linked here once their connections are available for your workspace.</div></div>
     </div></div>
   );

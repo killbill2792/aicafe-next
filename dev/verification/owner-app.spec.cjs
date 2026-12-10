@@ -849,6 +849,56 @@ test("updates ambient preference immediately and rolls back a rejected Auth writ
   await page.unroute("**/auth/v1/user*");
 });
 
+test("one Google account connection returns through the existing owner workspace and shows only granted services", async ({ page }, testInfo) => {
+  // Synthetic provider return only. Actual Google authorization and native
+  // MCP reads require the owner's independently authorized test account.
+  await signIn(page);
+  let summary = { state: "disconnected", services: [] };
+  let starts = 0, completions = 0, disconnects = 0;
+  await page.route("**/api/workspace/google", async route => {
+    const request = route.request();
+    expect(request.headers().authorization).toMatch(/^Bearer /);
+    if (request.method() === "POST") {
+      const input = request.postDataJSON();
+      if (input.action === "start") {
+        starts++;
+        return route.fulfill({json:{url:"https://accounts.google.com/o/oauth2/v2/auth?state=fixture-owner-consent"}});
+      }
+      expect(input).toEqual({action:"complete",state:"fixture-owner-consent",code:"fixture-code"});
+      completions++;
+      summary = {state:"connected",account:"owner@example.test",services:["drive","sheets","docs"]};
+    } else if (request.method() === "DELETE") {
+      disconnects++;
+      summary = {state:"disconnected",services:[]};
+    }
+    return route.fulfill({json:summary});
+  });
+  await page.route("https://accounts.google.com/**", route => route.fulfill({status:303,
+    headers:{location:url()+"/#google-consent?state=fixture-owner-consent&code=fixture-code"}}));
+  if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
+  await page.getByRole("button",{name:"Connections",exact:true}).click();
+  const google = page.getByRole("region",{name:"Google Workspace"});
+  await expect(google.getByRole("button",{name:"Connect Google"})).toHaveCount(1);
+  await expect(google.getByText("Not connected",{exact:true})).toBeVisible();
+  await expect(google).toContainText("Gmail, Drive, Calendar, Sheets and Docs");
+  await google.getByRole("button",{name:"Connect Google"}).click();
+  await expect(google.getByText("Connected",{exact:true})).toBeVisible({timeout:30000});
+  await expect(page).toHaveURL(/#connections$/);
+  expect(starts).toBe(1); expect(completions).toBe(1);
+  await expect(google).toContainText("owner@example.test");
+  await expect(google).toContainText("Drive, Sheets, Docs");
+  await expect(google).not.toContainText("Gmail, Drive, Calendar");
+  await noHorizontalScroll(page);
+  await capture(page,"google-one-account-partial-grant",testInfo);
+  await page.reload();
+  await expect(google.getByText("Connected",{exact:true})).toBeVisible();
+  expect(completions).toBe(1);
+  await google.getByRole("button",{name:"Disconnect Google"}).click();
+  await expect(google.getByText("Not connected",{exact:true})).toBeVisible();
+  expect(disconnects).toBe(1);
+  await capture(page,"google-disconnected",testInfo);
+});
+
 test("mobile: navigates with the drawer and reads a conversation without sideways scrolling", async ({ page }, testInfo) => {
   test.skip(desktop(testInfo));
   await signIn(page);

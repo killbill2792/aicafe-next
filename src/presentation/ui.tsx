@@ -47,6 +47,7 @@ export function viewToHash(view: View) {
 }
 export function hashToView(hash: string): View {
   const h = hash.replace(/^#/, "");
+  if (h.startsWith("google-consent?")) return { name: "connections" };
   const m = h.match(/^(thread|employee)-(.+)$/);
   if (m) return m[1] === "thread" ? { name: "thread", id: decodeURIComponent(m[2]) } : { name: "employee", id: decodeURIComponent(m[2]) };
   if (h === "work" || h === "team" || h === "connections") return { name: h };

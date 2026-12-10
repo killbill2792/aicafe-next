@@ -73,7 +73,8 @@
     "src/application/workspace-contract.ts",
     "src/presentation/workspace.tsx",
     "src/application/generative-ui.ts",
-    "src/integration/pos/source-sync.ts"
+    "src/integration/pos/source-sync.ts",
+    "src/integration/google-workspace.ts"
   ],
   "connections": [
     {
@@ -185,6 +186,16 @@
       "identity": "Existing verified provider location mappings, server-only source writer and native database leases.",
       "errors": "Missing configuration or sanitized source failure; no credentials or provider payloads cross the boundary.",
       "replacementImpact": "Provider adapters or source transport can be replaced inside integration without modifying the application endpoint."
+    },
+    {
+      "from": "application",
+      "to": "src/integration/google-workspace.ts",
+      "reason": "Use Google native OAuth and official MCP endpoints for one owner-approved account.",
+      "inputs": "OAuth client configuration, verified code and PKCE, approved scopes and native credential references",
+      "outputs": "Native consent URL, verified account grant and read-only native MCP tool definitions",
+      "identity": "Existing owner membership, signed short-lived consent state, Google verified subject and OpenAI Vault",
+      "errors": "Provider consent or credential verification failure; no secret-bearing error returned",
+      "replacementImpact": "OAuth or MCP provider changes stay in integration; existing owner/session lifecycle remains authoritative."
     }
   ],
   "excludedPaths": [

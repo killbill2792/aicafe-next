@@ -12,6 +12,7 @@ import type {
   AgentToolParam,
   PersistedAgentToolParam,
 } from "openai/resources/beta/agents";
+import type { CredentialCreateParams } from "openai/resources/beta/agents/vaults/credentials";
 import type {
   Automation,
   AutomationCreateParams,
@@ -31,7 +32,8 @@ export type Routine = Omit<
 /** Original bytes mounted by the native hosted environment, never document text in the prompt. */
 export type HostedInputFile = { type: "inline"; path: string; data: string };
 
-type SessionMcpScope = { header: string; value: string };
+type ExternalMcpBinding = { vaultId: string; tools: Extract<AgentToolParam, { type: "mcp" }>[] };
+type SessionMcpScope = { header: string; value: string; external?: ExternalMcpBinding };
 
 type ConversationInput = {
   agentId: string;
@@ -39,6 +41,8 @@ type ConversationInput = {
   instructions?: string;
   tools: AgentToolParam[];
   businessVault?: { vaultId: string; credentialId: string };
+  /** Additional already-authorized native MCP vaults; no application token storage. */
+  externalVaultIds?: string[];
   mcpScope?: SessionMcpScope;
   metadata: Record<string, string>;
   input?: string | AgentInput;
@@ -124,30 +128,61 @@ export class ManagedAgents {
 
   get businessMcpUrl() { return this.stagingMcp?.url ?? this.mcpUrl; }
 
+  createNativeVault(name: string, metadata: Record<string, string>) {
+    return this.api.vaults.create({ name, metadata }, { maxRetries: 0 });
+  }
+
   createEmployeeVault(metadata: Record<string, string>) {
-    return this.api.vaults.create({ name: "AI Cafe employee MCP", metadata }, { maxRetries: 0 });
+    return this.createNativeVault("AI Cafe employee MCP", metadata);
   }
 
   async findEmployeeVault(metadata: Record<string, string>) {
     // Metadata search can lag; the application receipt forbids another create after an uncertain response.
+    const matches = [];
     for await (const vault of this.api.vaults.list({ metadata })) {
-      if (Object.entries(metadata).every(([key, value]) => vault.metadata[key] === value)) return vault;
+      if (Object.entries(metadata).every(([key, value]) => vault.metadata[key] === value)) matches.push(vault);
     }
+    if (matches.length > 1) throw new Error("Native Vault identity is ambiguous.");
+    return matches[0];
+  }
+
+  async nativeVault(id: string) {
+    try { return await this.api.vaults.retrieve(id); }
+    catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
+  }
+
+  updateNativeVault(id: string, metadata: Record<string, string>) {
+    return this.api.vaults.update(id, { metadata }, { maxRetries: 0 });
+  }
+
+  createNativeMcpCredential(vaultId: string, params: CredentialCreateParams) {
+    return this.api.vaults.credentials.create(vaultId, params, { maxRetries: 0 });
   }
 
   createBusinessCredential(vaultId: string, metadata: Record<string, string>, token: string) {
-    return this.api.vaults.credentials.create(vaultId, {
+    return this.createNativeMcpCredential(vaultId, {
       name: "AI Cafe scoped business MCP",
       metadata,
       auth: { type: "static_bearer", mcp_server_url: this.businessMcpUrl, token },
-    }, { maxRetries: 0 });
+    });
   }
 
-  async findBusinessCredential(vaultId: string, metadata: Record<string, string>) {
+  nativeMcpCredential(vaultId: string, id: string) {
+    return this.api.vaults.credentials.retrieve(id, { vault_id: vaultId });
+  }
+
+  async findNativeMcpCredential(vaultId: string, metadata: Record<string, string>, endpoint: string, type: "static_bearer" | "mcp_oauth") {
+    const matches = [];
     for await (const credential of this.api.vaults.credentials.list(vaultId, { metadata })) {
-      if (credential.auth.type === "static_bearer" && credential.auth.mcp_server_url === this.businessMcpUrl &&
-          Object.entries(metadata).every(([key, value]) => credential.metadata[key] === value)) return credential;
+      if (credential.auth.type === type && credential.auth.mcp_server_url === endpoint &&
+          Object.entries(metadata).every(([key, value]) => credential.metadata[key] === value)) matches.push(credential);
     }
+    if (matches.length > 1) throw new Error("Native MCP credential identity is ambiguous.");
+    return matches[0];
+  }
+
+  findBusinessCredential(vaultId: string, metadata: Record<string, string>) {
+    return this.findNativeMcpCredential(vaultId, metadata, this.businessMcpUrl, "static_bearer");
   }
 
   async deleteEmployeeVault(vaultId: string) {
@@ -217,7 +252,25 @@ export class ManagedAgents {
     return createHash("sha256").update(JSON.stringify([scope.header, scope.value])).digest("hex");
   }
 
+  /** Only the application-confirmed native endpoint/credential may be round-tripped.
+   * The provider omits write-only transport fields from its readback. Never infer
+   * authorization from a returned server label or from service origin alone. */
+  private confirmedExternalMcp(tool: Extract<AgentToolParam, { type: "mcp" }>, scope?: SessionMcpScope) {
+    return scope?.external?.tools.find(allowed =>
+      tool.server_label === allowed.server_label && !!tool.credential_id &&
+      tool.credential_id === allowed.credential_id &&
+      tool.transport.type === "http" && allowed.transport.type === "http" &&
+      tool.transport.server_url === allowed.transport.server_url &&
+      (tool.connection_origin ?? "service") === "service" &&
+      !tool.transport.authorization && !tool.transport.headers &&
+      Array.isArray(tool.allowed_tools) && Array.isArray(allowed.allowed_tools) &&
+      isDeepStrictEqual([...tool.allowed_tools].sort(), [...allowed.allowed_tools].sort()));
+  }
+
   private hasSessionMcpScope(session: AgentSession, scope: SessionMcpScope) {
+    const external = session.agent.tools.filter(tool => tool.type === "mcp" && tool.server_label !== "aicafe");
+    if (external.length && (!scope.external || !session.vault_ids?.includes(scope.external.vaultId) ||
+        external.some(tool => tool.type !== "mcp" || !this.confirmedExternalMcp(tool, scope)))) return false;
     const mcp = session.agent.tools.filter(tool => tool.type === "mcp" && tool.server_label === "aicafe");
     return mcp.length === 1 && mcp.some(tool => tool.type === "mcp" && tool.transport.type === "http" &&
       tool.transport.server_url === this.businessMcpUrl && !!tool.credential_id &&
@@ -229,8 +282,10 @@ export class ManagedAgents {
     const result = tools.map(tool => {
       if (tool.type !== "mcp") return tool;
       if (tool.server_label !== "aicafe") {
-        if (scope) throw new Error("Cannot safely preserve the session's MCP tool configuration.");
-        return tool;
+        if (!scope) return tool; // legacy unscoped configuration; callers with external grants require confirmed scope
+        const confirmed = this.confirmedExternalMcp(tool, scope);
+        if (!confirmed) throw new Error("Cannot safely preserve the session's MCP tool configuration.");
+        return confirmed;
       }
       // A full replacement without a scope must not retain a false readback marker.
       const { aicafe_scope_fingerprint: previous, ...request_metadata } = tool.request_metadata ?? {};
@@ -337,6 +392,10 @@ export class ManagedAgents {
   // Provisioning has a native idempotency key; session creation does not.
   // The caller reserves its existing receipt before this operation and marks
   // session dispatch only after the environment has been confirmed.
+  private sessionVaultIds(input: Pick<ConversationInput, "businessVault" | "externalVaultIds">) {
+    return [...new Set([...(input.businessVault ? [input.businessVault.vaultId] : []), ...(input.externalVaultIds ?? [])])];
+  }
+
   async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata" | "businessVault">) {
     const hosted = { type: "openai_hosted" as const, desktop: { enabled: true }, network: { access: "enabled" as const },
       ...(this.workforceSkillTemplateId ? { environment_template_id: this.workforceSkillTemplateId } : {}),
@@ -371,7 +430,7 @@ export class ManagedAgents {
       agent_id: input.agentId,
       agent: { model: this.model, multi_agent: { enabled: false }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: this.withSessionMcpScope(tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool), input.mcpScope) },
-      ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
+      ...(this.sessionVaultIds(input).length ? { vault_ids: this.sessionVaultIds(input) } : {}),
       environment,
       ...(this.sessionOptions.promptCacheTtl ? { prompt_cache_options: { ttl: this.sessionOptions.promptCacheTtl } } : {}),
       ...(this.sessionOptions.spendLimitCents !== undefined ? { spend_control: { limit: this.sessionOptions.spendLimitCents } } : {}),
@@ -417,6 +476,10 @@ export class ManagedAgents {
     if (modelChanged && (session.status === "in_progress" || session.status === "requires_action"))
       throw new Error("Stop the previous model's active turn before continuing with the required workforce model.");
     const currentTools = session.agent.tools;
+    if (currentTools?.some(tool => tool.type === "mcp" && tool.server_label !== "aicafe" && tool.credential_id) &&
+        (!scope || currentTools.some(tool => tool.type === "mcp" && tool.server_label !== "aicafe" && !this.confirmedExternalMcp(tool, scope)) ||
+         !scope.external || !session.vault_ids?.includes(scope.external.vaultId)))
+      throw new Error("Cannot safely preserve the session's MCP tool configuration.");
     const unrestricted = Array.isArray(currentTools) && currentTools.some(tool => tool.type === "automations");
     if (unrestricted && !idle) throw new Error("Pause and reconcile the older unrestricted automation grant before continuing.");
     const functions = [...this.functionTools, ...(this.sessionOptions.sessionFunctions?.(session.metadata ?? {}) ?? [])];
@@ -454,10 +517,42 @@ export class ManagedAgents {
     return this.api.sessions.list({ metadata, ...pagination }, { signal });
   }
 
-  async updateDocumentTool(session: AgentSession, tool: { name: "update_document_draft"; description: string; parameters: Record<string, unknown> }, binding: string, header: string) {
+  /** Native tool-list replacement must restore the existing signed AI Cafe transport.
+   * External definitions are passed only after their exact native Vault credentials are verified. */
+  /** Add/remove a confirmed external MCP grant in the existing native session.
+   * This is only the provider's full-list update; no session or execution is recreated. */
+  async updateExternalMcp(session: AgentSession, vaultId: string, external: Extract<AgentToolParam, { type: "mcp" }>[],
+    endpoints: Readonly<Record<string, string>>, binding: string, header: string) {
+    const isExternal = (tool: AgentToolParam) => tool.type === "mcp" && Object.hasOwn(endpoints, tool.server_label);
+    const prior = session.agent.tools.filter(isExternal);
+    if (prior.some(tool => tool.type !== "mcp" || tool.transport.type !== "http" ||
+        tool.transport.server_url !== endpoints[tool.server_label]) ||
+        (prior.length > 0 && !session.vault_ids.includes(vaultId))) throw new Error("External MCP scope could not be verified.");
+    const vaultIds = [...new Set([...session.vault_ids.filter(id => id !== vaultId), ...(external.length ? [vaultId] : [])])];
+    const same = prior.length === external.length && external.every(tool => prior.some(current => current.type === "mcp" &&
+      current.server_label === tool.server_label && current.credential_id === tool.credential_id &&
+      isDeepStrictEqual(current.allowed_tools, tool.allowed_tools))) &&
+      session.vault_ids.length === vaultIds.length && vaultIds.every(id => session.vault_ids.includes(id));
+    const scope = { header, value: binding, external: { vaultId, tools: external } };
+    if (same && this.hasSessionMcpScope(session, scope)) return true;
+    if (session.status !== "idle" && session.status !== "failed" && session.status !== "budget_reached") return false;
+    const preserved = session.agent.tools.filter(tool => !isExternal(tool));
+    const tools = this.withSessionMcpScope(this.withNativeDiscovery([...preserved, ...external]), scope);
+    const updated = await this.api.sessions.update(session.id, { agent: { tools }, vault_ids: vaultIds }, { maxRetries: 0 });
+    const actual = updated.agent.tools.filter(isExternal);
+    return updated.id === session.id && updated.vault_ids.length === vaultIds.length &&
+      vaultIds.every(id => updated.vault_ids.includes(id)) && actual.length === external.length &&
+      external.every(tool => actual.some(current => current.type === "mcp" && current.server_label === tool.server_label &&
+        current.transport.type === "http" && current.transport.server_url === endpoints[tool.server_label] &&
+        current.credential_id === tool.credential_id && isDeepStrictEqual(current.allowed_tools, tool.allowed_tools))) &&
+      this.hasSessionMcpScope(updated, scope) &&
+      preserved.filter(tool => tool.type !== "automations" && !(tool.type === "mcp" && tool.server_label === "aicafe")).every(tool => updated.agent.tools.some(current => isDeepStrictEqual(current, tool)));
+  }
+
+  async updateDocumentTool(session: AgentSession, tool: { name: "update_document_draft"; description: string; parameters: Record<string, unknown> }, binding: string, header: string, external?: ExternalMcpBinding) {
     const definition = { ...tool, type: "function" as const, async: true, defer_loading: true };
     const existing = session.agent.tools.find(item => item.type === "function" && item.name === definition.name);
-    const scope = { header, value: binding };
+    const scope = { header, value: binding, external };
     if (existing?.type === "function" && existing.description === definition.description &&
         JSON.stringify(existing.parameters) === JSON.stringify(definition.parameters) && existing.async === true &&
         this.hasSessionMcpScope(session, scope)) return;

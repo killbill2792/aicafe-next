@@ -73,8 +73,17 @@ export type WorkspaceSummary = {
   business: { name: string | null; timezone: string | null; currency: string | null } | null;
 };
 
+export type GoogleConnectionSummary = {
+  state: "unavailable" | "disconnected" | "connecting" | "connected" | "disconnecting" | "needs-reconnect";
+  account?: string;
+  services: Array<"gmail" | "drive" | "calendar" | "sheets" | "docs">;
+  /** Native account grant confirmed; an active turn may need to finish before its tool list changes. */
+  sessionsPending?: boolean;
+};
+
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
+  google: "/api/workspace/google",
   employees: "/api/workforce",
   templates: "/api/workforce/templates",
   initialize: "/api/workforce/initialize",

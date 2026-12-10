@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
@@ -8,7 +8,8 @@ import { ownerPresentationObjective, presentationInstructions, presentationScope
 import { ManagedAgents, nativeWorkforceSkillTemplateId, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
-import type { ConversationSummary } from "./workspace-contract";
+import { exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleReadTools, googleSessionTool, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
+import type { ConversationSummary, GoogleConnectionSummary } from "./workspace-contract";
 import type { ApprovalDecision, ConversationApproval, ConversationHistory, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
 
 export class AccessError extends Error {
@@ -104,6 +105,8 @@ function starterId(owner: Owner, key: string) {
 }
 
 type EmployeeAuthority = { employee: Employee & { row_version: string }; ownerVersion: string };
+type GoogleBinding = { vaultId: string; tools: ReturnType<typeof googleSessionTool>[] };
+const googleConsentState = z.object({ businessId: z.uuid(), userId: z.uuid(), version: z.string(), state: z.string(), verifier: z.string(), expires: z.number(), clientId: z.string(), redirectUri: z.string() });
 type PeerRead = (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>;
 export type EvidenceDelivery = <T>(deliver: () => T | Promise<T>) => Promise<T>;
 
@@ -117,6 +120,7 @@ export class Workforce {
     readonly nativeLearning = false,
     /** Enable new no-executor roots only after native lifecycle webhook acceptance. */
     private readonly nativeHostedTasks = false,
+    private readonly googleConfig?: GoogleOAuthConfig,
   ) {}
 
   private token(id: string) {
@@ -137,16 +141,20 @@ export class Workforce {
   /** Restore only a provider session whose original application receipt
    * positively binds this employee and exact native ID. No model-supplied
    * identity, fallback to a different conversation, or authority expansion. */
-  private async confirmedSessionMcpScope(employee: Employee, session: AgentSession, connection?: WorkforceConnection) {
+  private async confirmedSessionMcpScope(employee: Employee, session: AgentSession, connection?: WorkforceConnection,
+    options?: { external: GoogleBinding; receiptBoundWork: boolean }) {
     const binding = presentationRequest.safeParse({kind: session.metadata.kind, requesterId: session.metadata.requester, id: session.metadata.request});
     if (!binding.success || binding.data.kind === "peer" || binding.data.requesterId !== employee.authorized_by ||
-        (binding.data.kind === "work" && employee.work_session_id !== session.id)) return undefined;
+        (binding.data.kind === "work" && employee.work_session_id !== session.id && !options?.receiptBoundWork)) return undefined;
     const request = { ...binding.data, businessId: employee.business_id };
     const receipt = connection ? await this.store.workRequest(connection, request)
       : await this.store.withConnection(c => this.store.workRequest(c, request));
     if (!receipt?.dispatched || receipt.recipient_id !== employee.id || receipt.native_id !== session.id) return undefined;
-    this.verifyNativeSession(delegatedOwner(employee), employee, session);
-    return this.presentationBinding(employee, binding.data);
+    const owner = delegatedOwner(employee);
+    this.verifyNativeSession(owner, employee, session);
+    const external = options?.external ?? (this.hasGoogleTools(session) ? await this.googleBinding(owner, connection) : undefined);
+    if (!options && this.hasGoogleTools(session) && (!external?.tools.length || !session.vault_ids?.includes(external.vaultId))) throw conflict();
+    return { ...this.presentationBinding(employee, binding.data), external };
   }
 
   private digest(token: string) {
@@ -305,7 +313,7 @@ export class Workforce {
 
   private async ensureStandingWork(owner: Owner, employee: Employee, reconcile = false) {
     if (!employee.autonomous || employee.state !== "active") return employee;
-    const { id, name } = employee;
+    const { id } = employee;
     const predecessor = employee.work_session_id;
     if (predecessor) {
       // Only an explicit owner activation may replace an existing standing
@@ -330,6 +338,8 @@ export class Workforce {
           const binding = await this.confirmedSessionMcpScope(current, prior, connection);
           const reconciled = await this.agents.ensureSessionModel(prior.id, binding);
           await this.restoreNativeLearning(current, reconciled, async () => { await this.dispatchEmployee(connection, owner, id); });
+          const google = this.googleConfig ? await this.googleBinding(owner, connection) : undefined;
+          if (google && !await this.applyGoogleBinding(current, await this.agents.session(prior.id), google, connection)) throw conflict();
           return { current, replace: false };
         }
         if (prior.status !== "idle" && prior.status !== "failed")
@@ -352,8 +362,8 @@ export class Workforce {
     // native and readable; agent-created schedules cannot change creator target.
     const requestId = predecessor ? starterId(owner, "hosted-standing:" + id + ":" + predecessor) : id;
     const input = predecessor
-      ? `Continue your standing responsibilities as ${name}. Use available prior work and current evidence to identify unfinished responsibilities; verify previously completed effects before repeating anything. Share material findings and verified outcomes.`
-      : `Start your standing work as ${name}. Pursue your assigned responsibilities and share material findings and verified outcomes.`;
+      ? `Continue your assigned standing responsibilities. Use available prior work and current evidence to identify unfinished responsibilities; verify previously completed effects before repeating anything. Share material findings and verified outcomes.`
+      : `Start your assigned standing work. Pursue your assigned responsibilities and share material findings and verified outcomes.`;
     const session = await this.requestedSession({
       businessId: owner.businessId, kind: "work", requesterId: owner.userId, id: requestId,
     }, employee, { input, title: "Ongoing work", digest: this.digest(predecessor ? "standing work successor:" + predecessor : "standing work"),
@@ -526,24 +536,38 @@ export class Workforce {
         if (isWorking(session)) unsettled = true;
         if (employee.autonomous) await pauseRoutines(sessionId);
       }
+      // A direct provider grant, unlike the scoped AI Cafe MCP, must also be detached natively.
+      if (session && !isWorking(session) && (this.hasGoogleTools(session) || this.googleConfig && session.vault_ids?.length > 1)) {
+        const ref = await this.googleVaultReference(owner, connection);
+        if (this.hasGoogleTools(session) || ref?.native_id && session.vault_ids.includes(ref.native_id)) {
+          if (!ref?.native_id || !await withAuthority(() => this.applyGoogleBinding(employee, session!, { vaultId: ref.native_id!, tools: [] }, connection))) {
+            unsettled = true;
+            return; // do not round-trip a still-attached external grant through learning cleanup
+          }
+          session = await this.sessionIfPresent(sessionId);
+        }
+      }
       // Native memory is outside MCP: require positive stop and detach evidence.
       if (session && !isWorking(session) && session.agent?.tools?.some(tool => tool.type === "memory" || tool.type === "history" || tool.type === "automations")) {
         if (!await withAuthority(() => this.agents.detachLearning(session!))) unsettled = true;
       }
     };
     for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
-      await stop(session.id, session);
-      known.delete(session.id);
-      if (!updated.work_session_id && session.metadata.kind === "work") {
-        updated = await this.store.providerReference(connection, updated, "work_session_id", session.id);
-      }
+      // The exact lost acknowledgement must be recorded before detaching
+      // external credentials, whose scope is verified against that receipt.
       const key = `${session.metadata.kind}:${session.metadata.requester}:${session.metadata.request}`;
       const request = pending.get(key);
       if (request) {
+        if (this.hasGoogleTools(session)) this.verifyNativeSession(owner, employee, session);
         await this.store.recordRequest(connection, {
           businessId: employee.business_id, kind: request.kind, requesterId: request.requester_id, id: request.request_id,
         }, session.id);
         pending.delete(key);
+      }
+      await stop(session.id, session);
+      known.delete(session.id);
+      if (!updated.work_session_id && session.metadata.kind === "work") {
+        updated = await this.store.providerReference(connection, updated, "work_session_id", session.id);
       }
     }
     // Known IDs can already be retrieved before metadata search finds them.
@@ -563,7 +587,7 @@ export class Workforce {
     // A paused employee keeps the Vault for native session resumption; the MCP grant
     // rejects it while paused. Removal cancels work first, then removes stored credentials.
     if (employee.state === "removed") {
-      const vaultReceipt = requests.find((request) => request.kind === "vault");
+      const vaultReceipt = requests.find((request) => request.kind === "vault" && request.request_id === employee.id);
       let vaultId = vaultReceipt?.native_id;
       if (vaultReceipt?.dispatched && !vaultId) {
         const vault = await this.agents.findEmployeeVault({ ...scope(employee), owner_id: owner.userId });
@@ -607,7 +631,23 @@ export class Workforce {
       });
       if (!stopped) throw conflict();
     }));
-    return outcomes.every(({ status }) => status === "fulfilled");
+    if (!outcomes.every(({ status }) => status === "fulfilled")) return false;
+    if (employeeId === undefined && !await this.store.withConnection(connection => this.store.ownerAuthorized(connection, owner))) {
+      const retired = await this.store.lock(this.googleLock(owner), async connection => {
+        const receipt = await this.googleVaultReference(owner, connection);
+        if (!receipt) return true;
+        if (await this.store.ownerAuthorized(connection, owner)) return false;
+        const id = receipt.native_id ?? (await this.agents.findEmployeeVault(this.googleVaultMetadata(owner)))?.id;
+        if (!id) return false;
+        if (!receipt.native_id) await this.store.recordRequest(connection, this.googleVaultRequest(owner), id);
+        await this.verifiedGoogleVault(owner, id);
+        await this.agents.deleteEmployeeVault(id);
+        if (await this.agents.nativeVault(id)) return false;
+        return this.store.retireVaultReceipt(connection, this.googleVaultRequest(owner), id);
+      });
+      return retired === true;
+    }
+    return true;
   }
 
   /** One native input delivery boundary. Never create a session or routine to
@@ -623,7 +663,7 @@ export class Workforce {
         outcomes.push(...await Promise.allSettled(claims.map(async ({receipt:lease,payload:m}) => {
       const request = messageRequest(m);
       const owner = {businessId:m.businessId,userId:m.ownerId};
-      const locked = await this.store.lock([m.senderId,m.recipientId], async connection => {
+      const locked = await this.store.lock(this.googleConfig ? [m.senderId,m.recipientId,this.googleLock(owner)] : [m.senderId,m.recipientId], async connection => {
         const deliver = async () => {
           const settle = (status: "delivered"|"rejected"|"uncertain", itemId?: string) => this.store.transaction(connection,async () => {
             await this.store.recordColleagueMessage(connection,request,status,itemId);
@@ -647,7 +687,7 @@ export class Workforce {
           };
           try {
             const {sender,recipient} = await this.store.transaction(connection,authorize);
-            const target = await this.agents.session(m.targetSessionId);
+            let target = await this.agents.session(m.targetSessionId);
             this.verifyNativeSession(owner,recipient,target);
             if (target.metadata.kind==="work" && recipient.work_session_id!==target.id) throw missing();
             if (target.metadata.kind==="conversation" && target.metadata.requester!==owner.userId) throw missing();
@@ -677,6 +717,16 @@ export class Workforce {
             }
             // A recipient without its own confirmed scope cannot reply to the
             // original source. Do not accept another unreplyable assignment.
+            if (this.googleConfig) {
+              const google = await this.googleBinding(owner, connection);
+              if (!google && this.hasGoogleTools(target)) throw conflict();
+              if (google) {
+                await this.store.transaction(connection, authorize);
+                const applied = await this.applyGoogleBinding(recipient, target, google, connection);
+                if (!applied && !google.tools.length) { await defer(); return; }
+                if (applied) target = await this.agents.session(target.id);
+              }
+            }
             const binding = await this.confirmedSessionMcpScope(recipient, target, connection);
             if (!binding) throw missing();
             // Commit the attempt fence before the provider call. Retry only
@@ -854,10 +904,23 @@ export class Workforce {
       return result({status:"failed",sessionId:child.id,error:"Hosted session is unavailable."});
     if (!await pending()) return true;
     try {
-      const binding = await this.confirmedSessionMcpScope(admitted.employee, child);
-      await this.agents.steer(child.id, [{type:"input_text",text}], this.digest("hosted-input:" + parent.id + ":" + action.call_id), async () => {
-        if (!await pending()) throw new AccessError(409, "The delegated native call is no longer pending.");
-      }, binding);
+      const send = async () => {
+        const current = verifyChild(await this.agents.session(child.id));
+        if (this.googleConfig) {
+          const google = await this.googleBinding(owner);
+          if (!await pending()) throw conflict();
+          if (google && !await this.applyGoogleBinding(admitted.employee, current, google)) throw conflict();
+          if (!google && this.hasGoogleTools(current)) throw conflict();
+        }
+        const binding = await this.confirmedSessionMcpScope(admitted.employee, await this.agents.session(child.id));
+        await this.agents.steer(child.id, [{type:"input_text",text}], this.digest("hosted-input:" + parent.id + ":" + action.call_id), async () => {
+          if (!await pending()) throw new AccessError(409, "The delegated native call is no longer pending.");
+        }, binding);
+        return true;
+      };
+      if (this.googleConfig) {
+        if (!await this.store.lock([this.googleLock(owner), employee_id], send)) throw conflict();
+      } else await send();
     } catch (error) {
       // An uncertain native input may have been accepted after cancellation.
       // If the call is still pending the provider webhook must retry.
@@ -918,7 +981,7 @@ export class Workforce {
 
   async createRoutine(owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
     standing?: { sessionId: string; resume: boolean }) {
-    const result = await this.store.lock(employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing));
+    const result = await this.store.lock(this.googleConfig ? [employeeId, this.googleLock(owner)] : employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing));
     if (!result) throw conflict();
     return result;
   }
@@ -963,7 +1026,15 @@ export class Workforce {
         // standing routine, never separately paused agent/owner follow-ups.
         if (standing?.resume && routine.status === "paused" &&
             await this.store.authorizedEmployee(owner, employeeId, connection) && employee.state === "active") {
-          const session = await this.agents.session(sessionId);
+          let session = await this.agents.session(sessionId);
+          if (this.googleConfig) {
+            const google = await this.googleBinding(owner, connection);
+            if (!google && this.hasGoogleTools(session)) throw conflict();
+            if (google) {
+              if (!await this.applyGoogleBinding(employee, session, google, connection)) throw conflict();
+              session = await this.agents.session(session.id);
+            }
+          }
           const binding = await this.confirmedSessionMcpScope(employee, session, connection);
           routine = await this.agents.resumeRoutine(routine.id, binding);
         }
@@ -978,7 +1049,15 @@ export class Workforce {
         if (!await this.store.authorizedEmployee(owner, employeeId, connection)) {
           throw new AccessError(409, "The employee is paused.");
         }
-        const session = await this.agents.session(sessionId);
+        let session = await this.agents.session(sessionId);
+        if (this.googleConfig) {
+          const google = await this.googleBinding(owner, connection);
+          if (!google && this.hasGoogleTools(session)) throw conflict();
+          if (google) {
+            if (!await this.applyGoogleBinding(employee, session, google, connection)) throw conflict();
+            session = await this.agents.session(session.id);
+          }
+        }
         const binding = await this.confirmedSessionMcpScope(employee, session, connection);
         return this.agents.schedule(sessionId, {
           ...schedule, metadata: { aicafe_request_id: request.id, aicafe_request_digest: digest, ...(managed ? { aicafe_managed_routine: "true" } : {}) },
@@ -996,8 +1075,33 @@ export class Workforce {
     return routine;
   }
 
-  /** Reuse existing dispatch receipts for native Vault resources. The employee lock serializes
-   * provisioning and revocation; a lost provider response is reconciled, never blindly replayed. */
+  /** Shared native resource receipt: never replay an uncertain create. */
+  private async nativeVaultResource(connection: WorkforceConnection, owner: Owner, anchor: string,
+    kind: "vault" | "credential", id: string, digest: string, authorize: () => Promise<void>,
+    create: () => Promise<{ id: string }>, find: () => Promise<{ id: string } | undefined>, shared = false) {
+    const request: WorkRequest = { businessId: owner.businessId, requesterId: owner.userId, kind, id };
+    await authorize();
+    const receipt = await this.store.workRequest(connection, request);
+    if (receipt && (receipt.input_digest !== digest || (!shared && receipt.recipient_id !== anchor) ||
+        (shared && !await this.store.employee(owner, receipt.recipient_id, connection)))) throw conflict();
+    if (receipt?.native_id) return receipt.native_id;
+    let resource;
+    if (receipt?.dispatched) {
+      resource = await find();
+      if (!resource) throw new AccessError(409, "Native credentials are awaiting OpenAI confirmation. Retry the same connection.");
+    } else {
+      await this.markDispatched(connection, request, anchor, digest, !!receipt);
+      try { resource = await create(); }
+      catch (error) {
+        if (definitivelyRejected(error)) await this.store.releaseRequest(connection, request);
+        throw error;
+      }
+    }
+    await this.store.recordRequest(connection, request, resource.id);
+    return resource.id;
+  }
+
+  /** Existing employee business credential remains separately revocable. */
   private async businessVault(employee: Employee, verifyRequester: (connection: WorkforceConnection) => Promise<unknown>) {
     const owner = delegatedOwner(employee);
     const result = await this.store.lock(employee.id, async (connection) => {
@@ -1005,35 +1109,13 @@ export class Workforce {
         await verifyRequester(connection);
         await this.dispatchEmployee(connection, owner, employee.id);
       });
-      const native = async (kind: "vault" | "credential", id: string, digest: string,
-        create: () => Promise<{ id: string }>, find: () => Promise<{ id: string } | undefined>) => {
-        const request: WorkRequest = { businessId: owner.businessId, requesterId: owner.userId, kind, id };
-        await authorize();
-        const receipt = await this.store.workRequest(connection, request);
-        if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== digest)) throw conflict();
-        if (receipt?.native_id) return receipt.native_id;
-        let resource;
-        if (receipt?.dispatched) {
-          resource = await find();
-          if (!resource) throw new AccessError(409, "Employee credentials are awaiting OpenAI confirmation. Retry the same employee.");
-        } else {
-          await this.markDispatched(connection, request, employee.id, digest, !!receipt);
-          try { resource = await create(); }
-          catch (error) {
-            if (definitivelyRejected(error)) await this.store.releaseRequest(connection, request);
-            throw error;
-          }
-        }
-        await this.store.recordRequest(connection, request, resource.id);
-        return resource.id;
-      };
       const metadata = { ...scope(employee), owner_id: owner.userId };
-      const vaultId = await native("vault", employee.id, "vault",
+      const vaultId = await this.nativeVaultResource(connection, owner, employee.id, "vault", employee.id, "vault", authorize,
         () => this.agents.createEmployeeVault(metadata), () => this.agents.findEmployeeVault(metadata));
       const endpoint = this.agents.businessMcpUrl;
       const key = starterId(owner, "credential:" + employee.id + ":" + endpoint);
       const credentialMetadata = { ...metadata, endpoint };
-      const credentialId = await native("credential", key, this.digest(endpoint),
+      const credentialId = await this.nativeVaultResource(connection, owner, employee.id, "credential", key, this.digest(endpoint), authorize,
         () => this.agents.createBusinessCredential(vaultId, credentialMetadata, this.token(employee.id)),
         () => this.agents.findBusinessCredential(vaultId, credentialMetadata));
       await authorize();
@@ -1041,6 +1123,342 @@ export class Workforce {
     });
     if (!result) throw conflict();
     return result;
+  }
+
+  // One Google account is an owner-scoped native Vault, not five owner logins
+  // or a copy of refresh tokens per employee. The existing employee Vault remains intact.
+  private googleConsentRequest(owner: Owner): WorkRequest {
+    return { businessId: owner.businessId, requesterId: owner.userId, kind: "vault", id: starterId(owner, "google-consent") };
+  }
+
+  private googleVaultRequest(owner: Owner): WorkRequest {
+    return { businessId: owner.businessId, requesterId: owner.userId, kind: "vault", id: starterId(owner, "google-account") };
+  }
+
+  private googleVaultMetadata(owner: Owner) {
+    return { provider: "google", business_id: owner.businessId, owner_id: owner.userId };
+  }
+
+  private googleLock(owner: Owner) { return "google-account:" + owner.businessId + ":" + owner.userId; }
+
+  private googleCredentialRequest(owner: Owner, vaultId: string, endpoint: string): WorkRequest {
+    return { businessId: owner.businessId, requesterId: owner.userId, kind: "credential", id: starterId(owner, "google:" + vaultId + ":" + endpoint) };
+  }
+
+  private async googleVaultReference(owner: Owner, connection: WorkforceConnection) {
+    const receipt = await this.store.workRequest(connection, this.googleVaultRequest(owner));
+    if (receipt && (receipt.input_digest !== this.digest(JSON.stringify(this.googleVaultMetadata(owner))) ||
+        !await this.store.employee(owner, receipt.recipient_id, connection))) throw conflict();
+    return receipt;
+  }
+
+  private async verifiedGoogleVault(owner: Owner, id: string) {
+    const vault = await this.agents.nativeVault(id);
+    if (vault && !Object.entries(this.googleVaultMetadata(owner)).every(([key, value]) => vault.metadata[key] === value))
+      throw new AccessError(409, "Google account identity could not be confirmed.");
+    return vault;
+  }
+
+  private async readGoogleBinding(owner: Owner, version: string, vaultId: string, connection?: WorkforceConnection): Promise<GoogleBinding> {
+    const vault = await this.verifiedGoogleVault(owner, vaultId);
+    if (!vault || vault.metadata.state !== "connected" || vault.metadata.owner_version !== version)
+      return { vaultId, tools: [] };
+    const products = googleReadTools((vault.metadata.scopes ?? "").split(/\s+/));
+    if (!vault.metadata.google_sub || !vault.metadata.email || !products.length) throw conflict();
+    const tools = [];
+    for (const product of products) {
+      const request = this.googleCredentialRequest(owner, vaultId, product.endpoint);
+      const receipt = connection ? await this.store.workRequest(connection, request)
+        : await this.store.withConnection(c => this.store.workRequest(c, request));
+      if (!receipt?.native_id) throw new AccessError(409, "Google credentials have not been confirmed.");
+      const credential = await this.agents.nativeMcpCredential(vaultId, receipt.native_id);
+      if (credential.vault_id !== vaultId || credential.auth.type !== "mcp_oauth" ||
+          credential.auth.mcp_server_url !== product.endpoint || !credential.auth.refresh ||
+          credential.metadata.business_id !== owner.businessId || credential.metadata.owner_id !== owner.userId ||
+          credential.metadata.google_sub !== vault.metadata.google_sub || credential.metadata.product !== product.service)
+        throw conflict();
+      tools.push(googleSessionTool(product, credential.id));
+    }
+    return { vaultId, tools };
+  }
+
+  private async googleBinding(owner: Owner, connection?: WorkforceConnection): Promise<GoogleBinding | undefined> {
+    const read = async (c: WorkforceConnection) => ({
+      version: await this.ownerVersion(c, owner), receipt: await this.googleVaultReference(owner, c),
+    });
+    const { version, receipt } = connection ? await read(connection) : await this.transaction(read);
+    if (!receipt?.native_id) return;
+    const binding = await this.readGoogleBinding(owner, version, receipt.native_id, connection);
+    const verify = async (c: WorkforceConnection) => {
+      if (await this.ownerVersion(c, owner) !== version) throw conflict();
+    };
+    if (connection) await verify(connection);
+    else await this.transaction(verify);
+    return binding;
+  }
+
+  async googleConnection(owner: Owner): Promise<GoogleConnectionSummary> {
+    const { version, receipt } = await this.transaction(async connection => ({
+      version: await this.ownerVersion(connection, owner), receipt: await this.googleVaultReference(owner, connection),
+    }));
+    if (!receipt) return { state: this.googleConfig ? "disconnected" : "unavailable", services: [] };
+    if (!receipt.native_id) return { state: "connecting", services: [] };
+    const vault = await this.verifiedGoogleVault(owner, receipt.native_id);
+    if (!vault || vault.metadata.state === "revoking") return { state: "disconnecting", services: [] };
+    if (vault.metadata.owner_version !== version) return { state: "needs-reconnect", services: [] };
+    if (vault.metadata.state !== "connected") return { state: "connecting", services: [] };
+    const binding = await this.readGoogleBinding(owner, version, vault.id);
+    await this.transaction(async connection => {
+      if (await this.ownerVersion(connection, owner) !== version) throw conflict();
+    });
+    return { state: "connected", account: vault.metadata.email,
+      services: googleReadTools(vault.metadata.scopes.split(/\s+/)).filter(p => binding.tools.some(t => t.server_label === p.serverLabel)).map(p => p.service) };
+  }
+
+  private googleStateSignature(payload: string) {
+    return createHmac("sha256", this.grantSecret).update("google-consent:" + payload).digest();
+  }
+
+  async startGoogle(owner: Owner, origin: string) {
+    const config = this.googleConfig;
+    if (!config || new URL(config.redirectUri).origin !== origin) throw new AccessError(503, "Google connection is being configured.");
+    const result = await this.store.lock(this.googleLock(owner), async connection => {
+      const version = await this.store.transaction(connection, () => this.ownerVersion(connection, owner));
+      const current = await this.googleConnection(owner);
+      if (current.state === "connected" || current.state === "disconnecting" || current.state === "needs-reconnect")
+        throw new AccessError(409, "Disconnect the previous Google account before connecting again.");
+      const anchor = (await this.store.allEmployeeIds(owner, connection))[0];
+      if (!anchor) throw new AccessError(409, "Set up your workforce before connecting Google.");
+      const state = randomBytes(32).toString("base64url");
+      const consent = await startGoogleConsent(config, state);
+      const payload = Buffer.from(JSON.stringify({ ...owner, version, state, verifier: consent.codeVerifier,
+        expires: Date.now() + 600_000, clientId: config.clientId, redirectUri: config.redirectUri })).toString("base64url");
+      // The existing undispatched receipt stores only a digest of the one pending
+      // consent, never the verifier, authorization code, or provider tokens.
+      await this.store.transaction(connection, async () => {
+        if (await this.ownerVersion(connection, owner) !== version) throw conflict();
+        const request = this.googleConsentRequest(owner);
+        await this.store.releaseRequest(connection, request);
+        if (!await this.store.reserveRequest(connection, request, anchor, this.digest(payload))) throw conflict();
+      });
+      return { url: consent.authorizationUrl.toString(), sealed: payload + "." + this.googleStateSignature(payload).toString("base64url") };
+    });
+    if (!result) throw conflict();
+    return result;
+  }
+
+  async completeGoogle(owner: Owner, sealed: string, state: string, code?: string): Promise<GoogleConnectionSummary> {
+    const config = this.googleConfig;
+    const [payload, signature, extra] = sealed.split(".");
+    if (!config || !payload || !signature || extra !== undefined || payload.length > 4096)
+      throw new AccessError(400, "Google authorization expired. Start again.");
+    const received = Buffer.from(signature, "base64url"), expected = this.googleStateSignature(payload);
+    if (received.length !== expected.length || !timingSafeEqual(received, expected)) throw new AccessError(400, "Google authorization expired. Start again.");
+    let consent: z.infer<typeof googleConsentState>;
+    try { consent = googleConsentState.parse(JSON.parse(Buffer.from(payload, "base64url").toString())); }
+    catch { throw new AccessError(400, "Google authorization expired. Start again."); }
+    if (consent.businessId !== owner.businessId || consent.userId !== owner.userId || consent.state !== state ||
+        consent.expires <= Date.now() || consent.clientId !== config.clientId || consent.redirectUri !== config.redirectUri)
+      throw new AccessError(400, "Google authorization does not match this account. Start again.");
+    const verify = async (connection: WorkforceConnection) => {
+      if (await this.ownerVersion(connection, owner) !== consent.version) throw new AccessError(403, "Workspace authority changed. Connect again.");
+    };
+    const result = await this.store.lock(this.googleLock(owner), async connection => {
+      const authorize = () => this.store.transaction(connection, () => verify(connection));
+      // Consume the exact pending consent under the same lock as disconnect.
+      // An old callback (including one racing a replacement consent) cannot
+      // resurrect access once DELETE has removed the pending receipt.
+      await this.store.transaction(connection, async () => {
+        await verify(connection);
+        const request = this.googleConsentRequest(owner);
+        const pending = await this.store.workRequest(connection, request);
+        if (!pending || pending.dispatched || pending.input_digest !== this.digest(payload) || consent.expires <= Date.now())
+          throw new AccessError(409, "Google authorization is no longer current. Start again.");
+        await this.store.releaseRequest(connection, request);
+      });
+      if (!code) return this.googleConnection(owner);
+      const grant = await exchangeGoogleConsent(config, code, consent.verifier).catch(() => {
+        throw new AccessError(400, "Google did not confirm read-only access. Try connecting again.");
+      });
+      await authorize();
+      const existing = await this.googleVaultReference(owner, connection);
+      const anchor = existing?.recipient_id ?? (await this.store.allEmployeeIds(owner, connection))[0];
+      if (!anchor) throw new AccessError(409, "Set up your workforce before connecting Google.");
+      const metadata = this.googleVaultMetadata(owner);
+      const details = { ...metadata, owner_version: consent.version, google_sub: grant.account.sub, email: grant.account.email,
+        scopes: [...grant.scopes].sort().join(" "), state: "connecting" };
+      const vaultId = await this.nativeVaultResource(connection, owner, anchor, "vault", this.googleVaultRequest(owner).id,
+        this.digest(JSON.stringify(metadata)), authorize, () => this.agents.createNativeVault("AI Cafe Google Workspace", details),
+        () => this.agents.findEmployeeVault(metadata), true);
+      const vault = await this.verifiedGoogleVault(owner, vaultId);
+      if (!vault || vault.metadata.google_sub !== grant.account.sub || vault.metadata.owner_version !== consent.version ||
+          vault.metadata.scopes !== details.scopes || vault.metadata.state !== "connecting")
+        throw new AccessError(409, "The previous Google connection must be disconnected before changing accounts or permissions.");
+      for (const product of googleCredentialParams(config, grant, owner)) {
+        const key = this.googleCredentialRequest(owner, vaultId, product.endpoint);
+        const meta = product.params.metadata!;
+        const id = await this.nativeVaultResource(connection, owner, anchor, "credential", key.id,
+          this.digest(JSON.stringify([meta, product.endpoint, product.names])), authorize,
+          () => this.agents.createNativeMcpCredential(vaultId, product.params),
+          () => this.agents.findNativeMcpCredential(vaultId, meta, product.endpoint, "mcp_oauth"), true);
+        const confirmed = await this.agents.nativeMcpCredential(vaultId, id);
+        if (confirmed.vault_id !== vaultId || confirmed.auth.type !== "mcp_oauth" ||
+            confirmed.auth.mcp_server_url !== product.endpoint || !confirmed.auth.refresh ||
+            !Object.entries(meta).every(([k, v]) => confirmed.metadata[k] === v)) throw conflict();
+      }
+      await authorize();
+      const updated = await this.agents.updateNativeVault(vaultId, { ...details, state: "connected" });
+      if (updated.metadata.state !== "connected" || updated.id !== vaultId) throw conflict();
+      await authorize();
+      const binding = await this.readGoogleBinding(owner, consent.version, vaultId);
+      const settled = await this.reconcileGoogleSessions(owner, binding, false);
+      return { ...await this.googleConnection(owner), sessionsPending: !settled };
+    });
+    if (!result) throw conflict();
+    return result;
+  }
+
+  private hasGoogleTools(session: AgentSession) {
+    return session.agent?.tools?.some(tool => tool.type === "mcp" && Object.hasOwn(googleEndpoints, tool.server_label)) ?? false;
+  }
+
+  private async applyGoogleBinding(employee: Employee, session: AgentSession, binding: GoogleBinding, connection?: WorkforceConnection) {
+    const scope = await this.confirmedSessionMcpScope(employee, session, connection, { external: binding, receiptBoundWork: true });
+    if (!scope) {
+      // A historical session without its original receipt cannot acquire a
+      // new owner grant. If it already has Google tools, fail closed.
+      if (this.hasGoogleTools(session) || session.vault_ids?.includes(binding.vaultId)) throw conflict();
+      return true;
+    }
+    return this.agents.updateExternalMcp(session, binding.vaultId, binding.tools, googleEndpoints, scope.value, scope.header);
+  }
+
+  private async reconcileGoogleSessions(owner: Owner, binding: GoogleBinding, disconnect: boolean) {
+    const ids = await this.store.withConnection(connection => this.store.allEmployeeIds(owner, connection));
+    let settled = true;
+    for (const id of ids) {
+      const result = await this.store.lock(id, async connection => {
+        const authorize = () => this.store.transaction(connection, () => this.verifyOwner(connection, owner));
+        await authorize();
+        const employee = await this.store.employee(owner, id, connection);
+        if (!employee?.agent_id) return true;
+        const desired = { ...binding, tools: !disconnect && employee.state === "active" ? binding.tools : [] };
+        const receipts = await this.store.employeeRequests(connection, employee);
+        const nativeIds = new Set(receipts.filter(r => r.kind === "work" || r.kind === "conversation").flatMap(r => r.native_id ? [r.native_id] : []));
+        if (employee.work_session_id) nativeIds.add(employee.work_session_id);
+        // A dispatched session may not be indexed yet: never certify complete disconnection while its outcome is unknown.
+        let all = true;
+        const pending = new Map(receipts.filter(r => (r.kind === "work" || r.kind === "conversation") && r.dispatched && !r.native_id)
+          .map(r => [`${r.kind}:${r.requester_id}:${r.request_id}`, r]));
+        const apply = async (session: AgentSession) => {
+          if (!["conversation", "work"].includes(session.metadata.kind) || session.metadata.requester !== owner.userId) return;
+          this.verifyNativeSession(owner, employee, session);
+          const key = `${session.metadata.kind}:${session.metadata.requester}:${session.metadata.request}`;
+          const recovered = pending.get(key);
+          if (recovered) {
+            await authorize();
+            await this.store.recordRequest(connection, { businessId: owner.businessId, kind: recovered.kind,
+              requesterId: recovered.requester_id, id: recovered.request_id }, session.id);
+            pending.delete(key);
+          }
+          if (!desired.tools.length && !this.hasGoogleTools(session) && !session.vault_ids.includes(binding.vaultId)) return;
+          if (disconnect && (session.status === "in_progress" || session.status === "requires_action")) {
+            await authorize();
+            await this.agents.cancel(session.id);
+            const current = await this.sessionIfPresent(session.id);
+            if (!current) return;
+            session = current;
+          }
+          await authorize();
+          if (!await this.applyGoogleBinding(employee, session, desired, connection)) all = false;
+          await authorize();
+        };
+        for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
+          nativeIds.delete(session.id);
+          await apply(session);
+        }
+        for (const nativeId of nativeIds) {
+          const session = await this.sessionIfPresent(nativeId);
+          if (session) await apply(session);
+        }
+        return all && (!disconnect || pending.size === 0);
+      });
+      if (!result) settled = false;
+    }
+    return settled;
+  }
+
+  async disconnectGoogle(owner: Owner): Promise<GoogleConnectionSummary> {
+    const result = await this.store.lock(this.googleLock(owner), async connection => {
+      const authorize = () => this.store.transaction(connection, () => this.verifyOwner(connection, owner));
+      await this.store.transaction(connection, async () => {
+        await this.verifyOwner(connection, owner);
+        await this.store.releaseRequest(connection, this.googleConsentRequest(owner));
+      });
+      const receipt = await this.googleVaultReference(owner, connection);
+      if (!receipt) return this.googleConnection(owner);
+      let id = receipt.native_id;
+      if (!id) {
+        const found = await this.agents.findEmployeeVault(this.googleVaultMetadata(owner));
+        if (!found) throw new AccessError(409, "Google connection is awaiting provider confirmation. Try again.");
+        id = found.id;
+        await this.store.recordRequest(connection, this.googleVaultRequest(owner), id);
+      }
+      const vault = await this.verifiedGoogleVault(owner, id);
+      if (vault) {
+        await authorize();
+        const updated = await this.agents.updateNativeVault(id, { ...vault.metadata, state: "revoking" });
+        if (updated.metadata.state !== "revoking") throw conflict();
+      }
+      if (!await this.reconcileGoogleSessions(owner, { vaultId: id, tools: [] }, true))
+        throw new AccessError(409, "Google access is being removed. Retry to confirm all native sessions have detached.");
+      await authorize();
+      // Native Vault delete invalidates application-held credentials. Google consent itself
+      // can also be removed in the Google account; Vault never reveals the token for a custom revoke client.
+      await this.agents.deleteEmployeeVault(id);
+      if (await this.agents.nativeVault(id)) throw conflict();
+      await authorize();
+      if (!await this.store.retireVaultReceipt(connection, this.googleVaultRequest(owner), id)) throw conflict();
+      return { state: this.googleConfig ? "disconnected" : "unavailable", services: [] } as GoogleConnectionSummary;
+    });
+    if (!result) throw conflict();
+    return result;
+  }
+
+  /** Use the existing signed native idle webhook, never a new polling worker. */
+  async reconcileGoogleNativeSession(sessionId: string) {
+    if (!this.googleConfig) return true;
+    const session = await this.sessionIfPresent(sessionId);
+    if (!session || !["conversation", "work"].includes(session.metadata.kind) ||
+        (session.status !== "idle" && !this.hasGoogleTools(session))) return true;
+    const { business_id, employee_id } = session.metadata;
+    if (!z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
+    const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
+    if (!owner) return true;
+    const authorized = await this.store.withConnection(connection => this.store.ownerAuthorized(connection, owner));
+    if (!authorized) return this.stopRevokedOwner(owner, employee_id);
+    const result = await this.store.lock(employee_id, async connection => {
+      const employee = await this.store.employee(owner, employee_id, connection);
+      if (!employee || employee.state !== "active") return true;
+      const binding = await this.googleBinding(owner, connection);
+      const current = await this.sessionIfPresent(sessionId);
+      if (!current) return true;
+      await this.store.transaction(connection, () => this.dispatchEmployee(connection, owner, employee_id));
+      if (current.status === "in_progress" || current.status === "requires_action") {
+        if (this.hasGoogleTools(current) && !binding?.tools.length) {
+          // A native routine may wake during a pending disconnect. Cancel
+          // through the existing provider boundary; do not certify detach yet.
+          await this.agents.cancel(current.id);
+          return false;
+        }
+        return true;
+      }
+      if (!binding) return !this.hasGoogleTools(current);
+      const settled = await this.applyGoogleBinding(employee, current, binding, connection);
+      await this.store.transaction(connection, () => this.dispatchEmployee(connection, owner, employee_id));
+      return settled;
+    });
+    return result === true;
   }
 
   private learningIdentity(employee: Employee, learningScope: LearningScope, kind: LearningStoreKind) {
@@ -1157,6 +1575,53 @@ export class Workforce {
     return binding;
   }
 
+  /** A hosted environment is prepared with the existing immutable business Vault.
+   * OpenAI supports empty hosted sessions, native session Vault updates and idempotent input.
+   * Keep volatile Google grants out of the prewarm request, and bind the current grant before
+   * the first native input. The original native session remains the receipt authority. */
+  private async finishGoogleInitialInput(owner: Owner, employee: Employee, session: AgentSession,
+    input: string | AgentInput | undefined, revalidate: () => Promise<void>) {
+    if (session.metadata?.aicafe_google_initial !== "pending" || input === undefined) return session;
+    session = await this.agents.session(session.id);
+    if (session.metadata.aicafe_google_initial !== "pending") return session;
+    this.verifyNativeSession(owner, employee, session);
+    // Provider history is authoritative after the native 24-hour input replay window.
+    // Never resubmit an old ambiguous input after that window.
+    const firstInput = typeof input === "string" ? [{ type: "input_text" as const, text: input }] : input;
+    const delivered = async () => {
+      for await (const item of this.agents.items(session.id)) {
+        if (item.type === "message" && item.role === "user") {
+          const exact = item.content.length === firstInput.length && firstInput.every((part, i) => {
+            const actual = item.content[i];
+            return part.type === "input_text" ? actual?.type === "input_text" && actual.text === part.text
+              : actual?.type === "input_image" && actual.image_url === part.image_url;
+          });
+          if (!exact) throw new AccessError(409, "The first native input differs from this request.");
+          return true;
+        }
+      }
+      return false;
+    };
+    if (!await delivered()) {
+      if (!Number.isFinite(session.created_at) || Date.now() - session.created_at * 1000 >= 86_400_000)
+        throw new AccessError(409, "The initial input is unconfirmed outside the native replay window.");
+      const binding = await this.googleBinding(owner);
+      await revalidate();
+      if (binding && !await this.applyGoogleBinding(employee, session, binding)) throw conflict();
+      if (!binding && this.hasGoogleTools(session)) throw conflict();
+      const scope = await this.confirmedSessionMcpScope(employee, await this.agents.session(session.id), undefined,
+        binding ? { external: binding, receiptBoundWork: true } : undefined);
+      if (!scope && binding?.tools.length) throw conflict();
+      await this.agents.steer(session.id, firstInput, this.digest("initial-input:" + session.id), revalidate,
+        scope ?? this.presentationBinding(employee, { kind: session.metadata.kind, requesterId: session.metadata.requester, id: session.metadata.request }));
+    }
+    await revalidate();
+    const current = await this.agents.session(session.id);
+    const updated = await this.agents.updateSessionMetadata(current.id, { ...current.metadata, aicafe_google_initial: "accepted" });
+    if (updated.metadata.aicafe_google_initial !== "accepted") throw conflict();
+    return updated;
+  }
+
   private async requestedSession(
     request: WorkRequest,
     employee: Employee,
@@ -1181,11 +1646,42 @@ export class Workforce {
       const confirmed = receipt.native_id;
       const session = confirmed ? await this.agents.session(confirmed) : (await this.agents.sessions(agentId, metadata)).data[0];
       if (!session) throw new AccessError(409, "The assignment is awaiting provider confirmation. Reuse the same request ID.");
-      return this.transaction(async (connection) => {
-        await verifyRequester(connection);
-        if (!confirmed) await this.store.recordRequest(connection, request, session.id);
-        return session;
-      });
+      const owner = delegatedOwner(employee);
+      if (this.googleConfig || this.hasGoogleTools(session)) {
+        this.verifyNativeSession(owner, employee, session);
+        if (!Object.entries(metadata).every(([key, value]) => session.metadata[key] === value))
+          throw new AccessError(409, "The native session does not match this assignment receipt.");
+      }
+      const settle = async () => {
+        const revalidate = () => this.transaction(async connection => {
+          await verifyRequester(connection);
+          await this.dispatchEmployee(connection, owner, employee.id);
+        });
+        await this.transaction(async connection => {
+          await verifyRequester(connection);
+          if (!confirmed) {
+            const recovered = await this.store.workRequest(connection, request);
+            if (!recovered?.dispatched || recovered.recipient_id !== employee.id ||
+                recovered.input_digest !== assignment.digest || recovered.native_id && recovered.native_id !== session.id) throw conflict();
+            if (!recovered.native_id) await this.store.recordRequest(connection, request, session.id);
+          }
+        });
+        const current = await this.finishGoogleInitialInput(owner, employee, session, assignment.input, revalidate);
+        if (this.googleConfig && assignment.hosted !== false && assignment.input === undefined && current.status === "idle") {
+          const google = await this.googleBinding(owner);
+          await revalidate();
+          if (google && !await this.applyGoogleBinding(employee, current, google)) throw conflict();
+          if (!google && this.hasGoogleTools(current)) throw conflict();
+          return this.agents.session(current.id);
+        }
+        return current;
+      };
+      if (session.metadata?.aicafe_google_initial === "pending" || this.googleConfig && assignment.hosted !== false && assignment.input === undefined) {
+        const completed = await this.store.lock([this.googleLock(owner), employee.id], settle);
+        if (!completed) throw conflict();
+        return completed;
+      }
+      return settle();
     }
     let tools = await this.agents.sessionTools(agentId, this.responsibility(employee));
     // OpenAI supports a shared memory store and independent history together.
@@ -1194,6 +1690,12 @@ export class Workforce {
     if (this.nativeLearning) tools = this.agents.learningTools(tools, await this.learningResources(employee, learningScope, verifyRequester));
     const businessVault = await this.businessVault(employee, verifyRequester);
     const owner = delegatedOwner(employee);
+    const dispatch = async () => {
+    const google = this.googleConfig ? await this.googleBinding(owner) : undefined;
+    const deferredInitial = !!google?.tools.length && assignment.hosted !== false && assignment.input !== undefined;
+    // No-executor sessions require initial input and have no prewarm resource.
+    const externalVaultIds = assignment.hosted === false && google?.tools.length ? [google.vaultId] : undefined;
+    if (externalVaultIds && google) tools = [...tools, ...google.tools];
     // Reserve the existing assignment before the independently idempotent
     // native environment request. A lost environment acknowledgement has not
     // dispatched a session: retry the same receipt/key, not a session lookup.
@@ -1225,9 +1727,9 @@ export class Workforce {
       session = await this.agents.createSession({
         agentId, tools: tools.concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
           .concat(assignment.hosted === false ? [hostedTaskTool] : []),
-        businessVault, mcpScope: this.presentationBinding(employee, request), instructions: [this.responsibility(employee), await presentationInstructions()].join("\n\n"),
-        metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}) },
-        input: assignment.input, hosted: assignment.hosted,
+        businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(externalVaultIds && google ? { external: google } : {}) }, instructions: [this.responsibility(employee), await presentationInstructions()].join("\n\n"),
+        metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: learningScope } : {}), ...(deferredInitial ? { aicafe_google_initial: "pending" } : {}) },
+        input: deferredInitial ? undefined : assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
       }, environment);
     } catch (error) {
@@ -1245,10 +1747,21 @@ export class Workforce {
       throw new AccessError(502, "The provider did not confirm the assignment. Reuse the same request ID.");
     }
     await this.store.withConnection((connection) => this.store.recordRequest(connection, request, session.id));
-    await this.transaction(async (connection) => {
+    const revalidate = () => this.transaction(async connection => {
       await verifyRequester(connection);
       await this.dispatchEmployee(connection, owner, employee.id);
     });
+    await revalidate();
+    if (assignment.hosted !== false && assignment.input === undefined && google?.tools.length) {
+      await revalidate();
+      if (!await this.applyGoogleBinding(employee, session, google)) throw conflict();
+      return this.agents.session(session.id);
+    }
+    return this.finishGoogleInitialInput(owner, employee, session, assignment.input, revalidate);
+    };
+    if (!this.googleConfig) return dispatch();
+    const session = await this.store.lock([this.googleLock(owner), employee.id], dispatch);
+    if (!session) throw conflict();
     return session;
   }
 
@@ -1263,8 +1776,19 @@ export class Workforce {
 
   submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool) {
     return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+      const send = async () => {
       let session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
+      if (session.metadata.aicafe_google_initial === "pending") throw new AccessError(409, "The first message is awaiting confirmation. Retry the original request.");
+      const google = this.googleConfig || this.hasGoogleTools(session) ? await this.googleBinding(owner) : undefined;
+      if (!google && this.hasGoogleTools(session)) throw conflict();
+      if (google) {
+        await revalidate();
+        const applied = await this.applyGoogleBinding(employee, session, google);
+        if (!applied && !google.tools.length && this.hasGoogleTools(session)) throw new AccessError(409, "Google access is being removed.");
+        if (applied) session = await this.agents.session(sessionId);
+        await revalidate();
+      }
       const binding = await this.restoreNativeLearning(employee, session, revalidate);
       if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate, binding);
       // Learning restoration may have replaced the native tool list. Never
@@ -1281,9 +1805,14 @@ export class Workforce {
       if (!hasDraft) throw new AccessError(409, "No confirmed editable document exists in this conversation.");
       if (!binding) throw new AccessError(409, "The native session scope cannot be restored.");
       await revalidate();
-      await this.agents.updateDocumentTool(session, documentTool, binding.value, binding.header);
+      await this.agents.updateDocumentTool(session, documentTool, binding.value, binding.header, binding.external);
       await revalidate();
       return this.agents.steer(sessionId, input, key, revalidate, binding);
+      };
+      if (!this.googleConfig) return send();
+      const settled = await this.store.lock([this.googleLock(owner), employeeId], async () => ({ result: await send() }));
+      if (!settled) throw conflict();
+      return settled.result;
     });
   }
 
@@ -1300,7 +1829,7 @@ export class Workforce {
   }
 
   private async resolveRoutineAction(owner: Owner, employeeId: string, sessionId: string, approvalId?: string, decision?: ApprovalDecision) {
-    const result = await this.store.lock(employeeId, async connection => {
+    const result = await this.store.lock(this.googleConfig ? [employeeId, this.googleLock(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
@@ -2002,6 +2531,8 @@ export function configuredWorkforce() {
         : undefined,
       nativeLearning,
       env.AICAFE_NATIVE_ON_DEMAND_HOSTED === "1" && !!env.OPENAI_WEBHOOK_SECRET,
+      env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET && env.GOOGLE_OAUTH_REDIRECT_URI && env.OPENAI_WEBHOOK_SECRET
+        ? { clientId: env.GOOGLE_OAUTH_CLIENT_ID, clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET, redirectUri: env.GOOGLE_OAUTH_REDIRECT_URI } : undefined,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),
   };
