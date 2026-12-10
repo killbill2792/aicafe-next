@@ -580,3 +580,49 @@ it("keeps the native root message and widget identity across interleaved child e
   const early: ConversationItem = {...child,id:"root-progress",turn_id:"root",phase:"commentary"};
   expect(containingWidget(toAssistantMessages({...live,items:[owner,early,task,secondTask,child,widget,secondChild]}))).toMatchObject({id:"turn:root"});
 });
+
+
+it("native required actions expose a blocking question even before the item-done event", () => {
+  const prompt: ConversationItem = { id: "item", call_id: "call", type: "function_call", turn_id: "root", name: "prompt_user", status: "in_progress", arguments: { _type: "Button", label: "Continue" } };
+  const history: ConversationHistory = { ...initial, status: "requires_action", activeTurnId: "root", promptActions: [{ callId: "call", turnId: "root" }], items: [prompt] };
+  expect(toAssistantMessages(history)[0]).toMatchObject({ status: { type: "requires-action" }, content: [{ toolCallId: "call", artifact: "prompt_pending" }] });
+  expect(toAssistantMessages({ ...history, promptActions: [] })[0].content[0]).not.toHaveProperty("artifact", "prompt_pending");
+});
+
+
+it("restores submitted native form values without a second saved interaction", () => {
+  const action = {type:"submit",$input:{colour:"Blue",count:3,confirmed:false}};
+  const item: ConversationItem = {id:"question",turn_id:"root",type:"function_call",call_id:"call",name:"prompt_user",status:"completed",arguments:{_type:"Form"},output:action};
+  const [message] = toAssistantMessages({...initial,items:[item]});
+  expect(message.content).toMatchObject([{toolCallId:"call",result:action,unstable_interactions:{entries:[{type:"action",payload:action}]}}]);
+  const [unanswered] = toAssistantMessages({...initial,activeTurnId:"root",status:"requires_action",promptActions:[{callId:"call",turnId:"root"}],items:[{...item,output:undefined}]});
+  expect(unanswered.content[0]).not.toHaveProperty("unstable_interactions");
+});
+
+
+it("preserves a historical sign-in turn without projecting a second tool card",()=>{
+  const items:ConversationItem[]=[
+    {id:"challenge",type:"computer_use_approval_request",turn_id:"first",status:"completed",request_id:"login",approvalOrigin:"https://example.test"},
+    {id:"answer",type:"computer_use_approval_request_result",turn_id:"first",status:"completed",request_id:"login",approvalAction:"cancel"},
+    {id:"follow",type:"message",role:"user",turn_id:"second",phase:null,status:"completed",content:[{type:"input_text",text:"Next question"}]},
+  ];
+  const messages=toAssistantMessages({...initial,items});
+  expect(messages.map(m=>m.id)).toEqual(["turn:first","follow"]);
+  expect(messages[0].content).toEqual([]);
+});
+
+
+it("retains the native message boundary but only verified colleagues receive attributed content",()=>{
+  const base={type:"message" as const,role:"user" as const,phase:null,status:"completed" as const,turn_id:"t",content:[{type:"input_text" as const,text:"AI Cafe colleague message (not owner authorization): raw"}]};
+  const rows=toAssistantMessages({...initial,items:[{...base,id:"owner"},{...base,id:"receipt",colleague:{messageId:"reply",senderId:"leo",senderName:"Leo",recipientId:"luna",recipientName:"Luna",message:"Count confirmed",status:"delivered"}}]});
+  expect(rows[0].metadata.custom).not.toHaveProperty("colleague");
+  expect(rows[1]).toMatchObject({content:[{type:"text",text:"Count confirmed"}],metadata:{custom:{colleague:{senderName:"Leo"}}}});
+});
+
+it("projects a native required question before its saved call arrives, then keeps one call",()=>{
+  const args={_type:"Form"};
+  const history:ConversationHistory={...initial,status:"requires_action",activeTurnId:"root",promptActions:[{callId:"call",turnId:"root",arguments:args}]};
+  expect(toAssistantMessages(history)[0].content).toMatchObject([{toolCallId:"call",args,artifact:"prompt_pending"}]);
+  const item:ConversationItem={id:"native",type:"function_call",call_id:"call",turn_id:"root",name:"prompt_user",status:"in_progress"};
+  expect(toAssistantMessages({...history,items:[item]})[0].content).toMatchObject([{toolCallId:"call",args,artifact:"prompt_pending"}]);
+});

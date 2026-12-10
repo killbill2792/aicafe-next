@@ -10,7 +10,37 @@ concurrency:
   group: development-verification-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  scope:
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
+    timeout-minutes: 5
+    outputs:
+      tool_changes: ${{ steps.scope.outputs.tool_changes }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Detect verification scope
+        id: scope
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "tool_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md .codex .agents .claude .cursor; then
+              echo "tool_changes=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "tool_changes=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
   deterministic:
+    needs: scope
+    concurrency:
+      group: ${{ github.event.repository.private && 'development-verification-aicafe-box' || format('development-verification-{0}-deterministic', github.run_id) }}
+      queue: max
     runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 15
     services:
@@ -25,8 +55,6 @@ jobs:
           --health-cmd "pg_isready -U postgres -d aicafe_workforce_test"
           --health-interval 5s
           --health-retries 10
-    outputs:
-      tool_changes: ${{ steps.scope.outputs.tool_changes }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -36,22 +64,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '26.14.0'
-      - name: Scope and review inventory
-        id: scope
-        shell: bash
+      - name: Review inventory
+        if: github.event.pull_request.base.sha != ''
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ -z "$BASE" ]; then
-            echo "tool_changes=true" >> "$GITHUB_OUTPUT"
-          else
-            node dev/verification/kit.cjs review "$BASE"
-            if git diff --quiet "$BASE"...HEAD -- dev/verification .agents/skills/aicafe-development .github/workflows/development-verification.yml DEVELOPMENT.md AGENTS.md CLAUDE.md .codex .agents .claude .cursor; then
-              echo "tool_changes=false" >> "$GITHUB_OUTPUT"
-            else
-              echo "tool_changes=true" >> "$GITHUB_OUTPUT"
-            fi
-          fi
+        run: node dev/verification/kit.cjs review "$BASE"
       - name: Locked core setup
         run: node dev/verification/kit.cjs setup --core
       - name: Exact architecture change inventory (hashes only)
@@ -70,7 +87,7 @@ jobs:
       - name: Shared context
         run: node dev/verification/kit.cjs context
       - name: Read historical PR 6 snapshot
-        if: steps.scope.outputs.tool_changes == 'true'
+        if: needs.scope.outputs.tool_changes == 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -78,7 +95,7 @@ jobs:
           ref: 1ed1b5821b8b4275bf053f82361944aedb7a4a90
           path: .historical/pr6
       - name: Read historical PR 9 snapshot
-        if: steps.scope.outputs.tool_changes == 'true'
+        if: needs.scope.outputs.tool_changes == 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -86,12 +103,19 @@ jobs:
           ref: 1f322d753110527cf7aadfcc49a3a0688f214761
           path: .historical/pr9
       - name: Replay actual missed architecture changes before merge
-        if: steps.scope.outputs.tool_changes == 'true'
+        if: needs.scope.outputs.tool_changes == 'true'
         run: node dev/verification/kit.cjs architecture-replay
-  owner-app:
-    # Avoid competing builds and browser workloads on the shared box.
-    needs: deterministic
-    # Owner journeys against the real application, disposable PostgreSQL and the Agents API emulator.
+  owner-browser:
+    # Isolated hosted runners execute the same existing suites side by side.
+    # The private shared box retains native queued exclusive execution.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [chromium, webkit, on-demand]
+    concurrency:
+      group: ${{ github.event.repository.private && 'development-verification-aicafe-box' || format('development-verification-{0}-browser-{1}', github.run_id, matrix.suite) }}
+      queue: max
+    # Each job starts its own real application, disposable PostgreSQL and provider emulator.
     runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
     timeout-minutes: 25
     steps:
@@ -106,8 +130,8 @@ jobs:
         run: node dev/verification/kit.cjs setup --core
       - name: Locked application dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Official Playwright Chromium
-        run: node dev/verification/kit.cjs playwright install --with-deps chromium webkit
+      - name: Official Playwright browser
+        run: node dev/verification/kit.cjs playwright install --with-deps ${{ matrix.suite == 'webkit' && 'webkit' || 'chromium' }}
       - name: Obtain pinned Supabase Queues SQL for owner app
         run: |
           curl --fail --silent --show-error --location --retry 3 \
@@ -119,22 +143,41 @@ jobs:
           AICAFE_TEST_PGMQ_SQL: ${{ runner.temp }}/aicafe-pgmq.sql
         run: |
           export PATH="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1):$PATH"
-          node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs
-          OWNER_APP_WEBKIT=1 node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --project mobile-webkit --grep "mobile composer remains"
-          AICAFE_NATIVE_ON_DEMAND_HOSTED=1 OWNER_APP_SKIP_BUILD=1 OWNER_APP_OUTPUT=.next/owner-app-results/on-demand node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --grep "native on-demand hosted handoff"
+          case "${{ matrix.suite }}" in
+            chromium) node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs ;;
+            webkit) OWNER_APP_WEBKIT=1 node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --project mobile-webkit --grep "mobile composer remains|closes a native owner question|shows pause progress|shipped composer glow" ;;
+            on-demand) AICAFE_NATIVE_ON_DEMAND_HOSTED=1 OWNER_APP_OUTPUT=.next/owner-app-results/on-demand node dev/verification/kit.cjs playwright test --config dev/verification/owner-app.config.cjs --grep "native on-demand hosted handoff" ;;
+            *) exit 1 ;;
+          esac
       - name: Rendered screens for review
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: owner-app-screens
+          name: owner-app-screens-${{ matrix.suite }}
           path: |
             .next/owner-app-screenshots
             .next/owner-app-results
+            dev/verification/.next/owner-app-results
           if-no-files-found: ignore
           retention-days: 14
+  # Retain the existing owner-app check name and require every browser suite.
+  owner-app:
+    needs: owner-browser
+    if: always()
+    runs-on: ${{ github.event.repository.private == false && 'ubuntu-latest' || fromJSON('["self-hosted","linux","x64","aicafe-box"]') }}
+    timeout-minutes: 5
+    steps:
+      - name: Require all owner browser suites
+        env:
+          RESULT: ${{ needs.owner-browser.result }}
+        shell: bash
+        run: test "$RESULT" = success
   tool-compatibility:
-    needs: [deterministic, owner-app]
-    if: needs.deterministic.outputs.tool_changes == 'true'
+    needs: scope
+    if: needs.scope.outputs.tool_changes == 'true'
+    concurrency:
+      group: ${{ github.event.repository.private && 'development-verification-aicafe-box' || format('development-verification-{0}-compatibility-{1}', github.run_id, matrix.os) }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
@@ -188,9 +231,11 @@ jobs:
         run: |
           if node dev/verification/kit.cjs rtk test node --test; then exit 1; fi
   integrated-toolkit:
-    # Full setup and formal proof must not overlap the compatibility/browser suite.
-    needs: [deterministic, owner-app, tool-compatibility]
-    if: needs.deterministic.outputs.tool_changes == 'true'
+    needs: scope
+    if: needs.scope.outputs.tool_changes == 'true'
+    concurrency:
+      group: ${{ github.event.repository.private && 'development-verification-aicafe-box' || format('development-verification-{0}-toolkit-{1}', github.run_id, matrix.os) }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:

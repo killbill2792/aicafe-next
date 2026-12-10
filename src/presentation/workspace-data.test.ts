@@ -1,13 +1,14 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView, initializeWorkspace,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
 
 // An unanswered, completed prompt is actionable while its native turn is active.
+const displayedCallId = (pending: ReturnType<typeof pendingItems>[number]) => pending.kind === "approval" ? "approval:" + pending.approval.id : pending.call.call_id;
 const question = { _type: "Card", title: "Approve the order?", children: [{ _type: "Button", label: "Approve", _action: { type: "approve" } }] };
 const decision = (id: string, result?: unknown) => ({
   type: "function_call" as const, id, call_id: id, turn_id: "t1", name: "prompt_user" as const, arguments: question, status: "completed" as const,
@@ -17,7 +18,7 @@ const shown = (id: string) => ({ type: "mcp_call" as const, id, server_label: "a
 
 it("derives decisions that still wait for the owner from saved history", () => {
   const history: ConversationHistory = { status: "in_progress", activeTurnId: "t1", artifacts: [], items: [decision("p1"), shown("p2"), decision("p3", { type: "approve" })] };
-  expect(pendingItems("c1", "e1", history).map(pendingKey)).toEqual(["p1"]);
+  expect(pendingItems("c1", "e1", history).map(displayedCallId)).toEqual(["p1"]);
   expect(pendingItems("c1", "e1", undefined)).toEqual([]);
 });
 
@@ -43,7 +44,7 @@ const said = (id: string, text: string) => ({
   content: [{ type: "input_text" as const, text }],
 });
 const historyOf = (...items: ConversationHistory["items"]): ConversationHistory => ({ status: "in_progress", activeTurnId: "t1", artifacts: [], items });
-const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map(pendingKey);
+const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map(displayedCallId);
 
 it("keeps every decision open when the owner asks a question or says something unrelated", () => {
   const history = historyOf(decision("supplier"), decision("campaign"),
@@ -70,8 +71,8 @@ const histories = { c1: { history: historyOf(decision("a")) }, c2: { history: hi
 
 it("lists a paused employee's decisions without letting them block actionable ones", () => {
   const decisions = deriveDecisions({ catalog: "confirmed", historyGaps: [], superseded: [], conversations, employees, histories });
-  expect(decisions.actionable.map(pendingKey)).toEqual(["a"]);
-  expect(decisions.paused.map(pendingKey)).toEqual(["b"]);
+  expect(decisions.actionable.map(displayedCallId)).toEqual(["a"]);
+  expect(decisions.paused.map(displayedCallId)).toEqual(["b"]);
   expect(decisions.complete).toBe(true);
 });
 
@@ -82,7 +83,7 @@ it("keeps saved decisions visible while disabling answers to unchecked or supers
     { historyGaps: [], superseded: ["c1"] },
   ]) {
     const decisions = deriveDecisions({ ...state, ...status });
-    expect(decisions.actionable.map(pendingKey)).toContain("a");
+    expect(decisions.actionable.map(displayedCallId)).toContain("a");
     expect(canAnswerDecision("c1", decisions, state.catalog)).toBe(false);
   }
   const current = deriveDecisions({ ...state, historyGaps: ["other"], superseded: [] });
@@ -128,20 +129,19 @@ function fixture() {
 it("keeps the last confirmed history and routines, and says when they couldn't be read", async () => {
   const api = fixture();
   const cache = new HistoryCache();
-  const confirmed: Record<string, RoutineSummary[]> = {};
-  const first = await readWorkspace(api.request, cache, confirmed);
+  const first = await readWorkspace(api.request, cache);
   expect(routineView(first, "e1")).toEqual({ certainty: "confirmed", routines: [routine] });
   api.fail(true);
-  const second = await readWorkspace(api.request, cache, confirmed);
+  const second = await readWorkspace(api.request, cache);
   expect(second.historyGaps).toEqual(["c1"]);
   expect(cache.entries.c1.lastActiveAt).toBe(1);
-  expect(routineView(second, "e1")).toEqual({ certainty: "stale", routines: [routine] });
+  expect(routineView({ ...second, routines: mergeRoutineSnapshot(first.routines, second) }, "e1")).toEqual({ certainty: "stale", routines: [routine] });
 });
 
 it("reports routines as unavailable, not empty, when the first read fails", async () => {
   const api = fixture();
   api.fail(true);
-  const read = await readWorkspace(api.request, new HistoryCache(), {});
+  const read = await readWorkspace(api.request, new HistoryCache());
   expect(routineView(read, "e1")).toEqual({ certainty: "unavailable", routines: [] });
 });
 
@@ -165,7 +165,7 @@ const told = (read: Awaited<ReturnType<typeof readWorkspace>>, cache: HistoryCac
 it("reconciles the first live snapshot even when the catalog timestamp is unchanged", async () => {
   const api = fixture();
   const cache = new HistoryCache();
-  await readWorkspace(api.request, cache, {});
+  await readWorkspace(api.request, cache);
   // The saved copy is fresh by timestamp, but the owner opens the conversation and the stream connects
   // with an authoritative snapshot holding a decision the saved copy lacks.
   expect(cache.needsRead("c1", 1)).toBe(false);
@@ -190,16 +190,16 @@ it("reconciles the first live snapshot even when the catalog timestamp is unchan
 it("keeps a superseded history unconfirmed until a later read reconciles it", async () => {
   const api = fixture();
   const cache = new HistoryCache();
-  await readWorkspace(api.request, cache, {});
+  await readWorkspace(api.request, cache);
   // Native activity is seen while a read is already in flight: that read commits an older snapshot.
   cache.invalidate("c1");
   api.during(() => cache.invalidate("c1"));
-  const during = await readWorkspace(api.request, cache, {});
+  const during = await readWorkspace(api.request, cache);
   expect(during.superseded).toEqual(["c1"]);
   expect(told(during, cache)).toEqual({ kind: "waiting", count: 1, coverage: "refreshing" });
   // A read that began after the activity reconciles it and restores completeness.
   api.during(undefined);
-  const after = await readWorkspace(api.request, cache, {});
+  const after = await readWorkspace(api.request, cache);
   expect(after.superseded).toEqual([]);
   expect(told(after, cache)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
 });
@@ -207,10 +207,10 @@ it("keeps a superseded history unconfirmed until a later read reconciles it", as
 it("reports a failed reconciling read as incomplete, not as current", async () => {
   const api = fixture();
   const cache = new HistoryCache();
-  await readWorkspace(api.request, cache, {});
+  await readWorkspace(api.request, cache);
   cache.invalidate("c1");
   api.fail(true);
-  const failedRead = await readWorkspace(api.request, cache, {});
+  const failedRead = await readWorkspace(api.request, cache);
   expect(failedRead).toMatchObject({ historyGaps: ["c1"], superseded: ["c1"] });
   expect(told(failedRead, cache)).toEqual({ kind: "waiting", count: 1, coverage: "incomplete" });
   // Still superseded, so the next read retries it.
@@ -222,20 +222,35 @@ it("never publishes a catalog read that began before the owner's change as curre
   const cache = new HistoryCache();
   // The owner pauses a routine while a refresh is in flight.
   api.during(() => cache.invalidateCatalog());
-  const during = await readWorkspace(api.request, cache, {});
+  const during = await readWorkspace(api.request, cache);
   expect(during.catalog).toBe("refreshing");
   expect(routineView(during, "e1").certainty).toBe("refreshing");
   expect(decisionCoverage(deriveDecisions({ ...during, histories: cache.snapshot() }), during.catalog)).toBe("refreshing");
   api.during(undefined);
-  const after = await readWorkspace(api.request, cache, {});
+  const after = await readWorkspace(api.request, cache);
   expect(after.catalog).toBe("confirmed");
   expect(routineView(after, "e1").certainty).toBe("confirmed");
 });
 
+it("does not replace a confirmed routine mutation with an older catalog read", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  const paused = { ...routine, status: "paused" as const };
+  api.during(() => cache.invalidateCatalog());
+  const older = await readWorkspace(api.request, cache);
+  expect(older.catalog).toBe("refreshing");
+  const confirmed = { e1: [paused] };
+  expect(mergeRoutineSnapshot(confirmed, older)).toBe(confirmed);
+  api.during(undefined);
+  api.fail(true);
+  const later = await readWorkspace(api.request, cache);
+  expect(routineView({ ...later, routines: mergeRoutineSnapshot(confirmed, later) }, "e1")).toEqual({ certainty: "stale", routines: [paused] });
+});
+
 it("treats an acknowledged answer as no longer waiting, separately from confirmed history", () => {
   const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations, employees, histories };
-  expect(deriveDecisions(state).actionable.map(pendingKey)).toEqual(["a"]);
-  expect(deriveDecisions(state, new Set(["a"])).actionable).toEqual([]);
+  expect(deriveDecisions(state).actionable.map(displayedCallId)).toEqual(["a"]);
+  expect(deriveDecisions(state, new Set([pendingKey(deriveDecisions(state).actionable[0])])).actionable).toEqual([]);
   // Confirmed history is unchanged: the answer is not written into it.
   expect(open(histories.c1.history)).toEqual(["a"]);
 });
@@ -264,7 +279,7 @@ it("lists native approval requests as waiting for the owner until the session mo
     status: "requires_action", artifacts: [], items: [],
     approvals: [{ id: "req_1", turnId: "t1", tool: "query_business", server: "aicafe", message: "Allow a business query?" }],
   };
-  expect(pendingItems("c1", "e1", waiting).map(pendingKey)).toEqual(["approval:req_1"]);
+  expect(pendingItems("c1", "e1", waiting).map(displayedCallId)).toEqual(["approval:req_1"]);
   expect(pendingItems("c1", "e1", { ...waiting, status: "in_progress", approvals: [] })).toEqual([]);
   const reconciler = new LiveReconciler();
   reconciler.observe(true, { ...waiting, approvals: [] });
@@ -287,7 +302,7 @@ it("retains the existing team when native standing-work initialization is reject
   }) as Parameters<typeof initializeWorkspace>[0];
   const startupFailure = await initializeWorkspace(request);
   expect(startupFailure).toBe("The provider rejected this assignment.");
-  const read = await readWorkspace(request, new HistoryCache(), {});
+  const read = await readWorkspace(request, new HistoryCache());
   expect(read.employees.map((employee) => employee.id)).toEqual(["e1"]);
   expect(read.catalog).toBe("confirmed");
 });
@@ -305,11 +320,103 @@ it("reuses selected native evidence and never reads a competing transcript while
   const older = cache.begin();
   cache.observeNative("c1", historyOf(decision("native"), {type:"computer_use_call",id:"screen",turn_id:"t1",status:"completed",screenshot:"private-image"}));
   api.during(() => { throw new Error("No saved history read should occur for the selected stream"); });
-  const read = await readWorkspace(api.request, cache, {});
+  const read = await readWorkspace(api.request, cache);
   expect(read.historyGaps).toEqual([]);
   expect(open(cache.entries.c1.history)).toEqual(["native"]);
   expect(cache.entries.c1.history.items.map(item => item.id)).toEqual(["native"]);
   expect(cache.commit("c1", older, 1, historyOf(decision("old")))).toBe(false);
   expect(cache.releaseNative("c1")).toBe(true);
   expect(cache.needsRead("c1", 1)).toBe(true);
+});
+
+it("uses native required-action arguments before history indexing, and settles only the exact native call", () => {
+  const action = { callId: "new", turnId: "t1", arguments: question };
+  const waiting: ConversationHistory = { status: "requires_action", artifacts: [], items: [], promptActions: [action] };
+  expect(open(waiting)).toEqual(["new"]);
+  expect(pendingItems("c1", "e1", waiting)[0]).toMatchObject({ call: { call_id: "new", turn_id: "t1", arguments: question } });
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations: conversations.slice(0, 1), employees,
+    histories: { c1: { history: waiting } } };
+  expect(decisionSummary(deriveDecisions(state), "confirmed", 1)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
+  expect(open({ ...waiting, items: [decision("new"), { ...decision("new", "unrelated"), turn_id: "other" }] })).toEqual(["new"]);
+  expect(open({ ...waiting, items: [decision("new", "answered")] })).toEqual([]);
+  expect(open({ ...waiting, status: "idle", promptActions: [] })).toEqual([]);
+  expect(open({ ...waiting, status: "failed", promptActions: [] })).toEqual([]);
+  const missing = { ...state, histories: { c1: { history: { ...waiting, promptActions: [{ callId: "new", turnId: "t1" }] } } } };
+  expect(decisionSummary(deriveDecisions(missing), "confirmed", 1)).toEqual({ kind: "incomplete" });
+});
+
+it("refreshes changed or waiting native status even when the catalog timestamp does not advance, never beside an attached stream", () => {
+  const cache = new HistoryCache();
+  const idle: ConversationHistory = { status: "idle", items: [], artifacts: [], promptActions: [] };
+  cache.commit("c1", cache.begin(), 1, idle);
+  expect(cache.needsRead("c1", 1, "idle")).toBe(false);
+  expect(cache.needsRead("c1", 1, "requires_action")).toBe(true);
+  const waiting = { ...idle, status: "requires_action" as const, promptActions: [{ callId: "new", turnId: "t1", arguments: question }] };
+  cache.observeNative("c1", waiting);
+  expect(cache.needsRead("c1", 1, "requires_action")).toBe(false);
+  expect(cache.releaseNative("c1")).toBe(true);
+  expect(cache.needsRead("c1", 1, "requires_action")).toBe(true);
+  cache.commit("c1", cache.begin(), 1, waiting);
+  expect(cache.needsRead("c1", 1, "idle")).toBe(true);
+});
+
+it("uses native catalog actions without rereading history at the same timestamp and defers to an attached stream", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  const saved: ConversationHistory = { status: "requires_action", items: [], artifacts: [], promptActions: [] };
+  cache.commit("c1", cache.begin(), 1, saved);
+  let action = { callId: "first", turnId: "t1", arguments: question };
+  let reads = 0;
+  const request = (async (path: string) => {
+    if (path === "/api/managed-conversations") return { conversations: [{ id: "c1", employee: { id: "e1" }, lastActiveAt: 1,
+      status: "requires_action", ownerActions: { approvals: [], promptActions: [action] } }] };
+    if (path.includes("managed-conversations/")) { reads++; return saved; }
+    return (api.request as Parameters<typeof readWorkspace>[0])(path);
+  }) as Parameters<typeof readWorkspace>[0];
+  const initial = await readWorkspace(request, cache);
+  expect(told(initial, cache)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
+  action = { ...action, callId: "second" };
+  const updated = await readWorkspace(request, cache);
+  expect(deriveDecisions({ ...updated, histories: cache.snapshot() }).actionable.map(displayedCallId)).toEqual(["second"]);
+  cache.observeNative("c1", { ...saved, status: "idle" });
+  const attached = await readWorkspace(request, cache);
+  expect(told(attached, cache)).toEqual({ kind: "clear" });
+  expect(reads).toBe(0);
+});
+
+it("scopes owner acknowledgement and React row identity to the native conversation, turn and call", () => {
+  const waiting: ConversationHistory = { status: "requires_action", artifacts: [], items: [], promptActions: [
+    { callId: "same", turnId: "t1", arguments: question },
+    { callId: "same", turnId: "t2", arguments: question },
+  ] };
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations, employees: [
+    { id: "e1", state: "active" }, { id: "e2", state: "active" },
+  ] as never[], histories: { c1: { history: waiting }, c2: { history: { ...waiting, promptActions: waiting.promptActions!.slice(0, 1) } } } };
+  const pending = deriveDecisions(state).actionable;
+  expect(new Set(pending.map(pendingKey)).size).toBe(3);
+  const remaining = deriveDecisions(state, new Set([pendingKey(pending[0])])).actionable;
+  expect(remaining.map(pendingKey)).toEqual(pending.slice(1).map(pendingKey));
+});
+
+it("does not make a confirmed native owner action depend on an unrelated saved-history read", () => {
+  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], promptActions: [{ callId: "new", turnId: "t1", arguments: question }] } };
+  const state = { catalog: "confirmed" as const, historyGaps: ["c1"], superseded: [], conversations: [c] as never[], employees, histories: {} };
+  const decisions = deriveDecisions(state);
+  expect(decisionSummary(decisions, "confirmed", 1)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
+  expect(canAnswerDecision("c1", decisions, "confirmed")).toBe(true);
+  expect(canAnswerDecision("c1", deriveDecisions({ ...state, superseded: ["c1"] }), "confirmed")).toBe(false);
+});
+
+it("does not resurrect an accepted action when the saved result is newer than the catalog", () => {
+  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], promptActions: [{ callId: "a", turnId: "t1", arguments: question }] } };
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations: [c] as never[], employees,
+    histories: { c1: { history: historyOf(decision("a", "accepted")) } } };
+  const key = pendingKey(deriveDecisions(state).actionable[0]);
+  const acknowledged = new Set([key]);
+  expect(reconciledAcknowledgements(state, acknowledged)).toBe(acknowledged);
+  expect(deriveDecisions(state, acknowledged).actionable).toEqual([]);
+  const settled = { ...state, conversations: [{ ...c, ownerActions: { approvals: [], promptActions: [] } }] as never[] };
+  expect(reconciledAcknowledgements({ ...settled, catalog: "refreshing" }, acknowledged)).toBe(acknowledged);
+  expect(reconciledAcknowledgements(settled, acknowledged).size).toBe(0);
+  expect(deriveDecisions(settled).actionable).toEqual([]);
 });

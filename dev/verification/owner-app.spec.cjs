@@ -13,7 +13,10 @@ async function signIn(page) {
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator(".rail .emp-item").first()).toBeVisible({ timeout: 30_000 });
+  // The authenticated Home composer is visible in every viewport; the rail is
+  // intentionally hidden until the mobile owner opens the native dialog.
+  await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".rail .emp-item").first()).toBeAttached({ timeout: 30_000 });
 }
 async function noHorizontalScroll(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -21,6 +24,24 @@ async function noHorizontalScroll(page) {
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-${name}.png`) });
+}
+async function holdNextRequest(page, pattern, matches) {
+  let startedResolve;
+  let releaseResolve;
+  let held = false;
+  const started = new Promise(resolve => { startedResolve = resolve; });
+  const gate = new Promise(resolve => { releaseResolve = resolve; });
+  await page.route(pattern, async route => {
+    if (!held && matches(route.request())) {
+      held = true;
+      startedResolve();
+      await gate;
+    }
+    await route.continue();
+  });
+  // The held route must finish before reload or the next interception.
+  // Playwright owns handler teardown; do not ignore route errors.
+  return { started, release: () => releaseResolve(), unroute: () => page.unrouteAll({ behavior: "wait" }) };
 }
 const desktop = (testInfo) => testInfo.project.name === "desktop";
 
@@ -85,6 +106,7 @@ test("owner decision lifecycle: Home answer persists; ordinary chat cannot settl
   await expect(page.locator(".lede")).toContainText("2 decisions need you");
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] .lrow")).toHaveCount(2);
+  await expect(page.locator("section[aria-label='In progress'] .lrow").filter({ hasText: "Waiting for you" })).toHaveCount(0);
   await page.goto(url() + "/");
   await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
   await expect(page.locator(".title-pill")).toContainText("Leo");
@@ -199,7 +221,10 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     await page.getByRole("button", { name: /^Send(?: direction)?$/ }).click();
     const allow = page.getByRole("button", { name: "Allow", exact: true });
     await expect(allow).toBeVisible({ timeout: 20_000 });
+    await expect(allow).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Deny", exact: true })).toHaveCount(1);
     await expect(page.getByText(request)).toBeVisible();
+    await expect(page.getByRole("status").filter({hasText:"Delivery unconfirmed"})).toHaveCount(0);
     await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"message"\s*:\s*"Review Saturday staffing"/);
     // While it waits, the request is listed on Work as needing the owner.
     await page.goto(url() + "/#work");
@@ -246,6 +271,43 @@ test("a recurring native required action creates a routine only after Add; Dismi
     await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(decision === "Add" ? 1 : 0);
     await openConversation();
   }
+  // Retire only the synthetic routine created by this journey; never remove
+  // the shared Morning trading check used by later employee-pause coverage.
+  await work();
+  const row = page.locator("section[aria-label='Routines'] .lrow", { hasText: "Fixture approved routine accepted" });
+  await row.click();
+  const panel = page.locator("aside.panel");
+  const instructions = panel.getByRole("textbox", { name: "Instructions for this routine" });
+  const updated = "Review delivery receipts and verify quantities every Monday.";
+  await instructions.fill(updated);
+  const editHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  try {
+    await panel.getByRole("button", { name: "Save instructions" }).click();
+    await editHold.started;
+    await expect(panel.getByRole("button", { name: "Save instructions" })).toBeDisabled({ timeout: 1500 });
+    await expect(page.locator(".toast")).toContainText("Instructions saved");
+  } finally {
+    editHold.release();
+    await editHold.unroute();
+  }
+  await page.reload();
+  await row.click();
+  await expect(instructions).toHaveValue(updated);
+  await panel.getByRole("button", { name: "Delete", exact: true }).click();
+  const deleteHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  try {
+    await panel.getByRole("button", { name: "Delete routine", exact: true }).click();
+    await deleteHold.started;
+    await expect(row).toHaveCount(0, { timeout: 1500 });
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator(".toast")).toContainText("Routine deleted");
+  } finally {
+    deleteHold.release();
+    await deleteHold.unroute();
+  }
+  await page.reload();
+  await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: "Morning trading check" })).toBeVisible();
+  await expect(row).toHaveCount(0);
 });
 
 test("a suggestion on Home starts a conversation with its prompt", async ({ page }, testInfo) => {
@@ -358,7 +420,7 @@ test("approves an edited draft and opens a document beside the conversation", as
   await expect(panel).toHaveCount(0);
 });
 
-test("pauses and resumes a native routine from Work", async ({ page }, testInfo) => {
+test("pauses and resumes a native routine from Work without waiting for catalog refresh", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.locator(".nav-item", { hasText: "Work" }).click();
@@ -373,12 +435,52 @@ test("pauses and resumes a native routine from Work", async ({ page }, testInfo)
   await expect(page.getByRole("textbox", { name: "Message Leo" })).toBeVisible();
   await page.locator(".nav-item", { hasText: "Work" }).click();
   await page.locator(".lrow", { hasText: "Morning trading check" }).click();
-  await panel.getByRole("button", { name: "Pause" }).click();
+
+  let releasePauseResponse;
+  const pauseGate = new Promise(resolve => { releasePauseResponse = resolve; });
+  let pauseReadStarted = false;
+  await page.route("**/api/workforce*", async route => {
+    if (!pauseReadStarted && route.request().method() === "GET") {
+      pauseReadStarted = true;
+      await pauseGate;
+    }
+    await route.continue();
+  });
+  const pauseRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    await panel.getByRole("button", { name: "Pause" }).click();
+    await expect.poll(() => pauseReadStarted).toBe(true);
+    await capture(page, "work-routine-paused-before-catalog", testInfo);
+    await expect(page.locator("section[aria-label='Paused routines']")).toContainText("Morning trading check", { timeout: 750 });
+  } finally {
+    releasePauseResponse();
+    await Promise.race([pauseRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await page.unroute("**/api/workforce*");
+  }
   await expect(page.locator(".toast")).toContainText("Paused");
-  await expect(page.locator("section[aria-label='Paused routines']")).toContainText("Morning trading check");
   await capture(page, "work-routine", testInfo);
-  await panel.getByRole("button", { name: "Resume" }).click();
-  await expect(page.locator("section[aria-label='Routines']")).toContainText("Morning trading check");
+
+  let releaseResumeResponse;
+  const resumeGate = new Promise(resolve => { releaseResumeResponse = resolve; });
+  let resumeReadStarted = false;
+  await page.route("**/api/workforce*", async route => {
+    if (!resumeReadStarted && route.request().method() === "GET") {
+      resumeReadStarted = true;
+      await resumeGate;
+    }
+    await route.continue();
+  });
+  const resumeRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    await panel.getByRole("button", { name: "Resume" }).click();
+    await expect.poll(() => resumeReadStarted).toBe(true);
+    await capture(page, "work-routine-resumed-before-catalog", testInfo);
+    await expect(page.locator("section[aria-label='Routines']")).toContainText("Morning trading check", { timeout: 750 });
+  } finally {
+    releaseResumeResponse();
+    await Promise.race([resumeRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await page.unroute("**/api/workforce*");
+  }
 });
 
 // Runs after the routine journey: pausing an employee also puts their routines on hold.
@@ -406,7 +508,7 @@ test("slash commands run owner operations from the composer", async ({ page }, t
       if (route.request().method() === "GET") await refreshGate;
       await route.continue();
     };
-    await page.route("**/api/workforce", holdRefresh);
+    await page.route("**/api/workforce*", holdRefresh);
     try {
       await command("pause").click();
       await expect(page.locator(".toast")).toContainText("Leo is paused");
@@ -445,10 +547,44 @@ test("shows pause progress before acknowledgement and confirms it in one line", 
     if (route.request().method() === "POST" && route.request().postDataJSON().state === "paused") await pauseGate;
     await route.continue();
   });
+  // Measure the browser's actual input event, not Playwright's click
+  // auto-wait/scroll/dispatch round trip (especially slow on WebKit).
+  await page.evaluate(() => {
+    const markOnce = name => {
+      if (!performance.getEntriesByName(name, "mark").length) performance.mark(name);
+    };
+    document.addEventListener("click", event => {
+      if (event.target instanceof Element && event.target.closest("button")?.textContent.trim() === "Pause Luna")
+        markOnce("owner-pause-click");
+    }, true);
+    const observer = new MutationObserver(() => {
+      if (!performance.getEntriesByName("owner-pause-click", "mark").length) return;
+      const status = document.querySelector(".profile-hero [role=status]");
+      const control = [...document.querySelectorAll('button[aria-busy="true"]')].find(button => button.textContent.trim() === "Pausing…");
+      if (status?.textContent.trim() === "Pausing…" && status.getClientRects().length && control?.getClientRects().length)
+        markOnce("owner-pause-pending");
+      const notification = document.querySelector(".toast");
+      if (notification?.textContent.includes("Luna is paused") && notification.getClientRects().length)
+        markOnce("owner-pause-toast");
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  const providerResponse = page.waitForResponse(response => response.request().method() === "POST"
+    && response.url().endsWith("/state") && response.request().postDataJSON().state === "paused", { timeout: 30000 });
+  // An early assertion can fail before the response is consumed. Cleanup
+  // still awaits the original promise when a click was actually dispatched.
+  providerResponse.catch(() => {});
   try {
     await expect(message).toBeEnabled();
     await pause.click();
     await expect(page.locator(".profile-hero [role=status]")).toHaveText("Pausing…");
+    const pendingMs = await page.evaluate(() => {
+      const click = performance.getEntriesByName("owner-pause-click", "mark")[0];
+      const pending = performance.getEntriesByName("owner-pause-pending", "mark")[0];
+      return pending && click ? pending.startTime - click.startTime : -1;
+    });
+    expect(pendingMs).toBeGreaterThanOrEqual(0);
+    expect(pendingMs).toBeLessThan(1500);
     const pending = page.getByRole("button", { name: "Pausing…", exact: true });
     await expect(pending).toBeDisabled();
     await expect(pending).toHaveAttribute("aria-busy", "true");
@@ -456,7 +592,20 @@ test("shows pause progress before acknowledgement and confirms it in one line", 
     await expect(toast).toHaveCount(0);
 
     releasePause();
+    const confirmedResponse = await providerResponse;
+    expect(confirmedResponse.ok()).toBe(true);
+    await confirmedResponse.finished();
     await expect(toast).toContainText("Luna is paused");
+    const measured = await page.evaluate(() => {
+      const click = performance.getEntriesByName("owner-pause-click", "mark")[0];
+      const toast = performance.getEntriesByName("owner-pause-toast", "mark")[0];
+      return { clickEpoch: performance.timeOrigin + click.startTime, toastMs: toast ? toast.startTime - click.startTime : -1 };
+    });
+    const network = confirmedResponse.request().timing();
+    const acknowledgedMs = network.responseEnd >= 0 ? network.startTime + network.responseEnd - measured.clickEpoch : null;
+    expect(measured.toastMs).toBeGreaterThanOrEqual(pendingMs);
+    console.log("OWNER_PAUSE_FIXTURE_TIMING", JSON.stringify({ browser: testInfo.project.name, clock: "browser-input-event",
+      pendingMs: Math.round(pendingMs), acknowledgedMs: acknowledgedMs === null ? null : Math.round(acknowledgedMs), toastMs: Math.round(measured.toastMs) }));
     await expect(resume).toBeEnabled();
     await expect(resume).toHaveAttribute("aria-busy", "false");
     await expect(pending).toHaveCount(0);
@@ -469,15 +618,19 @@ test("shows pause progress before acknowledgement and confirms it in one line", 
     expect(lines).toBe(1);
     await capture(page, "pause-confirmation", testInfo);
 
-    await resume.click();
-    await expect(pause).toBeEnabled();
-    await expect(message).toBeEnabled();
   } finally {
     releasePause();
     await page.unrouteAll({ behavior: "wait" });
-    if (await resume.isVisible()) {
+    // Route completion is not response completion. Never let a failed
+    // timing assertion leave Luna paused for the later shared-fixture tests.
+    const dispatched = await page.evaluate(() => performance.getEntriesByName("owner-pause-click", "mark").length > 0);
+    if (dispatched) {
+      const response = await providerResponse;
+      expect(response.ok()).toBe(true);
+      await expect(resume).toBeEnabled({ timeout: 15000 });
       await resume.click();
-      await expect(pause).toBeEnabled();
+      await expect(pause).toBeEnabled({ timeout: 15000 });
+      await expect(message).toBeEnabled();
     }
   }
 });
@@ -495,30 +648,157 @@ test("adds an employee, changes their look and forgets a lesson", async ({ page 
   await expect(page.locator(".profile-hero h1")).toHaveText("Noor", { timeout: 20_000 });
   await page.getByRole("button", { name: "Edit" }).click();
   await page.getByRole("button", { name: "Ceramics" }).click();
-  await page.getByRole("button", { name: /Storage jar/ }).click();
-  await expect(page.locator(".look-prev b")).toHaveText("Storage jar");
+  const appearanceHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  const appearanceRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    const appearanceStarted = Date.now();
+    const appearancePatch = page.waitForResponse(response => response.request().method() === "PATCH" && response.url().includes("/appearance"), { timeout: 5000 });
+    await page.getByRole("button", { name: /Storage jar/ }).click();
+    await appearancePatch;
+    await appearanceHold.started;
+    await capture(page, "look-editor-confirmed-before-catalog", testInfo);
+    await expect(page.locator(".look-prev b")).toHaveText("Storage jar", { timeout: 750 });
+    expect(Date.now() - appearanceStarted).toBeLessThan(1500);
+  } finally {
+    appearanceHold.release();
+    await Promise.race([appearanceRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await appearanceHold.unroute();
+  }
   await page.getByRole("button", { name: /Colour #12A5C9/i }).click();
   await expect(page.locator(".look-prev small")).toContainText("Custom colour");
   await capture(page, "look-editor", testInfo);
   await page.reload();
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(page.locator(".look-prev b")).toHaveText("Storage jar");
+
+  const profileHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  const profileRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    await page.fill("#f-name", "Noor Inventory");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await profileHold.started;
+    await capture(page, "profile-name-confirmed-before-catalog", testInfo);
+    await expect(page.locator(".profile-hero h1")).toHaveText("Noor Inventory", { timeout: 750 });
+  } finally {
+    profileHold.release();
+    await Promise.race([profileRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await profileHold.unroute();
+  }
+  await page.reload();
+  await expect(page.locator(".profile-hero h1")).toHaveText("Noor Inventory");
+  // Delay the already committed response, not the provider mutation. A second
+  // appearance write or removal must not reach the server before projection.
+  await page.getByRole("button", { name: "Edit" }).click();
+  let releaseAppearance, committedAppearance;
+  const responseGate = new Promise(resolve => { releaseAppearance = resolve; });
+  const responseCommitted = new Promise(resolve => { committedAppearance = resolve; });
+  let appearanceWrites = 0, removalWrites = 0;
+  const countMutation = request => {
+    if (request.method() === "DELETE" && /\/api\/workforce\/[^/]+$/.test(new URL(request.url()).pathname)) removalWrites++;
+  };
+  page.on("request", countMutation);
+  await page.route("**/api/workforce/*/appearance", async route => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    appearanceWrites++;
+    const response = await route.fetch();
+    committedAppearance(response.status());
+    await responseGate;
+    await route.fulfill({ response });
+  });
+  try {
+    await page.getByRole("button", { name: /^Original colour/ }).click();
+    expect(await responseCommitted).toBe(200);
+    await page.getByRole("button", { name: /Colour #12A5C9/i }).click();
+    await expect(page.locator(".toast")).toContainText("update is already in progress");
+    expect(appearanceWrites).toBe(1);
+    await page.getByRole("button", { name: "Back to Noor Inventory" }).click();
+    await page.getByRole("button", { name: "Remove from team" }).click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.locator(".toast")).toContainText("update is already in progress");
+    expect(removalWrites).toBe(0);
+  } finally {
+    releaseAppearance();
+    await page.unrouteAll({ behavior: "wait" });
+    page.off("request", countMutation);
+  }
+  // A successful response releases the native lock and the same owner can retry.
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.locator(".look-prev small")).toContainText("Original colour");
+  await page.getByRole("button", { name: /Colour #12A5C9/i }).click();
+  await expect(page.locator(".look-prev small")).toContainText("Custom colour");
+  await page.getByRole("button", { name: "Back to Noor Inventory" }).click();
+  // The failed removal may have left the confirmation visible.
+  const removeFromTeam = page.getByRole("button", { name: "Remove from team" });
+  if (await removeFromTeam.isVisible()) await removeFromTeam.click();
+  const removalHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  try {
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await removalHold.started;
+    await expect(page.locator(".rail .emp-item", { hasText: "Noor Inventory" })).toHaveCount(0, { timeout: 1500 });
+    await expect(page.locator(".toast")).toContainText("Noor Inventory removed");
+  } finally {
+    removalHold.release();
+    await removalHold.unroute();
+  }
+  await page.reload();
+  await expect(page.locator(".rail .emp-item", { hasText: "Leo" })).toBeVisible();
+  await expect(page.locator(".rail .emp-item", { hasText: "Noor Inventory" })).toHaveCount(0);
   await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
   await page.getByRole("button", { name: /Learned from you/ }).click();
   await expect(page.locator(".g-row.static")).toHaveCount(2);
-  await page.getByRole("button", { name: "Forget" }).first().click();
-  await expect(page.locator(".g-row.static")).toHaveCount(1);
+  const lessonHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
+  const lessonRead = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/workforce", { timeout: 5000 });
+  try {
+    await page.getByRole("button", { name: "Forget" }).first().click();
+    await lessonHold.started;
+    await capture(page, "learned-note-forgotten-before-catalog", testInfo);
+    await expect(page.locator(".g-row.static")).toHaveCount(1, { timeout: 750 });
+  } finally {
+    lessonHold.release();
+    await Promise.race([lessonRead.catch(() => {}), page.waitForTimeout(1500)]);
+    await lessonHold.unroute();
+  }
 });
 
-test("changes appearance, avatar family and signs out from Settings", async ({ page }, testInfo) => {
+test("changes appearance and avatar family immediately, then signs out from Settings", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.getByRole("button", { name: /Settings and account/ }).click();
   await page.getByRole("button", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("group", { name: "Employee avatars" }).getByRole("button", { name: "Ceramics" }).click();
-  await expect(page.getByRole("group", { name: "Employee avatars" }).getByRole("button", { name: "Ceramics" })).toHaveAttribute("aria-pressed", "true");
+  const family = page.getByRole("group", { name: "Employee avatars" }).getByRole("button", { name: "Ceramics" });
+  const familyHold = await holdNextRequest(page, "**/auth/v1/user*", request => request.method() === "PUT");
+  const familyResponse = page.waitForResponse(response => response.request().method() === "PUT" && response.url().includes("/auth/v1/user"), { timeout: 5000 });
+  try {
+    const familyStarted = Date.now();
+    await family.click();
+    await familyHold.started;
+    await capture(page, "settings-avatar-family-before-auth-confirm", testInfo);
+    await expect(family).toHaveAttribute("aria-pressed", "true", { timeout: 750 });
+    expect(Date.now() - familyStarted).toBeLessThan(1500);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /Settings and account/ }).click();
+    await expect(family).toHaveAttribute("aria-pressed", "true");
+    await expect(family).toBeDisabled();
+    await expect(page.getByRole("switch", { name: "Ambient light on the home screen" })).toBeDisabled();
+  } finally {
+    familyHold.release();
+    await Promise.race([familyResponse.catch(() => {}), page.waitForTimeout(1500)]);
+    await familyHold.unroute();
+  }
+  await expect(family).toHaveAttribute("aria-pressed", "true");
+  await expect(family).toBeEnabled();
   await capture(page, "settings-dark", testInfo);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Settings and account/ }).click();
+  await expect(page.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+  await expect(family).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: /Settings and account/ }).click();
+  await expect(page.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+  await expect(family).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+k");
   await page.fill("#palette-q", "no-matching-destination-fixture");
@@ -533,16 +813,53 @@ test("changes appearance, avatar family and signs out from Settings", async ({ p
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
+test("updates ambient preference immediately and rolls back a rejected Auth write", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.getByRole("button", { name: /Settings and account/ }).click();
+  const toggle = page.getByRole("switch", { name: "Ambient light on the home screen" });
+  const initial = await toggle.getAttribute("aria-checked");
+  const hold = await holdNextRequest(page, "**/auth/v1/user*", request => request.method() === "PUT");
+  const response = page.waitForResponse(result => result.request().method() === "PUT" && result.url().includes("/auth/v1/user"));
+  try {
+    await toggle.click();
+    await hold.started;
+    await capture(page, "settings-ambient-before-auth-confirm", testInfo);
+    await expect(toggle).toHaveAttribute("aria-checked", initial === "true" ? "false" : "true", { timeout: 750 });
+  } finally {
+    hold.release();
+    await Promise.race([response.catch(() => {}), page.waitForTimeout(1500)]);
+    await hold.unroute();
+  }
+
+  const confirmed = await toggle.getAttribute("aria-checked");
+  await page.route("**/auth/v1/user*", async route => {
+    if (route.request().method() === "PUT") {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Fixture Auth rejection" }) });
+    } else await route.continue();
+  });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", confirmed, { timeout: 3000 });
+  await expect(page.locator(".toast")).toContainText("That setting wasn't saved");
+  await page.unroute("**/auth/v1/user*");
+});
+
 test("mobile: navigates with the drawer and reads a conversation without sideways scrolling", async ({ page }, testInfo) => {
   test.skip(desktop(testInfo));
-  await signIn(page).catch(async () => {
-    await page.getByRole("button", { name: /Open menu/ }).click();
-    await expect(page.locator(".rail .emp-item").first()).toBeVisible();
-  });
+  await signIn(page);
+  await expect(page.locator(".rail")).toBeHidden();
   await noHorizontalScroll(page);
   await capture(page, "home-light", testInfo);
-  await page.getByRole("button", { name: /Open menu/ }).click();
+  const menu = page.getByRole("button", { name: /Open menu/ });
+  await menu.click();
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
+  await expect(page.locator(".rail .emp-item").first()).toBeVisible();
+  await page.getByRole("button", { name: "Close menu" }).click();
+  await expect(menu).toBeFocused();
+  await expect(page.locator(".rail")).toBeHidden();
+  await menu.click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
   await expect(page.locator(".title-pill")).toContainText("Luna");
   await expect(page.locator('[data-aui="root"] table')).toBeVisible();
   await noHorizontalScroll(page);
@@ -571,11 +888,37 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
 });
 
 test("closes a native owner question when the turn is cancelled", async ({ page }, testInfo) => {
-  test.skip(!desktop(testInfo));
-  await signIn(page);
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const waitingCount = async () => {
+    const heading = (await page.locator(".lede b").textContent()) ?? "";
+    const count = heading.match(/^(One|\d+) decisions? needs? you\./);
+    return count ? Number(count[1] === "One" ? 1 : count[1]) : /all caught up|Nothing needs you/i.test(heading) ? 0 : -1;
+  };
+  await expect.poll(waitingCount).toBeGreaterThanOrEqual(0);
+  const before = await waitingCount();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Ask which day I want deliveries checked");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const answer = page.getByRole("button", { name: "Tuesday", exact: true });
+  await expect(answer).toBeEnabled();
+  // Exercise the same outstanding native question on the other surfaces,
+  // including a reopened thread, before cancellation settles it.
+  await page.goto(url() + "/#work");
+  const pending = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" });
+  await expect(pending).toHaveCount(1);
+  await page.goto(url() + "/");
+  await expect.poll(waitingCount).toBe(before + 1);
+  await page.reload();
+  await expect.poll(waitingCount).toBe(before + 1);
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await expect(page.locator(".rail .emp-item", { hasText: "Luna" })).toContainText("Waiting for you");
+  await page.locator(".rail .emp-item", { hasText: "Luna" }).click();
+  await expect(page.locator(".profile-hero [role=status]")).toContainText("Waiting for you");
+  await page.locator(".pulse-row button", { hasText: "Needs you" }).click();
+  await expect(page.locator(".lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(1);
+  await page.locator(".lrow", { hasText: "Which day should I verify deliveries?" }).click();
   await expect(answer).toBeEnabled();
   let release,posts=0;
   const gate=new Promise(resolve=>{release=resolve});
@@ -599,6 +942,8 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await expect(answer).toBeDisabled();
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(0);
+  await page.goto(url() + "/");
+  await expect.poll(waitingCount).toBe(before);
 });
 
 test("recovers a native question whose generated form cannot submit", async ({ page }, testInfo) => {
@@ -761,9 +1106,11 @@ test("native hosted computer grants access, signs in privately, streams executio
   const thread = page.locator(".aui-thread-root");
   await expect(thread.getByText("https://reports.example.test")).toBeVisible({timeout: 30000});
   await expect(pane).toHaveCount(0);
-  await expect(page.getByRole("button", {name:"Allow origin",exact:true})).toHaveCount(1);
-  await captureBoth(thread.getByRole("button", { name: "Allow origin" }), "computer-permission-in-chat");
-  await thread.getByRole("button", { name: "Allow origin" }).click();
+  const websiteAccess=thread.getByRole("group",{name:"Website access",exact:true});
+  await expect(websiteAccess).toHaveCount(1);
+  await expect(websiteAccess.getByRole("button",{name:"Dismiss",exact:true})).toBeVisible();
+  await captureBoth(websiteAccess.getByRole("button",{name:"Add",exact:true}), "computer-permission-in-chat");
+  await websiteAccess.getByRole("button",{name:"Add",exact:true}).click();
   await expect(thread.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
   await thread.getByLabel("Sign-in method").selectOption("email");
   const code = thread.getByLabel("Verification code", { exact: true });
@@ -776,7 +1123,7 @@ test("native hosted computer grants access, signs in privately, streams executio
   await page.getByRole("button",{name:"Open computer",exact:true}).click();
   await expect(pane).toBeVisible({timeout:30000});
   await expect(computer).toBeVisible();
-  await expect(computer.getByRole("button",{name:"Allow origin"})).toHaveCount(0);
+  await expect(computer.getByRole("group",{name:"Website access",exact:true})).toHaveCount(0);
   await expect(computer.getByRole("button",{name:"Submit securely"})).toHaveCount(0);
   await expect(pane.getByAltText("Agent browser activity")).toBeVisible();
   expect(await pane.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
@@ -803,6 +1150,7 @@ test("native hosted computer grants access, signs in privately, streams executio
   await page.getByRole("button", { name: "Open computer", exact: true }).click();
   await expect(pane).toBeVisible();
   await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
+  await expect(thread.locator("[data-slot=aui_assistant-message-root]").getByRole("button", {name:"Open or download report.csv"})).toHaveCount(1);
   await captureBoth(page.getByRole("button", { name: "Open or download report.csv" }), "computer-artifact");
   await page.getByRole("button", { name: "Open or download report.csv" }).click();
   await expect(page.getByText("coffee,42")).toBeVisible();
@@ -880,6 +1228,42 @@ test("native terminal stays in chat and browser activity opens its existing pane
   await capture(page,"browser-native-owner-open",testInfo);
 });
 
+
+test("native sign-in history does not infer closure without a matching result", async ({page},testInfo) => {
+  await signIn(page);
+  const composer=page.locator(".aui-composer-root textarea");
+  await composer.fill("Fixture sign-in history evidence");
+  await page.getByRole("button",{name:"Send",exact:true}).click();
+  await expect(page.getByText("Sign-in history evidence recorded.",{exact:true})).toBeVisible({timeout:30000});
+  const card=origin=>page.getByRole("group",{name:"Website sign-in",exact:true}).filter({hasText:origin});
+  const check=async()=>{
+    const pending=card("https://unconfirmed.example.test");
+    await expect(pending).toContainText("Sign-in request status not confirmed.");
+    await expect(pending.getByRole("status")).toHaveCount(0);
+    await expect(pending.getByRole("button")).toHaveCount(0);
+    await expect(card("https://submitted.example.test").getByRole("status")).toHaveText("Sign-in details received. Access not yet confirmed.");
+    await expect(card("https://cancelled.example.test").getByRole("status")).toHaveText("Sign-in cancelled.");
+    await expect(page.getByText("fixture-private-history-secret")).toHaveCount(0);
+  };
+  await check();
+  await page.reload();
+  await check();
+});
+
+test("a failed native colleague call keeps the original failed-tool presentation", async ({page},testInfo) => {
+  await signIn(page);
+  const composer=page.locator(".aui-composer-root textarea");
+  await composer.fill("Fixture failed colleague delivery");
+  await page.getByRole("button",{name:"Send",exact:true}).click();
+  await expect(page.getByText("The colleague was unavailable.",{exact:true})).toBeVisible({timeout:30000});
+  const failure=page.locator('[data-slot="tool-fallback-trigger"]').filter({hasText:"Failed tool: message_coworker"});
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toBeVisible();
+  await expect(page.getByRole("status").filter({hasText:"Delivery unconfirmed"})).toHaveCount(0);
+  await page.reload();
+  await expect(failure).toBeVisible();
+  await expect(page.getByRole("status").filter({hasText:"Delivery unconfirmed"})).toHaveCount(0);
+});
 
 // Native reference: use installed Assistant UI primitives/runtime without the
 // AI Cafe adapter, thread promotion, indicators or any paid provider request.
@@ -1092,6 +1476,12 @@ test("shipped composer glow rotates only while running and honors reduced motion
     const supports=await shell.evaluate(()=>CSS.supports("offset-path","inset(0 round 22px)"));
     const animation=()=>shell.evaluate(el=>getComputedStyle(el,"::before").animationName);
     await expect.poll(animation).toBe(mode==="motionpath"&&supports?"glow-travel":"none");
+    if (mode==="motionpath" && supports && await page.evaluate(()=>matchMedia("(max-width: 860px)").matches)) {
+      const paint = await shell.evaluate(el=>{const s=getComputedStyle(el,"::before");return {width:parseFloat(s.width),shadow:s.boxShadow,filter:s.filter};});
+      expect(paint.width).toBeLessThan(46);
+      expect(paint.shadow).toBe("none");
+      expect(paint.filter).toContain("drop-shadow");
+    }
     const stop=page.getByRole("button",{name:"Stop",exact:true});
     const steer=page.getByRole("button",{name:"Send direction",exact:true});
     await expect(stop).toBeVisible();
@@ -1103,9 +1493,14 @@ test("shipped composer glow rotates only while running and honors reduced motion
     expect(steerBox.height).toBe(stopBox.height);
     await stop.click({trial:true});
     const before=await shell.boundingBox();
+    await page.screenshot({path:path.join(shots,`${testInfo.project.name}-shipped-glow-${mode}-running-1.png`)});
     if(mode==="motionpath"&&supports){
-      const initial=await shell.evaluate(el=>getComputedStyle(el,"::before").offsetDistance);
-      await expect.poll(()=>shell.evaluate(el=>getComputedStyle(el,"::before").offsetDistance)).not.toBe(initial);
+      const offset=()=>shell.evaluate(el=>parseFloat(getComputedStyle(el,"::before").offsetDistance));
+      const initial=await offset();
+      expect(Number.isFinite(initial)).toBe(true);
+      await expect.poll(async()=>{const change=Math.abs((await offset())-initial);return Math.min(change,100-change);},{timeout:2500}).toBeGreaterThan(12);
+      await expect(shell).toHaveAttribute("data-running","true");
+      await page.screenshot({path:path.join(shots,`${testInfo.project.name}-shipped-glow-${mode}-running-2.png`)});
     }
     const after=await shell.boundingBox();
     for(const key of ["x","y","width","height"]) expect(Math.abs(after[key]-before[key])).toBeLessThan(1);
@@ -1221,6 +1616,10 @@ test("mobile composer remains stable: streamed text stays visible through the re
   await expect(page.getByText(finalText, { exact: true })).toHaveCount(1);
   await expect(composer).toHaveValue("Please also check the invoice");
   await noHorizontalScroll(page);
+  await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:input})).toHaveCount(1);
+  // WebKit rounds the intersection rectangle at device-pixel boundaries (observed 99.36–99.40% with the entire bubble visible).
+  // Allow only 2% geometry tolerance; this still rejects the originally reported sliver.
+  await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:input}).locator(".aui-user-message-content")).toBeInViewport({ratio:0.98});
   await capture(page, "native-stream-reconnect-" + mode, testInfo);
   await expect.poll(async () => (await readProof()).settledReads).toBeGreaterThanOrEqual(1);
   expect(await readProof()).toMatchObject({ completed: true, inputs: 1, terminalTextEvents: mode === "saved-only" ? 0 : 2 });
@@ -1469,20 +1868,30 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   expect((await proof()).children).toHaveLength(before.children.length);
   await expect(page.getByRole("button",{name:"Open computer",exact:true})).toHaveCount(0);
   const rootUrl=page.url();
-  const accepted = page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/managed-conversations/" + root);
+  const fixtureBase=process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "");
+  const armed=await request.post(fixtureBase+"/fixture/require-owner-disconnect",{data:{root}});
+  expect(armed.status()).toBe(204);
+  const handoffResponse=page.waitForResponse(response=>
+    response.request().method()==="POST"&&new URL(response.url()).pathname==="/api/managed-conversations/"+root);
   await send("Fixture on-demand browser first");
-  expect((await accepted).status()).toBe(202);
-  // Disconnect after the actual input is accepted, not during submission. The signed webhook owns subsequent dispatch.
+  // Wait until the application has accepted the native input, then disconnect
+  // the owner page before the fixture releases the signed provider webhook.
+  expect((await handoffResponse).status()).toBe(202);
   await page.goto("about:blank");
+  const disconnected=await request.post(fixtureBase+"/fixture/owner-disconnected",{data:{root}});
+  expect(disconnected.status()).toBe(204);
   await expect.poll(async()=> (await proof()).children.filter(c=>c.parent===root).length,{timeout:30000}).toBe(1);
+  expect((await proof()).ownerDisconnected).toContain(root);
   await page.goto(rootUrl);
   const pane=page.getByRole("complementary",{name:"Computer",exact:true});
   const thread=page.locator(".aui-thread-root");
   await expect(thread.getByText("https://reports.example.test")).toBeVisible({timeout:45000});
   await expect(pane).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Allow origin",exact:true})).toHaveCount(1);
+  const websiteAccess=thread.getByRole("group",{name:"Website access",exact:true});
+  await expect(websiteAccess).toHaveCount(1);
+  await expect(websiteAccess.getByRole("button",{name:"Dismiss",exact:true})).toBeVisible();
   await capture(page,"on-demand-native-origin-in-chat",testInfo);
-  await thread.getByRole("button",{name:"Allow origin"}).click();
+  await websiteAccess.getByRole("button",{name:"Add",exact:true}).click();
   await expect.poll(async()=> (await proof()).resultKeys.length,{timeout:30000}).toBe(before.resultKeys.length+1);
   const afterFirst=await proof(),child=afterFirst.children.find(c=>c.parent===root);
   expect(child).toBeTruthy();
@@ -1501,10 +1910,12 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   const replies = thread.locator("[data-slot=aui_assistant-message-root]", {hasText:acknowledgement});
   const previousReplies = await replies.count();
   await send("Fixture ordinary follow-up");
+  await expect(page.getByText("Fixture ordinary follow-up",{exact:true})).toBeVisible();
   await expect.poll(async()=> (await proof()).rootCalls).toBe(afterSecond.rootCalls);
   expect((await proof()).children.filter(c=>c.parent===root)).toHaveLength(1);
   await expect(replies).toHaveCount(previousReplies+1,{timeout:30000});
   await expect(thread.locator("[data-slot=aui_assistant-message-root]").last().getByText(acknowledgement,{exact:true})).toBeVisible({timeout:30000});
+  await expect(page.getByRole("button",{name:"Stop",exact:true})).toHaveCount(0,{timeout:30000});
   await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
   await capture(page,"on-demand-parent-completed",testInfo);
 });

@@ -370,6 +370,11 @@
       "path": "src/presentation/native-recovery-baseline.test.ts",
       "role": "test",
       "reason": "Standalone pinned Assistant UI Core and OpenAI SDK recovery transport test, no product imports, synthetic HTTP responses only."
+    },
+    {
+      "path": "src/presentation/work.test.tsx",
+      "role": "test",
+      "reason": "Vitest rendering regression for Work activity ordering. The application does not import this file."
     }
   ]
 }

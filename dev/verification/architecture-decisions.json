@@ -10872,6 +10872,793 @@
           "after": "8278dd04b3844b56c4d977bb01f3cfaaae690693da8550f1511d7c044cf745ac"
         }
       ]
+    },
+    {
+      "id": "owner-settings-latency-regression-tests-dec8",
+      "title": "Add browser evidence for immediate owner settings and workspace projections",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "This checkpoint adds only disposable owner-app browser regressions. It holds existing Auth and workspace catalog responses open to expose delayed UI projection and captures the visible state; it adds no runtime code, dependency, provider contract, authority, service, or persisted data.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The new browser cases hold the existing Supabase Auth user update and the existing workforce catalog read open, then assert and capture the UI before those responses are released. The test fixture uses the existing disposable Auth/Agents/PostgreSQL boundaries. Theme and avatar preference reopening and reload also exercised. Held Auth write now exercises closing and reopening the Settings dialog without losing pending state."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Dec 9 squashed rebase onto main 7ce1c72786abd9158b53062ca3ff37536895648f; preserved all 90 main decision records and reapplied #55 browser/team hunks without replacing independent main changes. Exact-head checks and review pending."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Existing decision and pause browser cases add shared Work status check, pending latency bound and separate API acknowledgement/toast timestamps in emulator; actual provider completion requires live evidence."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Extended existing synthetic routine and employee journey with edit/delete/removal confirmed before held catalog GET, reload persistence, and native question across Work/Profile before cancel; no extra suite or production mutation."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Existing WebKit invocation now exercises the existing pause and native question status journeys, no additional CI job or runtime."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Desktop and mobile browser journey asserts native owner decision count, Work and Profile row, sidebar status, reload and authoritative cancellation; exact-head run pending."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Native Playwright unrouteAll wait replaces immediate route teardown; actual held committed response test rejects overlapping PATCH and DELETE and verifies retry/removal. Exact-head run required."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "48380708549 Chromium 43 passed; actual downloaded WebKit trace shows driver click 3692ms, pending assertion 37ms. Measure real browser input and DOM marks, preserve 1500ms threshold, and await successful pause response before resuming in finally. Subsequent failure screenshots show paused Luna, not a demonstrated composer regression."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "ac2ae319525d037ad1022d96c266a3d848dad55dc8d27e7ac423c20527f41709",
+          "after": "e2472bc2b2abe61ea8450506ae31b23c8c91b02d7bd0850e20ebb6255075b78e"
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "a22a63405d541b0f2c9c85db60d5184d574b52c0d35479a760a54da6f8520205",
+          "after": "3a0180af918a81224cde77479bb28233699d2039aa17f484542f445af03e1090"
+        }
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Playwright native actionability, request timing and browser User Timing API",
+          "reference": "https://playwright.dev/docs/actionability",
+          "result": "Use browser click event/performance marks and native MutationObserver; official Playwright response/request timing for network completion. Wait for actual response plus native enabled control before fixture cleanup. No runtime code or threshold change."
+        }
+      ]
+    },
+    {
+      "id": "owner-settings-native-confirmed-results-dec8",
+      "title": "Use native results and React optimistic preference rendering across owner controls",
+      "owner": "presentation",
+      "necessity": "Exact-head browser run 48085629867 reproduced stale avatar, routine, and Auth settings while unrelated requests were held. The existing optional mutation callback left a second blocking path. Reuse the existing authorized response contract for all mutations and native React optimistic Actions for pending preferences.",
+      "ownership": "Assistant UI retains the existing conversation runtime, OpenAI retains automation and note authority, Supabase Auth retains preferences, and the existing presentation state only projects confirmed provider/application results. No new runtime dependency, API, model, store, policy or scheduling authority.",
+      "replacementImpact": "The workspace public source fingerprint changes because existing Settings invokes a React Action, but no exported Account type or provider contract changes. All existing generic mutation consumers are migrated together; stale catalog refreshes cannot supersede confirmed changes. Supabase rejection reverts the native optimistic view.",
+      "authorization": "Owner's PR 55 instruction to remove redundant custom code and use native capabilities; ordinary implementation within existing architecture.",
+      "capabilities": [
+        "conversation-presentation",
+        "identity-and-session-mapping",
+        "managed-scheduling-and-recovery",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "React useOptimistic and useTransition",
+          "reference": "https://react.dev/reference/react/useOptimistic",
+          "result": "Pinned React 19 already provides pending optimistic display and rollback; use existing Auth subscription rather than a custom pending-state cache."
+        },
+        {
+          "name": "Supabase Auth native update and events",
+          "reference": "https://supabase.com/docs/reference/javascript/auth-onauthstatechange",
+          "result": "Existing Auth emits USER_UPDATED; no duplicate saved preference state or independent storage."
+        },
+        {
+          "name": "OpenAI native automations",
+          "reference": "https://developers.openai.com/api/reference/typescript/resources/beta/subresources/agents/subresources/automations",
+          "result": "Existing workforce route already returns native Automation results for pause/resume/edit; consume that response without replay or custom scheduling."
+        },
+        {
+          "name": "Assistant UI External Store Runtime",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Native chat/thread ownership is preserved; the runtime bridges external application state and does not own employee profile, Supabase preferences or OpenAI automation management."
+        },
+        {
+          "name": "React lifted state",
+          "reference": "https://react.dev/learn/sharing-state-between-components",
+          "result": "Single root theme state and routine projection remove duplicate writers; browser storage is only the existing device preference persistence, not a competing store."
+        },
+        {
+          "name": "OpenAI native required actions and Assistant UI ExternalStoreRuntime",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/manage",
+          "result": "Installed OpenAI 7.71.0 already provides required action arguments and identities; existing connector discarded arguments. Restore those fields, consume the same native projection for owner surfaces, remove raw status-as-owner inference and keep existing selected stream exclusive. Assistant UI external store does not own cross-employee provider catalog."
+        },
+        {
+          "name": "Native session list required_actions",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/sessions/methods/list/",
+          "result": "The native list response already contains the same required actions and arguments as retrieve. Reuse the single existing mapper and requester-scoped list. Remove the extra blocking-action history reads introduced at the first checkpoint; attached native stream remains authoritative."
+        },
+        {
+          "name": "Native browser Web Locks API (exclusive ifAvailable)",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/API/LockManager/request",
+          "result": "React 19.3.1 useTransition explicitly does not order arbitrary async results; useActionState queues a single action but disparate existing callers would need a new dispatcher. TanStack Query scopes serial mutations, but adding a cache/dependency is unnecessary. Use the existing mutation callback within one native exclusive per-employee lock spanning request and confirmed projection; reject overlap without deferred effects; only creation appends. Native database authorization remains server-side."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "app/owner-app.tsx",
+          "observation": "React optimistic preference projection and Supabase USER_UPDATED subscription; no duplicate manual confirmed user assignment."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "All confirmed mutation callers use one path; old catalog reads cannot overwrite confirmed routine responses."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Employee creation/profile/appearance/removal and note forgetting use the confirmed result path."
+        },
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "Routine pause, resume, edit and delete use provider-confirmed response; failed deletion keeps detail open."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "New deterministic test checks a superseded read cannot overwrite the confirmed routine fallback. Existing browser regression at test-only head failed four cases; exact implementation head browser and independent review still pending."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Follow-up audit removed duplicate routine ref, duplicate theme hook, and duplicate initial Auth read; retained native external-store adapter and independent authorized overview. Added theme persistence/reopen browser checks and tested pure stale routine projection; new head evidence pending."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Exact-head CI inventory 48133041437 identifies a native-capability candidate from relocating the existing localStorage.setItem theme preference write into the single root theme setter. No new store, key, provider, dependency or authority; the architecture record now includes the exact reported before/after fingerprints."
+        },
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Native useTransition is lifted above the dialog so pending cosmetic preference actions survive closing/reopening; no additional state tracker or provider mutation."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Dec 9 squashed rebase onto main 7ce1c72786abd9158b53062ca3ff37536895648f; preserved all 90 main decision records and reapplied #55 browser/team hunks without replacing independent main changes. Exact-head checks and review pending."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Native actions supply owner prompt before item indexing; missing payload is incomplete, and matching result or native action removal settles it. Existing saved reads handle same-timestamp waiting/status changes; live stream suppresses competing saved reads."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Existing native authorization/stream fixture now checks provider action arguments pass through without exposing unrelated private result; CI pending."
+        },
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "Retired direct requires_action -> owner waiting label and duplicate active rows, sharing the same pending list as Home and Profile."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Moved existing requiredActions mapper to the owning service, reused by catalog and stream; only requester-scoped sessions expose projected owner actions."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing disposable owner-scope catalog fixture asserts native action arguments and absence of unrelated private function arguments."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "Tests native catalog changes with unchanged activity time and zero history reads, with attached native stream overriding older list."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Replaced unscoped call-ID-only acknowledgement and React keys with native conversation/turn/call tuple; no new state or storage."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "Same call IDs in different native turns/conversations cannot settle each other; full history remains accepted by the shared evidence selector."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Completion audit: fence old native catalog alongside history after acknowledged answer; retire existing acknowledgement only when exact result and native action disappearance agree. Explicit native actions do not depend on an unrelated failed history read. Existing confirmed employee result updates catalog display metadata."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Separate native decision certainty from saved document availability; unavailable file reads cannot claim an empty count."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "Tests unrelated history failure and delayed catalog with accepted result; exact-head tests pending."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Removed existing synthetic completion flash after input acknowledgement; employee mood now reflects native pending/working/paused state."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Team/sidebar activity uses existing shared employeeMood; incomplete profile does not claim Ready for work."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Addresses independent review discussion_r4861701767: native single-flight boundary covers existing employee/routine/lesson mutations and pending state; no custom queue or extra provider requests, no append on edit."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "All existing employee and lesson mutation callers pass exact resource identity; show conflict feedback."
+        },
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Exact transport fingerprint reported by 48380459984 job 148576756694: existing authorized request moved inside native exclusive Web Lock callback; no new endpoint, fetch client, protocol, request replay or authentication authority. Conflict returns before request; existing server scope unchanged."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/owner-app.tsx",
+          "before": "c98b8c9730bf24232f42aaafaea029226d69b8d2e2f365ae6258769c0a729a6e",
+          "after": "e6dff1a460471a3852981f46688d3ccf00cc6e3191959eb9cbcc5c9a5ca3d8fe"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "041c3cacfe03953f65c26ece3c1aa38cf467896bd9e0c6eb38e0542acff6dfe4",
+          "after": "a4a77e890b3ad94bcb31b72a38b3648823a0fa7278ba3aaf86e0daca593e0c9d"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "0c404806382ef17ac1bfea60ec856a5a3f52e769725ff98127472677a61dfb91",
+          "after": "dca979814be0b20816e395302c290bf9cda252655133101b4e9199d2f2b62d04"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "17ee737a2f9fb1f7d84140e244b296aca19bf410c872abcdc8ca0ba389c8f4a2",
+          "after": "69ac670046c0c5109e029c6be810942a5bcb879f99c69a52b92bf842ffeacfcc"
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "e23ac6d6df15482e9cb562058b3ad6465ef3914b7e128863958589a591c291c1",
+          "after": "05aa0793da6515333bd67c9a675eb88e594f3fbf65ec8e14152f398afdf2d2f5"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "d1b384b516880ba95d2281ca1f3bc14b61e3f92d0485f59607f25517ad300302",
+          "after": "4a78ee36e0cb3d8248faa9d145e4d2e34145632026d7f36e4fbd0de66261d98b"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "10ef7e00f16a2b3a5159ec0c83446c5bfb08abfade76670544db79d4185bde66",
+          "after": "50077171efbef35e60986209e72dee915b674205a93a68dc3f2c9550f488ba27"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "8ef130b164f0e9103dc11e6b4e07ccc2be2299d5ee3ae5cd9a0e8885857f94ca",
+          "after": "12d9f5af5df64706d001e9be4db38693c44047a8542078649f894a20a55e275f"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace.tsx",
+          "before": "28fd0649563ee71904ea8953fec43fd645c6d5d921e87b763890cb21441c24b8",
+          "after": "b15b9875ebe5be6ea1aad68954009a92d43b15e7f65df678b2d1ee98a009b080"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "e35ab608e82eadb38216332f24882cee3f4dded920c651df162e7efaad51a7aa",
+          "after": "cf4793252b4f743823c648e3f90000d63abbcd33804532c7afe0e86acba3522a"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "318849de39f4b1adb0b6ee1d84189de2b2345844083efedd0f04311547ffc7cb",
+          "after": "63519f41a3397e9ee479e00fef4b6d4d8c05000fef040ec6dfa0899baeefd963"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "3ff7fefc90e1427ab161d917980758529dc8076d4da336d207075e7c7538a9e9",
+          "after": "95be7721be48dd71c4ea5b3d9e4086235f7f0cc5e912da28fea9f8f37ea6bfd6"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "88ff32151fedccd95bff2c5fbf88dd3ee2f9847c8d63f7ff1c4adc060c048bf5",
+          "after": "ffdef059c2b599e2de7aa1859186a09aec30192f099290b47c915c122e7e23be"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "67737ddbf0881e0052358d80947bf59556387bfdb3baeeb0d0c3e38d8475cd08",
+          "after": "299e6ea0b843800c9a25c5e79ac235dc746381de6e75801a96ef47a878a4633c"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "ec6cad32fcc8b949c785f50763ad19081db9d9078cbbbe1281c99eb6aa353439",
+          "after": "f1bdf3ec392e3b8d878c652b7e3bbb7126d29d210af67ffa5db63796a6c05d1d"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "f7057016cd0581c07a8f8f57b08f5723ff6b071afc7b9f0c6ae16a1793388b4b",
+          "after": "9e9df04cb1204371aee08f5fc0744cc9486427e23ebffbf032e01a5d8be8ec62"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "acc6c7e12b9bf96e765164e5fb260db3129db1d3acbd7c2e510949e639dc6e80",
+          "after": "47880bf3e30a8bfe8df8abdd39dffaf698631b5e809d278037ada2af0361b23d"
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "a2ebc10ce8f1ffde8553594a2a0013ea0fc643b1dfb2d196a82309024e3211c1",
+          "after": "6b9f880a8e1bf0c6dce483de6218162bf35e6f2f0e9fabbff162ec1486a45a2a"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "7e486d6427a023edd8ef4d9b381b1c8c6e2d2913204fc12c78a6a763f1d76992",
+          "after": "390ca9c1e8ed5bd0bfc6f1945600c298bd5462ead4e3f85fc9691976653b2009"
+        }
+      ]
+    },
+    {
+      "id": "parallel-native-ci-dec9",
+      "title": "Parallel independent native GitHub verification jobs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Development-only scheduling correction; no changed product runtime or reduced merge evidence. Preserve exact commands and scope, use native isolated hosted jobs and shared-box concurrency rather than custom orchestration.",
+      "evidence": [
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Scope only, deterministic and toolkit preserved, three independent browser fixtures, existing owner-app check fails unless all suites succeed. All original operating systems and checks retained; private shared resources protected by native queue."
+        },
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Observed serial timing and native contract sources; exact-head verification and independent review required."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "3a0180af918a81224cde77479bb28233699d2039aa17f484542f445af03e1090",
+          "after": "5e521004862c4606937e2083a69d272a9f3c0a8e8d7b9b6f97a3038be8d6c9e4"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "12d9f5af5df64706d001e9be4db38693c44047a8542078649f894a20a55e275f",
+          "after": "285079b81df7dc60b11a2701a0a14bc5009004d533fa3626054572c96ce84ff8"
+        }
+      ]
+    },
+    {
+      "id": "native-owner-friendly-browser-permission-dec8",
+      "title": "Native conversation presentation consolidation and acceptance",
+      "owner": "presentation",
+      "evidence": [
+        {
+          "path": "src/presentation/hosted-computer.tsx",
+          "observation": "Existing ApprovalCard custom label props replace the separately adapted PermissionGrant call. The existing OpenAI response transport and native sign-in form remain. Reference: https://www.assistant-ui.com/elements/approval-card and https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Both browser journeys check one chat approval with Add/Dismiss, no approval in the viewer, and ordinary follow-up final reply and absent native Stop before capture. The reconnect regression checks exactly one fully visible latest user bubble; actual exact-head CI and visual review pending. Run 48132270075: WebKit intersection ratios 0.9936–0.9940 with complete visible bubble in failed screenshot. Use 0.98 threshold to tolerate subpixel rounding while rejecting clipped/sliver messages; no product layout change."
+        },
+        {
+          "path": "src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
+          "observation": "Documents native replacement and removed adapter."
+        },
+        {
+          "path": "docs/native-conversation-ui-parity-dec6.md",
+          "observation": "Current capability map supersedes the old KEEP decision; immutable historical architecture evidence retained."
+        },
+        {
+          "path": "src/presentation/hosted-computer.tsx",
+          "observation": "Deleted permission-grant.tsx is absent from the final tree; CI inventory 48131931749 records deletion and both removed external import occurrences. Neutral acknowledgment does not imply credentials were supplied on cancel. Browser checks on final head remain pending."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Project saved native form results to answered interaction values; required action may precede saved call, using same native call and turn identity. Regression tests added, not yet executed on this head."
+        },
+        {
+          "path": "src/presentation/thread.tsx",
+          "observation": "Use original turn IDs for file and approval cards; historical sign-in receipt hides stale pending card and never exposes credential fields."
+        },
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Open individual artifacts directly and distinguish versions by provider metadata."
+        },
+        {
+          "path": "src/presentation/design/index.css",
+          "observation": "Mobile glow adjustment uses existing composer styling; mobile screenshot validation pending."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Render verified colleague receipt labels and handle native chart data without a duplicate renderer."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Run 48379902070 failed only the new historical sign-in identity regression after successful typecheck. The correction emits one empty placeholder per sign-in-only turn; exact-head retest pending."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Run 48381972163 traces confirmed the named coworker renderer intercepted native approval and omitted Allow/Deny. Delegate approval/required-action rendering to the existing native ToolFallback; verified delivery receipt remains separate only when no pending approval. No new execution path."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Independent review of 84a609a identified unverified native failed/cancelled calls being mislabeled as uncertain. Preserve existing native fallback when no authoritative receipt and isError or incomplete; do not override verified receipt state."
+        },
+        {
+          "path": "src/presentation/hosted-computer.tsx",
+          "observation": "Address d055a39 review P2: absence of native sign-in result never proves closure. Reuse ApprovalCard request state with neutral unconfirmed description and no unauthorized controls; only matching submit/cancel result gets a receipt. No new state or execution."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/native-conversation-ui-parity-dec6.md",
+          "before": "81ace18ceaac5fcb82f23b9d95fe54db8cdb02f80af475f98d2fec0b56184497",
+          "after": "b12744a78653d983e8cfa45417b6e6ab3a2f437debf5d979cde8005478af67cb"
+        },
+        {
+          "id": "artifact:docs/native-conversation-ui-parity-dec6.md",
+          "before": "81ace18ceaac5fcb82f23b9d95fe54db8cdb02f80af475f98d2fec0b56184497",
+          "after": "b12744a78653d983e8cfa45417b6e6ab3a2f437debf5d979cde8005478af67cb"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
+          "before": "aee8bb74ff4241ad4774645f5e12f3474efc35b73b7051d7e0b50bceacc0fec7",
+          "after": "bee66065d309955ce36e99fcba7af23002e134b99a44b8679301404a35dfe4c8"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/permission-grant.tsx",
+          "before": "adc5040307fde651fd3f62a61ac4b057f6734d18e990b5c316c4fb09122f09c8",
+          "after": null
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "6f896045070453d2b5ddafdebad7c16587066d0d0e3211ba152fb43ad0923531",
+          "after": "8453208b8249bd8b3b890e501f43a0745e174ca587f6bbbddca467d7c51f47ea"
+        },
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "f4e2acf2572b056af4ad2dae88c5cb5466c03531150f1fb26877b2ae49b1a4a4",
+          "after": "770d92ad75ec905c982cfd1f364bd773e010ee0c479a54234d93f891368291fd"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "0d6f0efda587cd924e067e159595ea1a03724938cad4c37b75119e5c478e6b22",
+          "after": "2891218b2f47098f5f7eec67e17d5d22c01ade9cebb0d2d3d8c7c223d4117fc5"
+        },
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "b74e88400552a2d299038c2590a16a79f4875fef3557e95e530785b6c39fd582",
+          "after": "9cb03a7e0fb01990ec828cc27a7f8132e33e2bf3180be9213bbdb1b891ca3e32"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "edf47a5048dd5573c83dced4e6308500eafacd8df4da67d13dabb49501f63d70",
+          "after": "723e83a84d0bb26a6a10a6034e5e06a16635bacda458218f4150684a6401baf8"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "2d740ac3570ade888cbe28050de7e48ab31b2992fa0e9ab8889cf2cf0280e2e3",
+          "after": "a0d977d57c843e656de9fbac8144683fc79137c4dc16752ab902e36a613a9fa5"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "1f58c0376c81e772d8ceedd0a0d18cbcef62bc1304d0684038b357f095581013",
+          "after": "548fab56848306daa661eeb4ae0b70c60024826bf2116b82033306a4337f630f"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "69ac670046c0c5109e029c6be810942a5bcb879f99c69a52b92bf842ffeacfcc",
+          "after": "4c249befb2f17d5316a8376fc8dbf5ba19db90af98b5c71318d15d8f13ec802a"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "f49cba5753b1850bf4a4d982d87a8803d626fa9b49343923ec68fe3f409eb0f8",
+          "after": "db22fc2e33c0a4117ca8e1435608ce6fffb06a5b0ddc9c9610bd3a2af7a9006b"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "a4a77e890b3ad94bcb31b72a38b3648823a0fa7278ba3aaf86e0daca593e0c9d",
+          "after": "49ae714cf8ff0b88174e3c00f05e47c895211e6cc629185393dddc9359b93ea9"
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "7be6f53021ea6741e1e4a16a22b4b6e9d03dd9d3f6d286da8acc34a06540f456",
+          "after": "ec436b8dc64463f9c0456f4483f310d5256ad85d38f60bb3735af72d80d83cd8"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "3dee3697027e37dcffc733f77dea3ca7914695800c6a92340a06ccc62bf6befc",
+          "after": "0eeb8915a2f21bf4a76af9f9756880e7c0acf884007785f71129f9cda2181ce2"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "50077171efbef35e60986209e72dee915b674205a93a68dc3f2c9550f488ba27",
+          "after": "683173e3af6c72519841125a1e4eba8dc8d806af625d56ac8263b1b940d6f2af"
+        },
+        {
+          "id": "transport:src/presentation/workspace.tsx",
+          "before": "935252317daeb61ad42fa2ad9c7902d4a882aa4603f32948396992c026bc5161",
+          "after": "94ad808b6b43b5c77116c6ae8d5e3a9e7b5c8bb997f09487fa696346e7ad352a"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/assistant-ui/COMPUTER-UPSTREAM.md",
+          "before": "420db54d2945789cf24ca8bfd5412c10dafa82c99105585c05926c85c6b598eb",
+          "after": "18a138a7455f8f62da1d70ca505c4fd7aa13e61842e7769b088c099234354a8e"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "b414774dc77cdc7b576fe87554fca20aabf7404630b7d6764ef61df340af6180",
+          "after": "e7d2285e4db8437b61a52f0c53688ae5256a8136a74d5d46f62bca7082a59722"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "c83829fef30e3d5966b230006ccdd39db183e29ab64db12bf2d2e75aa88af7d4",
+          "after": "982387d13e0ff13a8f4278e313d6fcd1da473bc7152726fc7413456195848909"
+        }
+      ],
+      "necessity": "PR #54 screenshots show technical Allow origin/Deny wording and a completion capture with the Stop button still active. Reuse the already vendored Assistant UI ApprovalCard and its label props in the existing BrowserRequest, preserving the exact native browser_origin_access approve/deny responses, requester, destination, reason and no permanent grant. Retire the redundant active PermissionGrant presentation path; no new component, service, approval store, tool, schema, permission or dependency. The exact-head mobile reconnect screenshot on run 48078187292 shows no clipping of the new user message; add a visibility regression rather than speculative custom viewport logic. Test fixtures remain non-runtime. Owner explicitly requested full deletion, so remove the now-unreferenced permission-grant.tsx rather than keeping dormant duplicate code; update current capability documentation. Codex P2 found cancellation could be mislabeled as credential submission; use the existing ApprovalCard's neutral acknowledgement for either native sign-in answer. Place artifact and browser-request cards at the originating response; reuse direct profile artifact opening, native dialog focus, scoped mobile beam CSS, native answered form interactions and verified colleague metadata. No independent conversation or execution store. Rebased on 7ce1c727; preserve native routine approval and MCP v2 transport. A sign-in-only turn projects one placeholder instead of joining multiple empty native rows, addressing run 48379902070.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI native renderer and interactions",
+          "reference": "https://www.assistant-ui.com/docs",
+          "result": "Native tool-call identity, action dispatch, message grouping and recorded interaction values; existing UI components remain the presentation authority."
+        },
+        {
+          "name": "OpenAI Agents API session items and required actions",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
+          "result": "Use provider turn/call IDs, pending requests, sign-in request/result history, and artifact identities; do not invent historical grants or duplicate tool execution."
+        }
+      ],
+      "ownership": "Assistant UI owns rendering, grouping, form and dialog behavior; provider records own execution and result state. CSS-only glow uses existing animation. Existing presentation routes open authorized artifacts.",
+      "replacementImpact": "Removed PermissionGrant and global file/approval trays; preserve only the originating native turn card. Reuse native tool results for answered controls. No new dependencies or production deployment.",
+      "authorization": "Owner explicitly requested #56 remaining implementation using minimal native connectors and removal of superseded paths on December 9."
+    },
+    {
+      "id": "native-conversation-result-projection-dec9",
+      "title": "Project native required action and verified receipt evidence",
+      "owner": "application",
+      "evidence": [
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Native required_actions supplies exact function arguments until saved call arrives; credential-safe browser sign-in receipt metadata and native artifact timestamps; incoming colleague attribution requires exact native delivered item ID, outgoing requires successful matching native tool result and receipt."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Regression cases distinguish verified input from lookalike owner text and reject failed duplicate request. Tests pending."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Reuse native schema definition instead of duplicating schema construction."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "cf4793252b4f743823c648e3f90000d63abbcd33804532c7afe0e86acba3522a",
+          "after": "89be863a3a91b11e1c72a6e10cdfbc84f32609cd9d59565f85618d54a83a6780"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "95be7721be48dd71c4ea5b3d9e4086235f7f0cc5e912da28fea9f8f37ea6bfd6",
+          "after": "2e5154e2a829d023086d0b73d3f803fdf74779af8f337c0ca9f2386dfd464d3d"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "63519f41a3397e9ee479e00fef4b6d4d8c05000fef040ec6dfa0899baeefd963",
+          "after": "0c915dd897a44a8636e540da4805df51fce388909de7126e5d123390b85293c5"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "a5ae202d8d17d25a9eccbc3bc491f6198e1467cae0d01fcfd0d3694324606b50",
+          "after": "02b5f43c9a23a9264d8eaf386ebbb5a1f662228a3f18fad2d80e52e3a06bf685"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "e42a6eed9e0928f88817fe62c206d86ade0e724e32b8b733f9b8e7119f3aa018",
+          "after": "57890d41035557c21477f4e7af49e7972a7e35c49b39b7124aded42d45fda627"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "ffdef059c2b599e2de7aa1859186a09aec30192f099290b47c915c122e7e23be",
+          "after": "b0105e6da0c9903d3021e5a81b607264160360d3dba76982bd397f33d905f272"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "60f1ef1febb5b1abb0a7c67cc7b0ffcedc74d56f74b3bb9711f7965e626cf083",
+          "after": "a49e3c21654e52a950670cc9000bbb3fd408589be7b56e55ea00f367d125fa76"
+        }
+      ],
+      "necessity": "Make native evidence sufficient for durable owner presentation without storing another transcript. OpenAI does not expose durable origin/MCP approval result items in pinned SDK; no fabricated receipt.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI native renderer and interactions",
+          "reference": "https://www.assistant-ui.com/docs",
+          "result": "Native tool-call identity, action dispatch, message grouping and recorded interaction values; existing UI components remain the presentation authority."
+        },
+        {
+          "name": "OpenAI Agents API session items and required actions",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
+          "result": "Use provider turn/call IDs, pending requests, sign-in request/result history, and artifact identities; do not invent historical grants or duplicate tool execution."
+        }
+      ],
+      "ownership": "Application projects native required actions and saved items, retaining current main's routine approval path and native MCP v2 result parsing.",
+      "replacementImpact": "No new tool endpoint or execution path. Existing native result POST remains unchanged. No credential values in the historical projection.",
+      "authorization": "Owner explicitly requested #56 remaining implementation using minimal native connectors and removal of superseded paths on December 9."
+    },
+    {
+      "id": "existing-colleague-receipt-read-dec9",
+      "title": "Read existing coworker delivery receipts for presentation",
+      "owner": "business",
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Read-only scoped join over current main's #60 work_requests receipt rows and native item IDs. No new table, queue, transport or write path."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "1714f29c4ff12fff98af3b86872695293716a2d3b56e47043c8c210db73d8170",
+          "after": "b384433dcdfce6286bc39ec27b6ed590a5298ad5aa26f949d892ab883c99f1cf"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "d6eb4bb0402ac0ecad2ee5f2df916064ed404ffd8b3689409cf98dee83563a7c",
+          "after": "cc28b5a7551857289f0d85086e0d3d6f6e4491f0d02b0875b8db77f42ab83098"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "0843877a7681aac0492a5be5d11b92b5558e8892cf6d61a32aa0f96652565524",
+          "after": "9b88e2ccbe2903a4e0e2ab035ef669b843f6cb2ff1c427236ef2b679a35ac6cb"
+        }
+      ],
+      "necessity": "Verified employee attribution needs the authoritative #60 delivered native item ID and request ID, rather than trusting arbitrary transcript text.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI managed session items",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Native item IDs identify delivered messages; existing business receipt binds them to verified sender and recipient. Provider transcript alone does not establish this authorization relationship."
+        }
+      ],
+      "ownership": "Business owns the existing receipt rows; application owns read projection only. #60/#70 owns coworker transport and receipt lifecycle.",
+      "replacementImpact": "Current main already contains the receipt schema; no parallel storage or transport; additional PostgreSQL assertions use existing native delivery journey.",
+      "authorization": "Owner explicitly requested #56 remaining implementation using minimal native connectors and removal of superseded paths on December 9."
+    },
+    {
+      "id": "owner-native-beam-and-transport-verification-dec9",
+      "title": "Capture active beam frames and verify existing coworker receipt boundary",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Existing disposable native session and browser journeys retain main's final-response and exact-once transport assertions. Capture active motionpath frames at separated phases, reduced motion and final idle state. Signed-webhook fixture holds dispatch until the acknowledged owner page disconnects, then checks actual result. CI includes both existing screenshot/result directories. No production runtime configuration or effect. Include the shipped beam journey explicitly in the WebKit invocation; isolate evidence outside .next so subsequent Next builds cannot erase earlier browser captures.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Capture two active beam frames at distinct offsets, verify reduced motion and actual final reply, preserve 202 acknowledgement and native child count."
+        },
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Test-only disconnect barrier records actual owner page disconnect before signed webhook."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Existing PostgreSQL native delivery journey asserts outgoing/incoming receipt projection with exact item, wrong session and wrong owner negative controls."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Execute actual beam journey on desktop Chromium, mobile Chromium and iPhone-profile WebKit. Preserve all per-invocation traces and running/idle screenshots outside Next.js build output."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Run 48381972163 exposed desktop-only sidebar sign-in readiness and drawer double-open. Wait for actual visible authenticated composer plus attached data, then exercise mobile dialog open, close, restored focus and navigation. Preserve approve/deny native result assertions and enforce single approval controls."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Native MCP fixture isError result, failed-tool label and no false delivery uncertainty, including after reload. Previous run 48392547575 passed 41 desktop/mobile tests, 5 WebKit tests, 2 on-demand tests and both beam motion modes across all three browsers."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Rebased onto #55 main d2f2d0d3: preserve shared requiredActions in workforce, #55 owner mutation tests, WebKit pause and prompt cancellation, profile certainty, stable account.fetch. No duplicate required-action projection. Exact rebased CI required because shared runtime changed."
+        },
+        {
+          "path": ".github/workflows/development-verification.yml",
+          "observation": "Rebase onto live main 0cf23315: preserve merged parallel independent browser suites; add shipped beam to existing WebKit grep and include legacy trace directory in artifact upload. No pipeline redesign; runtime blobs identical to d055a39. Exact architecture inventory from 48401017317 resolves stale shared interface hashes."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Browser fixture exercises unresolved, submitted and cancelled native sign-in items and verifies status after reload without exposing credential fields. Prior a5eaeb09 deterministic, all browser suites, Linux and Windows checks passed; macOS jobs were cancelled before any runner was assigned."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "5e521004862c4606937e2083a69d272a9f3c0a8e8d7b9b6f97a3038be8d6c9e4",
+          "after": "b408a69ae578f8fb5cdb2d9e23c1d8e6159e2f3918d2603f327ffdb0ba395a6a"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "d93a730ce31e46d42365a5838ea0327864399f21d3de713dd3a75a4d6ce191e7",
+          "after": "e0c029c3732abf8921aa9c93f0c4341800436e71abf646d233de6ddf18678b41"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "e2472bc2b2abe61ea8450506ae31b23c8c91b02d7bd0850e20ebb6255075b78e",
+          "after": "635d45551145ebf25aeace38bd0135a6cacb373348cacb76caf63edf2540ad52"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "9e9df04cb1204371aee08f5fc0744cc9486427e23ebffbf032e01a5d8be8ec62",
+          "after": "04603a57879fcd56d37c65ce4d5ae176aa55d7765c0708a480a68f61fefdc82b"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "243fd3ac6746e63355c54471263360630fac64cfb1e84988afddb1bc706ca66c",
+          "after": "bf1a74527fb621f11b0b1582c05f8737fa6f26177869c379f82a3175c28cf410"
+        }
+      ]
+    },
+    {
+      "id": "presentation-work-activity-order-consolidated-dec9",
+      "title": "Consolidate #68 native activity ordering into #70",
+      "owner": "presentation",
+      "disposition": "non-material",
+      "rationale": "Owner-directed consolidation. Retain the current main shared owner-decision projection from #55 and #56; sort a copy of existing native timestamps using JavaScript toSorted. No new runtime or test pipeline.",
+      "evidence": [
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "The former catalog-order iteration is replaced in the existing Work projection."
+        },
+        {
+          "path": "src/presentation/work.test.tsx",
+          "observation": "Preserved #68 mixed-employee/session regression. Previous head passed deterministic CI and independent review; consolidated head requires fresh CI."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "05aa0793da6515333bd67c9a675eb88e594f3fbf65ec8e14152f398afdf2d2f5",
+          "after": "9400e52533a3aa76644455485d53c0c15350925c5be572751bcfd5cc3e92ec57"
+        },
+        {
+          "id": "artifact:src/presentation/work.test.tsx",
+          "before": null,
+          "after": "05cc82307f35b0af70ca5fea281f2f3ee52ecfbe8c66cc3b5eaf6530ae6e6642"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "fa254499f61a27d39879365c4c1df48970d82788f7acbcead48c98dffd3234bf",
+          "after": "81b992f36babd6cdd72ef16d732d2446aa5ff25601ecdae224ef53a4c31112bb"
+        }
+      ]
+    },
+    {
+      "id": "workforce-reliability-consolidated-handoff-dec9",
+      "title": "Record the owner audit implementation handoff",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Documentation only; no new runtime authority, service, dependency or contract. The reported native outcomes are historical evidence, not a completed correction.",
+      "evidence": [
+        {
+          "path": "docs/native-workforce-reliability-cost-handoff.md",
+          "observation": "Preserve original #70 handoff, scope and verification limitations while consolidating #68."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/native-workforce-reliability-cost-handoff.md",
+          "before": null,
+          "after": "f3e5d26d329202d0155df308c4a309daf0db0dc67f8a78fbc10a41aeab171244"
+        },
+        {
+          "id": "architecture-proposal:docs/native-workforce-reliability-cost-handoff.md",
+          "before": null,
+          "after": "f3e5d26d329202d0155df308c4a309daf0db0dc67f8a78fbc10a41aeab171244"
+        }
+      ]
     }
   ]
 }

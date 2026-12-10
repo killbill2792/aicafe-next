@@ -21,10 +21,15 @@ export function useWorkRows() {
       : p.kind === "approval" ? "Waiting for your approval to continue" : "Waiting for your answer";
     rows.push({ key: "p" + pendingKey(p), s: "needs", title: pendingTitle(p), why, side: "", employeeId: p.employeeId, open: () => nav.go({ name: "thread", id: p.conversationId }) });
   }
-  for (const c of data.conversations) {
+  // Work spans employees and session types; the shared catalog order is not recency.
+  for (const c of data.conversations.toSorted((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0))) {
+    // The shared decision list alone identifies owner-required actions.
+    // Session requires_action also covers non-human work such as environments.
+    const waiting = [...actionable, ...pausedDecisions].some(p => p.conversationId === c.id);
+    if (c.status === "requires_action" && waiting) continue;
     if (c.status === "in_progress" || c.status === "requires_action") {
-      rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Waiting for you" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
-    } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs && !data.pending.some((p) => p.conversationId === c.id)) {
+      rows.push({ key: "c" + c.id, s: "progress", title: data.titleOf(c), why: c.status === "requires_action" ? "Required step pending" : "Working now", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
+    } else if (c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < weekMs && !waiting) {
       rows.push({ key: "d" + c.id, s: "done", title: data.titleOf(c), why: c.status === "failed" ? "Stopped with a problem" : c.status === "budget_reached" ? "Spending limit reached" : c.status === "idle" ? "Idle · review results" : "Review conversation", side: relativeTime(c.lastActiveAt), employeeId: c.employee.id, open: () => nav.go({ name: "thread", id: c.id }) });
     }
   }
@@ -123,10 +128,12 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
   async function run(label: string, init: RequestInit & { json?: unknown }) {
     setBusy(true);
     try {
-      await data.mutate(path, init);
+      await data.changeRoutine(employeeId, routineId, init);
       nav.toast(label);
+      return true;
     } catch (error) {
       nav.toast(error instanceof Error ? error.message : "That didn't work. Try again.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -165,7 +172,7 @@ export function RoutineDetail({ employeeId, routineId }: { employeeId: string; r
           ? <button className="btn" disabled={busy} onClick={() => run("Routine resumed", { method: "PATCH", json: { operation: "resume" } })}><Icon n="play" sm />Resume</button>
           : routine.status === "active" ? <button className="btn" disabled={busy} onClick={() => run("Paused. Future scheduled deliveries are on hold.", { method: "PATCH", json: { operation: "pause" } })}><Icon n="pause" sm />Pause</button> : null}
         {confirm
-          ? <><button className="btn danger sm" disabled={busy} onClick={async () => { await run("Routine deleted", { method: "DELETE" }); nav.openPanel(null); }}>Delete routine</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></>
+          ? <><button className="btn danger sm" disabled={busy} onClick={async () => { if (await run("Routine deleted", { method: "DELETE" })) nav.openPanel(null); }}>Delete routine</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></>
           : <button className="btn danger ghost" onClick={() => setConfirm(true)}>Delete</button>}
       </div>
       {routine.status !== "completed" && routine.instructions !== undefined && (

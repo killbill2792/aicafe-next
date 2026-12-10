@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useOptimistic, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Workspace, type Account, type AuthActions, type OwnerSession } from "../src/presentation/workspace";
 import { auth, authorizedFetch } from "./session";
@@ -16,23 +16,20 @@ function preferencesOf(user: User | null): Preferences {
 /** Connects Supabase Auth to the owner workspace presentation. */
 export function OwnerApp() {
   const [user, setUser] = useState<User | null>(null);
+  // Supabase owns saved metadata; React supplies only the pending visual preference.
+  const [preferences, showPreferences] = useOptimistic(preferencesOf(user), (current, change: Preferences) => ({ ...current, ...change }));
   const [status, setStatus] = useState<"loading" | "signed-out" | "recovery" | "signed-in" | "unconfigured">(auth ? "loading" : "unconfigured");
 
   useEffect(() => {
     if (!auth) return;
-    let live = true;
-    auth.getSession().then(({ data }) => {
-      if (!live) return;
-      setUser(data.session?.user ?? null);
-      setStatus((current) => current === "recovery" ? current : data.session ? "signed-in" : "signed-out");
-    });
+    // Native INITIAL_SESSION and subsequent Auth events are the single account projection.
     const { data } = auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
       if (event === "PASSWORD_RECOVERY") setStatus("recovery");
-      else if (event === "SIGNED_OUT") setStatus("signed-out");
+      else if (event === "SIGNED_OUT" || (event === "INITIAL_SESSION" && !session)) setStatus("signed-out");
       else if (session) setStatus((current) => current === "recovery" && event !== "USER_UPDATED" ? current : "signed-in");
     });
-    return () => { live = false; data.subscription.unsubscribe(); };
+    return () => data.subscription.unsubscribe();
   }, []);
 
   const actions: AuthActions = useMemo(() => ({
@@ -57,11 +54,12 @@ export function OwnerApp() {
     const client = auth;
     const account: Account = {
       email: user.email ?? null,
-      preferences: preferencesOf(user),
+      preferences,
       savePreferences: async (change) => {
-        const { data, error } = await client.updateUser({ data: { [preferenceKey]: { ...preferencesOf(user), ...change } } });
+        showPreferences(change);
+        const { error } = await client.updateUser({ data: { [preferenceKey]: { ...preferencesOf(user), ...change } } });
         if (error) throw error;
-        if (data.user) setUser(data.user);
+        // USER_UPDATED is delivered through the existing Auth subscription.
       },
       updatePassword: async (password) => {
         const { error } = await client.updateUser({ password });
@@ -71,7 +69,7 @@ export function OwnerApp() {
       fetch: authorizedFetch,
     };
     return { status: "signed-in", account };
-  }, [status, user]);
+  }, [status, user, preferences, showPreferences]);
 
   return <Workspace session={session} auth={actions} />;
 }
