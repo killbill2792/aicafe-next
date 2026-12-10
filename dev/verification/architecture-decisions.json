@@ -13110,55 +13110,153 @@
       ]
     },
     {
-      "id": "nm-architecture-proposal-docs-intelligence-layer-plan-md-dec10-learning-gap",
-      "title": "Plan: Phase 5 learning gap and unbiased acceptance protocol",
+      "id": "learning-loop-auto-recall-dec11",
+      "title": "Automatic recall with trust labels, knowledge learning state and a nightly native learning review",
+      "owner": "application",
+      "necessity": "Unbiased live production test (Dec 10): an employee saved a casually mentioned café fact to cafe_knowledge unprompted, but fresh chats with two employees never recalled it; recall depended on the model choosing to search (2 of 4 runs). A pre-implementation A/B in production with the stored knowledge added to the turn made both runs use it and cut tool calls (19 to 11, 6 to 2). Learning also had no outcome signal, no consolidation and no way of working that improves.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native memory tool",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Reviewed Dec 11 in pinned SDK 7.71.0: memory is a pull-only tool with optional instructions; it cannot place notes in context. Kept as the employee's store; the application reads its notes (memoryStores.notes) into the working context."
+        },
+        {
+          "name": "OpenAI cookbook: context personalization with long-term memory",
+          "reference": "https://developers.openai.com/cookbook/examples/agents_sdk/context_personalization",
+          "result": "Adopted pattern: the application injects distilled state at run start. Implemented through native session instructions, which are set at creation."
+        },
+        {
+          "name": "OpenAI native automations",
+          "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/automations/automations.ts",
+          "result": "Adopted: the nightly learning review is a second periodic automation on the existing standing session, created, paused and resumed by the existing routine path. No new scheduler or cron."
+        },
+        {
+          "name": "Letta sleep-time consolidation and Claude memory tool",
+          "reference": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool",
+          "result": "Reference patterns for checking memory before work and background consolidation; same behaviour achieved with the OpenAI runtime fixed by AGENTS.md."
+        },
+        {
+          "name": "Agentic Context Engineering (ICLR 2026)",
+          "reference": "https://arxiv.org/html/2510.04618v3",
+          "result": "Adopted incremental playbook entries rather than rewriting context, to avoid context collapse."
+        }
+      ],
+      "ownership": "Business database owns knowledge kind, trust status and role with immutable revisions. Application assembles the working context and binds routines. Provider owns memory storage, sessions and scheduling. Git owns the learning guidance.",
+      "replacementImpact": "Additive migration (three columns with defaults; owner rows set confirmed); no table, service, dependency or paid infrastructure. effectiveFrom now also accepts a date. The experiential-learning guidance drops the statement that no learning workflow is needed. Working context is read-only and failure-tolerant. The standing-routine resume path now covers both routines.",
+      "authorization": "Owner directive in session Dec 11: add background save and learn-by-showing to the plan and complete the implementation end to end with native capabilities.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Working context: own notes first, role playbooks and confirmed entries before proposals, contradictions and conflicts labelled, other roles excluded, budget enforced, empty when nothing is stored."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: defaults (fact, proposed), owner correction confirmed, decision with role and date-only start revised to confirmed, invalid status rejected; each standing session has daily and learning routines paused and resumed together."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Real app build: a replacement employee's first session auto-loads a colleague's shared lesson with its trust label and not the predecessor's private note."
+        }
+      ],
+      "changes": [
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "57890d41035557c21477f4e7af49e7972a7e35c49b39b7124aded42d45fda627",
+          "after": "c1c247360953ed7805107a93978a2fc3045f532f2d1b8de57a1a7e402743f8d8"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "12d3c9d2d8d8e14ae110334738df267e6105f472ae66774b5b05d80f9fa8dc31",
+          "after": "660996681efa60a74be0b2b610d46422c4b1040c20c78b90431f3bf518f09a66"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "344db28f26280f762c9a7fd2e3f90e583a99240a0039352a5dd08627a10ef853",
+          "after": "23ec67ed35e9998264c0bf5c539ad239fd2865173d2a98e3359a40bfc9a3399e"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "de37fb798cf4b292bf868ebbe466e9f357bd68e941c79bda1e93cf5d8dd2249a",
+          "after": "4fc344c97edfc8f07acd731977cb3a0eedd4c1e3d4949f21f4b81f233b24cd0d"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "c5eafc6530159846d2582da56c08c014b6ce73eee785907047d5e831597cf50b",
+          "after": "8bad4d3830f922f4cb4079f88336050711cbacf8843aaa7c143461203f788a94"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "a23d58b5e5345620560540a1a25071d2df8a3c598b5cb7478cc41d7d33d2a570",
+          "after": "c718cde9e94f953edc12189d9a4df5d00ac8350629705db874a4bf31f0a81d12"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "92da3ab78dd2d452a555f9ff933690c6c15241adc7af954bcf527e4e859ec7d8",
+          "after": "9c9bbf1f884ebcb62398e466a1c0a94d252d237d61a12f091e6db2e4bbeecbfd"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "915e7d5fd420e4c895c34b983152a3bf7efd60600d68a71cd051cf69066c77af",
+          "after": "8c92bfb48a6c0fe4cafd6b15eee16c1b05be1649ddc72d08a822ef117a20f9e7"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261211000000_cafe_knowledge_learning_state.sql",
+          "before": null,
+          "after": "1d1ad0760573394707ca405c034518997e7c7cbeb57ace6c398ba821ce364b40"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261211000000_cafe_knowledge_learning_state.sql",
+          "before": null,
+          "after": "1d1ad0760573394707ca405c034518997e7c7cbeb57ace6c398ba821ce364b40"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "cc620cd7d89226310b0705931b1c259588b70eccbcf0c55b9a29c38693e3df72",
+          "after": "2d53f0d8b43e3b0beed7f673d7e058530a83fc2272f70888f25aa06af372825b"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "41fd62e0bbc567d2878b23d8e241c7f66befde400187b9c1e8831a1fa7aefd8c",
+          "after": "355ed6ba341f4e99e559cd10e3b781ae78255fb3fc3283555d10d279b02d4b3c"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-architecture-proposal-dec11",
+      "title": "Supporting change for the Dec 11 learning loop: docs/intelligence-layer-plan.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Documentation of the Dec 10 live verification, the learning-gap analysis and the corrected acceptance protocol; no runtime, dependency, authority, service, protocol or public contract change.",
+      "rationale": "Tests, correction record and plan documentation for the Dec 11 learning-loop decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "docs/intelligence-layer-plan.md",
-          "observation": "Adds research comparison, Phase 5 direction and the corrected test protocol; proposal only."
+          "observation": "Aligned with docs/intelligence-layer-plan.md Phase 5."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "546546b3344e548efddf37814d85ee0238829756a7107b4df71179d0e8ab1195",
-          "after": "2ba8436ab6b6249454d44a84bc9a0bd14ff9b713dcb379fab25a6044d225c054"
+          "after": "8196102b39562ac235a64629f5d1d542b281052f0634f8a517245ba4bf7288a5"
         }
       ]
     },
     {
-      "id": "nm-artifact-docs-intelligence-layer-plan-md-dec10-learning-gap",
-      "title": "Plan document update after live verification",
+      "id": "nm-dev-verification-corrections-md-artifact-dec11",
+      "title": "Supporting change for the Dec 11 learning loop: dev/verification/CORRECTIONS.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Documentation of the Dec 10 live verification, the learning-gap analysis and the corrected acceptance protocol; no runtime, dependency, authority, service, protocol or public contract change.",
-      "evidence": [
-        {
-          "path": "docs/intelligence-layer-plan.md",
-          "observation": "Progress log and Phase 5 text."
-        }
-      ],
-      "changes": [
-        {
-          "id": "artifact:docs/intelligence-layer-plan.md",
-          "before": "546546b3344e548efddf37814d85ee0238829756a7107b4df71179d0e8ab1195",
-          "after": "2ba8436ab6b6249454d44a84bc9a0bd14ff9b713dcb379fab25a6044d225c054"
-        }
-      ]
-    },
-    {
-      "id": "nm-artifact-dev-verification-corrections-md-dec10-learning-gap",
-      "title": "Correction: leading intelligence acceptance tests",
-      "owner": "development",
-      "disposition": "non-material",
-      "rationale": "Documentation of the Dec 10 live verification, the learning-gap analysis and the corrected acceptance protocol; no runtime, dependency, authority, service, protocol or public contract change.",
+      "rationale": "Tests, correction record and plan documentation for the Dec 11 learning-loop decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "dev/verification/CORRECTIONS.md",
-          "observation": "One sanitized correction row with live evidence."
+          "observation": "Aligned with docs/intelligence-layer-plan.md Phase 5."
         }
       ],
       "changes": [
@@ -13166,6 +13264,86 @@
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "120928b2d083bbc7b07ee48c5cd70500f3c0f5d225ea39a961d2c562437623d4",
           "after": "d7cc50f01c213f8099aaa0d1c223c163028a54abf12cd47173ca49ca025efb1c"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-artifact-dec11",
+      "title": "Supporting change for the Dec 11 learning loop: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, correction record and plan documentation for the Dec 11 learning-loop decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md Phase 5."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "546546b3344e548efddf37814d85ee0238829756a7107b4df71179d0e8ab1195",
+          "after": "8196102b39562ac235a64629f5d1d542b281052f0634f8a517245ba4bf7288a5"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec11",
+      "title": "Supporting change for the Dec 11 learning loop: lib/luna/workforce/native-skills.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, correction record and plan documentation for the Dec 11 learning-loop decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md Phase 5."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "a85a5afa28c9a5d157c375c2feb54bc8c6767c4c6e9609d00c217d8b78577cfc",
+          "after": "7fce894d7e1d5464675cd330e75a04e5ae15e19d4ca562daffcc58f4c7ecda6e"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec11",
+      "title": "Supporting change for the Dec 11 learning loop: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, correction record and plan documentation for the Dec 11 learning-loop decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md Phase 5."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "4d5dbd2d3ffc3dbfa7ccccb97946a22acdbc9cf3a8bf4d5f326fe4a093f24532",
+          "after": "d0f6f3a3701763043b23858cc85b5bf5753cd87494a1318d088ad5f213b323b5"
+        }
+      ]
+    },
+    {
+      "id": "nm-tests-cognitive-learning-disposable-learning-cjs-artifact-dec11",
+      "title": "Supporting change for the Dec 11 learning loop: tests/cognitive-learning/disposable-learning.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, correction record and plan documentation for the Dec 11 learning-loop decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Aligned with docs/intelligence-layer-plan.md Phase 5."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "1af16847534f61982ab11c7314e2693dcd601c44d5cfe919d6f9bb620a66a73b",
+          "after": "14e58087102d25941297468cddaafa1b4bfb576c310a2b05298cd7612c6ddcd5"
         }
       ]
     }

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { expect, it } from "vitest";
 import { ManagedAgents } from "../../../src/ai/managed-agents";
-import { professionalGuidance, universalReference } from "../../../src/application/workforce";
+import { professionalGuidance, universalReference, workingContext, workingContextHeader } from "../../../src/application/workforce";
 import { createHash } from "node:crypto";
 
 
@@ -54,7 +54,7 @@ it("preserves explicitly configured native memory and history stores across fres
 
 it("places the exact reviewed professional guidance files in every employee session's instructions", () => {
   const hashes: Record<string,string> = {
-    "cafe-experiential-learning/SKILL.md": "593f3a92161ad441523aab8fc13d5cce2514c7b8ed1ab5a50d49125cd34fe68a",
+    "cafe-experiential-learning/SKILL.md": "971ebc0e31e25084da2773ee9712d28624a3f54cab8fea2a29f0e4183748d890",
     "cafe-finance/SKILL.md": "2384b5e144c702c6ef71d6beb067a8419ac2bde4c2fd7807ee2fd58bb6512a1e",
     "cafe-general-management/SKILL.md": "1f9becef5b030d78b6ee62c53e7d171737ef3902e3bbc5d34cf67e0406a0d54e",
     "cafe-operations/SKILL.md": "f28e5a7af35704718a0bdb3675957ac58811c338dff9a5dbad5e88c87b1d597f",
@@ -86,4 +86,34 @@ it("searches the versioned universal references with their source, including lin
   expect(universalReference({ search: "menu engineering" })[0].source).toBe("skills/workforce/cafe-operations/references/cafe-activities-and-methods.md");
   expect(universalReference({ search: "no-such-café-term" })).toEqual([]);
   expect(() => universalReference({})).toThrow();
+});
+
+it("auto-loads own notes and role-applicable café knowledge, labelled, trusted first and within budget", () => {
+  const now = Date.parse("2026-12-11T12:00:00Z");
+  const entry = (over: Partial<Parameters<typeof workingContext>[1][number]>) => ({
+    kind: "fact" as const, status: "proposed" as const, role: null, author: "employee" as const,
+    subject: "subject", lesson: "lesson", source: "source", recorded_at: "2026-12-10T12:00:00Z", ...over,
+  });
+  const context = workingContext(
+    [{ path: "prefs.md", content: "Owner prefers short summaries", updated_at: now / 1000 }],
+    [
+      entry({ subject: "Bank timing", lesson: "Deposits post two business days late" }),
+      entry({ subject: "Supplier", lesson: "Milk arrives Tuesdays", status: "confirmed", author: "owner" }),
+      entry({ subject: "Old price", lesson: "Oat milk was $4", status: "contradicted", competing_evidence: true }),
+      entry({ subject: "Weekly post", lesson: "Draft, get approval, post", kind: "playbook", role: "Growth and Marketing Manager" }),
+      entry({ subject: "Close", lesson: "Count drawer at 3pm", kind: "playbook", role: "Finance Manager", status: "confirmed" }),
+    ], "finance manager", now);
+  const lines = context.split("\n");
+  expect(lines[0]).toBe(workingContextHeader);
+  expect(lines[1]).toBe("- [your note prefs.md, updated today] Owner prefers short summaries");
+  expect(lines[2]).toMatch(/^- \[playbook for Finance Manager, confirmed, recorded by an employee, 1 day ago\] Close: Count drawer at 3pm/);
+  expect(lines[3]).toMatch(/^- \[fact, confirmed, from the owner, 1 day ago\] Supplier:/);
+  expect(lines[4]).toMatch(/^- \[fact, proposed, recorded by an employee, 1 day ago\] Bank timing: Deposits post two business days late \(source: source\)$/);
+  expect(lines[5]).toMatch(/contradicted.*conflicting evidence exists\] Old price/);
+  expect(context).not.toContain("Weekly post");
+  const small = workingContext([], [entry({ lesson: "a".repeat(400) }), entry({ lesson: "b".repeat(400) })], "Finance Manager", now, workingContextHeader.length + 600);
+  expect(small).toContain("a".repeat(400));
+  expect(small).not.toContain("b".repeat(400));
+  expect(small.endsWith("(1 more entries are not shown; search your notes or cafe_knowledge for them.)")).toBe(true);
+  expect(workingContext([], [], "Finance Manager", now)).toBe("");
 });

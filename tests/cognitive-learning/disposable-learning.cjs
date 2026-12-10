@@ -159,6 +159,11 @@ async function main() {
     // A replacement employee starts with its own empty memory but finds shared café knowledge.
     const replacement=await owner("/api/workforce","POST",{id:randomUUID(),name:"Synthetic replacement",role:worker.role,objectives:"Continue authorized cafe work.",autonomous:true});
     const e=await fresh(replacement,"Synthetic replacement recall");
+    // Auto-load: the replacement's new session starts with the shared lesson in its working context,
+    // labelled with its trust, while the predecessor's private memory stays out.
+    assert.match(e.agent.instructions,/Working context, loaded automatically/);
+    assert.match(e.agent.instructions,/\[fact, proposed, recorded by an employee, [^\]]+\] synthetic:receiving: Count oat milk cartons at delivery/);
+    assert.ok(!e.agent.instructions.includes(privateContent),"A predecessor's private note is not auto-loaded");
     assert.notEqual(notesId(e),mem);
     assert.notEqual(historyId(e),personal);
     assert.ok(!(await visible(replacement)).some(n=>n.id===note.id));
