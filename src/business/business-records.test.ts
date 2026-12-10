@@ -634,6 +634,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(3,"revise_cafe_knowledge",{ id: roleBound, revision: 1 })).toMatchObject({ revision: 2 });
     expect((await admin.query("select kind,status,role,retired,lesson from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,roleBound])).rows)
       .toEqual([1,2].map(n => ({ kind:"playbook", status:"proposed", role:"Operations", retired: n === 2, lesson: decided.lesson })));
+    // A retired proposition reads as withdrawn on a targeted lookup (any-word search included),
+    // not as unknown, so it is not re-learned under a new title; listings stay active-only.
+    const lookups = [{ subject: decided.subject }, { search: "synthetic stock or unrelatedword" }];
+    for (const lookup of lookups) {
+      const found = await call(3,"cafe_knowledge",lookup) as Array<{ id: string; retired: boolean; competing_evidence: boolean }>;
+      expect(found.find(k => k.id === roleBound)).toMatchObject({ retired: true });
+      expect(found.find(k => k.id === decision)).toMatchObject({ retired: false, competing_evidence: false });
+    }
+    expect((await call(3,"cafe_knowledge",{}) as Array<{ id: string }>).some(k => k.id === roleBound)).toBe(false);
     expect((await admin.query("select status from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 and revision=2",[businessId,record])).rows)
       .toEqual([{status:"confirmed"}]);
     const grants = await admin.query("select has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','select,insert') as access, has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','update,delete') as mutation, has_table_privilege('aicafe_fixture_read','aicafe_workforce.cafe_knowledge','select') as reader");
@@ -732,7 +741,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({id:laborId,revision:2,retired:true,author:"owner",contributor_id:ids[1],links:laborLinks});
     } finally { retirementAuthorization.mockRestore(); }
-    expect(await call(3,"cafe_knowledge",{reference:laborRef})).toEqual([]);
+    // The current lookup reports the withdrawal (historical content was already readable via asOf).
+    expect(await call(3,"cafe_knowledge",{reference:laborRef})).toMatchObject([{id:laborId,revision:2,retired:true}]);
     expect(await call(3,"cafe_knowledge",{reference:laborRef,asOf:query.asOf})).toMatchObject([{id:laborId,revision:1,links:laborLinks}]);
     expect(await call(1,"remember_cafe_knowledge",{id:laborId,subject:"synthetic:worked-hour-productivity",
       topic:"Demand and labor",lesson:"Use actual worked hours and aligned sales, not scheduled hours",

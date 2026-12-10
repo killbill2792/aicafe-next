@@ -91,7 +91,7 @@ it("searches the versioned universal references with their source, including lin
 it("auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget", () => {
   const now = Date.parse("2026-12-11T12:00:00Z");
   const entry = (over: Record<string, unknown>) => ({
-    id: "k", revision: 1, kind: "fact" as const, status: "proposed" as const, role: null as string | null, author: "employee",
+    id: String(over.subject ?? "subject"), revision: 1, kind: "fact" as const, status: "proposed" as const, role: null as string | null, author: "employee",
     subject: "subject", topic: "general", lesson: "lesson", source: "source", recorded_at: "2026-12-10T12:00:00Z",
     competing_evidence: false, ...over,
   });
@@ -111,6 +111,12 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   expect(lines.slice(2).map(line => JSON.parse(line.replace("- café knowledge: ", ""))))
     .toEqual([records[4], records[1], records[0], records[2]]);
   expect(context).not.toContain("Weekly post");
+  // What the session is about comes first, in cafe_knowledge's own ranked order, without duplicates;
+  // a relevant playbook for another role is still excluded.
+  const freezer = entry({ subject: "Freezer", lesson: "Off Friday 7-11am", status: "proposed" });
+  const ranked = workingContext([], [...records, freezer], "Finance Manager", now, 12_000, [], [freezer, records[3]]);
+  const order = ranked.split("\n").slice(1).map(line => JSON.parse(line.replace("- café knowledge: ", "")).subject);
+  expect(order).toEqual(["Freezer", "Close", "Supplier", "Bank timing", "Old price"]);
   const small = workingContext([], [entry({ lesson: "a".repeat(400) }), entry({ lesson: "b".repeat(400) })], "Finance Manager", now,
     workingContextHeader.length + 1100);
   expect(small).toContain("a".repeat(400));

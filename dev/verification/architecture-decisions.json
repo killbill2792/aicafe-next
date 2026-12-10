@@ -13346,6 +13346,195 @@
           "after": "ba398b93798b3bc8380818c5d5507405d7fd8e3001d3b41cad07d4ad65e39436"
         }
       ]
+    },
+    {
+      "id": "recall-relevance-and-visible-retirement-dec11",
+      "title": "Rank automatic recall by the session's request and keep retirements visible on targeted lookups",
+      "owner": "application",
+      "necessity": "Unbiased live production tests after #89: with 40 unrelated confirmed facts, a relevant proposed decision was crowded out of automatic recall because recall ordered by trust, not by what the session is about; and an employee re-learned a retired fact from its own history three times under three titles because retired knowledge was indistinguishable from unknown.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native memory tool",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Reviewed Dec 11 in pinned SDK 7.71.0: memory is a pull-only tool with optional instructions; it cannot place notes in context. Kept as the employee's store; the application reads its notes (memoryStores.notes) into the working context."
+        },
+        {
+          "name": "OpenAI cookbook: context personalization with long-term memory",
+          "reference": "https://developers.openai.com/cookbook/examples/agents_sdk/context_personalization",
+          "result": "Adopted pattern: the application injects distilled state at run start. Implemented through native session instructions, which are set at creation."
+        },
+        {
+          "name": "OpenAI native automations",
+          "reference": "https://github.com/openai/openai-node/blob/v7.65.0/src/resources/beta/agents/automations/automations.ts",
+          "result": "Adopted: the nightly learning review is a second periodic automation on the existing standing session, created, paused and resumed by the existing routine path. No new scheduler or cron."
+        },
+        {
+          "name": "Letta sleep-time consolidation and Claude memory tool",
+          "reference": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool",
+          "result": "Reference patterns for checking memory before work and background consolidation; same behaviour achieved with the OpenAI runtime fixed by AGENTS.md."
+        },
+        {
+          "name": "Agentic Context Engineering (ICLR 2026)",
+          "reference": "https://arxiv.org/html/2510.04618v3",
+          "result": "Adopted incremental playbook entries rather than rewriting context, to avoid context collapse."
+        }
+      ],
+      "ownership": "Business database owns knowledge, retirement and ranked lexical search (unchanged query language). Application passes the session's opening request to that search and puts its results first in the working context. A targeted lookup returns matching retired entries flagged retired; unfiltered listings stay active-only; competing and owner evidence count only active entries.",
+      "replacementImpact": "No migration, table, service or dependency. Behaviour change: subject, search and reference lookups now include matching retired entries marked retired:true (historical content was already readable through asOf). Tool descriptions state this factually, with no workflow instruction (AGENTS.md); the #89 revise description is corrected to the same standard.",
+      "authorization": "Owner directive Dec 10/11: fix the recall-relevance and resurrection gaps at the root cause without breaking working behaviour.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Working context puts the session's relevant records first in search order, without duplicates, still excluding other roles' playbooks."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: subject and any-word search lookups return a retired entry marked retired and an active one without false competing evidence; an unfiltered listing excludes it; a retired linked record reads as retired on reference lookup."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "87ae8bb91d2771dc609de4ce627cb304124992cc89878539e9359e3aa3398acc",
+          "after": "460df3519977aa9c4e0bc564e2bcd194e171661e14764094578f5d7619bdbc0d"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "628b253454202a93a173c795c2953de37a0812cdb33f63ef44f118a0230f04a5",
+          "after": "7aa33eb09eaa63af849d60a6c1d7ca4b7c3a68e6e79d99d19769ffeef0dd4bcb"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "a278ea749b42c74bcec003fbcf993db291162629f601fb423fb84c1b38cce20d",
+          "after": "8f63a35f0fb433df0430886d5f54c9c45ff3ede1e1c50aa48963f0297a5026ee"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "c1c247360953ed7805107a93978a2fc3045f532f2d1b8de57a1a7e402743f8d8",
+          "after": "7e63d08a18505f50e55aba8bb3b4d22a778aa33cb65a751dca0cc6ab2639c480"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "df7a714928ff8f95197be5a7f09a753e3fa78479af333717a2cf4926fd3b3827",
+          "after": "895e66c43e9e577458a6b82c9d694caeb387a6f33baa769c296f7f4cf4296816"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "5a046af08a53bd4d8f1d751f0acaa228d3a603e1467cbf66ea44e028be416690",
+          "after": "f353ea251a0d8de635249cd42e39fa76de837dc06fe92aa8acc26fa950d8706b"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "845a6a31f4c4339391d4f6e2b0c833a9c10cc798059832f4fde4b66fdaaa3e00",
+          "after": "5483357918977946c7c543b5ffa0c37216e4bf510ce76a27e040611c6336d1a1"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-architecture-proposal-dec11b",
+      "title": "Supporting change for recall relevance and visible retirement: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests and plan documentation aligned with recall-relevance-and-visible-retirement-dec11; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "1126e4a7cfbc48aaa698fd0c9aae0c1f61e2bdc4d7f5a15e56f10c5fac9837bc",
+          "after": "bfde6f6b5bd1689ea0d30ddd1b7e4b41429bb2442829492e239cd9c8fe02208e"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-artifact-dec11b",
+      "title": "Supporting change for recall relevance and visible retirement: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests and plan documentation aligned with recall-relevance-and-visible-retirement-dec11; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "1126e4a7cfbc48aaa698fd0c9aae0c1f61e2bdc4d7f5a15e56f10c5fac9837bc",
+          "after": "bfde6f6b5bd1689ea0d30ddd1b7e4b41429bb2442829492e239cd9c8fe02208e"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec11b",
+      "title": "Supporting change for recall relevance and visible retirement: lib/luna/workforce/native-skills.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests and plan documentation aligned with recall-relevance-and-visible-retirement-dec11; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "70eb83888dec18a24b60950906879e98ba138a6e400146e7e7ee2ae5f3b95858",
+          "after": "b4e52bca59362460fe3053fd246660913be09a1f868150d1c5152bd8833c788a"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec11b",
+      "title": "Supporting change for recall relevance and visible retirement: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests and plan documentation aligned with recall-relevance-and-visible-retirement-dec11; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "a53c8d3259b4da3769f16e3fd358300f57da0dd8e7c7d808b718d1ddd371a01b",
+          "after": "1330a98e8ae248952460a359c3c0fd8095e659fba27e5b376b874532431285ef"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11b",
+      "title": "Supporting change for recall relevance and visible retirement: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Correction log row for the factual tool-description rule; no runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Records the factual tool-description correction."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "fa750b3aaf2046d5960d2411d0675a0edc2e0c5737bbfb6781db198705c9637e",
+          "after": "1fe105380ca8b199b8e822f1ade03ca0ca83b3da21df7f199c0811962b3b9508"
+        }
+      ]
     }
   ]
 }
