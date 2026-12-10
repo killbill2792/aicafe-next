@@ -26,7 +26,7 @@
     "generative-frame": "0.0.12",
     "leaflet": "1.9.4",
     "lucide-react": "1.84.0",
-    "next": "16.4.6",
+    "next": "16.5.0",
     "openai": "7.71.0",
     "pg": "8.23.1",
     "radix-ui": "1.8.1",
