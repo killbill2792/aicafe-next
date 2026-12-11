@@ -280,7 +280,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           standing.set(auto.id, auto);
           return Response.json(auto);
         }
-        const standingMatch = /^\/v1\/agents\/automations\/(standing-\d+)(?:\/(pause|resume))?$/.exec(path);
+        const standingMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|leftover))(?:\/(pause|resume))?$/.exec(path);
         if (standingMatch) {
           const auto = standing.get(standingMatch[1]);
           if (!auto) return Response.json({error:{message:"not found"}},{status:404});
@@ -441,7 +441,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(standing.has(originalLearning.id)).toBe(false);
     expect(routineDeleted).toBe(true);
     expect([...standing.values()].filter(auto => auto.target.session_id === sessions[6].id).map(auto => auto.status)).toEqual(["active", "active"]);
+    // An interrupted cleanup or an older retired session is retried by the next owner activation.
+    const leftover = { id: "standing-leftover", type: "periodic", name: "Standing responsibilities", status: "paused", metadata: {}, expression: "0 9 * * *", timezone: "America/Los_Angeles",
+      target: { type: "existing_session", session_id: predecessor, instructions: "Review unresolved commitments" } };
+    standing.set(leftover.id, leftover);
     expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
+    expect(standing.has(leftover.id)).toBe(false);
     expect(sessions).toHaveLength(7);
     // An ordinary owner conversation uses the same employee's memory and history.
     const beforeShared = sessions.length;

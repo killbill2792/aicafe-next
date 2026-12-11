@@ -441,6 +441,7 @@ export class Workforce {
       }));
       if (!decision) throw conflict();
       if (!decision.replace) {
+        await this.deleteRetiredRoutines(owner, decision.current);
         await this.ensureStandingRoutine(owner, decision.current, true);
         return decision.current;
       }
@@ -464,19 +465,35 @@ export class Workforce {
       return this.store.providerReference(connection, current, "work_session_id", session.id);
     }));
     if (!updated) throw conflict();
-    // A routine cannot change its target session, so the predecessor's paused
-    // routines could never run again; delete them natively once the successor is recorded.
-    if (predecessor) {
-      const retired: string[] = [];
-      for await (const routine of this.agents.routines(predecessor)) {
-        if (routine.target.type === "existing_session" && routine.target.session_id === predecessor) retired.push(routine.id);
-      }
-      for (const routineId of retired) {
-        await this.agents.deleteRoutine(routineId).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
-      }
-    }
+    await this.deleteRetiredRoutines(owner, updated);
     await this.ensureStandingRoutine(owner, updated);
     return updated;
+  }
+
+  /** A routine cannot change its target session, and every routine targets the standing session
+   * (createRoutine), so one on any other work session can never run again. Owner activation deletes
+   * them natively, each under owner authority; a later activation retries an interrupted cleanup. */
+  private async deleteRetiredRoutines(owner: Owner, employee: Employee) {
+    const current = employee.work_session_id;
+    if (!employee.agent_id || !current) return;
+    const retired: string[] = [];
+    for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
+      if (session.metadata.kind !== "work" || session.id === current) continue;
+      for await (const routine of this.agents.routines(session.id)) {
+        if (routine.target.type === "existing_session" && routine.target.session_id === session.id) retired.push(routine.id);
+      }
+    }
+    if (!retired.length) return;
+    const done = await this.store.lock(employee.id, async connection => {
+      for (const routineId of retired) {
+        await this.withOwnerAuthority(connection, owner, async () => {
+          if ((await this.store.employee(owner, employee.id, connection))?.work_session_id !== current) throw conflict();
+          await this.agents.deleteRoutine(routineId).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
+        });
+      }
+      return true;
+    });
+    if (!done) throw conflict();
   }
 
   /** Bind the existing native scheduler to authorized standing-work activation.
