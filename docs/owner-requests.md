@@ -49,3 +49,7 @@ follow-ups. Recurring creation is no longer part of it, because it needs the own
 - "An unanswered prompt closes when its native turn ends." (turn-bound prompts)
 - Blocking `prompt_user` via `required_actions` and the separate `promptActions` projection.
 - Recurring creation inside `manage_routine` waiting as a blocking required action.
+
+## How employees find `prompt_user`
+
+`prompt_user` carries the full Assistant UI schema (about 40 KB), so it is deferred behind native `tool_search` (see docs/issue-21-token-usage-findings-dec8.md). Its upstream description says "Present a UI component to the user", which a search for "ask the owner" does not reach. The base coordination instruction in `src/application/workforce.ts` therefore names it, exactly as it names `message_coworker` for colleagues. Production evidence, Dec 11: with no name in the rule, no employee called it in natural tests; they messaged colleagues or assumed an owner decision (a raise amount).

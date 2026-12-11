@@ -15181,6 +15181,86 @@
           "after": "e9efeabfe595363d6fc24a1e5d78d85d4d93d130f402d050fd0442ca1aea8783"
         }
       ]
+    },
+    {
+      "id": "nm-docs-owner-requests-md-architecture-proposal-dec11g",
+      "title": "Name prompt_user in the owner routing rule: docs/owner-requests.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Instruction wording and documentation: the base coordination rule names the existing deferred prompt_user tool for owner requests, as it names message_coworker for colleagues. No dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "docs/owner-requests.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "3fe790490297d0a937cf66f238ec22f29c24d05d11789b071ed2db44de087b6e",
+          "after": "c95c41733fb21ed45ffcde78af06209683ce23c4a86c1978ac455b54c404ea82"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11g",
+      "title": "Name prompt_user in the owner routing rule: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Instruction wording and documentation: the base coordination rule names the existing deferred prompt_user tool for owner requests, as it names message_coworker for colleagues. No dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "9e0debfbd8f2a3b160ecf1698a60330f00b07c0dab6e60aa4766a160ebbb677b",
+          "after": "b8952288d3a03faa5e5de95125cef61317143ed81f9e49d3a9f52f05d8f731e5"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-owner-requests-md-artifact-dec11g",
+      "title": "Name prompt_user in the owner routing rule: docs/owner-requests.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Instruction wording and documentation: the base coordination rule names the existing deferred prompt_user tool for owner requests, as it names message_coworker for colleagues. No dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "docs/owner-requests.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "3fe790490297d0a937cf66f238ec22f29c24d05d11789b071ed2db44de087b6e",
+          "after": "c95c41733fb21ed45ffcde78af06209683ce23c4a86c1978ac455b54c404ea82"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec11g",
+      "title": "Name prompt_user in the owner routing rule: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Instruction wording and documentation: the base coordination rule names the existing deferred prompt_user tool for owner requests, as it names message_coworker for colleagues. No dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "3bed535d10d77b774b184dfb5b8e2ccb168d8e6a2cd5d8f758b0353bc3084179",
+          "after": "6b8fd2610b0edc711bf519952e2031a139079adde778a9c5cb1688fe1497ae80"
+        }
+      ]
     }
   ]
 }
