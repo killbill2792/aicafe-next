@@ -74,7 +74,8 @@
     "src/presentation/workspace.tsx",
     "src/application/generative-ui.ts",
     "src/integration/pos/source-sync.ts",
-    "src/integration/google-workspace.ts"
+    "src/integration/google-workspace.ts",
+    "src/integration/composio-instagram.ts"
   ],
   "connections": [
     {
@@ -196,6 +197,16 @@
       "identity": "Existing owner membership, signed short-lived consent state, Google verified subject and OpenAI Vault",
       "errors": "Provider consent or credential verification failure; no secret-bearing error returned",
       "replacementImpact": "OAuth or MCP provider changes stay in integration; existing owner/session lifecycle remains authoritative."
+    },
+    {
+      "from": "application",
+      "to": "src/integration/composio-instagram.ts",
+      "reason": "Use Composio managed OAuth link and native callback verifier for owner Instagram access, no Meta application.",
+      "inputs": "Server-derived workspace/owner authorization identity, native opaque connection reference, verifier session URI",
+      "outputs": "Hosted consent link and confirmed account status only",
+      "identity": "Existing owner auth and authorization version, Composio private account ownership, native verifier and existing receipt",
+      "errors": "Fixed provider diagnostic stage; never expose raw payload, keys or tokens",
+      "replacementImpact": "Provider OAuth and tokens remain with Composio; existing owner surface and receipt lifecycle remain authoritative."
     }
   ],
   "excludedPaths": [

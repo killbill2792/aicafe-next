@@ -320,12 +320,12 @@ textarea.input{line-height:1.55;resize:vertical;min-height:96px}
 .tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--fg);font-weight:550}
 .conn-logo{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none;color:var(--fg);background:var(--raised);border:1px solid var(--line)}
 .lrow.conn{grid-template-columns:32px minmax(0,1fr) auto auto}
-/* One native action across the whole connection row; static status does not masquerade as a button. */
-.lrow.conn.google-connect,.lrow.conn.google-static{grid-template-columns:32px minmax(0,1fr) auto;gap:8px}
-.lrow.conn.google-connect{min-height:52px}
-.lrow.conn.google-connect .tt small,.lrow.conn.google-static .tt small{white-space:normal;overflow-wrap:anywhere}
-.lrow.conn.google-static:hover{background:transparent}
+
+
+
+
 .conn-logo.google-mark{background:#fff url("./google-mark.svg") center/20px 20px no-repeat}
+.conn-logo.instagram-mark{background:var(--raised) url("./instagram-mark.svg") center/22px 22px no-repeat}
 .av-stack{display:flex}
 .av-stack .av{box-shadow:0 0 0 2px var(--bg)}
 .av-stack .av + .av{margin-left:-6px}

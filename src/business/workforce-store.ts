@@ -443,11 +443,12 @@ export class WorkforceStore {
     )).rows[0];
   }
 
-  async dispatchRequest(connection: PoolClient, request: WorkRequest) {
+  async dispatchRequest(connection: PoolClient, request: WorkRequest, pendingNativeId?: string) {
+    if (pendingNativeId !== undefined && request.kind !== "credential") throw new Error("Only a pending credential reference may be dispatched with a native ID.");
     const result = await connection.query(
       `update aicafe_workforce.work_requests set dispatched = true
-       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and not dispatched and native_id is null`,
-      requestKeys(request),
+       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and not dispatched and native_id is not distinct from $5`,
+      [...requestKeys(request), pendingNativeId ?? null],
     );
     return result.rowCount === 1;
   }
@@ -493,11 +494,26 @@ export class WorkforceStore {
    * positively confirms deletion. Never erase an uncertain dispatch receipt. */
   async retireVaultReceipt(connection: PoolClient, request: WorkRequest, nativeId: string) {
     if (request.kind !== "vault") throw new Error("Only a retired native Vault receipt is removable.");
+    return this.retireNativeReceipt(connection,request,nativeId);
+  }
+
+  /** Provider deletion/revocation must be confirmed by the caller. */
+  async retireNativeReceipt(connection: PoolClient, request: WorkRequest, nativeId: string) {
+    if (request.kind !== "vault" && request.kind !== "credential") throw new Error("Only a retired native credential reference is removable.");
     return (await connection.query(
       `delete from aicafe_workforce.work_requests where business_id=$1 and kind=$2
-        and requester_id=$3 and request_id=$4 and native_id=$5 and dispatched`,
+        and requester_id=$3 and request_id=$4 and native_id=$5 and (dispatched or kind=\'credential\')`,
       [...requestKeys(request), nativeId],
     )).rowCount === 1;
+  }
+
+  /** Persist provider-issued reference before the single-use OAuth verifier is redeemed. */
+  async recordPendingCredential(connection: PoolClient, request: WorkRequest, nativeId: string) {
+    if (request.kind !== "credential") throw new Error("Only a credential can hold a pending provider reference.");
+    return (await connection.query(
+      `update aicafe_workforce.work_requests set native_id=$5 where business_id=$1 and kind=$2 and requester_id=$3
+        and request_id=$4 and not dispatched and native_id is null`,
+      [...requestKeys(request),nativeId])).rowCount === 1;
   }
 
   async recordRequest(connection: PoolClient, request: WorkRequest, nativeId: string) {

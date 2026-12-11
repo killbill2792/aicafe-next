@@ -17,7 +17,7 @@ import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./wor
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
-import { workspaceEndpoints, type ConversationSummary, type GoogleConnectionSummary } from "../application/workspace-contract";
+import { workspaceEndpoints, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
@@ -211,6 +211,8 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const data = useWorkspace();
   const account = useAccount();
   const { view, go, panel, openPanel: setPanel, toast, family } = useNav();
+  const google = useExternalConnection("google", view.name === "connections");
+  const instagram = useExternalConnection("instagram", view.name === "connections");
   // Keep the native Action alive when the settings dialog closes or reopens.
   const preferenceAction = useTransition();
   const nativeThread = useAuiState((s) => s.threadListItem);
@@ -315,7 +317,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}
           {view.name === "employee" && <Profile key={view.id} id={view.id} />}
-          {view.name === "connections" && <Connections />}
+          {view.name === "connections" && <Connections google={google} instagram={instagram} />}
         </main>
         </CanvasSplitThread>
 
@@ -330,7 +332,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} />}
             {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
-            {panel.kind === "connection" && <ConnectionDetail />}
+            {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} />}
             {panel.kind === "computer" && threadEmployee && <HostedComputerWorkspace key={panel.conversationId} managed={computerView} employee={threadEmployee} />}
           </aside></CanvasSplitDocument>
         )}
@@ -382,111 +384,130 @@ function FilePanel({ conversationId, artifactId, name }: { conversationId: strin
   </div>;
 }
 
-function GoogleConnection() {
-  const { fetch: authorizedFetch } = useAccount();
-  const [summary, setSummary] = useState<GoogleConnectionSummary | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+type ConnectionProvider = "google" | "instagram";
+type ExternalSummary = GoogleConnectionSummary | InstagramConnectionSummary;
+const connectionNames = {google:"Google",instagram:"Instagram"} as const;
+const connectionDescriptions = {google:"Gmail, Drive, Calendar, Sheets and Docs",instagram:"Posts, Reels, Stories, messages and insights"} as const;
+
+function useExternalConnection(provider: ConnectionProvider, enabled: boolean) {
+  const {fetch: authorizedFetch} = useAccount();
+  const [summary,setSummary] = useState<ExternalSummary | null>(null);
+  const [busy,setBusy] = useState(true);
+  const [error,setError] = useState<string | null>(null);
   const returned = useRef(false);
-  const refresh = useCallback(async () => {
-    const response = await authorizedFetch(workspaceEndpoints.google);
-    if (!response.ok) throw new Error("Google connection status could not be checked.");
-    setSummary(await response.json());
-  }, [authorizedFetch]);
-  const request = useCallback(async (method: "POST" | "DELETE", body?: object) => {
-    const response = await authorizedFetch(workspaceEndpoints.google, { method,
-      ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+  const endpoint = workspaceEndpoints[provider];
+  const request = useCallback(async (method:"GET"|"POST"|"DELETE",body?:object) => {
+    const response = await authorizedFetch(endpoint,{method,...(body ? {headers:{"Content-Type":"application/json"},body:JSON.stringify(body)} : {})});
     const value = await response.json();
-    if (!response.ok) throw new Error(value.error ?? "Google connection could not be updated.");
+    if (!response.ok) throw new Error(value.error ?? "Connection could not be updated.");
     return value;
-  }, [authorizedFetch]);
+  },[authorizedFetch,endpoint]);
+  const refresh = useCallback(async () => {setSummary(await request("GET"));},[request]);
   useEffect(() => {
+    if (!enabled) {returned.current=false;return;}
     if (returned.current) return;
-    returned.current = true;
-    const fragment = window.location.hash;
-    const complete = fragment.startsWith("#google-consent?");
-    const params = complete ? new URLSearchParams(fragment.slice("#google-consent?".length)) : null;
-    if (complete) window.history.replaceState(null, "", "#connections");
+    returned.current=true;
+    const prefix = "#"+provider+"-consent?";
+    const complete=window.location.hash.startsWith(prefix);
+    const params=complete ? new URLSearchParams(window.location.hash.slice(prefix.length)) : null;
+    if (complete) window.history.replaceState(null,"","#connections");
+    setBusy(true);setError(null);
     void (async () => {
       try {
-        if (params?.get("state")) {
-          const code = params.get("code");
-          setSummary(await request("POST", { action: "complete", state: params.get("state"), ...(code ? { code } : {}), ...(params.get("iss") ? { iss: params.get("iss") } : {}) }));
+        if (provider==="google" && params?.get("state")) {
+          const code=params.get("code"),iss=params.get("iss");
+          setSummary(await request("POST",{action:"complete",state:params.get("state"),...(code?{code}:{}),...(iss?{iss}:{})}));
+        } else if (provider==="instagram" && params?.get("session_uri")) {
+          setSummary(await request("POST",{action:"complete",sessionUri:params.get("session_uri")}));
         } else await refresh();
       } catch (failure) {
-        setError(failure instanceof Error ? failure.message : "Google connection could not be checked.");
-        await refresh().catch(() => {});
-      } finally { setBusy(false); }
+        setError(failure instanceof Error?failure.message:"Connection could not be checked.");
+        await refresh().catch(()=>{});
+      } finally {setBusy(false);}
     })();
-  }, [request, refresh]);
-  const change = async (disconnect: boolean) => {
-    setBusy(true); setError(null);
+  },[enabled,provider,request,refresh]);
+  const change = async (disconnect:boolean, finish=false) => {
+    setBusy(true);setError(null);
     try {
-      if (disconnect) setSummary(await request("DELETE"));
+      if(disconnect) setSummary(await request("DELETE"));
+      else if(finish && provider==="instagram")setSummary(await request("POST",{action:"complete"}));
       else {
-        const result = await request("POST", { action: "start" });
-        const url = new URL(result.url);
-        if (url.origin !== "https://accounts.google.com") throw new Error("Google authorization address was not confirmed.");
-        window.location.assign(url.toString());
-        return;
+        const result=await request("POST",{action:"start"});
+        const url=new URL(result.url);
+        const valid=provider==="google" ? url.origin==="https://accounts.google.com" :
+          ["https://app.composio.dev","https://connect.composio.dev"].includes(url.origin) && url.pathname.startsWith("/link/");
+        if(!valid) throw new Error("Authorization address was not confirmed.");
+        window.location.assign(url.toString());return;
       }
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Google connection could not be updated.");
-      await refresh().catch(() => {});
-    } finally { setBusy(false); }
+    } catch(failure) {
+      setError(failure instanceof Error?failure.message:"Connection could not be updated.");
+      await refresh().catch(()=>{});
+    } finally {setBusy(false);}
   };
-  const names = { gmail: "Gmail", drive: "Drive", calendar: "Calendar", sheets: "Sheets", docs: "Docs" };
-  const state = summary?.state;
-  const status = state === "connected" ? "Connected" : state === "connecting" ? "Incomplete connection" :
-    state === "disconnecting" ? "Disconnecting" : state === "needs-reconnect" ? "Reconnect required" :
-    state === "unavailable" ? "Not set up" : state === "disconnected" ? "Not connected" : "Checking";
-  const canConnect = state === "disconnected" || state === "connecting";
-  const rowContents = <>
-    <span className="conn-logo google-mark" role="img" aria-label="Google logo" />
-    <span className="tt"><b>Google</b><small>{summary?.account ? summary.account + " · " : ""}{summary?.services.length ? summary.services.map(s => names[s]).join(", ") : "Gmail, Drive, Calendar, Sheets and Docs"} · read only</small>{canConnect && <small>{status}</small>}</span>
-    <span className="side">{canConnect ? <span className="btn primary">{busy ? "Connecting…" : "Connect Google"}</span> : <span className={state === "connected" ? "tag ok" : "tag"}>{status}</span>}</span>
-  </>;
-  return <section aria-label="Google Workspace">
-    <div className="group-h">Google Workspace</div>
-    <ul className="row-list"><li>{canConnect
-      ? <button type="button" className="lrow conn google-connect" aria-label="Connect Google" disabled={busy} aria-busy={busy} onClick={() => void change(false)}>{rowContents}</button>
-      : <div className="lrow conn google-static">{rowContents}</div>}</li></ul>
-    <p style={{ fontSize: 13, color: "var(--fg-3)" }}>One Google account. Active employees can use the services you approve. Disconnect removes access from AI Cafe.</p>
-    {summary?.sessionsPending && <p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
-    {error && <p role="alert">{error}</p>}
-    <div className="btnrow">
-      {state && !["disconnected", "unavailable"].includes(state) ? <button className="btn" disabled={busy} onClick={() => void change(true)}>{state === "disconnecting" ? "Finish disconnecting" : "Disconnect Google"}</button> : null}
-      {!summary && !busy && <button className="btn" onClick={() => { setBusy(true); setError(null); void refresh().catch(e => setError(e.message)).finally(() => setBusy(false)); }}>Retry</button>}
-    </div>
-  </section>;
+  return {summary,busy,error,change,refresh};
+}
+type ExternalConnection = ReturnType<typeof useExternalConnection>;
+
+function ConnectionRow({id,title,description,logo,mark,status,connected,busy,onClick,using}:{
+  id:string;title:string;description:string;logo?:string;mark?:string;status:string;connected?:boolean;busy?:boolean;onClick:()=>void;using?:ReturnType<typeof useWorkspace>["employees"];
+}) {
+  const nav=useNav();
+  return <li><button type="button" className="lrow conn" disabled={busy} aria-busy={busy} aria-label={connected ? title : status==="Connect" ? "Connect "+title : title+", "+status}
+    aria-current={nav.panel?.kind==="connection" && nav.panel.id===id ? "true" : undefined} onClick={onClick}>
+    <span className={"conn-logo"+(mark?" "+mark:"")} role={mark?"img":undefined} aria-label={mark?title+" logo":undefined}>{logo}</span>
+    <span className="tt"><b>{title}</b><small>{description}</small></span>
+    <span className="side hide-sm">{connected && using && <span className="av-stack">{using.slice(0,5).map(e=><EmployeeMark key={e.id} employee={e} size={20}/>)}</span>}</span>
+    <span className="side"><span className={"tag "+(connected?"ok":status==="Connect"?"info":"mute")}>{status}</span></span>
+  </button></li>;
 }
 
-function Connections() {
+function externalDescription(provider:ConnectionProvider, connection:ExternalConnection) {
+  const s=connection.summary;
+  if(provider==="google" && s && "services" in s && s.services.length) {
+    const names={gmail:"Gmail",drive:"Drive",calendar:"Calendar",sheets:"Sheets",docs:"Docs"};
+    return (s.account?s.account+" · ":"")+s.services.map(name=>names[name]).join(", ");
+  }
+  return connectionDescriptions[provider];
+}
+
+function Connections({google,instagram}:{google:ExternalConnection;instagram:ExternalConnection}) {
+  const data=useWorkspace(),nav=useNav();
+  const using=data.employees.filter(e=>e.state==="active");
+  const external=[{provider:"google" as const,connection:google},{provider:"instagram" as const,connection:instagram}];
+  const linked=external.filter(x=>x.connection.summary?.state==="connected");
+  const available=external.filter(x=>x.connection.summary?.state!=="connected" && !(x.provider==="instagram" && (!x.connection.summary || x.connection.summary.state==="unavailable")));
+  const row=({provider,connection}:typeof external[number])=>{
+    const state=connection.summary?.state;
+    const status=connection.busy?"Checking":state==="connected"?"Connected":state==="linked"?"Linked":state==="needs-reconnect"?"Reconnect":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="connecting"?(provider==="google"?"Connect":"Continue"):state==="disconnected"?"Connect":"Retry";
+    return <ConnectionRow key={provider} id={provider} title={connectionNames[provider]} description={externalDescription(provider,connection)+(provider==="google"?" · read only":"")}
+      mark={provider+"-mark"} status={status} connected={state==="connected"} busy={connection.busy} using={connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending?undefined:using}
+      onClick={()=>status==="Connect"?void connection.change(false):nav.openPanel({kind:"connection",id:provider})}/>;
+  };
+  return <div className="scroll"><div className="col mgmt" style={{maxWidth:880}}>
+    <div className="mgmt-h"><h1>Connections</h1><p>The systems your team can read and act in. Access is checked every time an employee uses them.</p></div>
+    <section aria-label="Connected"><div className="group-h">Connected<span className="n">{1+linked.length}</span></div>
+      <ul className="row-list"><ConnectionRow id="records" title={data.business?.name?data.business.name+" records":"Business records"} description="Sales, items, labour, stock and costs · read only" logo={initials(data.business?.name)} status="Connected" connected using={using} onClick={()=>nav.openPanel({kind:"connection",id:"records"})}/>{linked.map(row)}</ul></section>
+    {available.length>0&&<section aria-label="Available connections"><div className="group-h">Available<span className="n">{available.length}</span></div><ul className="row-list">{available.map(row)}</ul></section>}
+    {external.map(({provider,connection})=>connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending && <p key={provider} role="status">{connectionNames[provider]} access will be updated when employees finish their current work.</p>)}
+    {external.map(({provider,connection})=>connection.error&&<p key={provider} role="alert">{connectionNames[provider]}: {connection.error}</p>)}
+    <div className="notice plain" style={{marginTop:18}}><Icon n="plug"/><div>Connect the accounts your team needs. You can manage access from each connection.</div></div>
+  </div></div>;
+}
+
+function ConnectionDetail({google,instagram}:{google:ExternalConnection;instagram:ExternalConnection}) {
   const data = useWorkspace();
   const nav = useNav();
   const using = data.employees.filter((e) => e.state === "active");
-  return (
-    <div className="scroll"><div className="col mgmt" style={{ maxWidth: 880 }}>
-      <div className="mgmt-h"><h1>Connections</h1><p>The systems your team can read and act in. Access is checked every time an employee uses them.</p></div>
-      <section aria-label="Connected">
-        <div className="group-h">Connected<span className="n">1</span></div>
-        <ul className="row-list"><li><button className="lrow conn" aria-current={nav.panel?.kind === "connection" ? "true" : undefined} onClick={() => nav.openPanel({ kind: "connection", id: "records" })}>
-          <span className="conn-logo">{initials(data.business?.name)}</span>
-          <span className="tt"><b>{data.business?.name ? `${data.business.name} records` : "Business records"}</b><small>Sales, items, labour, stock and costs · read only</small></span>
-          <span className="side hide-sm"><span className="av-stack">{using.slice(0, 5).map((e) => <EmployeeMark key={e.id} employee={e} size={20} />)}</span></span>
-          <span className="side"><span className="tag ok">Connected</span></span>
-        </button></li></ul>
-      </section>
-      <GoogleConnection />
-      <div className="notice plain" style={{ marginTop: 18 }}><Icon n="plug" /><div>Accounts such as your point of sale, email and staff messaging are linked here once their connections are available for your workspace.</div></div>
-    </div></div>
-  );
-}
-
-function ConnectionDetail() {
-  const data = useWorkspace();
-  const nav = useNav();
-  const using = data.employees.filter((e) => e.state === "active");
+  if(nav.panel?.kind==="connection" && (nav.panel.id==="google"||nav.panel.id==="instagram")) {
+    const provider=nav.panel.id, connection=provider==="google"?google:instagram, state=connection.summary?.state;
+    const pending=connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending;
+    return <div className="panel-body"><div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14}}><span className={"conn-logo "+provider+"-mark"} style={{width:44,height:44}}/><div><h2 style={{fontSize:20,margin:0}}>{connectionNames[provider]}</h2><span style={{color:"var(--fg-3)",fontSize:13.5}}>{externalDescription(provider,connection)}</span></div></div>
+      <dl className="kv"><dt>Status</dt><dd><span className={"tag "+(state==="connected"?"ok":"mute")}>{state==="connected"?"Connected":state==="linked"?"Linked · employee access pending":state==="needs-reconnect"?"Reconnect required":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":"Not connected"}</span></dd><dt>Access</dt><dd>{provider==="google"?"Read only, scoped to your account":"Managed by Composio"}</dd></dl>
+      {pending&&<p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
+      {state==="connected"&&!pending&&<><div className="p-sect">Who can use it</div>{using.map(e=><div className="toggle-row" key={e.id}><EmployeeMark employee={e} size={30}/><span className="tt"><b>{e.name}</b><small>{e.role}</small></span><span className="tag ok">While active</span></div>)}</>}
+      {connection.error&&<p role="alert">{connection.error}</p>}
+      <div className="btnrow">{provider==="instagram" && state==="linked" && <button className="btn" disabled={connection.busy} onClick={()=>void connection.change(false,true)}>Finish connection</button>}{state && !["disconnected","unavailable"].includes(state)?<button className="btn" disabled={connection.busy} onClick={()=>void connection.change(true)}>Disconnect {connectionNames[provider]}</button>:<button className="btn" disabled={connection.busy} onClick={()=>void connection.refresh()}>Retry</button>}</div></div>;
+  }
   return (
     <div className="panel-body">
       <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 14 }}><span className="conn-logo" style={{ width: 44, height: 44, fontSize: 15 }}>{initials(data.business?.name)}</span>

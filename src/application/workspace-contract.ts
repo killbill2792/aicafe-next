@@ -81,9 +81,12 @@ export type GoogleConnectionSummary = {
   sessionsPending?: boolean;
 };
 
+export type InstagramConnectionSummary = { state: "unavailable" | "disconnected" | "connecting" | "linked" | "connected" | "needs-reconnect"; sessionsPending?: boolean };
+
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
   google: "/api/workspace/google",
+  instagram: "/api/workspace/instagram",
   employees: "/api/workforce",
   templates: "/api/workforce/templates",
   initialize: "/api/workforce/initialize",

@@ -12,6 +12,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BusinessRecords } from "./business-records";
 import { serveBusinessMcp } from "../integration/business-mcp";
+import { ComposioInstagram, instagramTools } from "../integration/composio-instagram";
 import { Membership, WorkforceStore } from "./workforce-store";
 
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
@@ -1218,7 +1219,34 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (isSavedAgentRead(path, method)) return Response.json({ id: "google-fixture-agent", model: "fixture-model", tools: [businessTool] });
         throw new Error("Unexpected native route " + path);
       } });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, true, false, config);
+    let igUser="", igStatus="INITIATED", igRuntime=false, igExchanges=0;
+    const ig=new ComposioInstagram("fixture-composio-key",async (input,init)=>{
+      const path=new URL(String(input)).pathname, method=init?.method;
+      const body=init?.body?JSON.parse(String(init.body)):{};
+      const native={session_id:"trs_runtime",mcp:{type:"http",url:"https://app.composio.dev/tool_router/v3/trs_runtime/mcp"},config:{
+        user_id:igUser,toolkits:{enabled:["instagram"]},connected_accounts:{instagram:["ca_fixture"]},instant:false,
+        manage_connections:{enabled:false},tools:{instagram:{enabled:[...instagramTools]}},workbench:{enable:false},
+        proxy_execute:{enable:false},search:{enable:false},execute:{enable_multi_execute:false},preload:{tools:[...instagramTools]},
+      }};
+      if(path.endsWith("/tool_router/session")&&method==="POST"){
+        igUser=body.user_id;
+        if(body.connected_accounts){expect(body.connected_accounts).toEqual({instagram:["ca_fixture"]});igRuntime=true;return Response.json(native);}
+        return Response.json({session_id:"trs_link"});
+      }
+      if(path.endsWith("/trs_link/link")){igStatus="INITIATED";return Response.json({connected_account_id:"ca_fixture",redirect_url:"https://app.composio.dev/link/lt_fixture"});}
+      if(path.endsWith("/connected_accounts/complete_auth")){
+        expect(body.user_id).toBe(igUser);igExchanges++;igStatus="ACTIVE";
+        return new Response(null,{status:503}); // Provider committed before the callback response was lost.
+      }
+      if(path.endsWith("/connected_accounts/ca_fixture/revoke")){igStatus="REVOKED";return Response.json({});}
+      if(path.endsWith("/connected_accounts/ca_fixture"))return Response.json({id:"ca_fixture",user_id:igUser,status:igStatus,toolkit:{slug:"instagram"},auth_config:{is_composio_managed:true},experimental:{account_type:"PRIVATE"}});
+      if(path.endsWith("/tool_router/session/trs_runtime")){
+        if(method==="DELETE"){igRuntime=false;return Response.json({});}
+        return igRuntime?Response.json(native):new Response(null,{status:404});
+      }
+      throw new Error("Unexpected Instagram fixture route "+path);
+    });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, true, false, config,ig);
     const start = () => workforce.startGoogle(principal, "https://cafe.test");
     const complete = (consent: Awaited<ReturnType<typeof start>>) => workforce.completeGoogle(principal, consent.sealed, new URL(consent.url).searchParams.get("state")!, "fixture-code", "https://accounts.google.com");
     try {
@@ -1243,6 +1271,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await begin(request)).id).toBe(first.id);
       expect(messages.get(first.id)).toHaveLength(1);
 
+      await workforce.startInstagram(principal,"https://cafe.test");
+      expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
+      expect(await workforce.completeInstagram(principal)).toMatchObject({state:"connected"});
+      expect(igExchanges).toBe(1);
+      expect(sessions.get(first.id).agent.tools.filter((t:any)=>t.server_label==="composio_instagram")).toHaveLength(1);
+      expect(await workforce.instagramConnection({businessId,userId:otherOwner})).toMatchObject({state:"disconnected"});
+
       // Lost empty hosted creation must attach the grant before any delegated/owner input.
       const empty = () => workforce.createConversation(principal, id, undefined, "Hosted task", true, emptyRequest);
       sessionLost = true;
@@ -1255,9 +1290,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // Pause detaches provider access and resume keeps the same session and receipt.
       await workforce.changeState(principal, id, "paused");
       expect(sessions.get(first.id).agent.tools.some((t: any) => t.server_label?.startsWith("google_"))).toBe(false);
+      expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(false);
       await workforce.changeState(principal, id, "active");
       await workforce.submitConversation(principal, id, first.id, [{type:"input_text",text:"Continue reading"}], "fixture-resume-input");
       expect(sessions.get(first.id).agent.tools.filter((t: any) => t.server_label?.startsWith("google_"))).toHaveLength(5);
+
+      expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(true);
 
       // Standing input is immutable across an employee profile rename even if
       // the provider accepted the first input but metadata acknowledgement failed.
@@ -1280,8 +1318,24 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(recovered?.native_id).toBe(lostSession.id);
       expect(sessions.get(first.id).agent.tools.some((t: any) => t.server_label?.startsWith("google_"))).toBe(false);
       expect(sessions.get(first.id).vault_ids).toHaveLength(1);
+      expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(true);
+      expect(await workforce.disconnectInstagram(principal)).toMatchObject({state:"disconnected"});
+      expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(false);
+      expect(igStatus).toBe("REVOKED");expect(igRuntime).toBe(false);
       expect(vaults.size).toBe(1); // the employee's unrelated business Vault survives
       expect(sessions.size).toBe(4);
+
+      // Reconnect, then remove owner authority while native employee cleanup
+      // cannot acquire its lock. Provider revocation must happen first.
+      await workforce.startInstagram(principal,"https://cafe.test");
+      expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
+      expect(igStatus).toBe("ACTIVE");
+      await admin.query("delete from public.memberships where business_id=$1 and user_id=$2",[principal.businessId,principal.userId]);
+      await store.lock(id, async () => {
+        expect(await workforce.stopRevokedOwner(principal)).toBe(false);
+        expect(igStatus).toBe("REVOKED");
+        expect(igRuntime).toBe(true); // Retained until native detachment settles.
+      });
     } finally { vi.unstubAllGlobals(); }
   });
 
