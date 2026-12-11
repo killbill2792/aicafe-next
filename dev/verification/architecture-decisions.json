@@ -15785,7 +15785,7 @@
         {
           "name": "Google Gmail MCP server (create_draft, update_draft)",
           "reference": "https://developers.google.com/workspace/gmail/api/guides/drafts",
-          "result": "Removed: drafts only, so the owner had to leave the app to send; it has no send tool."
+          "result": "The configured /mcp/v1self toolset omits send_message. Fresh official MCP reference checked Dec 11: https://developers.google.com/workspace/gmail/api/reference/mcp lists send_message only on /mcp/v1, which uses provider form elicitation. Native approval parity and availability for the installed host are unverified; keep the existing owner-approved Gmail REST effect and no second connection."
         },
         {
           "name": "OpenAI Vault mcp_oauth credential",
@@ -15834,7 +15834,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Codex follow-up, Dec 11: a revoked owner's Send reaches no Gmail call because the send runs inside a current owner-authority transaction; an authorized Send sends once, a repeat press re-delivers the result without a second send, and Discard sends nothing."
+          "observation": "Codex follow-up, Dec 11: integrated consent fixture now exercises connected send, duplicate press, Discard, connecting, stale owner version, absent send scope, mismatched account, actual incomplete disconnect with retained cleanup token, disconnected, reconnect and revoked owner. Negative paths assert zero refresh/send calls. Auth checks use the existing native Vault predicate and owner transaction. Added tests not yet run on this head."
         },
         {
           "path": "src/integration/google-workspace.test.ts",
@@ -15854,7 +15854,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "b9a5ecd8ed284cb6ebe8c224b8c3928f0a02fe8affa935c7f0c838804619b220",
-          "after": "b6f66ea203c639620ebf7446ac49d1563a77fba887733baa01a87125f3594d2f"
+          "after": "aaeebd3f78082044477f18ba5c3a626849110a066ed2634ad452c9b3fc7e5d06"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -15879,7 +15879,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "b9a5ecd8ed284cb6ebe8c224b8c3928f0a02fe8affa935c7f0c838804619b220",
-          "after": "b6f66ea203c639620ebf7446ac49d1563a77fba887733baa01a87125f3594d2f"
+          "after": "aaeebd3f78082044477f18ba5c3a626849110a066ed2634ad452c9b3fc7e5d06"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -15904,7 +15904,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "721118e1374b1a7d0e15c35e127354f016807372e9099c5cbfe4897cc282e8bd",
-          "after": "bf75836471a3dcafc3d43753fd114fdf057e57533e818422283f5d3f4f26012a"
+          "after": "0928f6b5cc19caa7fbcbcf04cbe6573b191b1fe7c67328082993e1d173f7d6b5"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -15914,7 +15914,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "10f4f307fa844fca1a1b88b5aad27c0ce844ddfbbeff9f239ad44dba37c259a5",
-          "after": "9c4957c6da89a80e684fac2542074063f4a642f13b1bf1417adee12396229e77"
+          "after": "75131c1596e6f35010b51bad0f362ffd9eaa4a02bb749df20285d088abfd6a0c"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -16079,7 +16079,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "5c6fd211a682cb69fb4a34c82d491ba30e3d1806457149bb7edc5789882f4875",
-          "after": "a030cf6bab91e111df5ce07250d7202c615383d4be6755c96f424bc5bbd7dc82"
+          "after": "27483d6c65a699fa3f7d1fa6934f955bf26293f2ed0308d4acf2d8c3ac363bc0"
         }
       ]
     }

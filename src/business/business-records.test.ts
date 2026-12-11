@@ -1134,10 +1134,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
     const config = { clientId: "fixture-google", clientSecret: "fixture-secret", redirectUri: "https://cafe.test/api/workspace/google/callback" };
     let exchanges = 0, revoked = 0;
+    const gmail: string[] = [], emailResults: any[] = [];
     vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "https://oauth2.googleapis.com/revoke") { revoked++; return new Response(null, { status: 200 }); }
+      if (url.endsWith("/users/me/messages/send")) { gmail.push(url); return Response.json({ id: "gmail-" + gmail.length }); }
       if (url.includes("/.well-known/")) return Response.json({
         issuer: "https://accounts.google.com", authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
         token_endpoint: "https://oauth2.googleapis.com/token", jwks_uri: "https://www.googleapis.com/oauth2/v3/certs",
@@ -1237,9 +1239,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             const key = new Headers(init?.headers).get("idempotency-key")!;
             if (!inputKeys.has(key)) {
               inputKeys.add(key);
-              expect(session.agent.tools.filter((t: any) => t.server_label?.startsWith("google_"))).toHaveLength(5);
-              for (const event of body.events) if (event.type === "agent.session.input.message")
-                messages.get(session.id)!.push(...event.input.map((item: any) => ({ ...item, id: "native-first-input", type: "message", status: "completed" })));
+              for (const event of body.events) {
+                if (event.type === "agent.session.input.message") {
+                  expect(session.agent.tools.filter((t: any) => t.server_label?.startsWith("google_"))).toHaveLength(5);
+                  messages.get(session.id)!.push(...event.input.map((item: any) => ({ ...item, id: "native-first-input", type: "message", status: "completed" })));
+                }
+                if (event.type === "agent.session.input.tool_result") emailResults.push(JSON.parse(event.output));
+              }
             }
             return new Response(null, { status: 202 });
           }
@@ -1319,6 +1325,41 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await begin(request)).id).toBe(first.id);
       expect(messages.get(first.id)).toHaveLength(1);
 
+      const press = (callId: string, decision: "approve" | "deny") =>
+        workforce.decideEmailRequest(principal, id, first.id, "email:turn:" + callId, decision, async () => [{
+          type: "function_call", id: callId, name: "send_email", turn_id: "turn", call_id: callId, status: "completed",
+          arguments: { to: ["guest@example.test"], subject: "Meeting tomorrow", body: "We can meet at 8 pm." },
+        }] as any);
+      const googleVault = [...vaults.values()].find(v => v.metadata.provider === "google");
+      expect(googleVault).toBeDefined();
+      const activeMetadata = { ...googleVault.metadata };
+      const blocked = async (callId: string) => {
+        const before = [gmail.length, exchanges];
+        await expect(press(callId, "approve")).rejects.toMatchObject({ status: 409 });
+        expect([gmail.length, exchanges]).toEqual(before);
+      };
+      // A stored token does not authorize a connection in progress or an older consent version.
+      googleVault.metadata = { ...activeMetadata, state: "connecting" };
+      await blocked("connecting");
+      googleVault.metadata = { ...activeMetadata, owner_version: "stale-version" };
+      await blocked("stale-consent");
+      googleVault.metadata = { ...activeMetadata, scopes: scopes.filter(s => !s.endsWith("/gmail.send")).join(" ") };
+      expect(await workforce.googleConnection(principal)).toMatchObject({ sends: false });
+      await blocked("no-send-scope");
+      googleVault.metadata = activeMetadata;
+      await admin.query("update aicafe_workforce.google_send_grants set google_sub='different-account' where business_id=$1 and user_id=$2", [businessId, principal.userId]);
+      expect(await workforce.googleConnection(principal)).toMatchObject({ sends: false });
+      await blocked("wrong-account");
+      await admin.query("update aicafe_workforce.google_send_grants set google_sub=$3 where business_id=$1 and user_id=$2", [businessId, principal.userId, activeMetadata.google_sub]);
+      expect(await workforce.googleConnection(principal)).toMatchObject({ sends: true });
+      await press("send", "approve");
+      await press("send", "approve");
+      expect(gmail).toHaveLength(1);
+      expect(emailResults.at(-1)).toMatchObject({ status: "sent", subject: "Meeting tomorrow" });
+      await press("discard", "deny");
+      expect(gmail).toHaveLength(1);
+      expect(emailResults.at(-1)).toEqual({ status: "discarded" });
+
       await workforce.startInstagram(principal,"https://cafe.test");
       expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
       expect(await workforce.completeInstagram(principal)).toMatchObject({state:"connected"});
@@ -1362,7 +1403,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await expect(begin(lostRequest)).rejects.toMatchObject({ status: 502 });
       const lostSession = [...sessions.values()].find(s => s.metadata.request === lostRequest);
       expect(lostSession).toBeDefined();
+      // The accepted native session is temporarily invisible: disconnect must retain cleanup credentials
+      // but the actual Send path must deny use of them before even refreshing the token.
+      sessions.delete(lostSession.id);
+      try {
+        await expect(workforce.disconnectGoogle(principal)).rejects.toMatchObject({ status: 409 });
+        expect(await workforce.googleConnection(principal)).toMatchObject({ state: "disconnecting" });
+        expect((await admin.query("select 1 from aicafe_workforce.google_send_grants where business_id=$1 and user_id=$2", [businessId, principal.userId])).rowCount).toBe(1);
+        expect(revoked).toBe(0);
+        await blocked("during-disconnect");
+      } finally { sessions.set(lostSession.id, lostSession); }
       expect(await workforce.disconnectGoogle(principal)).toMatchObject({ state: "disconnected", services: [] });
+      await blocked("after-disconnect");
       expect((await admin.query("select 1 from aicafe_workforce.google_send_grants where business_id=$1", [businessId])).rows).toEqual([]);
       expect(revoked).toBe(1);
       const recovered = await store.withConnection(connection => store.workRequest(connection, { businessId, kind: "conversation", requesterId: principal.userId, id: lostRequest }));
@@ -1379,6 +1431,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(igStatus).toBe("REVOKED");expect(igRuntime).toBe(false);
       expect(vaults.size).toBe(1); // the employee's unrelated business Vault survives
       expect(sessions.size).toBe(4);
+
+      // A fresh native consent can send again; a rejected press left no ambiguous send receipt.
+      expect(await complete(await start())).toMatchObject({ state: "connected", sends: true });
+      await press("during-disconnect", "approve");
+      expect(gmail).toHaveLength(2);
+      await admin.query("update public.memberships set can_see_profit=false where business_id=$1 and user_id=$2", [businessId, principal.userId]);
+      try {
+        const before = [gmail.length, exchanges];
+        await expect(press("revoked-owner", "approve")).rejects.toMatchObject({ status: 403 });
+        expect([gmail.length, exchanges]).toEqual(before);
+      } finally {
+        await admin.query("update public.memberships set can_see_profit=true where business_id=$1 and user_id=$2", [businessId, principal.userId]);
+      }
+      expect(await workforce.disconnectGoogle(principal)).toMatchObject({ state: "disconnected" });
+      expect(revoked).toBe(2);
 
       // Reconnect, then remove owner authority while native employee cleanup
       // cannot acquire its lock. Provider revocation must happen first.
@@ -2419,41 +2486,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await workforce.reconcileRoutineAction(sessionId)).toBe(true);
     expect(created).toHaveLength(3);
     expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
-    // An owner's Send press sends the email once, through Gmail, only while the owner's authority holds.
-    kind = "conversation";
-    vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 9).toString("base64"));
-    const { encryptToken } = await import("../integration/pos/security/tokenCrypto");
-    const google = { clientId: "fixture-google", clientSecret: "fixture-secret", redirectUri: "https://cafe.test/api/workspace/google/callback" };
-    const mailer = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret",undefined,false,false,google);
-    const email = (callId: string) => ({type:"function_call" as const,id:callId,name:"send_email" as const,turn_id:"turn",call_id:callId,status:"completed" as const,
-      arguments:{to:["guest@example.test"],subject:"Meeting tomorrow",body:"We can meet at 8 pm."}});
-    const gmail: string[] = [];
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "https://oauth2.googleapis.com/token") return Response.json({ access_token: "fixture-access", scope: "https://www.googleapis.com/auth/gmail.send" });
-      if (url.endsWith("/users/me/messages/send")) { gmail.push(url); return Response.json({ id: "gmail-" + gmail.length }); }
-      throw new Error("Unexpected Google fixture URL " + url);
-    });
-    const press = (callId: string, decision: "approve" | "deny") => mailer.decideEmailRequest(owner,id,sessionId,"email:turn:"+callId,decision,async()=>[email(callId)] as any);
-    await expect(press("before-grant","approve")).rejects.toMatchObject({status:409});
-    expect(gmail).toHaveLength(0);
-    await store.lock(id, connection => store.transaction(connection, () => store.saveGoogleSendGrant(businessId, owner.userId,
-      { googleSub: "google-fixture-account", email: "owner@example.test", refreshTokenEnc: encryptToken("fixture-refresh") }, connection)));
-    try {
-      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
-      await expect(press("revoked","approve")).rejects.toMatchObject({status:403});
-      expect(gmail).toHaveLength(0);
-    } finally {
-      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
-    }
-    await press("send","approve");
-    await press("send","approve");
-    expect(gmail).toHaveLength(1);
-    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"sent",subject:"Meeting tomorrow"});
-    await press("discard","deny");
-    expect(gmail).toHaveLength(1);
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"discarded"});
-    vi.unstubAllGlobals();
   });
 
   it("reconciles an accepted native routine before a retry or pause can create duplicate work", async () => {

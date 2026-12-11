@@ -1329,10 +1329,20 @@ export class Workforce {
     return vault;
   }
 
-  private async readGoogleBinding(owner: Owner, version: string, vaultId: string, connection?: WorkforceConnection): Promise<GoogleBinding> {
+  private async currentGoogleVault(owner: Owner, version: string, vaultId: string) {
     const vault = await this.verifiedGoogleVault(owner, vaultId);
-    if (!vault || vault.metadata.state !== "connected" || vault.metadata.owner_version !== version)
-      return { vaultId, tools: [] };
+    return vault?.metadata.state === "connected" && vault.metadata.owner_version === version ? vault : undefined;
+  }
+
+  private async googleGrantForVault(owner: Owner, vault: { metadata: Record<string, string> }, connection: WorkforceConnection) {
+    if (!canSendEmail((vault.metadata.scopes ?? "").split(/\s+/)) || !vault.metadata.google_sub || !vault.metadata.email) return;
+    const grant = await this.store.googleSendGrant(owner.businessId, owner.userId, connection);
+    return grant && grant.google_sub === vault.metadata.google_sub && grant.email === vault.metadata.email ? grant : undefined;
+  }
+
+  private async readGoogleBinding(owner: Owner, version: string, vaultId: string, connection?: WorkforceConnection): Promise<GoogleBinding> {
+    const vault = await this.currentGoogleVault(owner, version, vaultId);
+    if (!vault) return { vaultId, tools: [] };
     const products = googleTools((vault.metadata.scopes ?? "").split(/\s+/));
     if (!vault.metadata.google_sub || !vault.metadata.email || !products.length) throw conflict();
     const tools = [];
@@ -1400,7 +1410,10 @@ export class Workforce {
       if (await this.ownerVersion(connection, owner) !== version) throw conflict();
     });
     const scopes = vault.metadata.scopes.split(/\s+/);
-    const sends = canSendEmail(scopes) && !!await this.transaction(connection => this.store.googleSendGrant(owner.businessId, owner.userId, connection));
+    const sends = !!await this.transaction(async connection => {
+      if (await this.ownerVersion(connection, owner) !== version) throw conflict();
+      return this.googleGrantForVault(owner, vault, connection);
+    });
     return { state: "connected", account: vault.metadata.email, sends,
       services: googleTools(scopes).filter(p => binding.tools.some(t => t.server_label === p.serverLabel)).map(p => p.service) };
   }
@@ -2420,8 +2433,15 @@ export class Workforce {
         return true;
       }
       if (receipt) throw new AccessError(409, "Gmail did not confirm this email. Check your Gmail Sent folder before sending it again.");
-      const grant = await this.store.transaction(connection, () => this.store.googleSendGrant(owner.businessId, owner.userId, connection));
-      if (!config || !grant) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
+      // The encrypted token can survive an interrupted disconnect for cleanup, not for sending.
+      // The account lock orders this native Vault read with connect/disconnect; the owner version
+      // is checked again in the protected effect transaction below.
+      const { version, vaultReceipt } = await this.store.transaction(connection, async () => ({
+        version: await this.ownerVersion(connection, owner),
+        vaultReceipt: await this.googleVaultReference(owner, connection),
+      }));
+      const vault = vaultReceipt?.native_id ? await this.currentGoogleVault(owner, version, vaultReceipt.native_id) : undefined;
+      if (!config || !vault) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
       if (!await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
       // The send runs inside a current owner-authority transaction, which holds the owner's membership row,
       // so a revoked owner cannot send and a revocation waits for an accepted send (as routine creation does).
@@ -2429,6 +2449,9 @@ export class Workforce {
       try {
         sent = await this.withOwnerAuthority(connection, owner, async () => {
           await this.dispatchEmployee(connection, owner, employeeId);
+          if (await this.ownerVersion(connection, owner) !== version) throw conflict();
+          const grant = await this.googleGrantForVault(owner, vault, connection);
+          if (!grant) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
           const refreshToken = (await tokenCrypto()).decryptToken(grant.refresh_token_enc);
           attempted = true;
           return sendGoogleEmail(config, refreshToken, parsed.data);
