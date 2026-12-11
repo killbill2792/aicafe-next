@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { pendingPrompt, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
+import { openOwnerRequests, ownerMessage, ownerRequestTools, routineRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -102,42 +102,22 @@ export class RequestFailure extends Error {
 
 type DecisionEvidence = Pick<ConversationHistory, "items"> & Partial<ConversationHistory>;
 
-/** A result from the same native turn/call can arrive before its next session snapshot. */
-function pendingNativePrompts(history: DecisionEvidence | undefined) {
-  return history?.promptActions?.flatMap(action => {
-    const item = history.items.find(item => item.type === "function_call" && item.name === "prompt_user"
-      && item.call_id === action.callId && item.turn_id === action.turnId);
-    if (item && "output" in item && item.output !== undefined) return [];
-    const args = action.arguments ?? (item && pendingPrompt(item, history.activeTurnId, history.promptActions) ? item.arguments : undefined);
-    return [{ ...action, arguments: args }];
-  });
-}
-
-/** What waits for the owner in an active native turn. Ordinary chat does not count as a tool result. */
+/** What waits for the owner: open owner requests (docs/owner-requests.md) and native platform approvals.
+ * Ordinary chat does not count as a tool result. */
 export function pendingItems(conversationId: string, employeeId: string, history: DecisionEvidence | undefined): PendingItem[] {
-  // For blocking calls, the required action itself supplies the question.
-  // Only historical async sessions need the existing active-turn item contract.
-  const native = pendingNativePrompts(history);
-  const prompts = native === undefined
-    ? (history?.items ?? []).flatMap((item): PendingItem[] =>
-        pendingPrompt(item, history?.activeTurnId) ? [{ kind: "prompt", conversationId, employeeId, call: item }] : [])
-    : native.flatMap((action): PendingItem[] => action.arguments
-      ? [{ kind: "prompt", conversationId, employeeId, call: { call_id: action.callId, turn_id: action.turnId, arguments: action.arguments } }]
-      : []);
-  const approvals = (history?.approvals ?? []).map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
+  const open = history ? openOwnerRequests(history) : [];
+  const prompts = open.flatMap((call): PendingItem[] => call.name === "prompt_user" ? [{ kind: "prompt", conversationId, employeeId, call }] : []);
+  const approvals = [...(history?.approvals ?? []), ...open.flatMap(call => { const approval = routineRequestApproval(call); return approval ? [approval] : []; })]
+    .map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
   return [...prompts, ...approvals];
 }
 
-/** The authorized native list is sufficient for blocking owner actions.
- * Do not mix an older saved transcript into a current required-action list. */
+/** The catalog already reports each conversation's open owner requests and native approvals,
+ * so a decision never waits for a full history read. */
 function decisionEvidence(conversation: ConversationSummary, saved: ConversationHistory | undefined): DecisionEvidence | undefined {
   const current = conversation.ownerActions;
   if (!current) return saved;
-  return {
-    ...current,
-    items: current.promptActions === undefined ? saved?.items ?? [] : [],
-    activeTurnId: current.promptActions === undefined ? saved?.activeTurnId : undefined,
-  };
+  return { approvals: current.approvals, items: current.requests ?? [] };
 }
 
 type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
@@ -154,11 +134,8 @@ export function deriveDecisions(
     .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
-  const historyGaps = state.historyGaps.filter(id =>
-    !state.conversations.some(c => c.id === id && c.ownerActions?.promptActions !== undefined));
-  const unchecked = [...new Set([...historyGaps, ...evidence.flatMap(({ c, history }) =>
-    !history || pendingNativePrompts(history)?.some(action => !action.arguments)
-      || (history.promptActions === undefined && !state.histories[c.id]) ? [c.id] : [])])];
+  const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions));
+  const unchecked = [...new Set([...historyGaps, ...evidence.flatMap(({ c, history }) => !history ? [c.id] : [])])];
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   return {
@@ -248,9 +225,10 @@ export function workspaceEvidence(history: ConversationHistory): ConversationHis
     && item.content.some(part => part.type === "output_text" && part.text.trim()));
   return {
     status: history.status, activeTurnId: history.activeTurnId, latestTurn: history.latestTurn,
-    approvals: history.approvals, promptActions: history.promptActions, artifacts: history.artifacts,
-    items: history.items.filter(item => item === first
-      || item.type === "function_call" && item.name === "prompt_user"
+    approvals: history.approvals, artifacts: history.artifacts, ...(history.kind ? { kind: history.kind } : {}),
+    // Owner messages and owner-request calls are the evidence for the owner-request rule.
+    items: history.items.filter(item => item === first || ownerMessage(item)
+      || item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)
       || item.type === "mcp_call" && item.server_label === "aicafe" && item.name === "present"),
   };
 }
@@ -267,9 +245,9 @@ export class LiveReconciler {
       this.last = null;
       return false;
     }
-    const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + JSON.stringify(history.promptActions) + "|" + history.items
+    const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
       .filter((item) => item.status !== "in_progress" && (
-        (item.type === "function_call" && item.name === "prompt_user") ||
+        (item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)) || ownerMessage(item) ||
         (item.type === "mcp_call" && item.server_label === "aicafe" && item.name === "present") ||
         (item.type === "message" && item.phase === "final_answer")
       ))
@@ -307,17 +285,14 @@ export class HistoryCache {
   applyNativeStatus(conversation: ConversationSummary): ConversationSummary {
     const entry = this.live.has(conversation.id) && this.entries[conversation.id];
     return entry ? { ...conversation, status: entry.history.status,
-      ownerActions: { approvals: entry.history.approvals, promptActions: pendingNativePrompts(entry.history) } } : conversation;
+      ownerActions: { approvals: entry.history.approvals, requests: openOwnerRequests(entry.history) } } : conversation;
   }
 
   /** Whether a conversation needs reading, given the catalog's latest activity time for it. */
-  needsRead(id: string, lastActiveAt: number | undefined, status?: ConversationSummary["status"]) {
+  needsRead(id: string, lastActiveAt: number | undefined) {
     if (this.live.has(id)) return false;
     const entry = this.entries[id];
-    // Native required actions can change while the catalog timestamp remains
-    // unchanged. Reuse the existing saved read when waiting or status changes.
-    return !entry || lastActiveAt == null || entry.lastActiveAt !== lastActiveAt || this.invalidUntil.has(id)
-      || status === "requires_action" || (status !== undefined && entry.history.status !== status);
+    return !entry || lastActiveAt == null || entry.lastActiveAt !== lastActiveAt || this.invalidUntil.has(id);
   }
 
   /** Marks a conversation's saved history as superseded by native activity seen elsewhere.
@@ -380,6 +355,26 @@ export async function initializeWorkspace(request: Request): Promise<string | nu
   }
 }
 
+/** Reads the saved history of each listed conversation whose last activity is newer than the cached copy.
+ * A failed read keeps the last confirmed copy and is returned as a gap, never as "no history". */
+export async function readHistories(request: Request, histories: HistoryCache, conversations: ConversationSummary[]) {
+  const ordered = [...conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
+  const stale = ordered.filter((c) => histories.needsRead(c.id, c.lastActiveAt));
+  const gaps: string[] = [];
+  for (let i = 0; i < stale.length; i += 2) {
+    await Promise.all(stale.slice(i, i + 2).map(async (c) => {
+      if (!histories.needsRead(c.id, c.lastActiveAt)) return;
+      const sequence = histories.begin();
+      try {
+        histories.commit(c.id, sequence, c.lastActiveAt, await request<ConversationHistory>(conversationEndpoint(c.id)));
+      } catch {
+        gaps.push(c.id);
+      }
+    }));
+  }
+  return gaps;
+}
+
 /** Reads the workspace once. A history or routine read that fails keeps the last confirmed value and is
  * reported as a gap instead of as "none". A failed catalog read throws, and the caller keeps the last copy. */
 export async function readWorkspace(
@@ -404,24 +399,10 @@ export async function readWorkspace(
       routineGaps.push(e.id);
     }
   }
-  // The native list already carries blocking decisions, including same-timestamp
-  // action changes. History is needed for documents, legacy async prompts and titles,
-  // not as a second polling path for a blocking owner decision.
-  const ordered = [...catalog.conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
-  const stale = ordered.filter((c) => histories.needsRead(c.id, c.lastActiveAt, c.ownerActions?.promptActions === undefined ? c.status : undefined));
-  const historyGaps: string[] = [];
-  for (let i = 0; i < stale.length; i += 2) {
-    await Promise.all(stale.slice(i, i + 2).map(async (c) => {
-      if (!histories.needsRead(c.id, c.lastActiveAt, c.ownerActions?.promptActions === undefined ? c.status : undefined)) return;
-      const sequence = histories.begin();
-      try {
-        histories.commit(c.id, sequence, c.lastActiveAt, await request<ConversationHistory>(conversationEndpoint(c.id)));
-      } catch {
-        // Keep the last confirmed history and report the gap, so nothing claims there are no decisions.
-        historyGaps.push(c.id);
-      }
-    }));
-  }
+  // The catalog already reports each conversation's open owner requests and native approvals, so only a
+  // conversation without them needs its history before the workspace is shown. Every other history read
+  // (documents, titles) happens afterwards through readHistories and never delays the Work page.
+  const historyGaps = await readHistories(request, histories, catalog.conversations.filter((c) => !c.ownerActions));
   // A read that began before an invalidation committed an older snapshot: it stays superseded until a later read.
   const listed = new Set(catalog.conversations.map((c) => c.id));
   const superseded = histories.superseded().filter((id) => listed.has(id));
@@ -526,6 +507,11 @@ function useWorkspaceState(account: Account) {
       const read = await readWorkspace(request, histories.current, { workspace, team, started });
       setState(s => ({ ...s, ...(read.catalog === "confirmed" ? read : { catalog: read.catalog, business: read.business }),
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
+      // Documents and titles come from saved history; they load after the Work page is shown.
+      if (read.catalog === "confirmed") {
+        const gaps = await readHistories(request, histories.current, read.conversations.filter((c) => c.ownerActions));
+        setState((s) => ({ ...s, histories: histories.current.snapshot(), historyGaps: [...new Set([...s.historyGaps, ...gaps])] }));
+      }
     } catch (error) {
       // A provider catalog outage must not hide the independently persisted employee list.
       // The already confirmed employee read does not need repeating just

@@ -14859,6 +14859,328 @@
           "after": "55637bfc4429f6e84a7b35a6928e54c3e4e29a34d30aa8082cae958331be87bd"
         }
       ]
+    },
+    {
+      "id": "owner-request-lifecycle-dec11f",
+      "title": "One owner-request lifecycle: async native function calls stay open until answered or superseded by the owner",
+      "owner": "application",
+      "necessity": "In production, routine Add/Dismiss cards were lost in 2 of 4 recurring requests: the model replied before or alongside the blocking manage_routine call, the call ended incomplete and no card appeared. prompt_user questions closed whenever their turn ended. Each owner-request type had its own turn-bound rule (promptActions, blocking prompt_user, recurring create inside manage_routine), so fixes were per case. The owner asked for one Grok-style lifecycle: a request stays in the chat after the reply and after the chat is closed, until the owner answers or writes again, and a colleague message does not close it.",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents async function tools with a later tool_result",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/functions",
+          "result": "Used: a live probe against the production model on 11 Dec confirmed the turn ends idle while the call waits, and a tool_result submitted after the turn ended is accepted and starts a new turn that uses the answer."
+        },
+        {
+          "name": "Assistant UI tool calls without a result (human tools)",
+          "reference": "https://www.assistant-ui.com/docs/tools/generative-ui",
+          "result": "Used: the existing renderer shows a call without a result as waiting and writes the answer through its tool callback; only the open/closed rule changed."
+        },
+        {
+          "name": "OpenAI required_actions (blocking) for owner questions",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/functions",
+          "result": "Not used for owner requests: a blocking call is lost when the model ends the turn first. Kept for native MCP and computer approvals, which have no async form."
+        }
+      ],
+      "ownership": "Application owns the single rule openOwnerRequests in conversation-contract.ts; the thread adapter, Work page, conversation catalog and reply routes all use it. Workforce owns decideRoutineRequest, which creates the routine through the existing receipt-fenced createRoutineLocked.",
+      "replacementImpact": "Removed promptActions, pendingPrompt, blocking prompt_user, recurring creation inside manage_routine, the turn-scoped prompt reconciliation and the status-driven history rereads. prompt_user becomes async; request_routine (async, owner chats only) replaces recurring create. Old sessions pick up the new tool definitions on their next owner input through the existing idle tool refresh. The Work page shows a loading notice until a read fails and reads histories after the catalog is shown.",
+      "authorization": "Owner directive in session: build one owner-request lifecycle for every request type using native capabilities, remove the redundant per-type paths, and complete it end to end without further approval.",
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "Requests stay open after the turn ends and while colleagues write; an owner message in an owner chat closes them; standing-work requests close only with their answer."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "An open routine request creates exactly one routine through Add, with lost-acknowledgement retries, Dismiss with an owner note, and refusal once answered."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Full owner browser suite passes, including a question that outlives its turn and a reload, and a routine card that persists and creates the routine only after Add."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/assistant-ui-capabilities.md",
+          "before": "616265b2149c626fcaa7388369ac9842927e01fdf46a5a31b5658622c1576601",
+          "after": "a19eba49d8f2d3b8ec568348a58d9127a29bea105d631deabf8220e5ebfcc9fa"
+        },
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": null,
+          "after": "3fe790490297d0a937cf66f238ec22f29c24d05d11789b071ed2db44de087b6e"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "89be863a3a91b11e1c72a6e10cdfbc84f32609cd9d59565f85618d54a83a6780",
+          "after": "04f589261118d436fab1e7ddd605670f48ba7c1cb79171c0e8e02b4161fbdd91"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "27b30812e58b23964b745ed98a0d4f5f43a330475495140f19337ca98a6085c5",
+          "after": "d522a11782a41f345ef6166677fd5151c06cf9d6abe2f8f2879300718a7f0144"
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "f36cab353bacf97142b55146f9ef210245c110435b858e4eed3c691defa11eb7",
+          "after": "7d5da187ede15841204655f1e604710a430f30a851f2b65084c9a35cfd2b2019"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "fa0db9871c4a2134d064e686ac23e74b6830c827f38f7aca0b730ced1dc7b0da",
+          "after": "c354b44b2ab9edc5cd076b0f1bc75eb0eb7b2bd2be2f546e204bfaa9795eb2d9"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "d68e0d0cf6fa94913442c844722d3badb9727a29acb90fa33b3db0c3934928f6",
+          "after": "24b0f79784ded622c022e2cb0b244f74c3ab79d6afe108afea5f3d22839dc77d"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "eb66e4aec4cd5db51210aa8b797fb0cfb74481321e7346ade4c1246521475bbc",
+          "after": "fa35dc6a8cfb79f7007307970157100a35a6fc7518882134f87a9c9ee9cec466"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "f0c5b06306ad9e511593907b7e70ec86459d4f12fa4f98d616f3e51e9a6d974b",
+          "after": "237af93afb690e746177c5ca7691a775cfeb75818b4942871697c8a943bedaf3"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "3a23ea0ec2e6cda5bcd804e9e8557cfa9c3fc20827813747d82b172afe511132",
+          "after": "920b4121b927ab713974d8a5b613a60e0818d284243c505b1c89aff5b44698bf"
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "9400e52533a3aa76644455485d53c0c15350925c5be572751bcfd5cc3e92ec57",
+          "after": "d1c55aff0d0a45a417492d6e09832704895862288a54887c5c04c186113e4841"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "dca979814be0b20816e395302c290bf9cda252655133101b4e9199d2f2b62d04",
+          "after": "94cf5dceafdc388b96e2808e45d9541e5e686ebe7e516665a5af2a991eb282dd"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "baf27cafdbea3e08d3553cec0d4911d94ae626c637d3fcefbe0ec06d862e7d00",
+          "after": "9fbb6f3a064bf132087ab5e93fe4f2ff62177a82f8087fe4738c7966a78e3464"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "b0105e6da0c9903d3021e5a81b607264160360d3dba76982bd397f33d905f272",
+          "after": "b289aae05c26590d790c38b259485ca77d59bd6975901205a192bfe423278f67"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "8754bc396f25a93342b793c7abd6ed8f3608820a4a1f84a6219f64b45937a8c9",
+          "after": "29b8ae43900d9d776010124ddb0416fd541e5409d19cb6c1c58fd5a46443a0e5"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "6c6e68196ad8139d3888d14aa2b045b1c2a0bdb0efa083310ab300a1ddf15a5e",
+          "after": "9e0debfbd8f2a3b160ecf1698a60330f00b07c0dab6e60aa4766a160ebbb677b"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-app-fixture-script-cjs-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: dev/verification/app-fixture-script.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/app-fixture-script.cjs",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "3b6e719f542b6ca289fe840ea2a1467e584fc127069c5c30df01fdd793ace82b",
+          "after": "d09cd048d37db1ef28a1a9d661c05f5811086a4721d9a26068ac873344630452"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-app-fixture-cjs-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: dev/verification/app-fixture.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/app-fixture.cjs",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "abc79af1bba97ae2c5452475e807e11f2e1cbd247c0f8d234c71380379ce1ed4",
+          "after": "562d306ad7973f5525248ad9ccabec87f2cf4b4030edf4ef7985bb9c802ce0c2"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-owner-app-spec-cjs-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: dev/verification/owner-app.spec.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "e3dc13b06d8e8911199bf434ff34c05af17a10c3c0c3a4256e104dff56168cf4",
+          "after": "0db38266e2b396767156f6428bc0a68ee4a668872d854f35ad967cf5837ef2e7"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-assistant-ui-capabilities-md-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: docs/assistant-ui-capabilities.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/assistant-ui-capabilities.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/assistant-ui-capabilities.md",
+          "before": "616265b2149c626fcaa7388369ac9842927e01fdf46a5a31b5658622c1576601",
+          "after": "a19eba49d8f2d3b8ec568348a58d9127a29bea105d631deabf8220e5ebfcc9fa"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-owner-requests-md-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: docs/owner-requests.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/owner-requests.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": null,
+          "after": "3fe790490297d0a937cf66f238ec22f29c24d05d11789b071ed2db44de087b6e"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-conversations-test-ts-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: src/application/conversations.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "bbb9a6a0d3e7e071490aa99eace7720860fa511874ea3451da0fd020027689e4",
+          "after": "3ead8955b67837f2513fcc4452bf445f914fdef29f84d87e88a767b75448b02f"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "55637bfc4429f6e84a7b35a6928e54c3e4e29a34d30aa8082cae958331be87bd",
+          "after": "83355d406be6077cf38657c129e23d4e32aa0cc169c65829ac3bcd66842d491d"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-managed-conversation-adapter-test-ts-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: src/presentation/managed-conversation-adapter.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "7720fe4dd8b20b8f310f55d998e981cb75dec050f87ffb169e0301a4fbea4276",
+          "after": "436e08dbf2d1588edc0a5c85be0f0fc1910136298e63d5ecdfa3af62d1c0cb5d"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-workspace-data-test-ts-artifact-dec11f",
+      "title": "Supporting change for the Dec 11 owner-request lifecycle: src/presentation/workspace-data.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner-request lifecycle decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "4a78ee36e0cb3d8248faa9d145e4d2e34145632026d7f36e4fbd0de66261d98b",
+          "after": "64018436748561873e17e6d2f8c69502391b62f3cd6db0b39c814b68e2b2018f"
+        }
+      ]
     }
   ]
 }

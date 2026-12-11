@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  pendingPrompt, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  openOwnerRequests, routineApprovalId, routineRequestApproval, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -176,29 +176,29 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
     case "agent.session.turn.in_progress":
       if (event.subagent_id) return { ...history, subagentTurns: { ...history.subagentTurns, [event.turn_id]: event.subagent_id } };
       return { ...history, status: "in_progress", activeTurnId: event.turn_id,
-        latestTurn: { id: event.turn_id, status: "in_progress" }, executionError: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+        latestTurn: { id: event.turn_id, status: "in_progress" }, executionError: undefined, approvals: [], unsupportedActions: 0 };
     case "agent.session.turn.completed":
     case "agent.session.turn.failed":
     case "agent.session.turn.cancelled":
       if (event.subagent_id) return { ...history, subagentTurns: { ...history.subagentTurns, [event.turn.id]: event.subagent_id } };
       if (history.activeTurnId && history.activeTurnId !== event.turn.id) return history;
-      return { ...history, items: withoutPreviews(history.items), activeTurnId: undefined, latestTurn: event.turn, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), activeTurnId: undefined, latestTurn: event.turn, approvals: [], unsupportedActions: 0 };
     case "agent.session.idle":
       // The session event triggers a saved-state refresh. The known root
       // turn and its required actions remain visible until native evidence changes.
       if (nativeTurnRunning(history)) return history;
-      return { ...history, items: withoutPreviews(history.items), status: "idle", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), status: "idle", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "agent.session.failed":
-      return { ...history, items: withoutPreviews(history.items), status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), status: "failed", executionError: event.error ?? history.executionError, activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     case "error":
       // A stream error does not establish the turn outcome; recover saved state.
       return history;
     case "agent.session.environment.failed":
       return { ...history, executionError: event.error, ...(history.environment ? { environment: { ...history.environment, status: "failed" } } : {}) };
     case "agent.session.requires_action":
-      return { ...history, status: "requires_action", approvals: event.approvals, promptActions: event.promptActions, unsupportedActions: event.unsupportedActions };
+      return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
-      return { ...history, items: withoutPreviews(history.items), status: "budget_reached", activeTurnId: undefined, approvals: [], ...(history.promptActions !== undefined ? { promptActions: [] } : {}), unsupportedActions: 0 };
+      return { ...history, items: withoutPreviews(history.items), status: "budget_reached", activeTurnId: undefined, approvals: [], unsupportedActions: 0 };
     default:
       return history;
   }
@@ -279,7 +279,7 @@ function assistantParts(
   item: Exclude<ConversationItem, { role: "user" }>,
   answered: Readonly<Record<string, unknown>>,
   activeTurnId: string | undefined,
-  promptActions: ConversationHistory["promptActions"],
+  openRequests: ReadonlySet<string>,
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
   mcpApps?: Readonly<Record<string,string>>,
   nested?: readonly ThreadMessage[],
@@ -296,7 +296,7 @@ function assistantParts(
     const result = output === undefined && client && call_id ? answered[call_id] : output;
     const missingResult = result === undefined && !client && status !== "in_progress";
     const promptState = prompt && result === undefined
-      ? pendingPrompt(item, activeTurnId, promptActions) ? (promptActions === undefined ? "prompt_ready" : "prompt_pending") : status !== "in_progress" ? "prompt_closed" : undefined
+      ? call_id && openRequests.has(call_id) ? "prompt_open" : status !== "in_progress" ? "prompt_closed" : undefined
       : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
     // Native widgets read initial state at mount. Wait for the existing authorized snapshot.
@@ -372,15 +372,18 @@ export function toAssistantMessages(
     return false;
   });
 
+  // One owner-request rule (docs/owner-requests.md): questions render as open prompt cards,
+  // recurring-routine requests as the Add/Dismiss approval card, until answered or superseded.
+  const openRequests = openOwnerRequests({ ...history, items: rootItems });
+  const openPrompts = new Set(openRequests.filter(item => item.name === "prompt_user").map(item => item.call_id));
+  const routineApprovals = openRequests.flatMap(item => { const approval = routineRequestApproval(item); return approval ? [approval] : []; });
   const userTurns = new Set(rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id));
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (item.type === "message" && item.role === "user") return [userMessage(item)];
-    if (item.type === "function_call" && item.name === "manage_routine" && history.approvals?.some(approval => approval.id === "routine:" + item.turn_id + ":" + item.call_id)) return [];
+    if (item.type === "function_call" && item.name === "request_routine" && routineApprovals.some(approval => approval.id === routineApprovalId(item.turn_id, item.call_id ?? ""))) return [];
     const childItems = nested.get(item.id);
-    const required=item.type==="function_call"&&item.name==="prompt_user" ? history.promptActions?.find(action=>action.callId===item.call_id&&action.turnId===item.turn_id) : undefined;
-    const visibleItem=required?.arguments ? {...item,arguments:required.arguments} : item;
-    const parts = assistantParts(visibleItem, answeredPrompts, history.activeTurnId, history.promptActions, widgetSnapshots, history.mcpApps,
+    const parts = assistantParts(item, answeredPrompts, history.activeTurnId, openPrompts, widgetSnapshots, history.mcpApps,
       childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots));
     // Keep one placeholder for a sign-in-only native turn, rather than joining multiple empty rows.
     if (!parts.length && (seenTurns.has(item.turn_id) || (item.type !== "computer_use_approval_request" && item.type !== "computer_use_approval_request_result"))) return [];
@@ -405,19 +408,12 @@ export function toAssistantMessages(
       rows.splice(position < 0 ? rows.length : position + 1, 0, {id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
     }
   };
-  // A required action can arrive before the corresponding saved call. Render
-  // its exact native identity and arguments until the item arrives, never a duplicate.
-  for(const action of history.promptActions??[]) {
-    if(!action.arguments||history.items.some(item=>item.type==="function_call"&&item.call_id===action.callId&&item.turn_id===action.turnId)) continue;
-    const [part]=assistantParts({type:"function_call",id:action.callId,call_id:action.callId,turn_id:action.turnId,name:"prompt_user",status:"completed",arguments:action.arguments},answeredPrompts,history.activeTurnId,history.promptActions);
-    if(part) appendAction(action.turnId,part);
-  }
-  for (const approval of history.approvals ?? []) {
+  for (const approval of [...(history.approvals ?? []), ...routineApprovals]) {
     const approved = answeredApprovals[approval.id];
     appendAction(approval.turnId, approval.computerRequest ? undefined : {
       type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
       args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
-      approval:{id:approval.id,prompt:approval.message,...(approval.tool === "manage_routine" ? { options: [{id:"add",kind:"allow-once" as const,label:"Add"},{id:"dismiss",kind:"reject-once" as const,label:"Dismiss"}], allowFreeform: true } : {}),...(approved===undefined?{}:{approved})},
+      approval:{id:approval.id,prompt:approval.message,...(approval.tool === "request_routine" ? { options: [{id:"add",kind:"allow-once" as const,label:"Add"},{id:"dismiss",kind:"reject-once" as const,label:"Dismiss"}], allowFreeform: true } : {}),...(approved===undefined?{}:{approved})},
     });
   }
   // Artifacts carry native turn identity, including artifact-only responses.
@@ -445,7 +441,7 @@ export function toAssistantMessages(
     const runId = message.metadata.runId;
     const isCurrent = index === activeIndex;
     const pendingApproval = message.content.some(part => part.type === "tool-call" &&
-      (part.approval && part.approval.approved === undefined || part.artifact === "prompt_pending" && part.result === undefined))
+      (part.approval && part.approval.approved === undefined || part.artifact === "prompt_open" && part.result === undefined))
       || (isCurrent && history.approvals?.some(approval => approval.turnId === runId && answeredApprovals[approval.id] === undefined));
     const status: MessageStatus = isCurrent && ended
       ? history.status === "budget_reached"
@@ -839,9 +835,9 @@ export function useManagedConversation(
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
-    const required=history.promptActions?.find(action=>action.callId===callId&&(!call||call.turn_id===action.turnId));
-    if ((call && "output" in call && call.output!==undefined) || (!required && (!call || !(pendingPrompt(call, history.activeTurnId, history.promptActions) || pendingPreview(call, history.activeTurnId))))) throw new Error("This question is no longer waiting for an answer.");
-    const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, {turn_id:required?.turnId??call!.turn_id}, output);
+    const open = call && (openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === call.turn_id) || pendingPreview(call, history.activeTurnId));
+    if (!call || !open) throw new Error("This question is no longer waiting for an answer.");
+    const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, {turn_id:call.turn_id}, output);
     if (!response.ok) {
       report("Your answer was not confirmed. Try again.");
       throw new Error("Your answer was not confirmed. Try again.");

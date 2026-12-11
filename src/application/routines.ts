@@ -11,23 +11,28 @@ const operations = [
   z.object({ operation: z.literal("stop"), id: text }),
   z.object({ operation: z.literal("reschedule"), id: text, run_at: runAt }),
 ] as const;
+// Agent-initiated follow-ups are one-time. A recurring routine needs the owner,
+// so it is an owner request (`request_routine`), not a blocking tool action.
 const routineAction = z.object({ action: z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("create"), schedule: routine }), ...operations,
-]) });
-const delegatedAction = z.object({ action: z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("create"), schedule: once }), ...operations,
 ]) });
+const routineRequest = z.object({ schedule: periodic });
 export const routineToolName = "manage_routine";
+export const routineRequestToolName = "request_routine";
 
 export function routineFunctions(metadata: Record<string, string>) {
   if (!["conversation", "work"].includes(metadata.kind)) return [];
   const conversation = metadata.kind === "conversation";
   return [{
     type: "function" as const, name: routineToolName, async: false, defer_loading: true,
-    description: "Manage native scheduled follow-ups for your delegated work. List your routines, stop a completed routine, or reschedule an active one-time follow-up without changing its objective. One-time follow-ups use native scheduling to wake the standing session at the due time. "
-      + (conversation ? "A create action with a periodic schedule opens an Add or Dismiss owner decision; activation requires approval." : "Background sessions support one-time follow-ups only; recurring creation is unavailable."),
-    parameters: z.toJSONSchema(conversation ? routineAction : delegatedAction),
-  }];
+    description: "Manage native scheduled follow-ups for your delegated work. List your routines, create a one-time follow-up, stop a completed routine, or reschedule an active one-time follow-up without changing its objective. One-time follow-ups use native scheduling to wake the standing session at the due time. "
+      + (conversation ? "Recurring routines are requested from the owner with request_routine." : "Background sessions support one-time follow-ups only; recurring creation is unavailable."),
+    parameters: z.toJSONSchema(routineAction),
+  }, ...(conversation ? [{
+    type: "function" as const, name: routineRequestToolName, async: true, defer_loading: true,
+    description: "Ask the owner to add a recurring routine. The owner sees an Add or Dismiss card that stays open until they decide; you can finish your reply meanwhile. Their decision arrives later as this tool's result: the routine exists only when the result status is created.",
+    parameters: z.toJSONSchema(routineRequest),
+  }] : [])];
 }
 
 export function parseRoutineAction(value: unknown) {
@@ -35,6 +40,9 @@ export function parseRoutineAction(value: unknown) {
   catch { return routineAction.safeParse(null); }
 }
 
-export function routineApprovalId(turnId: string, callId: string) {
-  return "routine:" + turnId + ":" + callId;
+export function parseRoutineRequest(value: unknown) {
+  try { return routineRequest.safeParse(typeof value === "string" ? JSON.parse(value) : value); }
+  catch { return routineRequest.safeParse(null); }
 }
+
+export { routineApprovalId } from "./conversation-contract";

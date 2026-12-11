@@ -2,7 +2,7 @@
  * Response shapes of the owner application endpoints. The presentation block
  * depends on these types only, never on application internals.
  */
-import type { ConversationHistory } from "./conversation-contract";
+import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
 export type EmployeeAppearance = { kind?: string; color?: string | null };
 
@@ -25,8 +25,9 @@ export type ConversationSummary = {
   /** Linked native execution session, scoped by the existing owner catalog. */
   hostedParent?: string;
   status?: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
-  /** The existing native owner-action projection, from the authorized session listing. */
-  ownerActions?: Pick<ConversationHistory, "approvals" | "promptActions">;
+  /** What waits for the owner: native platform approvals from the authorized session listing, and open
+   * owner requests read from the tail of saved history (docs/owner-requests.md). */
+  ownerActions?: Pick<ConversationHistory, "approvals"> & { requests?: OwnerPrompt[] };
   createdAt?: number;
   lastActiveAt?: number;
 };

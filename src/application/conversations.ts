@@ -6,7 +6,7 @@ import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } f
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { presentTool } from "./generative-ui";
 import { googleDraftView, isGoogleDraft } from "../integration/google-workspace";
-import { pendingPrompt, pendingPreview, isBrowserPresentationTool } from "./conversation-contract";
+import { colleaguePrefix, openOwnerRequests, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError,
@@ -146,7 +146,6 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
 }
 
 // The native input envelope is only a candidate, never evidence of identity.
-const colleaguePrefix="AI Cafe colleague message (not owner authorization):\n";
 function colleagueEnvelope(item:ConversationItem) {
   if(item.type!=="message"||item.role!=="user"||item.content.length!==1) return;
   const part=item.content[0];
@@ -194,6 +193,26 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
   });
 }
 
+
+/** Open owner requests from the end of saved history, stopping at the owner's latest chat message:
+ * anything before it is closed by the owner-request rule (docs/owner-requests.md). */
+export async function openRequestsFromTail(workforce: Workforce, sessionId: string, kind: ConversationHistory["kind"], signal?: AbortSignal) {
+  const tail: ConversationItem[] = [];
+  const answered = new Set<string>();
+  let read = 0;
+  for await (const item of workforce.agents.items(sessionId, signal, "desc")) {
+    if (++read > 400) break;
+    if (item.type === "function_call_output") {
+      if (item.status !== "in_progress") answered.add(callKey(item.turn_id, item.call_id));
+      continue;
+    }
+    const visible = visibleItem(item, read);
+    if (!visible) continue;
+    if (kind === "conversation" && ownerMessage(visible)) break;
+    tail.unshift(visible.type === "function_call" && visible.call_id && answered.has(callKey(visible.turn_id, visible.call_id)) ? { ...visible, output: null } : visible);
+  }
+  return openOwnerRequests({ kind, items: tail });
+}
 
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
@@ -276,7 +295,8 @@ export async function conversationHistory(
   const mcpApps=scope?.mcpApps&&session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe")&&
     items.some(item=>item.type==="mcp_call"&&item.server_label==="aicafe"&&item.status==="completed"&&!item.failed)
     ?await scope.mcpApps(session):undefined;
-  return { status, activeTurnId, latestTurn, ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+  const kind = session.metadata?.kind === "conversation" || session.metadata?.kind === "work" ? session.metadata.kind : undefined;
+  return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
 }
 
@@ -534,7 +554,17 @@ export async function managedConversationRequest(request: Request, path: string[
     if (rest.length || (artifact && operation !== "artifacts")) throw new AccessError(404, "Conversation unavailable.");
     if (!id && request.method === "GET") {
       const params = new URL(request.url).searchParams;
-      if (!params.has("after") && !params.has("limit")) return json({ conversations: await workforce.conversations(owner, request.signal) });
+      if (!params.has("after") && !params.has("limit")) {
+        const conversations = await workforce.conversations(owner, request.signal);
+        // Bounded concurrency: each read is the short tail after the owner's latest message.
+        const queue = conversations.filter(conversation => conversation.ownerActions);
+        await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
+          for (let conversation = queue.shift(); conversation; conversation = queue.shift()) {
+            conversation.ownerActions = { ...conversation.ownerActions, requests: await openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal) };
+          }
+        }));
+        return json({ conversations });
+      }
       const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });
       if (!page.success) throw new AccessError(400, "Invalid conversation page.");
       return json(await workforce.conversationPage(owner, page.data, request.signal));
@@ -621,14 +651,11 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = toolResult.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
       const { callId, turnId, output } = decoded.data;
-      const pending = requiredActions(session).promptActions;
-      if (!pending?.some(action => action.callId === callId && action.turnId === turnId)) {
-        if (pending !== undefined && !session.agent?.tools?.some(tool => tool.type === "function" && tool.async === true && isBrowserPresentationTool(tool.name)))
-          throw new AccessError(409, "This question is no longer waiting for an answer.");
-        const history = await conversationHistory(workforce, session.id, request.signal);
-        if (!history.items.some(item => (pendingPreview(item, history.activeTurnId) || (pending === undefined && pendingPrompt(item, history.activeTurnId, history.promptActions))) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
-          throw new AccessError(409, "This question is no longer waiting for an answer.");
-      }
+      // One owner-request rule (docs/owner-requests.md); browser previews answer only while their turn is live.
+      const history = await conversationHistory(workforce, session.id, request.signal);
+      if (!openOwnerRequests(history).some(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId)
+          && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
+        throw new AccessError(409, "This question is no longer waiting for an answer.");
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       return new Response(null, { status: 202, headers: noCache });
     }
@@ -636,6 +663,11 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
+      if (decoded.data.requestId.startsWith("routine:")) {
+        await workforce.decideRoutineRequest(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision, decoded.data.note,
+          async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)));
+        return new Response(null, { status: 202, headers: noCache });
+      }
       await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision, decoded.data.note);
       return new Response(null, { status: 202, headers: noCache });
     }

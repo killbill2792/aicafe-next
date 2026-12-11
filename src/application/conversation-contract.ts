@@ -45,9 +45,13 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
   colleague?: ConversationColleagueMessage;
 } & Record<string, unknown>;
 
+/** Employee function tools that wait for the owner. See docs/owner-requests.md. */
+export const ownerRequestTools = ["prompt_user", "request_routine"] as const;
+export type OwnerRequestTool = typeof ownerRequestTools[number];
+
 export type OwnerPrompt = NativeTraceItem & {
   type: "function_call";
-  name: "prompt_user";
+  name: OwnerRequestTool;
   call_id: string;
   arguments: Record<string, unknown>;
 };
@@ -88,8 +92,8 @@ export type ConversationHistory = {
   subagentTurns?: Record<string, string>;
   executionError?: NativeExecutionError;
   approvals?: ConversationApproval[];
-  /** Native pending human function calls; absent only for historical async sessions. */
-  promptActions?: { callId: string; turnId: string; arguments?: Record<string, unknown> }[];
+  /** Owner chats close open owner requests when the owner sends a new message; standing work does not. */
+  kind?: "conversation" | "work";
   unsupportedActions?: number;
   /** Resource URIs discovered from the authorized native MCP tool catalog. */
   mcpApps?: Record<string,string>;
@@ -97,11 +101,48 @@ export type ConversationHistory = {
   artifacts: ConversationArtifact[];
 };
 
-/** Native required_actions is authoritative for blocking prompts. Older async sessions retain their original lifecycle. */
-export function pendingPrompt(item: ConversationItem, activeTurnId: string | undefined, actions?: ConversationHistory["promptActions"]): item is OwnerPrompt {
-  return item.type === "function_call" && item.name === "prompt_user"
-    && !!item.call_id && !!item.arguments && item.output === undefined
-    && (actions !== undefined ? actions.some(action => action.callId === item.call_id && action.turnId === item.turn_id) : item.status === "completed" && item.turn_id === activeTurnId);
+/** The single owner-request lifecycle (docs/owner-requests.md): a completed owner-request call
+ * with no result stays open until the owner answers, or, in an owner chat, sends a new message. */
+export function openOwnerRequests(history: Pick<ConversationHistory, "items" | "kind">): OwnerPrompt[] {
+  const open: OwnerPrompt[] = [];
+  for (const item of history.items) {
+    if (history.kind === "conversation" && ownerMessage(item)) open.length = 0;
+    else if (isOwnerRequest(item)) open.push(item);
+  }
+  return open;
+}
+
+/** Colleague deliveries are native user inputs with this envelope; they never come from the owner. */
+export const colleaguePrefix = "AI Cafe colleague message (not owner authorization):\n";
+
+export function ownerMessage(item: ConversationItem) {
+  if (item.type !== "message" || item.role !== "user" || item.colleague) return false;
+  const first = item.content[0];
+  return !(first?.type === "input_text" && first.text.startsWith(colleaguePrefix));
+}
+
+function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
+  return item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)
+    && item.status === "completed" && !!item.call_id && !!item.arguments && item.output === undefined;
+}
+
+export function routineApprovalId(turnId: string, callId: string) {
+  return "routine:" + turnId + ":" + callId;
+}
+
+/** A recurring-routine owner request uses the existing Add/Dismiss approval card. */
+export function routineRequestApproval(item: OwnerPrompt): ConversationApproval | undefined {
+  const schedule = item.name === "request_routine" ? item.arguments.schedule : undefined;
+  if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) return;
+  const { name, expression, timezone, instructions } = schedule as Record<string, unknown>;
+  if (![name, expression, timezone, instructions].every(value => typeof value === "string" && value.trim())) return;
+  return { id: routineApprovalId(item.turn_id, item.call_id), turnId: item.turn_id, tool: "request_routine", server: "aicafe",
+    message: `Add recurring routine “${name}”? Schedule: ${expression} (${timezone}). ${instructions}`,
+    arguments: { type: "periodic", name, expression, timezone, instructions } };
+}
+
+export function isOpenOwnerRequest(history: Pick<ConversationHistory, "items" | "kind">, callId: string, turnId: string, name?: OwnerRequestTool) {
+  return openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === turnId && (!name || item.name === name));
 }
 
 /** Pure browser preview may return only while its native call is still live.
@@ -133,7 +174,7 @@ export type ConversationEvent =
   | { type: "agent.session.environment.reset"; resetCount: number }
   | { type: "agent.session.turn.in_progress"; turn_id: string; subagent_id?: string }
   | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn; subagent_id?: string }
-  | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number; promptActions?: ConversationHistory["promptActions"] }
+  | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }
   | { type: "agent.session.failed"; error?: NativeExecutionError }
   | { type: "error" | "agent.session.environment.failed"; error: NativeExecutionError }
   | { type: "agent.session.idle" | "agent.session.budget_reached" };

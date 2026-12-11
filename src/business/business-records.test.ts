@@ -1439,7 +1439,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(catalog).toMatchObject([
       { id: `work-${requester}`, employee: { id: requester } },
       { id: "receiving-check", title: "Receiving check", employee: { id: requester },
-        ownerActions: { promptActions: [{ callId: "native-owner-call", turnId: "native-owner-turn", arguments: { _type: "Button", label: "Confirm receiving" } }] } },
+        ownerActions: { approvals: [] } },
     ]);
     expect(JSON.stringify(catalog)).not.toContain("not-owner-visible");
     expect(await workforce.conversations(other)).toMatchObject([{ id: `work-${colleague}`, employee: { id: colleague } }]);
@@ -2225,7 +2225,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("connects native required actions to one authorized routine creation, including denial, retries and delegated follow-ups", async () => {
+  it("connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively", async () => {
     const id = "33663333-2222-4333-8333-333333333338";
     const agentId = "native-routine-agent";
     const standing = "native-routine-standing";
@@ -2245,7 +2245,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const periodic = {type:"periodic",name:"Verify deliveries",expression:"0 9 * * 1",timezone:"America/New_York",instructions:"Check delivery receipts"};
     const once = {type:"once",name:"Check delivery",run_at:1801999000,instructions:"Verify this receipt"};
     const call = (callId: string, schedule: unknown) => ({type:"function_call",name:"manage_routine",turn_id:"turn",call_id:callId,arguments:JSON.stringify({action:{operation:"create",schedule}})});
-    let actions = [call("approve",periodic)];
+    const ownerRequest = (callId: string, schedule: unknown) => ({type:"function_call" as const,id:callId,name:"request_routine" as const,turn_id:"turn",call_id:callId,status:"completed" as const,arguments:{schedule}});
+    let open = [ownerRequest("approve",periodic)];
+    let actions: Array<Record<string,unknown>> = [];
     let kind = "conversation";
     let workRequestId: string | undefined;
     let predecessor: string | undefined;
@@ -2295,8 +2297,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       throw Error("Unexpected native route "+path);
     }});
     const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
-    const answer = (callId: string, decision: "approve" | "deny", note?: string) => workforce.answerApproval(owner,id,sessionId,"routine:turn:"+callId,decision,note);
-    await workforce.reconcileRoutineAction(sessionId);
+    const answer = (callId: string, decision: "approve" | "deny", note?: string) => workforce.decideRoutineRequest(owner,id,sessionId,"routine:turn:"+callId,decision,note,async()=>open);
+    await expect(workforce.answerApproval(owner,id,sessionId,"routine:turn:approve","approve")).rejects.toMatchObject({status:409});
     expect(created).toHaveLength(0);
     loseResult = true;
     await expect(answer("approve","approve")).rejects.toThrow();
@@ -2307,8 +2309,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({type:"periodic",target:{type:"existing_session",session_id:standing,instructions:periodic.instructions}});
     expect(scopeUpdates).toEqual([standing]);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"created"});
+    open = [];
     await expect(answer("approve","approve")).rejects.toMatchObject({status:409});
-    actions = [call("dismiss",periodic)];
+    open = [ownerRequest("dismiss",periodic)];
     loseResult = true;
     await expect(answer("dismiss","deny")).rejects.toThrow();
     await expect(answer("dismiss","approve")).rejects.toMatchObject({status:409});
@@ -2317,8 +2321,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Not this week"});
     expect(created).toHaveLength(1);
     kind = "peer";
-    actions = [call("retired-peer",once)];
-    await expect(workforce.reconcileRoutineAction(sessionId)).rejects.toMatchObject({status:404});
+    open = [ownerRequest("retired-peer",periodic)];
+    await expect(answer("retired-peer","approve")).rejects.toMatchObject({status:404});
     expect(created).toHaveLength(1);
     kind = "work";
     actions = [call("one-time",once)];
