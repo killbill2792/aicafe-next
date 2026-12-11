@@ -38,15 +38,11 @@ it("returns every action in a prompt to the employee as the owner's answer", () 
   expect(ownerAnswers.has("anything")).toBe(true);
 });
 
-it("shows a Gmail draft's text even when it is HTML only, and calls it saved only on Google's result", () => {
+it("calls a Gmail draft saved only on Google's result", () => {
   const card = generativeToolkit["google_gmail/create_draft"]!.render as (props: object) => React.ReactNode;
-  const draft = { to: ["a@example.test"], subject: "Menu", htmlBody: "<p>Hi &amp; welcome</p><p>New <b>menu</b><br>today</p><script>x()</script>" };
+  const draft = { to: ["a@example.test"], subject: "Menu", body: "Hi" };
   const render = (props: object) => renderToStaticMarkup(<>{card({ args: draft, status: { type: "complete" }, respondToApproval: vi.fn(), ...props })}</>);
-  const waiting = render({ approval: { id: "a" } });
-  expect(waiting).toContain("Hi &amp; welcome\n");
-  expect(waiting).toContain("New menu\ntoday");
-  expect(waiting).not.toContain("<b>menu");
-  expect(waiting).not.toContain("x()");
+  expect(render({ approval: { id: "a" } })).toContain("Save to Gmail drafts");
   // An accepted approval is not Google saving the draft.
   expect(render({ approval: { id: "a", approved: true } })).toContain("Email · Saving · a@example.test");
   expect(render({ approval: { id: "a", approved: true }, result: null })).toContain("Not confirmed by Gmail");

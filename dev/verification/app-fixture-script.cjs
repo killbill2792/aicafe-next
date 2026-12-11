@@ -176,7 +176,9 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     return [text("assistant", "Reorder 9 liters of oat milk.")];
   }
   if (input === "Email supplier@example.test that we can meet at 8 pm tomorrow.") {
-    return [approve({ server_label: "google_gmail", name: "create_draft", message: "Allow create_draft?", arguments: { to: ["supplier@example.test"], subject: "Meeting tomorrow", body: "Hi,\n\nWe can meet at 8 pm tomorrow. I'll share the Zoom link soon.\n\nThanks", includeSignature: true } })];
+    // HTML only, as Google's create_draft allows: the card reads it as text and runs nothing in it.
+    return [approve({ server_label: "google_gmail", name: "create_draft", message: "Allow create_draft?", arguments: { to: ["supplier@example.test"], subject: "Meeting tomorrow",
+      htmlBody: "<p>Hi,</p><p>We can meet at <b>8 pm tomorrow</b>. I'll share the Zoom link soon.</p><script>window.fixtureDraftRan=true</script><p>Thanks</p>", includeSignature: true } })];
   }
   // Recorded native approval for an authorized business handoff, not memory.
   if (input === "Ask a colleague to review Saturday staffing.") {

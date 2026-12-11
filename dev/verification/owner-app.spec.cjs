@@ -265,6 +265,9 @@ test("an employee's Gmail draft shows as the email and is saved only after the o
   await expect(card).toContainText("We can meet at 8 pm tomorrow.");
   await expect(card.getByRole("button", { name: "Discard", exact: true })).toBeVisible();
   await expect(card).not.toContainText("includeSignature");
+  await expect(card).not.toContainText("fixtureDraftRan");
+  expect(await page.evaluate(() => window.fixtureDraftRan)).toBeUndefined();
+  await expect(card.locator("b")).toHaveCount(0);
   await capture(page, "gmail-draft-card", testInfo);
   const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
   await save.click();

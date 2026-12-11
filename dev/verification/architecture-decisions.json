@@ -14521,6 +14521,11 @@
           "name": "Assistant UI ApprovalCard and ToolFallback Root/Trigger/Content",
           "reference": "https://www.assistant-ui.com/docs",
           "result": "Used as is: the draft renders in ApprovalCard (subject, recipients as details, body as description); owner cards fold through ToolFallback's own collapsible once answered."
+        },
+        {
+          "name": "Browser DOMParser (HTML Living Standard)",
+          "reference": "https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-domparser-parsefromstring",
+          "result": "Used to read an HTML-only draft (Google's create_draft accepts htmlBody alone) as text: parsing is inert, scripts never run, and only textContent is shown as React text. Replaces a regex tag stripper flagged by CodeQL."
         }
       ],
       "ownership": "Integration owns the Google permission boundary (googleTools, googleDraftView, isGoogleDraft); application forwards only draft content; presentation owns the card.",
@@ -14584,7 +14589,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "dc12b6c6d3ef9ef3a6995d8a6529a920a7b92d771989481ab573e29e14edd970",
-          "after": "ca26d4993652d4718b4947b08ac4dae866ffa39f74a6921a3464fba612a1f1d1"
+          "after": "0b1696ed25c6c816f8207bc1cfadcd310e3e5a8abf38b18d2cd2f6ebaf373ffc"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -14600,6 +14605,11 @@
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "fa6cca49734f2432cf3d159fdacf816c6794736c4bf7f40508bb4713fa5f6b8b",
           "after": "3526735cf91beef9f5dd8060c0e41c2be7cd2dd2e29ad6391f4d55daf7fb7f30"
+        },
+        {
+          "id": "wire-format:src/presentation/rich.tsx",
+          "before": null,
+          "after": "bd78c065cfa1b246d7709a7cd0da6fe3aac3b66bec6711e8bfbf024eb52379e3"
         }
       ]
     },
@@ -14639,7 +14649,7 @@
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": "11cdcaeab3c97c2eeae7b33244979a48727785f584f6f3347db27aee217f6ebf",
-          "after": "55a219683e2f897ae8e8040a9d1dde654fa9e062b3683892ba65b9ac78d92dc8"
+          "after": "3b6e719f542b6ca289fe840ea2a1467e584fc127069c5c30df01fdd793ace82b"
         }
       ]
     },
@@ -14659,7 +14669,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "773034156df3306a5ce26e90ecb7f3a2774d6f5238f4228fa1ec6746fcaf40f0",
-          "after": "9e717be6a85119bbc56200aef9d1aeceff86c066f9658a0c58175ca58cd17b36"
+          "after": "e3dc13b06d8e8911199bf434ff34c05af17a10c3c0c3a4256e104dff56168cf4"
         }
       ]
     },
@@ -14759,7 +14769,7 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "47bd8a6f0991f07ecc2f82036681ceba5a064a7ecb825fe12303f5eb6d06a389",
-          "after": "621c848fa84d571c863a56b462d8130e33f138f7cd7c552529b4d48cf68c01f5"
+          "after": "0f25a1229d087e638f55b536991e8ceac3c72b392b3f4788bf9032d06b8e6c13"
         }
       ]
     }

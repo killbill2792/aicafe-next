@@ -204,12 +204,15 @@ function ComputerActivityLink() {
 
 /** A Gmail draft, shown with the upstream approval card. Google's Gmail server drafts but never sends:
  * the owner approves the draft into their Gmail and sends it there. */
-/** An HTML-only draft read as text. It is shown as React text, never as markup; block ends become line breaks. */
+/** An HTML-only draft read as text with the browser's own inert parser (nothing in it runs or renders);
+ * the text is shown as React text. Block ends become line breaks. */
 function htmlText(html: string) {
-  const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", "#39": "'", nbsp: " " };
-  return html.replace(/<(style|script)[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
-    .replace(/<[^>]*>/g, "").replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => entities[name]!)
-    .replace(/\n{3,}/g, "\n\n").trim();
+  if (typeof DOMParser === "undefined") return undefined;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script, style, template").forEach(node => node.remove());
+  doc.querySelectorAll("br").forEach(node => node.replaceWith("\n"));
+  doc.querySelectorAll("p, div, li, tr, h1, h2, h3, h4, h5, h6").forEach(node => node.append("\n"));
+  return (doc.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval, isError }) => {
