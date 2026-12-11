@@ -14923,7 +14923,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "27b30812e58b23964b745ed98a0d4f5f43a330475495140f19337ca98a6085c5",
-          "after": "d522a11782a41f345ef6166677fd5151c06cf9d6abe2f8f2879300718a7f0144"
+          "after": "deb26050e058d1cb05558b94a1987732e9617190f55d6b9f7fdfe855546c8fd2"
         },
         {
           "id": "artifact:src/application/routines.ts",
@@ -14933,7 +14933,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "fa0db9871c4a2134d064e686ac23e74b6830c827f38f7aca0b730ced1dc7b0da",
-          "after": "c354b44b2ab9edc5cd076b0f1bc75eb0eb7b2bd2be2f546e204bfaa9795eb2d9"
+          "after": "0746b088fafa7911e588750a505b148a4492981b3b8126323ea1b81b9fe1c9b8"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -14963,7 +14963,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "dca979814be0b20816e395302c290bf9cda252655133101b4e9199d2f2b62d04",
-          "after": "94cf5dceafdc388b96e2808e45d9541e5e686ebe7e516665a5af2a991eb282dd"
+          "after": "a02a05c20884b386a7dea0dcd9b082722e363c663206bb51812ce26a3cc1c0bf"
         },
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
@@ -15118,7 +15118,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "bbb9a6a0d3e7e071490aa99eace7720860fa511874ea3451da0fd020027689e4",
-          "after": "3ead8955b67837f2513fcc4452bf445f914fdef29f84d87e88a767b75448b02f"
+          "after": "25f2a16991befc746127992a3df6b675751a0e375057dbb0800f90f1ea5f1df6"
         }
       ]
     },
@@ -15138,7 +15138,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "55637bfc4429f6e84a7b35a6928e54c3e4e29a34d30aa8082cae958331be87bd",
-          "after": "83355d406be6077cf38657c129e23d4e32aa0cc169c65829ac3bcd66842d491d"
+          "after": "7051debf5a5428a77f3f7e32ac534520bdbb786dac2baa83a87a41c84eb3350d"
         }
       ]
     },
@@ -15178,7 +15178,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "4a78ee36e0cb3d8248faa9d145e4d2e34145632026d7f36e4fbd0de66261d98b",
-          "after": "64018436748561873e17e6d2f8c69502391b62f3cd6db0b39c814b68e2b2018f"
+          "after": "e9efeabfe595363d6fc24a1e5d78d85d4d93d130f402d050fd0442ca1aea8783"
         }
       ]
     }

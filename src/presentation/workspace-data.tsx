@@ -116,8 +116,8 @@ export function pendingItems(conversationId: string, employeeId: string, history
  * so a decision never waits for a full history read. */
 function decisionEvidence(conversation: ConversationSummary, saved: ConversationHistory | undefined): DecisionEvidence | undefined {
   const current = conversation.ownerActions;
-  if (!current) return saved;
-  return { approvals: current.approvals, items: current.requests ?? [] };
+  if (!current?.requests) return current && saved ? { ...saved, approvals: current.approvals } : saved;
+  return { approvals: current.approvals, items: current.requests };
 }
 
 type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
@@ -134,7 +134,7 @@ export function deriveDecisions(
     .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
-  const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions));
+  const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
   const unchecked = [...new Set([...historyGaps, ...evidence.flatMap(({ c, history }) => !history ? [c.id] : [])])];
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
   const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
@@ -402,7 +402,7 @@ export async function readWorkspace(
   // The catalog already reports each conversation's open owner requests and native approvals, so only a
   // conversation without them needs its history before the workspace is shown. Every other history read
   // (documents, titles) happens afterwards through readHistories and never delays the Work page.
-  const historyGaps = await readHistories(request, histories, catalog.conversations.filter((c) => !c.ownerActions));
+  const historyGaps = await readHistories(request, histories, catalog.conversations.filter((c) => !c.ownerActions?.requests));
   // A read that began before an invalidation committed an older snapshot: it stays superseded until a later read.
   const listed = new Set(catalog.conversations.map((c) => c.id));
   const superseded = histories.superseded().filter((id) => listed.has(id));
@@ -509,7 +509,7 @@ function useWorkspaceState(account: Account) {
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
       // Documents and titles come from saved history; they load after the Work page is shown.
       if (read.catalog === "confirmed") {
-        const gaps = await readHistories(request, histories.current, read.conversations.filter((c) => c.ownerActions));
+        const gaps = await readHistories(request, histories.current, read.conversations.filter((c) => c.ownerActions?.requests));
         setState((s) => ({ ...s, histories: histories.current.snapshot(), historyGaps: [...new Set([...s.historyGaps, ...gaps])] }));
       }
     } catch (error) {

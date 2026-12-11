@@ -2496,7 +2496,10 @@ export class Workforce {
     return { conversations: [...missing, ...conversations], nextCursor: page.hasNextPage() ? page.data.at(-1)?.id : undefined };
   }
 
-  async conversations(owner: Owner, signal?: AbortSignal) {
+  /** Lists the owner's conversations. `openRequests` reads each listed conversation's open owner requests
+   * inside the same authority window: the final owner and employee version check runs after those reads. */
+  async conversations(owner: Owner, signal?: AbortSignal,
+    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>) {
     const snapshot = await this.catalogSnapshot(owner);
     const { employees, pending } = snapshot;
     const indexed: AgentSession[] = [];
@@ -2541,6 +2544,16 @@ export class Workforce {
         }
       }
       catalog.push(...sessions);
+    }
+    if (openRequests) {
+      // Bounded concurrency over native reads; no database lock is held meanwhile.
+      const queue = catalog.filter(conversation => conversation.ownerActions);
+      await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
+        for (let conversation = queue.shift(); conversation; conversation = queue.shift()) {
+          const requests = await openRequests(conversation);
+          if (requests) conversation.ownerActions = { ...conversation.ownerActions!, requests };
+        }
+      }));
     }
     await this.finishCatalog(owner, snapshot, [...observed]);
     return catalog;

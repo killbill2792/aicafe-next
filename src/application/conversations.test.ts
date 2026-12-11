@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { AccessError, type Workforce } from "./workforce";
 import { authorized } from "./http";
-import { conversationHistory, projectColleagueMessages, managedConversationRequest } from "./conversations";
+import { conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -559,4 +559,14 @@ it("shows a Gmail draft the owner will send, but keeps other Google content with
     expect.objectContaining({ id: "draft-approval", tool: "update_draft", server: "google_gmail", arguments: { draftId: "r-1", ...draft, attachments: [{ filename: "menu.pdf" }] } }),
     expect.not.objectContaining({ arguments: expect.anything() }),
   ]);
+});
+
+it("bounds the open-request scan at the owner's latest message and reports a longer scan as unknown", async () => {
+  const request = { type: "function_call", id: "ask", call_id: "ask", turn_id: "t", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Go" } };
+  const owner = { type: "message", id: "owner", role: "user", turn_id: "o", status: "completed", content: [{ type: "input_text", text: "Hello" }] };
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => ({ type: "message", id: "f" + i, role: "assistant", turn_id: "t", phase: "commentary", status: "completed", content: [{ type: "output_text", text: "." }] }));
+  const reader = (items: unknown[]) => ({ agents: { async *items() { yield* [...items].reverse(); } } }) as unknown as Parameters<typeof openRequestsFromTail>[0];
+  expect(await openRequestsFromTail(reader([owner, request, ...filler(3)]), "s", "conversation")).toMatchObject([{ call_id: "ask" }]);
+  expect(await openRequestsFromTail(reader([request, owner, ...filler(3)]), "s", "conversation")).toEqual([]);
+  expect(await openRequestsFromTail(reader([request, ...filler(450)]), "s", "work")).toBeUndefined();
 });

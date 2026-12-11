@@ -49,6 +49,15 @@ const open = (history: ConversationHistory) => pendingItems("conv", "e1", histor
 const colleague = (id: string) => said(id, "AI Cafe colleague message (not owner authorization):\n{}");
 const chat = (...items: ConversationHistory["items"]): ConversationHistory => ({ ...historyOf(...items), kind: "conversation" });
 
+it("reads saved history when the catalog could not bound a conversation's open requests", () => {
+  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [] } };
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations: [c] as never[], employees, histories: {} };
+  expect(deriveDecisions(state).unchecked).toEqual(["c1"]);
+  const saved = { ...state, histories: { c1: { history: historyOf(decision("old-request")) } } };
+  expect(deriveDecisions(saved).actionable.map(displayedCallId)).toEqual(["old-request"]);
+  expect(deriveDecisions(saved).unchecked).toEqual([]);
+});
+
 it("keeps owner requests open after their turn ends and while colleagues write", () => {
   const ended = { ...chat(decision("supplier"), decision("campaign"), colleague("c1")), status: "idle" as const, activeTurnId: undefined };
   expect(open(ended)).toEqual(["supplier", "campaign"]);

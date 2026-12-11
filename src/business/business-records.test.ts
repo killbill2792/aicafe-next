@@ -1442,6 +1442,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         ownerActions: { approvals: [] } },
     ]);
     expect(JSON.stringify(catalog)).not.toContain("not-owner-visible");
+    // Open-request reads run inside the catalog's authority window: a change made while they are pending fails the read.
+    await expect(workforce.conversations(owner, undefined, async () => {
+      await store.lock(requester, async connection => {
+        const employee = (await store.employee(owner, requester, connection))!;
+        await store.providerReference(connection, employee, "work_session_id", employee.work_session_id!);
+      });
+      return [];
+    })).rejects.toMatchObject({ status: 409 });
     expect(await workforce.conversations(other)).toMatchObject([{ id: `work-${colleague}`, employee: { id: colleague } }]);
     await expect(workforce.conversation(other, `work-${requester}`)).rejects.toMatchObject({ status: 404 });
     await expect(workforce.createConversation(other, requester, "Review deliveries", "Deliveries", false, requestId))

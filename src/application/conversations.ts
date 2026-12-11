@@ -9,7 +9,7 @@ import { googleDraftView, isGoogleDraft } from "../integration/google-workspace"
 import { colleaguePrefix, openOwnerRequests, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
-  ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError,
+  ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
 } from "./conversation-contract";
 
 const submittedInput = z.object({
@@ -196,12 +196,15 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
 
 /** Open owner requests from the end of saved history, stopping at the owner's latest chat message:
  * anything before it is closed by the owner-request rule (docs/owner-requests.md). */
-export async function openRequestsFromTail(workforce: Workforce, sessionId: string, kind: ConversationHistory["kind"], signal?: AbortSignal) {
+/** Open owner requests from the newest items back to the owner's latest message. Returns undefined when the
+ * bounded scan ends before that boundary (or a standing-work thread is longer than it): the caller must then
+ * read the full history instead of treating the requests as known. */
+export async function openRequestsFromTail(workforce: Workforce, sessionId: string, kind: ConversationHistory["kind"], signal?: AbortSignal): Promise<OwnerPrompt[] | undefined> {
   const tail: ConversationItem[] = [];
   const answered = new Set<string>();
   let read = 0;
   for await (const item of workforce.agents.items(sessionId, signal, "desc")) {
-    if (++read > 400) break;
+    if (++read > 400) return undefined;
     if (item.type === "function_call_output") {
       if (item.status !== "in_progress") answered.add(callKey(item.turn_id, item.call_id));
       continue;
@@ -555,14 +558,8 @@ export async function managedConversationRequest(request: Request, path: string[
     if (!id && request.method === "GET") {
       const params = new URL(request.url).searchParams;
       if (!params.has("after") && !params.has("limit")) {
-        const conversations = await workforce.conversations(owner, request.signal);
-        // Bounded concurrency: each read is the short tail after the owner's latest message.
-        const queue = conversations.filter(conversation => conversation.ownerActions);
-        await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
-          for (let conversation = queue.shift(); conversation; conversation = queue.shift()) {
-            conversation.ownerActions = { ...conversation.ownerActions, requests: await openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal) };
-          }
-        }));
+        const conversations = await workforce.conversations(owner, request.signal,
+          conversation => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal));
         return json({ conversations });
       }
       const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });
