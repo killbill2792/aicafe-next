@@ -391,14 +391,14 @@ export async function readWorkspace(
   ]);
   const routines: Record<string, RoutineSummary[]> = {};
   const routineGaps: string[] = [];
-  for (const e of team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused"))) {
+  await Promise.all(team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused")).map(async (e) => {
     try {
       routines[e.id] = (await request<{ routines: RoutineSummary[] }>(endpoints.employee(e.id) + "/routines")).routines;
     } catch {
       // Preserve the gap; the existing React state retains the last confirmed list.
       routineGaps.push(e.id);
     }
-  }
+  }));
   // The catalog already reports each conversation's open owner requests and native approvals, so only a
   // conversation without them needs its history before the workspace is shown. Every other history read
   // (documents, titles) happens afterwards through readHistories and never delays the Work page.

@@ -48,8 +48,11 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
   if (request.method === "GET" && !scheduleId) {
     // Reuse the existing short admission/delivery fence for remote reads.
     return workforce.withEmployeeEvidence(owner, employee.id, async (current) => {
+      // Every routine targets the employee's standing session (createRoutine), and a
+      // successor deletes its predecessor's routines, so that session holds them all.
       const routines = [];
-      for await (const sessionId of workforce.employeeSessionIds(current)) {
+      const sessionId = current.work_session_id;
+      if (sessionId) {
         for await (const automation of workforce.agents.routines(sessionId)) {
           if (automation.target.type === "existing_session" && automation.target.session_id === sessionId) {
             routines.push(routineSummary(automation));
