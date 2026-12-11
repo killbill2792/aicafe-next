@@ -47,7 +47,7 @@ Monday oat milk check · Mondays at 8:00 AM PST", "✓ Saved to Gmail drafts · 
 | --- | --- | --- |
 | Question (`prompt_user`) | The employee's `title` and `details` rows, then Assistant UI's question card: each question in words, its choices, one answer box (when it takes typed words), **Send** and **Dismiss**. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
 | Routine (`request_routine`) | The routine's name, its schedule in words with its time zone, **Add routine** and **Dismiss**. The employee's instructions are not shown. | Routine added, dismissed, not added (with Google's or the server's reason) or closed. |
-| Gmail draft | The draft (To, Subject, message). Waiting for approval: **Save to Gmail drafts** or **Discard**. | Saved to Gmail drafts, or "Gmail draft" when saved history did not keep Gmail's reply (the card claims neither outcome), with **Open in Gmail to send**. |
+| Gmail draft | The draft (To, Subject, message). Waiting for approval: **Save to Gmail drafts** or **Discard**. | Saved to Gmail drafts with **Open in Gmail to send**; when saved history did not keep Gmail's reply it says "check your Gmail drafts" with a neutral mark and **Check Gmail drafts**, claiming neither outcome. |
 | Other approvals | `ToolFallback.Approval` (Allow or Deny, the action's words). | Approved, dismissed or closed. |
 
 While a routine or Gmail answer is being sent its buttons lock; if the send fails the card says so and unlocks them.

@@ -313,17 +313,23 @@ const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = (
       ...(body ? [] : ["Message"])].join(", ")]] : [])]
     .filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
   const title = update ? "Changes to a Gmail draft" : draft.subject || "(no subject)";
-  const unconfirmed = !waiting && !isError && approval?.approved !== false && !saved && artifact === "native_result_unavailable";
+  const confirmed = !!(saved?.id || saved?.viewUrl);
+  // Finished without Google's saved draft: nothing confirms it was saved.
+  const unconfirmed = !waiting && !isError && approval?.approved !== false && !confirmed
+    && (result !== undefined || artifact === "native_result_unavailable");
   const settled: Settled | undefined = waiting || (result === undefined && !unconfirmed && approval?.approved !== false && !isError) ? undefined
     : approval?.approved === false ? { outcome: "refused", line: "Gmail draft discarded · " + title }
     : isError ? { outcome: "refused", line: "Not saved to Gmail · " + title }
-    : { outcome: "done", line: (saved?.id || saved?.viewUrl ? "Saved to Gmail drafts · " : "Gmail draft · ") + title };
-  const state = waiting && sending === undefined ? "request" : !settled ? "running" : settled.outcome === "done" ? "done" : "denied";
+    // Saved history may drop Gmail's reply, and with it a Gmail-side failure: say so rather than claim it saved.
+    : unconfirmed ? { outcome: "closed", line: "Gmail draft · " + title + " · check your Gmail drafts" }
+    : { outcome: "done", line: "Saved to Gmail drafts · " + title };
+  const state = waiting && sending === undefined ? "request" : !settled ? "running"
+    : settled.outcome === "done" ? "done" : settled.outcome === "closed" ? "request" : "denied";
   // Sending is the owner's next step, so it stays in view when the card folds.
   const open = saved?.viewUrl?.startsWith("https://mail.google.com/") ? saved.viewUrl
     : unconfirmed ? "https://mail.google.com/mail/u/0/#drafts" : undefined;
   return <OwnerCard ask={waiting ? "wants to save an email draft" : "drafted an email"} settled={settled}
-    after={open && <a className="chip-btn email-open" href={open} target="_blank" rel="noreferrer">Open in Gmail to send</a>}>
+    after={open && <a className="chip-btn email-open" href={open} target="_blank" rel="noreferrer">{unconfirmed ? "Check Gmail drafts" : "Open in Gmail to send"}</a>}>
     <div className="aui-kit email-draft">
       <ApprovalCard className={inCard} state={state} title={title}
         subtitle={update ? `Draft ${draft.draftId ?? "(not named)"}` : "Email draft"} details={details}

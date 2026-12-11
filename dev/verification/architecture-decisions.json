@@ -15618,7 +15618,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "ba6b3574a07749652d4355448a2ec1def0785242bf6ae72b1d99c00cdab5a104",
-          "after": "9963746c1c980e1f2ad789c842c54be722a0ec62ea6c84f8d18ed08b2945bed3"
+          "after": "b9a5ecd8ed284cb6ebe8c224b8c3928f0a02fe8affa935c7f0c838804619b220"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -15638,7 +15638,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "ba6b3574a07749652d4355448a2ec1def0785242bf6ae72b1d99c00cdab5a104",
-          "after": "9963746c1c980e1f2ad789c842c54be722a0ec62ea6c84f8d18ed08b2945bed3"
+          "after": "b9a5ecd8ed284cb6ebe8c224b8c3928f0a02fe8affa935c7f0c838804619b220"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -15703,12 +15703,12 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "0915d1202381be0bd690cb22e26da0b45d86dd7937865fc8f63f9cdbb0b2721e",
-          "after": "19ea1b36ea03373a1fcde264b305155ddda2a87bf31800def81fd88a810bab26"
+          "after": "fc34cf3623f97575eb4ae1d4350566c60d52017cb6b93b2c5fc6845d1de1e944"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "2fd6ef3d4085b1bc0ff9f87a97745f3648bcf90094085a74e067199e78d03f87",
-          "after": "89632eeb2fd23700ee2e8def344c93afc163ed99ede5004476a49b2b472b5b98"
+          "after": "4a43c2fef29a09be66e777e375299d5ae65b8f701570f83ba1454b39135ad434"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",

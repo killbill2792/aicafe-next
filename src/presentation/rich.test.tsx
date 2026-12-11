@@ -52,7 +52,9 @@ it("calls a Gmail draft saved only on Google's result", () => {
   const unavailable = render({ approval: { id: "a", approved: true }, result: null, artifact: "native_result_unavailable" });
   expect(unavailable).not.toContain("Saved to Gmail drafts");
   expect(unavailable).not.toContain("Not saved");
-  expect(unavailable).toContain("Open in Gmail to send");
+  expect(unavailable).toContain("check your Gmail drafts");
+  expect(unavailable).toContain("Check Gmail drafts");
+  expect(unavailable).not.toContain('data-outcome="done"');
   expect(render({ result: null, artifact: "native_result_unavailable", isError: true })).toContain("Not saved");
   const saved = render({ result: { id: "r-1", viewUrl: "https://mail.google.com/mail/u/0/#drafts?compose=r-1" } });
   expect(saved).toContain("Saved to Gmail drafts");
