@@ -29,6 +29,8 @@ export function postgresPool(connectionString: string, purpose: "transaction" | 
   const managed = process.env.VERCEL === "1";
   const pool = new Pool({
     ...postgresConnection(connectionString),
+    // One pinned session per instance everywhere, so tests hold advisory locks exactly as production does.
+    ...(purpose === "session" ? { max: 1 } : {}),
     ...(managed ? {
       // Keep the prior four-client control-pool baseline; it is not a global
       // database cap. Permit two independent queries on a shared scoped reader

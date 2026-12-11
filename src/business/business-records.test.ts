@@ -954,6 +954,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
   });
 
+  it("nests a lock on the enclosing lock's session and releases only the nested keys", async () => {
+    // Production allows one pinned session connection per instance, so a nested lock must not ask for another.
+    const contended = async (key: string) => (await admin.query<{ held: boolean }>(
+      "select not pg_try_advisory_lock(hashtextextended($1, 0)) as held", [`aicafe-workforce:${key}`])).rows[0].held;
+    const release = (key: string) => admin.query("select pg_advisory_unlock(hashtextextended($1, 0))", [`aicafe-workforce:${key}`]);
+    expect(await store.lock("nest-outer", async outer => {
+      expect(await store.lock(["nest-inner", "nest-outer"], async inner => {
+        expect(inner).toBe(outer);
+        return contended("nest-inner");
+      }, outer)).toBe(true);
+      // The nested level released its own keys; the enclosing lock still holds the outer key.
+      const innerFree = !await contended("nest-inner");
+      if (innerFree) await release("nest-inner");
+      expect(innerFree).toBe(true);
+      return contended("nest-outer");
+    })).toBe(true);
+    expect(await contended("nest-outer")).toBe(false);
+    await release("nest-outer");
+  });
+
   it("initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes", async () => {
     const principal = { businessId, userId: "12345678-1234-4234-8234-123456789abc" };
     const existingPrincipal = { businessId, userId: "12345678-1234-4234-8234-123456789abd" };

@@ -1545,7 +1545,7 @@ export class Workforce {
       }
       const binding=await this.externalBinding(owner,connection);
       if(!binding?.tools.some(tool=>tool.server_label===instagramLabel))throw conflict();
-      const settled=await this.reconcileExternalSessions(owner,binding,false);
+      const settled=await this.reconcileExternalSessions(owner,binding,false,connection);
       return {state:"connected",...(!settled?{sessionsPending:true}:{})} as const;
     });
     if(!result)throw conflict();
@@ -1566,7 +1566,7 @@ export class Workforce {
         // session. Keep references until native disconnection is confirmed.
         await provider.revoke(user,id);
         const binding=await this.externalBinding(owner,connection,undefined,true);
-        if(binding&&!await this.reconcileExternalSessions(owner,binding,true))throw new AccessError(409,"Instagram access is being removed. Retry to confirm disconnection.");
+        if(binding&&!await this.reconcileExternalSessions(owner,binding,true,connection))throw new AccessError(409,"Instagram access is being removed. Retry to confirm disconnection.");
         if(runtimeReceipt?.native_id){
           await provider.deleteRuntime(user,id,runtimeReceipt.native_id);
           if(!await this.store.retireNativeReceipt(connection,runtimeRequest,runtimeReceipt.native_id))throw conflict();
@@ -1682,7 +1682,7 @@ export class Workforce {
       const binding = await this.readGoogleBinding(owner, consent.version, vaultId);
       const combined=await this.externalBinding(owner,connection,binding);
       if(!combined)throw conflict();
-      const settled = await this.reconcileExternalSessions(owner, combined, false);
+      const settled = await this.reconcileExternalSessions(owner, combined, false, connection);
       return { ...await this.googleConnection(owner), sessionsPending: !settled };
     });
     if (!result) throw conflict();
@@ -1713,10 +1713,11 @@ export class Workforce {
     return this.agents.updateExternalMcp(session,binding.vaultId,binding.tools,binding.endpoints,scope.value,scope.header);
   }
 
-  private async reconcileExternalSessions(owner: Owner, binding: ExternalBinding, disconnect: boolean) {
+  private async reconcileExternalSessions(owner: Owner, binding: ExternalBinding, disconnect: boolean, held: WorkforceConnection) {
     const ids = await this.store.withConnection(connection => this.store.allEmployeeIds(owner, connection));
     let settled = true;
     for (const id of ids) {
+      // Nest on the enclosing external lock's session: a second pinned connection is not available per instance.
       const result = await this.store.lock(id, async connection => {
         const authorize = () => this.store.transaction(connection, () => this.verifyOwner(connection, owner));
         await authorize();
@@ -1762,7 +1763,7 @@ export class Workforce {
           if (session) await apply(session);
         }
         return all && (!disconnect || pending.size === 0);
-      });
+      }, held);
       if (!result) settled = false;
     }
     return settled;
@@ -1791,7 +1792,7 @@ export class Workforce {
         if (updated.metadata.state !== "revoking") throw conflict();
       }
       const desired=await this.externalBinding(owner,connection,{vaultId:id,tools:[]});
-      if (!desired||!await this.reconcileExternalSessions(owner, desired, true))
+      if (!desired||!await this.reconcileExternalSessions(owner, desired, true, connection))
         throw new AccessError(409, "Google access is being removed. Retry to confirm all native sessions have detached.");
       await authorize();
       // Native Vault delete invalidates application-held credentials. Google consent itself
