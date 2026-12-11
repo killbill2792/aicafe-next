@@ -788,4 +788,4 @@ fieldset.plain:disabled{opacity:.6}
 .email-draft [data-slot="approval-card"] > dl { order: 1; }
 .email-draft [data-slot="approval-card"] > p { order: 2; white-space: pre-wrap; color: var(--fg); font-size: 14px; }
 .email-draft [data-slot="approval-card"] > div:last-child { order: 3; }
-.email-draft > a { justify-self: start; text-decoration: none; }
+.email-open { display: inline-flex; margin-block: 4px; text-decoration: none; }
