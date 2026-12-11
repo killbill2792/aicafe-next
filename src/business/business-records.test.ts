@@ -2327,7 +2327,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       throw Error("Unexpected native route "+path);
     }});
     const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret");
-    const answer = (callId: string, decision: "approve" | "deny", note?: string) => workforce.decideRoutineRequest(owner,id,sessionId,"routine:turn:"+callId,decision,note,async()=>open);
+    const answer = (callId: string, decision: "approve" | "deny") => workforce.decideRoutineRequest(owner,id,sessionId,"routine:turn:"+callId,decision,async()=>open);
     await expect(workforce.answerApproval(owner,id,sessionId,"routine:turn:approve","approve")).rejects.toMatchObject({status:409});
     expect(created).toHaveLength(0);
     loseResult = true;
@@ -2347,8 +2347,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(answer("dismiss","deny")).rejects.toThrow();
     await expect(answer("dismiss","approve")).rejects.toMatchObject({status:409});
     loseResult = false;
-    await answer("dismiss","deny","Not this week");
-    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined",ownerNote:"Not this week"});
+    await answer("dismiss","deny");
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"declined"});
     expect(created).toHaveLength(1);
     kind = "peer";
     open = [ownerRequest("retired-peer",periodic)];

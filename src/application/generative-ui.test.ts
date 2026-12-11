@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { ownerQuestions } from "./conversation-contract";
 import {expect,it} from "vitest";
 import {buildPresentParameters} from "@assistant-ui/generative-ui/react";
 import {toSpecCatalog} from "@assistant-ui/generative-ui/spec";
@@ -5,10 +7,12 @@ import {createSpecTools,specGuidanceModule,SPEC_TOOL_RESULTS_RULE} from "generat
 import {createPresentationTools,employeeComponentSchemas,presentTool,promptUserTool,presentationInstructions,restorePresentationTools,ownerPresentationObjective,previewWidgetTool} from "./generative-ui";
 import {buildWidgetInstructions} from "generative-frame/tools";
 import type {AgentSessionItem} from "../ai/managed-agents";
-it("uses upstream present and prompt schemas without a second grammar",()=>{
+it("uses the upstream present schema, and asks the owner in Assistant UI's question shape",()=>{
   const upstream=buildPresentParameters(employeeComponentSchemas);
   expect(presentTool.parameters).toEqual(upstream);
-  expect(promptUserTool.parameters).toEqual(upstream);
+  // prompt_user is a question request, drawn by Assistant UI's own question card, not a composed UI.
+  expect(promptUserTool.parameters).toEqual(z.toJSONSchema(ownerQuestions));
+  expect(JSON.stringify(promptUserTool.parameters).length).toBeLessThan(4000);
 });
 it("uses native spec declaration and loads native catalog guidance on demand",async()=>{
   const {catalog}=toSpecCatalog(employeeComponentSchemas);

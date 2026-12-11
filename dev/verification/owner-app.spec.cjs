@@ -24,10 +24,19 @@ async function noHorizontalScroll(page) {
 // An owner card stays in the conversation, readable without opening anything, after it is answered or
 // closed, and it is never a step inside the working-steps group.
 async function ownerCard(page, status) {
-  const card = page.locator(".owner-request, .email-draft", { hasText: status }).last();
+  const card = page.locator(".owner-request, .email-draft, .owner-routine", { hasText: status }).last();
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card.locator('xpath=ancestor::*[@data-slot="tool-fallback-root"]')).toHaveCount(0);
   return card;
+}
+// An employee's question is Assistant UI's question card: choose an option and/or type, then Send.
+function questionCard(scope, question) {
+  return scope.locator(".owner-request", { hasText: question }).last();
+}
+async function answerQuestion(card, { choose, text } = {}) {
+  if (choose) await card.getByRole("button", { name: choose, exact: true }).click();
+  if (text) await card.getByRole("textbox").first().fill(text);
+  await card.getByRole("button", { name: "Send", exact: true }).click();
 }
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
@@ -73,25 +82,36 @@ test("rejects a wrong password, then opens the workspace from real data", async 
     const [main, rail] = await Promise.all([page.locator(".main").boundingBox(), page.locator(".rail").boundingBox()]);
     return main && rail ? Math.abs(main.height - rail.height) : Infinity;
   }).toBeLessThanOrEqual(1);
-  await page.locator('.deck [data-aui="button"]').first().click({ trial: true });
+  await page.locator('.deck [data-slot="tool-fallback-approval-question"] button').first().click({ trial: true });
   await noHorizontalScroll(page);
   await capture(page, "home-light", testInfo);
   await page.emulateMedia({ colorScheme: "dark" });
-  // Still one card in dark mode: the theme's panel fill must not come back inside the deck.
-  await expect(page.locator('.deck [data-aui="card"]').first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator('.deck [data-slot="tool-fallback-approval-question"]').first()).toBeVisible();
   await capture(page, "home-dark", testInfo);
 });
 
 test("owner decision lifecycle: Home answer persists; owner chat in a standing-work thread does not settle its question", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
+  // In the conversation, the open question reads top to bottom: who asks, the title, the facts, the choices.
+  await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
+  const openCard = questionCard(page, "Second opener on Tuesday and Wednesday");
+  await expect(openCard).toContainText("Leo needs your answer");
+  await expect(openCard).toContainText("+$148 a week");
+  await openCard.scrollIntoViewIfNeeded();
+  await capture(page, "owner-question-thread-open", testInfo);
+  await page.goto(url() + "/");
   const deck = page.locator(".deck");
-  // The deck is already the card, so Assistant UI's Card is plain inside it (no second panel).
-  const deckCard = deck.locator('[data-aui="card"]').first();
-  await expect(deckCard).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(deckCard).toHaveCSS("padding-left", "0px");
-  const primaryButton = deck.locator('[data-aui="button"][data-aui-style="primary"]').first();
-  await expect(primaryButton).toBeVisible();
+  // The deck shows the employee's question itself: its words and its choices, answered in place.
+  const asked = deck.locator('[data-slot="tool-fallback-approval-question"]').first();
+  await expect(asked).toBeVisible();
+  const question = ((await asked.locator("p").first().textContent()) ?? "").split("\n")[0].trim();
+  expect(question.length).toBeGreaterThan(10);
+  // An option's label is its first line; a short note may follow it.
+  const choice = ((await asked.getByRole("button").first().locator("span").first().textContent()) ?? "").trim();
+  await asked.getByRole("button").first().click();
+  const primaryButton = deck.getByRole("button", { name: "Send", exact: true });
+  await expect(primaryButton).toBeEnabled();
   // Resolve the actual inherited native palette in the browser, including
   // relative OKLCH colors, rather than assuming the retired ink background.
   const themeColors = await primaryButton.evaluate(button => {
@@ -106,9 +126,8 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   });
   expect(themeColors.actual.background).toBe(themeColors.expected.background);
   expect(themeColors.actual.text).toBe(themeColors.expected.text);
-  const question = await deck.locator('[data-aui="card-title"]').first().textContent();
   await capture(page,"owner-question-pending",testInfo);
-  await deck.locator('[data-aui="button"]').first().click();
+  await primaryButton.click();
   await expect(page.locator(".toast")).toContainText("is on it");
   await expect(page.locator(".deck .choice-who")).toContainText("1 of 2");
   await expect(page.locator(".lede")).toContainText("2 decisions need you");
@@ -118,13 +137,17 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   await page.goto(url() + "/");
   await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
   await expect(page.locator(".title-pill")).toContainText("Leo");
-  // The answer is the prompt's native tool result: the conversation shows it answered and locked.
-  // In a conversation the same Card is the panel.
-  await expect(page.locator('[data-aui="root"] [data-aui="card"]').first()).not.toHaveCSS("padding-left", "0px");
-  await ownerCard(page, "Answered");
-  const answered = page.locator('fieldset[data-aui="answered"]', { hasText: question });
-  await expect(answered).toBeVisible({ timeout: 15_000 });
-  await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
+  // The answer is the question's native tool result: the conversation shows the question and what was answered.
+  // Answered, it folds to one line with the question and the choice, and opens to the full record.
+  const answered = await ownerCard(page, choice);
+  await expect(answered).toContainText("Second opener on Tuesday and Wednesday");
+  await expect(answered.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
+  await answered.scrollIntoViewIfNeeded();
+  await capture(page, "owner-question-settled", testInfo);
+  await answered.locator(".owner-line").click();
+  await expect(answered).toContainText("Answered");
+  await expect(answered).toContainText(question);
+  await expect(answered).toContainText("+$148 a week");
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
   await capture(page,"owner-question-answered",testInfo);
   // This phase needs the preceding confirmed answer; do not depend on another
@@ -136,18 +159,19 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
   await expect(page.locator(".title-pill")).toContainText("Olivia");
   const composer = page.getByRole("textbox", { name: /Message Olivia/ });
-  const yes = page.getByRole("button", { name: "Yes, bring Priya in" });
+  const yes = page.getByRole("button", { name: "Yes, bring Priya in", exact: true });
   await expect(yes).toBeEnabled();
   await composer.fill("How much would Priya cost for the shift?");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("still yours", { timeout: 15_000 });
   // Routine runs write into a standing-work thread too, so only the question's own answer settles it there.
   await expect(yes).toBeEnabled();
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before);
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
-  await yes.click();
-  await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Bring Priya in" }).getByRole("button", { name: "Yes, bring Priya in" })).toBeDisabled({ timeout: 15_000 });
+  await answerQuestion(questionCard(page, "Bring Priya in"), { choose: "Yes, bring Priya in" });
+  await ownerCard(page, "Yes, bring Priya in");
+  await expect(yes).toHaveCount(0);
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before - 1);
 });
@@ -224,7 +248,7 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     await page.locator(".conv-item", { hasText: conversation }).click();
     const composer = page.getByRole("textbox", { name: new RegExp("Message " + employee) });
     await composer.fill(ask);
-    await page.getByRole("button", { name: /^Send(?: direction)?$/ }).click();
+    await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
     const allow = page.getByRole("button", { name: "Allow", exact: true });
     await expect(allow).toBeVisible({ timeout: 20_000 });
     await expect(allow).toHaveCount(1);
@@ -258,7 +282,7 @@ test("an employee's Gmail draft shows as the email and is saved only after the o
   await signIn(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Email supplier@example.test that we can meet at 8 pm tomorrow.");
-  await page.getByRole("button", { name: /^Send(?: direction)?$/ }).click();
+  await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
   const card = page.locator(".email-draft").last();
   const save = card.getByRole("button", { name: "Save to Gmail drafts", exact: true });
   await expect(save).toBeVisible({ timeout: 20_000 });
@@ -277,8 +301,12 @@ test("an employee's Gmail draft shows as the email and is saved only after the o
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Saved in your Gmail drafts.", { timeout: 20_000 });
   const open = page.getByRole("link", { name: "Open in Gmail to send" }).last();
   await expect(open).toHaveAttribute("href", "https://mail.google.com/mail/u/0/#drafts?compose=r-fixture");
-  // Once answered, the card stays in view and says what happened; the send link stays with it.
+  // Once answered, the card folds to one line saying what happened; the send link stays in view, and the line
+  // opens to the email.
   const savedDraft = await ownerCard(page, "Saved to Gmail drafts");
+  await expect(open).toBeVisible();
+  await capture(page, "gmail-draft-saved", testInfo);
+  await savedDraft.locator(".owner-line").click();
   await expect(savedDraft).toContainText("supplier@example.test");
   await expect(page.getByRole("button", { name: "Save to Gmail drafts", exact: true })).toHaveCount(0);
   await expect(savedDraft).toContainText("We can meet at 8 pm tomorrow.");
@@ -296,22 +324,25 @@ test("a recurring routine request stays open after its turn ends and creates a r
     const name = "Fixture approved routine " + suffix;
     const composer = page.getByRole("textbox", { name: "Message Luna" });
     await composer.fill("Fixture propose recurring routine " + suffix);
-    await page.getByRole("button", { name: /^Send(?: direction)?$/ }).click();
-    await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible({ timeout: 20_000 });
+    await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
+    await expect(page.getByRole("button", { name: "Add routine", exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
-    await expect(page.getByText("Review delivery receipts every Monday.", { exact: false }).first()).toBeVisible();
-    // The request is its own card in the conversation, not a step inside the working-steps group.
-    await ownerCard(page, "Asking you to add a routine");
+    // One compact card: the routine's name and its schedule in words, never the employee's instructions.
+    const card = await ownerCard(page, name);
+    await expect(card).toContainText(/Mondays at 9:00\sAM P[SD]T/);
+    await expect(card).not.toContainText("Review delivery receipts every Monday.");
+    await capture(page, "routine-open-" + suffix, testInfo);
     await work();
     await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(0);
     await openConversation();
     await page.reload();
     const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
-    await page.getByRole("button", { name: decision, exact: true }).click({ timeout: 20_000 });
+    await page.getByRole("button", { name: decision === "Add" ? "Add routine" : decision, exact: true }).click({ timeout: 20_000 });
     expect((await receipt).status()).toBe(202);
     await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText(outcome, { timeout: 20_000 });
     // Answered, it stays in view with what the owner decided.
-    await expect(await ownerCard(page, "Asking you to add a routine")).toContainText(decision === "Add" ? "Added" : "Dismissed");
+    await expect(await ownerCard(page, name)).toContainText(decision === "Add" ? "Routine added" : "Routine dismissed");
+    await capture(page, "routine-settled-" + suffix, testInfo);
     await work();
     await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(decision === "Add" ? 1 : 0);
     await openConversation();
@@ -378,7 +409,7 @@ test("an @-mention inserts the colleague as a directive and arrives as a chip", 
   await composer.press("End");
   // The native directive formatter already inserts the separating space.
   await composer.pressSequentially("whether oat milk is low");
-  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+  await expect(page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   const created = page.waitForResponse(response =>
     response.request().method() === "POST" &&
     response.url().includes("/conversations") &&
@@ -402,7 +433,7 @@ test("starts a new conversation from home with a chosen employee", async ({ page
   const prompt = "Which supplier deliveries are due this week?";
   await composer.fill(prompt);
   await expect(composer).toHaveValue(prompt);
-  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+  await expect(page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   await composer.focus();
   await expect(composer).toBeFocused();
   await page.evaluate(() => { window.__firstComposer = document.querySelector(".aui-composer-root"); window.__firstThread = document.querySelector(".thread-root"); });
@@ -428,22 +459,13 @@ test("approves an edited draft and opens a document beside the conversation", as
   const needs = page.locator("section[aria-label='Needs you'] .lrow");
   await expect(needs.first()).toBeVisible();
   const before = await needs.count();
-  await page.locator(".lrow", { hasText: "Email to Coastline Dairy" }).click();
-  // Maya's draft is a prompt_user form: the owner edits it and approves, and the edited values are the answer.
-  const draft = page.locator('form[data-aui="card"]', { hasText: "Email to Coastline Dairy" });
-  await expect(draft.locator('textarea[name="body"]')).toHaveValue(/Hi Jess/);
-  // The message field shows five full lines of text, measured inside its padding. The card can re-render as the live
-  // conversation replaces its saved copy, so wait for the settled field rather than measure one that is replaced.
-  const measure = () => draft.locator('textarea[name="body"]').evaluate((field) => {
-    const style = getComputedStyle(field);
-    return (field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
-  });
-  await expect.poll(async () => { const lines = await measure(); return lines >= 4.95 && lines <= 5.05; }).toBe(true);
-  await draft.locator('textarea[name="body"]').fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
-  await draft.getByRole("button", { name: "Approve and send" }).click();
-  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
-  await ownerCard(page, "Answered");
-  await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Email to Coastline Dairy" }).getByRole("button", { name: "Approve and send" })).toBeDisabled();
+  await page.locator(".lrow", { hasText: "Send this email to Coastline Dairy" }).click();
+  // Maya asks before sending: the email is in the question, and the owner can add changes in their own words.
+  const draft = questionCard(page, "Send this email to Coastline Dairy");
+  await expect(draft).toContainText("Hi Jess");
+  await answerQuestion(draft, { choose: "Approve and send", text: "Please ask for the credit note in writing." });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("with your changes", { timeout: 15_000 });
+  await ownerCard(page, "Please ask for the credit note in writing.");
   await page.goto(url() + "/#work");
   await expect(needs).toHaveCount(before - 1);
   await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
@@ -1039,7 +1061,7 @@ test("keeps a native owner question open after its turn ends, then closes it whe
   await expect.poll(waitingCount).toBeGreaterThanOrEqual(0);
   const before = await waitingCount();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Ask which day I want deliveries checked");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true }).click();
   const answer = page.getByRole("button", { name: "Tuesday", exact: true });
   await expect(answer).toBeEnabled();
   // Exercise the same outstanding native question on the other surfaces,
@@ -1062,21 +1084,21 @@ test("keeps a native owner question open after its turn ends, then closes it whe
   // The employee's turn has ended; the question still waits for the owner.
   await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Stop",exact:true})).toHaveCount(0);
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Never mind, skip the delivery check for now");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await ownerCard(page, "Closed");
-  await expect(answer).toBeDisabled();
-  await expect(page.getByText("This question has closed.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Reply in your own words" })).toHaveCount(0);
+  await page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true }).click();
+  // Closed, it still reads as the question it was, with no controls left to answer it.
+  const closed = await ownerCard(page, "Closed without an answer");
+  await expect(closed).toContainText("Which day should I verify deliveries?");
+  await expect(answer).toHaveCount(0);
   await page.reload();
-  await ownerCard(page, "Closed");
-  await expect(answer).toBeDisabled();
+  await ownerCard(page, "Closed without an answer");
+  await expect(answer).toHaveCount(0);
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(0);
   await page.goto(url() + "/");
   await expect.poll(waitingCount).toBe(before);
 });
 
-test("recovers a native question whose generated form cannot submit", async ({ page }, testInfo) => {
+test("answers an open question in the owner's own words, once, and keeps it answered after reload", async ({ page }, testInfo) => {
   await page.goto(url() + "/");
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
@@ -1091,25 +1113,24 @@ test("recovers a native question whose generated form cannot submit", async ({ p
   await composer.fill("Check whether we have enough oat milk for tomorrow");
   await send.click();
   await expect(page.getByText("I need today's stock count and the target.")).toBeVisible();
-  await page.getByLabel("Stock liters").fill("3");
-  await page.getByLabel("Target liters").fill("12");
-  await page.locator('form[data-aui="form"] button[type="submit"]').click();
+  // One open question: its words, one answer box, Send and Dismiss. Nothing else to fill in.
+  const card = questionCard(page, "How many liters of oat milk do we have");
+  await expect(card.getByRole("textbox")).toHaveCount(1);
+  await expect(card.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("I need today's stock count and the target.")).toBeVisible();
+  await expect(card.getByRole("textbox")).toHaveCount(1, { timeout: 15_000 });
   expect(answers).toHaveLength(0);
-  const reply = page.getByRole("textbox", { name: "Reply in your own words" });
-  await expect(reply).toBeVisible({ timeout: 5_000 });
-  await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
   await noHorizontalScroll(page);
-  await capture(page, "question-recovery", testInfo);
-  await reply.fill("We have 3 liters and need 12 liters");
-  await page.locator(".prompt-reply").getByRole("button", { name: "Send reply", exact: true }).click();
+  await capture(page, "question-open", testInfo);
+  await answerQuestion(card, { text: "We have 3 liters and need 12 liters" });
   const answered = page.getByText("Reorder 9 liters of oat milk.");
   await expect(answered).toBeVisible();
-  expect(answers).toEqual([expect.objectContaining({ output: { type: "reply", text: "We have 3 liters and need 12 liters" } })]);
-  await expect(reply).toHaveCount(0);
+  expect(answers).toEqual([expect.objectContaining({ output: { answers: { stock: {
+    question: "How many liters of oat milk do we have, and how many do we need for tomorrow?", text: "We have 3 liters and need 12 liters" } } } })]);
+  await ownerCard(page, "We have 3 liters and need 12 liters");
   await page.reload();
   await expect(answered).toBeVisible();
+  await expect(card.getByRole("textbox")).toHaveCount(0);
   expect(answers).toHaveLength(1);
 });
 
@@ -1305,9 +1326,11 @@ test("native hosted computer grants access, signs in privately, streams executio
   // The question outlives its turn; writing again supersedes it and the new question is the one to answer.
   await expect(page.locator(".aui-composer-root").getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   await send("Make sure our next oat milk delivery is covered");
-  await expect(day.first()).toBeDisabled();
-  await expect(day.last()).toBeEnabled();
-  await day.last().click();
+  const asked = page.locator(".owner-request", { hasText: "Which day should I verify deliveries?" });
+  await expect(asked).toHaveCount(2, { timeout: 15_000 });
+  await expect(asked.first()).toContainText("Closed without an answer");
+  await expect(day).toHaveCount(1);
+  await answerQuestion(asked.last(), { choose: "Tuesday" });
   await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");
   await page.reload();
   await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible();
@@ -1325,7 +1348,7 @@ test("native terminal stays in chat and browser activity opens its existing pane
   const input=page.locator(".aui-composer-root textarea");
   const send=async text=>{
     await input.fill(text);
-    const button=page.getByRole("button",{name:"Send",exact:true});
+    const button=page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true});
     await expect(button).toBeEnabled();
     await button.click();
   };
@@ -1360,7 +1383,7 @@ test("native sign-in history does not infer closure without a matching result", 
   await signIn(page);
   const composer=page.locator(".aui-composer-root textarea");
   await composer.fill("Fixture sign-in history evidence");
-  await page.getByRole("button",{name:"Send",exact:true}).click();
+  await page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true}).click();
   await expect(page.getByText("Sign-in history evidence recorded.",{exact:true})).toBeVisible({timeout:30000});
   const card=origin=>page.getByRole("group",{name:"Website sign-in",exact:true}).filter({hasText:origin});
   const check=async()=>{
@@ -1381,7 +1404,7 @@ test("a failed native colleague call keeps the original failed-tool presentation
   await signIn(page);
   const composer=page.locator(".aui-composer-root textarea");
   await composer.fill("Fixture failed colleague delivery");
-  await page.getByRole("button",{name:"Send",exact:true}).click();
+  await page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true}).click();
   await expect(page.getByText("The colleague was unavailable.",{exact:true})).toBeVisible({timeout:30000});
   const failure=page.locator('[data-slot="tool-fallback-trigger"]').filter({hasText:"Failed tool: message_coworker"});
   await expect(failure).toHaveCount(1);
@@ -1520,7 +1543,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       },true);
     },{prompt,reply});
     try{
-      await page.getByRole("button",{name:"Send",exact:true}).click();
+      await page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true}).click();
       await expect.poll(()=>count).toBe(1);
       await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:prompt})).toBeVisible({timeout:5000});
       await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:prompt})).toHaveCount(1);
@@ -1539,7 +1562,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       release();
     }
     await expect(page.locator("[data-slot=aui_assistant-message-root]",{hasText:reply})).toBeVisible({timeout:30000});
-    await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+    await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
     await expect.poll(()=>page.evaluate(()=>window.__ownerLatency.reply)).not.toBeNull();
     const measured=await page.evaluate(()=>window.__ownerLatency);
     const result={phase,browser:testInfo.project.name,forcedHoldMs:delayMs,sendToBubbleMs:Math.round(measured.bubble),sendToThreadMs:Math.round(measured.thread),sendToIndicatorMs:Math.round(measured.indicator),sendToNativeWorkingMs:measured.nativeWorking===null?null:Math.round(measured.nativeWorking),sendToReleaseMs:Math.round(measured.release),sendToReplyPrefixMs:Math.round(measured.reply),releaseToReplyPrefixMs:Math.round(measured.reply-measured.release),postCount:count};
@@ -1593,7 +1616,7 @@ test("shipped composer glow rotates only while running and honors reduced motion
   await composer.fill("Hello");
   await composer.press("Enter");
   await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
-  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
+  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeVisible();
   const shell=page.locator('[data-slot="aui_composer-shell"]');
   for(const mode of ["motionpath","reduced"]){
     await page.emulateMedia({reducedMotion:mode==="reduced"?"reduce":"no-preference"});
@@ -1634,7 +1657,7 @@ test("shipped composer glow rotates only while running and honors reduced motion
     await expect(page.getByText("Glow benchmark complete "+mode,{exact:false}).last()).toBeVisible({timeout:30000});
     await expect(shell).not.toHaveAttribute("data-running","true");
     await expect.poll(animation).toBe("none");
-    const send=page.getByRole("button",{name:"Send",exact:true});
+    const send=page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true});
     await expect(send).toBeVisible();
     const sendBox=await send.boundingBox();
     expect(sendBox.width).toBe(stopBox.width);
@@ -1806,7 +1829,7 @@ test("native chart renders and exports without using the hosted computer",async(
   await page.locator(".aui-composer-root textarea").fill("Hello");
   await page.locator(".aui-composer-root textarea").press("Enter");
   await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
-  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
+  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeVisible();
   const prompt="Fixture native widget report";
   await page.locator(".aui-composer-root textarea").fill(prompt);
   await page.locator(".aui-composer-root textarea").press("Enter");
@@ -1948,10 +1971,10 @@ test("native Interactables document: create, owner edit, employee update, reload
   // Establish an ordinary conversation before the async frontend call.
   await composer.fill("Hello");
   await composer.press("Enter");
-  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
   const created=page.waitForResponse(r=>r.url().endsWith("/tool-results")&&r.request().method()==="POST");
   await composer.fill("Fixture editable document");
-  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeEnabled();
+  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeEnabled();
   await composer.press("Enter");
   expect((await created).status()).toBe(202);
   const draft=page.locator(".document-workspace").filter({hasText:"Fixture stock draft"});
@@ -1959,11 +1982,11 @@ test("native Interactables document: create, owner edit, employee update, reload
   await draft.getByRole("textbox",{name:"Edit document draft"}).fill("Owner revised version");
   await draft.getByRole("button",{name:"Preview",exact:true}).click();
   await expect(draft.getByText("Owner revised version",{exact:true})).toBeVisible();
-  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
   const submitted=page.waitForRequest(r=>r.method()==="POST"&&/\/api\/managed-conversations\/[^/]+$/.test(new URL(r.url()).pathname));
   const updated=page.waitForResponse(r=>r.url().endsWith("/tool-results")&&r.request().method()==="POST");
   await composer.fill("Fixture revise editable document");
-  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeEnabled();
+  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeEnabled();
   await composer.press("Enter");
   expect((await submitted).postDataJSON().documentTool).toMatchObject({name:"update_document_draft",parameters:{properties:{id:expect.any(Object),markdown:expect.any(Object)}}});
   expect((await updated).status()).toBe(202);
@@ -1986,7 +2009,7 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   const before=await proof();
   await signIn(page);
   const input=page.locator(".aui-composer-root textarea");
-  const send=async text=>{await input.fill(text);const button=page.getByRole("button",{name:"Send",exact:true});await expect(button).toBeEnabled();await button.click();};
+  const send=async text=>{await input.fill(text);const button=page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true});await expect(button).toBeEnabled();await button.click();};
   await send("Fixture ordinary on-demand conversation "+testInfo.project.name);
   await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
   const newRoots=(await proof()).roots.filter(r=>!before.roots.some(old=>old.id===r.id));
@@ -2043,7 +2066,7 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   await expect(replies).toHaveCount(previousReplies+1,{timeout:30000});
   await expect(thread.locator("[data-slot=aui_assistant-message-root]").last().getByText(acknowledgement,{exact:true})).toBeVisible({timeout:30000});
   await expect(page.getByRole("button",{name:"Stop",exact:true})).toHaveCount(0,{timeout:30000});
-  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
   await capture(page,"on-demand-parent-completed",testInfo);
 });
 

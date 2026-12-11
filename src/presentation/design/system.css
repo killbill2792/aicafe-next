@@ -716,9 +716,6 @@ html{scrollbar-color:var(--line-strong) transparent}
 .composer-wrap .col{position:relative}
 .scroll-down{position:absolute;top:-48px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 4px 14px -6px rgba(0,0,0,.25);z-index:2}
 .closed-prompt { min-width: 0; margin: 0; padding: 0; border: 0; }
-.prompt-reply { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
-.prompt-reply input { flex: 1 1 14rem; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font: inherit; }
-.prompt-reply .chip-btn { min-height: 44px; }
 fieldset.plain{border:0;margin:0;padding:0;min-width:0}
 fieldset.plain:disabled{opacity:.6}
 /* Radix positions its popper wrapper, so the menu itself stays in flow. */
@@ -782,14 +779,30 @@ fieldset.plain:disabled{opacity:.6}
 .sign-in input, .sign-in select { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font: inherit; }
 .sign-in [role="alert"] { order: 3; margin: 0; }
 /* A Gmail draft reads like the email it is: the body keeps its lines and full contrast. */
-.email-draft { display: grid; gap: 10px; max-width: 34rem; }
-.email-draft [data-slot="approval-card"] { max-width: none; }
+.email-draft { display: grid; gap: 8px; max-width: 34rem; }
 /* Recipients above the message, as in any mail client; actions stay last. */
 .email-draft [data-slot="approval-card"] > dl { order: 1; }
 .email-draft [data-slot="approval-card"] > p { order: 2; white-space: pre-wrap; color: var(--fg); font-size: 14px; }
 .email-draft [data-slot="approval-card"] > div:last-child { order: 3; }
 .email-open { display: inline-flex; margin-block: 4px; text-decoration: none; }
 /* What waits on the owner is a card in the conversation, not a step in the working-steps group. */
-.owner-request { display: grid; gap: 10px; max-width: 34rem; margin-block: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
-.owner-request-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; color: var(--fg); }
-.owner-request-status { font-weight: 400; color: var(--fg-2); }
+/* One card, read top to bottom with one 8px rhythm: who asks, the title, the facts, the controls. */
+.owner-request { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 34rem; margin-block: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.owner-request > *, .owner-settled-body > *, .owner-request [data-slot^="tool-fallback-approval"] p, .owner-request [data-slot="approval-card"] p { margin: 0; }
+.owner-ask { font-size: 12px; color: var(--fg-2); }
+.owner-title { font-size: 15px; font-weight: 600; color: var(--fg); }
+.owner-details { display: grid; gap: 4px; margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--raised); font-size: 13px; }
+.owner-details > div { display: grid; grid-template-columns: minmax(6rem, 1fr) 2fr; gap: 12px; }
+.owner-details dt { color: var(--fg-2); }
+.owner-details dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; }
+.owner-error { font-size: 13px; color: var(--bad); }
+/* Settled, a card is one line that opens to what was asked and answered. */
+.owner-settled { padding: 0; gap: 0; }
+.owner-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 14px; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 14px; text-align: start; cursor: pointer; border-radius: 16px; }
+.owner-line-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owner-line-mark { flex: none; color: var(--fg-2); }
+.owner-settled[data-outcome="done"] .owner-line-mark { color: var(--good); }
+.owner-line-chevron { flex: none; color: var(--fg-3); transition: transform .15s; }
+.owner-settled[data-state="open"] .owner-line-chevron { transform: rotate(180deg); }
+.owner-settled-body { display: grid; gap: 8px; padding: 0 14px 12px; }
+.owner-settled-body[hidden] { display: none; }

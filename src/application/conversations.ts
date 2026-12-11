@@ -17,7 +17,7 @@ const submittedInput = z.object({
   content: conversationInputParts,
   documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
-const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]), note: z.string().trim().min(1).max(2000).optional() });
+const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
 const computerApprovalInput = z.object({
   requestId: z.string().min(1),
   response: z.union([
@@ -223,14 +223,14 @@ export async function conversationHistory(
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
   const files: ConversationArtifact[] = [];
-  const results = new Map<string, { output: unknown; failed: boolean }>();
+  const results = new Map<string, { output: unknown; failed: boolean; turn: string }>();
   let index = 0;
   for await (const item of workforce.agents.items(id, signal)) {
     if (item.type === "function_call_output") {
       if (item.status !== "in_progress") {
         // A result answers its call by call ID: a late (async) result sits in the turn it starts, not the call's turn.
         results.set(item.call_id,
-          { output: item.error == null ? functionOutput(item.output) ?? null : null, failed: item.error != null });
+          { output: item.error == null ? functionOutput(item.output) ?? null : null, failed: item.error != null, turn: item.turn_id });
       }
       continue;
     }
@@ -241,7 +241,8 @@ export async function conversationHistory(
   for (const [position, item] of messages.entries()) {
     if (item.type !== "function_call" || !item.call_id) continue;
     const result = results.get(item.call_id);
-    if (result) messages[position] = { ...item, output: result.output, failed: result.failed };
+    if (result) messages[position] = { ...item, output: result.output, failed: result.failed,
+      ...(result.turn && result.turn !== item.turn_id ? { answer_turn_id: result.turn } : {}) };
   }
   if (session.environment.type === "openai_hosted") {
     for await (const file of workforce.agents.artifacts(id, signal)) {
@@ -661,11 +662,11 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
       if (decoded.data.requestId.startsWith("routine:")) {
-        await workforce.decideRoutineRequest(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision, decoded.data.note,
+        await workforce.decideRoutineRequest(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,
           async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)));
         return new Response(null, { status: 202, headers: noCache });
       }
-      await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision, decoded.data.note);
+      await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && operation === "cancel") {

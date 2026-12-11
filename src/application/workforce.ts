@@ -2315,7 +2315,7 @@ export class Workforce {
   /** The owner's Add or Dismiss on an open `request_routine` owner request (docs/owner-requests.md).
    * `openRequests` re-reads saved native history under the employee lock; browser data never supplies the schedule.
    * The decision is the call's late native result, which resumes the employee. */
-  async decideRoutineRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision, note: string | undefined,
+  async decideRoutineRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
     openRequests: () => Promise<OwnerPrompt[]>) {
     const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalLock(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
@@ -2329,7 +2329,7 @@ export class Workforce {
       const requestId = starterId(owner, "routine:" + session.id + ":" + call.turn_id + ":" + call.call_id);
       const send = (output: object) => this.withOwnerAuthority(connection, owner, async () => {
         await this.dispatchEmployee(connection, owner, employeeId);
-        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(note ? { ...output, ownerNote: note } : output) },
+        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
           this.digest("routine-result:" + requestId));
       });
       if (!parsed.success) {
@@ -2369,11 +2369,9 @@ export class Workforce {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.submitToolResult(sessionId, result));
   }
 
-  /** A routine approval is this app's own answer to a native function call, so the owner's note
-   * travels in that result. Native MCP approvals carry a decision only. */
-  async answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision, note?: string) {
+  /** Native MCP approvals carry a decision only. */
+  async answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
     if (requestId.startsWith("routine:")) throw new AccessError(409, "This routine request is answered from its conversation.");
-    if (note) throw new AccessError(400, "This approval takes a decision only. Send your note as a message.");
     return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
@@ -2934,7 +2932,7 @@ export function configuredWorkforce() {
   const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
         { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? routineFunctions : undefined }),
       store,
       grantSecret,

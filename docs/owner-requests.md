@@ -24,29 +24,65 @@ the question stays in the chat until the person deals with it.
 | --- | --- |
 | Ask now, answer later | OpenAI Agents function tools with `async: true`: the agent continues without waiting. A `tool_result` submitted after the turn has ended is accepted and starts a new turn in which the agent uses the answer. Verified on 11 Dec 2026 against the production model (probe: ask, turn ended idle, answer submitted later, agent replied with the answer). |
 | What is open | Saved session history: a completed owner-request `function_call` with arguments and no result, not followed by an owner message in an owner chat. A result answers its call by **call ID** alone: OpenAI records a late answer's `function_call_output` in the turn it starts, not in the call's turn. |
-| Rendering and answering | Assistant UI tool calls without a result render as waiting for the owner, with its tool UI callback writing the result. |
+| Rendering and answering | Assistant UI's approval request on the tool call: `display: "questions"` for a question (its `ToolApprovalQuestion` shape, answered with `respondToApproval({ answers })`), a decision for a routine. The answer is sent as the call's native tool result. |
 | Platform approvals | MCP tool approvals and hosted-computer sign-in or website access are OpenAI `required_actions`. OpenAI keeps the turn waiting until they are answered, so they stay open by design. They have no async form and stay on the native approval path. |
 
 ## How it looks
 
 Every owner request is a **card in the conversation**: a question, a routine to add, an approval for an action
 (a Gmail draft, a message to a colleague, any MCP tool) and a sign-in. It is never a step inside the
-"N tool calls" working-steps group, and the owner never has to open a tool to see or answer it. Answered, the card
-stays where it is and says what the owner decided (Answered, Added, Dismissed, Saved to Gmail drafts, Closed).
+"N tool calls" working-steps group, and the owner never has to open a tool to see or answer it.
 
-- Placement uses Assistant UI's own rule for human tools: a tool call with `display: "standalone"`, or any part that
-  carries an `approval`, is not grouped (`taskAwareGroupBy` in `thread.aui.tsx`).
-- `OwnerRequestCard` in `src/presentation/rich.tsx` is the one card frame. Approvals use Assistant UI's
-  `ToolFallback.Approval` inside it (options, own-words reply, questions, receipt once answered); questions use the
-  `prompt_user` generative UI; Gmail drafts use `ApprovalCard`.
-- A Gmail draft read back from saved history without Gmail's reply stays "Not confirmed by Gmail": the missing reply
-  would also hide a Gmail-side failure. The card links to the owner's Gmail drafts to check.
+**One layout for every open card** (`OwnerCard` in `src/presentation/rich.tsx`), top to bottom with one 8px gap:
+who is asking ("Leo needs your answer"), the title in bold, the facts as label and value rows (Time, Cost, Expected
+return, Starts), the choices (each with an optional short note), one answer box only when typed words make sense,
+then the actions.
+
+**Settled, every card folds to one line** saying what happened, which opens to the full card (Radix `Collapsible`,
+already in the app): "✓ Second opener on Tuesday and Wednesday · Approve it for four weeks", "✓ Routine added ·
+Monday oat milk check · Mondays at 8:00 AM PST", "✓ Saved to Gmail drafts · Meeting tomorrow", "✕ Dismissed · …",
+"Closed without an answer · …". A next step the owner still has (Gmail's **Open in Gmail to send**) stays in view.
+
+| Request | Card while it waits | Line once settled |
+| --- | --- | --- |
+| Question (`prompt_user`) | The employee's `title` and `details` rows, then Assistant UI's question card: each question in words, its choices, one answer box (when it takes typed words), **Send** and **Dismiss**. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
+| Routine (`request_routine`) | The routine's name, its schedule in words with its time zone, **Add routine** and **Dismiss**. The employee's instructions are not shown. | Routine added, dismissed, not added (with Google's or the server's reason) or closed. |
+| Gmail draft | The draft (To, Subject, message). Waiting for approval: **Save to Gmail drafts** or **Discard**. | Saved to Gmail drafts with **Open in Gmail to send**; when saved history did not keep Gmail's reply it says "check your Gmail drafts" with a neutral mark and **Check Gmail drafts**, claiming neither outcome. |
+| Other approvals | `ToolFallback.Approval` (Allow or Deny, the action's words). | Approved, dismissed or closed. |
+
+While a routine or Gmail answer is being sent its buttons lock; if the send fails the card says so and unlocks them.
+On Home, a failed answer is re-raised to the question card, which unlocks its controls to try again.
+
+A reply that follows the owner's answer is the employee answering the owner, not starting on their own: an answer
+given after the asking turn ended starts a new native turn, and the conversation history records that turn on the
+call (`answer_turn_id`), so the reply is not labelled "Started on their own".
+
+- Placement uses Assistant UI's own rule for human tools: any part that carries an `approval`, or a tool call with
+  `display: "standalone"`, is not grouped (`taskAwareGroupBy` in `thread.aui.tsx`).
+- A question's controls stay live while the employee keeps working (the call is async), so the card passes
+  `requires-action` to Assistant UI's approval controls for as long as the request is open.
+- The Home deck draws the same question card and sends the same result.
+
+## The question format
+
+`prompt_user` takes Assistant UI's own question shape, `{ questions: [{ id, prompt, options?, multiple?,
+allowFreeform? }] }`, plus an optional `title` and `details: [{ label, value }]` for the card above the questions
+(`promptContext`). It sets no counts of its own: Assistant UI accepts any number of questions and choices (`ownerQuestions` in `src/application/conversation-contract.ts`), so the card can always
+show the question. The result the employee receives is `{ answers: { <id>: { question, optionIds?, chosen?, text? } } }`
+or `{ dismissed: true }` (`promptResult`). A question saved in the earlier composed-form shape reads as one question
+in its own words (`promptQuestions`), and its answer reads back (`promptDecision`).
+
+Why not the generative UI `prompt_user`: its schema merges every component's props into one object (about 40 KB),
+and the renderer drops props that belong to another component. The model wrote a form's `title`, a text's `text` and
+an input's `label`, which Assistant UI's `Form`, `Text` and `Input` do not show, so the question never appeared and the
+owner saw only placeholders and a Submit button (production, 11 Dec). Assistant UI's question request has a field for
+the question itself.
 
 ## Owner-request tools
 
 | Tool | Used for | Result the employee receives |
 | --- | --- | --- |
-| `prompt_user` (Assistant UI schema, async) | Questions, missing information, where something is kept, asking the owner to connect a system | The owner's answer |
+| `prompt_user` (Assistant UI question shape, async) | Questions, missing information, where something is kept, asking the owner to connect a system | The owner's answer |
 | `request_routine` (async, owner chats only) | Adding a recurring routine | `created` with the routine, `declined`, or `rejected` with a reason |
 
 `manage_routine` stays a blocking tool the server answers immediately: list, stop, reschedule and one-time
@@ -65,7 +101,13 @@ follow-ups. Recurring creation is no longer part of it, because it needs the own
 - Blocking `prompt_user` via `required_actions` and the separate `promptActions` projection.
 - Recurring creation inside `manage_routine` waiting as a blocking required action.
 - `OwnerCard`: owner requests drawn as Assistant UI's collapsible tool card ("Waiting on tool", "Used tool: Email · …").
+- `prompt_user` as a generative UI form (`OwnerPrompt`) and the extra "Reply in your own words" box (`OwnerReply`):
+  the question's words were dropped by the renderer, and the reply box duplicated the form's answer.
+- The routine card's free-text note and the server's `ownerNote`: the routine card is Add or Dismiss.
 
 ## How employees find `prompt_user`
 
-`prompt_user` carries the full Assistant UI schema (about 40 KB), so it is deferred behind native `tool_search` (see docs/issue-21-token-usage-findings-dec8.md). Its upstream description says "Present a UI component to the user", which a search for "ask the owner" does not reach. The base coordination instruction in `src/application/workforce.ts` therefore names it, exactly as it names `message_coworker` for colleagues. Production evidence, Dec 11: with no name in the rule, no employee called it in natural tests; they messaged colleagues or assumed an owner decision (a raise amount).
+`prompt_user` is loaded directly: its schema is now a few hundred bytes, so it is no longer deferred behind native
+`tool_search`. The base coordination instruction in `src/application/workforce.ts` still names it, exactly as it
+names `message_coworker` for colleagues. Production evidence, Dec 11: with no name in the rule, no employee called it
+in natural tests; they messaged colleagues or assumed an owner decision (a raise amount).

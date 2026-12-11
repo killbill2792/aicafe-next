@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ownerQuestions } from "./conversation-contract";
 import { toJSONSchema } from "assistant-stream";
 import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type GenerativeUILibrary,
@@ -28,14 +29,21 @@ export const employeeComponentSchemas = {
 
 const tools = new JSONGenerativeUI({ library: employeeComponentSchemas });
 const present = tools.present();
-const promptUser = tools.promptUser();
 
 /** The `present` tool's contract, served by the business MCP server: show a composed UI and continue. */
 export const presentTool = { name: "present", description: present.description ?? "", parameters: present.parameters };
 
-/** The `prompt_user` tool's contract, a native function tool: ask the owner through composed UI. The employee keeps
- * working, and the owner's answer returns as the call's native tool result. */
-export const promptUserTool = { name: "prompt_user", description: promptUser.description ?? "", parameters: promptUser.parameters };
+/** The `prompt_user` tool, a native async function tool: ask the owner in the conversation and keep working. Its
+ * questions use Assistant UI's question shape (`ownerQuestions`), and the owner's answer returns as the call's
+ * native tool result (docs/owner-requests.md). */
+export const promptUserTool = {
+  name: "prompt_user",
+  description: "Ask the owner one or more questions in your conversation with them, such as missing information, where something is kept, "
+    + "a choice between options, or a connection they need to set up. The owner sees one card: your title, the facts you list as details, "
+    + "then each question with the choices you give. They can answer in their own words or dismiss it. You keep working meanwhile; their answer arrives later as this tool's result: "
+    + "`answers` keyed by question id, each with the question, the chosen option labels and any typed text, or `dismissed: true`.",
+  parameters: z.toJSONSchema(ownerQuestions),
+};
 
 // Provider-neutral tools from upstream. Each authorized conversation restores
 // its native registry from provider-owned items; no parallel widget store.

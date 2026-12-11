@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { openOwnerRequests, ownerMessage, ownerRequestTools, routineRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
+import { openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, routineRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -40,9 +40,7 @@ export const pendingKey = (pending: PendingItem) => pending.kind === "approval"
 /** A short name for what waits: the prompt's own title or label, or the approval's native message. */
 export function pendingTitle(pending: PendingItem) {
   if (pending.kind === "approval") return pending.approval.message || "Approve a step before it runs";
-  const args = pending.call.arguments;
-  const named = [args.title, args.label, args.text, args.value].find((value) => typeof value === "string" && value.trim());
-  return (named as string | undefined) ?? "A question for you";
+  return promptContext(pending.call.arguments).title ?? promptQuestions(pending.call.arguments)[0]?.prompt ?? "A question for you";
 }
 
 type HistoryEntry = { lastActiveAt?: number; history: ConversationHistory };
@@ -762,7 +760,7 @@ export function useAccount() {
 }
 
 /** Human description of a native routine schedule. */
-export function describeSchedule(routine: RoutineSummary) {
+export function describeSchedule(routine: Pick<RoutineSummary, "type" | "expression" | "run_at">) {
   if (routine.type === "once") {
     return routine.run_at ? "Once, " + new Date(routine.run_at * 1000).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }) : "Once";
   }
@@ -779,6 +777,10 @@ export function describeSchedule(routine: RoutineSummary) {
     if (!dayText && dow === "*") return "Every day at " + time;
     if (dayText) return `${dayText} at ${time}`;
   }
-  if (minute === "0" && hour === "*") return "Every hour";
+  // Words only when they carry every field; otherwise the exact expression, so no restriction is hidden.
+  if (minute === "0" && hour === "*" && dom === "*" && month === "*") {
+    if (dow === "*") return "Every hour";
+    if (dayText) return "Every hour, " + dayText.toLowerCase();
+  }
   return routine.expression ?? "Recurring";
 }

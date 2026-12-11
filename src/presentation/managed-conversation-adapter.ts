@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  openOwnerRequests, routineApprovalId, routineRequestApproval, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  openOwnerRequests, routineApprovalId, routineRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -296,20 +296,23 @@ function assistantParts(
     const client = prompt || preview;
     const result = output === undefined && client && call_id ? answered[call_id] : output;
     const missingResult = result === undefined && !client && status !== "in_progress";
-    const promptState = prompt && result === undefined
-      ? call_id && openRequests.has(call_id) ? "prompt_open" : status !== "in_progress" ? "prompt_closed" : undefined
-      : undefined;
+    // An owner question is Assistant UI's own question request (docs/owner-requests.md): open while the call is,
+    // answered from its result, and closed once the owner moved on without answering it.
+    const questions = prompt ? promptQuestions(args) : undefined;
+    const decision = questions && promptDecision(result, questions);
+    const settled = decision ? { approved: decision.approved, answers: decision.answers }
+      : questions && call_id && !openRequests.has(call_id) && status !== "in_progress" ? { resolution: "expired" as const } : undefined;
+    // A receipt lists each answered question with its answer; one settled without answers keeps its words as its prompt.
+    const unanswered = settled && !Object.keys(settled.answers ?? {}).length;
+    const promptApproval = questions && call_id ? {
+      id: "prompt:" + call_id, display: "questions" as const, dismissible: true, questions,
+      ...(unanswered ? { prompt: questions.map(question => question.prompt).join("\n") } : {}), ...settled,
+    } : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
     // Native widgets read initial state at mount. Wait for the existing authorized snapshot.
     if (widget && widgetSnapshots === null) return [];
     const snapshot = widget ? widgetSnapshots?.find(entry=>entry.toolCallId===id) : undefined;
-    // The committed native function result already contains the dispatched action and
-    // $input values. Project it to Assistant UI's answered-values interaction shape;
-    // no separate persisted form answer, fabricated user action, or claimed timestamp.
-    const answerInteraction = prompt && !failed && result !== null && typeof result === "object" &&
-      !Array.isArray(result) && Object.hasOwn(result, "$input")
-      ? { type: "action", payload: result, occurredAt: 0 } : undefined;
-    const interaction = snapshot?.interaction ?? answerInteraction;
+    const interaction = snapshot?.interaction;
     const appUri=type==="mcp_call"&&server_label==="aicafe"&&name&&status==="completed"&&!failed&&mcpApps&&Object.hasOwn(mcpApps,name)&&mcpApps[name];
     return [{ type: "tool-call", toolCallId: call_id ?? id, toolName, args: (args ?? details) as never,
       // Provider calls never execute again as browser tools. Owner prompts
@@ -319,7 +322,8 @@ function assistantParts(
       ...(interaction ? {unstable_interactions:{entries:[interaction]} as never} : {}),
       ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
-      ...(item.colleague ? {artifact:{colleague:item.colleague}} : promptState ? { artifact: promptState } : missingResult ? { artifact: "native_result_unavailable" } : {}),
+      ...(promptApproval ? { approval: promptApproval } : {}),
+      ...(item.colleague ? {artifact:{colleague:item.colleague}} : missingResult ? { artifact: "native_result_unavailable" } : {}),
       ...(nested?.length ? { messages: nested } : messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] }) } : {}),
     }];
   }
@@ -373,12 +377,14 @@ export function toAssistantMessages(
     return false;
   });
 
-  // One owner-request rule (docs/owner-requests.md): questions render as open prompt cards,
-  // recurring-routine requests as the Add/Dismiss approval card, until answered or superseded.
+  // One owner-request rule (docs/owner-requests.md): questions render as Assistant UI question cards,
+  // recurring-routine requests as the Add/Dismiss routine card, until answered or superseded.
   const openRequests = openOwnerRequests({ ...history, items: rootItems });
   const openPrompts = new Set(openRequests.filter(item => item.name === "prompt_user").map(item => item.call_id));
   const routineApprovals = openRequests.flatMap(item => { const approval = routineRequestApproval(item); return approval ? [approval] : []; });
-  const userTurns = new Set(rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id));
+  // A turn the owner started: by writing, or by answering an earlier request (its result starts a new turn).
+  const userTurns = new Set([...rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id),
+    ...rootItems.flatMap(item => item.type === "function_call" && item.answer_turn_id ? [item.answer_turn_id] : [])]);
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (item.type === "message" && item.role === "user") return [userMessage(item)];
@@ -414,7 +420,7 @@ export function toAssistantMessages(
     appendAction(approval.turnId, approval.computerRequest ? undefined : {
       type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
       args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
-      approval:{id:approval.id,prompt:approval.message,...(approval.tool === "request_routine" ? { options: [{id:"add",kind:"allow-once" as const,label:"Add"},{id:"dismiss",kind:"reject-once" as const,label:"Dismiss"}], allowFreeform: true } : {}),...(approved===undefined?{}:{approved})},
+      approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
     });
   }
   // Artifacts carry native turn identity, including artifact-only responses.
@@ -442,7 +448,7 @@ export function toAssistantMessages(
     const runId = message.metadata.runId;
     const isCurrent = index === activeIndex;
     const pendingApproval = message.content.some(part => part.type === "tool-call" &&
-      (part.approval && part.approval.approved === undefined || part.artifact === "prompt_open" && part.result === undefined))
+      part.approval && part.approval.approved === undefined && part.approval.resolution === undefined)
       || (isCurrent && history.approvals?.some(approval => approval.turnId === runId && answeredApprovals[approval.id] === undefined));
     const status: MessageStatus = isCurrent && ended
       ? history.status === "budget_reached"
@@ -967,15 +973,23 @@ export function useManagedConversation(
         throw error;
       }
     },
+    // Browser presentation tools (previews, document drafts) return their result while their turn is live.
     onAddToolResult: async ({ toolCallId, result }) => {
       await answerPrompt(toolCallId, result);
     },
-    // Native MCP approval requests are answered in place; the runtime keeps the controls retryable on failure.
-    onRespondToToolApproval: async ({ approvalId, approved, text }) => {
+    // Owner questions return the owner's answers as the call's native result; native MCP approvals and routine
+    // requests are decided in place. The runtime keeps the controls retryable on failure.
+    onRespondToToolApproval: async ({ approvalId, approved, answers }) => {
+      if (approvalId.startsWith("prompt:")) {
+        const callId = approvalId.slice("prompt:".length);
+        const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
+        await answerPrompt(callId, promptResult(promptQuestions(call && "arguments" in call ? call.arguments : undefined), approved, answers as never));
+        return;
+      }
       const response = await fetchAuthorized(endpoint + "/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny", ...(text?.trim() && approvalId.startsWith("routine:") ? { note: text.trim() } : {}) }),
+        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny" }),
       });
       if (!response.ok) throw new Error("The approval was not confirmed. Try again.");
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
