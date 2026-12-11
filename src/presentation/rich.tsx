@@ -117,7 +117,7 @@ function OwnerReply({ answer }: { answer: (result: unknown) => void }) {
   const [text, setText] = useState("");
   return <form className="prompt-reply" onSubmit={(event) => { event.preventDefault(); if (text.trim()) answer({ type: "reply", text: text.trim() }); }}>
     <input aria-label="Reply in your own words" placeholder="Reply in your own words" value={text} onChange={(event) => setText(event.target.value)} />
-    <button className="chip-btn" type="submit" disabled={!text.trim()}>Send</button>
+    <button className="chip-btn" type="submit" disabled={!text.trim()}>Send reply</button>
     <button className="chip-btn" type="button" onClick={() => answer({ type: "dismiss" })}>Dismiss</button>
   </form>;
 }

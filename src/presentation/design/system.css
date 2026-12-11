@@ -783,5 +783,9 @@ fieldset.plain:disabled{opacity:.6}
 .sign-in [role="alert"] { order: 3; margin: 0; }
 /* A Gmail draft reads like the email it is: the body keeps its lines and full contrast. */
 .email-draft { display: grid; gap: 10px; max-width: 34rem; }
-.email-draft [data-slot="approval-card"] > p { white-space: pre-wrap; color: var(--fg); font-size: 14px; }
+.email-draft [data-slot="approval-card"] { max-width: none; }
+/* Recipients above the message, as in any mail client; actions stay last. */
+.email-draft [data-slot="approval-card"] > dl { order: 1; }
+.email-draft [data-slot="approval-card"] > p { order: 2; white-space: pre-wrap; color: var(--fg); font-size: 14px; }
+.email-draft [data-slot="approval-card"] > div:last-child { order: 3; }
 .email-draft > a { justify-self: start; text-decoration: none; }

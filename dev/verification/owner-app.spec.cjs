@@ -1091,7 +1091,7 @@ test("recovers a native question whose generated form cannot submit", async ({ p
   await noHorizontalScroll(page);
   await capture(page, "question-recovery", testInfo);
   await reply.fill("We have 3 liters and need 12 liters");
-  await page.locator(".prompt-reply").getByRole("button", { name: "Send", exact: true }).click();
+  await page.locator(".prompt-reply").getByRole("button", { name: "Send reply", exact: true }).click();
   const answered = page.getByText("Reorder 9 liters of oat milk.");
   await expect(answered).toBeVisible();
   expect(answers).toEqual([expect.objectContaining({ output: { type: "reply", text: "We have 3 liters and need 12 liters" } })]);
