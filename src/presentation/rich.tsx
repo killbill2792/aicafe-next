@@ -3,7 +3,8 @@
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
 import { Component, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
-import { Monitor } from "lucide-react";
+import { Mail, Monitor } from "lucide-react";
+import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { styledGenerativeUILibrary } from "./assistant-ui/elements/generative-ui";
@@ -93,6 +94,27 @@ const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, action
 const promptUser = generative.promptUser();
 const RenderPrompt = promptUser.render;
 
+/** Anything that waits for the owner uses Assistant UI's own collapsible tool card: open while it waits,
+ * one line once it is answered, and the full card again when the owner expands it. */
+function OwnerCard({ waiting, summary, children }: { waiting: boolean; summary: string; children: ReactNode }) {
+  const [open, setOpen] = useState(waiting);
+  const [wasWaiting, setWasWaiting] = useState(waiting);
+  if (waiting !== wasWaiting) { setWasWaiting(waiting); setOpen(waiting); }
+  return <ToolFallback.Root open={open} onOpenChange={setOpen}>
+    <ToolFallback.Trigger toolName={summary} status={waiting ? { type: "requires-action", reason: "interrupt" } : { type: "complete" }} />
+    <ToolFallback.Content>{children}</ToolFallback.Content>
+  </ToolFallback.Root>;
+}
+
+/** What the owner answered, in the owner's own words where there are some. */
+function answerSummary(result: unknown) {
+  if (!result || typeof result !== "object") return "Answered";
+  const answer = result as { type?: unknown; text?: unknown; label?: unknown };
+  if (answer.type === "dismiss") return "Dismissed";
+  const words = typeof answer.text === "string" ? answer.text : typeof answer.label === "string" ? answer.label : undefined;
+  return words ? "Answered · " + words : "Answered";
+}
+
 function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt>>) {
   const disabled = useAuiState((state) => state.thread.isDisabled);
   const closed = props.artifact === "prompt_closed";
@@ -100,14 +122,17 @@ function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt
   // Assistant UI derives a result-less tool's status from its message. OpenAI
   // can finish this call's arguments while the surrounding turn is still running.
   const status = closed || props.artifact === "prompt_ready" || props.artifact === "prompt_pending" ? { type: "complete" as const } : props.status;
-  if (!closed && !disabled) return <>
-    <RenderPrompt {...props} status={status} />
-    {(props.artifact === "prompt_pending" || props.artifact === "prompt_ready") && <OwnerReply answer={props.addResult} />}
-  </>;
-  return <fieldset className="closed-prompt" disabled>
-    <RenderPrompt {...props} status={status} />
-    {closed && <p className="form-note">This question has closed.</p>}
-  </fieldset>;
+  const waiting = !closed && !disabled && props.result === undefined;
+  const summary = closed ? "Question · Closed" : waiting ? "Question for you" : "Question · " + answerSummary(props.result);
+  return <OwnerCard waiting={waiting} summary={summary}>
+    {!closed && !disabled ? <>
+      <RenderPrompt {...props} status={status} />
+      {(props.artifact === "prompt_pending" || props.artifact === "prompt_ready") && <OwnerReply answer={props.addResult} />}
+    </> : <fieldset className="closed-prompt" disabled>
+      <RenderPrompt {...props} status={status} />
+      {closed && <p className="form-note">This question has closed.</p>}
+    </fieldset>}
+  </OwnerCard>;
 }
 
 /** Whatever form the employee composed, the owner can always answer in their own words or
@@ -116,7 +141,7 @@ function OwnerReply({ answer }: { answer: (result: unknown) => void }) {
   const [text, setText] = useState("");
   return <form className="prompt-reply" onSubmit={(event) => { event.preventDefault(); if (text.trim()) answer({ type: "reply", text: text.trim() }); }}>
     <input aria-label="Reply in your own words" placeholder="Reply in your own words" value={text} onChange={(event) => setText(event.target.value)} />
-    <button className="chip-btn" type="submit" disabled={!text.trim()}>Send</button>
+    <button className="chip-btn" type="submit" disabled={!text.trim()}>Send reply</button>
     <button className="chip-btn" type="button" onClick={() => answer({ type: "dismiss" })}>Dismiss</button>
   </form>;
 }
@@ -177,6 +202,57 @@ function ComputerActivityLink() {
   return <button type="button" className="chip-btn" disabled={!id} onClick={() => { if (id) openPanel({ kind: "computer", conversationId: id }); }}><Monitor size={16} />View computer activity</button>;
 }
 
+/** A Gmail draft, shown with the upstream approval card. Google's Gmail server drafts but never sends:
+ * the owner approves the draft into their Gmail and sends it there. */
+/** An HTML-only draft read as text with the browser's own inert parser (nothing in it runs or renders);
+ * the text is shown as React text. Block ends become line breaks. */
+function htmlText(html: string) {
+  if (typeof DOMParser === "undefined") return undefined;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script, style, template").forEach(node => node.remove());
+  doc.querySelectorAll("br").forEach(node => node.replaceWith("\n"));
+  doc.querySelectorAll("p, div, li, tr, h1, h2, h3, h4, h5, h6").forEach(node => node.append("\n"));
+  return (doc.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ toolName, args, result, approval, respondToApproval, isError }) => {
+  const draft = (args ?? {}) as { draftId?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; htmlBody?: string; attachments?: { filename?: string | null }[] };
+  // Google's update_draft merges: a non-empty field replaces the draft's, an omitted or empty one keeps it,
+  // except attachments, which are replaced by what is sent. So an update shows only its changes to the named draft.
+  const update = toolName.endsWith("/update_draft");
+  // Only Google's saved draft confirms it: an accepted approval or a call without a result does not.
+  const saved = result && typeof result === "object" ? result as { id?: string; viewUrl?: string } : undefined;
+  const waiting = !!approval && approval.approved === undefined && !approval.resolution;
+  const list = (value?: string[]) => (value ?? []).join(", ");
+  const body = draft.body || (draft.htmlBody ? htmlText(draft.htmlBody) : undefined);
+  const files = (draft.attachments ?? []).map(file => file.filename ?? "file").join(", ");
+  const fields = [["To", list(draft.to)], ["Cc", list(draft.cc)], ["Bcc", list(draft.bcc)]] as [string, string][];
+  const details = [...(update && draft.subject ? [["Subject", draft.subject]] : []), ...fields,
+    ["Attached", update && !files ? "Existing attachments are removed" : files],
+    ...(update ? [["Unchanged", [...(draft.subject ? [] : ["Subject"]), ...fields.filter(([, value]) => !value).map(([label]) => label),
+      ...(body ? [] : ["Message"])].join(", ")]] : [])]
+    .filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
+  const [state, outcome] = waiting ? ["request", "Waiting for you"] as const
+    : approval?.approved === false ? ["denied", "Discarded"] as const
+    : isError ? ["denied", "Not saved"] as const
+    : saved?.id || saved?.viewUrl ? ["done", "Saved to Gmail drafts"] as const
+    : result === undefined ? ["running", "Saving"] as const
+    : ["denied", "Not confirmed by Gmail"] as const;
+  const recipients = list(draft.to);
+  return <><OwnerCard waiting={waiting} summary={[update ? "Email draft change" : "Email", outcome, recipients].filter(Boolean).join(" · ")}><div className="aui-kit email-draft">
+    <ApprovalCard state={state} title={update ? "Changes to a Gmail draft" : draft.subject || "(no subject)"}
+      subtitle={update ? `Draft ${draft.draftId ?? "(not named)"}` : "Email draft"} details={details}
+      description={body} icon={<Mail size={16} />}
+      allowOnceLabel={update ? "Save changes to the draft" : "Save to Gmail drafts"} denyLabel="Discard" statusLabel={outcome + "."}
+      onAllowOnce={waiting ? () => void respondToApproval({ approved: true }) : undefined}
+      onDeny={waiting ? () => void respondToApproval({ approved: false }) : undefined} />
+  </div></OwnerCard>
+  {/* Sending is the owner's next step, so it stays in view when the card folds. */}
+  {saved?.viewUrl?.startsWith("https://mail.google.com/") &&
+    <a className="chip-btn email-open" href={saved.viewUrl} target="_blank" rel="noreferrer">Open in Gmail to send</a>}
+  </>;
+};
+
 /** Assistant UI's backend and generative UI renderers, registered once by native tool name. */
 export const generativeToolkit = defineToolkit({
   // Presented UI is an answer in its own right, so it renders on its own surface, not inside the working steps.
@@ -200,4 +276,6 @@ export const generativeToolkit = defineToolkit({
   render_chart: chartEntry,
   present: presentEntry,
   prompt_user: { ...promptUser, render: OwnerPrompt },
+  "google_gmail/create_draft": { type: "backend", display: "standalone", render: EmailDraft },
+  "google_gmail/update_draft": { type: "backend", display: "standalone", render: EmailDraft },
 });

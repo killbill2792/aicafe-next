@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { AccessError } from "./workforce";
+import { AccessError, type Workforce } from "./workforce";
 import { authorized } from "./http";
 import { conversationHistory, projectColleagueMessages, managedConversationRequest } from "./conversations";
 
@@ -531,4 +531,36 @@ it("attributes only exact delivered native colleague items and correlates replie
   expect(items[1]).toMatchObject({colleague:{senderName:"Leo",message:"Count confirmed",replyTo:"original"}});
   expect(items[2]).not.toHaveProperty("colleague");
   expect(items[3]).not.toHaveProperty("colleague");
+});
+
+it("shows a Gmail draft the owner will send, but keeps other Google content with Google", async () => {
+  const draft = { to: ["supplier@example.test"], subject: "Meeting tomorrow", body: "Hi,\n\n8 pm works.", includeSignature: true,
+    attachments: [{ filename: "menu.pdf", content: "JVBERi0x" }] };
+  const saved = { id: "r-1", threadId: "t-1", viewUrl: "https://mail.google.com/mail/u/0/#drafts?compose=r-1" };
+  const workforce = {
+    agents: {
+      session: async () => ({ id: "s", status: "requires_action", environment: { type: "none" }, required_actions: [
+        { type: "mcp_approval_request", request_id: "draft-approval", turn_id: "turn", request: { type: "mcp_tool_call",
+          name: "update_draft", server_label: "google_gmail", message: "Allow update_draft?", arguments: JSON.stringify({ draftId: "r-1", ...draft }) } },
+        { type: "mcp_approval_request", request_id: "read-approval", turn_id: "turn", request: { type: "mcp_tool_call",
+          name: "get_thread", server_label: "google_gmail", message: "Allow get_thread?", arguments: '{"threadId":"private"}' } },
+      ] }),
+      async *items() {
+        yield { type: "mcp_call", id: "search", turn_id: "turn", server_label: "google_gmail", name: "search_threads", status: "completed", arguments: '{"query":"invoice"}', output: '{"content":[{"type":"text","text":"private mail"}]}' };
+        yield { type: "mcp_call", id: "draft", turn_id: "turn", server_label: "google_gmail", name: "create_draft", status: "completed", arguments: JSON.stringify(draft),
+          output: JSON.stringify({ content: [{ type: "text", text: "Draft created" }], structuredContent: saved }) };
+      },
+      async *turns() {},
+    },
+  } as unknown as Workforce;
+  const history = await conversationHistory(workforce, "s");
+  expect(history.items).toEqual([
+    { type: "mcp_call", id: "search", turn_id: "turn", name: "search_threads", server_label: "google_gmail", status: "completed", failed: false },
+    { type: "mcp_call", id: "draft", turn_id: "turn", name: "create_draft", server_label: "google_gmail", status: "completed", failed: false,
+      arguments: { ...draft, attachments: [{ filename: "menu.pdf" }] }, output: saved },
+  ]);
+  expect(history.approvals).toEqual([
+    expect.objectContaining({ id: "draft-approval", tool: "update_draft", server: "google_gmail", arguments: { draftId: "r-1", ...draft, attachments: [{ filename: "menu.pdf" }] } }),
+    expect.not.objectContaining({ arguments: expect.anything() }),
+  ]);
 });

@@ -781,3 +781,11 @@ fieldset.plain:disabled{opacity:.6}
 .sign-in label { display: grid; gap: 4px; margin-block-end: 8px; font-size: 13px; color: var(--fg-2); }
 .sign-in input, .sign-in select { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font: inherit; }
 .sign-in [role="alert"] { order: 3; margin: 0; }
+/* A Gmail draft reads like the email it is: the body keeps its lines and full contrast. */
+.email-draft { display: grid; gap: 10px; max-width: 34rem; }
+.email-draft [data-slot="approval-card"] { max-width: none; }
+/* Recipients above the message, as in any mail client; actions stay last. */
+.email-draft [data-slot="approval-card"] > dl { order: 1; }
+.email-draft [data-slot="approval-card"] > p { order: 2; white-space: pre-wrap; color: var(--fg); font-size: 14px; }
+.email-draft [data-slot="approval-card"] > div:last-child { order: 3; }
+.email-open { display: inline-flex; margin-block: 4px; text-decoration: none; }

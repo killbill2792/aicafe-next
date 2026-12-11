@@ -415,7 +415,7 @@ export function toAssistantMessages(
   for (const approval of history.approvals ?? []) {
     const approved = answeredApprovals[approval.id];
     appendAction(approval.turnId, approval.computerRequest ? undefined : {
-      type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.tool??"approval",
+      type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
       args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
       approval:{id:approval.id,prompt:approval.message,...(approval.tool === "manage_routine" ? { options: [{id:"add",kind:"allow-once" as const,label:"Add"},{id:"dismiss",kind:"reject-once" as const,label:"Dismiss"}], allowFreeform: true } : {}),...(approved===undefined?{}:{approved})},
     });

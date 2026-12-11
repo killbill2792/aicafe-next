@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { employeeComponentSchemas } from "../application/generative-ui";
-import { ownerAnswers, ownerComponentLibrary } from "./rich";
+import { generativeToolkit, ownerAnswers, ownerComponentLibrary } from "./rich";
 import { NavContext, type Nav } from "./ui";
 
 it("renders every component employees are given, and nothing else", () => {
@@ -36,4 +36,31 @@ it("returns every action in a prompt to the employee as the owner's answer", () 
   const action = { type: "approve", orderId: "48213", $input: { note: "Leave at the door" } };
   expect(ownerAnswers.dispatch(action)).toEqual(action);
   expect(ownerAnswers.has("anything")).toBe(true);
+});
+
+it("calls a Gmail draft saved only on Google's result", () => {
+  const card = generativeToolkit["google_gmail/create_draft"]!.render as (props: object) => React.ReactNode;
+  const draft = { to: ["a@example.test"], subject: "Menu", body: "Hi" };
+  const render = (props: object) => renderToStaticMarkup(<>{card({ toolName: "google_gmail/create_draft", args: draft, status: { type: "complete" }, respondToApproval: vi.fn(), ...props })}</>);
+  expect(render({ approval: { id: "a" } })).toContain("Save to Gmail drafts");
+  // An accepted approval is not Google saving the draft.
+  expect(render({ approval: { id: "a", approved: true } })).toContain("Email · Saving · a@example.test");
+  expect(render({ approval: { id: "a", approved: true }, result: null })).toContain("Not confirmed by Gmail");
+  const saved = render({ result: { id: "r-1", viewUrl: "https://mail.google.com/mail/u/0/#drafts?compose=r-1" } });
+  expect(saved).toContain("Email · Saved to Gmail drafts · a@example.test");
+  expect(saved).toContain("Open in Gmail to send");
+});
+
+it("shows a Gmail draft update as changes to the named draft, not a complete email", () => {
+  const card = generativeToolkit["google_gmail/update_draft"]!.render as (props: object) => React.ReactNode;
+  const html = renderToStaticMarkup(<>{card({ toolName: "google_gmail/update_draft", args: { draftId: "r-1", body: "Revised message" },
+    status: { type: "complete" }, approval: { id: "a" }, respondToApproval: vi.fn() })}</>);
+  expect(html).toContain("Changes to a Gmail draft");
+  expect(html).toContain("Draft r-1");
+  expect(html).toContain("Revised message");
+  // Omitted fields keep the draft's values; Google replaces attachments with what is sent.
+  expect(html).toContain("Subject, To, Cc, Bcc");
+  expect(html).toContain("Existing attachments are removed");
+  expect(html).toContain("Save changes to the draft");
+  expect(html).not.toContain("(no subject)");
 });

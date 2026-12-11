@@ -9,24 +9,37 @@ const tokenEndpoint = "https://oauth2.googleapis.com/token";
 const userInfoEndpoint = "https://openidconnect.googleapis.com/v1/userinfo";
 const scope = (name: string) => "https://www.googleapis.com/auth/" + name;
 const gmail = scope("gmail.readonly");
+const compose = scope("gmail.compose");
 const drive = scope("drive.readonly");
 const events = scope("calendar.events.readonly");
 const calendars = scope("calendar.calendarlist.readonly");
 const identity = scope("userinfo.email");
 
-/** Docs and Sheets accept drive.readonly: no duplicate consent for these reads. */
-export const googleScopes = ["openid", identity, gmail, drive, events, calendars] as const;
+/** Docs and Sheets accept drive.readonly: no duplicate consent for these reads.
+ * gmail.compose is the only write: Google's Gmail server drafts but never sends, so the owner sends from Gmail. */
+export const googleScopes = ["openid", identity, gmail, compose, drive, events, calendars] as const;
 
-const readTools = {
-  gmail: { scope: gmail, tools: ["search_threads", "get_thread", "get_message"] },
-  drive: { scope: drive, tools: ["search_files", "get_file_metadata", "read_file_content", "list_recent_files", "list_file_revisions"] },
-  calendar: { scope: events, tools: ["list_events", "search_events"] },
-  sheets: { scope: drive, tools: ["get_values", "get_spreadsheet"] },
-  docs: { scope: drive, tools: ["read_doc"] },
+/** Gmail drafts, the one write any employee can make in Google. Their content is shown to the owner. */
+export const googleDraftTools: readonly string[] = ["create_draft", "update_draft"];
+export const isGoogleDraft = (serverLabel: string | null | undefined, name: string | null | undefined) =>
+  serverLabel === "google_gmail" && !!name && googleDraftTools.includes(name);
+/** A draft as the owner reads it: attachment names, not their encoded bytes. */
+export function googleDraftView<T extends Record<string, unknown> | undefined>(args: T): T {
+  if (!args || !Array.isArray(args.attachments)) return args;
+  return { ...args, attachments: args.attachments.map(file => ({ filename: (file as { filename?: unknown })?.filename ?? null })) };
+}
+
+const googleProducts = {
+  gmail: [{ scope: gmail, tools: ["search_threads", "get_thread", "get_message"] },
+    { scope: compose, tools: [...googleDraftTools, "list_drafts", "get_draft"] }],
+  drive: [{ scope: drive, tools: ["search_files", "get_file_metadata", "read_file_content", "list_recent_files", "list_file_revisions"] }],
+  calendar: [{ scope: events, tools: ["list_events", "search_events"] }, { scope: calendars, tools: ["list_calendars"] }],
+  sheets: [{ scope: drive, tools: ["get_values", "get_spreadsheet"] }],
+  docs: [{ scope: drive, tools: ["read_doc"] }],
 } as const;
 
-export type GoogleService = keyof typeof readTools;
-export const googleEndpoints = Object.fromEntries(Object.keys(readTools).map(service => ["google_" + service, "https://" + service + "mcp.googleapis.com/mcp/v1self"])) as Readonly<Record<string, string>>;
+export type GoogleService = keyof typeof googleProducts;
+export const googleEndpoints = Object.fromEntries(Object.keys(googleProducts).map(service => ["google_" + service, "https://" + service + "mcp.googleapis.com/mcp/v1self"])) as Readonly<Record<string, string>>;
 export type GoogleOAuthConfig = { clientId: string; clientSecret: string; redirectUri: string };
 export type GoogleGrant = {
   account: { sub: string; email: string };
@@ -37,12 +50,10 @@ export type GoogleGrant = {
 };
 
 /** Google, not AI Cafe, owns MCP schemas and execution. Only the permission boundary is selected here. */
-export function googleReadTools(scopes: readonly string[]) {
+export function googleTools(scopes: readonly string[]) {
   const granted = new Set(scopes);
-  return (Object.keys(readTools) as GoogleService[]).flatMap(service => {
-    const product = readTools[service];
-    const names: string[] = granted.has(product.scope) ? [...product.tools] : [];
-    if (service === "calendar" && granted.has(calendars)) names.push("list_calendars");
+  return (Object.keys(googleProducts) as GoogleService[]).flatMap(service => {
+    const names: string[] = googleProducts[service].flatMap(grant => granted.has(grant.scope) ? [...grant.tools] : []);
     return names.length ? [{
       service, serverLabel: "google_" + service,
       endpoint: googleEndpoints["google_" + service], names,
@@ -119,7 +130,7 @@ export async function exchangeGoogleConsent(config: GoogleOAuthConfig, code: str
   const scopes = [...new Set((tokens.scope ?? "").split(/\s+/).filter(Boolean))];
   const allowed = new Set<string>([...googleScopes, "email"]);
   if (!scopes.includes("openid") || (!scopes.includes(identity) && !scopes.includes("email")) ||
-      scopes.some(value => !allowed.has(value)) || !googleReadTools(scopes).length) {
+      scopes.some(value => !allowed.has(value)) || !googleTools(scopes).length) {
     throw new GoogleConsentFailure("permissions");
   }
   if (tokens.token_type.toLowerCase() !== "bearer" || !tokens.access_token || !tokens.refresh_token ||
@@ -139,7 +150,7 @@ export async function exchangeGoogleConsent(config: GoogleOAuthConfig, code: str
 
 /** Native Vault credential parameters; caller must transfer these directly to Vault, never persist the grant. */
 export function googleCredentialParams(config: GoogleOAuthConfig, grant: GoogleGrant, owner: { businessId: string; userId: string }) {
-  return googleReadTools(grant.scopes).map(product => {
+  return googleTools(grant.scopes).map(product => {
     const params: CredentialCreateParams = {
       name: "Google " + product.service,
       metadata: { business_id: owner.businessId, owner_id: owner.userId, google_sub: grant.account.sub,
@@ -154,7 +165,7 @@ export function googleCredentialParams(config: GoogleOAuthConfig, grant: GoogleG
 }
 
 /** The credential ID must be verified against the corresponding native Vault endpoint and owner first. */
-export function googleSessionTool(product: ReturnType<typeof googleReadTools>[number], credentialId: string): Extract<AgentToolParam, { type: "mcp" }> {
+export function googleSessionTool(product: ReturnType<typeof googleTools>[number], credentialId: string): Extract<AgentToolParam, { type: "mcp" }> {
   if (!credentialId) throw new Error("Google credential has not been confirmed.");
   return { type: "mcp", server_label: product.serverLabel, connection_origin: "service", required: false,
     transport: { type: "http", server_url: product.endpoint }, credential_id: credentialId,
