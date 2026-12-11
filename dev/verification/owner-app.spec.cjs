@@ -21,11 +21,13 @@ async function signIn(page) {
 async function noHorizontalScroll(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 }
-// An answered or closed owner card folds to one line (Assistant UI's collapsible tool card); open it to read it.
-async function unfold(page, summary) {
-  const trigger = page.locator('[data-slot="tool-fallback-trigger"]', { hasText: summary }).last();
-  await expect(trigger).toBeVisible({ timeout: 15_000 });
-  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+// An owner card stays in the conversation, readable without opening anything, after it is answered or
+// closed, and it is never a step inside the working-steps group.
+async function ownerCard(page, status) {
+  const card = page.locator(".owner-request, .email-draft", { hasText: status }).last();
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card.locator('xpath=ancestor::*[@data-slot="tool-fallback-root"]')).toHaveCount(0);
+  return card;
 }
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
@@ -119,7 +121,7 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   // The answer is the prompt's native tool result: the conversation shows it answered and locked.
   // In a conversation the same Card is the panel.
   await expect(page.locator('[data-aui="root"] [data-aui="card"]').first()).not.toHaveCSS("padding-left", "0px");
-  await unfold(page, "Question · Answered");
+  await ownerCard(page, "Answered");
   const answered = page.locator('fieldset[data-aui="answered"]', { hasText: question });
   await expect(answered).toBeVisible({ timeout: 15_000 });
   await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
@@ -229,7 +231,10 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     await expect(page.getByRole("button", { name: "Deny", exact: true })).toHaveCount(1);
     await expect(page.getByText(request)).toBeVisible();
     await expect(page.getByRole("status").filter({hasText:"Delivery unconfirmed"})).toHaveCount(0);
-    await expect(page.locator('[data-slot="tool-fallback-args"]')).toContainText(/"message"\s*:\s*"Review Saturday staffing"/);
+    // The owner reads the message to be sent on the card itself, as words, not as the call's input.
+    const card = await ownerCard(page, "Messaging a colleague");
+    await expect(card).toContainText("Review Saturday staffing");
+    await expect(page.locator('[data-slot="tool-fallback-args"]')).toHaveCount(0);
     // While it waits, the request is listed on Work as needing the owner.
     await page.goto(url() + "/#work");
     const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Assign a Saturday staffing review" });
@@ -272,11 +277,11 @@ test("an employee's Gmail draft shows as the email and is saved only after the o
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Saved in your Gmail drafts.", { timeout: 20_000 });
   const open = page.getByRole("link", { name: "Open in Gmail to send" }).last();
   await expect(open).toHaveAttribute("href", "https://mail.google.com/mail/u/0/#drafts?compose=r-fixture");
-  // Once answered, the card folds to one line that says what happened; the send link stays in view.
-  await expect(page.locator('[data-slot="tool-fallback-trigger"]', { hasText: "Email · Saved to Gmail drafts · supplier@example.test" }).last()).toBeVisible();
+  // Once answered, the card stays in view and says what happened; the send link stays with it.
+  const savedDraft = await ownerCard(page, "Saved to Gmail drafts");
+  await expect(savedDraft).toContainText("supplier@example.test");
   await expect(page.getByRole("button", { name: "Save to Gmail drafts", exact: true })).toHaveCount(0);
-  await unfold(page, "Email · Saved to Gmail drafts");
-  await expect(page.locator(".email-draft").last()).toContainText("We can meet at 8 pm tomorrow.");
+  await expect(savedDraft).toContainText("We can meet at 8 pm tomorrow.");
 });
 
 test("a recurring routine request stays open after its turn ends and creates a routine only after Add; Dismiss has no effect", async ({ page }, testInfo) => {
@@ -295,6 +300,8 @@ test("a recurring routine request stays open after its turn ends and creates a r
     await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
     await expect(page.getByText("Review delivery receipts every Monday.", { exact: false }).first()).toBeVisible();
+    // The request is its own card in the conversation, not a step inside the working-steps group.
+    await ownerCard(page, "Asking you to add a routine");
     await work();
     await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(0);
     await openConversation();
@@ -303,6 +310,8 @@ test("a recurring routine request stays open after its turn ends and creates a r
     await page.getByRole("button", { name: decision, exact: true }).click({ timeout: 20_000 });
     expect((await receipt).status()).toBe(202);
     await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText(outcome, { timeout: 20_000 });
+    // Answered, it stays in view with what the owner decided.
+    await expect(await ownerCard(page, "Asking you to add a routine")).toContainText(decision === "Add" ? "Added" : "Dismissed");
     await work();
     await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(decision === "Add" ? 1 : 0);
     await openConversation();
@@ -433,7 +442,7 @@ test("approves an edited draft and opens a document beside the conversation", as
   await draft.locator('textarea[name="body"]').fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
   await draft.getByRole("button", { name: "Approve and send" }).click();
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
-  await unfold(page, "Question · Answered");
+  await ownerCard(page, "Answered");
   await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Email to Coastline Dairy" }).getByRole("button", { name: "Approve and send" })).toBeDisabled();
   await page.goto(url() + "/#work");
   await expect(needs).toHaveCount(before - 1);
@@ -1054,12 +1063,12 @@ test("keeps a native owner question open after its turn ends, then closes it whe
   await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Stop",exact:true})).toHaveCount(0);
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Never mind, skip the delivery check for now");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await unfold(page, "Question · Closed");
+  await ownerCard(page, "Closed");
   await expect(answer).toBeDisabled();
   await expect(page.getByText("This question has closed.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Reply in your own words" })).toHaveCount(0);
   await page.reload();
-  await unfold(page, "Question · Closed");
+  await ownerCard(page, "Closed");
   await expect(answer).toBeDisabled();
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(0);

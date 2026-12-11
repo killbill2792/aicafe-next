@@ -27,6 +27,21 @@ the question stays in the chat until the person deals with it.
 | Rendering and answering | Assistant UI tool calls without a result render as waiting for the owner, with its tool UI callback writing the result. |
 | Platform approvals | MCP tool approvals and hosted-computer sign-in or website access are OpenAI `required_actions`. OpenAI keeps the turn waiting until they are answered, so they stay open by design. They have no async form and stay on the native approval path. |
 
+## How it looks
+
+Every owner request is a **card in the conversation**: a question, a routine to add, an approval for an action
+(a Gmail draft, a message to a colleague, any MCP tool) and a sign-in. It is never a step inside the
+"N tool calls" working-steps group, and the owner never has to open a tool to see or answer it. Answered, the card
+stays where it is and says what the owner decided (Answered, Added, Dismissed, Saved to Gmail drafts, Closed).
+
+- Placement uses Assistant UI's own rule for human tools: a tool call with `display: "standalone"`, or any part that
+  carries an `approval`, is not grouped (`taskAwareGroupBy` in `thread.aui.tsx`).
+- `OwnerRequestCard` in `src/presentation/rich.tsx` is the one card frame. Approvals use Assistant UI's
+  `ToolFallback.Approval` inside it (options, own-words reply, questions, receipt once answered); questions use the
+  `prompt_user` generative UI; Gmail drafts use `ApprovalCard`.
+- A Gmail draft read back from saved history has no output (OpenAI keeps an MCP call's status, not its result), so a
+  completed, non-failed call counts as saved.
+
 ## Owner-request tools
 
 | Tool | Used for | Result the employee receives |
@@ -49,6 +64,7 @@ follow-ups. Recurring creation is no longer part of it, because it needs the own
 - "An unanswered prompt closes when its native turn ends." (turn-bound prompts)
 - Blocking `prompt_user` via `required_actions` and the separate `promptActions` projection.
 - Recurring creation inside `manage_routine` waiting as a blocking required action.
+- `OwnerCard`: owner requests drawn as Assistant UI's collapsible tool card ("Waiting on tool", "Used tool: Email · …").
 
 ## How employees find `prompt_user`
 

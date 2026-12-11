@@ -7,6 +7,7 @@ import { Mail, Monitor } from "lucide-react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
+import { toolLabel } from "./tool-labels";
 import { styledGenerativeUILibrary } from "./assistant-ui/elements/generative-ui";
 import { CollapsibleRoot, CollapsibleTrigger, CollapsibleContent } from "./assistant-ui/elements/collapsible-root";
 import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
@@ -94,17 +95,38 @@ const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, action
 const promptUser = generative.promptUser();
 const RenderPrompt = promptUser.render;
 
-/** Anything that waits for the owner uses Assistant UI's own collapsible tool card: open while it waits,
- * one line once it is answered, and the full card again when the owner expands it. */
-function OwnerCard({ waiting, summary, children }: { waiting: boolean; summary: string; children: ReactNode }) {
-  const [open, setOpen] = useState(waiting);
-  const [wasWaiting, setWasWaiting] = useState(waiting);
-  if (waiting !== wasWaiting) { setWasWaiting(waiting); setOpen(waiting); }
-  return <ToolFallback.Root open={open} onOpenChange={setOpen}>
-    <ToolFallback.Trigger toolName={summary} status={waiting ? { type: "requires-action", reason: "interrupt" } : { type: "complete" }} />
-    <ToolFallback.Content>{children}</ToolFallback.Content>
-  </ToolFallback.Root>;
+/** Whatever waits on the owner is a card in the conversation itself, never a step inside the
+ * working-steps group: the owner should not have to open a tool to see a question, an approval
+ * or what they answered (docs/owner-requests.md). It stays in place, answered, after the turn. */
+export function OwnerRequestCard({ title, status, children }: { title: string; status?: string | undefined; children: ReactNode }) {
+  return <section className="owner-request" aria-label={title}>
+    <header className="owner-request-head"><span>{title}</span>{status && <span className="owner-request-status" role="status">{status}</span>}</header>
+    {children}
+  </section>;
 }
+
+/** Any native approval (an action, a routine to add) uses Assistant UI's own approval controls, on a card. */
+export function OwnerApproval(props: React.ComponentProps<import("@assistant-ui/react").ToolCallMessagePartComponent> & { children?: ReactNode }) {
+  const label = toolLabel(props.toolName);
+  return <OwnerRequestCard title={label === toolLabel(undefined) ? toolLabel("approval") : label}>
+    {props.children}
+    <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt}
+      approval={props.approval} respondToApproval={props.respondToApproval} status={props.status} />
+  </OwnerRequestCard>;
+}
+
+/** A routine request is the same card open and answered: Add/Dismiss while it waits, then what the owner decided. */
+const RoutineRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
+  if (props.approval) return <OwnerApproval {...props} />;
+  const output = (typeof props.result === "string" ? (() => { try { return JSON.parse(props.result as string); } catch { return undefined; } })() : props.result) as
+    { status?: string; ownerNote?: string } | null | undefined;
+  const schedule = ((props.args ?? {}) as { schedule?: { name?: string; expression?: string; timezone?: string } }).schedule;
+  const status = output?.status === "created" ? "Added" : output?.status === "declined" ? "Dismissed" : output?.status === "rejected" ? "Not added" : "Closed";
+  return <OwnerRequestCard title={toolLabel("request_routine")} status={status}>
+    {schedule?.name && <p className="text-sm">{schedule.name}{schedule.expression ? " · " + schedule.expression + (schedule.timezone ? " (" + schedule.timezone + ")" : "") : ""}</p>}
+    {output?.ownerNote && <p className="text-muted-foreground text-sm whitespace-pre-wrap">{output.ownerNote}</p>}
+  </OwnerRequestCard>;
+};
 
 /** What the owner answered, in the owner's own words where there are some. */
 function answerSummary(result: unknown) {
@@ -123,8 +145,7 @@ function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt
   // can finish this call's arguments while the surrounding turn is still running.
   const status = closed || props.artifact === "prompt_open" ? { type: "complete" as const } : props.status;
   const waiting = !closed && !disabled && props.result === undefined;
-  const summary = closed ? "Question · Closed" : waiting ? "Question for you" : "Question · " + answerSummary(props.result);
-  return <OwnerCard waiting={waiting} summary={summary}>
+  return <OwnerRequestCard title="Question for you" status={closed ? "Closed" : waiting ? undefined : answerSummary(props.result)}>
     {!closed && !disabled ? <>
       <RenderPrompt {...props} status={status} />
       {props.artifact === "prompt_open" && <OwnerReply answer={props.addResult} />}
@@ -132,7 +153,7 @@ function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt
       <RenderPrompt {...props} status={status} />
       {closed && <p className="form-note">This question has closed.</p>}
     </fieldset>}
-  </OwnerCard>;
+  </OwnerRequestCard>;
 }
 
 /** Whatever form the employee composed, the owner can always answer in their own words or
@@ -184,12 +205,12 @@ function CoworkerMessageReceipt(props:PresentProps) {
     ? artifact.colleague as {senderName:string;recipientName:string;message:string;status:string;replyTo?:string} : undefined;
   // A named toolkit renderer takes precedence over Assistant UI's fallback.
   // Never replace its native approval controls with a delivery receipt.
-  if (status.type==="requires-action" || (approval && approval.approved===undefined && approval.resolution===undefined) ||
-      (!receipt && (props.isError || status.type==="incomplete"))) {
-    return <ToolFallback {...props}/>;
-  }
+  const waiting=status.type==="requires-action" || (!!approval && approval.approved===undefined && approval.resolution===undefined);
+  // While it waits on the owner it is the owner's card, with the message to be sent; a failed call stays a step.
+  if (waiting) return <OwnerApproval {...props}>{typeof args.message==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{args.message}</p>}</OwnerApproval>;
+  if (!receipt && (props.isError || status.type==="incomplete")) return <ToolFallback {...props}/>;
   const labels:Record<string,string>={queued:"Queued · not sent",submitted:"Submitted · delivery not confirmed",delivered:"Delivered",rejected:"Not delivered",uncertain:"Delivery unconfirmed",replied:"Reply received"};
-  return <>{approval && <ToolFallback {...props}/>}<div className="rich p-3" aria-label="Colleague communication">
+  return <>{approval && <OwnerApproval {...props}/>}<div className="rich p-3" aria-label="Colleague communication">
     <p className="text-sm font-medium">{receipt?receipt.senderName+" to "+receipt.recipientName:"Message to a colleague"}</p>
     <p className="text-muted-foreground text-xs" role="status">{receipt?labels[receipt.status]??"Delivery unconfirmed":status.type==="running"?"Sending…":"Delivery unconfirmed"}{receipt?.replyTo?" · Reply":""}</p>
     {typeof (receipt?.message??args.message)==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{String(receipt?.message??args.message)}</p>}
@@ -215,12 +236,13 @@ function htmlText(html: string) {
   return (doc.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ toolName, args, result, approval, respondToApproval, isError }) => {
+const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ toolName, args, result, artifact, approval, respondToApproval, isError }) => {
   const draft = (args ?? {}) as { draftId?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; htmlBody?: string; attachments?: { filename?: string | null }[] };
   // Google's update_draft merges: a non-empty field replaces the draft's, an omitted or empty one keeps it,
   // except attachments, which are replaced by what is sent. So an update shows only its changes to the named draft.
   const update = toolName.endsWith("/update_draft");
-  // Only Google's saved draft confirms it: an accepted approval or a call without a result does not.
+  // Google's saved draft confirms it. Saved history keeps a completed call's status but not its output,
+  // so a completed, non-failed call read back from history is also a saved draft; an accepted approval alone is not.
   const saved = result && typeof result === "object" ? result as { id?: string; viewUrl?: string } : undefined;
   const waiting = !!approval && approval.approved === undefined && !approval.resolution;
   const list = (value?: string[]) => (value ?? []).join(", ");
@@ -235,18 +257,17 @@ const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = (
   const [state, outcome] = waiting ? ["request", "Waiting for you"] as const
     : approval?.approved === false ? ["denied", "Discarded"] as const
     : isError ? ["denied", "Not saved"] as const
-    : saved?.id || saved?.viewUrl ? ["done", "Saved to Gmail drafts"] as const
+    : saved?.id || saved?.viewUrl || artifact === "native_result_unavailable" ? ["done", "Saved to Gmail drafts"] as const
     : result === undefined ? ["running", "Saving"] as const
     : ["denied", "Not confirmed by Gmail"] as const;
-  const recipients = list(draft.to);
-  return <><OwnerCard waiting={waiting} summary={[update ? "Email draft change" : "Email", outcome, recipients].filter(Boolean).join(" · ")}><div className="aui-kit email-draft">
+  return <><div className="aui-kit email-draft">
     <ApprovalCard state={state} title={update ? "Changes to a Gmail draft" : draft.subject || "(no subject)"}
       subtitle={update ? `Draft ${draft.draftId ?? "(not named)"}` : "Email draft"} details={details}
       description={body} icon={<Mail size={16} />}
       allowOnceLabel={update ? "Save changes to the draft" : "Save to Gmail drafts"} denyLabel="Discard" statusLabel={outcome + "."}
       onAllowOnce={waiting ? () => void respondToApproval({ approved: true }) : undefined}
       onDeny={waiting ? () => void respondToApproval({ approved: false }) : undefined} />
-  </div></OwnerCard>
+  </div>
   {/* Sending is the owner's next step, so it stays in view when the card folds. */}
   {saved?.viewUrl?.startsWith("https://mail.google.com/") &&
     <a className="chip-btn email-open" href={saved.viewUrl} target="_blank" rel="noreferrer">Open in Gmail to send</a>}
@@ -275,7 +296,8 @@ export const generativeToolkit = defineToolkit({
   message_coworker: {type:"backend",display:"standalone",render:CoworkerMessageReceipt},
   render_chart: chartEntry,
   present: presentEntry,
-  prompt_user: { ...promptUser, render: OwnerPrompt },
+  prompt_user: { ...promptUser, display: "standalone", render: OwnerPrompt },
+  request_routine: { type: "backend", display: "standalone", render: RoutineRequest },
   "google_gmail/create_draft": { type: "backend", display: "standalone", render: EmailDraft },
   "google_gmail/update_draft": { type: "backend", display: "standalone", render: EmailDraft },
 });

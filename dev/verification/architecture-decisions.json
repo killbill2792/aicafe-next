@@ -15343,6 +15343,118 @@
           "after": "6a2d70fa9c74ffc3e6e9dcc48d0058718aa3babe97abdad9cf953344c1b3057e"
         }
       ]
+    },
+    {
+      "id": "owner-request-cards-standalone-dec11i",
+      "title": "Owner requests render as standalone cards in the conversation, never inside the working-steps group",
+      "owner": "presentation",
+      "necessity": "Production Dec 11: the owner had to expand 'Waiting on tool' to find a routine's Add button and 'Used tool: Email · Not confirmed by Gmail' to see a saved Gmail draft. Owner cards were wrapped in the collapsible tool card, and approval parts without a tool UI were grouped with tool steps.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI part grouping with standalone human tools",
+          "reference": "https://www.assistant-ui.com/docs/guides/part-grouping",
+          "result": "Used: tool calls with display 'standalone' and parts carrying an approval are not grouped; prompt_user and request_routine are standalone toolkit entries."
+        },
+        {
+          "name": "Assistant UI ToolFallback.Approval and ApprovalCard",
+          "reference": "https://www.assistant-ui.com/docs/ui/ToolFallback",
+          "result": "Used inside one card frame: options, own-words reply, questions and the answered receipt stay Assistant UI's own."
+        },
+        {
+          "name": "Collapsible tool card for owner requests (previous OwnerCard)",
+          "reference": "https://www.assistant-ui.com/docs/ui/ToolFallback",
+          "result": "Removed: it presents an owner request as a tool step the owner must open."
+        }
+      ],
+      "ownership": "Presentation: taskAwareGroupBy sends approval parts standalone; OwnerRequestCard is the single frame for questions, routine requests and approvals; NativeToolFallback routes approval parts to OwnerApproval; request_routine renders open (Add/Dismiss) and answered (Added/Dismissed/Not added) on the same card; EmailDraft drops the collapsible wrapper and treats a completed, non-failed call read back from history as saved.",
+      "replacementImpact": "OwnerCard deleted. Failed colleague calls keep the tool-step presentation. No change to approval or answer routes.",
+      "authorization": "Owner asked in session for owner cards outside tool rows, using Assistant UI's native capabilities and removing the redundant path.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Routine, question, Gmail draft and colleague approval cards are visible without expanding anything, are not inside a tool-fallback root, and stay visible with their outcome after answering."
+        },
+        {
+          "path": "src/presentation/rich.test.tsx",
+          "observation": "A completed Gmail draft read from history reads 'Saved to Gmail drafts'; a failed one reads 'Not saved'; no tool-fallback markup."
+        }
+      ],
+      "changes": [
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "0d7210df7f48dfdae015c719cf02229dca7e8d5acc74009bada9791b3c0c6527",
+          "after": "bc0ec4e73fe4ec7e6fbdcf9e871f1fccb5e7a1245c4363c3e223819bd1ac59da"
+        },
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "c95c41733fb21ed45ffcde78af06209683ce23c4a86c1978ac455b54c404ea82",
+          "after": "154c5453c01a043f9f95b350737871083d9fff4a19c485032be8d46d79daa22a"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "c95c41733fb21ed45ffcde78af06209683ce23c4a86c1978ac455b54c404ea82",
+          "after": "154c5453c01a043f9f95b350737871083d9fff4a19c485032be8d46d79daa22a"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "8453208b8249bd8b3b890e501f43a0745e174ca587f6bbbddca467d7c51f47ea",
+          "after": "3be46f8ee7d254132a7c26ae389482f93a420b1330fa1c5bbebff7431db8c848"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "237af93afb690e746177c5ca7691a775cfeb75818b4942871697c8a943bedaf3",
+          "after": "1774e8cf27a96ccae376b6ff3237ff4c6f28c37291115b58cb079b2887935d91"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "17e74fcb253038b876a886ca262346dd7d032de2e353c55291094315b018e858",
+          "after": "7ee3cb54c427a139ca5432186953316cdb7374b18c2448e4e55bc2df62cc3813"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "b481cc6a39d1900857e3c028041b65702f8b21f610682b9c206db156eec2c82b",
+          "after": "79e13a8b5f0ce73329aa67e162bbc1c7b682ab0ee07891378cddb02ab90e21a4"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "3526735cf91beef9f5dd8060c0e41c2be7cd2dd2e29ad6391f4d55daf7fb7f30",
+          "after": "f1d959139a10b16a0c724e6619cffbb19439b15c558b03e5b42291c3b939e285"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "0db38266e2b396767156f6428bc0a68ee4a668872d854f35ad967cf5837ef2e7",
+          "after": "57874b9890f1ec8cbba1905eac1ad5e040d75479303aef2e8fe162ca05680bd5"
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "fe493f854e5d2ac18d8c13220240d8540c42bab56fe5a4b0df0542ba1d8a16df",
+          "after": "1239a68c8dc31f1ce361b24beed613da11d6ebe15afc097f931487dc27b5e420"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11i",
+      "title": "Lesson for the Dec 11 owner card placement fix: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Corrections log entry for the Dec 11 owner card placement decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "6a2d70fa9c74ffc3e6e9dcc48d0058718aa3babe97abdad9cf953344c1b3057e",
+          "after": "e5452754619f313f150bd5939066c7a39c2ef8fd857e48e6eeda64b78b285d99"
+        }
+      ]
     }
   ]
 }
