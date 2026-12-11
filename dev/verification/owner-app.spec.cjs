@@ -877,14 +877,15 @@ test("one Google account connection returns through the existing owner workspace
     headers:{location:url()+"/#google-consent?state=fixture-owner-consent&code=fixture-code&iss=https%3A%2F%2Faccounts.google.com"}}));
   if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
   await page.getByRole("button",{name:"Connections",exact:true}).click();
-  const google = page.getByRole("region",{name:"Google Workspace"});
-  const connect = google.getByRole("button",{name:"Connect Google",exact:true});
+  const available = page.getByRole("region",{name:"Available connections"});
+  const connected = page.getByRole("region",{name:"Connected",exact:true});
+  const connect = available.getByRole("button",{name:"Connect Google",exact:true});
   await expect(connect).toHaveCount(1);
   await expect(connect).toBeVisible();
   await expect(connect).toBeEnabled();
-  await expect(connect.getByText("Connect Google",{exact:true})).toBeVisible();
-  await expect(google.getByText("Not connected",{exact:true})).toBeVisible();
-  await expect(google).toContainText("Gmail, Drive, Calendar, Sheets and Docs");
+  await expect(connect.getByText("Connect",{exact:true})).toBeVisible();
+  await expect(connect).toHaveClass("lrow conn");
+  await expect(connect).toContainText("Gmail, Drive, Calendar, Sheets and Docs");
   const mark = connect.locator(".google-mark");
   await expect(mark).toBeVisible();
   // The branded asset is local, not a third-party runtime image request.
@@ -900,6 +901,7 @@ test("one Google account connection returns through the existing owner workspace
   await capture(page,"google-connect-visible",testInfo);
   // Click the actual Google account row, not a detached button below it.
   await connect.getByText("Google",{exact:true}).click();
+  const google=connected.getByRole("button",{name:"Google",exact:true});
   await expect(google.getByText("Connected",{exact:true})).toBeVisible({timeout:30000});
   await expect(page).toHaveURL(/#connections$/);
   expect(starts).toBe(1); expect(completions).toBe(1);
@@ -911,8 +913,9 @@ test("one Google account connection returns through the existing owner workspace
   await page.reload();
   await expect(google.getByText("Connected",{exact:true})).toBeVisible();
   expect(completions).toBe(1);
-  await google.getByRole("button",{name:"Disconnect Google"}).click();
-  await expect(google.getByText("Not connected",{exact:true})).toBeVisible();
+  await google.click();
+  await page.getByRole("button",{name:"Disconnect Google"}).click();
+  await expect(connect.getByText("Connect",{exact:true})).toBeVisible();
   expect(disconnects).toBe(1);
   await capture(page,"google-disconnected",testInfo);
 });
@@ -2008,4 +2011,36 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   await expect(page.getByRole("button",{name:"Stop",exact:true})).toHaveCount(0,{timeout:30000});
   await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
   await capture(page,"on-demand-parent-completed",testInfo);
+});
+
+
+test("Instagram uses the existing shared connection row and native owner callback",async({page},testInfo)=>{
+  await signIn(page);
+  let linked=false,completed=0;
+  await page.route("**/api/workspace/instagram",async route=>{
+    expect(route.request().headers().authorization).toMatch(/^Bearer /);
+    if(route.request().method()==="POST"){
+      const body=route.request().postDataJSON();
+      if(body.action==="start")return route.fulfill({json:{url:"https://connect.composio.dev/link/fixture"}});
+      expect(body).toEqual({action:"complete",sessionUri:"opaque-fixture"});
+      linked=true;completed++;
+    }else if(route.request().method()==="DELETE")linked=false;
+    return route.fulfill({json:{state:linked?"connected":"disconnected"}});
+  });
+  await page.route("https://connect.composio.dev/**",route=>route.fulfill({status:303,headers:{location:url()+"/#instagram-consent?session_uri=opaque-fixture"}}));
+  if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
+  await page.getByRole("button",{name:"Connections",exact:true}).click();
+  const available=page.getByRole("region",{name:"Available connections"});
+  const row=available.getByRole("button",{name:"Connect Instagram",exact:true});
+  await expect(row).toHaveClass("lrow conn");
+  await expect(row.getByText("Connect",{exact:true})).toBeVisible();
+  await row.click();
+  const linkedRow=page.getByRole("region",{name:"Connected",exact:true}).getByRole("button",{name:"Instagram",exact:true});
+  await expect(linkedRow).toBeVisible();
+  expect(completed).toBe(1);
+  await linkedRow.click();
+  await expect(page.getByRole("button",{name:"Disconnect Instagram"})).toBeVisible();
+  await page.getByRole("button",{name:"Disconnect Instagram"}).click();
+  await expect(row).toBeVisible();
+  await noHorizontalScroll(page);
 });

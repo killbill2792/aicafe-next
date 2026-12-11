@@ -73,3 +73,46 @@ it("round-trips only the confirmed Google grant through model, learning and docu
   await expect(agents.ensureSessionModel(native.id, scope)).rejects.toThrow("Cannot safely preserve");
   expect(requests).toHaveLength(count);
 });
+
+
+it("uses one native session update for Google Vault and encrypted Composio headers, preserving history on either disconnect",async()=>{
+  const {googleReadTools,googleScopes,googleSessionTool,googleEndpoints}=await import("../integration/google-workspace");
+  const google=googleReadTools(googleScopes).map(p=>googleSessionTool(p,"credential-"+p.service));
+  const endpoint="https://app.composio.dev/tool_router/v3/trs_test/mcp";
+  const instagram={type:"mcp" as const,server_label:"composio_instagram",connection_origin:"service" as const,
+    transport:{type:"http" as const,server_url:endpoint,headers:{"x-api-key":"fixture-key"}},
+    request_metadata:{aicafe_external_ref:"trs_test"},allowed_tools:["INSTAGRAM_GET_USER_INFO"]};
+  const endpoints={...googleEndpoints,composio_instagram:endpoint};
+  let native:any={id:"native-session",status:"idle",vault_ids:["business-vault"],agent:{model:"old",tools:[
+    {type:"mcp",server_label:"aicafe",credential_id:"business-credential",transport:{type:"http",server_url:"https://cafe.test/api/employee-mcp"}},
+    {type:"memory",store_id:"memory"},{type:"history",store_id:"history"}]}};
+  const writes:any[]=[];
+  const api=new OpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async(_request,init)=>{
+    if(init?.method==="GET")return Response.json(native);
+    const body=JSON.parse(String(init?.body));writes.push(body);
+    const tools=body.agent.tools?.map((t:any)=>t.type==="mcp"?{...t,transport:{type:"http",server_url:t.transport.server_url}}:t);
+    native={...native,...(body.vault_ids?{vault_ids:body.vault_ids}:{}),agent:{...native.agent,...body.agent,...(tools?{tools}:{})}};
+    return Response.json(native);
+  }});
+  const agents=new ManagedAgents(api,"new","https://cafe.test/api/employee-mcp");
+  const all=[...google,instagram],scope={header:"x-test",value:"signed",external:{vaultId:"google-vault",tools:all}};
+  expect(await agents.updateExternalMcp(native,"google-vault",all,endpoints,"signed","x-test")).toBe(true);
+  expect(native.vault_ids).toEqual(["business-vault","google-vault"]);
+  await agents.ensureSessionModel(native.id,scope);
+  // Model-only updates must not rewrite the current native tools or credentials.
+  expect(writes.at(-1).agent).toEqual({model:"new"});
+  expect(native.agent.tools.find((t:any)=>t.server_label==="composio_instagram").request_metadata.aicafe_external_ref).toBe("trs_test");
+  // A real signed scope change must recompose both native provider credentials.
+  await agents.ensureSessionModel(native.id,{...scope,value:"signed-new"});
+  expect(writes.at(-1).agent.tools.find((t:any)=>t.server_label==="composio_instagram").transport.headers).toEqual({"x-api-key":"fixture-key"});
+  expect(await agents.updateExternalMcp(native,"google-vault",[instagram],endpoints,"signed","x-test")).toBe(true);
+  expect(native.vault_ids).toEqual(["business-vault"]);
+  expect(native.agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(true);
+  const attached=native.agent.tools.find((t:any)=>t.server_label==="composio_instagram");
+  attached.request_metadata.aicafe_external_ref="other-owner";
+  await expect(agents.ensureSessionModel(native.id,{...scope,external:{tools:[instagram]}})).rejects.toThrow("Cannot safely preserve");
+  attached.request_metadata.aicafe_external_ref="trs_test";
+  expect(await agents.updateExternalMcp(native,undefined,[],endpoints,"signed","x-test")).toBe(true);
+  expect(native.id).toBe("native-session");
+  expect(native.agent.tools.filter((t:any)=>t.type==="memory"||t.type==="history")).toHaveLength(2);
+});
