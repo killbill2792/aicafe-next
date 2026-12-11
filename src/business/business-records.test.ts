@@ -1442,6 +1442,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         ownerActions: { approvals: [] } },
     ]);
     expect(JSON.stringify(catalog)).not.toContain("not-owner-visible");
+    // One failed request read leaves that conversation's requests unknown and the rest of the catalog intact.
+    const partial = await workforce.conversations(owner, undefined, async conversation => {
+      if (conversation.id === "receiving-check") throw new Error("Native history unavailable");
+      return [];
+    });
+    expect(partial.find(c => c.id === "receiving-check")?.ownerActions).not.toHaveProperty("requests");
+    expect(partial.map(c => c.id)).toEqual(catalog.map(c => c.id));
     // Open-request reads run inside the catalog's authority window: a change made while they are pending fails the read.
     await expect(workforce.conversations(owner, undefined, async () => {
       await store.lock(requester, async connection => {

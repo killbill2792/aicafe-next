@@ -2550,7 +2550,12 @@ export class Workforce {
       const queue = catalog.filter(conversation => conversation.ownerActions);
       await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
         for (let conversation = queue.shift(); conversation; conversation = queue.shift()) {
-          const requests = await openRequests(conversation);
+          // One unreadable history leaves only that conversation's requests unknown (full-history fallback and gap
+          // reporting handle it); cancellation still ends the read, and the final authority check still runs.
+          const requests = await openRequests(conversation).catch(() => {
+            signal?.throwIfAborted();
+            return undefined;
+          });
           if (requests) conversation.ownerActions = { ...conversation.ownerActions!, requests };
         }
       }));
