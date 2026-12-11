@@ -156,6 +156,20 @@ describe("Gmail email the owner sends", () => {
     await expect(sendGoogleEmail(config, "kept-refresh", email, forbidden)).rejects.toMatchObject({ revoked: true, limited: false });
     const lost = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" })).mockRejectedValueOnce(new Error("reset"));
     await expect(sendGoogleEmail(config, "kept-refresh", email, lost)).rejects.toMatchObject({ stage: "send", uncertain: true });
+    for (const status of [408, 500, 502, 503, 504]) {
+      const ambiguous = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" }))
+        .mockResolvedValueOnce(new Response(null, { status }));
+      await expect(sendGoogleEmail(config, "kept-refresh", email, ambiguous)).rejects.toMatchObject({
+        stage: "send", uncertain: true, revoked: false, limited: false, message: expect.stringContaining("did not confirm"),
+      });
+      expect(ambiguous).toHaveBeenCalledTimes(2);
+      // A server error during refresh, before the effect, is safe to retry.
+      const refreshFailure = vi.fn().mockResolvedValueOnce(new Response(null, { status }));
+      await expect(sendGoogleEmail(config, "kept-refresh", email, refreshFailure)).rejects.toMatchObject({
+        stage: "refresh", uncertain: false,
+      });
+      expect(refreshFailure).toHaveBeenCalledTimes(1);
+    }
   });
   it("revokes the grant at Google", async () => {
     const fetchFn = vi.fn(async () => new Response(null, { status: 200 }));

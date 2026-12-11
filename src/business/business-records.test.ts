@@ -1135,11 +1135,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const config = { clientId: "fixture-google", clientSecret: "fixture-secret", redirectUri: "https://cafe.test/api/workspace/google/callback" };
     let exchanges = 0, revoked = 0;
     const gmail: string[] = [], emailResults: any[] = [];
+    let gmailStatus = 200;
     vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "https://oauth2.googleapis.com/revoke") { revoked++; return new Response(null, { status: 200 }); }
-      if (url.endsWith("/users/me/messages/send")) { gmail.push(url); return Response.json({ id: "gmail-" + gmail.length }); }
+      if (url.endsWith("/users/me/messages/send")) {
+        gmail.push(url);
+        return gmailStatus === 200 ? Response.json({ id: "gmail-" + gmail.length }) : new Response(null, { status: gmailStatus });
+      }
       if (url.includes("/.well-known/")) return Response.json({
         issuer: "https://accounts.google.com", authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
         token_endpoint: "https://oauth2.googleapis.com/token", jwks_uri: "https://www.googleapis.com/oauth2/v3/certs",
@@ -1436,6 +1440,25 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await complete(await start())).toMatchObject({ state: "connected", sends: true });
       await press("during-disconnect", "approve");
       expect(gmail).toHaveLength(2);
+
+      // The Gmail effect may have committed before the gateway lost its reply. A second press
+      // must not even refresh a token; a definite refusal remains retryable.
+      for (const status of [502, 504]) {
+        gmailStatus = status;
+        const before = gmail.length, resultsBefore = emailResults.length;
+        await expect(press("ambiguous-" + status, "approve")).rejects.toMatchObject({ status: 502, message: expect.stringContaining("did not confirm") });
+        expect(gmail).toHaveLength(before + 1);
+        gmailStatus = 200;
+        await blocked("ambiguous-" + status);
+        expect(emailResults).toHaveLength(resultsBefore);
+      }
+      gmailStatus = 400;
+      await expect(press("definite-refusal", "approve")).rejects.toMatchObject({ status: 502, message: expect.stringContaining("Nothing was sent") });
+      gmailStatus = 200;
+      const beforeRetry = gmail.length;
+      await press("definite-refusal", "approve");
+      expect(gmail).toHaveLength(beforeRetry + 1);
+      expect(emailResults.at(-1)).toMatchObject({ status: "sent" });
       await admin.query("update public.memberships set can_see_profit=false where business_id=$1 and user_id=$2", [businessId, principal.userId]);
       try {
         const before = [gmail.length, exchanges];

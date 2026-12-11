@@ -214,6 +214,9 @@ export async function sendGoogleEmail(config: GoogleOAuthConfig, refreshToken: s
     body: JSON.stringify({ raw: googleRawEmail(email) }),
   }).catch(() => { throw new GoogleSendFailure("send", false, true); });
   if (!sent.ok) {
+    // A server/gateway error after dispatch is not proof that Gmail did not accept the message.
+    // Keep the existing receipt; do not retry an effect with an unknown outcome.
+    if (sent.status >= 500 || sent.status === 408) throw new GoogleSendFailure("send", false, true);
     // Gmail reports quota and rate limits as 403 or 429 with a reason; only an authorization failure needs a reconnect.
     const reasons = sent.status === 403 ? googleErrorReasons(await sent.json().catch(() => null)) : [];
     const limited = sent.status === 429 || reasons.some(reason => gmailLimitReasons.has(reason));
