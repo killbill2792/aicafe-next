@@ -16,7 +16,7 @@ const submittedInput = z.object({
   content: conversationInputParts,
   documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
-const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
+const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]), note: z.string().trim().min(1).max(2000).optional() });
 const computerApprovalInput = z.object({
   requestId: z.string().min(1),
   response: z.union([
@@ -634,7 +634,7 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
-      await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
+      await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision, decoded.data.note);
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && operation === "cancel") {

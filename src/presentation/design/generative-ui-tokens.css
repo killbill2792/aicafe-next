@@ -25,24 +25,27 @@
   --chart-4: var(--series-b);
   --chart-5: var(--fg-3);
 }
-[data-aui="root"] { --accent: var(--hover); }
+:is([data-aui="root"], [data-gf-spec]) { --accent: var(--hover); }
 .aui-thread-root { --chart-1: var(--primary); }
 
+/* Both upstream renderers draw the same vocabulary: present inside [data-aui="root"], render_spec inside
+ * [data-gf-spec]. One set of theme variables applies to either root. */
+
 /* 2. The entry's own theme variables (success and warning colours, the Card panel fill), light and dark. */
-[data-aui="root"] {
+:is([data-aui="root"], [data-gf-spec]) {
   --aui-success: oklch(0.6 0.15 149);
   --aui-warning: oklch(0.68 0.16 70);
   --aui-panel: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
-:root[data-theme="dark"] [data-aui="root"] {
+:root[data-theme="dark"] :is([data-aui="root"], [data-gf-spec]) {
   --aui-success: oklch(0.72 0.17 149);
   --aui-warning: oklch(0.8 0.17 75);
   --aui-panel: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) [data-aui="root"] {
+  :root:not([data-theme="light"]) :is([data-aui="root"], [data-gf-spec]) {
     --aui-success: oklch(0.72 0.17 149);
     --aui-warning: oklch(0.8 0.17 75);
     --aui-panel: color-mix(in oklab, var(--foreground) 6%, transparent);
@@ -68,4 +71,4 @@
 }
 
 /* Employee tint only in conversational cards; Home's existing nested-card rule remains intact. */
-.aui-thread-root [data-aui="root"] { --aui-panel: color-mix(in oklab, var(--primary) 7%, var(--surface)); }
+.aui-thread-root :is([data-aui="root"], [data-gf-spec]) { --aui-panel: color-mix(in oklab, var(--primary) 7%, var(--surface)); }

@@ -119,10 +119,11 @@ function MessageBrowserApprovals() {
   const nativeTurn=child?view.history.activeTurnId:runId;
   if(!nativeTurn) return null;
   const pending=(view.history.approvals??[]).filter(a=>a.turnId===nativeTurn&&a.computerRequest&&!view.history.items.some(item=>item.type==="computer_use_approval_request_result"&&item.turn_id===nativeTurn&&item.request_id===a.id));
+  // Answered requests first, then the one waiting: a website's next sign-in step reads in order.
   return <>
+    <BrowserApprovalHistory history={view.history} turnId={nativeTurn} exclude={new Set(pending.map(a=>a.id))}/>
     {pending.map(approval=><BrowserRequest key={view.id+":"+approval.id} approval={approval} employee={employee.name}
       enabled={view.connected&&employee.state==="active"} answer={view.answerComputerApproval}/>)}
-    <BrowserApprovalHistory history={view.history} turnId={nativeTurn} exclude={new Set(pending.map(a=>a.id))}/>
   </>;
 }
 function MessageArtifacts() {
@@ -138,9 +139,11 @@ function MessageArtifacts() {
     </button>)}
   </div>;
 }
+// A step shows what the employee is doing, never its raw call input or output: those
+// are the employee's working material, and the employee reports the result in its reply.
 const NativeToolFallback: import("@assistant-ui/react").ToolCallMessagePartComponent = props => props.messages!==undefined
-  ? <TaskCard part={props}/>
-  : <ToolFallback {...props} toolName={toolLabel(props.toolName)} result={props.artifact==="native_result_unavailable"?undefined:props.result}/>;
+  ? <TaskCard part={{...props, argsText:"", result:undefined}}/>
+  : <ToolFallback {...props} toolName={toolLabel(props.toolName)} argsText="" result={undefined}/>;
 function MessageFooter(){return <><MessageBrowserApprovals/><MessageArtifacts/></>}
 const conversationComponents = { TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, MessageFooter, UserText: DirectiveText };
 

@@ -2211,7 +2211,7 @@ export class Workforce {
     return this.resolveRoutineAction(owner, employee_id, sessionId);
   }
 
-  private async resolveRoutineAction(owner: Owner, employeeId: string, sessionId: string, approvalId?: string, decision?: ApprovalDecision) {
+  private async resolveRoutineAction(owner: Owner, employeeId: string, sessionId: string, approvalId?: string, decision?: ApprovalDecision, note?: string) {
     const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalLock(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
@@ -2244,7 +2244,7 @@ export class Workforce {
         const requestId = starterId(owner, "routine:" + session.id + ":" + call.turn_id + ":" + call.call_id);
         const send = (output: unknown) => this.withOwnerAuthority(connection, owner, async () => {
           await this.dispatchEmployee(connection, owner, employeeId);
-          await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
+          await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(note ? { ...output as object, ownerNote: note } : output) },
             this.digest("routine-result:" + requestId));
         });
         if (!action || staleWork || !employee.autonomous || !employee.work_session_id || (recurring && !ownerConversation)) {
@@ -2324,8 +2324,11 @@ export class Workforce {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.submitToolResult(sessionId, result));
   }
 
-  answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
-    if (requestId.startsWith("routine:")) return this.resolveRoutineAction(owner, employeeId, sessionId, requestId, decision);
+  /** A routine approval is this app's own answer to a native function call, so the owner's note
+   * travels in that result. Native MCP approvals carry a decision only. */
+  answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision, note?: string) {
+    if (requestId.startsWith("routine:")) return this.resolveRoutineAction(owner, employeeId, sessionId, requestId, decision, note);
+    if (note) throw new AccessError(400, "This approval takes a decision only. Send your note as a message.");
     return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);

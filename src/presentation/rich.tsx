@@ -1,7 +1,7 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
-import { Component, type ReactNode } from "react";
+import { Component, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { Monitor } from "lucide-react";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
@@ -102,17 +102,23 @@ function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt
   const status = closed || props.artifact === "prompt_ready" || props.artifact === "prompt_pending" ? { type: "complete" as const } : props.status;
   if (!closed && !disabled) return <>
     <RenderPrompt {...props} status={status} />
-    {(props.artifact === "prompt_pending" || props.artifact === "prompt_ready") && (
-      <button className="chip-btn prompt-recovery" type="button"
-        onClick={() => props.addResult("I couldn't use the form. Please ask me again in plain text before taking any action.")}>
-        Ask again in chat
-      </button>
-    )}
+    {(props.artifact === "prompt_pending" || props.artifact === "prompt_ready") && <OwnerReply answer={props.addResult} />}
   </>;
   return <fieldset className="closed-prompt" disabled>
     <RenderPrompt {...props} status={status} />
     {closed && <p className="form-note">This question has closed.</p>}
   </fieldset>;
+}
+
+/** Whatever form the employee composed, the owner can always answer in their own words or
+ * dismiss the question. Both are the same native tool result as any form action. */
+function OwnerReply({ answer }: { answer: (result: unknown) => void }) {
+  const [text, setText] = useState("");
+  return <form className="prompt-reply" onSubmit={(event) => { event.preventDefault(); if (text.trim()) answer({ type: "reply", text: text.trim() }); }}>
+    <input aria-label="Reply in your own words" placeholder="Reply in your own words" value={text} onChange={(event) => setText(event.target.value)} />
+    <button className="chip-btn" type="submit" disabled={!text.trim()}>Send</button>
+    <button className="chip-btn" type="button" onClick={() => answer({ type: "dismiss" })}>Dismiss</button>
+  </form>;
 }
 
 const { catalog, components } = toSpecCatalog(ownerComponentLibrary, { imageOrigins: [] });

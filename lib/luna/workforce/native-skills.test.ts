@@ -54,7 +54,7 @@ it("preserves explicitly configured native memory and history stores across fres
 
 it("places the exact reviewed professional guidance files in every employee session's instructions", () => {
   const hashes: Record<string,string> = {
-    "cafe-experiential-learning/SKILL.md": "f7057095b386c05ea832f05e07d9bf7ee13d20ce36c588c3b94d3a7666f639e9",
+    "cafe-experiential-learning/SKILL.md": "b4b4765c5557227c6bfbc40467b9fed62903c9179d8d59a4e0b5c2dd57c38c97",
     "cafe-finance/SKILL.md": "2384b5e144c702c6ef71d6beb067a8419ac2bde4c2fd7807ee2fd58bb6512a1e",
     "cafe-general-management/SKILL.md": "1f9becef5b030d78b6ee62c53e7d171737ef3902e3bbc5d34cf67e0406a0d54e",
     "cafe-operations/SKILL.md": "f28e5a7af35704718a0bdb3675957ac58811c338dff9a5dbad5e88c87b1d597f",

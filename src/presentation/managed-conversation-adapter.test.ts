@@ -172,7 +172,7 @@ it("projects a routine proposal once with native Add and Dismiss options", () =>
   expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
     {type:"tool-call",toolCallId:"approval:routine:turn:call",approval:{id:approval.id,options:[
       {id:"add",kind:"allow-once",label:"Add"},{id:"dismiss",kind:"reject-once",label:"Dismiss"}
-    ]}}
+    ],allowFreeform:true}}
   ]);
 });
 
