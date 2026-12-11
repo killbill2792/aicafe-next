@@ -382,7 +382,9 @@ export function toAssistantMessages(
   const openRequests = openOwnerRequests({ ...history, items: rootItems });
   const openPrompts = new Set(openRequests.filter(item => item.name === "prompt_user").map(item => item.call_id));
   const routineApprovals = openRequests.flatMap(item => { const approval = routineRequestApproval(item); return approval ? [approval] : []; });
-  const userTurns = new Set(rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id));
+  // A turn the owner started: by writing, or by answering an earlier request (its result starts a new turn).
+  const userTurns = new Set([...rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id),
+    ...rootItems.flatMap(item => item.type === "function_call" && item.answer_turn_id ? [item.answer_turn_id] : [])]);
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (item.type === "message" && item.role === "user") return [userMessage(item)];

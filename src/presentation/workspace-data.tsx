@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { openOwnerRequests, ownerMessage, promptQuestions, ownerRequestTools, routineRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
+import { openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, routineRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -40,7 +40,7 @@ export const pendingKey = (pending: PendingItem) => pending.kind === "approval"
 /** A short name for what waits: the prompt's own title or label, or the approval's native message. */
 export function pendingTitle(pending: PendingItem) {
   if (pending.kind === "approval") return pending.approval.message || "Approve a step before it runs";
-  return promptQuestions(pending.call.arguments)[0]?.prompt ?? "A question for you";
+  return promptContext(pending.call.arguments).title ?? promptQuestions(pending.call.arguments)[0]?.prompt ?? "A question for you";
 }
 
 type HistoryEntry = { lastActiveAt?: number; history: ConversationHistory };

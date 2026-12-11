@@ -6,8 +6,8 @@ const week = { categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], current: 
 
 // An employee's question to the owner, in Assistant UI's question shape (`prompt_user`), and composed trees in its
 // generative UI vocabulary for `present`.
-const choice = (question, detail, options) => ({ questions: [{ id: "choice", prompt: detail ? question + "\n" + detail : question,
-  options: options.map((label, index) => ({ id: "o" + index, label })) }] });
+const choice = (question, detail, options, context = {}) => ({ ...context, questions: [{ id: "choice", prompt: detail ? question + "\n" + detail : question,
+  options: options.map((option, index) => typeof option === "string" ? { id: "o" + index, label: option } : { id: "o" + index, ...option }) }] });
 const draft = ({ to, subject, body }) => ({ questions: [{ id: "send", prompt: `Send this email to ${to}?\nSubject: ${subject}\n\n${body}`,
   options: [{ id: "send", label: "Approve and send" }, { id: "decline", label: "Not now" }], allowFreeform: true }] });
 const table = (title, columns, rows) => ({ _type: "Card", ...(title ? { title } : {}), children: [{ _type: "Table", columns: columns.map((label) => ({ label })), rows }] });
@@ -20,7 +20,10 @@ const proactive = {
     present({ _type: "Card", title: "Daily sales", children: [{ _type: "Text", value: "This week vs last week", color: "secondary" }, { _type: "Chart", variant: "bar", showAxis: true, showLegend: true, series: [{ label: "Last week", data: week.categories.map((label, i) => ({ label, value: week.previous[i] })) }, { label: "This week", data: week.categories.map((label, i) => ({ label, value: week.current[i] })) }] }] }),
     text("assistant", "### What I found\n- **Cold brew sold out by 8:10 AM** on both days. Prior weeks suggest about **$310** in missed orders.\n- **Only one person opened on Tuesday.** Card orders waited 5.4 minutes on average, up from 3.1.\n- **Rain on both mornings.** That usually costs about 6% on a weekday morning, so it explains only a small part."),
     present({ _type: "Document", title: "Weekday morning review", byline: "Week of 23 November · Figures from Square", markdown: "## Summary\nTuesday and Wednesday were 18% below last week, almost entirely between 7 and 9 AM.\n\n## Drivers\n| Driver | Evidence | Impact |\n| :-- | :-- | --: |\n| Cold brew sold out | Out at 8:10 AM Tue and Wed | $310 |\n| Single opener Tue | Avg wait 5.4 min | $270 |\n| Rain | Weekday mornings −6% historically | $80 |\n\n## Recommendations\n- Second opener Tue and Wed, 6:30–9:30 AM, for four weeks.\n- Raise the weekday cold brew par from 18 L to 26 L." }),
-    prompt(choice("Add a second opener on Tuesday and Wednesday, 6:30–9:30 AM?", "+$148 a week · about $420–560 a week back · starts Tue 1 Dec", ["Approve it for four weeks", "Ask Olivia for options first", "Not now"])),
+    prompt(choice("Add a second opener on these mornings?", "", [{ label: "Approve it for four weeks", description: "Starts Tue 1 Dec" },
+      { label: "Ask Olivia for options first", description: "No change this week" }, "Not now"],
+      { title: "Second opener on Tuesday and Wednesday", details: [{ label: "Time", value: "6:30–9:30 AM" }, { label: "Cost", value: "+$148 a week" },
+        { label: "Expected return", value: "About $420–560 a week" }, { label: "Starts", value: "Tue 1 Dec" }] })),
   ],
   Maya: ({ text, prompt }) => [
     text("assistant", "Coastline Dairy's delivery was **short by 12 cartons of oat milk**. Sara counted the walk-in and Coastline topped it up at 9:31 AM. They've promised a **$46.80 credit** on the next invoice."),

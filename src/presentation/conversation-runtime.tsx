@@ -22,6 +22,11 @@ export function useConversationRuntime() {
   return value;
 }
 
+/** The employee whose conversation this is, where there is one (Home has none). */
+export function useConversationEmployee() {
+  return useContext(ConversationContext)?.employee;
+}
+
 export function useManagedConversationView(id: string) {
   const selected = useAuiState(s => s.threadListItem.remoteId ?? s.threadListItem.id);
   // The same native Assistant UI adapter snapshot supplies messages and the computer/status view.

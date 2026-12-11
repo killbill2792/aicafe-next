@@ -31,15 +31,31 @@ the question stays in the chat until the person deals with it.
 
 Every owner request is a **card in the conversation**: a question, a routine to add, an approval for an action
 (a Gmail draft, a message to a colleague, any MCP tool) and a sign-in. It is never a step inside the
-"N tool calls" working-steps group, and the owner never has to open a tool to see or answer it. Answered, the card
-stays where it is and says what the owner decided.
+"N tool calls" working-steps group, and the owner never has to open a tool to see or answer it.
 
-| Request | Card while it waits | Card once settled |
+**One layout for every open card** (`OwnerCard` in `src/presentation/rich.tsx`), top to bottom with one 8px gap:
+who is asking ("Leo needs your answer"), the title in bold, the facts as label and value rows (Time, Cost, Expected
+return, Starts), the choices (each with an optional short note), one answer box only when typed words make sense,
+then the actions.
+
+**Settled, every card folds to one line** saying what happened, which opens to the full card (Radix `Collapsible`,
+already in the app): "✓ Second opener on Tuesday and Wednesday · Approve it for four weeks", "✓ Routine added ·
+Monday oat milk check · Mondays at 8:00 AM PST", "✓ Saved to Gmail drafts · Meeting tomorrow", "✕ Dismissed · …",
+"Closed without an answer · …". A next step the owner still has (Gmail's **Open in Gmail to send**) stays in view.
+
+| Request | Card while it waits | Line once settled |
 | --- | --- | --- |
-| Question (`prompt_user`) | Assistant UI's question card: each question in words, its choices when it has any, one answer box (when it takes typed words), **Send** and **Dismiss**. Nothing else. | Assistant UI's receipt: Answered or Dismissed, then each question with what the owner chose or wrote. Closed by a later owner message: "Expired before a decision". |
-| Routine (`request_routine`) | One `ApprovalCard`: the routine's name, its schedule in words with its time zone ("Mondays at 8:00 AM PST"), **Add routine** and **Dismiss**. The employee's instructions are not shown. | The same card: Added, Dismissed, Not added (with the reason) or Closed. |
-| Gmail draft | `ApprovalCard` with the draft (To, Subject, message). Waiting for approval: **Save to Gmail drafts** or **Discard**. | Saved to Gmail drafts with **Open in Gmail to send**. If saved history did not keep Gmail's reply, the card claims neither outcome and offers **Open in Gmail to send**. Google's Gmail tools draft but never send, so sending is the owner's step in Gmail. |
-| Other approvals | `ToolFallback.Approval` on `OwnerRequestCard` (Allow or Deny, the action's words). | Its receipt. |
+| Question (`prompt_user`) | The employee's `title` and `details` rows, then Assistant UI's question card: each question in words, its choices, one answer box (when it takes typed words), **Send** and **Dismiss**. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
+| Routine (`request_routine`) | The routine's name, its schedule in words with its time zone, **Add routine** and **Dismiss**. The employee's instructions are not shown. | Routine added, dismissed, not added (with Google's or the server's reason) or closed. |
+| Gmail draft | The draft (To, Subject, message). Waiting for approval: **Save to Gmail drafts** or **Discard**. | Saved to Gmail drafts, or "Gmail draft" when saved history did not keep Gmail's reply (the card claims neither outcome), with **Open in Gmail to send**. |
+| Other approvals | `ToolFallback.Approval` (Allow or Deny, the action's words). | Approved, dismissed or closed. |
+
+While a routine or Gmail answer is being sent its buttons lock; if the send fails the card says so and unlocks them.
+On Home, a failed answer is re-raised to the question card, which unlocks its controls to try again.
+
+A reply that follows the owner's answer is the employee answering the owner, not starting on their own: an answer
+given after the asking turn ended starts a new native turn, and the conversation history records that turn on the
+call (`answer_turn_id`), so the reply is not labelled "Started on their own".
 
 - Placement uses Assistant UI's own rule for human tools: any part that carries an `approval`, or a tool call with
   `display: "standalone"`, is not grouped (`taskAwareGroupBy` in `thread.aui.tsx`).
@@ -50,7 +66,8 @@ stays where it is and says what the owner decided.
 ## The question format
 
 `prompt_user` takes Assistant UI's own question shape, `{ questions: [{ id, prompt, options?, multiple?,
-allowFreeform? }] }` (`ownerQuestions` in `src/application/conversation-contract.ts`), so the card can always
+allowFreeform? }] }`, plus an optional `title` and `details: [{ label, value }]` for the card above the questions
+(`promptContext`). It sets no counts of its own: Assistant UI accepts any number of questions and choices (`ownerQuestions` in `src/application/conversation-contract.ts`), so the card can always
 show the question. The result the employee receives is `{ answers: { <id>: { question, optionIds?, chosen?, text? } } }`
 or `{ dismissed: true }` (`promptResult`). A question saved in the earlier composed-form shape reads as one question
 in its own words (`promptQuestions`), and its answer reads back (`promptDecision`).

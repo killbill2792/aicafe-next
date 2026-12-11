@@ -93,13 +93,22 @@ test("rejects a wrong password, then opens the workspace from real data", async 
 test("owner decision lifecycle: Home answer persists; owner chat in a standing-work thread does not settle its question", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
+  // In the conversation, the open question reads top to bottom: who asks, the title, the facts, the choices.
+  await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
+  const openCard = questionCard(page, "Second opener on Tuesday and Wednesday");
+  await expect(openCard).toContainText("Leo needs your answer");
+  await expect(openCard).toContainText("+$148 a week");
+  await openCard.scrollIntoViewIfNeeded();
+  await capture(page, "owner-question-thread-open", testInfo);
+  await page.goto(url() + "/");
   const deck = page.locator(".deck");
   // The deck shows the employee's question itself: its words and its choices, answered in place.
   const asked = deck.locator('[data-slot="tool-fallback-approval-question"]').first();
   await expect(asked).toBeVisible();
   const question = ((await asked.locator("p").first().textContent()) ?? "").split("\n")[0].trim();
   expect(question.length).toBeGreaterThan(10);
-  const choice = ((await asked.getByRole("button").first().textContent()) ?? "").trim();
+  // An option's label is its first line; a short note may follow it.
+  const choice = ((await asked.getByRole("button").first().locator("span").first().textContent()) ?? "").trim();
   await asked.getByRole("button").first().click();
   const primaryButton = deck.getByRole("button", { name: "Send", exact: true });
   await expect(primaryButton).toBeEnabled();
@@ -129,10 +138,16 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
   await expect(page.locator(".title-pill")).toContainText("Leo");
   // The answer is the question's native tool result: the conversation shows the question and what was answered.
-  const answered = await ownerCard(page, "Answered");
-  await expect(answered).toContainText(question);
-  await expect(answered).toContainText(choice);
+  // Answered, it folds to one line with the question and the choice, and opens to the full record.
+  const answered = await ownerCard(page, choice);
+  await expect(answered).toContainText("Second opener on Tuesday and Wednesday");
   await expect(answered.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
+  await answered.scrollIntoViewIfNeeded();
+  await capture(page, "owner-question-settled", testInfo);
+  await answered.locator(".owner-line").click();
+  await expect(answered).toContainText("Answered");
+  await expect(answered).toContainText(question);
+  await expect(answered).toContainText("+$148 a week");
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("I'll go ahead with", { timeout: 15_000 });
   await capture(page,"owner-question-answered",testInfo);
   // This phase needs the preceding confirmed answer; do not depend on another
@@ -144,7 +159,7 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
   await expect(page.locator(".title-pill")).toContainText("Olivia");
   const composer = page.getByRole("textbox", { name: /Message Olivia/ });
-  const yes = page.getByRole("button", { name: "Yes, bring Priya in" });
+  const yes = page.getByRole("button", { name: "Yes, bring Priya in", exact: true });
   await expect(yes).toBeEnabled();
   await composer.fill("How much would Priya cost for the shift?");
   await page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true }).click();
@@ -155,7 +170,7 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   await expect.poll(waiting).toBe(before);
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
   await answerQuestion(questionCard(page, "Bring Priya in"), { choose: "Yes, bring Priya in" });
-  await expect(await ownerCard(page, "Answered")).toContainText("Yes, bring Priya in");
+  await ownerCard(page, "Yes, bring Priya in");
   await expect(yes).toHaveCount(0);
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before - 1);
@@ -286,8 +301,12 @@ test("an employee's Gmail draft shows as the email and is saved only after the o
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Saved in your Gmail drafts.", { timeout: 20_000 });
   const open = page.getByRole("link", { name: "Open in Gmail to send" }).last();
   await expect(open).toHaveAttribute("href", "https://mail.google.com/mail/u/0/#drafts?compose=r-fixture");
-  // Once answered, the card stays in view and says what happened; the send link stays with it.
+  // Once answered, the card folds to one line saying what happened; the send link stays in view, and the line
+  // opens to the email.
   const savedDraft = await ownerCard(page, "Saved to Gmail drafts");
+  await expect(open).toBeVisible();
+  await capture(page, "gmail-draft-saved", testInfo);
+  await savedDraft.locator(".owner-line").click();
   await expect(savedDraft).toContainText("supplier@example.test");
   await expect(page.getByRole("button", { name: "Save to Gmail drafts", exact: true })).toHaveCount(0);
   await expect(savedDraft).toContainText("We can meet at 8 pm tomorrow.");
@@ -312,6 +331,7 @@ test("a recurring routine request stays open after its turn ends and creates a r
     const card = await ownerCard(page, name);
     await expect(card).toContainText(/Mondays at 9:00\sAM P[SD]T/);
     await expect(card).not.toContainText("Review delivery receipts every Monday.");
+    await capture(page, "routine-open-" + suffix, testInfo);
     await work();
     await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(0);
     await openConversation();
@@ -321,7 +341,8 @@ test("a recurring routine request stays open after its turn ends and creates a r
     expect((await receipt).status()).toBe(202);
     await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText(outcome, { timeout: 20_000 });
     // Answered, it stays in view with what the owner decided.
-    await expect(await ownerCard(page, name)).toContainText(decision === "Add" ? "Added" : "Dismissed");
+    await expect(await ownerCard(page, name)).toContainText(decision === "Add" ? "Routine added" : "Routine dismissed");
+    await capture(page, "routine-settled-" + suffix, testInfo);
     await work();
     await expect(page.locator("section[aria-label='Routines'] .lrow", { hasText: name })).toHaveCount(decision === "Add" ? 1 : 0);
     await openConversation();
@@ -444,7 +465,7 @@ test("approves an edited draft and opens a document beside the conversation", as
   await expect(draft).toContainText("Hi Jess");
   await answerQuestion(draft, { choose: "Approve and send", text: "Please ask for the credit note in writing." });
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("with your changes", { timeout: 15_000 });
-  await expect(await ownerCard(page, "Answered")).toContainText("Please ask for the credit note in writing.");
+  await ownerCard(page, "Please ask for the credit note in writing.");
   await page.goto(url() + "/#work");
   await expect(needs).toHaveCount(before - 1);
   await page.locator(".rail .emp-item", { hasText: "Leo" }).click();
@@ -1065,11 +1086,11 @@ test("keeps a native owner question open after its turn ends, then closes it whe
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Never mind, skip the delivery check for now");
   await page.locator(".aui-composer-root").getByRole("button", { name: "Send", exact: true }).click();
   // Closed, it still reads as the question it was, with no controls left to answer it.
-  const closed = await ownerCard(page, "Expired before a decision");
+  const closed = await ownerCard(page, "Closed without an answer");
   await expect(closed).toContainText("Which day should I verify deliveries?");
   await expect(answer).toHaveCount(0);
   await page.reload();
-  await ownerCard(page, "Expired before a decision");
+  await ownerCard(page, "Closed without an answer");
   await expect(answer).toHaveCount(0);
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(0);
@@ -1106,7 +1127,7 @@ test("answers an open question in the owner's own words, once, and keeps it answ
   await expect(answered).toBeVisible();
   expect(answers).toEqual([expect.objectContaining({ output: { answers: { stock: {
     question: "How many liters of oat milk do we have, and how many do we need for tomorrow?", text: "We have 3 liters and need 12 liters" } } } })]);
-  await expect(await ownerCard(page, "Answered")).toContainText("We have 3 liters and need 12 liters");
+  await ownerCard(page, "We have 3 liters and need 12 liters");
   await page.reload();
   await expect(answered).toBeVisible();
   await expect(card.getByRole("textbox")).toHaveCount(0);
@@ -1307,7 +1328,7 @@ test("native hosted computer grants access, signs in privately, streams executio
   await send("Make sure our next oat milk delivery is covered");
   const asked = page.locator(".owner-request", { hasText: "Which day should I verify deliveries?" });
   await expect(asked).toHaveCount(2, { timeout: 15_000 });
-  await expect(asked.first()).toContainText("Expired before a decision");
+  await expect(asked.first()).toContainText("Closed without an answer");
   await expect(day).toHaveCount(1);
   await answerQuestion(asked.last(), { choose: "Tuesday" });
   await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");

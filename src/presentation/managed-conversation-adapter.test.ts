@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
-import { promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
+import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import {
   applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
   submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput,
@@ -145,6 +145,25 @@ it("shows native commentary as text and an accepted answer on its prompt until s
   expect(promptQuestions({ _type: "Form", title: "Set up checks", children: [{ _type: "Input", label: "Where is the count?" }, { _type: "Button", label: "Submit" }] }))
     .toEqual([{ id: "answer", prompt: "Set up checks\nWhere is the count?" }]);
   expect(promptDecision({ type: "reply", text: "In the sheet" }, promptQuestions({ title: "Where?" }))).toEqual({ approved: true, answers: { answer: { text: "In the sheet" } } });
+});
+
+it("reads a question's title, facts and any number of choices, and the reply to an answer as the owner's turn", () => {
+  const args = { title: "Second opener on Tuesday and Wednesday", details: [{ label: "Cost", value: "+$148 a week" }],
+    questions: [{ id: "opener", prompt: "Add a second opener?", options: [{ id: "yes", label: "Approve it for four weeks", description: "Starts Tue 1 Dec" }] }] };
+  // Assistant UI's question shape sets no counts: one choice, or many questions with many choices, stay as asked.
+  expect(promptQuestions(args)).toEqual(args.questions);
+  expect(promptContext(args)).toEqual({ title: args.title, details: args.details });
+  const many = { questions: Array.from({ length: 6 }, (_, q) => ({ id: "q" + q, prompt: "Question " + q,
+    options: Array.from({ length: 10 }, (_, o) => ({ id: "o" + o, label: "Choice " + o })) })) };
+  expect(promptQuestions(many)).toEqual(many.questions);
+  expect(promptQuestions({ prompt: "Where is the count kept?" })).toEqual([{ id: "answer", prompt: "Where is the count kept?" }]);
+  // An answer given after the asking turn ended starts a turn of its own; the reply in it answers the owner.
+  const call: ConversationItem = { id: "ask", type: "function_call", call_id: "c1", turn_id: "t1", name: "prompt_user", status: "completed",
+    arguments: args, output: promptResult(args.questions, true, { opener: { optionIds: ["yes"] } }), answer_turn_id: "t2" };
+  const reply: ConversationItem = { id: "m2", type: "message", role: "assistant", turn_id: "t2", phase: "final_answer", status: "completed",
+    content: [{ type: "output_text", text: "Booked for four weeks." }] };
+  const messages = toAssistantMessages({ ...initial, items: [call, reply], latestTurn: { id: "t2", status: "completed" } });
+  expect(messages.find(message => message.id === "turn:t2")?.metadata.custom).not.toHaveProperty("proactive");
 });
 
 it("maps a turn's commentary, approvals and outcome onto Assistant UI's own parts and statuses", () => {

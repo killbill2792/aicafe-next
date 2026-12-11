@@ -40,6 +40,8 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
   arguments?: Record<string, unknown>;
   output?: unknown;
   failed?: boolean;
+  /** The turn the owner's answer started, when it came after the call's own turn ended. */
+  answer_turn_id?: string;
   recipient_agent_id?: string;
   recipient_agent_ids?: string[];
   messages?: ConversationMessage[];
@@ -61,14 +63,19 @@ const words = z.string().trim().min(1);
 /** What `prompt_user` asks: Assistant UI's own question shape (`ToolApprovalQuestion`), so the conversation draws
  * it with Assistant UI's question card: each question, its choices if it has any, a typed answer, Send and Dismiss. */
 export const ownerQuestions = z.object({
+  title: z.string().trim().optional()
+    .describe("What the decision is about, in a few words, such as \"Second opener on Tuesday or Wednesday\"."),
+  details: z.array(z.object({ label: words, value: words })).optional()
+    .describe("The facts the owner needs to decide, one per row, such as Time, Cost or Expected return."),
   questions: z.array(z.object({
     id: words.describe("A short id for this question, unique within the call, such as \"stock_source\"."),
     prompt: words.describe("The question, as the owner reads it."),
-    options: z.array(z.object({ id: words, label: words, description: z.string().optional() })).min(2).max(8).optional()
+    options: z.array(z.object({ id: words, label: words, description: z.string().optional()
+      .describe("A short note on what this choice means.") })).optional()
       .describe("The choices, when the answer is one of a few. Omit for an open answer."),
     multiple: z.boolean().optional().describe("Whether the owner may choose more than one option."),
     allowFreeform: z.boolean().optional().describe("Whether the owner may also type an answer alongside the options."),
-  })).min(1).max(4),
+  })).min(1),
 });
 export type OwnerQuestion = z.infer<typeof ownerQuestions>["questions"][number];
 /** What the owner sent for one question: the chosen options (ids and labels) and any typed answer. */
@@ -84,13 +91,20 @@ export function promptQuestions(args: unknown): OwnerQuestion[] {
     if (Array.isArray(value)) value.forEach(collect);
     else if (value && typeof value === "object" && (value as { _type?: unknown })._type !== "Button") {
       for (const [key, entry] of Object.entries(value)) {
-        if (typeof entry === "string" && ["title", "text", "value", "label"].includes(key) && entry.trim()) said.push(entry.trim());
+        if (typeof entry === "string" && ["title", "prompt", "text", "value", "label"].includes(key) && entry.trim()) said.push(entry.trim());
         else collect(entry);
       }
     }
   };
   collect(args);
   return [{ id: "answer", prompt: [...new Set(said)].join("\n") || "A question for you" }];
+}
+
+/** What the card shows above the questions: what the decision is about and the facts to decide it. */
+export function promptContext(args: unknown): { title?: string; details: { label: string; value: string }[] } {
+  const parsed = ownerQuestions.safeParse(args);
+  if (!parsed.success) return { details: [] };
+  return { ...(parsed.data.title ? { title: parsed.data.title } : {}), details: parsed.data.details ?? [] };
 }
 
 /** The result the employee receives: each question with the owner's choices and words, or a dismissal. */

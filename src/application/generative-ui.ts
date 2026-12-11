@@ -39,8 +39,8 @@ export const presentTool = { name: "present", description: present.description ?
 export const promptUserTool = {
   name: "prompt_user",
   description: "Ask the owner one or more questions in your conversation with them, such as missing information, where something is kept, "
-    + "a choice between options, or a connection they need to set up. The owner sees each question on a card, with the choices you give, "
-    + "and can answer in their own words or dismiss it. You keep working meanwhile; their answer arrives later as this tool's result: "
+    + "a choice between options, or a connection they need to set up. The owner sees one card: your title, the facts you list as details, "
+    + "then each question with the choices you give. They can answer in their own words or dismiss it. You keep working meanwhile; their answer arrives later as this tool's result: "
     + "`answers` keyed by question id, each with the question, the chosen option labels and any typed text, or `dismissed: true`.",
   parameters: z.toJSONSchema(ownerQuestions),
 };

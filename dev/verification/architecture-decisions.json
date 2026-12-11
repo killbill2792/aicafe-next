@@ -15550,9 +15550,9 @@
     },
     {
       "id": "owner-cards-native-questions-dec11k",
-      "title": "Owner questions use Assistant UI's question request; compact routine and Gmail draft cards",
+      "title": "Owner cards: Assistant UI's question request, one shared card layout that folds to one line once settled",
       "owner": "presentation",
-      "necessity": "Production Dec 11: the owner's question card showed placeholders, Submit and a second reply box but not the question; the routine card showed the employee's full instructions; the Gmail card said 'Not confirmed by Gmail'. The generative prompt_user schema merges every component's props and its renderer drops props a component does not own, so the model's question (Form title, Text text, Input label) never rendered.",
+      "necessity": "Production Dec 11: the owner's question card showed placeholders, Submit and a second reply box but not the question; the routine card showed the employee's full instructions; the Gmail card said 'Not confirmed by Gmail'. The generative prompt_user schema merges every component's props and its renderer drops props a component does not own, so the model's question (Form title, Text text, Input label) never rendered. Owner review the same day: facts ran together in one block, answered cards stayed full size with large gaps, a reply to the owner's answer was labelled 'Started on their own', and routine, Gmail and question cards were each laid out differently.",
       "capabilities": [
         "managed-tools-and-delegation",
         "managed-sessions-and-history"
@@ -15577,6 +15577,11 @@
           "name": "OpenAI Agents async function tool result",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api",
           "result": "Unchanged: the owner's answers are the prompt_user call's native result."
+        },
+        {
+          "name": "Radix Collapsible (CollapsibleRoot/Trigger/Content, already vendored with Assistant UI)",
+          "reference": "https://www.radix-ui.com/primitives/docs/components/collapsible",
+          "result": "Used to fold every settled owner card to one line that opens to the full card; no new dependency."
         }
       ],
       "ownership": "Application: ownerQuestions schema and promptQuestions/promptResult/promptDecision in conversation-contract.ts; prompt_user tool definition in generative-ui.ts (no longer deferred). Presentation: the adapter projects a prompt_user call as an approval part; rich.tsx renders questions with ToolFallback.Approval and routines with ApprovalCard; Home draws the same question card.",
@@ -15594,6 +15599,14 @@
         {
           "path": "src/presentation/rich.test.tsx",
           "observation": "Routine card shows name and schedule in words, never instructions; the Gmail card claims no outcome it cannot know."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "A question's title, details and any number of choices are kept; a reply in the turn an owner's answer started is not marked proactive."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "A result recorded in a later turn marks the call with answer_turn_id."
         }
       ],
       "changes": [
@@ -15605,17 +15618,17 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "ba6b3574a07749652d4355448a2ec1def0785242bf6ae72b1d99c00cdab5a104",
-          "after": "578ff4632bf5c91f62d7b38e4b77cbe70c38fa4966c2e9b428d2a4409feacc39"
+          "after": "9963746c1c980e1f2ad789c842c54be722a0ec62ea6c84f8d18ed08b2945bed3"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
           "before": "d09cd048d37db1ef28a1a9d661c05f5811086a4721d9a26068ac873344630452",
-          "after": "19dc6fbfa0172e9268cba31653651dd3a9f053c6166f14723db554bdeaee606f"
+          "after": "320b178ab3a69ca334d70f97daa178e58aae2db9c2c0f632dc2d49b2a2b49c16"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "57874b9890f1ec8cbba1905eac1ad5e040d75479303aef2e8fe162ca05680bd5",
-          "after": "136e3bd49224ad785bbc192da0ad4aad7b4cc41a5677ec1c71c5ed8cbafc0654"
+          "after": "2da05b071b177c0b1799bc43668aef8f8b3728207db52c11daa11e79dc240a65"
         },
         {
           "id": "artifact:docs/assistant-ui-capabilities.md",
@@ -15625,17 +15638,22 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "ba6b3574a07749652d4355448a2ec1def0785242bf6ae72b1d99c00cdab5a104",
-          "after": "578ff4632bf5c91f62d7b38e4b77cbe70c38fa4966c2e9b428d2a4409feacc39"
+          "after": "9963746c1c980e1f2ad789c842c54be722a0ec62ea6c84f8d18ed08b2945bed3"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "04f589261118d436fab1e7ddd605670f48ba7c1cb79171c0e8e02b4161fbdd91",
-          "after": "e3f26f6c255f03bcf27c842ca8e6fd758cd7b52253703f49b115df28da68c4d6"
+          "after": "571346b5a1d2a527cca1ca16024f96735103fe14af3397166ad78bdbd5fee7e5"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "35b34992a95ed0d3ee1eca86cd812d213b9e90b354b02f9bb17a7e81495d19a0",
+          "after": "db72a882506ed0cf64ea5fef9202f95f0b113f5c88d8addcbcdefe5f02d6ab70"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "a69dab67890370527b67d8d1adbfb32e22cef024665ec7194a7015bc0eb8bf65",
-          "after": "2260243288f8be3a645a0ccb70515eaf37e6401700ef4be1a5638edd92a8a4cb"
+          "after": "52922015faf6b3a3c5ecca5f245fed59d30d43e507b47f17cdf88666ace199cf"
         },
         {
           "id": "artifact:src/application/generative-ui.test.ts",
@@ -15645,7 +15663,7 @@
         {
           "id": "artifact:src/application/generative-ui.ts",
           "before": "02b5f43c9a23a9264d8eaf386ebbb5a1f662228a3f18fad2d80e52e3a06bf685",
-          "after": "98e18884e6f7e4c841dc8dc74be4408e67a2569524d38d8cb9766b5503bfdaaf"
+          "after": "3ad2c09756cab738cf9deaa4b811ec1fa80a2e9eea364059b6967b51d0de54af"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -15658,44 +15676,49 @@
           "after": "10f4f307fa844fca1a1b88b5aad27c0ce844ddfbbeff9f239ad44dba37c259a5"
         },
         {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "0f6738bd4d011705ff5cbd269b380c4f77fb99994bbab94f226d5b1145ad36ff",
+          "after": "3804a88b3c869c178b59829c6b1f3137739e510146bcc0a2cac8fe85ea95088b"
+        },
+        {
           "id": "artifact:src/presentation/design/system.css",
           "before": "79e13a8b5f0ce73329aa67e162bbc1c7b682ab0ee07891378cddb02ab90e21a4",
-          "after": "b29c871e2f1eb4082cad14ae12e8216ebf2874ed7ae167a0d8e48a640c3b62fa"
+          "after": "8c35c2ec08e748dfb962662d8164048b3f376d315d862a46d48fcbdad0675b56"
         },
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": "6b9f880a8e1bf0c6dce483de6218162bf35e6f2f0e9fabbff162ec1486a45a2a",
-          "after": "44f2ef50c4a8a3f17c9e4ec189dc0f3865aca37cf303aa10b1c9386f2ac2a85c"
+          "after": "af9b3673658271886cc9308bbbe0bd206c5c564bbd25c9b756bdf492fd73a935"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "5553dbc823b1c6128a1db32f54e39d6eee35531b2d16985afd8780e6720aacfc",
-          "after": "b7c6e8395b5d9156cd719d7363b47d1f9bf5d84497b9eccc0689ed902305863a"
+          "after": "3a60ffceaa76b6d0bbdd5d582823d597abc443033bf909007fec22f4ea25fb96"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "677b10bc341c9196c2bc1fea603e20c7ee1654301afca6d1583ecbce6f17d1d6",
-          "after": "93e48cbab2521460744a8fe9a93126c41252a2d29097100f60daf5a2e50be0ee"
+          "after": "05b7d0c7483fccf5479132567edc6f2a1e87e1ac9c48bf29386225eb816a9108"
         },
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "0915d1202381be0bd690cb22e26da0b45d86dd7937865fc8f63f9cdbb0b2721e",
-          "after": "b5a75065eeaf044ee95d6793921b895c86512999810b2b4fe85ffb54849478d9"
+          "after": "19ea1b36ea03373a1fcde264b305155ddda2a87bf31800def81fd88a810bab26"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "2fd6ef3d4085b1bc0ff9f87a97745f3648bcf90094085a74e067199e78d03f87",
-          "after": "cdd2483572b6a77d5c3228bdb87f75abde7ca1dc01cf0f21033cf2e66e0b8055"
+          "after": "89632eeb2fd23700ee2e8def344c93afc163ed99ede5004476a49b2b472b5b98"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "850e01abbae97c496c8233c6fc92aa10851213eecaa3443ea7996490d5124181",
-          "after": "c645764084b90bf1f83b567cdab09cbc52e975d340f3535ef7549e3dfd0697f9"
+          "after": "c5ff0066b8d87faaa857c08d0c501d49ae65ddeb298419ae562a1569cb033c7b"
         },
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
           "before": "9fbb6f3a064bf132087ab5e93fe4f2ff62177a82f8087fe4738c7966a78e3464",
-          "after": "372b47b4647346b100446a01c2c7c77fd67cac82314fe54f9ff9a07d06e81542"
+          "after": "f4beeb9ef48a105bde1cf08c5f074a15d6f83c8493d41bbeb76a92eb6c7cc0f5"
         },
         {
           "id": "external-interface:application:zod",
@@ -15710,17 +15733,17 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "b289aae05c26590d790c38b259485ca77d59bd6975901205a192bfe423278f67",
-          "after": "bd2964784fc795cb725c2bf50c27294b1ac8a125f51fe9634100f2a920961e8c"
+          "after": "15d1f261bbf390184102e5fe0ecb25f7528e4b9e34b4aeeff5fdfb147485a097"
         },
         {
           "id": "public-interface:src/application/generative-ui.ts",
           "before": "a49e3c21654e52a950670cc9000bbb3fd408589be7b56e55ea00f367d125fa76",
-          "after": "deee0d6be6f9b294a883b126e3f37e4ac37d9beb46ef97136158962304f225af"
+          "after": "7b09a31aded4d8e8b26c86623e8cf818a8a23b0ff3b49c67940e6a0457352def"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "f1d959139a10b16a0c724e6619cffbb19439b15c558b03e5b42291c3b939e285",
-          "after": "67796b46b57db1302f56819f6c4d1128e2edf62e556bd08865c82d84449b7ba0"
+          "after": "680fe4953e93e7d1dfad19031e31c2f6926a1c05da723b8aefef7035baef4363"
         }
       ]
     },
@@ -15740,7 +15763,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "56bbf1307487379d3b51636c225fc2d2390741113ed306658937af1b7fef9b1d",
-          "after": "2ed851f731c5f1bba6313af45452fc7c251c469b83c52219292db9b4701d745d"
+          "after": "5c6fd211a682cb69fb4a34c82d491ba30e3d1806457149bb7edc5789882f4875"
         }
       ]
     }

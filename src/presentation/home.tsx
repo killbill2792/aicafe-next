@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 import { resolveLook } from "./avatar";
 import { Thread, type ThreadComponents } from "./assistant-ui/elements/thread.aui";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
-import { ownerComponentLibrary } from "./rich";
+import { ownerComponentLibrary, PromptContext } from "./rich";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { promptQuestions, promptResult } from "../application/conversation-contract";
 import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
@@ -68,8 +68,10 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     try {
       await data.respond(top.conversationId, top.call, action);
       nav.toast(`Answered. ${topEmployee.name} is on it.`);
-    } catch {
+    } catch (error) {
       nav.toast("Your answer wasn't confirmed. Try again.");
+      // The question card keeps its controls locked until its send settles; a failure unlocks them to retry.
+      throw error;
     } finally {
       setLeaving(null);
     }
@@ -117,10 +119,10 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
             <fieldset className="closed-prompt" disabled={top.kind === "prompt" && (!answerable || leaving === pendingKey(top))}>
               {top.kind === "prompt"
                 // The same Assistant UI question card as in the conversation; its answer is the call's native result.
-                ? <ToolFallback.Approval status={{ type: "requires-action", reason: "tool-calls" }}
+                ? <><PromptContext args={top.call.arguments} /><ToolFallback.Approval status={{ type: "requires-action", reason: "tool-calls" }}
                     approval={{ id: "prompt:" + top.call.call_id, display: "questions", dismissible: true, questions: promptQuestions(top.call.arguments) }}
                     respondToApproval={(response) => answer(promptResult(promptQuestions(top.call.arguments),
-                      "approved" in response ? response.approved : true, "answers" in response ? response.answers as never : undefined))} />
+                      "approved" in response ? response.approved : true, "answers" in response ? response.answers as never : undefined))} /></>
                 : <div data-aui="root">{renderGenerativeUI(approvalCard(topEmployee.name, pendingTitle(top)), ownerComponentLibrary,
                     { status: "done", imageOrigins: [], dispatch: () => nav.go({ name: "thread", id: top.conversationId }) })}</div>}
             </fieldset>

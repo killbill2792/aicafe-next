@@ -188,7 +188,8 @@ it("maps generative UI calls by native call ID, answering a prompt only with its
   expect(history.items).toEqual([
     { type: "mcp_call", id: "shown", turn_id: "turn", name: "present", server_label: "aicafe",
       arguments: tree, status: "completed", failed: false, output: "Shown to the owner." },
-    { type: "function_call", id: "item-answered", call_id: "answered", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed", failed: false, output: { type: "answer", label: "Yes" } },
+    { type: "function_call", id: "item-answered", call_id: "answered", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed", failed: false, output: { type: "answer", label: "Yes" },
+      answer_turn_id: "later-turn" },
     { type: "function_call", id: "item-open", call_id: "open", turn_id: "turn", name: "prompt_user", arguments: question, status: "completed" },
     { type: "message", id: "legacy", role: "assistant", turn_id: "turn", phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "Approve the order?" }] },
   ]);
