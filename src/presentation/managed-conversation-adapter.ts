@@ -129,7 +129,8 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
     case "agent.session.turn.item.added": {
       const item = event.item;
       if (item.type === "function_call_output") return { ...history, items: history.items.map(call =>
-        call.type === "function_call" && call.call_id === item.call_id && call.turn_id === item.turn_id
+        // By call ID: an async result answered after its turn ended arrives in the turn it starts.
+        call.type === "function_call" && call.call_id === item.call_id
           ? { ...call, output: item.output, failed: item.failed } : call) };
       const existing = history.items.find(item => item.id === event.item.id);
       if (existing) {

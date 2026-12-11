@@ -515,7 +515,9 @@ it("only a live native preview is client-owned; saved or MCP calls cannot execut
  expect(continued.activeTurnId).toBe("t1");
  expect(continued.items).toEqual([{...item,output:{ok:true},failed:false}]);
  expect(toAssistantMessages(continued)).toMatchObject([{content:[{result:{ok:true}}]}]);
- expect(applyConversationEvent(history,{type:"agent.session.turn.item.added",item:{...output,turn_id:"other"}}).items).toEqual([item]);
+ // An async result answered after its turn ended arrives in the turn it starts; it still answers its call.
+ expect(applyConversationEvent(history,{type:"agent.session.turn.item.added",item:{...output,turn_id:"other"}}).items).toEqual([{...item,output:{ok:true},failed:false}]);
+ expect(applyConversationEvent(history,{type:"agent.session.turn.item.added",item:{...output,call_id:"other-call"}}).items).toEqual([item]);
  expect(toAssistantMessages({...history,status:"idle",activeTurnId:undefined})).toMatchObject([{content:[{providerExecuted:true}]}]);
  expect(toAssistantMessages({...history,items:[{...item,type:"mcp_call",server_label:"aicafe"}]})).toMatchObject([{content:[{providerExecuted:true}]}]);
 });

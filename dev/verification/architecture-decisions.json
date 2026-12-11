@@ -15455,6 +15455,98 @@
           "after": "e5452754619f313f150bd5939066c7a39c2ef8fd857e48e6eeda64b78b285d99"
         }
       ]
+    },
+    {
+      "id": "late-owner-answer-call-id-dec11j",
+      "title": "Match an owner answer to its call by call ID, not turn plus call ID",
+      "owner": "application",
+      "necessity": "Production Dec 11: the owner answered Luna's question after her turn ended; she used the answer in a new turn, but the question card stayed open and the request stayed listed as waiting. OpenAI records a late async result in the turn it starts.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents session items: function_call_output",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Used as documented: turn_id is the turn containing the result item, so the result is matched to its function_call by call_id."
+        },
+        {
+          "name": "Turn plus call ID matching (previous behaviour)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Removed: it cannot match a result submitted after the call's turn ended, which is the async owner-request lifecycle."
+        }
+      ],
+      "ownership": "Application: conversationHistory and openRequestsFromTail key results by call_id; presentation: live item.added merges a result into its call by call_id. The provider emulator records a late async result in the turn it starts, as OpenAI does.",
+      "replacementImpact": "callKey removed. No new state or route.",
+      "authorization": "Found in the production test the owner asked for after PR #100; standing direction to fix at root.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "With the faithful emulator, the owner decision lifecycle journey fails on the previous matching and passes with call-ID matching; full suite 52/52 locally."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "A result in a later turn answers its prompt; a stray result for no visible call does not reach the owner."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "1857efc75713280899475581274b48876b52918d368bf7dd6b4d3f5d6c628116",
+          "after": "ba6b3574a07749652d4355448a2ec1def0785242bf6ae72b1d99c00cdab5a104"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "1857efc75713280899475581274b48876b52918d368bf7dd6b4d3f5d6c628116",
+          "after": "ba6b3574a07749652d4355448a2ec1def0785242bf6ae72b1d99c00cdab5a104"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "deb26050e058d1cb05558b94a1987732e9617190f55d6b9f7fdfe855546c8fd2",
+          "after": "a69dab67890370527b67d8d1adbfb32e22cef024665ec7194a7015bc0eb8bf65"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "fa35dc6a8cfb79f7007307970157100a35a6fc7518882134f87a9c9ee9cec466",
+          "after": "677b10bc341c9196c2bc1fea603e20c7ee1654301afca6d1583ecbce6f17d1d6"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "562d306ad7973f5525248ad9ccabec87f2cf4b4030edf4ef7985bb9c802ce0c2",
+          "after": "45243f5dabfb17e42f89b5f3497ca83f30e6d7991c888b4cd642197c73bfb78c"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "25f2a16991befc746127992a3df6b675751a0e375057dbb0800f90f1ea5f1df6",
+          "after": "35b34992a95ed0d3ee1eca86cd812d213b9e90b354b02f9bb17a7e81495d19a0"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "436e08dbf2d1588edc0a5c85be0f0fc1910136298e63d5ecdfa3af62d1c0cb5d",
+          "after": "5553dbc823b1c6128a1db32f54e39d6eee35531b2d16985afd8780e6720aacfc"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11j",
+      "title": "Lesson for the Dec 11 late owner answer fix: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Corrections log entry for the Dec 11 late owner answer decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "e5452754619f313f150bd5939066c7a39c2ef8fd857e48e6eeda64b78b285d99",
+          "after": "56bbf1307487379d3b51636c225fc2d2390741113ed306658937af1b7fef9b1d"
+        }
+      ]
     }
   ]
 }

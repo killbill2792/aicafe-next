@@ -705,6 +705,8 @@ function emulator() {
               return send(409, { error: { message: "No pending function call" } });
             }
             if (s.items.some((item) => item.type === "function_call_output" && item.call_id === event.call_id)) continue;
+            // As in OpenAI, a result for an async call whose turn has ended is recorded in the turn it starts.
+            const late = asyncCall(s, call) && !(s.turns.at(-1)?.id === event.turn_id && ["in_progress", "waiting"].includes(s.turns.at(-1)?.status));
             const output = JSON.parse(event.output);
             const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
             s.items.push(result);
@@ -719,6 +721,7 @@ function emulator() {
               s.turns.at(-1).status="completed";s.status="idle";emit(s.id,{type:"agent.session.idle"});continue;
             }
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
+            if (late) result.turn_id = s.turns.at(-1).id;
             continue;
           }
           const messages = (event.input ?? []).map(message => userInput("pending", message.content));
