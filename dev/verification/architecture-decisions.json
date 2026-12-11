@@ -14589,7 +14589,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "dc12b6c6d3ef9ef3a6995d8a6529a920a7b92d771989481ab573e29e14edd970",
-          "after": "0b1696ed25c6c816f8207bc1cfadcd310e3e5a8abf38b18d2cd2f6ebaf373ffc"
+          "after": "f0c5b06306ad9e511593907b7e70ec86459d4f12fa4f98d616f3e51e9a6d974b"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -14769,7 +14769,7 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "47bd8a6f0991f07ecc2f82036681ceba5a064a7ecb825fe12303f5eb6d06a389",
-          "after": "0f25a1229d087e638f55b536991e8ceac3c72b392b3f4788bf9032d06b8e6c13"
+          "after": "fe493f854e5d2ac18d8c13220240d8540c42bab56fe5a4b0df0542ba1d8a16df"
         }
       ]
     }

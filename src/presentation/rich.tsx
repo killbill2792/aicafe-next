@@ -215,14 +215,22 @@ function htmlText(html: string) {
   return (doc.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval, isError }) => {
-  const draft = (args ?? {}) as { to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; htmlBody?: string; attachments?: { filename?: string | null }[] };
+const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ toolName, args, result, approval, respondToApproval, isError }) => {
+  const draft = (args ?? {}) as { draftId?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; htmlBody?: string; attachments?: { filename?: string | null }[] };
+  // Google's update_draft merges: a non-empty field replaces the draft's, an omitted or empty one keeps it,
+  // except attachments, which are replaced by what is sent. So an update shows only its changes to the named draft.
+  const update = toolName.endsWith("/update_draft");
   // Only Google's saved draft confirms it: an accepted approval or a call without a result does not.
   const saved = result && typeof result === "object" ? result as { id?: string; viewUrl?: string } : undefined;
   const waiting = !!approval && approval.approved === undefined && !approval.resolution;
   const list = (value?: string[]) => (value ?? []).join(", ");
-  const details = [["To", list(draft.to)], ["Cc", list(draft.cc)], ["Bcc", list(draft.bcc)],
-    ["Attached", (draft.attachments ?? []).map(file => file.filename ?? "file").join(", ")]]
+  const body = draft.body || (draft.htmlBody ? htmlText(draft.htmlBody) : undefined);
+  const files = (draft.attachments ?? []).map(file => file.filename ?? "file").join(", ");
+  const fields = [["To", list(draft.to)], ["Cc", list(draft.cc)], ["Bcc", list(draft.bcc)]] as [string, string][];
+  const details = [...(update && draft.subject ? [["Subject", draft.subject]] : []), ...fields,
+    ["Attached", update && !files ? "Existing attachments are removed" : files],
+    ...(update ? [["Unchanged", [...(draft.subject ? [] : ["Subject"]), ...fields.filter(([, value]) => !value).map(([label]) => label),
+      ...(body ? [] : ["Message"])].join(", ")]] : [])]
     .filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
   const [state, outcome] = waiting ? ["request", "Waiting for you"] as const
     : approval?.approved === false ? ["denied", "Discarded"] as const
@@ -230,10 +238,12 @@ const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = (
     : saved?.id || saved?.viewUrl ? ["done", "Saved to Gmail drafts"] as const
     : result === undefined ? ["running", "Saving"] as const
     : ["denied", "Not confirmed by Gmail"] as const;
-  return <><OwnerCard waiting={waiting} summary={["Email", outcome, list(draft.to)].filter(Boolean).join(" · ")}><div className="aui-kit email-draft">
-    <ApprovalCard state={state} title={draft.subject || "(no subject)"} subtitle="Email draft" details={details}
-      description={draft.body || (draft.htmlBody ? htmlText(draft.htmlBody) : undefined)} icon={<Mail size={16} />}
-      allowOnceLabel="Save to Gmail drafts" denyLabel="Discard" statusLabel={outcome + "."}
+  const recipients = list(draft.to);
+  return <><OwnerCard waiting={waiting} summary={[update ? "Email draft change" : "Email", outcome, recipients].filter(Boolean).join(" · ")}><div className="aui-kit email-draft">
+    <ApprovalCard state={state} title={update ? "Changes to a Gmail draft" : draft.subject || "(no subject)"}
+      subtitle={update ? `Draft ${draft.draftId ?? "(not named)"}` : "Email draft"} details={details}
+      description={body} icon={<Mail size={16} />}
+      allowOnceLabel={update ? "Save changes to the draft" : "Save to Gmail drafts"} denyLabel="Discard" statusLabel={outcome + "."}
       onAllowOnce={waiting ? () => void respondToApproval({ approved: true }) : undefined}
       onDeny={waiting ? () => void respondToApproval({ approved: false }) : undefined} />
   </div></OwnerCard>
