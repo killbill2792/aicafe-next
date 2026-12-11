@@ -15370,7 +15370,7 @@
           "result": "Removed: it presents an owner request as a tool step the owner must open."
         }
       ],
-      "ownership": "Presentation: taskAwareGroupBy sends approval parts standalone; OwnerRequestCard is the single frame for questions, routine requests and approvals; NativeToolFallback routes approval parts to OwnerApproval; request_routine renders open (Add/Dismiss) and answered (Added/Dismissed/Not added) on the same card; EmailDraft drops the collapsible wrapper and treats a completed, non-failed call read back from history as saved.",
+      "ownership": "Presentation: taskAwareGroupBy sends approval parts standalone; OwnerRequestCard is the single frame for questions, routine requests and approvals; NativeToolFallback routes approval parts to OwnerApproval; request_routine renders open (Add/Dismiss) and answered (Added/Dismissed/Not added) on the same card; EmailDraft drops the collapsible wrapper; a draft whose Gmail reply was not kept stays 'Not confirmed by Gmail' with a link to the owner's Gmail drafts.",
       "replacementImpact": "OwnerCard deleted. Failed colleague calls keep the tool-step presentation. No change to approval or answer routes.",
       "authorization": "Owner asked in session for owner cards outside tool rows, using Assistant UI's native capabilities and removing the redundant path.",
       "evidence": [
@@ -15380,7 +15380,7 @@
         },
         {
           "path": "src/presentation/rich.test.tsx",
-          "observation": "A completed Gmail draft read from history reads 'Saved to Gmail drafts'; a failed one reads 'Not saved'; no tool-fallback markup."
+          "observation": "A Gmail draft read from history without Gmail's reply stays 'Not confirmed by Gmail' and offers 'Check Gmail drafts'; a confirmed one reads 'Saved to Gmail drafts'; no tool-fallback markup."
         }
       ],
       "changes": [
@@ -15392,12 +15392,12 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "c95c41733fb21ed45ffcde78af06209683ce23c4a86c1978ac455b54c404ea82",
-          "after": "154c5453c01a043f9f95b350737871083d9fff4a19c485032be8d46d79daa22a"
+          "after": "1857efc75713280899475581274b48876b52918d368bf7dd6b4d3f5d6c628116"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "c95c41733fb21ed45ffcde78af06209683ce23c4a86c1978ac455b54c404ea82",
-          "after": "154c5453c01a043f9f95b350737871083d9fff4a19c485032be8d46d79daa22a"
+          "after": "1857efc75713280899475581274b48876b52918d368bf7dd6b4d3f5d6c628116"
         },
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
@@ -15407,7 +15407,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "237af93afb690e746177c5ca7691a775cfeb75818b4942871697c8a943bedaf3",
-          "after": "1774e8cf27a96ccae376b6ff3237ff4c6f28c37291115b58cb079b2887935d91"
+          "after": "2fd6ef3d4085b1bc0ff9f87a97745f3648bcf90094085a74e067199e78d03f87"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -15432,7 +15432,7 @@
         {
           "id": "artifact:src/presentation/rich.test.tsx",
           "before": "fe493f854e5d2ac18d8c13220240d8540c42bab56fe5a4b0df0542ba1d8a16df",
-          "after": "1239a68c8dc31f1ce361b24beed613da11d6ebe15afc097f931487dc27b5e420"
+          "after": "0915d1202381be0bd690cb22e26da0b45d86dd7937865fc8f63f9cdbb0b2721e"
         }
       ]
     },

@@ -241,8 +241,8 @@ const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = (
   // Google's update_draft merges: a non-empty field replaces the draft's, an omitted or empty one keeps it,
   // except attachments, which are replaced by what is sent. So an update shows only its changes to the named draft.
   const update = toolName.endsWith("/update_draft");
-  // Google's saved draft confirms it. Saved history keeps a completed call's status but not its output,
-  // so a completed, non-failed call read back from history is also a saved draft; an accepted approval alone is not.
+  // Only Google's saved draft confirms it: an accepted approval or a call without a result does not.
+  // Saved history may not keep Gmail's reply, and with it any Gmail-side failure, so that stays unconfirmed.
   const saved = result && typeof result === "object" ? result as { id?: string; viewUrl?: string } : undefined;
   const waiting = !!approval && approval.approved === undefined && !approval.resolution;
   const list = (value?: string[]) => (value ?? []).join(", ");
@@ -257,7 +257,7 @@ const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = (
   const [state, outcome] = waiting ? ["request", "Waiting for you"] as const
     : approval?.approved === false ? ["denied", "Discarded"] as const
     : isError ? ["denied", "Not saved"] as const
-    : saved?.id || saved?.viewUrl || artifact === "native_result_unavailable" ? ["done", "Saved to Gmail drafts"] as const
+    : saved?.id || saved?.viewUrl ? ["done", "Saved to Gmail drafts"] as const
     : result === undefined ? ["running", "Saving"] as const
     : ["denied", "Not confirmed by Gmail"] as const;
   return <><div className="aui-kit email-draft">
@@ -271,6 +271,9 @@ const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = (
   {/* Sending is the owner's next step, so it stays in view when the card folds. */}
   {saved?.viewUrl?.startsWith("https://mail.google.com/") &&
     <a className="chip-btn email-open" href={saved.viewUrl} target="_blank" rel="noreferrer">Open in Gmail to send</a>}
+  {/* Gmail's reply was not kept, so the owner checks the drafts themselves rather than being told it saved. */}
+  {!saved && artifact === "native_result_unavailable" && !isError && approval?.approved !== false &&
+    <a className="chip-btn email-open" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noreferrer">Check Gmail drafts</a>}
   </>;
 };
 

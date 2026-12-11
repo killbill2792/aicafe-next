@@ -46,8 +46,11 @@ it("calls a Gmail draft saved only on Google's result", () => {
   // An accepted approval is not Google saving the draft.
   expect(render({ approval: { id: "a", approved: true } })).toContain("Saving.");
   expect(render({ approval: { id: "a", approved: true }, result: null })).toContain("Not confirmed by Gmail");
-  // Saved history keeps a completed call's status, not Google's output: completed without failure is saved.
-  expect(render({ approval: { id: "a", approved: true }, result: null, artifact: "native_result_unavailable" })).toContain("Saved to Gmail drafts");
+  // Saved history may not keep Gmail's reply (or a Gmail-side failure): unconfirmed, with the drafts to check.
+  const unavailable = render({ approval: { id: "a", approved: true }, result: null, artifact: "native_result_unavailable" });
+  expect(unavailable).toContain("Not confirmed by Gmail");
+  expect(unavailable).not.toContain("Saved to Gmail drafts");
+  expect(unavailable).toContain("Check Gmail drafts");
   expect(render({ result: null, artifact: "native_result_unavailable", isError: true })).toContain("Not saved");
   const saved = render({ result: { id: "r-1", viewUrl: "https://mail.google.com/mail/u/0/#drafts?compose=r-1" } });
   expect(saved).toContain("Saved to Gmail drafts");

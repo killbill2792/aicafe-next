@@ -39,8 +39,8 @@ stays where it is and says what the owner decided (Answered, Added, Dismissed, S
 - `OwnerRequestCard` in `src/presentation/rich.tsx` is the one card frame. Approvals use Assistant UI's
   `ToolFallback.Approval` inside it (options, own-words reply, questions, receipt once answered); questions use the
   `prompt_user` generative UI; Gmail drafts use `ApprovalCard`.
-- A Gmail draft read back from saved history has no output (OpenAI keeps an MCP call's status, not its result), so a
-  completed, non-failed call counts as saved.
+- A Gmail draft read back from saved history without Gmail's reply stays "Not confirmed by Gmail": the missing reply
+  would also hide a Gmail-side failure. The card links to the owner's Gmail drafts to check.
 
 ## Owner-request tools
 
