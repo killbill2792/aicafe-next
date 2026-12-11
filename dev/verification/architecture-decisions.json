@@ -14584,7 +14584,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "dc12b6c6d3ef9ef3a6995d8a6529a920a7b92d771989481ab573e29e14edd970",
-          "after": "c7e98c4ca7cedea5ccb3792cdf55228c4c140271bd3be466068565ded8de7d22"
+          "after": "ca26d4993652d4718b4947b08ac4dae866ffa39f74a6921a3464fba612a1f1d1"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -14740,6 +14740,26 @@
           "id": "artifact:src/integration/google-workspace.test.ts",
           "before": "cf62b5859f458fda3daf3b82c1bd9c947a1113c8e2f0837543e7a1414e7e4d8c",
           "after": "956f3c60eeed8b107c859735f3405807fb8154d42a97a76a0ee061b5cdda0614"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-rich-test-tsx-artifact-dec11d",
+      "title": "Supporting change for the Dec 11 Gmail drafts and folded owner cards: src/presentation/rich.test.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 Gmail drafts and folded owner cards decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/rich.test.tsx",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "47bd8a6f0991f07ecc2f82036681ceba5a064a7ecb825fe12303f5eb6d06a389",
+          "after": "621c848fa84d571c863a56b462d8130e33f138f7cd7c552529b4d48cf68c01f5"
         }
       ]
     }

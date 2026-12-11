@@ -204,21 +204,33 @@ function ComputerActivityLink() {
 
 /** A Gmail draft, shown with the upstream approval card. Google's Gmail server drafts but never sends:
  * the owner approves the draft into their Gmail and sends it there. */
-const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval, status, isError }) => {
-  const draft = (args ?? {}) as { to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; attachments?: { filename?: string | null }[] };
-  const saved = result && typeof result === "object" ? result as { viewUrl?: string } : undefined;
+/** An HTML-only draft read as text. It is shown as React text, never as markup; block ends become line breaks. */
+function htmlText(html: string) {
+  const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", "#39": "'", nbsp: " " };
+  return html.replace(/<(style|script)[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
+    .replace(/<[^>]*>/g, "").replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => entities[name]!)
+    .replace(/\n{3,}/g, "\n\n").trim();
+}
+
+const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval, isError }) => {
+  const draft = (args ?? {}) as { to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; htmlBody?: string; attachments?: { filename?: string | null }[] };
+  // Only Google's saved draft confirms it: an accepted approval or a call without a result does not.
+  const saved = result && typeof result === "object" ? result as { id?: string; viewUrl?: string } : undefined;
   const waiting = !!approval && approval.approved === undefined && !approval.resolution;
   const list = (value?: string[]) => (value ?? []).join(", ");
   const details = [["To", list(draft.to)], ["Cc", list(draft.cc)], ["Bcc", list(draft.bcc)],
     ["Attached", (draft.attachments ?? []).map(file => file.filename ?? "file").join(", ")]]
     .filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
-  const state = waiting ? "request" : approval?.approved === false || isError ? "denied" : status.type === "running" ? "running" : "done";
-  const outcome = waiting ? "Waiting for you" : state === "denied" ? (isError ? "Not saved" : "Discarded") : state === "running" ? "Saving" : "Saved to Gmail drafts";
+  const [state, outcome] = waiting ? ["request", "Waiting for you"] as const
+    : approval?.approved === false ? ["denied", "Discarded"] as const
+    : isError ? ["denied", "Not saved"] as const
+    : saved?.id || saved?.viewUrl ? ["done", "Saved to Gmail drafts"] as const
+    : result === undefined ? ["running", "Saving"] as const
+    : ["denied", "Not confirmed by Gmail"] as const;
   return <><OwnerCard waiting={waiting} summary={["Email", outcome, list(draft.to)].filter(Boolean).join(" · ")}><div className="aui-kit email-draft">
     <ApprovalCard state={state} title={draft.subject || "(no subject)"} subtitle="Email draft" details={details}
-      description={draft.body} icon={<Mail size={16} />}
-      allowOnceLabel="Save to Gmail drafts" denyLabel="Discard"
-      statusLabel={isError ? "Gmail did not save this draft." : approval?.approved === false ? "Discarded." : saved?.viewUrl ? "Saved in your Gmail drafts." : undefined}
+      description={draft.body || (draft.htmlBody ? htmlText(draft.htmlBody) : undefined)} icon={<Mail size={16} />}
+      allowOnceLabel="Save to Gmail drafts" denyLabel="Discard" statusLabel={outcome + "."}
       onAllowOnce={waiting ? () => void respondToApproval({ approved: true }) : undefined}
       onDeny={waiting ? () => void respondToApproval({ approved: false }) : undefined} />
   </div></OwnerCard>
