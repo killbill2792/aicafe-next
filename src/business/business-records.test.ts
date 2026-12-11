@@ -1245,7 +1245,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         return igRuntime?Response.json(native):new Response(null,{status:404});
       }
       throw new Error("Unexpected Instagram fixture route "+path);
-    });
+    },"https://cafe.test/api/workspace/instagram/callback");
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, true, false, config,ig);
     const start = () => workforce.startGoogle(principal, "https://cafe.test");
     const complete = (consent: Awaited<ReturnType<typeof start>>) => workforce.completeGoogle(principal, consent.sealed, new URL(consent.url).searchParams.get("state")!, "fixture-code", "https://accounts.google.com");

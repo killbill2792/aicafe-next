@@ -9,13 +9,27 @@ const native={session_id:"trs_runtime",mcp:{type:"http",url:endpoint},config:{
   proxy_execute:{enable:false},search:{enable:false},execute:{enable_multi_execute:false},preload:{tools:[...instagramTools]},
 }};
 describe("Composio managed Instagram",()=>{
+  it("blocks new links until the exact project verifier is configured, without disabling revocation",async()=>{
+    const f=vi.fn<typeof fetch>().mockResolvedValue(Response.json({...account,status:"REVOKED"}));
+    const unconfigured=new ComposioInstagram("fixture-key",f);
+    expect(unconfigured.authorizationReady).toBe(false);
+    await expect(unconfigured.start(user,callback)).rejects.toThrow("could not be confirmed");
+    expect(f).not.toHaveBeenCalled();
+    await unconfigured.revoke(user,"ca_test");
+    expect(f).toHaveBeenCalledTimes(1);
+    f.mockClear();
+    const configured=new ComposioInstagram("fixture-key",f,callback);
+    expect(configured.authorizationReady).toBe(true);
+    await expect(configured.start(user,"https://other.test/api/workspace/instagram/callback")).rejects.toThrow("could not be confirmed");
+    expect(f).not.toHaveBeenCalled();
+  });
   it("verifies managed private consent and exact callback account",async()=>{
     const fetchFn=vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({session_id:"trs_link"}))
       .mockResolvedValueOnce(Response.json({connected_account_id:"ca_test",redirect_url:"https://connect.composio.dev/link/lt_test"}))
       .mockResolvedValueOnce(Response.json({...account,status:"INITIATED"}))
       .mockResolvedValueOnce(Response.json({connected_account_id:"ca_test",toolkit_slug:"instagram"}))
       .mockResolvedValueOnce(Response.json({...account,state:{val:{access_token:"never-return-this"}}}));
-    const provider=new ComposioInstagram("fixture-key",fetchFn);
+    const provider=new ComposioInstagram("fixture-key",fetchFn,callback);
     expect(await provider.start(user,callback)).toEqual({id:"ca_test",url:"https://connect.composio.dev/link/lt_test"});
     expect(JSON.parse(String(fetchFn.mock.calls[0][1]?.body))).toMatchObject({user_id:user,toolkits:{enable:["instagram"]},instant:false,proxy_execute:{enable:false}});
     expect(JSON.parse(String(fetchFn.mock.calls[1][1]?.body))).toEqual({toolkit:"instagram",callback_url:callback});
@@ -30,7 +44,7 @@ describe("Composio managed Instagram",()=>{
   it("rejects foreign link and runtime endpoints",async()=>{
     const link=vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({session_id:"trs_link"}))
       .mockResolvedValueOnce(Response.json({connected_account_id:"ca_test",redirect_url:"https://not-composio.example/link/lt_test"}));
-    await expect(new ComposioInstagram("fixture-key",link).start(user,callback)).rejects.toThrow("could not be confirmed");
+    await expect(new ComposioInstagram("fixture-key",link,callback).start(user,callback)).rejects.toThrow("could not be confirmed");
     expect(link).toHaveBeenCalledTimes(2);
     const f=vi.fn<typeof fetch>().mockResolvedValue(Response.json({...native,mcp:{type:"http",url:"https://wrong.example/trs_runtime/mcp"}}));
     await expect(new ComposioInstagram("fixture-key",f).runtime(user,"ca_test","trs_runtime")).rejects.toThrow("could not be confirmed");

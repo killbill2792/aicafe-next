@@ -1461,7 +1461,7 @@ export class Workforce {
       const runtime=receipt?.native_id?await this.store.workRequest(connection,this.instagramRuntimeRequest(owner,receipt.native_id)):undefined;
       return {version,receipt,runtime};
     });
-    if(!receipt?.native_id)return {state:receipt?"connecting":"disconnected"};
+    if(!receipt?.native_id)return {state:receipt?"connecting":this.instagram.authorizationReady?"disconnected":"unavailable"};
     if(receipt.input_digest!==this.digest(version))return {state:"needs-reconnect"};
     const status=await this.instagram.accountStatus(this.instagramUser(owner),receipt.native_id);
     await this.transaction(async connection=>{if(await this.ownerVersion(connection,owner)!==version)throw conflict();});
@@ -1474,7 +1474,7 @@ export class Workforce {
 
   async startInstagram(owner:Owner,origin:string) {
     const provider=this.instagram;
-    if(!provider)throw new AccessError(503,"Instagram connection is being configured.");
+    if(!provider?.authorizationReady)throw new AccessError(503,"Instagram authorization is being configured.");
     const callback=new URL("/api/workspace/instagram/callback",origin);
     if(callback.protocol!=="https:")throw new AccessError(503,"Instagram requires an HTTPS callback.");
     const result=await this.store.lock(this.externalLock(owner),async connection=>{
@@ -2876,10 +2876,11 @@ export function configuredWorkforce() {
       env.AICAFE_NATIVE_ON_DEMAND_HOSTED === "1" && !!env.OPENAI_WEBHOOK_SECRET,
       env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET && env.GOOGLE_OAUTH_REDIRECT_URI && env.OPENAI_WEBHOOK_SECRET
         ? { clientId: env.GOOGLE_OAUTH_CLIENT_ID, clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET, redirectUri: env.GOOGLE_OAUTH_REDIRECT_URI } : undefined,
-      // Keep native social access disabled until the provider callback verifier and
-      // exact-host MCP credential boundary are verified for this deployment.
-      env.COMPOSIO_API_KEY && env.AICAFE_INSTAGRAM_LINK_PREVIEW === "1" && env.VERCEL_ENV !== "production" && env.OPENAI_WEBHOOK_SECRET
-        ? new ComposioInstagram(env.COMPOSIO_API_KEY) : undefined,
+      // Keep cleanup available whenever the provider key is configured. New
+      // consent requires the deployment's confirmed project verifier and native
+      // lifecycle webhook, including in production; never a preview-only fork.
+      env.COMPOSIO_API_KEY
+        ? new ComposioInstagram(env.COMPOSIO_API_KEY,fetch,env.OPENAI_WEBHOOK_SECRET ? env.COMPOSIO_OAUTH_CALLBACK_VERIFIER_URL : undefined) : undefined,
     ),
     membership: new Membership(supabaseUrl, supabaseKey, businessId),
   };

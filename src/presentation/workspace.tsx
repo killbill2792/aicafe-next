@@ -475,7 +475,7 @@ function Connections({google,instagram}:{google:ExternalConnection;instagram:Ext
   const using=data.employees.filter(e=>e.state==="active");
   const external=[{provider:"google" as const,connection:google},{provider:"instagram" as const,connection:instagram}];
   const linked=external.filter(x=>x.connection.summary?.state==="connected");
-  const available=external.filter(x=>x.connection.summary?.state!=="connected" && !(x.provider==="instagram" && (!x.connection.summary || x.connection.summary.state==="unavailable")));
+  const available=external.filter(x=>x.connection.summary?.state!=="connected");
   const row=({provider,connection}:typeof external[number])=>{
     const state=connection.summary?.state;
     const status=connection.busy?"Checking":state==="connected"?"Connected":state==="linked"?"Linked":state==="needs-reconnect"?"Reconnect":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="connecting"?(provider==="google"?"Connect":"Continue"):state==="disconnected"?"Connect":"Retry";
@@ -503,6 +503,7 @@ function ConnectionDetail({google,instagram}:{google:ExternalConnection;instagra
     const pending=connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending;
     return <div className="panel-body"><div style={{display:"flex",gap:12,alignItems:"center",marginBottom:14}}><span className={"conn-logo "+provider+"-mark"} style={{width:44,height:44}}/><div><h2 style={{fontSize:20,margin:0}}>{connectionNames[provider]}</h2><span style={{color:"var(--fg-3)",fontSize:13.5}}>{externalDescription(provider,connection)}</span></div></div>
       <dl className="kv"><dt>Status</dt><dd><span className={"tag "+(state==="connected"?"ok":"mute")}>{state==="connected"?"Connected":state==="linked"?"Linked · employee access pending":state==="needs-reconnect"?"Reconnect required":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":"Not connected"}</span></dd><dt>Access</dt><dd>{provider==="google"?"Read only, scoped to your account":"Managed by Composio"}</dd></dl>
+      {provider==="instagram"&&state==="unavailable"&&<p role="status">Instagram authorization is being configured by AI Cafe. No additional Meta application is required.</p>}
       {pending&&<p role="status">Some employees are finishing their current work. Access will be updated when their sessions are idle.</p>}
       {state==="connected"&&!pending&&<><div className="p-sect">Who can use it</div>{using.map(e=><div className="toggle-row" key={e.id}><EmployeeMark employee={e} size={30}/><span className="tt"><b>{e.name}</b><small>{e.role}</small></span><span className="tag ok">While active</span></div>)}</>}
       {connection.error&&<p role="alert">{connection.error}</p>}

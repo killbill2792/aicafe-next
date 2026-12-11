@@ -51,7 +51,20 @@ export class InstagramProviderError extends Error {
 /** Composio owns OAuth, tokens, tool schemas and execution. Project credentials
  * never enter the browser, agent instructions, a reusable agent, or the DB. */
 export class ComposioInstagram {
-  constructor(private readonly key: string, private readonly fetchFn: typeof fetch = fetch) {}
+  constructor(private readonly key: string, private readonly fetchFn: typeof fetch = fetch,
+    private readonly verifiedCallbackUrl?: string) {}
+
+  /** Deployment attestation: enable new consent only after the operator has
+   * configured Composio's project-wide OAuth callback verifier at this URL.
+   * Existing account readback/revocation must not depend on this setting. */
+  get authorizationReady() {
+    if(!this.verifiedCallbackUrl)return false;
+    try {
+      const url=new URL(this.verifiedCallbackUrl);
+      return url.protocol==="https:"&&!url.username&&!url.password&&!url.search&&!url.hash&&
+        url.pathname==="/api/workspace/instagram/callback"&&url.toString()===this.verifiedCallbackUrl;
+    } catch {return false;}
+  }
   private async send(path:string,method:string,body?:object) {
     return this.fetchFn(api+path,{
       method,headers:{"x-api-key":this.key,...(body?{"Content-Type":"application/json"}:{})},
@@ -66,6 +79,7 @@ export class ComposioInstagram {
     return parsed.data;
   }
   async start(userId:string,callbackUrl:string) {
+    if(!this.authorizationReady||callbackUrl!==this.verifiedCallbackUrl)throw new InstagramProviderError("callback-verifier");
     const created=await this.request("/tool_router/session","POST",session,{
       user_id:userId,toolkits:{enable:[toolkit]},instant:false,
       manage_connections:{enable:true,enable_connection_removal:false},
