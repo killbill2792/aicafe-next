@@ -2419,6 +2419,41 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await workforce.reconcileRoutineAction(sessionId)).toBe(true);
     expect(created).toHaveLength(3);
     expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
+    // An owner's Send press sends the email once, through Gmail, only while the owner's authority holds.
+    kind = "conversation";
+    vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 9).toString("base64"));
+    const { encryptToken } = await import("../integration/pos/security/tokenCrypto");
+    const google = { clientId: "fixture-google", clientSecret: "fixture-secret", redirectUri: "https://cafe.test/api/workspace/google/callback" };
+    const mailer = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store,"disposable-secret",undefined,false,false,google);
+    const email = (callId: string) => ({type:"function_call" as const,id:callId,name:"send_email" as const,turn_id:"turn",call_id:callId,status:"completed" as const,
+      arguments:{to:["guest@example.test"],subject:"Meeting tomorrow",body:"We can meet at 8 pm."}});
+    const gmail: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://oauth2.googleapis.com/token") return Response.json({ access_token: "fixture-access", scope: "https://www.googleapis.com/auth/gmail.send" });
+      if (url.endsWith("/users/me/messages/send")) { gmail.push(url); return Response.json({ id: "gmail-" + gmail.length }); }
+      throw new Error("Unexpected Google fixture URL " + url);
+    });
+    const press = (callId: string, decision: "approve" | "deny") => mailer.decideEmailRequest(owner,id,sessionId,"email:turn:"+callId,decision,async()=>[email(callId)] as any);
+    await expect(press("before-grant","approve")).rejects.toMatchObject({status:409});
+    expect(gmail).toHaveLength(0);
+    await store.lock(id, connection => store.transaction(connection, () => store.saveGoogleSendGrant(businessId, owner.userId,
+      { googleSub: "google-fixture-account", email: "owner@example.test", refreshTokenEnc: encryptToken("fixture-refresh") }, connection)));
+    try {
+      await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
+      await expect(press("revoked","approve")).rejects.toMatchObject({status:403});
+      expect(gmail).toHaveLength(0);
+    } finally {
+      await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
+    }
+    await press("send","approve");
+    await press("send","approve");
+    expect(gmail).toHaveLength(1);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"sent",subject:"Meeting tomorrow"});
+    await press("discard","deny");
+    expect(gmail).toHaveLength(1);
+    expect(JSON.parse(results.at(-1).output)).toEqual({status:"discarded"});
+    vi.unstubAllGlobals();
   });
 
   it("reconciles an accepted native routine before a retry or pause can create duplicate work", async () => {

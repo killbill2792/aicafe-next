@@ -2423,15 +2423,23 @@ export class Workforce {
       const grant = await this.store.transaction(connection, () => this.store.googleSendGrant(owner.businessId, owner.userId, connection));
       if (!config || !grant) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
       if (!await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
-      let sent: { id?: string };
+      // The send runs inside a current owner-authority transaction, which holds the owner's membership row,
+      // so a revoked owner cannot send and a revocation waits for an accepted send (as routine creation does).
+      let attempted = false, sent: { id?: string };
       try {
-        sent = await sendGoogleEmail(config, (await tokenCrypto()).decryptToken(grant.refresh_token_enc), parsed.data);
+        sent = await this.withOwnerAuthority(connection, owner, async () => {
+          await this.dispatchEmployee(connection, owner, employeeId);
+          const refreshToken = (await tokenCrypto()).decryptToken(grant.refresh_token_enc);
+          attempted = true;
+          return sendGoogleEmail(config, refreshToken, parsed.data);
+        });
       } catch (error) {
-        if (!(error instanceof GoogleSendFailure)) throw error;
-        console.warn("Gmail send failed", { stage: error.stage, revoked: error.revoked, uncertain: error.uncertain });
-        // Nothing was sent: the owner may press Send again. An unconfirmed send keeps its receipt.
-        if (!error.uncertain) await this.store.releaseRequest(connection, request);
-        throw new AccessError(error.revoked ? 409 : 502, error.message);
+        const failure = error instanceof GoogleSendFailure ? error : undefined;
+        // Nothing was sent: the owner may press Send again. A send Gmail may have received keeps its receipt.
+        if (failure ? !failure.uncertain : !attempted) await this.store.releaseRequest(connection, request);
+        if (!failure) throw error;
+        console.warn("Gmail send failed", { stage: failure.stage, revoked: failure.revoked, uncertain: failure.uncertain, limited: failure.limited });
+        throw new AccessError(failure.revoked ? 409 : failure.limited ? 429 : 502, failure.message);
       }
       await this.store.recordRequest(connection, request, sent.id ?? "sent");
       await send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject });

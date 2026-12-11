@@ -15831,6 +15831,18 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Connecting with gmail.send stores the grant only as ciphertext, unreadable to authenticated and business reader roles; disconnect deletes it and revokes it at Google once."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Codex follow-up, Dec 11: a revoked owner's Send reaches no Gmail call because the send runs inside a current owner-authority transaction; an authorized Send sends once, a repeat press re-delivers the result without a second send, and Discard sends nothing."
+        },
+        {
+          "path": "src/integration/google-workspace.test.ts",
+          "observation": "Codex follow-up, Dec 11: Gmail quota and rate-limit errors (403 with rateLimitExceeded, userRateLimitExceeded, dailyLimitExceeded or quotaExceeded, and 429) are reported as limits with no reconnect; insufficientPermissions is still a revoked grant."
+        },
+        {
+          "path": "src/application/google-session.test.ts",
+          "observation": "Codex follow-up, Dec 11: send_email sets no recipient, subject or body limits of its own (40 recipients, a 1,000-character subject and a 50,000-character body parse); it still needs a recipient, subject and message."
         }
       ],
       "changes": [
@@ -15842,7 +15854,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "b9a5ecd8ed284cb6ebe8c224b8c3928f0a02fe8affa935c7f0c838804619b220",
-          "after": "1b2b4a8e2868a78055b986010b230f3f6ade49b8f4056dbea622da3fc15a5e69"
+          "after": "b6f66ea203c639620ebf7446ac49d1563a77fba887733baa01a87125f3594d2f"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -15867,7 +15879,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "b9a5ecd8ed284cb6ebe8c224b8c3928f0a02fe8affa935c7f0c838804619b220",
-          "after": "1b2b4a8e2868a78055b986010b230f3f6ade49b8f4056dbea622da3fc15a5e69"
+          "after": "b6f66ea203c639620ebf7446ac49d1563a77fba887733baa01a87125f3594d2f"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -15887,12 +15899,12 @@
         {
           "id": "artifact:src/application/email.ts",
           "before": null,
-          "after": "a53106e010b26f9785d58f95d19d57f33c97d4c0c5ab6b9dd9d2007b19804a22"
+          "after": "dbe4f56abfe88cb1bf4b5d98f195811b6402a6186a9be2c31264089b526eb7ff"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "721118e1374b1a7d0e15c35e127354f016807372e9099c5cbfe4897cc282e8bd",
-          "after": "0f2b509a1146ab3cd4b5c2f53ee3ccbad6231184bfd6fba594d37a94028bdd9d"
+          "after": "bf75836471a3dcafc3d43753fd114fdf057e57533e818422283f5d3f4f26012a"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -15902,7 +15914,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "10f4f307fa844fca1a1b88b5aad27c0ce844ddfbbeff9f239ad44dba37c259a5",
-          "after": "24f078ae0156605012f834da750cd9e59195a82a5df6d767a850fffff08c5f24"
+          "after": "9c4957c6da89a80e684fac2542074063f4a642f13b1bf1417adee12396229e77"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -15912,12 +15924,12 @@
         {
           "id": "artifact:src/integration/google-workspace.test.ts",
           "before": "956f3c60eeed8b107c859735f3405807fb8154d42a97a76a0ee061b5cdda0614",
-          "after": "5e20f3010d11849750eb3be9cf945f287b3d71b666eaf151e5e3ff3a0c7ebf1e"
+          "after": "280ccba39459d7b1765f891d1d3757ce5473b9f0c19c701f857bb7fc0e2e86b1"
         },
         {
           "id": "artifact:src/integration/google-workspace.ts",
           "before": "90f65aac97e23973017746ecafe908df75c9bd07764d00c0fc429500ef882ee1",
-          "after": "1cbed394514a9402fd6ddc6b49244f67be9a9673f2e324a9083f500d15836eb2"
+          "after": "604bce6c8f28ab2d7d173d938913036f079b24b323528dc86981c3bbb0f22671"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
@@ -16007,7 +16019,7 @@
         {
           "id": "public-interface:src/integration/google-workspace.ts",
           "before": "00a0eab22e49800d8faf4eb7da1bc7abc883b71f99c99218ca5283cf4ee94d22",
-          "after": "eb75b2068cf74eec1ab9f3d74cfdd3e9afa46981bd8ae5d9c5b1c634b4aa0e78"
+          "after": "b8c1e00f66899a43574472105ad874f9655213a3468e740941268181943b14be"
         },
         {
           "id": "public-interface:src/integration/pos/security/tokenCrypto.ts",
@@ -16043,6 +16055,11 @@
           "id": "wire-format:src/presentation/rich.tsx",
           "before": "bd78c065cfa1b246d7709a7cd0da6fe3aac3b66bec6711e8bfbf024eb52379e3",
           "after": null
+        },
+        {
+          "id": "artifact:src/application/google-session.test.ts",
+          "before": "e0f1a3f0d2b531e302645f1db591645d28c5a6be2866def082d1705cce5b1901",
+          "after": "af489309c0bcd5513f212b720a6e30da03dbb021e9178444d26ac96ca0a2a3cb"
         }
       ]
     },
@@ -16062,7 +16079,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "5c6fd211a682cb69fb4a34c82d491ba30e3d1806457149bb7edc5789882f4875",
-          "after": "d57b467f4e770a7e80bda515382aafdb0fc075a257731f310aa40657b545ff56"
+          "after": "a030cf6bab91e111df5ce07250d7202c615383d4be6755c96f424bc5bbd7dc82"
         }
       ]
     }

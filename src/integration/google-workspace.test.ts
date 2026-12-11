@@ -142,6 +142,18 @@ describe("Gmail email the owner sends", () => {
     // Gmail's own refusal is definite; a lost connection may have sent.
     const refused = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" })).mockResolvedValueOnce(Response.json({ error: { message: "private" } }, { status: 400 }));
     await expect(sendGoogleEmail(config, "kept-refresh", email, refused)).rejects.toMatchObject({ stage: "send", uncertain: false, message: expect.not.stringContaining("private") });
+    // Gmail's quota and rate limits are not a lost authorization: no reconnect, nothing sent.
+    for (const limit of [Response.json({ error: { code: 403, errors: [{ reason: "dailyLimitExceeded" }] } }, { status: 403 }),
+      Response.json({ error: { code: 403, details: [{ reason: "RATE_LIMIT_EXCEEDED" }], errors: [{ reason: "userRateLimitExceeded" }] } }, { status: 403 }),
+      new Response(null, { status: 429 })]) {
+      const limited = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" })).mockResolvedValueOnce(limit);
+      await expect(sendGoogleEmail(config, "kept-refresh", email, limited)).rejects.toMatchObject({ stage: "send", revoked: false, uncertain: false, limited: true,
+        message: expect.stringContaining("limiting") });
+    }
+    // A 403 for insufficient permission is a lost authorization.
+    const forbidden = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" }))
+      .mockResolvedValueOnce(Response.json({ error: { code: 403, errors: [{ reason: "insufficientPermissions" }] } }, { status: 403 }));
+    await expect(sendGoogleEmail(config, "kept-refresh", email, forbidden)).rejects.toMatchObject({ revoked: true, limited: false });
     const lost = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" })).mockRejectedValueOnce(new Error("reset"));
     await expect(sendGoogleEmail(config, "kept-refresh", email, lost)).rejects.toMatchObject({ stage: "send", uncertain: true });
   });

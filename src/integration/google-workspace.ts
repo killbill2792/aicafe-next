@@ -168,13 +168,23 @@ export function googleSessionTool(product: ReturnType<typeof googleTools>[number
 
 // Fixed diagnostic categories only, as for consent: never log provider messages, tokens or message content.
 export class GoogleSendFailure extends Error {
-  /** `uncertain`: Gmail may have received the message before the connection failed. */
-  constructor(readonly stage: "refresh" | "send", readonly revoked = false, readonly uncertain = false) {
+  /** `uncertain`: Gmail may have received the message before the connection failed. `limited`: Gmail's sending quota or rate limit. */
+  constructor(readonly stage: "refresh" | "send", readonly revoked = false, readonly uncertain = false, readonly limited = false) {
     super(revoked ? "Google no longer allows AI Cafe to send from this account. Reconnect Google in Connections."
       : uncertain ? "Gmail did not confirm the email. Check your Gmail Sent folder before trying again."
+      : limited ? "Gmail is limiting how much this account can send right now. Nothing was sent. Try again later."
       : "Gmail did not accept the email. Nothing was sent. Try again.");
   }
 }
+
+// Gmail's documented quota and rate-limit reasons (https://developers.google.com/workspace/gmail/api/guides/handle-errors).
+const gmailLimitReasons = new Set(["rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "quotaExceeded"]);
+const googleErrorReasons = (body: unknown) => {
+  const error = z.object({ error: z.object({ errors: z.array(z.object({ reason: z.string() })).optional(),
+    details: z.array(z.object({ reason: z.string() }).partial()).optional() }) }).safeParse(body);
+  if (!error.success) return [];
+  return [...(error.data.error.errors ?? []).map(item => item.reason), ...(error.data.error.details ?? []).flatMap(item => item.reason ? [item.reason] : [])];
+};
 
 export type GoogleEmail = { to: string[]; cc?: string[]; subject: string; body: string };
 const header = (value: string) => /^[\x20-\x7e]*$/.test(value) ? value : "=?UTF-8?B?" + Buffer.from(value, "utf8").toString("base64") + "?=";
@@ -203,7 +213,12 @@ export async function sendGoogleEmail(config: GoogleOAuthConfig, refreshToken: s
     headers: { Authorization: "Bearer " + tokens.data.access_token, "Content-Type": "application/json" },
     body: JSON.stringify({ raw: googleRawEmail(email) }),
   }).catch(() => { throw new GoogleSendFailure("send", false, true); });
-  if (!sent.ok) throw new GoogleSendFailure("send", sent.status === 401 || sent.status === 403);
+  if (!sent.ok) {
+    // Gmail reports quota and rate limits as 403 or 429 with a reason; only an authorization failure needs a reconnect.
+    const reasons = sent.status === 403 ? googleErrorReasons(await sent.json().catch(() => null)) : [];
+    const limited = sent.status === 429 || reasons.some(reason => gmailLimitReasons.has(reason));
+    throw new GoogleSendFailure("send", !limited && (sent.status === 401 || sent.status === 403), false, limited);
+  }
   const message = z.object({ id: z.string().min(1) }).safeParse(await sent.json().catch(() => null));
   return { id: message.success ? message.data.id : undefined };
 }
