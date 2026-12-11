@@ -13969,6 +13969,14 @@
         {
           "path": "src/integration/composio-instagram.test.ts",
           "observation": "Tests missing or mismatched deployment verifier configuration and preservation of revocation; code verification pending."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "On provider 404 derive the canonical endpoint from the existing verified owner/account runtime receipt for detachment only; never reconstruct an executable credential without positive provider readback."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable lifecycle now exercises provider runtime deletion before owner disconnect, exact stale native tool removal, reconnect and revoke-first under contention. Prior eeee9230 passed 315 tests; this revision requires fresh verification."
         }
       ],
       "changes": [
@@ -13985,7 +13993,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "2c3b9ed8388a64ae52536a46248cc30f6464fbd2bc020c931447e475146fc370",
-          "after": "42f046c2128e8ac53042ea34270c61276ad570a6135c1a93b56d9ff86b7f3485"
+          "after": "f7b9b6c36f33a72f0497fb9910379a9b8e0921c641696a8da603917e5d130b6f"
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
@@ -14015,7 +14023,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "289b4fc19883c7d79cbea31cb94e7fedf762b8a312e1e8bd6f0e989f687fa5fd",
-          "after": "f5e122076d003675ddf986c8c914f428b20e8a3277be26f6a0fe7fc1807eda5e"
+          "after": "0acedb04e1bac9d8f7cd1e0087a19896a0664cb6106120f6339883361d7f8223"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -14025,7 +14033,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "2fb8a2222d6701a67210a4696c925cbe9115895d5ed96f6e6c3a3892f569a29a",
-          "after": "1b2c5c70ef48cd5da2191f16169d46bf5cbe893980474c94d1c9ecd476d4d9e6"
+          "after": "c5e8a1d766b7f4e9d1bc76c49d11b159b46b3f384068b1d1dd0fa347f450bfe2"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -14040,7 +14048,7 @@
         {
           "id": "artifact:src/integration/composio-instagram.ts",
           "before": null,
-          "after": "fc37e558e87014333e6996c5852b5abca54ca25fc33635b35da8ae251ab02b34"
+          "after": "41327551cb1e260fc0ceff04a96f3382d5528a8081b5c012b9544facd0ec7a1c"
         },
         {
           "id": "artifact:src/presentation/design/instagram-mark.svg",
@@ -14075,7 +14083,7 @@
         {
           "id": "cross-block-use:application->src/integration/composio-instagram.ts",
           "before": null,
-          "after": "8c0e6b3e4f0ba660e53caac76da2679a97425026e3dc80396dfe309fe894cbc1"
+          "after": "98421b54a552736b084b64f7d9377c868fab68f297ed3346c8123b14c44368a0"
         },
         {
           "id": "cross-block-use:application->src/integration/google-workspace.ts",
@@ -14155,7 +14163,7 @@
         {
           "id": "public-interface:src/integration/composio-instagram.ts",
           "before": null,
-          "after": "aa9f1b613fbf4bd6ec733a317ffd51ca90afd00d1641fb2713bc0038b9c57ac9"
+          "after": "40b4c5eb4859e4e3129fb9700880e47c8f760d67fb7f3278476188604b29c2a8"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
