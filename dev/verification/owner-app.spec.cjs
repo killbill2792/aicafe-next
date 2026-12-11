@@ -80,7 +80,7 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await capture(page, "home-dark", testInfo);
 });
 
-test("owner decision lifecycle: Home answer persists; ordinary chat cannot settle another native question", async ({ page }, testInfo) => {
+test("owner decision lifecycle: Home answer persists; owner chat in a standing-work thread does not settle its question", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   const deck = page.locator(".deck");
@@ -135,20 +135,17 @@ test("owner decision lifecycle: Home answer persists; ordinary chat cannot settl
   await expect(page.locator(".title-pill")).toContainText("Olivia");
   const composer = page.getByRole("textbox", { name: /Message Olivia/ });
   const yes = page.getByRole("button", { name: "Yes, bring Priya in" });
+  await expect(yes).toBeEnabled();
   await composer.fill("How much would Priya cost for the shift?");
-  await page.getByRole("button", { name: "Send direction" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("still yours", { timeout: 15_000 });
+  // Routine runs write into a standing-work thread too, so only the question's own answer settles it there.
   await expect(yes).toBeEnabled();
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before);
   await page.locator(".conv-item", { hasText: "Daniel can't make" }).click();
-  await composer.fill("Yes, bring her in.");
-  await page.getByRole("button", { name: "Send direction" }).click();
-  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Choose", { timeout: 15_000 });
-  await expect(yes).toBeEnabled();
   await yes.click();
-  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Yes, bring Priya in", { timeout: 15_000 });
-  await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Bring Priya in" }).getByRole("button", { name: "Yes, bring Priya in" })).toBeDisabled();
+  await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Bring Priya in" }).getByRole("button", { name: "Yes, bring Priya in" })).toBeDisabled({ timeout: 15_000 });
   await page.goto(url() + "/");
   await expect.poll(waiting).toBe(before - 1);
 });
@@ -282,7 +279,7 @@ test("an employee's Gmail draft shows as the email and is saved only after the o
   await expect(page.locator(".email-draft").last()).toContainText("We can meet at 8 pm tomorrow.");
 });
 
-test("a recurring native required action creates a routine only after Add; Dismiss has no effect", async ({ page }, testInfo) => {
+test("a recurring routine request stays open after its turn ends and creates a routine only after Add; Dismiss has no effect", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   const conversation = "Ready for Saturday's rush?";
@@ -1020,7 +1017,7 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await capture(page, "profile-dark", testInfo);
 });
 
-test("closes a native owner question when the turn is cancelled", async ({ page }, testInfo) => {
+test("keeps a native owner question open after its turn ends, then closes it when the owner writes again", async ({ page }, testInfo) => {
   await page.goto(url() + "/");
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
@@ -1053,23 +1050,12 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await expect(page.locator(".lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(1);
   await page.locator(".lrow", { hasText: "Which day should I verify deliveries?" }).click();
   await expect(answer).toBeEnabled();
-  let release,posts=0;
-  const gate=new Promise(resolve=>{release=resolve});
-  const cancelRoute="**/api/managed-conversations/*/cancel";
-  const hold=async route=>{if(route.request().method()==="POST"){posts++;await gate;}await route.continue();};
-  await page.route(cancelRoute,hold);
-  const stop=page.locator(".aui-composer-root").getByRole("button",{name:"Stop",exact:true});
-  const clicked=Date.now();
-  try{
-    await stop.click();
-    await expect.poll(()=>posts).toBe(1);
-    console.log("AICAFE_CANCEL_PENDING "+JSON.stringify({requestMs:Date.now()-clicked,stillEnabled:await stop.isEnabled().catch(()=>false)}));
-  }finally{release();}
+  // The employee's turn has ended; the question still waits for the owner.
+  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Stop",exact:true})).toHaveCount(0);
+  await page.getByRole("textbox", { name: /Message Luna/ }).fill("Never mind, skip the delivery check for now");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await unfold(page, "Question · Closed");
   await expect(answer).toBeDisabled();
-  console.log("AICAFE_CANCEL_SETTLED "+JSON.stringify({elapsedMs:Date.now()-clicked,posts}));
-  expect(posts).toBe(1);
-  await page.unroute(cancelRoute,hold);
   await expect(page.getByText("This question has closed.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Reply in your own words" })).toHaveCount(0);
   await page.reload();
@@ -1307,9 +1293,10 @@ test("native hosted computer grants access, signs in privately, streams executio
   await expect(day).toBeEnabled();
   await page.reload();
   await expect(day).toBeEnabled();
-  await page.locator(".aui-composer-root").getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(day).toBeDisabled();
+  // The question outlives its turn; writing again supersedes it and the new question is the one to answer.
+  await expect(page.locator(".aui-composer-root").getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   await send("Make sure our next oat milk delivery is covered");
+  await expect(day.first()).toBeDisabled();
   await expect(day.last()).toBeEnabled();
   await day.last().click();
   await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");

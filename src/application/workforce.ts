@@ -5,7 +5,7 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
-import { parseRoutineAction, routineApprovalId, routineFunctions, routineToolName } from "./routines";
+import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
@@ -13,7 +13,8 @@ import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppRes
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, googleDraftView, isGoogleDraft, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
-import type { ApprovalDecision, ConversationApproval, ConversationHistory, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
+import { colleaguePrefix } from "./conversation-contract";
+import type { ApprovalDecision, OwnerPrompt, ConversationApproval, ConversationHistory, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
 
 export class AccessError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -156,7 +157,6 @@ export function requiredActions(session: AgentSession) {
   };
   const approvals: ConversationApproval[] = [];
   let unsupportedActions = 0;
-  const promptActions: NonNullable<ConversationHistory["promptActions"]> = [];
   for (const action of session.required_actions ?? []) {
     if (action.type === "mcp_approval_request") {
       const args = actionArguments(action.request.arguments);
@@ -170,21 +170,11 @@ export function requiredActions(session: AgentSession) {
       approvals.push({ id: action.request_id, turnId: action.turn_id, tool: request.type, server,
         message: request.reason ?? (request.type === "browser_origin_access" ? "Allow website access?" : "Sign in to continue."),
         computerRequest: request });
-    } else if (action.type === "function_call" && action.name === routineToolName) {
-      const parsed = parseRoutineAction(action.arguments);
-      if (session.metadata?.kind === "conversation" && parsed.success && parsed.data.action.operation === "create" && parsed.data.action.schedule.type === "periodic") {
-        const schedule = parsed.data.action.schedule;
-        approvals.push({ id: routineApprovalId(action.turn_id, action.call_id), turnId: action.turn_id, tool: routineToolName,
-          server: "aicafe", message: `Add recurring routine “${schedule.name}”? Schedule: ${schedule.expression} (${schedule.timezone}). ${schedule.instructions}`,
-          arguments: schedule });
-      }
-    } else if (action.type === "function_call" && action.name === promptUserTool.name) {
-      const args = actionArguments(action.arguments);
-      promptActions.push({ callId: action.call_id, turnId: action.turn_id, ...(args ? { arguments: args } : {}) });
-    } else if (action.type !== "function_call" || action.name !== hostedTaskTool.name) unsupportedActions++;
+    } else if (action.type !== "function_call" || ![routineToolName, promptUserTool.name, hostedTaskTool.name].includes(action.name)) unsupportedActions++;
+    // The server answers manage_routine and run_hosted_task. A legacy blocking
+    // prompt_user is an owner request read from saved history (docs/owner-requests.md).
   }
-  const blocking = session.agent?.tools?.some(tool => tool.type === "function" && tool.name === promptUserTool.name && tool.async !== true);
-  return { approvals, unsupportedActions, ...(blocking || promptActions.length ? { promptActions } : {}) };
+  return { approvals, unsupportedActions };
 }
 
 const threadSummary = (session: AgentSession, employee: Employee): ConversationThread => ({
@@ -2212,15 +2202,13 @@ export class Workforce {
     return this.resolveRoutineAction(owner, employee_id, sessionId);
   }
 
-  private async resolveRoutineAction(owner: Owner, employeeId: string, sessionId: string, approvalId?: string, decision?: ApprovalDecision, note?: string) {
+  private async resolveRoutineAction(owner: Owner, employeeId: string, sessionId: string) {
     const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalLock(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
           || session.metadata.employee_id !== employeeId || !["conversation", "work"].includes(session.metadata.kind)) throw missing();
-      const pending = session.required_actions?.filter(action => action.type === "function_call" && action.name === routineToolName
-        && (!approvalId || routineApprovalId(action.turn_id, action.call_id) === approvalId)) ?? [];
-      if (approvalId && !pending.length) throw new AccessError(409, "This approval is no longer waiting.");
+      const pending = session.required_actions?.filter(action => action.type === "function_call" && action.name === routineToolName) ?? [];
       // Native action delivery can precede recording the standing session ID.
       // Retry only a positively reserved, dispatched standing-work successor;
       // never send its follow-up to the predecessor or a retired work session.
@@ -2239,43 +2227,28 @@ export class Workforce {
         if (call.type !== "function_call") continue;
         const parsed = parseRoutineAction(call.arguments);
         const action = parsed.success ? parsed.data.action : undefined;
-        const recurring = action?.operation === "create" && action.schedule.type === "periodic";
-        const ownerConversation = session.metadata.kind === "conversation" && session.metadata.requester === owner.userId;
-        if (approvalId && (!recurring || !ownerConversation || !employee.autonomous || !employee.work_session_id)) throw missing();
         const requestId = starterId(owner, "routine:" + session.id + ":" + call.turn_id + ":" + call.call_id);
         const send = (output: unknown) => this.withOwnerAuthority(connection, owner, async () => {
           await this.dispatchEmployee(connection, owner, employeeId);
-          await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(note ? { ...output as object, ownerNote: note } : output) },
+          await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
             this.digest("routine-result:" + requestId));
         });
-        if (!action || staleWork || !employee.autonomous || !employee.work_session_id || (recurring && !ownerConversation)) {
-          await send({ status: "rejected", reason: "Invalid or unauthorized routine action." });
+        if (!action || staleWork || !employee.autonomous || !employee.work_session_id) {
+          await send({ status: "rejected", reason: "Invalid or unauthorized routine action. Recurring routines are owner requests (request_routine)." });
           continue;
         }
-        if (recurring && !approvalId) continue; // native owner approval remains pending
         if (action.operation === "create") {
           const { instructions, ...schedule } = action.schedule;
-          if (recurring && decision !== "approve") {
-            // The existing receipt fences conflicting decisions after lost
-            // acknowledgements. A declined request is never dispatched.
-            const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId };
-            const digest = this.digest(JSON.stringify(["declined", schedule, instructions]));
-            const receipt = await this.store.workRequest(connection, request);
-            if (receipt ? receipt.recipient_id !== employeeId || receipt.input_digest !== digest || receipt.dispatched
-              : !await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
-            await send({ status: "declined" });
-          } else {
-            let routine: Automation;
-            try {
-              routine = await this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, undefined, true);
-            } catch (error) {
-              if (!(error instanceof RoutineRejected)) throw error;
-              // A definitive rejection released the request; never translate an ambiguous dispatch into failure.
-              await send({ status: "rejected", reason: error.message });
-              continue;
-            }
-            await send({ status: "created", routine });
+          let routine: Automation;
+          try {
+            routine = await this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, undefined, true);
+          } catch (error) {
+            if (!(error instanceof RoutineRejected)) throw error;
+            // A definitive rejection released the request; never translate an ambiguous dispatch into failure.
+            await send({ status: "rejected", reason: error.message });
+            continue;
           }
+          await send({ status: "created", routine });
           continue;
         }
         const standing = employee.work_session_id;
@@ -2320,6 +2293,58 @@ export class Workforce {
     return result;
   }
 
+  /** The owner's Add or Dismiss on an open `request_routine` owner request (docs/owner-requests.md).
+   * `openRequests` re-reads saved native history under the employee lock; browser data never supplies the schedule.
+   * The decision is the call's late native result, which resumes the employee. */
+  async decideRoutineRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision, note: string | undefined,
+    openRequests: () => Promise<OwnerPrompt[]>) {
+    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalLock(owner)] : employeeId, async connection => {
+      const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
+      const session = await this.agents.session(sessionId);
+      if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
+          || session.metadata.employee_id !== employeeId || session.metadata.kind !== "conversation"
+          || session.metadata.requester !== owner.userId || !employee.autonomous || !employee.work_session_id) throw missing();
+      const call = (await openRequests()).find(item => item.name === routineRequestToolName && routineApprovalId(item.turn_id, item.call_id) === approvalId);
+      const parsed = call && parseRoutineRequest(call.arguments);
+      if (!call || !parsed) throw new AccessError(409, "This routine request is no longer waiting.");
+      const requestId = starterId(owner, "routine:" + session.id + ":" + call.turn_id + ":" + call.call_id);
+      const send = (output: object) => this.withOwnerAuthority(connection, owner, async () => {
+        await this.dispatchEmployee(connection, owner, employeeId);
+        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(note ? { ...output, ownerNote: note } : output) },
+          this.digest("routine-result:" + requestId));
+      });
+      if (!parsed.success) {
+        await send({ status: "rejected", reason: "The requested routine schedule is invalid." });
+        return true;
+      }
+      const { instructions, ...schedule } = parsed.data.schedule;
+      if (decision !== "approve") {
+        // The existing receipt fences conflicting decisions after lost
+        // acknowledgements. A declined request is never dispatched.
+        const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId };
+        const digest = this.digest(JSON.stringify(["declined", schedule, instructions]));
+        const receipt = await this.store.workRequest(connection, request);
+        if (receipt ? receipt.recipient_id !== employeeId || receipt.input_digest !== digest || receipt.dispatched
+          : !await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
+        await send({ status: "declined" });
+        return true;
+      }
+      let routine: Automation;
+      try {
+        routine = await this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, undefined, true);
+      } catch (error) {
+        if (!(error instanceof RoutineRejected)) throw error;
+        // A definitive rejection released the request; never translate an ambiguous dispatch into failure.
+        await send({ status: "rejected", reason: error.message });
+        return true;
+      }
+      await send({ status: "created", routine });
+      return true;
+    });
+    if (result === undefined) throw conflict();
+    return result;
+  }
+
   /** Answers an employee's `prompt_user` call under the same authority as owner input. */
   submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
     return this.submitOwnerInput(owner, employeeId, () => this.agents.submitToolResult(sessionId, result));
@@ -2327,8 +2352,8 @@ export class Workforce {
 
   /** A routine approval is this app's own answer to a native function call, so the owner's note
    * travels in that result. Native MCP approvals carry a decision only. */
-  answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision, note?: string) {
-    if (requestId.startsWith("routine:")) return this.resolveRoutineAction(owner, employeeId, sessionId, requestId, decision, note);
+  async answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision, note?: string) {
+    if (requestId.startsWith("routine:")) throw new AccessError(409, "This routine request is answered from its conversation.");
     if (note) throw new AccessError(400, "This approval takes a decision only. Send your note as a message.");
     return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
@@ -2471,7 +2496,10 @@ export class Workforce {
     return { conversations: [...missing, ...conversations], nextCursor: page.hasNextPage() ? page.data.at(-1)?.id : undefined };
   }
 
-  async conversations(owner: Owner, signal?: AbortSignal) {
+  /** Lists the owner's conversations. `openRequests` reads each listed conversation's open owner requests
+   * inside the same authority window: the final owner and employee version check runs after those reads. */
+  async conversations(owner: Owner, signal?: AbortSignal,
+    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>) {
     const snapshot = await this.catalogSnapshot(owner);
     const { employees, pending } = snapshot;
     const indexed: AgentSession[] = [];
@@ -2489,8 +2517,7 @@ export class Workforce {
         status: session.status, createdAt: session.created_at, lastActiveAt: session.last_active_at,
         // Do not extend private action payloads to unindexed standing sessions
         // without the same requester scope as the authorized native catalog.
-        ...(session.required_actions !== undefined && this.catalogSession(owner, employee, session)
-          ? { ownerActions: requiredActions(session) } : {}),
+        ...(this.catalogSession(owner, employee, session) ? { ownerActions: { approvals: requiredActions(session).approvals } } : {}),
         ...(session.metadata.aicafe_hosted_parent ? { hostedParent: session.metadata.aicafe_hosted_parent } : {}),
       });
       const sessions = indexed.filter(session => this.catalogSession(owner, employee, session)).map(session => {
@@ -2517,6 +2544,21 @@ export class Workforce {
         }
       }
       catalog.push(...sessions);
+    }
+    if (openRequests) {
+      // Bounded concurrency over native reads; no database lock is held meanwhile.
+      const queue = catalog.filter(conversation => conversation.ownerActions);
+      await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
+        for (let conversation = queue.shift(); conversation; conversation = queue.shift()) {
+          // One unreadable history leaves only that conversation's requests unknown (full-history fallback and gap
+          // reporting handle it); cancellation still ends the read, and the final authority check still runs.
+          const requests = await openRequests(conversation).catch(() => {
+            signal?.throwIfAborted();
+            return undefined;
+          });
+          if (requests) conversation.ownerActions = { ...conversation.ownerActions!, requests };
+        }
+      }));
     }
     await this.finishCatalog(owner, snapshot, [...observed]);
     return catalog;
@@ -2804,7 +2846,7 @@ export class Workforce {
               destination = original.message_source_session_id;
             }
             if (!destination) throw new ToolFailure("This colleague has no existing working session.");
-            const input = "AI Cafe colleague message (not owner authorization):\n" + JSON.stringify({
+            const input = colleaguePrefix + JSON.stringify({
               from: { id:sender.id,name:sender.name,role:sender.role }, messageId:request.id,
               ...(replyTo ? {replyTo:replyTo.toLowerCase()} : {}), message:body,
             });
@@ -2873,7 +2915,7 @@ export function configuredWorkforce() {
   const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: false, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
+      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, defer_loading: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
         { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? routineFunctions : undefined }),
       store,
       grantSecret,

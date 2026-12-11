@@ -46,15 +46,28 @@ const said = (id: string, text: string) => ({
 const historyOf = (...items: ConversationHistory["items"]): ConversationHistory => ({ status: "in_progress", activeTurnId: "t1", artifacts: [], items });
 const open = (history: ConversationHistory) => pendingItems("conv", "e1", history).map(displayedCallId);
 
-it("keeps every decision open when the owner asks a question or says something unrelated", () => {
-  const history = historyOf(decision("supplier"), decision("campaign"),
-    said("u1", "How much will the supplier charge?"), said("u2", "Thanks, back in an hour."));
-  expect(open(history)).toEqual(["supplier", "campaign"]);
+const colleague = (id: string) => said(id, "AI Cafe colleague message (not owner authorization):\n{}");
+const chat = (...items: ConversationHistory["items"]): ConversationHistory => ({ ...historyOf(...items), kind: "conversation" });
+
+it("reads saved history when the catalog could not bound a conversation's open requests", () => {
+  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [] } };
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations: [c] as never[], employees, histories: {} };
+  expect(deriveDecisions(state).unchecked).toEqual(["c1"]);
+  const saved = { ...state, histories: { c1: { history: historyOf(decision("old-request")) } } };
+  expect(deriveDecisions(saved).actionable.map(displayedCallId)).toEqual(["old-request"]);
+  expect(deriveDecisions(saved).unchecked).toEqual([]);
 });
 
-it("drops a question from the pending list when its provider turn ends", () => {
-  const closed = { ...historyOf(decision("expired")), status: "idle" as const, activeTurnId: undefined };
-  expect(open(closed)).toEqual([]);
+it("keeps owner requests open after their turn ends and while colleagues write", () => {
+  const ended = { ...chat(decision("supplier"), decision("campaign"), colleague("c1")), status: "idle" as const, activeTurnId: undefined };
+  expect(open(ended)).toEqual(["supplier", "campaign"]);
+});
+
+it("closes owner requests only when the owner writes again in that conversation", () => {
+  expect(open(chat(decision("supplier"), said("u1", "Actually, use the usual supplier.")))).toEqual([]);
+  expect(open(chat(said("u1", "Earlier message"), decision("supplier")))).toEqual(["supplier"]);
+  // A work session has no owner chat to supersede its requests.
+  expect(open({ ...historyOf(decision("supplier"), said("u1", "Standing work")), kind: "work" })).toEqual(["supplier"]);
 });
 
 it("settles a decision only with its own native result", () => {
@@ -307,13 +320,6 @@ it("retains the existing team when native standing-work initialization is reject
   expect(read.catalog).toBe("confirmed");
 });
 
-it("uses exact provider pending calls for blocking owner decisions, not active turn guesses", () => {
-  const h: ConversationHistory = { ...historyOf(decision("a"), decision("b")), status: "requires_action", promptActions: [{ callId: "b", turnId: "t1" }] };
-  expect(open(h)).toEqual(["b"]);
-  expect(open({ ...h, promptActions: [{ callId: "b", turnId: "other" }] })).toEqual([]);
-  expect(open({ ...h, promptActions: [] })).toEqual([]);
-});
-
 it("reuses selected native evidence and never reads a competing transcript while attached", async () => {
   const api = fixture();
   const cache = new HistoryCache();
@@ -329,53 +335,22 @@ it("reuses selected native evidence and never reads a competing transcript while
   expect(cache.needsRead("c1", 1)).toBe(true);
 });
 
-it("uses native required-action arguments before history indexing, and settles only the exact native call", () => {
-  const action = { callId: "new", turnId: "t1", arguments: question };
-  const waiting: ConversationHistory = { status: "requires_action", artifacts: [], items: [], promptActions: [action] };
-  expect(open(waiting)).toEqual(["new"]);
-  expect(pendingItems("c1", "e1", waiting)[0]).toMatchObject({ call: { call_id: "new", turn_id: "t1", arguments: question } });
-  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations: conversations.slice(0, 1), employees,
-    histories: { c1: { history: waiting } } };
-  expect(decisionSummary(deriveDecisions(state), "confirmed", 1)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
-  expect(open({ ...waiting, items: [decision("new"), { ...decision("new", "unrelated"), turn_id: "other" }] })).toEqual(["new"]);
-  expect(open({ ...waiting, items: [decision("new", "answered")] })).toEqual([]);
-  expect(open({ ...waiting, status: "idle", promptActions: [] })).toEqual([]);
-  expect(open({ ...waiting, status: "failed", promptActions: [] })).toEqual([]);
-  const missing = { ...state, histories: { c1: { history: { ...waiting, promptActions: [{ callId: "new", turnId: "t1" }] } } } };
-  expect(decisionSummary(deriveDecisions(missing), "confirmed", 1)).toEqual({ kind: "incomplete" });
-});
-
-it("refreshes changed or waiting native status even when the catalog timestamp does not advance, never beside an attached stream", () => {
-  const cache = new HistoryCache();
-  const idle: ConversationHistory = { status: "idle", items: [], artifacts: [], promptActions: [] };
-  cache.commit("c1", cache.begin(), 1, idle);
-  expect(cache.needsRead("c1", 1, "idle")).toBe(false);
-  expect(cache.needsRead("c1", 1, "requires_action")).toBe(true);
-  const waiting = { ...idle, status: "requires_action" as const, promptActions: [{ callId: "new", turnId: "t1", arguments: question }] };
-  cache.observeNative("c1", waiting);
-  expect(cache.needsRead("c1", 1, "requires_action")).toBe(false);
-  expect(cache.releaseNative("c1")).toBe(true);
-  expect(cache.needsRead("c1", 1, "requires_action")).toBe(true);
-  cache.commit("c1", cache.begin(), 1, waiting);
-  expect(cache.needsRead("c1", 1, "idle")).toBe(true);
-});
-
 it("uses native catalog actions without rereading history at the same timestamp and defers to an attached stream", async () => {
   const api = fixture();
   const cache = new HistoryCache();
-  const saved: ConversationHistory = { status: "requires_action", items: [], artifacts: [], promptActions: [] };
+  const saved: ConversationHistory = { status: "idle", items: [], artifacts: [] };
   cache.commit("c1", cache.begin(), 1, saved);
-  let action = { callId: "first", turnId: "t1", arguments: question };
+  let action = decision("first");
   let reads = 0;
   const request = (async (path: string) => {
     if (path === "/api/managed-conversations") return { conversations: [{ id: "c1", employee: { id: "e1" }, lastActiveAt: 1,
-      status: "requires_action", ownerActions: { approvals: [], promptActions: [action] } }] };
+      status: "idle", ownerActions: { approvals: [], requests: [action] } }] };
     if (path.includes("managed-conversations/")) { reads++; return saved; }
     return (api.request as Parameters<typeof readWorkspace>[0])(path);
   }) as Parameters<typeof readWorkspace>[0];
   const initial = await readWorkspace(request, cache);
   expect(told(initial, cache)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
-  action = { ...action, callId: "second" };
+  action = decision("second");
   const updated = await readWorkspace(request, cache);
   expect(deriveDecisions({ ...updated, histories: cache.snapshot() }).actionable.map(displayedCallId)).toEqual(["second"]);
   cache.observeNative("c1", { ...saved, status: "idle" });
@@ -385,13 +360,10 @@ it("uses native catalog actions without rereading history at the same timestamp 
 });
 
 it("scopes owner acknowledgement and React row identity to the native conversation, turn and call", () => {
-  const waiting: ConversationHistory = { status: "requires_action", artifacts: [], items: [], promptActions: [
-    { callId: "same", turnId: "t1", arguments: question },
-    { callId: "same", turnId: "t2", arguments: question },
-  ] };
+  const waiting: ConversationHistory = { status: "idle", artifacts: [], items: [decision("same"), { ...decision("same"), id: "same-2", turn_id: "t2" }] };
   const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations, employees: [
     { id: "e1", state: "active" }, { id: "e2", state: "active" },
-  ] as never[], histories: { c1: { history: waiting }, c2: { history: { ...waiting, promptActions: waiting.promptActions!.slice(0, 1) } } } };
+  ] as never[], histories: { c1: { history: waiting }, c2: { history: { ...waiting, items: waiting.items.slice(0, 1) } } } };
   const pending = deriveDecisions(state).actionable;
   expect(new Set(pending.map(pendingKey)).size).toBe(3);
   const remaining = deriveDecisions(state, new Set([pendingKey(pending[0])])).actionable;
@@ -399,7 +371,7 @@ it("scopes owner acknowledgement and React row identity to the native conversati
 });
 
 it("does not make a confirmed native owner action depend on an unrelated saved-history read", () => {
-  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], promptActions: [{ callId: "new", turnId: "t1", arguments: question }] } };
+  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], requests: [decision("new")] } };
   const state = { catalog: "confirmed" as const, historyGaps: ["c1"], superseded: [], conversations: [c] as never[], employees, histories: {} };
   const decisions = deriveDecisions(state);
   expect(decisionSummary(decisions, "confirmed", 1)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
@@ -408,14 +380,14 @@ it("does not make a confirmed native owner action depend on an unrelated saved-h
 });
 
 it("does not resurrect an accepted action when the saved result is newer than the catalog", () => {
-  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], promptActions: [{ callId: "a", turnId: "t1", arguments: question }] } };
+  const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], requests: [decision("a")] } };
   const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations: [c] as never[], employees,
     histories: { c1: { history: historyOf(decision("a", "accepted")) } } };
   const key = pendingKey(deriveDecisions(state).actionable[0]);
   const acknowledged = new Set([key]);
   expect(reconciledAcknowledgements(state, acknowledged)).toBe(acknowledged);
   expect(deriveDecisions(state, acknowledged).actionable).toEqual([]);
-  const settled = { ...state, conversations: [{ ...c, ownerActions: { approvals: [], promptActions: [] } }] as never[] };
+  const settled = { ...state, conversations: [{ ...c, ownerActions: { approvals: [], requests: [] } }] as never[] };
   expect(reconciledAcknowledgements({ ...settled, catalog: "refreshing" }, acknowledged)).toBe(acknowledged);
   expect(reconciledAcknowledgements(settled, acknowledged).size).toBe(0);
   expect(deriveDecisions(settled).actionable).toEqual([]);

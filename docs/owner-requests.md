@@ -1,0 +1,51 @@
+# Owner requests: one lifecycle
+
+An **owner request** is any moment an employee needs the owner before it can continue:
+a question, missing information, a connection to set up, or a decision such as adding a recurring routine.
+
+## The rule
+
+An owner request is **open** from the moment the employee asks until one of these happens:
+
+1. **The owner answers or decides.** The answer is delivered to that employee as the result of its call, and
+   the employee resumes from there.
+2. **The owner sends a new message in the same chat.** The owner has moved on; the request is closed as skipped.
+
+Rule 2 applies to owner chats only. A standing-work thread also receives routine runs as session input, which
+cannot be told apart from an owner message, so a request raised there closes only with its own answer.
+
+Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
+a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:
+the question stays in the chat until the person deals with it.
+
+## Native capabilities used (no custom store)
+
+| Need | Native capability |
+| --- | --- |
+| Ask now, answer later | OpenAI Agents function tools with `async: true`: the agent continues without waiting. A `tool_result` submitted after the turn has ended is accepted and starts a new turn in which the agent uses the answer. Verified on 11 Dec 2026 against the production model (probe: ask, turn ended idle, answer submitted later, agent replied with the answer). |
+| What is open | Saved session history: a completed owner-request `function_call` with arguments and no result, not followed by an owner message in an owner chat. |
+| Rendering and answering | Assistant UI tool calls without a result render as waiting for the owner, with its tool UI callback writing the result. |
+| Platform approvals | MCP tool approvals and hosted-computer sign-in or website access are OpenAI `required_actions`. OpenAI keeps the turn waiting until they are answered, so they stay open by design. They have no async form and stay on the native approval path. |
+
+## Owner-request tools
+
+| Tool | Used for | Result the employee receives |
+| --- | --- | --- |
+| `prompt_user` (Assistant UI schema, async) | Questions, missing information, where something is kept, asking the owner to connect a system | The owner's answer |
+| `request_routine` (async, owner chats only) | Adding a recurring routine | `created` with the routine, `declined`, or `rejected` with a reason |
+
+`manage_routine` stays a blocking tool the server answers immediately: list, stop, reschedule and one-time
+follow-ups. Recurring creation is no longer part of it, because it needs the owner and therefore follows this lifecycle.
+
+## Where it lives in code
+
+- `openOwnerRequests` in `src/application/conversation-contract.ts` is the single rule. The thread, the Work page, the
+  conversation catalog and the reply routes all use it.
+- The catalog reports each conversation's open requests from the tail of its saved history, so the Work page does not
+  read every full history to find decisions.
+
+## Retired
+
+- "An unanswered prompt closes when its native turn ends." (turn-bound prompts)
+- Blocking `prompt_user` via `required_actions` and the separate `promptActions` projection.
+- Recurring creation inside `manage_routine` waiting as a blocking required action.

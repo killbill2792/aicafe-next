@@ -121,13 +121,13 @@ function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt
   if (!RenderPrompt) return null;
   // Assistant UI derives a result-less tool's status from its message. OpenAI
   // can finish this call's arguments while the surrounding turn is still running.
-  const status = closed || props.artifact === "prompt_ready" || props.artifact === "prompt_pending" ? { type: "complete" as const } : props.status;
+  const status = closed || props.artifact === "prompt_open" ? { type: "complete" as const } : props.status;
   const waiting = !closed && !disabled && props.result === undefined;
   const summary = closed ? "Question · Closed" : waiting ? "Question for you" : "Question · " + answerSummary(props.result);
   return <OwnerCard waiting={waiting} summary={summary}>
     {!closed && !disabled ? <>
       <RenderPrompt {...props} status={status} />
-      {(props.artifact === "prompt_pending" || props.artifact === "prompt_ready") && <OwnerReply answer={props.addResult} />}
+      {props.artifact === "prompt_open" && <OwnerReply answer={props.addResult} />}
     </> : <fieldset className="closed-prompt" disabled>
       <RenderPrompt {...props} status={status} />
       {closed && <p className="form-note">This question has closed.</p>}

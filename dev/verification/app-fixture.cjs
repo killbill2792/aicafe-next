@@ -228,7 +228,7 @@ function emulator() {
   const inputText = (messages) => messages.flatMap(message => message.content)
     .filter(part => part.type === "input_text").map(part => part.text).join("\n");
   // Assistant UI's generative UI tools: `present` runs on the business MCP server and returns at once; `prompt_user`
-  // is a native blocking function call whose result is the owner's answer.
+  // is a native async function call: the turn ends while it waits, and the owner's later answer starts a new turn.
   const present = (turn, tree) => ({
     type: "mcp_call", id: id("mcp"), turn_id: turn, server_label: "aicafe", name: "present", status: "completed",
     arguments: JSON.stringify(tree), output: "Shown to the owner.", error: null,
@@ -246,8 +246,10 @@ function emulator() {
     request: { type: "mcp_tool_call", server_label: "aicafe", ...request },
   } });
 
+  // An async function call never holds its turn: the provider ends the turn and accepts the result later.
+  const asyncCall = (s, item) => s.tools.some((tool) => tool.type === "function" && tool.name === item.name && tool.async);
   function openPrompt(s, turn) {
-    return s.items.some((item) => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && item.turn_id === turn
+    return s.items.some((item) => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn
       && !s.items.some((result) => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn));
   }
 
@@ -276,7 +278,7 @@ function emulator() {
     s.turns.at(-1).status = "in_progress";
     const finish = () => {
       if (openPrompt(s, turn)) {
-        s.required = s.items.filter(item => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
+        s.required = s.items.filter(item => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
         s.status = "requires_action"; s.turns.at(-1).status = "waiting";
         emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
         // The recorded provider could report idle while the root turn was waiting.
@@ -699,7 +701,7 @@ function emulator() {
           if (event.type === "agent.session.input.tool_result") {
             // The owner answered a `prompt_user` call: record its native result, then the employee continues.
             const call = s.items.find((item) => item.type === "function_call" && item.call_id === event.call_id && item.turn_id === event.turn_id);
-            if (!call || s.turns.at(-1)?.id !== event.turn_id || !["in_progress", "waiting"].includes(s.turns.at(-1)?.status)) {
+            if (!call || !asyncCall(s, call) && (s.turns.at(-1)?.id !== event.turn_id || !["in_progress", "waiting"].includes(s.turns.at(-1)?.status))) {
               return send(409, { error: { message: "No pending function call" } });
             }
             if (s.items.some((item) => item.type === "function_call_output" && item.call_id === event.call_id)) continue;

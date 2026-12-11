@@ -55,7 +55,7 @@ export function Work() {
   const unconfirmedRoutines = data.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused") && failed(data.routinesOf(e.id).certainty));
   const unchecked = data.decisions.unchecked.length;
   const notices = [
-    data.catalog === "unavailable" ? "Your team's work couldn't be loaded." : data.catalog === "stale" ? "Work couldn't be refreshed. This is the last known state." : "",
+    data.catalog === "unavailable" ? (data.failure ? "Your team's work couldn't be loaded." : "Loading your team's work…") : data.catalog === "stale" ? "Work couldn't be refreshed. This is the last known state." : "",
     !failed(data.catalog) && unchecked ? `${unchecked === 1 ? "1 conversation" : `${unchecked} conversations`} couldn't be checked for decisions.` : "",
     !failed(data.catalog) && unconfirmedRoutines.length ? `Routines for ${unconfirmedRoutines.map((e) => e.name).join(", ")} couldn't be confirmed; any that exist keep running.` : "",
   ].filter(Boolean);
