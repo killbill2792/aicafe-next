@@ -10,7 +10,7 @@ import { ownerPresentationObjective, presentationInstructions, presentationScope
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
-import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleReadTools, googleSessionTool, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
+import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, googleDraftView, isGoogleDraft, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import type { ApprovalDecision, ConversationApproval, ConversationHistory, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
@@ -162,7 +162,7 @@ export function requiredActions(session: AgentSession) {
       const args = actionArguments(action.request.arguments);
       approvals.push({ id: action.request_id, turnId: action.turn_id, tool: action.request.name,
         server: action.request.server_label, message: action.request.message,
-        ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
+        ...(args && (action.request.server_label === "aicafe" || isGoogleDraft(action.request.server_label, action.request.name)) ? { arguments: googleDraftView(args) } : {}),
       });
     } else if (action.type === "computer_use_approval_request") {
       const request = action.request;
@@ -1328,7 +1328,7 @@ export class Workforce {
     const vault = await this.verifiedGoogleVault(owner, vaultId);
     if (!vault || vault.metadata.state !== "connected" || vault.metadata.owner_version !== version)
       return { vaultId, tools: [] };
-    const products = googleReadTools((vault.metadata.scopes ?? "").split(/\s+/));
+    const products = googleTools((vault.metadata.scopes ?? "").split(/\s+/));
     if (!vault.metadata.google_sub || !vault.metadata.email || !products.length) throw conflict();
     const tools = [];
     for (const product of products) {
@@ -1395,7 +1395,7 @@ export class Workforce {
       if (await this.ownerVersion(connection, owner) !== version) throw conflict();
     });
     return { state: "connected", account: vault.metadata.email,
-      services: googleReadTools(vault.metadata.scopes.split(/\s+/)).filter(p => binding.tools.some(t => t.server_label === p.serverLabel)).map(p => p.service) };
+      services: googleTools(vault.metadata.scopes.split(/\s+/)).filter(p => binding.tools.some(t => t.server_label === p.serverLabel)).map(p => p.service) };
   }
 
   // Provider identity is derived on the server. Stable owner reference permits

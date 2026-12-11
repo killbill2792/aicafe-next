@@ -479,7 +479,7 @@ function Connections({google,instagram}:{google:ExternalConnection;instagram:Ext
   const row=({provider,connection}:typeof external[number])=>{
     const state=connection.summary?.state;
     const status=connection.busy?"Checking":state==="connected"?"Connected":state==="linked"?"Linked":state==="needs-reconnect"?"Reconnect":state==="unavailable"?"Not set up":state==="disconnecting"?"Disconnecting":state==="connecting"?(provider==="google"?"Connect":"Continue"):state==="disconnected"?"Connect":"Retry";
-    return <ConnectionRow key={provider} id={provider} title={connectionNames[provider]} description={externalDescription(provider,connection)+(provider==="google"?" · read only":"")}
+    return <ConnectionRow key={provider} id={provider} title={connectionNames[provider]} description={externalDescription(provider,connection)+(provider==="google"?" · reads, drafts email":"")}
       mark={provider+"-mark"} status={status} connected={state==="connected"} busy={connection.busy} using={connection.summary && "sessionsPending" in connection.summary && connection.summary.sessionsPending?undefined:using}
       onClick={()=>status==="Connect"?void connection.change(false):nav.openPanel({kind:"connection",id:provider})}/>;
   };

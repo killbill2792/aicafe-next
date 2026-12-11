@@ -243,6 +243,31 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
   });
 }
 
+// Google's Gmail server drafts but never sends: the email reads as an email, and an approved draft opens in Gmail to send.
+test("an employee's Gmail draft shows as the email and is saved only after the owner approves it", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await page.getByRole("textbox", { name: /Message Luna/ }).fill("Email supplier@example.test that we can meet at 8 pm tomorrow.");
+  await page.getByRole("button", { name: /^Send(?: direction)?$/ }).click();
+  const card = page.locator(".email-draft").last();
+  const save = card.getByRole("button", { name: "Save to Gmail drafts", exact: true });
+  await expect(save).toBeVisible({ timeout: 20_000 });
+  await expect(card).toContainText("Meeting tomorrow");
+  await expect(card).toContainText("supplier@example.test");
+  await expect(card).toContainText("We can meet at 8 pm tomorrow.");
+  await expect(card.getByRole("button", { name: "Discard", exact: true })).toBeVisible();
+  await expect(card).not.toContainText("includeSignature");
+  await capture(page, "gmail-draft-card", testInfo);
+  const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
+  await save.click();
+  expect((await receipt).request().postDataJSON()).toMatchObject({ decision: "approve" });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Saved in your Gmail drafts.", { timeout: 20_000 });
+  const open = page.getByRole("link", { name: "Open in Gmail to send" }).last();
+  await expect(open).toHaveAttribute("href", "https://mail.google.com/mail/u/0/#drafts?compose=r-fixture");
+  await expect(page.getByRole("button", { name: "Save to Gmail drafts", exact: true })).toHaveCount(0);
+});
+
 test("a recurring native required action creates a routine only after Add; Dismiss has no effect", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);

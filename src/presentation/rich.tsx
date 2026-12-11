@@ -3,7 +3,8 @@
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
 import { Component, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
-import { Monitor } from "lucide-react";
+import { Mail, Monitor } from "lucide-react";
+import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { styledGenerativeUILibrary } from "./assistant-ui/elements/generative-ui";
@@ -177,6 +178,29 @@ function ComputerActivityLink() {
   return <button type="button" className="chip-btn" disabled={!id} onClick={() => { if (id) openPanel({ kind: "computer", conversationId: id }); }}><Monitor size={16} />View computer activity</button>;
 }
 
+/** A Gmail draft, shown with the upstream approval card. Google's Gmail server drafts but never sends:
+ * the owner approves the draft into their Gmail and sends it there. */
+const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval, status, isError }) => {
+  const draft = (args ?? {}) as { to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; attachments?: { filename?: string | null }[] };
+  const saved = result && typeof result === "object" ? result as { viewUrl?: string } : undefined;
+  const waiting = !!approval && approval.approved === undefined && !approval.resolution;
+  const list = (value?: string[]) => (value ?? []).join(", ");
+  const details = [["To", list(draft.to)], ["Cc", list(draft.cc)], ["Bcc", list(draft.bcc)],
+    ["Attached", (draft.attachments ?? []).map(file => file.filename ?? "file").join(", ")]]
+    .filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
+  const state = waiting ? "request" : approval?.approved === false || isError ? "denied" : status.type === "running" ? "running" : "done";
+  return <div className="aui-kit email-draft">
+    <ApprovalCard state={state} title={draft.subject || "(no subject)"} subtitle="Email draft" details={details}
+      description={draft.body} icon={<Mail size={16} />}
+      allowOnceLabel="Save to Gmail drafts" denyLabel="Discard"
+      statusLabel={isError ? "Gmail did not save this draft." : approval?.approved === false ? "Discarded." : saved?.viewUrl ? "Saved in your Gmail drafts." : undefined}
+      onAllowOnce={waiting ? () => void respondToApproval({ approved: true }) : undefined}
+      onDeny={waiting ? () => void respondToApproval({ approved: false }) : undefined} />
+    {saved?.viewUrl?.startsWith("https://mail.google.com/") &&
+      <a className="chip-btn" href={saved.viewUrl} target="_blank" rel="noreferrer">Open in Gmail to send</a>}
+  </div>;
+};
+
 /** Assistant UI's backend and generative UI renderers, registered once by native tool name. */
 export const generativeToolkit = defineToolkit({
   // Presented UI is an answer in its own right, so it renders on its own surface, not inside the working steps.
@@ -200,4 +224,6 @@ export const generativeToolkit = defineToolkit({
   render_chart: chartEntry,
   present: presentEntry,
   prompt_user: { ...promptUser, render: OwnerPrompt },
+  "google_gmail/create_draft": { type: "backend", display: "standalone", render: EmailDraft },
+  "google_gmail/update_draft": { type: "backend", display: "standalone", render: EmailDraft },
 });

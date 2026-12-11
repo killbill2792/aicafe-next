@@ -5,6 +5,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { presentTool } from "./generative-ui";
+import { googleDraftView, isGoogleDraft } from "../integration/google-workspace";
 import { pendingPrompt, pendingPreview, isBrowserPresentationTool } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
@@ -90,9 +91,10 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
   switch (item.type) {
     case "mcp_call": {
       const { name, server_label } = item;
-      if (server_label !== "aicafe") return { ...native, name, server_label, failed: item.error != null };
-      const args = object(parsed(item.arguments));
-      const legacy = name === presentTool.name && legacyPresentation.safeParse(args);
+      // Other providers' content stays with the provider; a Gmail draft is shown because the owner sends it.
+      if (server_label !== "aicafe" && !isGoogleDraft(server_label, name)) return { ...native, name, server_label, failed: item.error != null };
+      const args = isGoogleDraft(server_label, name) ? googleDraftView(object(parsed(item.arguments))) : object(parsed(item.arguments));
+      const legacy = server_label === "aicafe" && name === presentTool.name && legacyPresentation.safeParse(args);
       if (legacy && legacy.success) {
         return { id: item.id, type: "message", role: "assistant", turn_id: item.turn_id, phase: "final_answer", status: "completed",
           content: [{ type: "output_text", text: legacy.data.fallback }] };

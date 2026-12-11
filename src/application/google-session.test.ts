@@ -4,8 +4,8 @@ import { ManagedAgents } from "../ai/managed-agents";
 
 
 it("updates the existing session's Google MCP and vault references without replacing other tools", async () => {
-  const { googleReadTools, googleScopes, googleSessionTool, googleEndpoints } = await import("../integration/google-workspace");
-  const tools = googleReadTools(googleScopes).map(p => googleSessionTool(p, "credential-" + p.service));
+  const { googleTools, googleScopes, googleSessionTool, googleEndpoints } = await import("../integration/google-workspace");
+  const tools = googleTools(googleScopes).map(p => googleSessionTool(p, "credential-" + p.service));
   const native = { id: "session-1", status: "idle", vault_ids: ["business-vault"], agent: { tools: [
     { type: "mcp", server_label: "aicafe", credential_id: "business-credential", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
     { type: "memory", store_id: "memory-1" }, { type: "history", store_id: "history-1" },
@@ -36,8 +36,8 @@ it("updates the existing session's Google MCP and vault references without repla
 
 
 it("round-trips only the confirmed Google grant through model, learning and document updates", async () => {
-  const { googleReadTools, googleScopes, googleSessionTool } = await import("../integration/google-workspace");
-  const external = { vaultId: "google-vault", tools: googleReadTools(googleScopes).map(p => googleSessionTool(p, "credential-" + p.service)) };
+  const { googleTools, googleScopes, googleSessionTool } = await import("../integration/google-workspace");
+  const external = { vaultId: "google-vault", tools: googleTools(googleScopes).map(p => googleSessionTool(p, "credential-" + p.service)) };
   const scope = { header: "x-test-binding", value: "signed-receipt", external };
   let native: any = { id: "session-1", status: "idle", vault_ids: ["business-vault", external.vaultId], metadata: {},
     agent: { model: "old-model", tools: [{ type: "mcp", server_label: "aicafe", credential_id: "business-credential",
@@ -76,8 +76,8 @@ it("round-trips only the confirmed Google grant through model, learning and docu
 
 
 it("uses one native session update for Google Vault and encrypted Composio headers, preserving history on either disconnect",async()=>{
-  const {googleReadTools,googleScopes,googleSessionTool,googleEndpoints}=await import("../integration/google-workspace");
-  const google=googleReadTools(googleScopes).map(p=>googleSessionTool(p,"credential-"+p.service));
+  const {googleTools,googleScopes,googleSessionTool,googleEndpoints}=await import("../integration/google-workspace");
+  const google=googleTools(googleScopes).map(p=>googleSessionTool(p,"credential-"+p.service));
   const endpoint="https://app.composio.dev/tool_router/v3/trs_test/mcp";
   const instagram={type:"mcp" as const,server_label:"composio_instagram",connection_origin:"service" as const,
     transport:{type:"http" as const,server_url:endpoint,headers:{"x-api-key":"fixture-key"}},

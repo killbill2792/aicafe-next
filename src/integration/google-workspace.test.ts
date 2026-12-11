@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { googleScopes, googleReadTools, googleCredentialParams, googleSessionTool, startGoogleConsent, exchangeGoogleConsent } from "./google-workspace";
+import { googleDraftTools, googleDraftView, googleScopes, googleTools, googleCredentialParams, googleSessionTool, startGoogleConsent, exchangeGoogleConsent } from "./google-workspace";
 
 const config = { clientId: "test-client", clientSecret: "test-secret", redirectUri: "https://cafe.test/google" };
 const metadata = {
@@ -47,7 +47,7 @@ describe("single Google account native MCP grant", () => {
     expect(authorizationUrl.searchParams.get("scope")?.split(" ")).toEqual([...googleScopes]);
     expect(authorizationUrl.searchParams.get("access_type")).toBe("offline");
     expect(authorizationUrl.searchParams.has("client_secret")).toBe(false);
-    expect(googleReadTools(googleScopes).map(x => x.service)).toEqual(["gmail", "drive", "calendar", "sheets", "docs"]);
+    expect(googleTools(googleScopes).map(x => x.service)).toEqual(["gmail", "drive", "calendar", "sheets", "docs"]);
   });
   it("passes the one verified provider grant into native endpoint-specific Vault credentials", async () => {
     const grant = await exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer, provider());
@@ -66,14 +66,21 @@ describe("single Google account native MCP grant", () => {
       expect(JSON.stringify(tool)).not.toContain("test-secret");
       expect(JSON.stringify(tool)).not.toContain("test-access");
       expect(JSON.stringify(tool)).not.toContain("test-refresh");
-      expect(tool.allowed_tools?.every(name => !/create|update|send|delete|write|edit|share/.test(name))).toBe(true);
+      // The only write is a Gmail draft; nothing sends, deletes, edits files or shares.
+      expect(tool.allowed_tools?.every(name => googleDraftTools.includes(name) || !/create|update|send|delete|trash|write|edit|share|label|filter|spam/.test(name))).toBe(true);
+      expect(tool.allowed_tools?.some(name => name.includes("send"))).toBe(false);
     }
   });
   it("exposes only what Google actually granted, including independent Calendar permissions", async () => {
-    const partial = googleScopes.filter(x => !x.endsWith("gmail.readonly") && !x.endsWith("calendar.events.readonly"));
+    const partial = googleScopes.filter(x => !x.startsWith("https://www.googleapis.com/auth/gmail.") && !x.endsWith("calendar.events.readonly"));
     const grant = await exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer, provider({ ...token, scope: partial.join(" ") }));
-    expect(googleReadTools(grant.scopes).map(x => x.service)).toEqual(["drive", "calendar", "sheets", "docs"]);
-    expect(googleReadTools(grant.scopes).find(x => x.service === "calendar")?.names).toEqual(["list_calendars"]);
+    expect(googleTools(grant.scopes).map(x => x.service)).toEqual(["drive", "calendar", "sheets", "docs"]);
+    expect(googleTools(grant.scopes).find(x => x.service === "calendar")?.names).toEqual(["list_calendars"]);
+    // Reading mail and drafting mail are separate Google permissions; an owner may grant either.
+    const readOnly = googleScopes.filter(x => !x.endsWith("gmail.compose"));
+    expect(googleTools(readOnly).find(x => x.service === "gmail")?.names).toEqual(["search_threads", "get_thread", "get_message"]);
+    const draftOnly = googleScopes.filter(x => !x.endsWith("gmail.readonly"));
+    expect(googleTools(draftOnly).find(x => x.service === "gmail")?.names).toEqual(["create_draft", "update_draft", "list_drafts", "get_draft"]);
   });
   it.each([
     { ...token, scope: "" },
@@ -98,6 +105,14 @@ describe("single Google account native MCP grant", () => {
   it("rejects unverified account identity and an insecure redirect", async () => {
     await expect(exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer, provider(token, { ...account, email_verified: false }))).rejects.toThrow("account identity");
     await expect(startGoogleConsent({ ...config, redirectUri: "http://cafe.test/google" }, "owner-state", provider())).rejects.toThrow("not configured");
-    expect(() => googleSessionTool(googleReadTools(googleScopes)[0], "")).toThrow("not been confirmed");
+    expect(() => googleSessionTool(googleTools(googleScopes)[0], "")).toThrow("not been confirmed");
+  });
+});
+
+describe("Gmail drafts the owner sends", () => {
+  it("shows attachment names, never their encoded content", () => {
+    expect(googleDraftView({ to: ["a@example.test"], attachments: [{ filename: "invoice.pdf", content: "JVBERi0x" }] }))
+      .toEqual({ to: ["a@example.test"], attachments: [{ filename: "invoice.pdf" }] });
+    expect(googleDraftView(undefined)).toBeUndefined();
   });
 });
