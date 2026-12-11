@@ -144,32 +144,41 @@ export class WorkforceStore {
     this.pool = postgresPool(transactionUrl, "transaction");
     const sessionUrl = workforceSessionUrl(connectionString);
     // Keep long-lived advisory locks isolated from ordinary short operations.
-    this.lockPool = transactionUrl === sessionUrl && process.env.VERCEL !== "1" ? this.pool : postgresPool(sessionUrl, "session");
+    this.lockPool = postgresPool(sessionUrl, "session");
   }
 
   async close() {
-    await Promise.all([this.pool.end(), ...(this.lockPool === this.pool ? [] : [this.lockPool.end()])]);
+    await Promise.all([this.pool.end(), this.lockPool.end()]);
   }
 
-  async lock<T>(id: string | readonly string[], run: (connection: PoolClient) => Promise<T>): Promise<T | undefined> {
+  /** Runs `run` holding PostgreSQL session advisory locks on `id`. Pass `held`, the connection of an
+   * enclosing lock, to take a nested lock on that same session: advisory locks are re-entrant per session,
+   * so nesting needs no second pinned connection (the managed session pool holds one per instance). */
+  async lock<T>(id: string | readonly string[], run: (connection: PoolClient) => Promise<T>, held?: PoolClient): Promise<T | undefined> {
     // Session advisory locks must never travel through transaction pooling.
-    const connection = await this.lockPool.connect();
+    const connection = held ?? await this.lockPool.connect();
+    const keys = [...new Set((typeof id === "string" ? [id] : id).map((value) => value.toLowerCase()))].sort()
+      .map((key) => `aicafe-workforce:${key}`);
+    const acquired: string[] = [];
     try {
-      const keys = typeof id === "string" ? [id] : id;
-      for (const key of [...new Set(keys.map((value) => value.toLowerCase()))].sort()) {
+      for (const key of keys) {
         const lock = await connection.query<{ acquired: boolean }>(
-          "select pg_try_advisory_lock(hashtextextended($1, 0)) as acquired",
-          [`aicafe-workforce:${key}`],
-        );
+          "select pg_try_advisory_lock(hashtextextended($1, 0)) as acquired", [key]);
         if (!lock.rows[0].acquired) return;
+        acquired.push(key);
       }
       return await run(connection);
     } finally {
-      // Release native session locks before returning; socket close alone can leave a short
-      // race before PostgreSQL observes disconnect. Destroy the connection as a fallback.
-      try { await connection.query("select pg_advisory_unlock_all()"); }
-      catch { /* A broken connection is discarded; PostgreSQL releases its session locks. */ }
-      finally { connection.release(true); }
+      if (held) {
+        // Release only this nesting level; the enclosing lock still holds its own keys.
+        for (const key of acquired.reverse()) await held.query("select pg_advisory_unlock(hashtextextended($1, 0))", [key]);
+      } else {
+        // Release native session locks before returning; socket close alone can leave a short
+        // race before PostgreSQL observes disconnect. Destroy the connection as a fallback.
+        try { await connection.query("select pg_advisory_unlock_all()"); }
+        catch { /* A broken connection is discarded; PostgreSQL releases its session locks. */ }
+        finally { connection.release(true); }
+      }
     }
   }
 

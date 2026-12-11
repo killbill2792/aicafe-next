@@ -14772,6 +14772,93 @@
           "after": "fe493f854e5d2ac18d8c13220240d8540c42bab56fe5a4b0df0542ba1d8a16df"
         }
       ]
+    },
+    {
+      "id": "nested-advisory-lock-on-held-session-dec11e",
+      "title": "Nested workforce advisory locks reuse the enclosing lock's PostgreSQL session; tests use production's one-connection session pool",
+      "owner": "business",
+      "necessity": "In production, Google disconnect timed out on every attempt and left the connection stuck in 'revoking'. Connect, disconnect and Instagram reconciliation hold the external lock and then lock each employee; the Vercel session pool has one connection per instance, so the nested lock waited 10s for a second connection that never frees. Tests shared one large pool and could not see it.",
+      "capabilities": [
+        "business-mcp",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL session advisory locks (re-entrant per session)",
+          "reference": "https://www.postgresql.org/docs/16/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS",
+          "result": "Used: a lock held by a session can be taken again by that session and is released one level per unlock, so a nested lock runs on the held connection and releases only its own keys."
+        },
+        {
+          "name": "Raise the managed session pool size (node-postgres Pool max)",
+          "reference": "https://node-postgres.com/apis/pool",
+          "result": "Not used: it would pin another backend per instance and only move the limit; deeper nesting would still wait on itself."
+        }
+      ],
+      "ownership": "Business store owns lock acquisition and release; application passes the held connection where it nests.",
+      "replacementImpact": "store.lock gains an optional held connection; reconcileExternalSessions takes it from its four callers. The session pool is now separate with one connection in every environment (the VERCEL-only special case is removed), so tests hold locks exactly as production. Two tests that simulated another instance by nesting store.lock now hold the lock from a separate database session.",
+      "authorization": "Owner directive in session: take full responsibility for making the intelligence layer and Gmail drafts work live in production; fix root causes, not patches.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Nested lock reuses the outer connection and releases only its own keys; the Google connect/disconnect test hangs without the fix under the one-connection pool and passes with it."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Full owner browser suite passes with the production-like lock pool."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "3a48fd16728de69162f5ca406617e30f097f7b176c75f9eb4c4bd990f3129526",
+          "after": "fa0db9871c4a2134d064e686ac23e74b6830c827f38f7aca0b730ced1dc7b0da"
+        },
+        {
+          "id": "artifact:src/business/postgres-connection.ts",
+          "before": "df12d558d05b663387822c08615ac151367af057baa6fa6e0bb303a6fe8231e0",
+          "after": "ce23afe70eae40aa22fc56b41245f9ded155d26c234c3344fd145fb4fab0b974"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "41d54ecf01b99a24c4312a228a139ecd55f860f6e0c64da0fde5b0d3a985ebd5",
+          "after": "53effdddb1f9dce99f1ed5df12961b4ef98513fbf335f61800b2c7f5667f7fe2"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "62e29f66190a4e0cf74df58afd0700a45e24bcb71cf6e944a35b3d4faddb6ccf",
+          "after": "e6345e9fc4e26305432e269bc81143835a3433070b6da6b65dba48f649d8c204"
+        },
+        {
+          "id": "runtime-env:business:VERCEL",
+          "before": "d78550d4859db7e8cbcad9737e8dda374a279006c8acdd3e62382f7582948cd2",
+          "after": "de180aa86c28fe39bcedee60a8c26fdbdc130a7659900c5022b2a61bd69922ec"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "a66f5c3ed1daa6b61916c70a79d8f255d6181261e87246a991f32082991eab6a",
+          "after": "108517d11789e7a5a579b3a753780824e0c88ef3df4a0d1b4ebb82065d06f575"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec11e",
+      "title": "Supporting change for the Dec 11 nested lock fix: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 nested lock fix decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "c2c976853779d8159ad6e856982abc8b4e135e96165b6536259cc2de37a97d1a",
+          "after": "55637bfc4429f6e84a7b35a6928e54c3e4e29a34d30aa8082cae958331be87bd"
+        }
+      ]
     }
   ]
 }

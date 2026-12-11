@@ -954,6 +954,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     }
   });
 
+  it("nests a lock on the enclosing lock's session and releases only the nested keys", async () => {
+    // Production allows one pinned session connection per instance, so a nested lock must not ask for another.
+    const contended = async (key: string) => (await admin.query<{ held: boolean }>(
+      "select not pg_try_advisory_lock(hashtextextended($1, 0)) as held", [`aicafe-workforce:${key}`])).rows[0].held;
+    const release = (key: string) => admin.query("select pg_advisory_unlock(hashtextextended($1, 0))", [`aicafe-workforce:${key}`]);
+    expect(await store.lock("nest-outer", async outer => {
+      expect(await store.lock(["nest-inner", "nest-outer"], async inner => {
+        expect(inner).toBe(outer);
+        return contended("nest-inner");
+      }, outer)).toBe(true);
+      // The nested level released its own keys; the enclosing lock still holds the outer key.
+      const innerFree = !await contended("nest-inner");
+      if (innerFree) await release("nest-inner");
+      expect(innerFree).toBe(true);
+      return contended("nest-outer");
+    })).toBe(true);
+    expect(await contended("nest-outer")).toBe(false);
+    await release("nest-outer");
+  });
+
   it("initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes", async () => {
     const principal = { businessId, userId: "12345678-1234-4234-8234-123456789abc" };
     const existingPrincipal = { businessId, userId: "12345678-1234-4234-8234-123456789abd" };
@@ -1335,11 +1355,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
       expect(igStatus).toBe("ACTIVE");
       await admin.query("delete from public.memberships where business_id=$1 and user_id=$2",[principal.businessId,principal.userId]);
-      await store.lock(id, async () => {
+      // Another instance holds the employee's lock: a separate PostgreSQL session, as in production.
+      const held = `aicafe-workforce:${id.toLowerCase()}`;
+      await admin.query("select pg_advisory_lock(hashtextextended($1, 0))", [held]);
+      try {
         expect(await workforce.stopRevokedOwner(principal)).toBe(false);
         expect(igStatus).toBe("REVOKED");
         expect(igRuntime).toBe(true); // Retained until native detachment settles.
-      });
+      } finally { await admin.query("select pg_advisory_unlock(hashtextextended($1, 0))", [held]); }
     } finally { vi.unstubAllGlobals(); }
   });
 
@@ -2771,7 +2794,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const receipt = String((await admin.query("select msg_id from pgmq.q_aicafe_membership_revocations")).rows[0].msg_id);
       await store.acknowledgeMembershipRevocation(owner, receipt);
       expect(await count()).toBe(1);
-      await store.lock(id, async () => expect((await send(headers)).status).toBe(503));
+      // Another instance holds the employee's lock: a separate PostgreSQL session, as in production.
+      const held = `aicafe-workforce:${id.toLowerCase()}`;
+      await admin.query("select pg_advisory_lock(hashtextextended($1, 0))", [held]);
+      try { expect((await send(headers)).status).toBe(503); }
+      finally { await admin.query("select pg_advisory_unlock(hashtextextended($1, 0))", [held]); }
       expect(session.status).toBe("in_progress");
       expect(await count()).toBe(1);
       expect(await store.claimMembershipRevocations()).toEqual([]);
