@@ -173,6 +173,8 @@ const taskAwareGroupBy = (
   part: Parameters<typeof messageGroupBy>[0],
   context?: Parameters<typeof messageGroupBy>[1],
 ): readonly ThreadGroupKey[] => {
+  // What waits on the owner is standalone, as Assistant UI places human tools: never inside the steps group.
+  if (part.type === "tool-call" && part.approval != null) return [];
   const path = messageGroupBy(part, context);
   return part.type === "tool-call" &&
     part.messages !== undefined &&

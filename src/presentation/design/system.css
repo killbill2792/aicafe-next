@@ -789,3 +789,7 @@ fieldset.plain:disabled{opacity:.6}
 .email-draft [data-slot="approval-card"] > p { order: 2; white-space: pre-wrap; color: var(--fg); font-size: 14px; }
 .email-draft [data-slot="approval-card"] > div:last-child { order: 3; }
 .email-open { display: inline-flex; margin-block: 4px; text-decoration: none; }
+/* What waits on the owner is a card in the conversation, not a step in the working-steps group. */
+.owner-request { display: grid; gap: 10px; max-width: 34rem; margin-block: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.owner-request-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; color: var(--fg); }
+.owner-request-status { font-weight: 400; color: var(--fg-2); }

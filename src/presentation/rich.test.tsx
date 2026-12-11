@@ -44,10 +44,19 @@ it("calls a Gmail draft saved only on Google's result", () => {
   const render = (props: object) => renderToStaticMarkup(<>{card({ toolName: "google_gmail/create_draft", args: draft, status: { type: "complete" }, respondToApproval: vi.fn(), ...props })}</>);
   expect(render({ approval: { id: "a" } })).toContain("Save to Gmail drafts");
   // An accepted approval is not Google saving the draft.
-  expect(render({ approval: { id: "a", approved: true } })).toContain("Email · Saving · a@example.test");
+  expect(render({ approval: { id: "a", approved: true } })).toContain("Saving.");
   expect(render({ approval: { id: "a", approved: true }, result: null })).toContain("Not confirmed by Gmail");
+  // Saved history may not keep Gmail's reply (or a Gmail-side failure): unconfirmed, with the drafts to check.
+  const unavailable = render({ approval: { id: "a", approved: true }, result: null, artifact: "native_result_unavailable" });
+  expect(unavailable).toContain("Not confirmed by Gmail");
+  expect(unavailable).not.toContain("Saved to Gmail drafts");
+  expect(unavailable).toContain("Check Gmail drafts");
+  expect(render({ result: null, artifact: "native_result_unavailable", isError: true })).toContain("Not saved");
   const saved = render({ result: { id: "r-1", viewUrl: "https://mail.google.com/mail/u/0/#drafts?compose=r-1" } });
-  expect(saved).toContain("Email · Saved to Gmail drafts · a@example.test");
+  expect(saved).toContain("Saved to Gmail drafts");
+  expect(saved).toContain("a@example.test");
+  // The draft is a card in the conversation, never a step inside the working-steps group.
+  expect(saved).not.toContain("tool-fallback");
   expect(saved).toContain("Open in Gmail to send");
 });
 
