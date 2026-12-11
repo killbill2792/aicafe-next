@@ -5,7 +5,6 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { presentTool } from "./generative-ui";
-import { googleDraftView, isGoogleDraft } from "../integration/google-workspace";
 import { colleaguePrefix, openOwnerRequests, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
@@ -90,9 +89,9 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
   switch (item.type) {
     case "mcp_call": {
       const { name, server_label } = item;
-      // Other providers' content stays with the provider; a Gmail draft is shown because the owner sends it.
-      if (server_label !== "aicafe" && !isGoogleDraft(server_label, name)) return { ...native, name, server_label, failed: item.error != null };
-      const args = isGoogleDraft(server_label, name) ? googleDraftView(object(parsed(item.arguments))) : object(parsed(item.arguments));
+      // Other providers' content stays with the provider.
+      if (server_label !== "aicafe") return { ...native, name, server_label, failed: item.error != null };
+      const args = object(parsed(item.arguments));
       const legacy = server_label === "aicafe" && name === presentTool.name && legacyPresentation.safeParse(args);
       if (legacy && legacy.success) {
         return { id: item.id, type: "message", role: "assistant", turn_id: item.turn_id, phase: "final_answer", status: "completed",
@@ -661,8 +660,10 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
-      if (decoded.data.requestId.startsWith("routine:")) {
-        await workforce.decideRoutineRequest(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,
+      const decide = decoded.data.requestId.startsWith("routine:") ? workforce.decideRoutineRequest.bind(workforce)
+        : decoded.data.requestId.startsWith("email:") ? workforce.decideEmailRequest.bind(workforce) : undefined;
+      if (decide) {
+        await decide(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,
           async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)));
         return new Response(null, { status: 202, headers: noCache });
       }

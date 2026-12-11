@@ -276,40 +276,35 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
   });
 }
 
-// Google's Gmail server drafts but never sends: the email reads as an email, and an approved draft opens in Gmail to send.
-test("an employee's Gmail draft shows as the email and is saved only after the owner approves it", async ({ page }, testInfo) => {
+// An employee's email is the owner's to send: Send sends it from the owner's Gmail, Discard drops it, and
+// without a Google connection that allows sending, Send says so on the card and nothing is sent.
+test("an employee's email shows as the email and is sent only by the owner's Send", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Email supplier@example.test that we can meet at 8 pm tomorrow.");
   await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
-  const card = page.locator(".email-draft").last();
-  const save = card.getByRole("button", { name: "Save to Gmail drafts", exact: true });
-  await expect(save).toBeVisible({ timeout: 20_000 });
+  const card = page.locator(".owner-request", { hasText: "wants to send an email" }).last();
+  const send = card.getByRole("button", { name: "Send", exact: true });
+  await expect(send).toBeVisible({ timeout: 20_000 });
   await expect(card).toContainText("Meeting tomorrow");
   await expect(card).toContainText("supplier@example.test");
   await expect(card).toContainText("We can meet at 8 pm tomorrow.");
-  await expect(card.getByRole("button", { name: "Discard", exact: true })).toBeVisible();
-  await expect(card).not.toContainText("includeSignature");
-  await expect(card).not.toContainText("fixtureDraftRan");
-  expect(await page.evaluate(() => window.fixtureDraftRan)).toBeUndefined();
-  await expect(card.locator("b")).toHaveCount(0);
-  await capture(page, "gmail-draft-card", testInfo);
-  const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
-  await save.click();
-  expect((await receipt).request().postDataJSON()).toMatchObject({ decision: "approve" });
-  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Saved in your Gmail drafts.", { timeout: 20_000 });
-  const open = page.getByRole("link", { name: "Open in Gmail to send" }).last();
-  await expect(open).toHaveAttribute("href", "https://mail.google.com/mail/u/0/#drafts?compose=r-fixture");
-  // Once answered, the card folds to one line saying what happened; the send link stays in view, and the line
-  // opens to the email.
-  const savedDraft = await ownerCard(page, "Saved to Gmail drafts");
-  await expect(open).toBeVisible();
-  await capture(page, "gmail-draft-saved", testInfo);
-  await savedDraft.locator(".owner-line").click();
-  await expect(savedDraft).toContainText("supplier@example.test");
-  await expect(page.getByRole("button", { name: "Save to Gmail drafts", exact: true })).toHaveCount(0);
-  await expect(savedDraft).toContainText("We can meet at 8 pm tomorrow.");
+  await expect(card.locator("[data-slot=tool-fallback-root]")).toHaveCount(0);
+  await capture(page, "gmail-email-card", testInfo);
+  // The fixture café has not connected Google: Send explains, and the card stays open.
+  await send.click();
+  await expect(card.getByRole("alert")).toContainText("Connect Google in Connections", { timeout: 20_000 });
+  await expect(send).toBeEnabled();
+  const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST" && r.ok());
+  await card.getByRole("button", { name: "Discard", exact: true }).click();
+  expect((await receipt).request().postDataJSON()).toMatchObject({ decision: "deny" });
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Discarded. Nothing was sent.", { timeout: 20_000 });
+  const discarded = await ownerCard(page, "Email discarded");
+  await capture(page, "gmail-email-discarded", testInfo);
+  await discarded.locator(".owner-line").click();
+  await expect(discarded).toContainText("supplier@example.test");
+  await expect(page.locator(".owner-request").getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
 });
 
 test("a recurring routine request stays open after its turn ends and creates a routine only after Add; Dismiss has no effect", async ({ page }, testInfo) => {

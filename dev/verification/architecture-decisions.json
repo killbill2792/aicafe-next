@@ -15771,6 +15771,300 @@
           "after": "5c6fd211a682cb69fb4a34c82d491ba30e3d1806457149bb7edc5789882f4875"
         }
       ]
+    },
+    {
+      "id": "gmail-owner-send-dec11l",
+      "title": "Gmail Send: the owner's Send press sends the employee's email through Gmail with the one Google connection's gmail.send grant",
+      "owner": "application",
+      "necessity": "Owner, Dec 11, with a Grok Bot screenshot: pressing Send must send the email, not save a draft. Google's Gmail MCP server lists create_draft and update_draft but no send tool, and OpenAI Vault mcp_oauth credentials never return their tokens, so neither native path can send when the owner presses Send.",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Google Gmail MCP server (create_draft, update_draft)",
+          "reference": "https://developers.google.com/workspace/gmail/api/guides/drafts",
+          "result": "Removed: drafts only, so the owner had to leave the app to send; it has no send tool."
+        },
+        {
+          "name": "OpenAI Vault mcp_oauth credential",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Kept for the Google MCP read tools; it never reveals tokens, so it cannot be used to send on the owner's press."
+        },
+        {
+          "name": "Gmail API users.messages.send with gmail.send",
+          "reference": "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send",
+          "result": "Used: Google's own send call, made only after the owner presses Send."
+        },
+        {
+          "name": "Composio Gmail toolkit",
+          "reference": "https://docs.composio.dev/toolkits/gmail",
+          "result": "Rejected: a second Google connection and consent beside the existing one (dual path)."
+        },
+        {
+          "name": "OpenAI Agents async function tool and Assistant UI ApprovalCard",
+          "reference": "https://www.assistant-ui.com/docs/ui/approval-card",
+          "result": "Used: send_email is an async owner request like request_routine, drawn with ApprovalCard (Send, Discard) and answered with the call's native result."
+        }
+      ],
+      "ownership": "Integration: google-workspace.ts (scopes, gmail.send grant check, RFC 5322 message, token refresh, Gmail send, revoke). Business: google_send_grants table and store methods (encrypted refresh token, RLS scoped to the business). Application: email.ts (send_email tool), decideEmailRequest in workforce.ts with a work_requests receipt of kind email, ownerRequestApproval in conversation-contract.ts. Presentation: EmailRequest card in rich.tsx, Connections wording.",
+      "replacementImpact": "gmail.compose, the create_draft and update_draft tools, googleDraftTools, the Gmail draft card, 'Open in Gmail to send' and its CSS are removed. The owner reconnects Google once to grant sending; until then Send explains it cannot send. The refresh token is encrypted with the existing TOKEN_ENCRYPTION_KEY, deleted and revoked at Google on disconnect.",
+      "authorization": "Owner's message of Dec 11: 'I want the send button to send the email, and Grokbot is doing it.' Standing direction to use native capabilities with a small connector and remove redundant paths.",
+      "evidence": [
+        {
+          "path": "src/integration/google-workspace.test.ts",
+          "observation": "Scopes grant gmail.send, never compose; the raw message guards header injection; refresh, send, revoked, narrowed, refused and lost-response outcomes; revoke."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "An open send_email call is projected once as a Send or Discard decision and closes with its result."
+        },
+        {
+          "path": "src/presentation/rich.test.tsx",
+          "observation": "The email card shows subject, To, Cc and message with Send and Discard, and each settled line."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "An employee's email shows as the email in the chat and is sent only by the owner's Send; Discard sends nothing."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Connecting with gmail.send stores the grant only as ciphertext, unreadable to authenticated and business reader roles; disconnect deletes it and revokes it at Google once."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "98e9f7ceb7528f875b73b7fcc1bccd138cd05858f32c543166edbf3edb5be775",
+          "after": "942e384624bffaa029e8cd8f16ab7bdb92bdd8cc98628c9bc2c99708129f7ff5"
+        },
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "b9a5ecd8ed284cb6ebe8c224b8c3928f0a02fe8affa935c7f0c838804619b220",
+          "after": "1b2b4a8e2868a78055b986010b230f3f6ade49b8f4056dbea622da3fc15a5e69"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "320b178ab3a69ca334d70f97daa178e58aae2db9c2c0f632dc2d49b2a2b49c16",
+          "after": "dd76e310c869294b3f70337e4ae25f8a8d1d54a7b73307d3015fb1b386e95751"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "51744cf9c1602c48dac2ae3d4bc4f0c8ec69834fc0eca0f4374fceb44ac9668b",
+          "after": "677540a79566ade0a5e77ba5c96c0f244de57df755270164e15e4f0c31c4f94a"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "2da05b071b177c0b1799bc43668aef8f8b3728207db52c11daa11e79dc240a65",
+          "after": "b85c7f6f1d9e8e0489ee8d4c2be3ef187e7e8bfd7aa34614a1f08fda1cb7335d"
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "98e9f7ceb7528f875b73b7fcc1bccd138cd05858f32c543166edbf3edb5be775",
+          "after": "942e384624bffaa029e8cd8f16ab7bdb92bdd8cc98628c9bc2c99708129f7ff5"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "b9a5ecd8ed284cb6ebe8c224b8c3928f0a02fe8affa935c7f0c838804619b220",
+          "after": "1b2b4a8e2868a78055b986010b230f3f6ade49b8f4056dbea622da3fc15a5e69"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "87c2f5570e19c3597cfa0d2e62551b637710fdf5f8b8f5eb3a18ba28ea27c153",
+          "after": "7bd78cf37e2012fbd72135b025264d7245cda9f3a11c60b55850d7839c06eec6"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "db72a882506ed0cf64ea5fef9202f95f0b113f5c88d8addcbcdefe5f02d6ab70",
+          "after": "6f150c76b6a505a6c81e51fd5f201287e4eca6ba211ecc3f5edbc9a5b882f994"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "52922015faf6b3a3c5ecca5f245fed59d30d43e507b47f17cdf88666ace199cf",
+          "after": "7cfd6be7ec48547b8a515ebeff5078cc8052915e170367661c6692970fcebc18"
+        },
+        {
+          "id": "artifact:src/application/email.ts",
+          "before": null,
+          "after": "a53106e010b26f9785d58f95d19d57f33c97d4c0c5ab6b9dd9d2007b19804a22"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "721118e1374b1a7d0e15c35e127354f016807372e9099c5cbfe4897cc282e8bd",
+          "after": "0f2b509a1146ab3cd4b5c2f53ee3ccbad6231184bfd6fba594d37a94028bdd9d"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "24b0f79784ded622c022e2cb0b244f74c3ab79d6afe108afea5f3d22839dc77d",
+          "after": "a6d0eb6a72f5e5e9970ebbdadf77f3b8f92a5e893661f32f5c74fc0e45095333"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "10f4f307fa844fca1a1b88b5aad27c0ce844ddfbbeff9f239ad44dba37c259a5",
+          "after": "24f078ae0156605012f834da750cd9e59195a82a5df6d767a850fffff08c5f24"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "53effdddb1f9dce99f1ed5df12961b4ef98513fbf335f61800b2c7f5667f7fe2",
+          "after": "c7183d6f6651367536166d5377519e546e812d2e2bde8483024d6cdac6c8473e"
+        },
+        {
+          "id": "artifact:src/integration/google-workspace.test.ts",
+          "before": "956f3c60eeed8b107c859735f3405807fb8154d42a97a76a0ee061b5cdda0614",
+          "after": "5e20f3010d11849750eb3be9cf945f287b3d71b666eaf151e5e3ff3a0c7ebf1e"
+        },
+        {
+          "id": "artifact:src/integration/google-workspace.ts",
+          "before": "90f65aac97e23973017746ecafe908df75c9bd07764d00c0fc429500ef882ee1",
+          "after": "1cbed394514a9402fd6ddc6b49244f67be9a9673f2e324a9083f500d15836eb2"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "8c35c2ec08e748dfb962662d8164048b3f376d315d862a46d48fcbdad0675b56",
+          "after": "2f2d47984f060f1dfcad05013dc801a8e90fee15764c19defe1b93e2e3ccedcc"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "ef975ba222c1f3c965643f2bcc7f05a0ab6b41ada7c0e45e4a63d6ddf7c5024b",
+          "after": "a037044a5c466f417a2022cc3f8968621ecd870a55ef7207e406206026ba98d7"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "05b7d0c7483fccf5479132567edc6f2a1e87e1ac9c48bf29386225eb816a9108",
+          "after": "5fbfe34690a415bd563570ef4fd849ee26467b253611cfb5fdf6773206d6b7a5"
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "fc34cf3623f97575eb4ae1d4350566c60d52017cb6b93b2c5fc6845d1de1e944",
+          "after": "ef5c34fcfe40bcf6a5696517c011099020a04af2f110a7861688fd468317f743"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "4a43c2fef29a09be66e777e375299d5ae65b8f701570f83ba1454b39135ad434",
+          "after": "ce3348b30af2f582ef4b2eeda3123fef79615012fbb6a34d986af35939baa6e3"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "920b4121b927ab713974d8a5b613a60e0818d284243c505b1c89aff5b44698bf",
+          "after": "933a8650bcb0540b563d9baf5a821c08f0bded22032786154c026ea61cfbb6a9"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "e513afbf83ed012fde7a660ae0c7d372cc3b8ad0539603937836fc32061a10c2",
+          "after": "9fdab332577dcad54ff16a26bf7073e56fa85276c2036d887454c1a789733156"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "8398cc3f903fe23a799f9275fc860f7a8f87b5cc5a9ad61b50589dc08831138d",
+          "after": "844619954f97b5f57476b82bad2c5bc708b99eb99878ec215a8682767078ca24"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261213000000_google_send_grants.sql",
+          "before": null,
+          "after": "0055bd75c9399af330a11d0dcb3c62688372e9ad1e99eadac98ea88f8f032ca3"
+        },
+        {
+          "id": "contract:application->src/integration/pos/security/tokenCrypto.ts",
+          "before": null,
+          "after": "5e103ab4d9a64985ebf6a2ab917225e2d388de8b273284c0cb4ceb23f0ba08c0"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": "4e2b4d2a922b46f51cded23894cf77ff3ec5db2a17074bb67730fd4dcb6c4f39",
+          "after": "b1ff7990bfbe4079085bf301319be32cd437ca6e0a608b01c48cc9631bbff7af"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/pos/security/tokenCrypto.ts",
+          "before": null,
+          "after": "eeb3de9cc1b02a13d60348ede27f1b444e13cae213662b76c970a1b45912f487"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "f4beeb9ef48a105bde1cf08c5f074a15d6f83c8493d41bbeb76a92eb6c7cc0f5",
+          "after": "d1775514950ed4b7ea8137f63d42d4fd65f3081183df199ac043784b273e1670"
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "c3e38db8709ac21ec46283337b18a3bea9191bf7f4883e2ba16d10b8aef0f267",
+          "after": "836eaddfe090ea481446adf9bd99b8526043c66b470cfc44758b317a37c769b6"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "ac1be8ac82baaa001f39cb2a64af2ecbefaabbac8b71272bb494e2ff779a6273",
+          "after": "71d5fbbd1bab16fa9094b0ac51aafb4f934cf1367d363d0db3cb562ba7961930"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "29b8ae43900d9d776010124ddb0416fd541e5409d19cb6c1c58fd5a46443a0e5",
+          "after": "47452654954d1a43a43f324ce76a2714e2343cf46daa39f5737a32f9a4d1b8c5"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "e6345e9fc4e26305432e269bc81143835a3433070b6da6b65dba48f649d8c204",
+          "after": "ea8f9707326390e52c038f7955e59e524683c4d38f43d5b503486476d5410301"
+        },
+        {
+          "id": "public-interface:src/integration/google-workspace.ts",
+          "before": "00a0eab22e49800d8faf4eb7da1bc7abc883b71f99c99218ca5283cf4ee94d22",
+          "after": "eb75b2068cf74eec1ab9f3d74cfdd3e9afa46981bd8ae5d9c5b1c634b4aa0e78"
+        },
+        {
+          "id": "public-interface:src/integration/pos/security/tokenCrypto.ts",
+          "before": null,
+          "after": "2b2179fc04816ea7b33210e18ddcb4805c696951c1c2dd9c7dc2014710192164"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "a188c905dd44bbb2eb2fb6e722b033d9316365dcab02ce35f649e6494c7cc35d",
+          "after": "eb3324cac8e70c9e2248e12181498fd3913cc09fd2b781aa856346e0d6bdd356"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261213000000_google_send_grants.sql",
+          "before": null,
+          "after": "0055bd75c9399af330a11d0dcb3c62688372e9ad1e99eadac98ea88f8f032ca3"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "108517d11789e7a5a579b3a753780824e0c88ef3df4a0d1b4ebb82065d06f575",
+          "after": "f6ed3e8989485697317926bd61c4e97d43423d4869cf859da7d215e80fce29ea"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "680fe4953e93e7d1dfad19031e31c2f6926a1c05da723b8aefef7035baef4363",
+          "after": "9be75719c3ca824adf84e7a88e8d79b50002d6f088a29ca0ea68f17830f9807d"
+        },
+        {
+          "id": "wire-format:src/integration/google-workspace.ts",
+          "before": null,
+          "after": "0557a7c90cb015ee0fa89a1eaeb64ad29bb08159e818befee1fe1dc064856482"
+        },
+        {
+          "id": "wire-format:src/presentation/rich.tsx",
+          "before": "bd78c065cfa1b246d7709a7cd0da6fe3aac3b66bec6711e8bfbf024eb52379e3",
+          "after": null
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11l",
+      "title": "Lesson for the Dec 11 Gmail Send: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Corrections log entry for the Dec 11 Gmail Send decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "5c6fd211a682cb69fb4a34c82d491ba30e3d1806457149bb7edc5789882f4875",
+          "after": "d57b467f4e770a7e80bda515382aafdb0fc075a257731f310aa40657b545ff56"
+        }
+      ]
     }
   ]
 }

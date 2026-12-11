@@ -10,6 +10,7 @@ import { workforceRequest } from "../application/workforce-http";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import { BusinessRecords } from "./business-records";
 import { serveBusinessMcp } from "../integration/business-mcp";
 import { ComposioInstagram, instagramTools } from "../integration/composio-instagram";
@@ -185,6 +186,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261209010000_workforce_native_colleague_messages.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261211000000_cafe_knowledge_learning_state.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261212000000_cafe_knowledge_source_kind.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261213000000_google_send_grants.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -1129,11 +1131,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
 
     const scopes = ["openid", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/gmail.readonly",
-      "https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
+      "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
     const config = { clientId: "fixture-google", clientSecret: "fixture-secret", redirectUri: "https://cafe.test/api/workspace/google/callback" };
-    let exchanges = 0;
+    let exchanges = 0, revoked = 0;
+    vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === "https://oauth2.googleapis.com/revoke") { revoked++; return new Response(null, { status: 200 }); }
       if (url.includes("/.well-known/")) return Response.json({
         issuer: "https://accounts.google.com", authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
         token_endpoint: "https://oauth2.googleapis.com/token", jwks_uri: "https://www.googleapis.com/oauth2/v3/certs",
@@ -1297,6 +1301,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(environments.size).toBe(1);
       expect(await complete(latest)).toMatchObject({ state: "connected", services: ["gmail", "drive", "calendar", "sheets", "docs"] });
       expect(exchanges).toBe(1);
+      // The gmail.send grant is kept only as ciphertext, readable by the app role alone.
+      const grant = (await admin.query("select email, refresh_token_enc from aicafe_workforce.google_send_grants where business_id=$1", [businessId])).rows;
+      expect(grant).toHaveLength(1);
+      expect(grant[0].email).toBe("owner@example.test");
+      expect(grant[0].refresh_token_enc).not.toContain("fixture-refresh");
+      for (const role of ["authenticated", "aicafe_business_reader"]) {
+        await admin.query("set role " + role);
+        await expect(admin.query("select refresh_token_enc from aicafe_workforce.google_send_grants")).rejects.toThrow(/permission denied/);
+        await admin.query("reset role");
+      }
       const first = await begin(request);
       expect(environments.size).toBe(1);
       expect(first.metadata.aicafe_google_initial).toBe("accepted");
@@ -1349,6 +1363,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const lostSession = [...sessions.values()].find(s => s.metadata.request === lostRequest);
       expect(lostSession).toBeDefined();
       expect(await workforce.disconnectGoogle(principal)).toMatchObject({ state: "disconnected", services: [] });
+      expect((await admin.query("select 1 from aicafe_workforce.google_send_grants where business_id=$1", [businessId])).rows).toEqual([]);
+      expect(revoked).toBe(1);
       const recovered = await store.withConnection(connection => store.workRequest(connection, { businessId, kind: "conversation", requesterId: principal.userId, id: lostRequest }));
       expect(recovered?.native_id).toBe(lostSession.id);
       expect(sessions.get(first.id).agent.tools.some((t: any) => t.server_label?.startsWith("google_"))).toBe(false);

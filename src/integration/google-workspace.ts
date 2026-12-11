@@ -9,29 +9,22 @@ const tokenEndpoint = "https://oauth2.googleapis.com/token";
 const userInfoEndpoint = "https://openidconnect.googleapis.com/v1/userinfo";
 const scope = (name: string) => "https://www.googleapis.com/auth/" + name;
 const gmail = scope("gmail.readonly");
-const compose = scope("gmail.compose");
+const send = scope("gmail.send");
+/** Granted by connections made before Gmail sending replaced drafts. Google can still report it; it is never used. */
+const retiredCompose = scope("gmail.compose");
 const drive = scope("drive.readonly");
 const events = scope("calendar.events.readonly");
 const calendars = scope("calendar.calendarlist.readonly");
 const identity = scope("userinfo.email");
 
 /** Docs and Sheets accept drive.readonly: no duplicate consent for these reads.
- * gmail.compose is the only write: Google's Gmail server drafts but never sends, so the owner sends from Gmail. */
-export const googleScopes = ["openid", identity, gmail, compose, drive, events, calendars] as const;
-
-/** Gmail drafts, the one write any employee can make in Google. Their content is shown to the owner. */
-export const googleDraftTools: readonly string[] = ["create_draft", "update_draft"];
-export const isGoogleDraft = (serverLabel: string | null | undefined, name: string | null | undefined) =>
-  serverLabel === "google_gmail" && !!name && googleDraftTools.includes(name);
-/** A draft as the owner reads it: attachment names, not their encoded bytes. */
-export function googleDraftView<T extends Record<string, unknown> | undefined>(args: T): T {
-  if (!args || !Array.isArray(args.attachments)) return args;
-  return { ...args, attachments: args.attachments.map(file => ({ filename: (file as { filename?: unknown })?.filename ?? null })) };
-}
+ * gmail.send is the only write, and only the owner's Send press uses it (sendGoogleEmail):
+ * Google's Gmail MCP server has no send tool, so no employee tool carries it. */
+export const googleScopes = ["openid", identity, gmail, send, drive, events, calendars] as const;
+export const canSendEmail = (scopes: readonly string[]) => scopes.includes(send);
 
 const googleProducts = {
-  gmail: [{ scope: gmail, tools: ["search_threads", "get_thread", "get_message"] },
-    { scope: compose, tools: [...googleDraftTools, "list_drafts", "get_draft"] }],
+  gmail: [{ scope: gmail, tools: ["search_threads", "get_thread", "get_message"] }],
   drive: [{ scope: drive, tools: ["search_files", "get_file_metadata", "read_file_content", "list_recent_files", "list_file_revisions"] }],
   calendar: [{ scope: events, tools: ["list_events", "search_events"] }, { scope: calendars, tools: ["list_calendars"] }],
   sheets: [{ scope: drive, tools: ["get_values", "get_spreadsheet"] }],
@@ -88,7 +81,7 @@ export async function startGoogleConsent(config: GoogleOAuthConfig, state: strin
   });
   result.authorizationUrl.searchParams.set("access_type", "offline");
   result.authorizationUrl.searchParams.set("prompt", "consent select_account");
-  // Do not merge an earlier potentially broader project grant into this read-only request.
+  // Do not merge an earlier potentially broader project grant into this request.
   result.authorizationUrl.searchParams.set("include_granted_scopes", "false");
   return result;
 }
@@ -127,7 +120,7 @@ export async function exchangeGoogleConsent(config: GoogleOAuthConfig, code: str
     },
   }).catch(() => { throw new GoogleConsentFailure("exchange"); });
   // Google returns the actual granted scopes, not necessarily every requested permission.
-  const scopes = [...new Set((tokens.scope ?? "").split(/\s+/).filter(Boolean))];
+  const scopes = [...new Set((tokens.scope ?? "").split(/\s+/).filter(Boolean))].filter(value => value !== retiredCompose);
   const allowed = new Set<string>([...googleScopes, "email"]);
   if (!scopes.includes("openid") || (!scopes.includes(identity) && !scopes.includes("email")) ||
       scopes.some(value => !allowed.has(value)) || !googleTools(scopes).length) {
@@ -148,7 +141,8 @@ export async function exchangeGoogleConsent(config: GoogleOAuthConfig, code: str
     expiresAt: new Date(Date.now() + tokens.expires_in * 1000).toISOString() };
 }
 
-/** Native Vault credential parameters; caller must transfer these directly to Vault, never persist the grant. */
+/** Native Vault credential parameters for the employees' Google tools. The only other copy of the grant is the
+ * encrypted refresh token for the owner's Send press, kept when gmail.send was granted (google_send_grants). */
 export function googleCredentialParams(config: GoogleOAuthConfig, grant: GoogleGrant, owner: { businessId: string; userId: string }) {
   return googleTools(grant.scopes).map(product => {
     const params: CredentialCreateParams = {
@@ -170,4 +164,53 @@ export function googleSessionTool(product: ReturnType<typeof googleTools>[number
   return { type: "mcp", server_label: product.serverLabel, connection_origin: "service", required: false,
     transport: { type: "http", server_url: product.endpoint }, credential_id: credentialId,
     allowed_tools: product.names };
+}
+
+// Fixed diagnostic categories only, as for consent: never log provider messages, tokens or message content.
+export class GoogleSendFailure extends Error {
+  /** `uncertain`: Gmail may have received the message before the connection failed. */
+  constructor(readonly stage: "refresh" | "send", readonly revoked = false, readonly uncertain = false) {
+    super(revoked ? "Google no longer allows AI Cafe to send from this account. Reconnect Google in Connections."
+      : uncertain ? "Gmail did not confirm the email. Check your Gmail Sent folder before trying again."
+      : "Gmail did not accept the email. Nothing was sent. Try again.");
+  }
+}
+
+export type GoogleEmail = { to: string[]; cc?: string[]; subject: string; body: string };
+const header = (value: string) => /^[\x20-\x7e]*$/.test(value) ? value : "=?UTF-8?B?" + Buffer.from(value, "utf8").toString("base64") + "?=";
+const addresses = (list: string[]) => list.map(address => address.replace(/[\r\n,<>"]/g, "")).join(", ");
+
+/** One RFC 5322 plain-text message, base64url as Gmail's messages.send expects. */
+export function googleRawEmail(email: GoogleEmail) {
+  const lines = ["To: " + addresses(email.to), ...(email.cc?.length ? ["Cc: " + addresses(email.cc)] : []),
+    "Subject: " + header(email.subject.replace(/[\r\n]+/g, " ")), "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "",
+    Buffer.from(email.body, "utf8").toString("base64").replace(/.{76}/g, "$&\r\n")];
+  return Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
+}
+
+/** Gmail's native users.messages.send from the owner's account, with a fresh access token from the kept refresh token. */
+export async function sendGoogleEmail(config: GoogleOAuthConfig, refreshToken: string, email: GoogleEmail, fetchFn: typeof fetch = fetch) {
+  validateConfig(config);
+  const token = await fetchFn(tokenEndpoint, { method: "POST", cache: "no-store", redirect: "error",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: config.clientId, client_secret: config.clientSecret }),
+  }).catch(() => { throw new GoogleSendFailure("refresh"); });
+  const tokens = z.object({ access_token: z.string().min(1), scope: z.string().optional() }).safeParse(await token.json().catch(() => null));
+  if (!token.ok || !tokens.success) throw new GoogleSendFailure("refresh", token.status === 400 || token.status === 401);
+  if (tokens.data.scope && !canSendEmail(tokens.data.scope.split(/\s+/))) throw new GoogleSendFailure("refresh", true);
+  const sent = await fetchFn("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", cache: "no-store", redirect: "error",
+    headers: { Authorization: "Bearer " + tokens.data.access_token, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: googleRawEmail(email) }),
+  }).catch(() => { throw new GoogleSendFailure("send", false, true); });
+  if (!sent.ok) throw new GoogleSendFailure("send", sent.status === 401 || sent.status === 403);
+  const message = z.object({ id: z.string().min(1) }).safeParse(await sent.json().catch(() => null));
+  return { id: message.success ? message.data.id : undefined };
+}
+
+/** Google's revocation endpoint ends the whole grant, including the employees' Vault copy. */
+export async function revokeGoogleGrant(refreshToken: string, fetchFn: typeof fetch = fetch) {
+  const response = await fetchFn("https://oauth2.googleapis.com/revoke", { method: "POST", cache: "no-store", redirect: "error",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: refreshToken }) });
+  return response.ok || response.status === 400;
 }

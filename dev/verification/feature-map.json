@@ -75,7 +75,8 @@
     "src/application/generative-ui.ts",
     "src/integration/pos/source-sync.ts",
     "src/integration/google-workspace.ts",
-    "src/integration/composio-instagram.ts"
+    "src/integration/composio-instagram.ts",
+    "src/integration/pos/security/tokenCrypto.ts"
   ],
   "connections": [
     {
@@ -207,6 +208,16 @@
       "identity": "Existing owner auth and authorization version, Composio private account ownership, native verifier and existing receipt",
       "errors": "Fixed provider diagnostic stage; never expose raw payload, keys or tokens",
       "replacementImpact": "Provider OAuth and tokens remain with Composio; existing owner surface and receipt lifecycle remain authoritative."
+    },
+    {
+      "to": "src/integration/pos/security/tokenCrypto.ts",
+      "reason": "Encrypt the owner's Gmail send grant at rest with the existing credential cipher",
+      "inputs": "Google refresh token granted gmail.send",
+      "outputs": "AES-256-GCM ciphertext and its plaintext only when the owner presses Send",
+      "identity": "Server-only TOKEN_ENCRYPTION_KEY",
+      "errors": "Missing key or invalid ciphertext errors",
+      "replacementImpact": "Re-encrypt stored send grants with the replacement cipher",
+      "from": "application"
     }
   ],
   "excludedPaths": [

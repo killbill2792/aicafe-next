@@ -49,7 +49,7 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
 } & Record<string, unknown>;
 
 /** Employee function tools that wait for the owner. See docs/owner-requests.md. */
-export const ownerRequestTools = ["prompt_user", "request_routine"] as const;
+export const ownerRequestTools = ["prompt_user", "request_routine", "send_email"] as const;
 export type OwnerRequestTool = typeof ownerRequestTools[number];
 
 export type OwnerPrompt = NativeTraceItem & {
@@ -214,9 +214,19 @@ function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
 export function routineApprovalId(turnId: string, callId: string) {
   return "routine:" + turnId + ":" + callId;
 }
+export function emailApprovalId(turnId: string, callId: string) {
+  return "email:" + turnId + ":" + callId;
+}
 
-/** A recurring-routine owner request uses the existing Add/Dismiss approval card. */
-export function routineRequestApproval(item: OwnerPrompt): ConversationApproval | undefined {
+/** Owner requests decided with a yes or no use the approval card: a recurring routine (Add/Dismiss)
+ * and an email (Send/Discard). Questions use the question card instead. */
+export function ownerRequestApproval(item: OwnerPrompt): ConversationApproval | undefined {
+  if (item.name === "send_email") {
+    const { to, subject } = item.arguments as Record<string, unknown>;
+    if (!Array.isArray(to) || !to.length || typeof subject !== "string" || !subject.trim()) return;
+    return { id: emailApprovalId(item.turn_id, item.call_id), turnId: item.turn_id, tool: "send_email", server: "aicafe",
+      message: `Send the email “${subject}”`, arguments: item.arguments };
+  }
   const schedule = item.name === "request_routine" ? item.arguments.schedule : undefined;
   if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) return;
   const { name, expression, timezone, instructions } = schedule as Record<string, unknown>;

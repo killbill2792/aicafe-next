@@ -5,15 +5,19 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
+import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailRequest } from "./email";
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
-import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, googleDraftView, isGoogleDraft, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
+import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import { colleaguePrefix } from "./conversation-contract";
+// The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
+// it is a server-only module, which unit tests of this file do not otherwise load.
+const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
 import type { ApprovalDecision, OwnerPrompt, ConversationApproval, ConversationHistory, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
 
 export class AccessError extends Error {
@@ -162,7 +166,7 @@ export function requiredActions(session: AgentSession) {
       const args = actionArguments(action.request.arguments);
       approvals.push({ id: action.request_id, turnId: action.turn_id, tool: action.request.name,
         server: action.request.server_label, message: action.request.message,
-        ...(args && (action.request.server_label === "aicafe" || isGoogleDraft(action.request.server_label, action.request.name)) ? { arguments: googleDraftView(args) } : {}),
+        ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
       });
     } else if (action.type === "computer_use_approval_request") {
       const request = action.request;
@@ -1395,8 +1399,10 @@ export class Workforce {
     await this.transaction(async connection => {
       if (await this.ownerVersion(connection, owner) !== version) throw conflict();
     });
-    return { state: "connected", account: vault.metadata.email,
-      services: googleTools(vault.metadata.scopes.split(/\s+/)).filter(p => binding.tools.some(t => t.server_label === p.serverLabel)).map(p => p.service) };
+    const scopes = vault.metadata.scopes.split(/\s+/);
+    const sends = canSendEmail(scopes) && !!await this.transaction(connection => this.store.googleSendGrant(owner.businessId, owner.userId, connection));
+    return { state: "connected", account: vault.metadata.email, sends,
+      services: googleTools(scopes).filter(p => binding.tools.some(t => t.server_label === p.serverLabel)).map(p => p.service) };
   }
 
   // Provider identity is derived on the server. Stable owner reference permits
@@ -1676,6 +1682,14 @@ export class Workforce {
             confirmed.auth.mcp_server_url !== product.endpoint || !confirmed.auth.refresh ||
             !Object.entries(meta).every(([k, v]) => confirmed.metadata[k] === v)) throw conflict();
       }
+      // The owner's Send press needs its own copy of the grant (Vault never reveals one): only the refresh token, encrypted,
+      // and only when Google granted gmail.send. Employees never reach it (decideEmailRequest).
+      await this.store.transaction(connection, async () => {
+        await verify(connection);
+        if (canSendEmail(grant.scopes)) await this.store.saveGoogleSendGrant(owner.businessId, owner.userId,
+          { googleSub: grant.account.sub, email: grant.account.email, refreshTokenEnc: (await tokenCrypto()).encryptToken(grant.refreshToken) }, connection);
+        else await this.store.deleteGoogleSendGrant(owner.businessId, owner.userId, connection);
+      });
       await authorize();
       const updated = await this.agents.updateNativeVault(vaultId, { ...details, state: "connected" });
       if (updated.metadata.state !== "connected" || updated.id !== vaultId) throw conflict();
@@ -1804,8 +1818,10 @@ export class Workforce {
       if (!desired||!await this.reconcileExternalSessions(owner, desired, true, connection))
         throw new AccessError(409, "Google access is being removed. Retry to confirm all native sessions have detached.");
       await authorize();
-      // Native Vault delete invalidates application-held credentials. Google consent itself
-      // can also be removed in the Google account; Vault never reveals the token for a custom revoke client.
+      // Native Vault delete invalidates application-held credentials. The kept send grant also ends the
+      // consent at Google itself (revocation covers the whole grant); without it, the owner can remove it in their Google account.
+      const kept = await this.store.transaction(connection, () => this.store.deleteGoogleSendGrant(owner.businessId, owner.userId, connection));
+      if (kept && !await revokeGoogleGrant((await tokenCrypto()).decryptToken(kept.refresh_token_enc)).catch(() => false)) console.warn("Google revocation was not confirmed");
       await this.agents.deleteEmployeeVault(id);
       if (await this.agents.nativeVault(id)) throw conflict();
       await authorize();
@@ -2358,6 +2374,67 @@ export class Workforce {
         return true;
       }
       await send({ status: "created", routine });
+      return true;
+    });
+    if (result === undefined) throw conflict();
+    return result;
+  }
+
+  /** The owner's Send or Discard on an open `send_email` owner request (docs/owner-requests.md).
+   * The email is the call's saved arguments, re-read under the employee lock; browser data never supplies it.
+   * Send uses Gmail's native messages.send with the owner's kept grant; a receipt makes one press send at most once. */
+  async decideEmailRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
+    openRequests: () => Promise<OwnerPrompt[]>) {
+    const config = this.googleConfig;
+    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalLock(owner)] : employeeId, async connection => {
+      const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
+      const session = await this.agents.session(sessionId);
+      if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
+          || session.metadata.employee_id !== employeeId || session.metadata.kind !== "conversation"
+          || session.metadata.requester !== owner.userId) throw missing();
+      const call = (await openRequests()).find(item => item.name === emailRequestToolName && emailApprovalId(item.turn_id, item.call_id) === approvalId);
+      const parsed = call && parseEmailRequest(call.arguments);
+      if (!call || !parsed) throw new AccessError(409, "This email is no longer waiting.");
+      const request: WorkRequest = { businessId: owner.businessId, kind: "email", requesterId: owner.userId,
+        id: starterId(owner, "email:" + session.id + ":" + call.turn_id + ":" + call.call_id) };
+      const send = (output: object) => this.withOwnerAuthority(connection, owner, async () => {
+        await this.dispatchEmployee(connection, owner, employeeId);
+        await this.agents.submitToolResult(session.id, { callId: call.call_id, turnId: call.turn_id, output: JSON.stringify(output) },
+          this.digest("email-result:" + request.id));
+      });
+      if (!parsed.success) {
+        await send({ status: "rejected", reason: "The email is incomplete: it needs recipients, a subject and a message." });
+        return true;
+      }
+      const digest = this.digest(JSON.stringify([decision === "approve" ? "send" : "discard", parsed.data]));
+      const receipt = await this.store.workRequest(connection, request);
+      if (receipt && (receipt.recipient_id !== employeeId || receipt.input_digest !== digest)) throw conflict();
+      if (decision !== "approve") {
+        if (!receipt && !await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
+        await send({ status: "discarded" });
+        return true;
+      }
+      // A recorded receipt is a confirmed send whose result was not delivered yet: deliver it, never send twice.
+      if (receipt?.dispatched) {
+        await send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject });
+        return true;
+      }
+      if (receipt) throw new AccessError(409, "Gmail did not confirm this email. Check your Gmail Sent folder before sending it again.");
+      const grant = await this.store.transaction(connection, () => this.store.googleSendGrant(owner.businessId, owner.userId, connection));
+      if (!config || !grant) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
+      if (!await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
+      let sent: { id?: string };
+      try {
+        sent = await sendGoogleEmail(config, (await tokenCrypto()).decryptToken(grant.refresh_token_enc), parsed.data);
+      } catch (error) {
+        if (!(error instanceof GoogleSendFailure)) throw error;
+        console.warn("Gmail send failed", { stage: error.stage, revoked: error.revoked, uncertain: error.uncertain });
+        // Nothing was sent: the owner may press Send again. An unconfirmed send keeps its receipt.
+        if (!error.uncertain) await this.store.releaseRequest(connection, request);
+        throw new AccessError(error.revoked ? 409 : 502, error.message);
+      }
+      await this.store.recordRequest(connection, request, sent.id ?? "sent");
+      await send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject });
       return true;
     });
     if (result === undefined) throw conflict();
@@ -2933,7 +3010,7 @@ export function configuredWorkforce() {
   return runtime = {
     workforce: new Workforce(
       new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
-        { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? routineFunctions : undefined }),
+        { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? (metadata: Record<string, string>) => [...routineFunctions(metadata), ...emailFunctions(metadata)] : undefined }),
       store,
       grantSecret,
       env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY

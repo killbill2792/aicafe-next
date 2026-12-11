@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  openOwnerRequests, routineApprovalId, routineRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -381,14 +381,15 @@ export function toAssistantMessages(
   // recurring-routine requests as the Add/Dismiss routine card, until answered or superseded.
   const openRequests = openOwnerRequests({ ...history, items: rootItems });
   const openPrompts = new Set(openRequests.filter(item => item.name === "prompt_user").map(item => item.call_id));
-  const routineApprovals = openRequests.flatMap(item => { const approval = routineRequestApproval(item); return approval ? [approval] : []; });
+  const requestApprovals = openRequests.flatMap(item => { const approval = ownerRequestApproval(item); return approval ? [approval] : []; });
+  const approvalCalls = new Set(openRequests.flatMap(item => ownerRequestApproval(item) ? [item.call_id] : []));
   // A turn the owner started: by writing, or by answering an earlier request (its result starts a new turn).
   const userTurns = new Set([...rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id),
     ...rootItems.flatMap(item => item.type === "function_call" && item.answer_turn_id ? [item.answer_turn_id] : [])]);
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (item.type === "message" && item.role === "user") return [userMessage(item)];
-    if (item.type === "function_call" && item.name === "request_routine" && routineApprovals.some(approval => approval.id === routineApprovalId(item.turn_id, item.call_id ?? ""))) return [];
+    if (item.type === "function_call" && item.call_id && approvalCalls.has(item.call_id)) return [];
     const childItems = nested.get(item.id);
     const parts = assistantParts(item, answeredPrompts, history.activeTurnId, openPrompts, widgetSnapshots, history.mcpApps,
       childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots));
@@ -415,7 +416,7 @@ export function toAssistantMessages(
       rows.splice(position < 0 ? rows.length : position + 1, 0, {id:"turn:"+turnId,role:"assistant",content:part?[part]:[],metadata:{runId:turnId}});
     }
   };
-  for (const approval of [...(history.approvals ?? []), ...routineApprovals]) {
+  for (const approval of [...(history.approvals ?? []), ...requestApprovals]) {
     const approved = answeredApprovals[approval.id];
     appendAction(approval.turnId, approval.computerRequest ? undefined : {
       type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
@@ -991,7 +992,7 @@ export function useManagedConversation(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny" }),
       });
-      if (!response.ok) throw new Error("The approval was not confirmed. Try again.");
+      if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "The approval was not confirmed. Try again.");
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
       if (approvalId.startsWith("routine:")) options.onRoutineDecision?.();
     },
