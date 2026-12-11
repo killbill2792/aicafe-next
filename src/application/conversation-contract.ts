@@ -131,9 +131,13 @@ export function promptDecision(output: unknown, questions: OwnerQuestion[]): { a
       ...(typeof answer?.text === "string" ? { text: answer.text } : {}),
     }])) };
   }
+  // An answer saved in the earlier form shape reads back in full: its chosen label, its words, and every
+  // form value, numbers and yes/no included.
+  const readable = (entry: unknown) => typeof entry === "string" ? entry.trim()
+    : typeof entry === "number" || typeof entry === "boolean" ? String(entry) : "";
   const input = record.$input && typeof record.$input === "object" ? Object.values(record.$input as Record<string, unknown>) : [];
-  const text = typeof value === "string" ? value : typeof record.text === "string" ? record.text
-    : input.filter((entry): entry is string => typeof entry === "string" && !!entry.trim()).join("; ") || undefined;
+  const text = typeof value === "string" ? value
+    : [record.label, record.text, ...input].map(readable).filter(Boolean).join("; ") || undefined;
   return { approved: true, answers: text && questions[0] ? { [questions[0].id]: { text } } : {} };
 }
 

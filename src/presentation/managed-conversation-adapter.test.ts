@@ -145,6 +145,10 @@ it("shows native commentary as text and an accepted answer on its prompt until s
   expect(promptQuestions({ _type: "Form", title: "Set up checks", children: [{ _type: "Input", label: "Where is the count?" }, { _type: "Button", label: "Submit" }] }))
     .toEqual([{ id: "answer", prompt: "Set up checks\nWhere is the count?" }]);
   expect(promptDecision({ type: "reply", text: "In the sheet" }, promptQuestions({ title: "Where?" }))).toEqual({ approved: true, answers: { answer: { text: "In the sheet" } } });
+  // Earlier answers keep their chosen label and non-text form values.
+  expect(promptDecision({ type: "answer", label: "Tuesday" }, promptQuestions({ title: "Which day?" }))).toEqual({ approved: true, answers: { answer: { text: "Tuesday" } } });
+  expect(promptDecision({ type: "count", $input: { liters: 3, confirmed: true } }, promptQuestions({ title: "How much?" })))
+    .toEqual({ approved: true, answers: { answer: { text: "3; true" } } });
 });
 
 it("reads a question's title, facts and any number of choices, and the reply to an answer as the owner's turn", () => {
@@ -620,7 +624,7 @@ it("reads back an answer to a question saved before the question format, without
   const action = {type:"submit",$input:{colour:"Blue",count:3,confirmed:false}};
   const item: ConversationItem = {id:"question",turn_id:"root",type:"function_call",call_id:"call",name:"prompt_user",status:"completed",arguments:{_type:"Form",title:"Pick a colour"},output:action};
   const [message] = toAssistantMessages({...initial,items:[item]});
-  expect(message.content).toMatchObject([{toolCallId:"call",result:action,approval:{approved:true,answers:{answer:{text:"Blue"}}}}]);
+  expect(message.content).toMatchObject([{toolCallId:"call",result:action,approval:{approved:true,answers:{answer:{text:"Blue; 3; false"}}}}]);
   expect(message.content[0]).not.toHaveProperty("unstable_interactions");
 });
 
