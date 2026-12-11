@@ -2794,7 +2794,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const receipt = String((await admin.query("select msg_id from pgmq.q_aicafe_membership_revocations")).rows[0].msg_id);
       await store.acknowledgeMembershipRevocation(owner, receipt);
       expect(await count()).toBe(1);
-      await store.lock(id, async () => expect((await send(headers)).status).toBe(503));
+      // Another instance holds the employee's lock: a separate PostgreSQL session, as in production.
+      const held = `aicafe-workforce:${id.toLowerCase()}`;
+      await admin.query("select pg_advisory_lock(hashtextextended($1, 0))", [held]);
+      try { expect((await send(headers)).status).toBe(503); }
+      finally { await admin.query("select pg_advisory_unlock(hashtextextended($1, 0))", [held]); }
       expect(session.status).toBe("in_progress");
       expect(await count()).toBe(1);
       expect(await store.claimMembershipRevocations()).toEqual([]);
