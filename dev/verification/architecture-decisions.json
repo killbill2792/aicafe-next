@@ -14963,7 +14963,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "dca979814be0b20816e395302c290bf9cda252655133101b4e9199d2f2b62d04",
-          "after": "a02a05c20884b386a7dea0dcd9b082722e363c663206bb51812ce26a3cc1c0bf"
+          "after": "2dda664f604dd28a17a604a3cd91876d36dfbcda52783904982758b3d59c9095"
         },
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",

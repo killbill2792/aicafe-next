@@ -510,7 +510,10 @@ function useWorkspaceState(account: Account) {
       // Documents and titles come from saved history; they load after the Work page is shown.
       if (read.catalog === "confirmed") {
         const gaps = await readHistories(request, histories.current, read.conversations.filter((c) => c.ownerActions?.requests));
-        setState((s) => ({ ...s, histories: histories.current.snapshot(), historyGaps: [...new Set([...s.historyGaps, ...gaps])] }));
+        // A deferred read can reconcile a conversation the catalog read reported as superseded.
+        const pending = new Set(histories.current.superseded());
+        setState((s) => ({ ...s, histories: histories.current.snapshot(), historyGaps: [...new Set([...s.historyGaps, ...gaps])],
+          superseded: s.superseded.filter((id) => pending.has(id)) }));
       }
     } catch (error) {
       // A provider catalog outage must not hide the independently persisted employee list.
