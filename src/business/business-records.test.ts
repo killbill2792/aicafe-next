@@ -1355,11 +1355,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
       expect(igStatus).toBe("ACTIVE");
       await admin.query("delete from public.memberships where business_id=$1 and user_id=$2",[principal.businessId,principal.userId]);
-      await store.lock(id, async () => {
+      // Another instance holds the employee's lock: a separate PostgreSQL session, as in production.
+      const held = `aicafe-workforce:${id.toLowerCase()}`;
+      await admin.query("select pg_advisory_lock(hashtextextended($1, 0))", [held]);
+      try {
         expect(await workforce.stopRevokedOwner(principal)).toBe(false);
         expect(igStatus).toBe("REVOKED");
         expect(igRuntime).toBe(true); // Retained until native detachment settles.
-      });
+      } finally { await admin.query("select pg_advisory_unlock(hashtextextended($1, 0))", [held]); }
     } finally { vi.unstubAllGlobals(); }
   });
 
