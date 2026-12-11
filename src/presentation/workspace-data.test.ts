@@ -28,6 +28,9 @@ it("describes native routine schedules in plain language", () => {
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 15 * * 1,4" })).toMatch(/^Mondays and Thursdays at 3:00/);
   expect(describeSchedule({ ...base, type: "periodic", expression: "0 9 * * 1-5" })).toMatch(/^Weekdays at 9:00/);
   expect(describeSchedule({ ...base, type: "periodic", expression: "*/15 2 1 * *" })).toBe("*/15 2 1 * *");
+  expect(describeSchedule({ ...base, type: "periodic", expression: "0 * * * *" })).toBe("Every hour");
+  expect(describeSchedule({ ...base, type: "periodic", expression: "0 * * * 1-5" })).toBe("Every hour, weekdays");
+  expect(describeSchedule({ ...base, type: "periodic", expression: "0 * 1 * *" })).toBe("0 * 1 * *");
 });
 
 it("gives every employee a stable default look and honours the owner's choice", () => {

@@ -777,6 +777,10 @@ export function describeSchedule(routine: Pick<RoutineSummary, "type" | "express
     if (!dayText && dow === "*") return "Every day at " + time;
     if (dayText) return `${dayText} at ${time}`;
   }
-  if (minute === "0" && hour === "*") return "Every hour";
+  // Words only when they carry every field; otherwise the exact expression, so no restriction is hidden.
+  if (minute === "0" && hour === "*" && dom === "*" && month === "*") {
+    if (dow === "*") return "Every hour";
+    if (dayText) return "Every hour, " + dayText.toLowerCase();
+  }
   return routine.expression ?? "Recurring";
 }

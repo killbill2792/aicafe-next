@@ -15711,9 +15711,14 @@
           "after": "4a43c2fef29a09be66e777e375299d5ae65b8f701570f83ba1454b39135ad434"
         },
         {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "e9efeabfe595363d6fc24a1e5d78d85d4d93d130f402d050fd0442ca1aea8783",
+          "after": "346693bfd348c557509ac30692d8b22d180f024b2784bc94ef42a1b95ef9385a"
+        },
+        {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "850e01abbae97c496c8233c6fc92aa10851213eecaa3443ea7996490d5124181",
-          "after": "c5ff0066b8d87faaa857c08d0c501d49ae65ddeb298419ae562a1569cb033c7b"
+          "after": "e513afbf83ed012fde7a660ae0c7d372cc3b8ad0539603937836fc32061a10c2"
         },
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
