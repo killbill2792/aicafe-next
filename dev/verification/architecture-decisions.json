@@ -14495,6 +14495,253 @@
           "after": "7720fe4dd8b20b8f310f55d998e981cb75dec050f87ffb169e0301a4fbea4276"
         }
       ]
+    },
+    {
+      "id": "gmail-drafts-owner-sends-dec11d",
+      "title": "Employees draft email into the owner's Gmail through Google's own Gmail MCP; the owner sends from Gmail",
+      "owner": "integration",
+      "necessity": "Owner asked an employee to email a contact through the connected Gmail; the employee could not, because the single Google grant was read-only. Google's official Gmail MCP server (tools/list, Dec 11) offers create_draft and update_draft and no send tool.",
+      "capabilities": [
+        "business-mcp",
+        "managed-tools-and-delegation",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Google Workspace official Gmail MCP",
+          "reference": "https://gmailmcp.googleapis.com/mcp/v1self (tools/list)",
+          "result": "Used: create_draft, update_draft, list_drafts and get_draft with the gmail.compose scope on the existing single grant and Vault credential; Google executes them. No send tool exists, so no in-app send is built."
+        },
+        {
+          "name": "OpenAI native MCP approval request",
+          "reference": "https://github.com/openai/openai-node/blob/v7.71.0/src/resources/beta/agents/agents.ts",
+          "result": "Used: when OpenAI raises an approval for a draft, its arguments are shown and the existing approval route answers it."
+        },
+        {
+          "name": "Assistant UI ApprovalCard and ToolFallback Root/Trigger/Content",
+          "reference": "https://www.assistant-ui.com/docs",
+          "result": "Used as is: the draft renders in ApprovalCard (subject, recipients as details, body as description); owner cards fold through ToolFallback's own collapsible once answered."
+        }
+      ],
+      "ownership": "Integration owns the Google permission boundary (googleTools, googleDraftView, isGoogleDraft); application forwards only draft content; presentation owns the card.",
+      "replacementImpact": "googleReadTools is renamed googleTools (no second selector); Gmail stays read-only for owners who do not grant compose. Owner question and email cards now fold when answered instead of staying expanded; no other path added.",
+      "authorization": "Owner directive in session Dec 11: let employees email through the connected Gmail like Grok Bot, fold answered cards, use native capabilities and remove redundant code.",
+      "evidence": [
+        {
+          "path": "src/integration/google-workspace.test.ts",
+          "observation": "Draft tools exist only with gmail.compose; nothing sends, deletes, labels or shares; attachment bytes are dropped."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "A Gmail draft's recipients, subject and body reach the chat; other Google content does not."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The draft shows as the email, is saved only after approval, folds to one line and links to Gmail; answered questions fold and unfold."
+        }
+      ],
+      "changes": [
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": "f9797d823850464f8a288a5c79c3e10e967e0e2e3e13f6b9187d90b3ef04f8ef",
+          "after": "4e2b4d2a922b46f51cded23894cf77ff3ec5db2a17074bb67730fd4dcb6c4f39"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "465bc726021e83e5045ce2df4ecc19d4c65a531c4255ca122bca6631f4756fdc",
+          "after": "0d7210df7f48dfdae015c719cf02229dca7e8d5acc74009bada9791b3c0c6527"
+        },
+        {
+          "id": "public-interface:src/integration/google-workspace.ts",
+          "before": "6121d0220609e5d995dcdb1a015fa8e39e332752de0d350c089a367998818b01",
+          "after": "00a0eab22e49800d8faf4eb7da1bc7abc883b71f99c99218ca5283cf4ee94d22"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "e7ed98ca8aa2c5fac8a861f14e856bdfd13f533ff089c430f397d2b8420e552d",
+          "after": "a188c905dd44bbb2eb2fb6e722b033d9316365dcab02ce35f649e6494c7cc35d"
+        },
+        {
+          "id": "artifact:src/integration/google-workspace.ts",
+          "before": "c3b5749b26225bc659934054d58388ff28310b95c6bd694b6714ee44a6fd9a05",
+          "after": "90f65aac97e23973017746ecafe908df75c9bd07764d00c0fc429500ef882ee1"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "3b856f71445602bf22a0475b5b92ba01c8f773e296a51a696d8acee56d4c7b65",
+          "after": "27b30812e58b23964b745ed98a0d4f5f43a330475495140f19337ca98a6085c5"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "c7feb1676c19bc6b6ba71c4ce4c30e9b2c7f6620881c73323f030a1bae4b896a",
+          "after": "3a48fd16728de69162f5ca406617e30f097f7b176c75f9eb4c4bd990f3129526"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "fef32a4ad44dc3db0aacf13df7fa6c7854e54f98b6a234caa4999d44e57b8cc2",
+          "after": "eb66e4aec4cd5db51210aa8b797fb0cfb74481321e7346ade4c1246521475bbc"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "dc12b6c6d3ef9ef3a6995d8a6529a920a7b92d771989481ab573e29e14edd970",
+          "after": "c7e98c4ca7cedea5ccb3792cdf55228c4c140271bd3be466068565ded8de7d22"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "1552c16515e719c90c71de72cc05bc2d64e17c8d2c9df12a7bc4a85da78fc154",
+          "after": "8398cc3f903fe23a799f9275fc860f7a8f87b5cc5a9ad61b50589dc08831138d"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "29b3bee6189d13dd4e929246a0af92644917e74e44ddc027264fb6b96cd21646",
+          "after": "b481cc6a39d1900857e3c028041b65702f8b21f610682b9c206db156eec2c82b"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "fa6cca49734f2432cf3d159fdacf816c6794736c4bf7f40508bb4713fa5f6b8b",
+          "after": "3526735cf91beef9f5dd8060c0e41c2be7cd2dd2e29ad6391f4d55daf7fb7f30"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-architecture-proposal-dec11d",
+      "title": "Supporting change for the Dec 11 Gmail drafts and folded owner cards: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 Gmail drafts and folded owner cards decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "c3f6fa2b274289c746064fe21104fdbf566b290f5e544dfdb12d78c364164caa",
+          "after": "98e9f7ceb7528f875b73b7fcc1bccd138cd05858f32c543166edbf3edb5be775"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-app-fixture-script-cjs-artifact-dec11d",
+      "title": "Supporting change for the Dec 11 Gmail drafts and folded owner cards: dev/verification/app-fixture-script.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 Gmail drafts and folded owner cards decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/app-fixture-script.cjs",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "11cdcaeab3c97c2eeae7b33244979a48727785f584f6f3347db27aee217f6ebf",
+          "after": "55a219683e2f897ae8e8040a9d1dde654fa9e062b3683892ba65b9ac78d92dc8"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-owner-app-spec-cjs-artifact-dec11d",
+      "title": "Supporting change for the Dec 11 Gmail drafts and folded owner cards: dev/verification/owner-app.spec.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 Gmail drafts and folded owner cards decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "773034156df3306a5ce26e90ecb7f3a2774d6f5238f4228fa1ec6746fcaf40f0",
+          "after": "9e717be6a85119bbc56200aef9d1aeceff86c066f9658a0c58175ca58cd17b36"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-artifact-dec11d",
+      "title": "Supporting change for the Dec 11 Gmail drafts and folded owner cards: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 Gmail drafts and folded owner cards decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "c3f6fa2b274289c746064fe21104fdbf566b290f5e544dfdb12d78c364164caa",
+          "after": "98e9f7ceb7528f875b73b7fcc1bccd138cd05858f32c543166edbf3edb5be775"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-conversations-test-ts-artifact-dec11d",
+      "title": "Supporting change for the Dec 11 Gmail drafts and folded owner cards: src/application/conversations.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 Gmail drafts and folded owner cards decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "2e5154e2a829d023086d0b73d3f803fdf74779af8f337c0ca9f2386dfd464d3d",
+          "after": "bbb9a6a0d3e7e071490aa99eace7720860fa511874ea3451da0fd020027689e4"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-google-session-test-ts-artifact-dec11d",
+      "title": "Supporting change for the Dec 11 Gmail drafts and folded owner cards: src/application/google-session.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 Gmail drafts and folded owner cards decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/google-session.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/google-session.test.ts",
+          "before": "36f80d8f5f82e1fb84ad5311ae1cdc6ffc6cf8ed1ffb0efdafeeed3fc10a13a5",
+          "after": "e0f1a3f0d2b531e302645f1db591645d28c5a6be2866def082d1705cce5b1901"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-google-workspace-test-ts-artifact-dec11d",
+      "title": "Supporting change for the Dec 11 Gmail drafts and folded owner cards: src/integration/google-workspace.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 Gmail drafts and folded owner cards decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/google-workspace.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/google-workspace.test.ts",
+          "before": "cf62b5859f458fda3daf3b82c1bd9c947a1113c8e2f0837543e7a1414e7e4d8c",
+          "after": "956f3c60eeed8b107c859735f3405807fb8154d42a97a76a0ee061b5cdda0614"
+        }
+      ]
     }
   ]
 }
