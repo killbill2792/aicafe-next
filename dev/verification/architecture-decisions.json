@@ -14275,7 +14275,7 @@
         {
           "id": "artifact:src/presentation/hosted-computer.tsx",
           "before": "9cb03a7e0fb01990ec828cc27a7f8132e33e2bf3180be9213bbdb1b891ca3e32",
-          "after": "1dd06faec03693ec874b5248a6838e1af8e3267faba5671b7a605e9e703a8ba1"
+          "after": "d81c2f41c6471f3f6728b8e833087e3bc3e0ccf5dec53198a7cddef28e5e9761"
         },
         {
           "id": "artifact:src/presentation/design/generative-ui-tokens.css",

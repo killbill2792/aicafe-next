@@ -74,7 +74,8 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
           <option value="">Choose a method</option>{request.options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select></label>}
         {fields.map(field => <label key={field.id}>{field.label}
-          <input type={field.type === "email" ? "email" : field.type === "password" ? "password" : "text"} name={field.id}
+          {/* OpenAI marks every sign-in value sensitive: only the email address is shown as typed. */}
+          <input type={field.type === "email" ? "email" : "password"} name={field.id}
             required={field.required} autoComplete="off" aria-label={field.label} />
         </label>)}
       </fieldset>
