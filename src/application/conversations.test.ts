@@ -176,7 +176,8 @@ it("maps generative UI calls by native call ID, answering a prompt only with its
         yield { type: "mcp_call", id: "shown", turn_id: "turn", server_label: "aicafe", name: "present", status: "completed", arguments: JSON.stringify(tree), output: "Shown to the owner." };
         yield prompt("answered");
         yield prompt("open");
-        yield { type: "function_call_output", id: "out", call_id: "answered", turn_id: "turn", status: "completed", error: null, output: JSON.stringify({ type: "answer", label: "Yes" }) };
+        // An async answer given after the call's turn ended is recorded in the turn it starts (OpenAI's turn_id).
+        yield { type: "function_call_output", id: "out", call_id: "answered", turn_id: "later-turn", status: "completed", error: null, output: JSON.stringify({ type: "answer", label: "Yes" }) };
         yield { type: "mcp_call", id: "legacy", turn_id: "turn", server_label: "aicafe", name: "present", status: "completed",
           arguments: JSON.stringify({ component: "choice", props: { question: "Approve?" }, fallback: "Approve the order?" }), output: "{}" };
       },
@@ -204,7 +205,8 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
   const answer = { type: "answer", label: "Tuesday" };
   const result = { type: "function_call_output", id: "result", call_id: prompt.call_id, turn_id: turn.id,
     status: "completed", output: JSON.stringify(answer) };
-  const saved: unknown[] = [prompt, unrelated, { ...result, turn_id: "other-turn", output: "private payload" }];
+  // A result for no visible call never reaches the owner; a result answers its call by call ID only.
+  const saved: unknown[] = [prompt, unrelated, { ...result, call_id: "stray", turn_id: "other-turn", output: "private payload" }];
   const submitToolResult = vi.fn(async () => {
     saved.push(result);
   });

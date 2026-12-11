@@ -23,7 +23,7 @@ the question stays in the chat until the person deals with it.
 | Need | Native capability |
 | --- | --- |
 | Ask now, answer later | OpenAI Agents function tools with `async: true`: the agent continues without waiting. A `tool_result` submitted after the turn has ended is accepted and starts a new turn in which the agent uses the answer. Verified on 11 Dec 2026 against the production model (probe: ask, turn ended idle, answer submitted later, agent replied with the answer). |
-| What is open | Saved session history: a completed owner-request `function_call` with arguments and no result, not followed by an owner message in an owner chat. |
+| What is open | Saved session history: a completed owner-request `function_call` with arguments and no result, not followed by an owner message in an owner chat. A result answers its call by **call ID** alone: OpenAI records a late answer's `function_call_output` in the turn it starts, not in the call's turn. |
 | Rendering and answering | Assistant UI tool calls without a result render as waiting for the owner, with its tool UI callback writing the result. |
 | Platform approvals | MCP tool approvals and hosted-computer sign-in or website access are OpenAI `required_actions`. OpenAI keeps the turn waiting until they are answered, so they stay open by design. They have no async form and stay on the native approval path. |
 

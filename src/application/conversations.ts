@@ -44,7 +44,6 @@ const parsed = (value: unknown): unknown => {
 };
 const object = (value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-const callKey = (turnId: string, callId: string) => JSON.stringify([turnId, callId]);
 // Project only the SDK's customer-safe error fields, irrespective of error code.
 function nativeError(error: NativeExecutionError | null | undefined) {
   if (!error) return undefined;
@@ -206,13 +205,13 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
   for await (const item of workforce.agents.items(sessionId, signal, "desc")) {
     if (++read > 400) return undefined;
     if (item.type === "function_call_output") {
-      if (item.status !== "in_progress") answered.add(callKey(item.turn_id, item.call_id));
+      if (item.status !== "in_progress") answered.add(item.call_id);
       continue;
     }
     const visible = visibleItem(item, read);
     if (!visible) continue;
     if (kind === "conversation" && ownerMessage(visible)) break;
-    tail.unshift(visible.type === "function_call" && visible.call_id && answered.has(callKey(visible.turn_id, visible.call_id)) ? { ...visible, output: null } : visible);
+    tail.unshift(visible.type === "function_call" && visible.call_id && answered.has(visible.call_id) ? { ...visible, output: null } : visible);
   }
   return openOwnerRequests({ kind, items: tail });
 }
@@ -229,7 +228,8 @@ export async function conversationHistory(
   for await (const item of workforce.agents.items(id, signal)) {
     if (item.type === "function_call_output") {
       if (item.status !== "in_progress") {
-        results.set(callKey(item.turn_id, item.call_id),
+        // A result answers its call by call ID: a late (async) result sits in the turn it starts, not the call's turn.
+        results.set(item.call_id,
           { output: item.error == null ? functionOutput(item.output) ?? null : null, failed: item.error != null });
       }
       continue;
@@ -240,7 +240,7 @@ export async function conversationHistory(
   // A `prompt_user` call is answered exactly when the session holds its native result.
   for (const [position, item] of messages.entries()) {
     if (item.type !== "function_call" || !item.call_id) continue;
-    const result = results.get(callKey(item.turn_id, item.call_id));
+    const result = results.get(item.call_id);
     if (result) messages[position] = { ...item, output: result.output, failed: result.failed };
   }
   if (session.environment.type === "openai_hosted") {
