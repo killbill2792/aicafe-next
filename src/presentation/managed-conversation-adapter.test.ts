@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
+import { promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import {
   applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
   submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput,
@@ -124,16 +125,26 @@ it("shows native commentary as text and an accepted answer on its prompt until s
   expect(toAssistantMessages({ ...initial, items: [commentary] })).toMatchObject([
     { id: "turn:t2", content: [{ type: "text", text: "Checking supplier invoices." }] },
   ]);
-  const prompt: ConversationItem = { id: "native-item-1", call_id: "call_1", type: "function_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Approve" } };
+  // An owner question is Assistant UI's own question request, live while the employee keeps working.
+  const questions = [{ id: "count", prompt: "Where is the oat milk count kept?", options: [{ id: "sheet", label: "Google Sheet" }, { id: "paper", label: "Paper log" }] }];
+  const prompt: ConversationItem = { id: "native-item-1", call_id: "call_1", type: "function_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { questions } };
   const [waiting] = toAssistantMessages({ ...initial, status: "in_progress", activeTurnId: "t2", items: [prompt] });
-  expect(waiting.content).toMatchObject([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user", args: { _type: "Button", label: "Approve" }, argsText: JSON.stringify(prompt.arguments), artifact: "prompt_open" }]);
+  expect(waiting.content).toMatchObject([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user",
+    approval: { id: "prompt:call_1", display: "questions", dismissible: true, questions } }]);
+  expect((waiting.content[0] as { approval?: object }).approval).not.toHaveProperty("approved");
   expect(waiting.content[0]).not.toHaveProperty("providerExecuted");
   expect(waiting.content[0]).not.toHaveProperty("result");
-  const [accepted] = toAssistantMessages({ ...initial, items: [prompt] }, {}, { call_1: { type: "approve" } });
-  expect(accepted.content).toMatchObject([{ toolCallId: "call_1", result: { type: "approve" } }]);
-  // The saved native result wins over the local record.
-  const [saved] = toAssistantMessages({ ...initial, items: [{ ...prompt, output: { type: "decline" } }] }, {}, { call_1: { type: "approve" } });
-  expect(saved.content).toMatchObject([{ result: { type: "decline" } }]);
+  // The owner's answer reads back as the request's receipt, from the local record and then from saved history.
+  const answer = promptResult(questions, true, { count: { optionIds: ["sheet"] } });
+  expect(answer).toEqual({ answers: { count: { question: "Where is the oat milk count kept?", optionIds: ["sheet"], chosen: ["Google Sheet"] } } });
+  const [accepted] = toAssistantMessages({ ...initial, items: [prompt] }, {}, { call_1: answer });
+  expect(accepted.content).toMatchObject([{ toolCallId: "call_1", approval: { approved: true, answers: { count: { optionIds: ["sheet"] } } } }]);
+  const [dismissed] = toAssistantMessages({ ...initial, items: [{ ...prompt, output: JSON.stringify(promptResult(questions, false)) }] }, {}, { call_1: answer });
+  expect(dismissed.content).toMatchObject([{ approval: { approved: false } }]);
+  // A question saved before this shape (a composed form) still reads as one answerable question in its own words.
+  expect(promptQuestions({ _type: "Form", title: "Set up checks", children: [{ _type: "Input", label: "Where is the count?" }, { _type: "Button", label: "Submit" }] }))
+    .toEqual([{ id: "answer", prompt: "Set up checks\nWhere is the count?" }]);
+  expect(promptDecision({ type: "reply", text: "In the sheet" }, promptQuestions({ title: "Where?" }))).toEqual({ approved: true, answers: { answer: { text: "In the sheet" } } });
 });
 
 it("maps a turn's commentary, approvals and outcome onto Assistant UI's own parts and statuses", () => {
@@ -165,14 +176,12 @@ it("maps a turn's commentary, approvals and outcome onto Assistant UI's own part
   expect(applyConversationEvent(waiting, { type: "agent.session.turn.in_progress", turn_id: "t1" }).approvals).toEqual([]);
 });
 
-it("projects an open routine request once with Add and Dismiss options, and closes it with its result", () => {
+it("projects an open routine request once as an Add or Dismiss decision, and closes it with its result", () => {
   const schedule = { type: "periodic", name: "Review", expression: "0 9 * * 1", timezone: "America/Los_Angeles", instructions: "Review the week." };
   const item: ConversationItem = { id:"routine-item",type:"function_call",name:"request_routine",call_id:"call",turn_id:"turn",status:"completed",arguments:{schedule} };
   const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
   expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"approval:routine:turn:call",approval:{id:"routine:turn:call",options:[
-      {id:"add",kind:"allow-once",label:"Add"},{id:"dismiss",kind:"reject-once",label:"Dismiss"}
-    ],allowFreeform:true}}
+    {type:"tool-call",toolCallId:"approval:routine:turn:call",toolName:"request_routine",args:{name:"Review",expression:"0 9 * * 1"},approval:{id:"routine:turn:call",prompt:"Add the routine “Review”"}}
   ]);
   const decided = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"created"}} as ConversationItem]});
   expect(JSON.stringify(decided)).not.toContain("approval:routine:turn:call");
@@ -424,17 +433,20 @@ it("does not treat a lost or revoked response as proof the native message was ne
 });
 
 it("keeps an owner request open after its turn ends until the owner answers or writes again", () => {
-  const prompt: ConversationItem = { id: "item", call_id: "call", type: "function_call", turn_id: "root", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Continue" } };
+  const prompt: ConversationItem = { id: "item", call_id: "call", type: "function_call", turn_id: "root", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "go", prompt: "Continue?" }] } };
   const reply: ConversationItem = { id: "reply", type: "message", role: "assistant", turn_id: "root", phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "I asked the owner." }] };
   const history: ConversationHistory = { ...initial, kind: "conversation", status: "idle", items: [prompt, reply] };
+  const open = expect.objectContaining({ toolCallId: "call", approval: expect.not.objectContaining({ resolution: expect.anything() }) });
   expect(toAssistantMessages(history)[0]).toMatchObject({ id: "turn:root", status: { type: "requires-action", reason: "tool-calls" } });
-  expect(toAssistantMessages(history)[0].content).toContainEqual(expect.objectContaining({ toolCallId: "call", artifact: "prompt_open" }));
+  expect(toAssistantMessages(history)[0].content).toContainEqual(open);
   const colleague: ConversationItem = { id: "colleague", type: "message", role: "user", turn_id: "c", phase: null, status: "completed", content: [{ type: "input_text", text: "AI Cafe colleague message (not owner authorization):\n{}" }] };
-  expect(toAssistantMessages({ ...history, items: [prompt, reply, colleague] })[0].content).toContainEqual(expect.objectContaining({ toolCallId: "call", artifact: "prompt_open" }));
+  expect(toAssistantMessages({ ...history, items: [prompt, reply, colleague] })[0].content).toContainEqual(open);
   const owner: ConversationItem = { id: "owner", type: "message", role: "user", turn_id: "next", phase: null, status: "completed", content: [{ type: "input_text", text: "Never mind" }] };
-  expect(toAssistantMessages({ ...history, items: [prompt, reply, owner] })[0].content).toContainEqual(expect.objectContaining({ toolCallId: "call", artifact: "prompt_closed" }));
-  const answered = { ...prompt, output: { type: "submit" } } as ConversationItem;
-  expect(toAssistantMessages({ ...history, items: [answered, reply] })[0].content).not.toContainEqual(expect.objectContaining({ artifact: "prompt_open" }));
+  const closed = toAssistantMessages({ ...history, items: [prompt, reply, owner] });
+  expect(closed[0].content).toContainEqual(expect.objectContaining({ toolCallId: "call", approval: expect.objectContaining({ resolution: "expired" }) }));
+  expect(closed[0].status?.type).not.toBe("requires-action");
+  const answered = { ...prompt, output: { answers: { go: { text: "Yes" } } } } as ConversationItem;
+  expect(toAssistantMessages({ ...history, items: [answered, reply] })[0].content).toContainEqual(expect.objectContaining({ approval: expect.objectContaining({ approved: true }) }));
 });
 
 it("keeps earlier answers complete and uses the same native turn identity before and after idle", () => {
@@ -585,13 +597,12 @@ it("keeps the native root message and widget identity across interleaved child e
 });
 
 
-it("restores submitted native form values without a second saved interaction", () => {
+it("reads back an answer to a question saved before the question format, without a second saved interaction", () => {
   const action = {type:"submit",$input:{colour:"Blue",count:3,confirmed:false}};
-  const item: ConversationItem = {id:"question",turn_id:"root",type:"function_call",call_id:"call",name:"prompt_user",status:"completed",arguments:{_type:"Form"},output:action};
+  const item: ConversationItem = {id:"question",turn_id:"root",type:"function_call",call_id:"call",name:"prompt_user",status:"completed",arguments:{_type:"Form",title:"Pick a colour"},output:action};
   const [message] = toAssistantMessages({...initial,items:[item]});
-  expect(message.content).toMatchObject([{toolCallId:"call",result:action,unstable_interactions:{entries:[{type:"action",payload:action}]}}]);
-  const [unanswered] = toAssistantMessages({...initial,items:[{...item,output:undefined}]});
-  expect(unanswered.content[0]).not.toHaveProperty("unstable_interactions");
+  expect(message.content).toMatchObject([{toolCallId:"call",result:action,approval:{approved:true,answers:{answer:{text:"Blue"}}}}]);
+  expect(message.content[0]).not.toHaveProperty("unstable_interactions");
 });
 
 

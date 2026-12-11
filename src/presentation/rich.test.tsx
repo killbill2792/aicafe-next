@@ -45,12 +45,13 @@ it("calls a Gmail draft saved only on Google's result", () => {
   expect(render({ approval: { id: "a" } })).toContain("Save to Gmail drafts");
   // An accepted approval is not Google saving the draft.
   expect(render({ approval: { id: "a", approved: true } })).toContain("Saving.");
-  expect(render({ approval: { id: "a", approved: true }, result: null })).toContain("Not confirmed by Gmail");
-  // Saved history may not keep Gmail's reply (or a Gmail-side failure): unconfirmed, with the drafts to check.
+  expect(render({ approval: { id: "a", approved: true }, result: null })).not.toContain("Saved to Gmail drafts");
+  // Saved history may not keep Gmail's reply (or a Gmail-side failure): the card claims neither outcome and
+  // offers the owner's next step, sending it from Gmail.
   const unavailable = render({ approval: { id: "a", approved: true }, result: null, artifact: "native_result_unavailable" });
-  expect(unavailable).toContain("Not confirmed by Gmail");
   expect(unavailable).not.toContain("Saved to Gmail drafts");
-  expect(unavailable).toContain("Check Gmail drafts");
+  expect(unavailable).not.toContain("Not saved");
+  expect(unavailable).toContain("Open in Gmail to send");
   expect(render({ result: null, artifact: "native_result_unavailable", isError: true })).toContain("Not saved");
   const saved = render({ result: { id: "r-1", viewUrl: "https://mail.google.com/mail/u/0/#drafts?compose=r-1" } });
   expect(saved).toContain("Saved to Gmail drafts");
@@ -72,4 +73,18 @@ it("shows a Gmail draft update as changes to the named draft, not a complete ema
   expect(html).toContain("Existing attachments are removed");
   expect(html).toContain("Save changes to the draft");
   expect(html).not.toContain("(no subject)");
+});
+
+it("shows a routine request as one compact card: its name, its schedule in words, Add routine or Dismiss", () => {
+  const card = generativeToolkit.request_routine!.render as (props: object) => React.ReactNode;
+  const args = { type: "periodic", name: "Monday oat milk check", expression: "0 8 * * 1", timezone: "America/Los_Angeles", instructions: "Count the oat milk cartons and compare to the threshold." };
+  const html = renderToStaticMarkup(<>{card({ toolName: "request_routine", args, status: { type: "requires-action", reason: "tool-calls" }, approval: { id: "routine:t:c" }, respondToApproval: vi.fn() })}</>);
+  expect(html).toContain("Monday oat milk check");
+  expect(html).toMatch(/Mondays at 8:00\sAM P[SD]T/);
+  expect(html).toContain("Add routine");
+  expect(html).toContain("Dismiss");
+  expect(html).not.toContain("Count the oat milk cartons");
+  const added = renderToStaticMarkup(<>{card({ toolName: "request_routine", args: { schedule: args }, result: { status: "created" }, status: { type: "complete" }, respondToApproval: vi.fn() })}</>);
+  expect(added).toContain("Added");
+  expect(added).not.toContain("Add routine");
 });

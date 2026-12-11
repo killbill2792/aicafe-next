@@ -15547,6 +15547,202 @@
           "after": "56bbf1307487379d3b51636c225fc2d2390741113ed306658937af1b7fef9b1d"
         }
       ]
+    },
+    {
+      "id": "owner-cards-native-questions-dec11k",
+      "title": "Owner questions use Assistant UI's question request; compact routine and Gmail draft cards",
+      "owner": "presentation",
+      "necessity": "Production Dec 11: the owner's question card showed placeholders, Submit and a second reply box but not the question; the routine card showed the employee's full instructions; the Gmail card said 'Not confirmed by Gmail'. The generative prompt_user schema merges every component's props and its renderer drops props a component does not own, so the model's question (Form title, Text text, Input label) never rendered.",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI approval request with display: \"questions\" (ToolApprovalQuestion, respondToApproval answers, approval receipt)",
+          "reference": "https://www.assistant-ui.com/docs/guides/tool-ui",
+          "result": "Used for every owner question, in the thread and on the Home deck: question words, choices, typed answer, Send and Dismiss, and the answered receipt."
+        },
+        {
+          "name": "Assistant UI generative UI prompt_user (JSONGenerativeUI.promptUser)",
+          "reference": "https://www.assistant-ui.com/docs/generative-ui",
+          "result": "Removed for owner questions: its flattened schema lets the model write props the renderer drops, so the question is not shown; it also cost about 40 KB of tool schema. Kept for present."
+        },
+        {
+          "name": "Assistant UI ApprovalCard kit element",
+          "reference": "https://www.assistant-ui.com/docs/ui/approval-card",
+          "result": "Used for the routine card (name, schedule in words, Add routine, Dismiss) and the Gmail draft card."
+        },
+        {
+          "name": "OpenAI Agents async function tool result",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Unchanged: the owner's answers are the prompt_user call's native result."
+        }
+      ],
+      "ownership": "Application: ownerQuestions schema and promptQuestions/promptResult/promptDecision in conversation-contract.ts; prompt_user tool definition in generative-ui.ts (no longer deferred). Presentation: the adapter projects a prompt_user call as an approval part; rich.tsx renders questions with ToolFallback.Approval and routines with ApprovalCard; Home draws the same question card.",
+      "replacementImpact": "OwnerPrompt, OwnerReply, the generative prompt render, prompt_open/prompt_closed artifacts, form-answer interactions, the routine note (client, route and ownerNote) and their CSS are removed. Questions saved in the earlier form shape read as one question in their own words.",
+      "authorization": "Owner's message of Dec 11 asking for a question card that shows the question with its options or one answer line plus Submit or Dismiss, and a compact routine card; standing direction to use native capabilities and remove redundant paths.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Home and thread questions show their words and choices and are answered once; closed questions keep their words; the routine card shows name and schedule without instructions; the own-words answer posts the native result shape."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "An open prompt_user call is an open questions approval; answered and dismissed results read back; legacy form questions and answers read as words."
+        },
+        {
+          "path": "src/presentation/rich.test.tsx",
+          "observation": "Routine card shows name and schedule in words, never instructions; the Gmail card claims no outcome it cannot know."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/assistant-ui-capabilities.md",
+          "before": "a19eba49d8f2d3b8ec568348a58d9127a29bea105d631deabf8220e5ebfcc9fa",
+          "after": "9033d37fc14d4b4405060a5c8eb3c596b2fae154259fbae6ce29f50cc070557d"
+        },
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "ba6b3574a07749652d4355448a2ec1def0785242bf6ae72b1d99c00cdab5a104",
+          "after": "578ff4632bf5c91f62d7b38e4b77cbe70c38fa4966c2e9b428d2a4409feacc39"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "d09cd048d37db1ef28a1a9d661c05f5811086a4721d9a26068ac873344630452",
+          "after": "19dc6fbfa0172e9268cba31653651dd3a9f053c6166f14723db554bdeaee606f"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "57874b9890f1ec8cbba1905eac1ad5e040d75479303aef2e8fe162ca05680bd5",
+          "after": "136e3bd49224ad785bbc192da0ad4aad7b4cc41a5677ec1c71c5ed8cbafc0654"
+        },
+        {
+          "id": "artifact:docs/assistant-ui-capabilities.md",
+          "before": "a19eba49d8f2d3b8ec568348a58d9127a29bea105d631deabf8220e5ebfcc9fa",
+          "after": "9033d37fc14d4b4405060a5c8eb3c596b2fae154259fbae6ce29f50cc070557d"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "ba6b3574a07749652d4355448a2ec1def0785242bf6ae72b1d99c00cdab5a104",
+          "after": "578ff4632bf5c91f62d7b38e4b77cbe70c38fa4966c2e9b428d2a4409feacc39"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "04f589261118d436fab1e7ddd605670f48ba7c1cb79171c0e8e02b4161fbdd91",
+          "after": "e3f26f6c255f03bcf27c842ca8e6fd758cd7b52253703f49b115df28da68c4d6"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "a69dab67890370527b67d8d1adbfb32e22cef024665ec7194a7015bc0eb8bf65",
+          "after": "2260243288f8be3a645a0ccb70515eaf37e6401700ef4be1a5638edd92a8a4cb"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.test.ts",
+          "before": "e7190378a27230ad9e9bd3ac8973d43d300a88f6119a3ed12ab0bc5ea7aae8db",
+          "after": "740deda40d53025709a637cc51a582ab1ee48b089685317ec2302e22da1ef65d"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "02b5f43c9a23a9264d8eaf386ebbb5a1f662228a3f18fad2d80e52e3a06bf685",
+          "after": "98e18884e6f7e4c841dc8dc74be4408e67a2569524d38d8cb9766b5503bfdaaf"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "589a234b4ed6072ce3b932a589b9a79dc9ca4770604d415269627b537a6d0391",
+          "after": "721118e1374b1a7d0e15c35e127354f016807372e9099c5cbfe4897cc282e8bd"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "f7b5a5e5b7ef587ba7a35940a27d67cfe3371a38f825f2a1ce0c3d514bd5a442",
+          "after": "10f4f307fa844fca1a1b88b5aad27c0ce844ddfbbeff9f239ad44dba37c259a5"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "79e13a8b5f0ce73329aa67e162bbc1c7b682ab0ee07891378cddb02ab90e21a4",
+          "after": "b29c871e2f1eb4082cad14ae12e8216ebf2874ed7ae167a0d8e48a640c3b62fa"
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "6b9f880a8e1bf0c6dce483de6218162bf35e6f2f0e9fabbff162ec1486a45a2a",
+          "after": "44f2ef50c4a8a3f17c9e4ec189dc0f3865aca37cf303aa10b1c9386f2ac2a85c"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "5553dbc823b1c6128a1db32f54e39d6eee35531b2d16985afd8780e6720aacfc",
+          "after": "b7c6e8395b5d9156cd719d7363b47d1f9bf5d84497b9eccc0689ed902305863a"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "677b10bc341c9196c2bc1fea603e20c7ee1654301afca6d1583ecbce6f17d1d6",
+          "after": "93e48cbab2521460744a8fe9a93126c41252a2d29097100f60daf5a2e50be0ee"
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "0915d1202381be0bd690cb22e26da0b45d86dd7937865fc8f63f9cdbb0b2721e",
+          "after": "b5a75065eeaf044ee95d6793921b895c86512999810b2b4fe85ffb54849478d9"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "2fd6ef3d4085b1bc0ff9f87a97745f3648bcf90094085a74e067199e78d03f87",
+          "after": "cdd2483572b6a77d5c3228bdb87f75abde7ca1dc01cf0f21033cf2e66e0b8055"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "850e01abbae97c496c8233c6fc92aa10851213eecaa3443ea7996490d5124181",
+          "after": "c645764084b90bf1f83b567cdab09cbc52e975d340f3535ef7549e3dfd0697f9"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "9fbb6f3a064bf132087ab5e93fe4f2ff62177a82f8087fe4738c7966a78e3464",
+          "after": "372b47b4647346b100446a01c2c7c77fd67cac82314fe54f9ff9a07d06e81542"
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "b4113e55f5ce7f5c6e2d77f06bfe07b456fae86ed4cecaf4ab2d77bcfb47e13a",
+          "after": "c3e38db8709ac21ec46283337b18a3bea9191bf7f4883e2ba16d10b8aef0f267"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "bc0ec4e73fe4ec7e6fbdcf9e871f1fccb5e7a1245c4363c3e223819bd1ac59da",
+          "after": "81e5629c5cf4c4c0c3b766ee14bad5adc740f04d6958d8e661e14043da076b8a"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "b289aae05c26590d790c38b259485ca77d59bd6975901205a192bfe423278f67",
+          "after": "bd2964784fc795cb725c2bf50c27294b1ac8a125f51fe9634100f2a920961e8c"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "a49e3c21654e52a950670cc9000bbb3fd408589be7b56e55ea00f367d125fa76",
+          "after": "deee0d6be6f9b294a883b126e3f37e4ac37d9beb46ef97136158962304f225af"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "f1d959139a10b16a0c724e6619cffbb19439b15c558b03e5b42291c3b939e285",
+          "after": "67796b46b57db1302f56819f6c4d1128e2edf62e556bd08865c82d84449b7ba0"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11k",
+      "title": "Lesson for the Dec 11 owner card fix: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Corrections log entry for the Dec 11 owner card decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "56bbf1307487379d3b51636c225fc2d2390741113ed306658937af1b7fef9b1d",
+          "after": "2ed851f731c5f1bba6313af45452fc7c251c469b83c52219292db9b4701d745d"
+        }
+      ]
     }
   ]
 }

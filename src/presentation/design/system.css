@@ -716,9 +716,6 @@ html{scrollbar-color:var(--line-strong) transparent}
 .composer-wrap .col{position:relative}
 .scroll-down{position:absolute;top:-48px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 4px 14px -6px rgba(0,0,0,.25);z-index:2}
 .closed-prompt { min-width: 0; margin: 0; padding: 0; border: 0; }
-.prompt-reply { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
-.prompt-reply input { flex: 1 1 14rem; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font: inherit; }
-.prompt-reply .chip-btn { min-height: 44px; }
 fieldset.plain{border:0;margin:0;padding:0;min-width:0}
 fieldset.plain:disabled{opacity:.6}
 /* Radix positions its popper wrapper, so the menu itself stays in flow. */
@@ -792,4 +789,3 @@ fieldset.plain:disabled{opacity:.6}
 /* What waits on the owner is a card in the conversation, not a step in the working-steps group. */
 .owner-request { display: grid; gap: 10px; max-width: 34rem; margin-block: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
 .owner-request-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; color: var(--fg); }
-.owner-request-status { font-weight: 400; color: var(--fg-2); }

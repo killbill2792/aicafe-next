@@ -6,6 +6,8 @@ import { resolveLook } from "./avatar";
 import { Thread, type ThreadComponents } from "./assistant-ui/elements/thread.aui";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary } from "./rich";
+import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
+import { promptQuestions, promptResult } from "../application/conversation-contract";
 import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { useConversationRuntime } from "./conversation-runtime";
@@ -58,8 +60,8 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     .filter((c) => c.lastActiveAt && c.lastActiveAt * 1000 > since && !deck.some((d) => d.conversationId === c.id))
     .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)), [data.conversations, deck, since]);
 
-  // The deck answers an employee's prompt outside its conversation: the same vocabulary draws it, and the owner's
-  // action returns as the call's native tool result.
+  // The deck answers an employee's question outside its conversation: the same question card draws it, and the
+  // owner's answer returns as the call's native tool result.
   const answer = async (action: unknown) => {
     if (!top || top.kind !== "prompt" || !topEmployee || !answerable || leaving === pendingKey(top)) return;
     setLeaving(pendingKey(top));
@@ -113,11 +115,14 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
           <div className={"rich choice" + (leaving && top.kind === "prompt" && leaving === pendingKey(top) ? " leaving" : "")} key={pendingKey(top)}>
             {header}
             <fieldset className="closed-prompt" disabled={top.kind === "prompt" && (!answerable || leaving === pendingKey(top))}>
-              <div data-aui="root">{renderGenerativeUI(
-              top.kind === "prompt" ? top.call.arguments : approvalCard(topEmployee.name, pendingTitle(top)),
-              ownerComponentLibrary,
-              { status: "done", imageOrigins: [], dispatch: top.kind === "prompt" ? (answerable ? answer : undefined) : () => nav.go({ name: "thread", id: top.conversationId }) },
-              )}</div>
+              {top.kind === "prompt"
+                // The same Assistant UI question card as in the conversation; its answer is the call's native result.
+                ? <ToolFallback.Approval status={{ type: "requires-action", reason: "tool-calls" }}
+                    approval={{ id: "prompt:" + top.call.call_id, display: "questions", dismissible: true, questions: promptQuestions(top.call.arguments) }}
+                    respondToApproval={(response) => answer(promptResult(promptQuestions(top.call.arguments),
+                      "approved" in response ? response.approved : true, "answers" in response ? response.answers as never : undefined))} />
+                : <div data-aui="root">{renderGenerativeUI(approvalCard(topEmployee.name, pendingTitle(top)), ownerComponentLibrary,
+                    { status: "done", imageOrigins: [], dispatch: () => nav.go({ name: "thread", id: top.conversationId }) })}</div>}
             </fieldset>
             {top.kind === "prompt" && !answerable && <p role="status">Refresh this decision before answering.</p>}
           </div>

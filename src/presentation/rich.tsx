@@ -1,9 +1,9 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
-import { Component, useState, type ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
-import { Mail, Monitor } from "lucide-react";
+import { CalendarClock, Mail, Monitor } from "lucide-react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
@@ -19,6 +19,7 @@ import {
 import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
+import { describeSchedule } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
 
 /** Use the same maintained Markdown renderer inside and outside conversations. */
@@ -83,89 +84,74 @@ export const ownerComponentLibrary = {
   Document: { ...documentComponent, render: (props: { title?: string; byline?: string; markdown?: string }) => <DocumentLink {...props} /> },
 } satisfies GenerativeUILibrary;
 
-/**
- * Every action the owner takes in a `prompt_user` UI answers it: Assistant UI makes a handler's return value the
- * tool result, so the action itself (its `type`, its fields and any form values under `$input`) returns to the
- * employee as the owner's answer. A `present` UI creates no result, so its actions return nothing to anyone.
- */
+/** A `present` UI creates no tool result, so its actions return nothing to anyone. */
 export const ownerAnswers: ActionRegistry = { dispatch: (action) => action, has: () => true };
 
 const generative = new JSONGenerativeUI({ library: ownerComponentLibrary, actions: ownerAnswers, imageOrigins: [] });
 
-const promptUser = generative.promptUser();
-const RenderPrompt = promptUser.render;
 
 /** Whatever waits on the owner is a card in the conversation itself, never a step inside the
  * working-steps group: the owner should not have to open a tool to see a question, an approval
  * or what they answered (docs/owner-requests.md). It stays in place, answered, after the turn. */
-export function OwnerRequestCard({ title, status, children }: { title: string; status?: string | undefined; children: ReactNode }) {
+export function OwnerRequestCard({ title, children }: { title: string; children: ReactNode }) {
   return <section className="owner-request" aria-label={title}>
-    <header className="owner-request-head"><span>{title}</span>{status && <span className="owner-request-status" role="status">{status}</span>}</header>
+    <header className="owner-request-head"><span>{title}</span></header>
     {children}
   </section>;
 }
 
-/** Any native approval (an action, a routine to add) uses Assistant UI's own approval controls, on a card. */
-export function OwnerApproval(props: React.ComponentProps<import("@assistant-ui/react").ToolCallMessagePartComponent> & { children?: ReactNode }) {
+/** Any native approval or question uses Assistant UI's own approval controls, on a card. While it waits it is the
+ * owner's to answer, even as the employee keeps working, so its controls stay live (docs/owner-requests.md). */
+export function OwnerApproval(props: React.ComponentProps<import("@assistant-ui/react").ToolCallMessagePartComponent> & { title?: string; children?: ReactNode }) {
   const label = toolLabel(props.toolName);
-  return <OwnerRequestCard title={label === toolLabel(undefined) ? toolLabel("approval") : label}>
+  const waiting = !!props.approval && props.approval.approved === undefined && props.approval.resolution === undefined;
+  return <OwnerRequestCard title={props.title ?? (label === toolLabel(undefined) ? toolLabel("approval") : label)}>
     {props.children}
     <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt}
-      approval={props.approval} respondToApproval={props.respondToApproval} status={props.status} />
+      approval={props.approval} respondToApproval={props.respondToApproval}
+      status={waiting ? { type: "requires-action", reason: "tool-calls" } : props.status} />
   </OwnerRequestCard>;
 }
 
-/** A routine request is the same card open and answered: Add/Dismiss while it waits, then what the owner decided. */
-const RoutineRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
-  if (props.approval) return <OwnerApproval {...props} />;
-  const output = (typeof props.result === "string" ? (() => { try { return JSON.parse(props.result as string); } catch { return undefined; } })() : props.result) as
-    { status?: string; ownerNote?: string } | null | undefined;
-  const schedule = ((props.args ?? {}) as { schedule?: { name?: string; expression?: string; timezone?: string } }).schedule;
-  const status = output?.status === "created" ? "Added" : output?.status === "declined" ? "Dismissed" : output?.status === "rejected" ? "Not added" : "Closed";
-  return <OwnerRequestCard title={toolLabel("request_routine")} status={status}>
-    {schedule?.name && <p className="text-sm">{schedule.name}{schedule.expression ? " · " + schedule.expression + (schedule.timezone ? " (" + schedule.timezone + ")" : "") : ""}</p>}
-    {output?.ownerNote && <p className="text-muted-foreground text-sm whitespace-pre-wrap">{output.ownerNote}</p>}
-  </OwnerRequestCard>;
+/** An employee's question: Assistant UI's question card (each question, its choices, a typed answer, Send and
+ * Dismiss), and once settled its receipt with what the owner answered. */
+const OwnerQuestion: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) =>
+  <OwnerApproval {...props} title="Question for you" />;
+
+/** The routine's schedule in words, with its time zone, such as "Mondays at 8:00 AM PST". */
+function routineSchedule(expression?: string, timezone?: string) {
+  const when = expression ? describeSchedule({ type: "periodic", expression }) : "";
+  let zone = "";
+  try {
+    zone = timezone ? new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "short" }).formatToParts(new Date())
+      .find(part => part.type === "timeZoneName")?.value ?? timezone : "";
+  } catch { zone = timezone ?? ""; }
+  return [when, zone].filter(Boolean).join(" ");
+}
+
+/** A routine request: one compact card with the routine's name and schedule, and Add or Dismiss. Answered, the
+ * same card says what happened to it. Its instructions are the employee's, not the owner's to read here. */
+const RoutineRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval }) => {
+  const input = (args ?? {}) as { schedule?: Record<string, unknown> } & Record<string, unknown>;
+  const schedule = (input.schedule ?? input) as { name?: unknown; expression?: unknown; timezone?: unknown };
+  const output = (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
+    { status?: string; reason?: string } | null | undefined;
+  const waiting = !!approval && approval.approved === undefined && approval.resolution === undefined;
+  const [state, label] = waiting ? ["request", undefined] as const
+    : output?.status === "created" ? ["done", "Added"] as const
+    : output?.status === "declined" || approval?.approved === false ? ["denied", "Dismissed"] as const
+    : output?.status === "rejected" ? ["denied", "Not added" + (output.reason ? ": " + output.reason : "")] as const
+    : approval?.approved ? ["running", "Adding"] as const
+    : ["denied", "Closed"] as const;
+  return <div className="aui-kit owner-routine">
+    <ApprovalCard state={state} title={typeof schedule.name === "string" ? schedule.name : "Routine"}
+      subtitle={routineSchedule(typeof schedule.expression === "string" ? schedule.expression : undefined,
+        typeof schedule.timezone === "string" ? schedule.timezone : undefined) || "Recurring routine"}
+      icon={<CalendarClock size={16} />} allowOnceLabel="Add routine" denyLabel="Dismiss" statusLabel={label}
+      onAllowOnce={waiting ? () => void respondToApproval({ approved: true }) : undefined}
+      onDeny={waiting ? () => void respondToApproval({ approved: false }) : undefined} />
+  </div>;
 };
-
-/** What the owner answered, in the owner's own words where there are some. */
-function answerSummary(result: unknown) {
-  if (!result || typeof result !== "object") return "Answered";
-  const answer = result as { type?: unknown; text?: unknown; label?: unknown };
-  if (answer.type === "dismiss") return "Dismissed";
-  const words = typeof answer.text === "string" ? answer.text : typeof answer.label === "string" ? answer.label : undefined;
-  return words ? "Answered · " + words : "Answered";
-}
-
-function OwnerPrompt(props: React.ComponentProps<NonNullable<typeof RenderPrompt>>) {
-  const disabled = useAuiState((state) => state.thread.isDisabled);
-  const closed = props.artifact === "prompt_closed";
-  if (!RenderPrompt) return null;
-  // Assistant UI derives a result-less tool's status from its message. OpenAI
-  // can finish this call's arguments while the surrounding turn is still running.
-  const status = closed || props.artifact === "prompt_open" ? { type: "complete" as const } : props.status;
-  const waiting = !closed && !disabled && props.result === undefined;
-  return <OwnerRequestCard title="Question for you" status={closed ? "Closed" : waiting ? undefined : answerSummary(props.result)}>
-    {!closed && !disabled ? <>
-      <RenderPrompt {...props} status={status} />
-      {props.artifact === "prompt_open" && <OwnerReply answer={props.addResult} />}
-    </> : <fieldset className="closed-prompt" disabled>
-      <RenderPrompt {...props} status={status} />
-      {closed && <p className="form-note">This question has closed.</p>}
-    </fieldset>}
-  </OwnerRequestCard>;
-}
-
-/** Whatever form the employee composed, the owner can always answer in their own words or
- * dismiss the question. Both are the same native tool result as any form action. */
-function OwnerReply({ answer }: { answer: (result: unknown) => void }) {
-  const [text, setText] = useState("");
-  return <form className="prompt-reply" onSubmit={(event) => { event.preventDefault(); if (text.trim()) answer({ type: "reply", text: text.trim() }); }}>
-    <input aria-label="Reply in your own words" placeholder="Reply in your own words" value={text} onChange={(event) => setText(event.target.value)} />
-    <button className="chip-btn" type="submit" disabled={!text.trim()}>Send reply</button>
-    <button className="chip-btn" type="button" onClick={() => answer({ type: "dismiss" })}>Dismiss</button>
-  </form>;
-}
 
 const { catalog, components } = toSpecCatalog(ownerComponentLibrary, { imageOrigins: [] });
 const widgets = createWidgetToolkit({
@@ -223,8 +209,8 @@ function ComputerActivityLink() {
   return <button type="button" className="chip-btn" disabled={!id} onClick={() => { if (id) openPanel({ kind: "computer", conversationId: id }); }}><Monitor size={16} />View computer activity</button>;
 }
 
-/** A Gmail draft, shown with the upstream approval card. Google's Gmail server drafts but never sends:
- * the owner approves the draft into their Gmail and sends it there. */
+/** A Gmail draft, shown with the upstream approval card. Google's Gmail server drafts but never sends, so the
+ * card's next step is the owner's: open it in Gmail and send it there. */
 /** An HTML-only draft read as text with the browser's own inert parser (nothing in it runs or renders);
  * the text is shown as React text. Block ends become line breaks. */
 function htmlText(html: string) {
@@ -258,22 +244,22 @@ const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = (
     : approval?.approved === false ? ["denied", "Discarded"] as const
     : isError ? ["denied", "Not saved"] as const
     : saved?.id || saved?.viewUrl ? ["done", "Saved to Gmail drafts"] as const
-    : result === undefined ? ["running", "Saving"] as const
-    : ["denied", "Not confirmed by Gmail"] as const;
+    : result === undefined && artifact !== "native_result_unavailable" ? ["running", "Saving"] as const
+    // Saved history did not keep Gmail's reply: the card states nothing it cannot know and offers the next step.
+    : ["request", undefined] as const;
   return <><div className="aui-kit email-draft">
     <ApprovalCard state={state} title={update ? "Changes to a Gmail draft" : draft.subject || "(no subject)"}
       subtitle={update ? `Draft ${draft.draftId ?? "(not named)"}` : "Email draft"} details={details}
       description={body} icon={<Mail size={16} />}
-      allowOnceLabel={update ? "Save changes to the draft" : "Save to Gmail drafts"} denyLabel="Discard" statusLabel={outcome + "."}
+      allowOnceLabel={update ? "Save changes to the draft" : "Save to Gmail drafts"} denyLabel="Discard" statusLabel={outcome && outcome + "."}
       onAllowOnce={waiting ? () => void respondToApproval({ approved: true }) : undefined}
       onDeny={waiting ? () => void respondToApproval({ approved: false }) : undefined} />
   </div>
   {/* Sending is the owner's next step, so it stays in view when the card folds. */}
   {saved?.viewUrl?.startsWith("https://mail.google.com/") &&
     <a className="chip-btn email-open" href={saved.viewUrl} target="_blank" rel="noreferrer">Open in Gmail to send</a>}
-  {/* Gmail's reply was not kept, so the owner checks the drafts themselves rather than being told it saved. */}
   {!saved && artifact === "native_result_unavailable" && !isError && approval?.approved !== false &&
-    <a className="chip-btn email-open" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noreferrer">Check Gmail drafts</a>}
+    <a className="chip-btn email-open" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noreferrer">Open in Gmail to send</a>}
   </>;
 };
 
@@ -299,7 +285,7 @@ export const generativeToolkit = defineToolkit({
   message_coworker: {type:"backend",display:"standalone",render:CoworkerMessageReceipt},
   render_chart: chartEntry,
   present: presentEntry,
-  prompt_user: { ...promptUser, display: "standalone", render: OwnerPrompt },
+  prompt_user: { type: "backend", display: "standalone", render: OwnerQuestion },
   request_routine: { type: "backend", display: "standalone", render: RoutineRequest },
   "google_gmail/create_draft": { type: "backend", display: "standalone", render: EmailDraft },
   "google_gmail/update_draft": { type: "backend", display: "standalone", render: EmailDraft },

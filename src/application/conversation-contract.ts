@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { AgentSessionItem, ComputerApprovalRequest, ComputerApprovalResponse } from "../ai/managed-agents";
 
 export type MessagePart =
@@ -55,6 +56,72 @@ export type OwnerPrompt = NativeTraceItem & {
   call_id: string;
   arguments: Record<string, unknown>;
 };
+
+const words = z.string().trim().min(1);
+/** What `prompt_user` asks: Assistant UI's own question shape (`ToolApprovalQuestion`), so the conversation draws
+ * it with Assistant UI's question card: each question, its choices if it has any, a typed answer, Send and Dismiss. */
+export const ownerQuestions = z.object({
+  questions: z.array(z.object({
+    id: words.describe("A short id for this question, unique within the call, such as \"stock_source\"."),
+    prompt: words.describe("The question, as the owner reads it."),
+    options: z.array(z.object({ id: words, label: words, description: z.string().optional() })).min(2).max(8).optional()
+      .describe("The choices, when the answer is one of a few. Omit for an open answer."),
+    multiple: z.boolean().optional().describe("Whether the owner may choose more than one option."),
+    allowFreeform: z.boolean().optional().describe("Whether the owner may also type an answer alongside the options."),
+  })).min(1).max(4),
+});
+export type OwnerQuestion = z.infer<typeof ownerQuestions>["questions"][number];
+/** What the owner sent for one question: the chosen options (ids and labels) and any typed answer. */
+export type OwnerAnswer = { optionIds?: string[]; text?: string };
+
+/** The questions of a `prompt_user` call. A call saved before this shape (a composed form) reads as one open
+ * question made of its own words, so it can still be answered and read back. */
+export function promptQuestions(args: unknown): OwnerQuestion[] {
+  const parsed = ownerQuestions.safeParse(args);
+  if (parsed.success) return parsed.data.questions;
+  const said: string[] = [];
+  const collect = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === "object" && (value as { _type?: unknown })._type !== "Button") {
+      for (const [key, entry] of Object.entries(value)) {
+        if (typeof entry === "string" && ["title", "text", "value", "label"].includes(key) && entry.trim()) said.push(entry.trim());
+        else collect(entry);
+      }
+    }
+  };
+  collect(args);
+  return [{ id: "answer", prompt: [...new Set(said)].join("\n") || "A question for you" }];
+}
+
+/** The result the employee receives: each question with the owner's choices and words, or a dismissal. */
+export function promptResult(questions: OwnerQuestion[], approved: boolean, answers: Readonly<Record<string, OwnerAnswer>> = {}) {
+  if (!approved) return { dismissed: true };
+  return { answers: Object.fromEntries(questions.map(question => {
+    const answer = answers[question.id] ?? {};
+    const chosen = (answer.optionIds ?? []).map(id => question.options?.find(option => option.id === id)?.label ?? id);
+    return [question.id, { question: question.prompt, ...(answer.optionIds?.length ? { optionIds: answer.optionIds, chosen } : {}),
+      ...(answer.text?.trim() ? { text: answer.text.trim() } : {}) }];
+  })) };
+}
+
+/** The owner's decision read back from a `prompt_user` result, including results written before this shape. */
+export function promptDecision(output: unknown, questions: OwnerQuestion[]): { approved: boolean; answers: Record<string, OwnerAnswer> } | undefined {
+  let value = output;
+  if (typeof value === "string") { try { value = JSON.parse(value); } catch { /* plain words stay words */ } }
+  if (value === undefined || value === null) return;
+  const record = typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  if (record.dismissed === true || record.type === "dismiss") return { approved: false, answers: {} };
+  if (record.answers && typeof record.answers === "object") {
+    return { approved: true, answers: Object.fromEntries(Object.entries(record.answers as Record<string, Record<string, unknown>>).map(([id, answer]) => [id, {
+      ...(Array.isArray(answer?.optionIds) ? { optionIds: answer.optionIds.filter((option): option is string => typeof option === "string") } : {}),
+      ...(typeof answer?.text === "string" ? { text: answer.text } : {}),
+    }])) };
+  }
+  const input = record.$input && typeof record.$input === "object" ? Object.values(record.$input as Record<string, unknown>) : [];
+  const text = typeof value === "string" ? value : typeof record.text === "string" ? record.text
+    : input.filter((entry): entry is string => typeof entry === "string" && !!entry.trim()).join("; ") || undefined;
+  return { approved: true, answers: text && questions[0] ? { [questions[0].id]: { text } } : {} };
+}
 
 export type ConversationArtifact = { id: string; turnId: string; name: string; size: number; createdAt?: number };
 
@@ -137,7 +204,7 @@ export function routineRequestApproval(item: OwnerPrompt): ConversationApproval 
   const { name, expression, timezone, instructions } = schedule as Record<string, unknown>;
   if (![name, expression, timezone, instructions].every(value => typeof value === "string" && value.trim())) return;
   return { id: routineApprovalId(item.turn_id, item.call_id), turnId: item.turn_id, tool: "request_routine", server: "aicafe",
-    message: `Add recurring routine “${name}”? Schedule: ${expression} (${timezone}). ${instructions}`,
+    message: `Add the routine “${name}”`,
     arguments: { type: "periodic", name, expression, timezone, instructions } };
 }
 

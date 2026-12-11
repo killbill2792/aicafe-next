@@ -4,18 +4,12 @@
 
 const week = { categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], current: [1342, 1046, 1138, 1395, 1611, 2204], previous: [1298, 1311, 1352, 1360, 1548, 2087] };
 
-// Composed trees in Assistant UI's generative UI vocabulary, as an employee would send them to `present` and `prompt_user`.
-const choice = (question, detail, options) => ({ _type: "Card", title: question, children: [
-  ...(detail ? [{ _type: "Text", value: detail, color: "secondary" }] : []),
-  { _type: "Row", gap: 2, children: options.map((label, index) => ({ _type: "Button", label, ...(index === 0 ? { buttonStyle: "primary" } : {}), _action: { type: "choose", choice: label } })) },
-] });
-const draft = ({ title, to, subject, body }) => ({ _type: "Card", title, asForm: true,
-  confirm: { label: "Approve and send", _action: { type: "send" } }, cancel: { label: "Not now", _action: { type: "decline" } },
-  children: [
-    { _type: "Input", name: "to", label: "To", defaultValue: to },
-    { _type: "Input", name: "subject", label: "Subject", defaultValue: subject },
-    { _type: "Input", name: "body", label: "Message", multiline: true, defaultValue: body },
-  ] });
+// An employee's question to the owner, in Assistant UI's question shape (`prompt_user`), and composed trees in its
+// generative UI vocabulary for `present`.
+const choice = (question, detail, options) => ({ questions: [{ id: "choice", prompt: detail ? question + "\n" + detail : question,
+  options: options.map((label, index) => ({ id: "o" + index, label })) }] });
+const draft = ({ to, subject, body }) => ({ questions: [{ id: "send", prompt: `Send this email to ${to}?\nSubject: ${subject}\n\n${body}`,
+  options: [{ id: "send", label: "Approve and send" }, { id: "decline", label: "Not now" }], allowFreeform: true }] });
 const table = (title, columns, rows) => ({ _type: "Card", ...(title ? { title } : {}), children: [{ _type: "Table", columns: columns.map((label) => ({ label })), rows }] });
 
 const proactive = {
@@ -60,9 +54,11 @@ const ownerConversations = [
 
 /** The owner's answer to a `prompt_user` call, as an employee reads its native tool result. */
 function answered(output) {
-  if (output?.type === "send") return `Sent. I've emailed **${output.$input?.to ?? "them"}** and I'll confirm when they reply.`;
-  if (output?.type === "decline") return "Understood, I won't send it. Tell me if you'd like changes.";
-  return `Thanks. I'll go ahead with **${output?.choice ?? "that"}** and update you here once it's done.`;
+  const answer = Object.values(output?.answers ?? {})[0];
+  const chosen = answer?.chosen?.[0];
+  if (chosen === "Approve and send") return `Sent. I've emailed them${answer.text ? " with your changes" : ""} and I'll confirm when they reply.`;
+  if (chosen === "Not now") return "Understood, I won't send it. Tell me if you'd like changes.";
+  return `Thanks. I'll go ahead with **${chosen ?? answer?.text ?? "that"}** and update you here once it's done.`;
 }
 
 function respond({ agent, session, input, answer, text, present, generated, reasoning, task, prompt, preview, document, approve }) {
@@ -146,10 +142,10 @@ function respond({ agent, session, input, answer, text, present, generated, reas
       ? "Approved. I'll ask a colleague to review Saturday staffing."
       : "Understood, I won't assign that review.")];
   }
-  if (answer?.output?.type === "reply" && answer.output.text === "We have 3 liters and need 12 liters") {
+  if (answer?.output?.answers?.stock?.text === "We have 3 liters and need 12 liters") {
     return [text("assistant", "Reorder 9 liters of oat milk.")];
   }
-  if (answer?.output?.type === "dismiss") return [text("assistant", "Understood, I'll leave that question for now.")];
+  if (answer?.output?.dismissed === true) return [text("assistant", "Understood, I'll leave that question for now.")];
   if (answer?.output?.status === "created" && answer.output.routine?.name?.startsWith("Fixture approved routine")) {
     return [text("assistant", "Your recurring routine is active.")];
   }
@@ -165,11 +161,7 @@ function respond({ agent, session, input, answer, text, present, generated, reas
   if (input === "Check whether we have enough oat milk for tomorrow") {
     return [
       text("assistant", "I need today's stock count and the target."),
-      prompt({ _type: "Form", children: [
-        { _type: "Input", name: "stock_liters", label: "Stock liters", inputType: "number" },
-        { _type: "Input", name: "target_liters", label: "Target liters", inputType: "number" },
-        { _type: "Button", buttonStyle: "primary", submit: true, text: "Submit amounts" },
-      ] }),
+      prompt({ questions: [{ id: "stock", prompt: "How many liters of oat milk do we have, and how many do we need for tomorrow?" }] }),
     ];
   }
   if (input === "We have 3 liters and need 12 liters") {

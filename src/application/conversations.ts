@@ -17,7 +17,7 @@ const submittedInput = z.object({
   content: conversationInputParts,
   documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
-const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]), note: z.string().trim().min(1).max(2000).optional() });
+const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
 const computerApprovalInput = z.object({
   requestId: z.string().min(1),
   response: z.union([
@@ -661,11 +661,11 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
       if (decoded.data.requestId.startsWith("routine:")) {
-        await workforce.decideRoutineRequest(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision, decoded.data.note,
+        await workforce.decideRoutineRequest(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,
           async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)));
         return new Response(null, { status: 202, headers: noCache });
       }
-      await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision, decoded.data.note);
+      await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && operation === "cancel") {
