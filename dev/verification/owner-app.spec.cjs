@@ -1030,7 +1030,7 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   expect(posts).toBe(1);
   await page.unroute(cancelRoute,hold);
   await expect(page.getByText("This question has closed.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ask again in chat" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Reply in your own words" })).toHaveCount(0);
   await page.reload();
   await expect(answer).toBeDisabled();
   await page.goto(url() + "/#work");
@@ -1060,23 +1060,19 @@ test("recovers a native question whose generated form cannot submit", async ({ p
   await page.reload();
   await expect(page.getByText("I need today's stock count and the target.")).toBeVisible();
   expect(answers).toHaveLength(0);
-  await expect(page.getByRole("button", { name: "Ask again in chat" })).toBeVisible({ timeout: 5_000 });
+  const reply = page.getByRole("textbox", { name: "Reply in your own words" });
+  await expect(reply).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
   await noHorizontalScroll(page);
   await capture(page, "question-recovery", testInfo);
-  await page.getByRole("button", { name: "Ask again in chat" }).click();
-  const question = page.getByText("How many liters of oat milk are on hand, and what is the target?");
-  await expect(question).toBeVisible();
-  expect(answers).toEqual([expect.objectContaining({
-    output: "I couldn't use the form. Please ask me again in plain text before taking any action.",
-  })]);
-  await expect(page.getByRole("button", { name: "Ask again in chat" })).toHaveCount(0);
-  await composer.fill("We have 3 liters and need 12 liters");
-  await send.click();
-  const reply = page.getByText("Reorder 9 liters of oat milk.");
-  await expect(reply).toBeVisible();
+  await reply.fill("We have 3 liters and need 12 liters");
+  await page.locator(".prompt-reply").getByRole("button", { name: "Send", exact: true }).click();
+  const answered = page.getByText("Reorder 9 liters of oat milk.");
+  await expect(answered).toBeVisible();
+  expect(answers).toEqual([expect.objectContaining({ output: { type: "reply", text: "We have 3 liters and need 12 liters" } })]);
+  await expect(reply).toHaveCount(0);
   await page.reload();
-  await expect(question).toBeVisible();
-  await expect(reply).toBeVisible();
+  await expect(answered).toBeVisible();
   expect(answers).toHaveLength(1);
 });
 

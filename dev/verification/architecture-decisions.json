@@ -14211,6 +14211,290 @@
           "after": "3beb0dcdbbae6e0a8d5edf36758834115521885891336f31f99c80439f336b31"
         }
       ]
+    },
+    {
+      "id": "owner-conversation-controls-dec11c",
+      "title": "Owner conversation controls: confirmed-send placeholder, label-only steps, reply and dismiss on questions, note on routine approvals, ordered typed sign-in, one theme for both renderers",
+      "owner": "application",
+      "necessity": "Production recording on Dec 11: a new chat's reply placeholder vanished between conversation creation and the first native snapshot; tool steps exposed full call arguments (routine instructions, hosted task text); owner questions had no dismiss or free reply; routine approvals could not carry a note; sign-in steps rendered newest-first with every field masked as a password and the fields outside the card; render_spec cards missed the conversation theme tokens.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI ToolFallback, approval allowFreeform and ExternalStore isRunning",
+          "reference": "https://www.assistant-ui.com/docs",
+          "result": "Used as is: steps render through the existing ToolFallback/TaskCard without arguments or results; the routine approval enables the kit's own note field; the existing pending echo keeps isRunning."
+        },
+        {
+          "name": "OpenAI native function tool results and browser_authentication fields",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Unchanged. Question replies and dismissals are the prompt_user call's native tool result; the routine note travels in this app's own manage_routine result; native MCP approvals stay decision-only (the API has no note); sign-in fields use the native field type."
+        }
+      ],
+      "ownership": "Application owns the conversation adapter, presentation and routine approval result.",
+      "replacementImpact": "Replaces the 'Ask again in chat' recovery button with the reply and Dismiss row; no other path added or kept.",
+      "authorization": "Owner directive in session Dec 11: fix the conversation, approval, sign-in and theme issues using native capabilities without dual paths.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Question recovery journey answers through the free-text reply."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A dismissed routine returns the owner's note in the native result."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "0c915dd897a44a8636e540da4805df51fce388909de7126e5d123390b85293c5",
+          "after": "3b856f71445602bf22a0475b5b92ba01c8f773e296a51a696d8acee56d4c7b65"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0acedb04e1bac9d8f7cd1e0087a19896a0664cb6106120f6339883361d7f8223",
+          "after": "c7feb1676c19bc6b6ba71c4ce4c30e9b2c7f6620881c73323f030a1bae4b896a"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "a0d977d57c843e656de9fbac8144683fc79137c4dc16752ab902e36a613a9fa5",
+          "after": "fef32a4ad44dc3db0aacf13df7fa6c7854e54f98b6a234caa4999d44e57b8cc2"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "548fab56848306daa661eeb4ae0b70c60024826bf2116b82033306a4337f630f",
+          "after": "dc12b6c6d3ef9ef3a6995d8a6529a920a7b92d771989481ab573e29e14edd970"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "db22fc2e33c0a4117ca8e1435608ce6fffb06a5b0ddc9c9610bd3a2af7a9006b",
+          "after": "17e74fcb253038b876a886ca262346dd7d032de2e353c55291094315b018e858"
+        },
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "9cb03a7e0fb01990ec828cc27a7f8132e33e2bf3180be9213bbdb1b891ca3e32",
+          "after": "1dd06faec03693ec874b5248a6838e1af8e3267faba5671b7a605e9e703a8ba1"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "ac310028aa2c9f00ee00f3f4a08447d976f7bb4deaf92ff5b278cd14a01537fe",
+          "after": "ad7f70e560b3a978b6609050cecbd17f0e8bd1ecf094c9fd9fa9e40a96db9a04"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "aa6280182087194fba2f8f9036ed4b5f017a063b9ca025b6c11dec5fc0be8425",
+          "after": "3d206846120dd8124bc315653cbfdc74fcf890b04079357afe7f74cd3a863050"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "18273f6a67f9854700c3c51e5850aa8633f134d1976d541fbbe2374ec6802e39",
+          "after": "29b3bee6189d13dd4e929246a0af92644917e74e44ddc027264fb6b96cd21646"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "cafb7d9ef204c0be822dc74e6b5e5747a5f3e60956fdda6585ef556ff10f2578",
+          "after": "fa6cca49734f2432cf3d159fdacf816c6794736c4bf7f40508bb4713fa5f6b8b"
+        }
+      ]
+    },
+    {
+      "id": "memory-note-evidence-rule-dec11c",
+      "title": "Memory notes follow the shared-knowledge evidence rule",
+      "owner": "application",
+      "necessity": "An inferred location stored in an employee's private memory note was later repeated as fact; memory notes carry no status the way shared knowledge does.",
+      "capabilities": [
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI native memory store",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Unchanged; the native store has no metadata field, so the existing evidence rule now covers the note's own text."
+        }
+      ],
+      "ownership": "Git owns the learning guidance.",
+      "replacementImpact": "Extends the existing evidence bullet; no new bullet or instruction layer.",
+      "authorization": "Owner directive in session Dec 11: add the proposed versus confirmed label for personal notes.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Reviewed guidance hash updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "f09e052d5a5f5b36e3cdd760bea375e21307e81cd8dc6c79ea86d03199d84474",
+          "after": "5a5f91885345ca9a76920fa451570e55fa43cb822f8a969161b8d971ddc4b4c9"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "e4e24ca777e91fd686729b2f89108ef3a018ef60cc9d5e356be25d0bb9f2e5e8",
+          "after": "1d360df49d827d5378c4b6382f961d14cedc6a216411df44bdd366784fef4886"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-architecture-proposal-dec11c",
+      "title": "Supporting change for the Dec 11 owner conversation controls: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner conversation controls decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "8e59008eb39b18f6d07c68f84b8fc6b141ea8454de20d195a0900f5010f4a334",
+          "after": "c3f6fa2b274289c746064fe21104fdbf566b290f5e544dfdb12d78c364164caa"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11c",
+      "title": "Supporting change for the Dec 11 owner conversation controls: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner conversation controls decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "f7b9b6c36f33a72f0497fb9910379a9b8e0921c641696a8da603917e5d130b6f",
+          "after": "6c6e68196ad8139d3888d14aa2b045b1c2a0bdb0efa083310ab300a1ddf15a5e"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-app-fixture-script-cjs-artifact-dec11c",
+      "title": "Supporting change for the Dec 11 owner conversation controls: dev/verification/app-fixture-script.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner conversation controls decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/app-fixture-script.cjs",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "3705f2b693172670452b27a14a6a863c61f4684e8316f52e7399833d3b3336a6",
+          "after": "11cdcaeab3c97c2eeae7b33244979a48727785f584f6f3347db27aee217f6ebf"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-owner-app-spec-cjs-artifact-dec11c",
+      "title": "Supporting change for the Dec 11 owner conversation controls: dev/verification/owner-app.spec.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner conversation controls decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "db7f0054dcde9b1d7939c0823ea60f6b45f0957d425ea49afc246fb913e507af",
+          "after": "773034156df3306a5ce26e90ecb7f3a2774d6f5238f4228fa1ec6746fcaf40f0"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-intelligence-layer-plan-md-artifact-dec11c",
+      "title": "Supporting change for the Dec 11 owner conversation controls: docs/intelligence-layer-plan.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner conversation controls decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "8e59008eb39b18f6d07c68f84b8fc6b141ea8454de20d195a0900f5010f4a334",
+          "after": "c3f6fa2b274289c746064fe21104fdbf566b290f5e544dfdb12d78c364164caa"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec11c",
+      "title": "Supporting change for the Dec 11 owner conversation controls: lib/luna/workforce/native-skills.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner conversation controls decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "b66761c5438af523691e6b4937e2bea48b1d0b5908247f44c92ba38c01282bc9",
+          "after": "06dcdaf4d6c973af61a6cee9c5285de9af5928378702ddd2c067bd278666f4f1"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec11c",
+      "title": "Supporting change for the Dec 11 owner conversation controls: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner conversation controls decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "c5e8a1d766b7f4e9d1bc76c49d11b159b46b3f384068b1d1dd0fa347f450bfe2",
+          "after": "c2c976853779d8159ad6e856982abc8b4e135e96165b6536259cc2de37a97d1a"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-managed-conversation-adapter-test-ts-artifact-dec11c",
+      "title": "Supporting change for the Dec 11 owner conversation controls: src/presentation/managed-conversation-adapter.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Tests, provider emulator and documentation aligned with the Dec 11 owner conversation controls decisions; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Aligned with docs/intelligence-layer-plan.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "723e83a84d0bb26a6a10a6034e5e06a16635bacda458218f4150684a6401baf8",
+          "after": "7720fe4dd8b20b8f310f55d998e981cb75dec050f87ffb169e0301a4fbea4276"
+        }
+      ]
     }
   ]
 }

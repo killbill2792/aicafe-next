@@ -60,9 +60,10 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
     event.currentTarget.reset();
     void send(response);
   }
-  return <div className="aui-kit">
+  // The native request lists the fields this step of the website's sign-in needs; one card holds them.
+  return <div className="aui-kit sign-in">
     <ApprovalCard state={accepted ? "done" : "request"} title="Website sign-in" subtitle={request.credential_origin ?? "Unverified destination"}
-      description={request.reason ?? "Enter credentials only for a website you recognize."}
+      description={request.reason ?? "Enter credentials only for a website you recognize."} icon={<Monitor size={16} />}
       statusLabel="Your choice was received."
       allowOnceLabel="Submit securely" denyLabel="Cancel sign-in"
       onAllowOnce={ready ? () => form.current?.requestSubmit() : undefined}
@@ -72,8 +73,9 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
         {request.options.length > 0 && <label>Sign-in method <select value={method} onChange={event => { const selected = event.currentTarget.value; form.current?.reset(); setMethod(selected); }}>
           <option value="">Choose a method</option>{request.options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select></label>}
-        {fields.map(field => <label key={field.id} style={{ display: "block" }}>{field.label}
-          <input type="password" name={field.id} required={field.required} autoComplete="off" aria-label={field.label} />
+        {fields.map(field => <label key={field.id}>{field.label}
+          <input type={field.type === "email" ? "email" : field.type === "password" ? "password" : "text"} name={field.id}
+            required={field.required} autoComplete="off" aria-label={field.label} />
         </label>)}
       </fieldset>
     </form>}

@@ -716,7 +716,9 @@ html{scrollbar-color:var(--line-strong) transparent}
 .composer-wrap .col{position:relative}
 .scroll-down{position:absolute;top:-48px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 4px 14px -6px rgba(0,0,0,.25);z-index:2}
 .closed-prompt { min-width: 0; margin: 0; padding: 0; border: 0; }
-.prompt-recovery { min-height: 44px; margin-block-start: 8px; }
+.prompt-reply { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
+.prompt-reply input { flex: 1 1 14rem; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font: inherit; }
+.prompt-reply .chip-btn { min-height: 44px; }
 fieldset.plain{border:0;margin:0;padding:0;min-width:0}
 fieldset.plain:disabled{opacity:.6}
 /* Radix positions its popper wrapper, so the menu itself stays in flow. */
@@ -770,3 +772,12 @@ fieldset.plain:disabled{opacity:.6}
    slots participate in the owner's existing full-height responsive grid.
    Do not introduce another scroll container or a containing block for mobile panes. */
 
+
+/* Sign-in: the native request's fields sit inside its card, above its Submit and Cancel. */
+.sign-in { display: flex; flex-direction: column; gap: 14px; max-width: 24rem; padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.sign-in > [data-slot="approval-card"] { display: contents; }
+.sign-in > [data-slot="approval-card"] > div:has([data-slot="approval-card-allow-once"], [data-slot="approval-card-deny"]) { order: 2; }
+.sign-in form { order: 1; }
+.sign-in label { display: grid; gap: 4px; margin-block-end: 8px; font-size: 13px; color: var(--fg-2); }
+.sign-in input, .sign-in select { min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font: inherit; }
+.sign-in [role="alert"] { order: 3; margin: 0; }

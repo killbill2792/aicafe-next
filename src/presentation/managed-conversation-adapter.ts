@@ -417,7 +417,7 @@ export function toAssistantMessages(
     appendAction(approval.turnId, approval.computerRequest ? undefined : {
       type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.tool??"approval",
       args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
-      approval:{id:approval.id,prompt:approval.message,...(approval.tool === "manage_routine" ? { options: [{id:"add",kind:"allow-once" as const,label:"Add"},{id:"dismiss",kind:"reject-once" as const,label:"Dismiss"}] } : {}),...(approved===undefined?{}:{approved})},
+      approval:{id:approval.id,prompt:approval.message,...(approval.tool === "manage_routine" ? { options: [{id:"add",kind:"allow-once" as const,label:"Add"},{id:"dismiss",kind:"reject-once" as const,label:"Dismiss"}], allowFreeform: true } : {}),...(approved===undefined?{}:{approved})},
     });
   }
   // Artifacts carry native turn identity, including artifact-only responses.
@@ -898,8 +898,10 @@ export function useManagedConversation(
     isLoading: !!id && active && !visible.seenSnapshot && !failure && !visible.reconnecting,
     // ExternalStore owns the pending assistant placeholder and progress UI.
     // A dispatched POST is real pending delivery, not an accepted native turn.
+    // Keep that placeholder until the native user input arrives, so a new
+    // conversation's first snapshot does not blank the reply in between.
     // Never expose a session-wide cancel for an unacknowledged submission.
-    isRunning: submitting || (!!id && nativeTurnRunning(history)),
+    isRunning: submitting || (!!pending && !nativeUserArrived) || (!!id && nativeTurnRunning(history)),
     extras,
     isDisabled: options.disabled,
     isSendDisabled: (!!id && !connected) || submitting || (!!pending && !nativeUserArrived),
@@ -972,11 +974,11 @@ export function useManagedConversation(
       await answerPrompt(toolCallId, result);
     },
     // Native MCP approval requests are answered in place; the runtime keeps the controls retryable on failure.
-    onRespondToToolApproval: async ({ approvalId, approved }) => {
+    onRespondToToolApproval: async ({ approvalId, approved, text }) => {
       const response = await fetchAuthorized(endpoint + "/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny" }),
+        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny", ...(text?.trim() && approvalId.startsWith("routine:") ? { note: text.trim() } : {}) }),
       });
       if (!response.ok) throw new Error("The approval was not confirmed. Try again.");
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));

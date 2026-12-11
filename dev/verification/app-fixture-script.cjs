@@ -138,9 +138,10 @@ function respond({ agent, session, input, answer, text, present, generated, reas
       ? "Approved. I'll ask a colleague to review Saturday staffing."
       : "Understood, I won't assign that review.")];
   }
-  if (answer?.output === "I couldn't use the form. Please ask me again in plain text before taking any action.") {
-    return [text("assistant", "How many liters of oat milk are on hand, and what is the target?")];
+  if (answer?.output?.type === "reply" && answer.output.text === "We have 3 liters and need 12 liters") {
+    return [text("assistant", "Reorder 9 liters of oat milk.")];
   }
+  if (answer?.output?.type === "dismiss") return [text("assistant", "Understood, I'll leave that question for now.")];
   if (answer?.output?.status === "created" && answer.output.routine?.name?.startsWith("Fixture approved routine")) {
     return [text("assistant", "Your recurring routine is active.")];
   }
