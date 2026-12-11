@@ -21,6 +21,12 @@ async function signIn(page) {
 async function noHorizontalScroll(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 }
+// An answered or closed owner card folds to one line (Assistant UI's collapsible tool card); open it to read it.
+async function unfold(page, summary) {
+  const trigger = page.locator('[data-slot="tool-fallback-trigger"]', { hasText: summary }).last();
+  await expect(trigger).toBeVisible({ timeout: 15_000 });
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+}
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, `${testInfo.project.name}-${name}.png`) });
@@ -113,6 +119,7 @@ test("owner decision lifecycle: Home answer persists; ordinary chat cannot settl
   // The answer is the prompt's native tool result: the conversation shows it answered and locked.
   // In a conversation the same Card is the panel.
   await expect(page.locator('[data-aui="root"] [data-aui="card"]').first()).not.toHaveCSS("padding-left", "0px");
+  await unfold(page, "Question · Answered");
   const answered = page.locator('fieldset[data-aui="answered"]', { hasText: question });
   await expect(answered).toBeVisible({ timeout: 15_000 });
   await expect(answered.locator('[data-aui="button"]').first()).toBeDisabled();
@@ -265,7 +272,11 @@ test("an employee's Gmail draft shows as the email and is saved only after the o
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Saved in your Gmail drafts.", { timeout: 20_000 });
   const open = page.getByRole("link", { name: "Open in Gmail to send" }).last();
   await expect(open).toHaveAttribute("href", "https://mail.google.com/mail/u/0/#drafts?compose=r-fixture");
+  // Once answered, the card folds to one line that says what happened; the send link stays in view.
+  await expect(page.locator('[data-slot="tool-fallback-trigger"]', { hasText: "Email · Saved to Gmail drafts · supplier@example.test" }).last()).toBeVisible();
   await expect(page.getByRole("button", { name: "Save to Gmail drafts", exact: true })).toHaveCount(0);
+  await unfold(page, "Email · Saved to Gmail drafts");
+  await expect(page.locator(".email-draft").last()).toContainText("We can meet at 8 pm tomorrow.");
 });
 
 test("a recurring native required action creates a routine only after Add; Dismiss has no effect", async ({ page }, testInfo) => {
@@ -422,6 +433,7 @@ test("approves an edited draft and opens a document beside the conversation", as
   await draft.locator('textarea[name="body"]').fill("Hi Jess,\n\nPlease confirm the $46.80 credit in writing.\n\nThanks,\nMaya");
   await draft.getByRole("button", { name: "Approve and send" }).click();
   await expect(page.locator("[data-slot=aui_message-text]").last()).toContainText("Coastline Dairy · accounts", { timeout: 15_000 });
+  await unfold(page, "Question · Answered");
   await expect(page.locator('fieldset[data-aui="answered"]', { hasText: "Email to Coastline Dairy" }).getByRole("button", { name: "Approve and send" })).toBeDisabled();
   await page.goto(url() + "/#work");
   await expect(needs).toHaveCount(before - 1);
@@ -1050,6 +1062,7 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
     await expect.poll(()=>posts).toBe(1);
     console.log("AICAFE_CANCEL_PENDING "+JSON.stringify({requestMs:Date.now()-clicked,stillEnabled:await stop.isEnabled().catch(()=>false)}));
   }finally{release();}
+  await unfold(page, "Question · Closed");
   await expect(answer).toBeDisabled();
   console.log("AICAFE_CANCEL_SETTLED "+JSON.stringify({elapsedMs:Date.now()-clicked,posts}));
   expect(posts).toBe(1);
@@ -1057,6 +1070,7 @@ test("closes a native owner question when the turn is cancelled", async ({ page 
   await expect(page.getByText("This question has closed.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Reply in your own words" })).toHaveCount(0);
   await page.reload();
+  await unfold(page, "Question · Closed");
   await expect(answer).toBeDisabled();
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Which day should I verify deliveries?" })).toHaveCount(0);
