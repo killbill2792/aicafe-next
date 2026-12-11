@@ -11,7 +11,7 @@ import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession
 import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleReadTools, googleSessionTool, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
-import { ComposioInstagram, InstagramProviderError, instagramLabel } from "../integration/composio-instagram";
+import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import type { ApprovalDecision, ConversationApproval, ConversationHistory, ConversationThread, ConversationThreadChange, ConversationThreadPage, ConversationFeedback, WidgetSnapshot, FrontendDocumentTool } from "./conversation-contract";
 
@@ -1413,14 +1413,18 @@ export class Workforce {
     return {businessId:owner.businessId,requesterId:owner.userId,kind:"credential",id:starterId(owner,"instagram-runtime:"+accountId)};
   }
 
-  private async instagramRuntime(owner:Owner,connection:WorkforceConnection,accountId:string) {
+  private async instagramRuntimeState(owner:Owner,connection:WorkforceConnection,accountId:string) {
     const receipt=await this.store.workRequest(connection,this.instagramRuntimeRequest(owner,accountId));
     if(!receipt?.native_id)return;
     if(!this.instagram||receipt.input_digest!==this.digest(JSON.stringify([this.instagramUser(owner),accountId])))throw conflict();
-    return this.instagram.runtime(this.instagramUser(owner),accountId,receipt.native_id).catch(error=>{
+    const endpoint=instagramRuntimeEndpoint(receipt.native_id);
+    const runtime=await this.instagram.runtime(this.instagramUser(owner),accountId,receipt.native_id).catch(error=>{
       if(error instanceof InstagramProviderError&&error.status===404)return undefined;
       throw error;
     });
+    // Only the owner/account-bound receipt can identify a deleted endpoint.
+    // A 404 permits removal, never execution or attachment of its credential.
+    return {endpoint,runtime};
   }
 
   private async externalBinding(owner:Owner,connection?:WorkforceConnection,googleOverride?:GoogleBinding,excludeInstagram=false):Promise<ExternalBinding|undefined> {
@@ -1428,23 +1432,23 @@ export class Workforce {
     const read=async(c:WorkforceConnection)=>{
       const receipt=await this.instagramReference(owner,c);
       if(!receipt?.native_id)return undefined;
-      const runtime=await this.instagramRuntime(owner,c,receipt.native_id);
+      const state=await this.instagramRuntimeState(owner,c,receipt.native_id);
       const version=await this.ownerVersion(c,owner);
       const enabled=!excludeInstagram&&receipt.dispatched&&receipt.input_digest===this.digest(version)&&
         !!this.instagram&&await this.instagram.confirm(this.instagramUser(owner),receipt.native_id);
       if(await this.ownerVersion(c,owner)!==version)throw conflict();
-      return {runtime,enabled};
+      return {runtime:state?.runtime,endpoint:state?.endpoint,enabled};
     };
     const ig=this.instagram?(connection?await read(connection):await this.store.withConnection(read)):undefined;
     if(!google&&!ig)return;
-    return {vaultId:google?.vaultId,endpoints:{...googleEndpoints,...(ig?.runtime?{[instagramLabel]:ig.runtime.endpoint}:{})},
+    return {vaultId:google?.vaultId,endpoints:{...googleEndpoints,...(ig?.endpoint?{[instagramLabel]:ig.endpoint}:{})},
       tools:[...(google?.tools??[]),...(ig?.enabled&&ig.runtime?[ig.runtime.tool]:[])]};
   }
 
   private async externalDetachBinding(owner:Owner,connection:WorkforceConnection):Promise<ExternalBinding> {
     const google=await this.googleVaultReference(owner,connection);
     const receipt=this.instagram?await this.instagramReference(owner,connection):undefined;
-    const ig=receipt?.native_id?await this.instagramRuntime(owner,connection,receipt.native_id):undefined;
+    const ig=receipt?.native_id?await this.instagramRuntimeState(owner,connection,receipt.native_id):undefined;
     return {vaultId:google?.native_id??undefined,tools:[],endpoints:{...googleEndpoints,...(ig?{[instagramLabel]:ig.endpoint}:{})}};
   }
 
@@ -1468,8 +1472,8 @@ export class Workforce {
     if(!status||status==="REVOKED"||status==="EXPIRED"||status==="FAILED"||status==="DISABLED")return {state:"needs-reconnect"};
     if(!receipt.dispatched||status!=="ACTIVE")return {state:"connecting"};
     if(!runtime?.native_id)return {state:"linked"};
-    const verified=await this.store.withConnection(c=>this.instagramRuntime(owner,c,receipt.native_id!));
-    return {state:verified?"connected":"linked"};
+    const verified=await this.store.withConnection(c=>this.instagramRuntimeState(owner,c,receipt.native_id!));
+    return {state:verified?.runtime?"connected":"needs-reconnect"};
   }
 
   async startInstagram(owner:Owner,origin:string) {
@@ -1527,7 +1531,7 @@ export class Workforce {
       // Native sessions persist. Retain only the provider-issued ID in the
       // same work receipt store. The hosted MCP serves provider-owned schemas.
       const runtimeRequest=this.instagramRuntimeRequest(owner,id);
-      let runtime=await this.instagramRuntime(owner,connection,id);
+      let runtime=(await this.instagramRuntimeState(owner,connection,id))?.runtime;
       if(!runtime){
         const previous=await this.store.workRequest(connection,runtimeRequest);
         if(previous?.native_id)throw new AccessError(409,"Instagram session was removed. Disconnect and connect again.");

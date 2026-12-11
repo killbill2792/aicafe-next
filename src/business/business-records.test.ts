@@ -1319,6 +1319,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(sessions.get(first.id).agent.tools.some((t: any) => t.server_label?.startsWith("google_"))).toBe(false);
       expect(sessions.get(first.id).vault_ids).toHaveLength(1);
       expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(true);
+      // Provider may retire a hosted runtime before the owner disconnects.
+      // The receipt still identifies its exact endpoint, but cannot grant access.
+      igRuntime=false;
+      expect(await workforce.instagramConnection(principal)).toMatchObject({state:"needs-reconnect"});
       expect(await workforce.disconnectInstagram(principal)).toMatchObject({state:"disconnected"});
       expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(false);
       expect(igStatus).toBe("REVOKED");expect(igRuntime).toBe(false);

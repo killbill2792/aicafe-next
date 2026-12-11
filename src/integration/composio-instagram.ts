@@ -6,6 +6,10 @@ const api = origin + "/api/v3.1";
 const toolkit = "instagram";
 const nativeId = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
 export const instagramLabel = "composio_instagram";
+/** The documented provider endpoint is deterministic for a verified session ID. */
+export function instagramRuntimeEndpoint(id:string) {
+  return "https://app.composio.dev/tool_router/v3/"+nativeId.parse(id)+"/mcp";
+}
 export const instagramTools = [
   "INSTAGRAM_GET_USER_INFO", "INSTAGRAM_GET_USER_INSIGHTS", "INSTAGRAM_GET_IG_MEDIA_INSIGHTS",
   "INSTAGRAM_GET_IG_USER_MEDIA", "INSTAGRAM_GET_IG_MEDIA", "INSTAGRAM_GET_IG_MEDIA_CHILDREN",
@@ -136,8 +140,7 @@ export class ComposioInstagram {
     // Only the provider's documented hosted session URL, with exact session
     // identity, may receive its project key. Never forward to a redirect or
     // an arbitrary host returned by a model/browser.
-    if(u.origin!=="https://app.composio.dev"||u.username||u.password||u.search||u.hash||
-       u.pathname!=="/tool_router/v3/"+result.session_id+"/mcp"||expectedId&&expectedId!==result.session_id||
+    if(u.toString()!==instagramRuntimeEndpoint(result.session_id)||expectedId&&expectedId!==result.session_id||
        c.user_id!==userId||!equal(c.toolkits.enabled,[toolkit])||
        Object.keys(c.connected_accounts).length!==1||!equal(c.connected_accounts[toolkit]??[],[accountId])||
        Object.keys(c.tools).length!==1||!equal(c.tools[toolkit]?.enabled??[],instagramTools)||
