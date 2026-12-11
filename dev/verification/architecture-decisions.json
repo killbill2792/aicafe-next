@@ -15261,6 +15261,88 @@
           "after": "6b8fd2610b0edc711bf519952e2031a139079adde778a9c5cb1688fe1497ae80"
         }
       ]
+    },
+    {
+      "id": "standing-session-leftovers-dec11h",
+      "title": "Delete a predecessor standing session's routines; bind new connections to standing sessions only; list routines from the standing session",
+      "owner": "application",
+      "necessity": "Production Dec 11: every reactivation left the old standing session's routines paused forever (Leo had four paused 'Standing responsibilities' and old follow-ups); Google connect only appeared connected after a refresh because completion rewired about 75 sessions one by one inside the request; the Work page took 42 s, of which about 23 s was serial routine reads walking every session each employee ever had and 17 s was a 6-wide open-request scan.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents automations delete",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/automations",
+          "result": "Used: a routine's target session cannot change, so the predecessor's routines are deleted natively once the successor is recorded; the predecessor session itself stays readable."
+        },
+        {
+          "name": "Keep predecessor routines paused (previous behaviour)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/automations",
+          "result": "Not used: production showed paused routines accumulating on retired sessions, never runnable again, and every routine list read through them."
+        },
+        {
+          "name": "Eager MCP binding of every session on connect (previous behaviour)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Kept only for revocation. Granting access binds the standing session, which native automations run without passing through the app; other sessions already bind just before their next turn."
+        }
+      ],
+      "ownership": "Application: deleteRetiredRoutines runs on every owner activation (after a successor is recorded, and when the standing session is reused) and deletes routines on any work session other than the current standing one, each delete in its own owner-authority transaction under the employee lock; reconcileExternalSessions binds only the standing session when granting access (revocation still reaches every session); the routine list reads the standing session only.",
+      "replacementImpact": "Removed employeeSessionIds (its only caller was the routine list). Chats, colleague messages and hosted tasks keep their existing just-before-use binding. Owner-request catalog concurrency 6 to 16. Client reads employee routines in parallel.",
+      "authorization": "Owner asked in session why these were not fixed, under standing direction to fix at root using native capabilities and remove redundant paths.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Successor deletes the predecessor's standing, learning and follow-up routines and keeps exactly two active routines on the successor; a conversation gains the Instagram grant on its next owner turn rather than at connect."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A leftover routine on a retired session (an interrupted cleanup or an older predecessor) is deleted by the next owner activation."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "6b8fd2610b0edc711bf519952e2031a139079adde778a9c5cb1688fe1497ae80",
+          "after": "589a234b4ed6072ce3b932a589b9a79dc9ca4770604d415269627b537a6d0391"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "f70a10187a7eff5fbf5b32664bf5d1527aafb227a045641cc54f575719e96f6f",
+          "after": "13a97f2d67053ec50b986ef100f327104663f23274905893cc9dacc750945869"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "2dda664f604dd28a17a604a3cd91876d36dfbcda52783904982758b3d59c9095",
+          "after": "850e01abbae97c496c8233c6fc92aa10851213eecaa3443ea7996490d5124181"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "2510ec0ed63eeb57f56d853f63cd3b4169a117f6c9239a22e05844d284b74659",
+          "after": "f7b5a5e5b7ef587ba7a35940a27d67cfe3371a38f825f2a1ce0c3d514bd5a442"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-CORRECTIONS-md-artifact-dec11h",
+      "title": "Lesson for the Dec 11 leftovers fix: dev/verification/CORRECTIONS.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Corrections log entry for the Dec 11 standing-session leftovers decision; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/CORRECTIONS.md",
+          "observation": "Aligned with docs/owner-requests.md."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "b8952288d3a03faa5e5de95125cef61317143ed81f9e49d3a9f52f05d8f731e5",
+          "after": "6a2d70fa9c74ffc3e6e9dcc48d0058718aa3babe97abdad9cf953344c1b3057e"
+        }
+      ]
     }
   ]
 }

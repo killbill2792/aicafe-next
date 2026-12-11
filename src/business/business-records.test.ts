@@ -221,7 +221,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
     let deliveryReads = 0;
     let routineReadProbe: (() => Promise<void>) | undefined;
-    let routineStatus = "active";
+    let routineStatus = "active", routineDeleted = false, standingCreated = 0;
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
       agent: { id: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
@@ -263,6 +263,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           id: "native-routine", type: "once", name: "Synthetic scheduled review", status: routineStatus,
           target: { type: "existing_session", session_id: sessions[0].id, instructions: "Review the outcome" },
         });
+        if (method === "DELETE" && path === "/v1/agents/automations/native-routine") {
+          routineDeleted = true;
+          return Response.json({ id: "native-routine", deleted: true });
+        }
         if (method === "GET" && path === "/v1/agents/automations/native-routine") {
           await routineReadProbe?.();
           return Response.json(routine());
@@ -272,22 +276,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.target.type).toBe("existing_session");
           expect(body.target.instructions).toMatch(body.name === "Learning review" ? /decisions whose expected result is now due/ : /unresolved commitments/);
           expect(body.target.instructions).not.toContain("subagents");
-          const auto = { ...body, id: "standing-" + (standing.size + 1), status: "active" };
+          const auto = { ...body, id: "standing-" + (++standingCreated), status: "active" };
           standing.set(auto.id, auto);
           return Response.json(auto);
         }
-        const standingMatch = /^\/v1\/agents\/automations\/(standing-\d+)(?:\/(pause|resume))?$/.exec(path);
+        const standingMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|leftover))(?:\/(pause|resume))?$/.exec(path);
         if (standingMatch) {
           const auto = standing.get(standingMatch[1]);
           if (!auto) return Response.json({error:{message:"not found"}},{status:404});
           if (method === "POST" && standingMatch[2]) auto.status = standingMatch[2] === "pause" ? "paused" : "active";
+          if (method === "DELETE") { standing.delete(auto.id); return Response.json({ id: auto.id, deleted: true }); }
           return Response.json(auto);
         }
         if (method === "GET" && path === "/v1/agents/automations") {
           const sessionId = new URL(String(request)).searchParams.get("session_id");
           await routineReadProbe?.();
           return Response.json({data: [...standing.values()].filter(auto=>auto.target.session_id===sessionId).map(auto=>auto as unknown)
-            .concat(sessionId===sessions[0]?.id ? [routine()] : []), has_more:false});
+            .concat(sessionId===sessions[0]?.id && !routineDeleted ? [routine()] : []), has_more:false});
         }
         if (method === "POST" && path === "/v1/agents/automations/native-routine/pause") {
           routineStatus = "paused";
@@ -431,8 +436,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(history(6)).toBe(priorHistory);
     expect(resources.size).toBe(6);
     expect(sessions[0].id).toBe(predecessor);
-    expect(routineStatus).toBe("paused");
+    // The predecessor stays readable; its routines can never run again, so they are deleted.
+    expect(standing.has(originalStanding.id)).toBe(false);
+    expect(standing.has(originalLearning.id)).toBe(false);
+    expect(routineDeleted).toBe(true);
+    expect([...standing.values()].filter(auto => auto.target.session_id === sessions[6].id).map(auto => auto.status)).toEqual(["active", "active"]);
+    // An interrupted cleanup or an older retired session is retried by the next owner activation.
+    const leftover = { id: "standing-leftover", type: "periodic", name: "Standing responsibilities", status: "paused", metadata: {}, expression: "0 9 * * *", timezone: "America/Los_Angeles",
+      target: { type: "existing_session", session_id: predecessor, instructions: "Review unresolved commitments" } };
+    standing.set(leftover.id, leftover);
     expect((await workforce.changeState(principal, ids[0], "active")).work_session_id).toBe(sessions[6].id);
+    expect(standing.has(leftover.id)).toBe(false);
     expect(sessions).toHaveLength(7);
     // An ordinary owner conversation uses the same employee's memory and history.
     const beforeShared = sessions.length;
@@ -1295,7 +1309,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
       expect(await workforce.completeInstagram(principal)).toMatchObject({state:"connected"});
       expect(igExchanges).toBe(1);
-      expect(sessions.get(first.id).agent.tools.filter((t:any)=>t.server_label==="composio_instagram")).toHaveLength(1);
+      // Granting access binds only the standing session now; this conversation binds on its next owner turn (below).
+      expect(sessions.get(first.id).agent.tools.filter((t:any)=>t.server_label==="composio_instagram")).toHaveLength(0);
       expect(await workforce.instagramConnection({businessId,userId:otherOwner})).toMatchObject({state:"disconnected"});
 
       // Lost empty hosted creation must attach the grant before any delegated/owner input.
@@ -2726,9 +2741,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const counts=await admin.query("select count(*)::int as count from pgmq.q_aicafe_colleague_messages");
     expect(counts.rows[0].count).toBe(0);
     expect(await admin.query("select count(*)::int as count from aicafe_workforce.work_requests where kind='peer' and requester_id=$1",[requester])).toMatchObject({rows:[{count:0}]});
-    const indexed=[];
-    for await (const sessionId of workforce.employeeSessionIds(await workforce.employee(owner,colleague))) indexed.push(sessionId);
-    expect(indexed).toEqual(["session_2"]);
+    expect((await workforce.employee(owner,colleague)).work_session_id).toBe("session_2");
     // Block more than one claim batch, then deliver a later eligible reply.
     sessions.get("session_2").status="requires_action";
     sessions.get("session_3").status="requires_action";

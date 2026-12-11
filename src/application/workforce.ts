@@ -441,14 +441,14 @@ export class Workforce {
       }));
       if (!decision) throw conflict();
       if (!decision.replace) {
+        await this.deleteRetiredRoutines(owner, decision.current);
         await this.ensureStandingRoutine(owner, decision.current, true);
         return decision.current;
       }
       employee = decision.current;
     }
     // A stable receipt for this specific predecessor permits retries without
-    // duplicate standing turns. The old session and paused routines stay
-    // native and readable; agent-created schedules cannot change creator target.
+    // duplicate standing turns. The old session stays native and readable as history.
     const requestId = predecessor ? starterId(owner, "hosted-standing:" + id + ":" + predecessor) : id;
     const input = predecessor
       ? `Continue your assigned standing responsibilities. Use available prior work and current evidence to identify unfinished responsibilities; verify previously completed effects before repeating anything. Share material findings and verified outcomes.`
@@ -465,8 +465,35 @@ export class Workforce {
       return this.store.providerReference(connection, current, "work_session_id", session.id);
     }));
     if (!updated) throw conflict();
+    await this.deleteRetiredRoutines(owner, updated);
     await this.ensureStandingRoutine(owner, updated);
     return updated;
+  }
+
+  /** A routine cannot change its target session, and every routine targets the standing session
+   * (createRoutine), so one on any other work session can never run again. Owner activation deletes
+   * them natively, each under owner authority; a later activation retries an interrupted cleanup. */
+  private async deleteRetiredRoutines(owner: Owner, employee: Employee) {
+    const current = employee.work_session_id;
+    if (!employee.agent_id || !current) return;
+    const retired: string[] = [];
+    for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
+      if (session.metadata.kind !== "work" || session.id === current) continue;
+      for await (const routine of this.agents.routines(session.id)) {
+        if (routine.target.type === "existing_session" && routine.target.session_id === session.id) retired.push(routine.id);
+      }
+    }
+    if (!retired.length) return;
+    const done = await this.store.lock(employee.id, async connection => {
+      for (const routineId of retired) {
+        await this.withOwnerAuthority(connection, owner, async () => {
+          if ((await this.store.employee(owner, employee.id, connection))?.work_session_id !== current) throw conflict();
+          await this.agents.deleteRoutine(routineId).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
+        });
+      }
+      return true;
+    });
+    if (!done) throw conflict();
   }
 
   /** Bind the existing native scheduler to authorized standing-work activation.
@@ -1107,22 +1134,6 @@ export class Workforce {
     return true;
   }
 
-  async *employeeSessionIds(employee: Employee, connection?: WorkforceConnection) {
-    if (!employee.agent_id) return;
-    const ids = new Set<string>();
-    if (employee.work_session_id) ids.add(employee.work_session_id);
-    for (const { native_id, kind } of await this.store.employeeRequests(connection, employee)) {
-      if ((kind === "work" || kind === "conversation" || kind === "peer") && native_id) ids.add(native_id);
-    }
-    const indexed = new Set<string>();
-    for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
-      indexed.add(session.id);
-      ids.add(session.id);
-    }
-    // A retained creation receipt can refer to a deliberately deleted native session.
-    for (const id of ids) if (indexed.has(id) || await this.sessionIfPresent(id)) yield id;
-  }
-
   async verifyRoutineSession(employee: Employee, sessionId: string) {
     const session = await this.agents.session(sessionId);
     if (session.agent.id !== employee.agent_id
@@ -1744,6 +1755,14 @@ export class Workforce {
           if (!await this.applyExternalBinding(employee, session, desired, connection)) all = false;
           await authorize();
         };
+        if (!disconnect) {
+          // Granting access: owner turns, colleague messages and hosted tasks bind just before
+          // they run. Only the standing session receives native routine runs without passing
+          // through the app, so only it is bound now. Revocation still reaches every session.
+          const standing = employee.work_session_id ? await this.sessionIfPresent(employee.work_session_id) : undefined;
+          if (standing) await apply(standing);
+          return all;
+        }
         for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
           nativeIds.delete(session.id);
           await apply(session);
@@ -2548,7 +2567,7 @@ export class Workforce {
     if (openRequests) {
       // Bounded concurrency over native reads; no database lock is held meanwhile.
       const queue = catalog.filter(conversation => conversation.ownerActions);
-      await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
+      await Promise.all(Array.from({ length: Math.min(16, queue.length) }, async () => {
         for (let conversation = queue.shift(); conversation; conversation = queue.shift()) {
           // One unreadable history leaves only that conversation's requests unknown (full-history fallback and gap
           // reporting handle it); cancellation still ends the read, and the final authority check still runs.
