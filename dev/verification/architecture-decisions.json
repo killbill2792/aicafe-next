@@ -16150,7 +16150,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "4ab663f7ab72698f4abac63ffe111dc65c224da914bfe799e8368edc08758a47",
-          "after": "11ed0837428dc855d0465781bceda7f219a0ce4460a14761a44b49c1e18f50b9"
+          "after": "954472b33dcd292119ad8779f9ee62b922a6a50e379d676d209b3056efb5b3eb"
         }
       ]
     },
@@ -16193,11 +16193,73 @@
       ]
     },
     {
+      "id": "toast-read-output-schema-dec12-prodfix",
+      "title": "Every live Toast read tool declares the native MCP outputSchema of the result it already returns",
+      "owner": "integration",
+      "necessity": "Owner asked Dec 12 why token bills stay high. Native session usage showed 180.8M input tokens since Dec 2; the costliest turn (6.3M tokens, 115 steps) made 73 page-by-page ordersBulk calls, one model step each. Programmatic tool calling is enabled by default but OpenAI's guide keeps a tool direct when its return shape is unknown; none of the 71 generated Toast tools declared one.",
+      "capabilities": [
+        "business-mcp",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "MCP tool outputSchema and structuredContent",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools#output-schema",
+          "result": "Adopted: the MCP SDK publishes the declared schema and validates the structured result the server already returned."
+        },
+        {
+          "name": "OpenAI programmatic tool calling (enabled by default in the Agents API)",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling",
+          "result": "Kept as the executor; its guide asks for structured, compact results with an output schema. No instruction, cap or custom router added."
+        }
+      ],
+      "ownership": "Integration: toastReadResult in business-mcp.ts is both the MCP outputSchema and the ToastLiveTools.read return type, so the declared shape cannot drift from live-read.server.ts.",
+      "replacementImpact": "Adds a declared result shape to existing tools; tool names, inputs, authorization, pagination and the unchanged provider payload are the same.",
+      "authorization": "Owner's message of Dec 12: 'check the token usage ... I don't understand why we aren't able to fix this token costs'.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Dec 12 production measurement: buckets, 17,437-token floor, steps per turn, 73-page ordersBulk turn."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "ordersBulk publishes an outputSchema requiring payload, hasMore and continuation; a call returns matching structuredContent."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "0ea2dd18b7e80c2a0d7243087816f8694ab5290fd153da9fca557dc0cfc22994",
+          "after": "c744b4378191f29738adfd65578f34d369471db28f0e8706d968177380c95570"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df",
+          "after": "577842e43c4db9f77446c9a96fee0cf826d31659756f49ff66f45836e49c3478"
+        }
+      ]
+    },
+    {
       "id": "nm-dev-verification-owner-app-spec-cjs-artifact-dec12-prodfix",
       "title": "Supporting change for the Dec 12 production-test fixes: dev/verification/owner-app.spec.cjs",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "dev/verification/owner-app.spec.cjs",
@@ -16213,11 +16275,31 @@
       ]
     },
     {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df",
+          "after": "577842e43c4db9f77446c9a96fee0cf826d31659756f49ff66f45836e49c3478"
+        }
+      ]
+    },
+    {
       "id": "nm-src-application-conversations-ts-artifact-dec12-prodfix",
       "title": "Supporting change for the Dec 12 production-test fixes: src/application/conversations.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/application/conversations.ts",
@@ -16237,7 +16319,7 @@
       "title": "Supporting change for the Dec 12 production-test fixes: src/application/workforce-http.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/application/workforce-http.ts",
@@ -16257,7 +16339,7 @@
       "title": "Supporting change for the Dec 12 production-test fixes: src/application/workforce.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/application/workforce.ts",
@@ -16277,7 +16359,7 @@
       "title": "Supporting change for the Dec 12 production-test fixes: src/application/workspace-contract.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/application/workspace-contract.ts",
@@ -16297,7 +16379,7 @@
       "title": "Supporting change for the Dec 12 production-test fixes: src/business/business-records.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
@@ -16308,7 +16390,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "07af6f02d0d0513f132fa7a054ed5577d31082bf606df891e80dcb785fd4a10d",
-          "after": "cbb82c2c02bba27ea094f6db1f433fcf26a6de8d3e08490bd1b99016a854e670"
+          "after": "c4fcea7ca73e4a5d7b0629570413c95463d7244a238ab03c3c86e197d5d8e6e4"
         }
       ]
     },
@@ -16317,7 +16399,7 @@
       "title": "Supporting change for the Dec 12 production-test fixes: src/business/workforce-store.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/business/workforce-store.ts",
@@ -16333,22 +16415,22 @@
       ]
     },
     {
-      "id": "nm-src-integration-business-mcp-ts-artifact-dec12-prodfix",
-      "title": "Supporting change for the Dec 12 production-test fixes: src/integration/business-mcp.ts",
+      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/integration/business-mcp.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
-          "path": "src/integration/business-mcp.ts",
+          "path": "src/integration/business-mcp.test.ts",
           "observation": "Part of the Dec 12 production-test fixes."
         }
       ],
       "changes": [
         {
-          "id": "artifact:src/integration/business-mcp.ts",
-          "before": "0ea2dd18b7e80c2a0d7243087816f8694ab5290fd153da9fca557dc0cfc22994",
-          "after": "1642bbcab7bc488fa0d003e99e54fd205f7b1eba29360bedfe5af6fca4de0911"
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "46c266035f7ab407bf82f59fccf0547b86bc8e9a3945d50a9f3aa34a36d35513",
+          "after": "aef3291e9b16478684156a4aaf27876e08fc661e8d46c45dd5b132e3a5213633"
         }
       ]
     },
@@ -16357,7 +16439,7 @@
       "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/hosted-computer.tsx",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/presentation/hosted-computer.tsx",
@@ -16377,7 +16459,7 @@
       "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/team.tsx",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/presentation/team.tsx",
@@ -16397,7 +16479,7 @@
       "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/work.tsx",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/presentation/work.tsx",
@@ -16409,6 +16491,26 @@
           "id": "artifact:src/presentation/work.tsx",
           "before": "d1c55aff0d0a45a417492d6e09832704895862288a54887c5c04c186113e4841",
           "after": "01de7d2acb9510ae9002916d6cb5c3a2f398c0224cf0b8302db4bec7d6842c9c"
+        }
+      ]
+    },
+    {
+      "id": "nm-tests-business-intelligence-evidence-test-mjs-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: tests/business-intelligence/evidence.test.mjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "tests/business-intelligence/evidence.test.mjs",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": "632d184a8f97faf2e720977020effb92e4a2d63e20a9a5b67c288048a07bab4d",
+          "after": "a3c778c8a2879505c25daee89a7f8702906facf479aa13c24ccf71ce33ce2d45"
         }
       ]
     }

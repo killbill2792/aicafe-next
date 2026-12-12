@@ -32,7 +32,9 @@ describe("business MCP over the official HTTP transport", () => {
       },
       toast: {
         locations: async () => ({ locations: [{ restaurant_guid: "00000000-0000-4000-8000-000000000001" }] }),
-        read: async (operation, input) => ({ source: "Live Toast API", operation, input, payload: [{ guid: "fixture-order" }] }),
+        read: async (operation, input) => ({ source: "Live Toast API", operation, restaurantId: input.restaurantId,
+          retrievedAt: "2026-12-12T00:00:00.000Z", status: 200, nextPageToken: null, nextPageQuery: null, hasMore: false,
+          paginationMode: null, payload: [{ guid: "fixture-order" }] }),
       },
       query, profile,
       coworkers: async () => [], messageCoworker: async () => ({ status: "delivered" }),
@@ -66,6 +68,8 @@ describe("business MCP over the official HTTP transport", () => {
       expect(bulkDefinition.inputSchema.required).toContain("Toast-Restaurant-External-ID");
       expect(bulkDefinition.inputSchema.properties).toHaveProperty("businessDate");
       expect(menuDefinition.description).toContain("Toast-Next-Page-Token");
+      // A declared result shape, including continuation, lets the managed harness compose reads in code.
+      expect(bulkDefinition.outputSchema?.required).toEqual(expect.arrayContaining(["payload", "hasMore", "nextPageQuery", "nextPageToken"]));
       const toastTools = names.filter(name => name.startsWith("toast_"));
       expect(toastTools).toHaveLength(TOAST_LIVE_READ_OPERATIONS.length + 1);
       expect(new Set(toastTools).size).toBe(toastTools.length);
@@ -74,7 +78,8 @@ describe("business MCP over the official HTTP transport", () => {
       const locationText = (locationResult.content as Array<{ type: string; text: string }>)[0].text;
       expect(JSON.parse(locationText)).not.toHaveProperty("operations");
       expect(await client.callTool({name:orderTool,arguments:{"Toast-Restaurant-External-ID":"00000000-0000-4000-8000-000000000001"}}))
-        .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}]});
+        .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}],
+          structuredContent:{payload:[{guid:"fixture-order"}],hasMore:false}});
       expect(query).not.toHaveBeenCalled();
       for (const name of ["employee_lessons", "remember_lesson", "revise_lesson"]) {
         expect(listed.map(tool => tool.name)).not.toContain(name);

@@ -18,9 +18,26 @@ export type ToastLiveInput = {
   entityId?: string;
   query?: Record<string, unknown>;
 };
+/** The native MCP output schema of every live Toast read: the provider body unchanged under payload, with the
+ * continuation the model needs to read further pages. A declared result shape lets the managed harness compose
+ * these reads in its programmatic tool calling runtime rather than one model step per page. */
+export const toastReadResult = z.object({
+  source: z.literal("Live Toast API"),
+  operation: z.string().describe("The Toast endpoint that was read"),
+  restaurantId: z.string(),
+  retrievedAt: z.string().describe("When this page was retrieved (ISO 8601)"),
+  status: z.number().int().optional().describe("Provider HTTP status"),
+  nextPageToken: z.string().nullable().describe("Pass unchanged as pageToken to read the next page; null on the last page"),
+  nextPageQuery: z.record(z.string(), z.string()).nullable().describe("Query for the next page, from the provider Link rel=next; null on the last page"),
+  hasMore: z.boolean().describe("Whether another page follows"),
+  paginationMode: z.enum(["fixed-page-link", "page-token"]).nullable(),
+  payload: z.unknown().describe("The official Toast response body for this operation, unchanged"),
+});
+export type ToastReadResult = z.infer<typeof toastReadResult>;
+
 export type ToastLiveTools = {
   locations: () => Promise<unknown>;
-  read: (operation: string, input: ToastLiveInput) => Promise<unknown>;
+  read: (operation: string, input: ToastLiveInput) => Promise<ToastReadResult>;
 };
 
 export async function connectLiveToast(businessId: string): Promise<ToastLiveTools> {
@@ -171,7 +188,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
         const [,config]=toSdkTool(generated,{fromJsonSchema: schema=>fromJsonSchema<Record<string,unknown>>(schema as Parameters<typeof fromJsonSchema>[0])});
         const {outputSchema: _providerBodySchema,...nativeConfig}=config;
         server.registerTool(toastReadToolName(operation.endpoint), {
-          ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},
+          ...nativeConfig, description:generated.description+toastResponseDescription(operation), outputSchema:toastReadResult, annotations:{readOnlyHint:true},
         },args=>result(()=>toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>)),true));
       }else{
         if(!TOAST_KITCHEN_SPEC_GAPS.has(operation.endpoint))throw new Error("Missing official Toast definition: "+operation.endpoint);
@@ -179,7 +196,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
         server.registerTool(toastReadToolName(operation.endpoint), {
           description:"Read live, read-only Toast "+operation.endpoint+" for a verified restaurant."+toastResponseDescription(operation),
           inputSchema:z.object({restaurantId:z.uuid(),...(entity?{entityId:z.uuid()}:{}),query:z.record(z.string(),z.string()).optional()}),
-          annotations:{readOnlyHint:true},
+          outputSchema:toastReadResult, annotations:{readOnlyHint:true},
         },input=>result(()=>toast.read(operation.endpoint,input as ToastLiveInput),true));
       }
     }

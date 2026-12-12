@@ -2619,7 +2619,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const vendorRead = async () => {
       markStarted();
       await release;
-      return { source: "synthetic vendor", cups: 84 };
+      return { source: "Live Toast API" as const, operation: "stock/v1/inventory", restaurantId: "fixture-location",
+        retrievedAt: "2026-12-12T00:00:00.000Z", nextPageToken: null, nextPageQuery: null, hasMore: false,
+        paginationMode: null, payload: { cups: 84 } };
     };
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, "disposable-secret", async () => ({ locations: async () => ({}), read: async () => vendorRead() }));
@@ -2646,11 +2648,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       finishRead();
       await pending;
     }
-    expect(await pending).toMatchObject({ source: "synthetic vendor", cups: 84 });
+    expect(await pending).toMatchObject({ payload: { cups: 84 } });
     await expect(tools.releaseResponse(new Response("Private evidence already materialized"))).rejects.toThrow("inactive or revoked");
     await expect(run()).rejects.toThrow("inactive or revoked");
     const fresh = (await workforce.tools(token))!;
-    expect(await fresh.toast!.read(operation, input)).toMatchObject({ source: "synthetic vendor", cups: 84 });
+    expect(await fresh.toast!.read(operation, input)).toMatchObject({ payload: { cups: 84 } });
     expect(await (await fresh.releaseResponse(new Response("New authorized result"))).text()).toBe("New authorized result");
   });
 

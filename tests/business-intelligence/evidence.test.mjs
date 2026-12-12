@@ -129,7 +129,7 @@ test('keeps profile, retained lessons and current vendor evidence distinct over 
   let amount = 650, connected = true;
   const operation = 'orders/v2/ordersBulk';
   const orderId = randomUUID();
-  const read = input => ({ source: 'Live Toast API', restaurantId, operation, payload: [{ guid: orderId, checks: [{ amount: amount / 100 }] }] });
+  const read = input => ({ source: 'Live Toast API', restaurantId, operation, retrievedAt: '2026-12-12T00:00:00.000Z', nextPageToken: null, nextPageQuery: null, hasMore: false, paginationMode: null, payload: [{ guid: orderId, checks: [{ amount: amount / 100 }] }] });
   const tools = {
     releaseResponse: async response => response,
     profile: async () => { observations.calls.push('profile'); return profile; },
@@ -241,7 +241,7 @@ test('fresh recorded sessions report a remembered vendor observation as historic
         assert.deepEqual(input, toastInput);
         if (!connected) throw new ToolFailure(unavailable);
         return { source: 'Live Toast API', restaurantId: args.restaurantId, operation: args.operation,
-          retrievedAt, payload: { guid: args.entityId, checks: [{ amount }] } };
+          retrievedAt, nextPageToken: null, nextPageQuery: null, hasMore: false, paginationMode: null, payload: { guid: args.entityId, checks: [{ amount }] } };
       },
     },
   };

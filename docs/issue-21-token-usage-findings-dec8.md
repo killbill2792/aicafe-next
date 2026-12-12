@@ -1,4 +1,29 @@
-# Issue #21 — production token-usage investigation (Dec 8, 2026)
+# Issue #21 — production token-usage investigation
+
+## Dec 12, 2026 production measurement (supersedes the open questions below)
+
+Read-only inventory of all 145 production sessions since Dec 2 through the native `sessions.list` / `sessions.turns.list` usage fields (temporary read-only preview probe, removed after use). One model: `gpt-6-luna`.
+
+| Bucket | Sessions | Input tokens | of which cached | Output |
+|---|---:|---:|---:|---:|
+| Standing work ("Ongoing work") | 16 | 108.4M (60%) | 100.2M | 1.02M |
+| Owner conversations | 81 | 55.6M | 51.3M | 0.53M |
+| Colleague (peer) sessions | 18 | 6.8M | 6.1M | 0.09M |
+| Acceptance/test sessions | 30 | 10.0M | 8.7M | 0.23M |
+| **Total** | 145 | **180.8M** | **166.4M (92%)** | **1.87M** |
+
+What one model step costs and what multiplies it:
+
+- **Floor.** A fresh one-step answer (Luna, no tools) used **17,437 input tokens**, 0 cached. The 88 MCP tool definitions (171k characters) are not all sent eagerly; the floor is instructions plus the native tool surface.
+- **Steps per turn.** Every step re-reads the whole session. Owner chats used 6–41 steps (168k–1.7M tokens). Standing-work turns used **45–115 steps** (0.7M–6.3M tokens each).
+- **Context per step in standing work.** Every routine run and colleague message for an employee lands in one long-lived standing session, so each step re-reads prior runs: **35k–204k tokens per step**, until native compaction.
+- **Page-by-page Toast reads.** The most expensive turn (Leo, 6.3M tokens, 115 steps) was a colleague message that made **73 `toast_orders_v2_ordersbulk` calls**, one model step per page.
+
+Why programmatic tool calling did not absorb those loops: it is enabled by default on saved agents ([OpenAI PTC guide](https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling)), but the guide says to keep a tool direct when its return shape is not known in advance, and to return structured data with an output schema. None of the 71 generated Toast tools declared an output schema. **Change in this PR:** every live Toast read tool declares the MCP `outputSchema` of the envelope the server already returns (payload unchanged, `hasMore`, `nextPageQuery`, `nextPageToken`). No instruction, cap or custom router was added.
+
+Open, not changed here: standing routines run in `existing_session`. OpenAI documents `new_session` for independent work and `existing_session` for follow-up that needs previous findings ([automations](https://developers.openai.com/api/docs/guides/agents-api/sessions/automations)). Recall now comes from memory, cafe knowledge and the auto-loaded working context, so a fresh session per independent run would start each run at the floor instead of 35k–204k per step. That changes owner-request, colleague-reply and pause lifecycles wired to the standing session and needs its own change and live test.
+
+## Dec 8, 2026 investigation
 
 **Status: implementation in PR #53; exact-head CI, independent review and production token measurement remain open.** This report began as an evidence checkpoint. The implementation below is on the PR branch only; it is not merged, and no production saving is claimed until the same read-only inventory question is measured after merge.
 
