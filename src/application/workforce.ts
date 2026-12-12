@@ -122,9 +122,9 @@ const ready = (employee: Employee | undefined): employee is Employee & { agent_i
   employee?.state === "active" && !!employee.agent_id;
 // Initial product cadence, editable through the existing native routine controls.
 const standingSchedule: Routine = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" };
-const standingReminder = "Review delegated responsibilities, including unresolved commitments, using current evidence. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
-// The learning review shares the standing-work session, so the next standing run
-// starts with its consolidated result already in the conversation.
+const standingReminder = "Carry out your delegated responsibilities for this run using current evidence. Something only a person can settle is asked of the owner once and then rests with them, not rechecked. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
+// Each run starts in a fresh work session (renewStandingWork); the learning review's
+// consolidated result reaches later runs through the working context loaded at session start.
 const learningSchedule: Routine = { type: "periodic", name: "Learning review", expression: "30 2 * * *", timezone: "America/Los_Angeles" };
 const learningReminder = "Learning review. Look back over your work and conversations since your last review: record durable facts, " +
   "corrections and preferences you have not recorded yet; check decisions whose expected result is now due against live data and record " +
@@ -455,7 +455,7 @@ export class Workforce {
     // duplicate standing turns. The old session stays native and readable as history.
     const requestId = predecessor ? starterId(owner, "hosted-standing:" + id + ":" + predecessor) : id;
     const input = predecessor
-      ? `Continue your assigned standing responsibilities. Use available prior work and current evidence to identify unfinished responsibilities; verify previously completed effects before repeating anything. Share material findings and verified outcomes.`
+      ? `Continue your assigned standing responsibilities using current evidence; what earlier work recorded is in your working context. Share material findings and verified outcomes.`
       : `Start your assigned standing work. Pursue your assigned responsibilities and share material findings and verified outcomes.`;
     const session = await this.requestedSession({
       businessId: owner.businessId, kind: "work", requesterId: owner.userId, id: requestId,
@@ -474,9 +474,10 @@ export class Workforce {
     return updated;
   }
 
-  /** A routine cannot change its target session, and every routine targets the standing session
-   * (createRoutine), so one on any other work session can never run again. Owner activation deletes
-   * them natively, each under owner authority; a later activation retries an interrupted cleanup. */
+  /** Owner activation that replaces the standing session recreates the standing routines under owner
+   * authority, so any routine still left on another work session is deleted natively, each under owner
+   * authority; a later activation retries an interrupted cleanup. Per-run renewal moves routines instead
+   * (renewStandingWork). */
   private async deleteRetiredRoutines(owner: Owner, employee: Employee) {
     const current = employee.work_session_id;
     if (!employee.agent_id || !current) return;
@@ -874,11 +875,11 @@ export class Workforce {
             const {sender,recipient} = await this.store.transaction(connection,authorize);
             let target = await this.agents.session(m.targetSessionId);
             this.verifyNativeSession(owner,recipient,target);
-            if (target.metadata.kind==="work" && recipient.work_session_id!==target.id) throw missing();
             if (target.metadata.kind==="conversation" && target.metadata.requester!==owner.userId) throw missing();
             const source = await this.agents.session(m.sourceSessionId);
             this.verifyNativeSession(owner,sender,source);
-            if (source.metadata.kind==="work" && sender.work_session_id!==source.id) throw missing();
+            // Standing work renews its session after each run: a message sent from an earlier
+            // run of the sender's own work is still the sender's (verifyNativeSession above).
             if (source.metadata.kind==="conversation" && source.metadata.requester!==owner.userId) throw missing();
             if (receipt.message_first_attempt_at) {
               // 202 confirms acceptance, not durable completion. Confirm the
@@ -893,6 +894,15 @@ export class Workforce {
               if (Date.now()-new Date(receipt.message_first_attempt_at).getTime()>=23*60*60*1000) {
                 await settle("uncertain"); return;
               }
+            }
+            // A message never submitted to an earlier run of the recipient's standing work goes to its
+            // current session; one already submitted there is confirmed above or left uncertain, never resent.
+            if (target.metadata.kind==="work" && recipient.work_session_id!==target.id) {
+              if (receipt.message_first_attempt_at) { await settle("uncertain"); return; }
+              if (!recipient.work_session_id) throw missing();
+              target = await this.agents.session(recipient.work_session_id);
+              this.verifyNativeSession(owner,recipient,target);
+              if (target.metadata.kind!=="work") throw missing();
             }
             if (target.status==="failed" || target.status==="budget_reached") {
               await settle(receipt.message_first_attempt_at?"uncertain":"rejected"); return;
@@ -952,6 +962,81 @@ export class Workforce {
         this.store.withConnection(c=>this.store.finishColleagueMessage(c,lease,true)))));
     }
     return outcomes.every(outcome=>outcome.status==="fulfilled");
+  }
+
+  /** Standing work runs each job in a fresh session. When an employee's current work session settles
+   * idle after a finished turn, an idle successor takes over: created without input (no turn, no tokens),
+   * with the working context loaded now in its instructions. The employee's routines move to it with the
+   * native automation update and undelivered colleague messages follow it (reconcileColleagueMessages).
+   * The finished session stays readable, titled by what started the run. */
+  async renewStandingWork(sessionId: string) {
+    if (!this.nativeLearning) return true;
+    const session = await this.sessionIfPresent(sessionId);
+    if (!session || session.metadata.kind !== "work" || session.status !== "idle" || !session.agent.id) return true;
+    const { business_id, employee_id } = session.metadata;
+    if (!z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
+    const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
+    if (!owner) return true;
+    const employee = await this.withOwnerRead(owner, connection => this.store.employee(owner, employee_id, connection));
+    if (!employee || !ready(employee) || employee.state !== "active" || !employee.autonomous) return true;
+    this.verifyNativeSession(owner, employee, session);
+    const request: WorkRequest = { businessId: owner.businessId, kind: "work", requesterId: owner.userId,
+      id: starterId(owner, "standing-renewal:" + employee.id + ":" + session.id) };
+    if (employee.work_session_id !== session.id) {
+      // Only a retry of this session's own renewal continues; any other retired session is left as it is.
+      const receipt = await this.withOwnerRead(owner, connection => this.store.workRequest(connection, request));
+      if (!receipt?.native_id || receipt.native_id !== employee.work_session_id) return true;
+    } else {
+      // A session that has not run yet has nothing to hand over.
+      let ran = false;
+      for await (const turn of this.agents.turns(session.id)) { if (turn.status !== "in_progress") ran = true; break; }
+      if (!ran) return true;
+    }
+    // Read before the routines move: the routine delivered into this run names it. A retry finds it already named.
+    const title = session.metadata.title === "Ongoing work" ? await this.runTitle(session) : undefined;
+    const successor = await this.requestedSession(request, employee, { title: "Ongoing work",
+      digest: this.digest("standing work renewal:" + session.id), predecessor: session.id }, connection => this.verifyOwner(connection, owner));
+    // Routines first: a retry repeats the same idempotent native moves before the pointer changes.
+    for await (const routine of this.agents.routines(session.id)) {
+      if (routine.target.type !== "existing_session" || routine.target.session_id !== session.id) continue;
+      const standing = standingRoutines.find(({ key }) => routine.metadata?.aicafe_request_id === starterId(owner, key + session.id));
+      // A standing routine carries the current product wording forward; an owner or employee routine keeps its own.
+      await this.agents.moveRoutine(routine.id, successor.id, standing ? standing.reminder : routine.target.instructions,
+        standing ? { ...routine.metadata, aicafe_request_id: starterId(owner, standing.key + successor.id) } : undefined);
+    }
+    const updated = await this.store.lock(employee.id, connection => this.withOwnerAuthority(connection, owner, async () => {
+      const current = await this.store.employee(owner, employee.id, connection);
+      if (!ready(current)) throw conflict();
+      if (current.work_session_id === successor.id) return current;
+      if (current.work_session_id !== session.id) throw conflict();
+      // The standing receipts follow their moved routines, so activation neither duplicates nor recreates them.
+      for (const { key } of standingRoutines) {
+        const from: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: starterId(owner, key + session.id) };
+        const to: WorkRequest = { ...from, id: starterId(owner, key + successor.id) };
+        if (!await this.store.workRequest(connection, to)) await this.store.moveRoutineReceipt(connection, from, to.id);
+      }
+      return this.store.providerReference(connection, current, "work_session_id", successor.id);
+    }));
+    if (!updated) return false;
+    if (title) await this.agents.updateSessionMetadata(session.id, { ...session.metadata, title });
+    return true;
+  }
+
+  /** What started a finished work run: the routine delivered into it, else the colleague who asked. */
+  private async runTitle(session: AgentSession) {
+    let routine: { name: string; at: number } | undefined;
+    for await (const candidate of this.agents.routines(session.id)) {
+      const delivery = await this.agents.latestRoutineDelivery(candidate.id);
+      if (delivery?.session_id === session.id && (!routine || delivery.created_at < routine.at)) routine = { name: candidate.name, at: delivery.created_at };
+    }
+    if (routine) return routine.name;
+    for await (const item of this.agents.items(session.id)) {
+      if (item.type !== "message" || item.role !== "user") continue;
+      const text = item.content.map(part => part.type === "input_text" ? part.text : "").join("");
+      const sender = /"from":\{[^}]*"name":"([^"]{1,60})"/.exec(text)?.[1];
+      return sender ? "Request from " + sender : undefined;
+    }
+    return undefined;
   }
 
   async stopRevokedNativeSession(sessionId: string) {

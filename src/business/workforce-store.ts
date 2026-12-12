@@ -537,6 +537,16 @@ export class WorkforceStore {
       [...requestKeys(request),nativeId])).rowCount === 1;
   }
 
+  /** A standing routine moves to the employee's next work session; its confirmed receipt follows it under the new key. */
+  async moveRoutineReceipt(connection: PoolClient, request: WorkRequest, nextRequestId: string) {
+    if (request.kind !== "routine") throw new Error("Only a routine receipt follows its routine.");
+    return (await connection.query(
+      `update aicafe_workforce.work_requests set request_id = $5
+       where business_id = $1 and kind = $2 and requester_id = $3 and request_id = $4 and dispatched and native_id is not null`,
+      [...requestKeys(request), nextRequestId],
+    )).rowCount === 1;
+  }
+
   async recordRequest(connection: PoolClient, request: WorkRequest, nativeId: string) {
     await connection.query(
       `update aicafe_workforce.work_requests set native_id = $5, dispatched = true,

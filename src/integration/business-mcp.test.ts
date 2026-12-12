@@ -68,8 +68,9 @@ describe("business MCP over the official HTTP transport", () => {
       expect(bulkDefinition.inputSchema.required).toContain("Toast-Restaurant-External-ID");
       expect(bulkDefinition.inputSchema.properties).toHaveProperty("businessDate");
       expect(menuDefinition.description).toContain("Toast-Next-Page-Token");
-      // A declared result shape, including continuation, lets the managed harness compose reads in code.
-      expect(bulkDefinition.outputSchema?.required).toEqual(expect.arrayContaining(["payload", "hasMore", "nextPageQuery", "nextPageToken"]));
+      // The result reaches the model once, as text: no declared structured copy alongside it.
+      expect(bulkDefinition.outputSchema).toBeUndefined();
+      expect(bulkDefinition.description).toContain("cut off after about 65,000 characters");
       const toastTools = names.filter(name => name.startsWith("toast_"));
       expect(toastTools).toHaveLength(TOAST_LIVE_READ_OPERATIONS.length + 1);
       expect(new Set(toastTools).size).toBe(toastTools.length);
@@ -78,8 +79,7 @@ describe("business MCP over the official HTTP transport", () => {
       const locationText = (locationResult.content as Array<{ type: string; text: string }>)[0].text;
       expect(JSON.parse(locationText)).not.toHaveProperty("operations");
       expect(await client.callTool({name:orderTool,arguments:{"Toast-Restaurant-External-ID":"00000000-0000-4000-8000-000000000001"}}))
-        .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}],
-          structuredContent:{payload:[{guid:"fixture-order"}],hasMore:false}});
+        .toEqual({content:[{type:"text",text:expect.stringContaining("fixture-order")}]});
       expect(query).not.toHaveBeenCalled();
       for (const name of ["employee_lessons", "remember_lesson", "revise_lesson"]) {
         expect(listed.map(tool => tool.name)).not.toContain(name);
@@ -344,7 +344,8 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     restaurantId,query:{businessDate:"20261201",page:"1",pageSize:"100"},
   };
   const bulkFirstWire=await callToastWire(alderTools,"orders/v2/ordersBulk",bulkInput);
-  const bulkFirst=bulkFirstWire.structuredContent as {
+  expect(bulkFirstWire).not.toHaveProperty("structuredContent");
+  const bulkFirst=JSON.parse(bulkFirstWire.content[0].text) as {
     nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
   };
   expect(bulkFirst).toMatchObject({
@@ -377,7 +378,8 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   const bulkSecondWire=await callToastWire(alderTools,"orders/v2/ordersBulk",{
     ...bulkInput,query:bulkFirst.nextPageQuery!,
   });
-  const bulkSecond=bulkSecondWire.structuredContent as {
+  expect(bulkSecondWire).not.toHaveProperty("structuredContent");
+  const bulkSecond=JSON.parse(bulkSecondWire.content[0].text) as {
     nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
   };
   expect(bulkSecond.payload).toHaveLength(100);

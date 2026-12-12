@@ -652,6 +652,11 @@ export class ManagedAgents {
     }, { maxRetries: 0 });
   }
 
+  /** The native automation update replaces the whole target: a routine moves to another session of the same employee. */
+  moveRoutine(id: string, sessionId: string, instructions: string, metadata?: Record<string, string>) {
+    return this.api.automations.update(id, { target: { type: "existing_session", session_id: sessionId, instructions }, ...(metadata ? { metadata } : {}) }, { maxRetries: 0 });
+  }
+
   editRoutine(id: string, fields: AutomationUpdateParams) {
     return this.api.automations.update(id, fields, { maxRetries: 0 });
   }

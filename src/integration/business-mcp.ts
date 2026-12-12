@@ -16,9 +16,8 @@ export type ToastLiveInput = {
   entityId?: string;
   query?: Record<string, unknown>;
 };
-/** The native MCP output schema of every live Toast read: the provider body unchanged under payload, with the
- * continuation the model needs to read further pages. A declared result shape lets the managed harness compose
- * these reads in its programmatic tool calling runtime rather than one model step per page. */
+/** Every live Toast read: the provider body unchanged under payload, with the continuation the model needs to
+ * read further pages. It reaches the model once, as the tool's text content (no structuredContent copy). */
 export const toastReadResult = z.object({
   source: z.literal("Live Toast API"),
   operation: z.string().describe("The Toast endpoint that was read"),
@@ -103,18 +102,15 @@ export type CafeKnowledgeTools = {
 };
 
 
-function reply(value: unknown, structured = false) {
-  const content = [{ type: "text" as const, text: JSON.stringify(value) }];
-  return structured && value !== null && typeof value === "object" && !Array.isArray(value)
-    ? { content, structuredContent: value as Record<string, unknown> }
-    : { content };
+function reply(value: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
 }
 
 export class ToolFailure extends Error {}
 
-async function result(work: () => Promise<unknown>, structured = false) {
+async function result(work: () => Promise<unknown>) {
   try {
-    return reply(await work(), structured);
+    return reply(await work());
   } catch (error) {
     const rawCode = error instanceof Error && "code" in error ? error.code : undefined;
     const code = typeof rawCode === "string" && /^[A-Z0-9_]{1,32}$/.test(rawCode) ? rawCode : undefined;
@@ -152,7 +148,8 @@ function toastResponseDescription(operation: ToastReadOperation) {
       ? " Follow nextPageQuery from the provider Link rel=next response exactly; absence means terminal."
       : " Follow nextPageToken unchanged as pageToken (query.pageToken for Kitchen); absence means terminal. Toast-Next-Page-Token is the provider header."
     : "";
-  return " Original provider fields are returned under payload with native continuation metadata."+pagination+" Official Toast reference: "+operation.doc+".";
+  return " Original provider fields are returned under payload with native continuation metadata."+pagination
+    +" A tool result is cut off after about 65,000 characters; use the operation's page size or date range so each page arrives whole. Official Toast reference: "+operation.doc+".";
 }
 
 function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknown>):ToastLiveInput {
@@ -179,23 +176,23 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     server.registerTool("toast_locations", {
       description: "List verified Toast restaurant GUIDs and location metadata available to this employee. Individual read-only Toast operations are discovered natively on demand.",
       annotations: { readOnlyHint: true },
-    }, () => result(toast.locations, true));
+    }, () => result(toast.locations));
     for (const operation of TOAST_LIVE_READ_OPERATIONS) {
       const generated=TOAST_GENERATED_TOOLS[operation.endpoint];
       if(generated){
         const [,config]=toSdkTool(generated,{fromJsonSchema: schema=>fromJsonSchema<Record<string,unknown>>(schema as Parameters<typeof fromJsonSchema>[0])});
         const {outputSchema: _providerBodySchema,...nativeConfig}=config;
         server.registerTool(toastReadToolName(operation.endpoint), {
-          ...nativeConfig, description:generated.description+toastResponseDescription(operation), outputSchema:toastReadResult, annotations:{readOnlyHint:true},
-        },args=>result(()=>toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>)),true));
+          ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},
+        },args=>result(()=>toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>))));
       }else{
         if(!TOAST_KITCHEN_SPEC_GAPS.has(operation.endpoint))throw new Error("Missing official Toast definition: "+operation.endpoint);
         const entity=operation.scope==="id";
         server.registerTool(toastReadToolName(operation.endpoint), {
           description:"Read live, read-only Toast "+operation.endpoint+" for a verified restaurant."+toastResponseDescription(operation),
           inputSchema:z.object({restaurantId:z.uuid(),...(entity?{entityId:z.uuid()}:{}),query:z.record(z.string(),z.string()).optional()}),
-          outputSchema:toastReadResult, annotations:{readOnlyHint:true},
-        },input=>result(()=>toast.read(operation.endpoint,input as ToastLiveInput),true));
+          annotations:{readOnlyHint:true},
+        },input=>result(()=>toast.read(operation.endpoint,input as ToastLiveInput)));
       }
     }
   }
