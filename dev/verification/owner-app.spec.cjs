@@ -1250,9 +1250,9 @@ test("native hosted computer grants access, signs in privately, streams executio
   await expect(pane).toHaveCount(0);
   const websiteAccess=thread.getByRole("group",{name:"Website access",exact:true});
   await expect(websiteAccess).toHaveCount(1);
-  await expect(websiteAccess.getByRole("button",{name:"Dismiss",exact:true})).toBeVisible();
-  await captureBoth(websiteAccess.getByRole("button",{name:"Add",exact:true}), "computer-permission-in-chat");
-  await websiteAccess.getByRole("button",{name:"Add",exact:true}).click();
+  await expect(websiteAccess.getByRole("button",{name:"Don’t allow",exact:true})).toBeVisible();
+  await captureBoth(websiteAccess.getByRole("button",{name:"Allow",exact:true}), "computer-permission-in-chat");
+  await websiteAccess.getByRole("button",{name:"Allow",exact:true}).click();
   await expect(thread.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
   await thread.getByLabel("Sign-in method").selectOption("email");
   const code = thread.getByLabel("Verification code", { exact: true });
@@ -2034,9 +2034,9 @@ test("native on-demand hosted handoff keeps ordinary chat environment-free and r
   await expect(pane).toHaveCount(0);
   const websiteAccess=thread.getByRole("group",{name:"Website access",exact:true});
   await expect(websiteAccess).toHaveCount(1);
-  await expect(websiteAccess.getByRole("button",{name:"Dismiss",exact:true})).toBeVisible();
+  await expect(websiteAccess.getByRole("button",{name:"Don’t allow",exact:true})).toBeVisible();
   await capture(page,"on-demand-native-origin-in-chat",testInfo);
-  await websiteAccess.getByRole("button",{name:"Add",exact:true}).click();
+  await websiteAccess.getByRole("button",{name:"Allow",exact:true}).click();
   await expect.poll(async()=> (await proof()).resultKeys.length,{timeout:30000}).toBe(before.resultKeys.length+1);
   const afterFirst=await proof(),child=afterFirst.children.find(c=>c.parent===root);
   expect(child).toBeTruthy();

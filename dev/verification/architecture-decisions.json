@@ -16082,6 +16082,631 @@
           "after": "ec5fc7386a259124625b1211dfa90a6e28c1f38be71029b1958be04b19ad997f"
         }
       ]
+    },
+    {
+      "id": "shared-google-lock-dec12-prodfix",
+      "title": "Google-using work holds the owner's Google lock shared; only connecting, disconnecting or revoking holds it exclusively",
+      "owner": "business",
+      "necessity": "Owner production test, Dec 12: chats started seconds apart failed with 'This employee is being updated' (HTTP 409). Every chat start, reply, colleague message, routine and email decision took the owner-wide Google lock exclusively with pg_try_advisory_lock, so any two at once collided.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL shared advisory locks (pg_try_advisory_lock_shared)",
+          "reference": "https://www.postgresql.org/docs/16/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS",
+          "result": "Adopted: the database's own shared/exclusive advisory lock gives the needed reader/writer exclusion with no new table or service."
+        }
+      ],
+      "ownership": "Business: WorkforceStore.lock accepts { shared } keys. Application: Workforce.externalUse(owner) used by the nine Google-using call sites; connection changes keep externalLock(owner) exclusive.",
+      "replacementImpact": "Replaces exclusive use of the Google lock by Google-using work; per-employee and per-message locks are unchanged, so the same employee still cannot be dispatched twice at once.",
+      "authorization": "Owner's message of Dec 12: 'can you go ahead and fix these issues'.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Shared holders run together; an exclusive holder excludes shared ones and vice versa; a key asked both ways is exclusive; released on return. Full disposable-PostgreSQL suite passes (39/39)."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "ea8f9707326390e52c038f7955e59e524683c4d38f43d5b503486476d5410301",
+          "after": "2662e5fe416b97adeec9588131ecf07a3a33558beab192616145bd3de45d1c49"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "f6ed3e8989485697317926bd61c4e97d43423d4869cf859da7d215e80fce29ea",
+          "after": "62c23cdf8b8024bba527dd04b4a7c8ab822b2310b239996b2acdb05a696849f6"
+        }
+      ]
+    },
+    {
+      "id": "upcoming-cafe-knowledge-dec12-prodfix",
+      "title": "cafe_knowledge lists an announced change before it takes effect, carrying its future effective_from",
+      "owner": "business",
+      "necessity": "Owner production test, Dec 12: Maya saved 'oat milk deliveries move to Thursday' effective Dec 17; Luna, asked what changes next week, could not see it because only entries already in effect were returned.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL DISTINCT ON with ORDER BY over the existing effective_from column",
+          "reference": "https://www.postgresql.org/docs/16/sql-select.html#SQL-DISTINCT",
+          "result": "Adopted: one ordering change picks the revision in effect, else the latest upcoming one; no new column, table or field in the MCP contract."
+        }
+      ],
+      "ownership": "Business: cafeKnowledge query ordering. Integration: cafe_knowledge tool description names upcoming entries.",
+      "replacementImpact": "Upcoming entries now appear in listings and working context; asOf reads are unchanged.",
+      "authorization": "Owner's message of Dec 12: 'can you go ahead and fix these issues'.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "An announced change is listed with its 2099 start; a future revision of an entry in effect keeps today's revision listed; an asOf read excludes the upcoming entry."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "4ab663f7ab72698f4abac63ffe111dc65c224da914bfe799e8368edc08758a47",
+          "after": "08fb8cca2b4ae8ae1b2b18b177c18aadb4ea27076a7144a671d7e82ed702b5f7"
+        }
+      ]
+    },
+    {
+      "id": "catalog-open-request-readings-dec12-prodfix",
+      "title": "Conversation catalog reuses a conversation's open-request reading while its last activity is unchanged",
+      "owner": "application",
+      "necessity": "Owner production test, Dec 12: the Work page took about 45 s to show; the conversation catalog re-read the tail of all 95 histories (about 9.5 s) on every load, and a load superseded mid-read repeats it.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI agent session status and last_active_at",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/sessions/methods/list",
+          "result": "Reused as the change marker for a conversation; no native field reports open owner requests, so the history tail stays the source for changed conversations."
+        }
+      ],
+      "ownership": "Application: catalogRequests in conversations.ts (bounded in-process map keyed by session id, status and last activity). Presentation: Work shows 'Loading your team's routines…' for routines not read yet; only a failed or stale read is 'couldn't be confirmed'. RoutineSummary.set_up_by_employee from the existing aicafe_managed_routine metadata labels employee follow-ups and proposals.",
+      "replacementImpact": "Repeat catalog reads only re-read conversations with new activity; unchanged authority checks still run on every read.",
+      "authorization": "Owner's message of Dec 12: 'can you go ahead and fix these issues'.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Only conversations listed by the authorized catalog are looked up; an unreadable tail (undefined) is never cached."
+        }
+      ],
+      "changes": [
+        {
+          "id": "native-capability-candidate:src/application/conversations.ts",
+          "before": "87b159bae050883b2f6556d6a7a12a7cde86475b67124c8c835e707900e2ced6",
+          "after": "60da42ce2bf79ad817b7ddc48294d765e68e727b6ca0e40f0fa49a39c958c603"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "47452654954d1a43a43f324ce76a2714e2343cf46daa39f5737a32f9a4d1b8c5",
+          "after": "4e2d2b941a0c054b2684799e6950a4c2ce7be2e5cce8ff00d304db824d98e25b"
+        }
+      ]
+    },
+    {
+      "id": "toast-read-output-schema-dec12-prodfix",
+      "title": "Every live Toast read tool declares the native MCP outputSchema of the result it already returns",
+      "owner": "integration",
+      "necessity": "Owner asked Dec 12 why token bills stay high. Native session usage showed 180.8M input tokens since Dec 2; the costliest turn (6.3M tokens, 115 steps) made 73 page-by-page ordersBulk calls, one model step each. Programmatic tool calling is enabled by default but OpenAI's guide keeps a tool direct when its return shape is unknown; none of the 71 generated Toast tools declared one.",
+      "capabilities": [
+        "business-mcp",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "MCP tool outputSchema and structuredContent",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools#output-schema",
+          "result": "Adopted: the MCP SDK publishes the declared schema and validates the structured result the server already returned."
+        },
+        {
+          "name": "OpenAI programmatic tool calling (enabled by default in the Agents API)",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling",
+          "result": "Kept as the executor; its guide asks for structured, compact results with an output schema. No instruction, cap or custom router added."
+        }
+      ],
+      "ownership": "Integration: toastReadResult in business-mcp.ts is both the MCP outputSchema and the ToastLiveTools.read return type, so the declared shape cannot drift from live-read.server.ts.",
+      "replacementImpact": "Adds a declared result shape to existing tools; tool names, inputs, authorization, pagination and the unchanged provider payload are the same.",
+      "authorization": "Owner's message of Dec 12: 'check the token usage ... I don't understand why we aren't able to fix this token costs'.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Dec 12 production measurement: buckets, 17,437-token floor, steps per turn, 73-page ordersBulk turn."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "ordersBulk publishes an outputSchema requiring payload, hasMore and continuation; a call returns matching structuredContent."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "0ea2dd18b7e80c2a0d7243087816f8694ab5290fd153da9fca557dc0cfc22994",
+          "after": "39552e3f3d78b8b6534402213be4f2914131e1e8f7bee468570920f4b0088816"
+        }
+      ]
+    },
+    {
+      "id": "retire-present-dec12-prodfix",
+      "title": "One card path: render_spec (Generative Frame spec mode) stays; the duplicate present tool is retired",
+      "owner": "presentation",
+      "necessity": "Owner asked Dec 12 to keep one of present and render_spec by checking which one answers use, without breaking paths. Production use across 95 sessions: render_spec 55 calls, present 17; both draw the same Assistant UI component catalog. 15 of the 17 present calls were fallbacks after render_spec failed in long sessions (root cause fixed in native-tool-result-null-fields-dec12-prodfix).",
+      "capabilities": [
+        "conversation-presentation",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI Generative Frame spec mode (render_spec over toSpecCatalog)",
+          "reference": "https://www.assistant-ui.com/docs/generative-ui",
+          "result": "Kept as the single tool employees compose cards with; its catalog loads on demand through read_me."
+        },
+        {
+          "name": "Assistant UI JSONGenerativeUI tool (present)",
+          "reference": "https://www.assistant-ui.com/docs/generative-ui",
+          "result": "Retired as a second way to draw the same components; its 62k-character schema no longer ships with every session. Saved present calls still render through the existing presentEntry renderer and history fallback."
+        }
+      ],
+      "ownership": "Presentation: generative-ui.ts exports retiredPresentTool for the history reader; team.tsx presentedDocuments reads Document cards from render_spec and legacy present; workspace-data.tsx presentedCard covers both for evidence and live reconciliation.",
+      "replacementImpact": "New sessions no longer list present. Old chats keep rendering present cards; Documents panel and evidence read render_spec cards as they did present ones.",
+      "authorization": "Owner's message of Dec 12: 'Can you actually fix that present and rendered specs by actually seeing which one is used for all the answers? ... changing this should not break the paths.'",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "The listed tools include render_spec and not present."
+        },
+        {
+          "path": "src/presentation/team.test.tsx",
+          "observation": "Document cards are found in render_spec specs and legacy present trees; other tools and servers are ignored."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "7b09a31aded4d8e8b26c86623e8cf818a8a23b0ff3b49c67940e6a0457352def",
+          "after": "ef6067f5a831ac9617d5bfbd1e212eef8da885c1158de27bb7feb9ba9665e531"
+        },
+        {
+          "id": "cross-block-use:integration->src/application/generative-ui.ts",
+          "before": "3d7361cf26a0258bd244b1de41853b0d2c27b7833b7b1f7633c4bf679463c741",
+          "after": "8ed2a7ceb5be78d52ff09d7a45c0ed42202a0e66ae2043858ad5a3057a9f4c1c"
+        },
+        {
+          "id": "external-interface:application:@assistant-ui/generative-ui/react",
+          "before": "fcf7ae1f5e06171be8ad8e979a9617d791952fff57b09c032cebfe99cb68c4d2",
+          "after": "03c9ac73043ec6713fcaf56b740671d937665f4cf8caacbafec41f66d88e69b8"
+        },
+        {
+          "id": "external-interface:presentation:vitest",
+          "before": "9c364d44f7d5df534e17d9e58ee39959c08c17c36695efd63fa4c17b123a0f4f",
+          "after": "7c32d5cad5432074ac02156f740895d9b3c7d014421b585d9e27ca059b563820"
+        }
+      ]
+    },
+    {
+      "id": "native-tool-result-null-fields-dec12-prodfix",
+      "title": "Saved MCP results from native session items are read with absent optional fields stored as null",
+      "owner": "application",
+      "necessity": "Production replay of Leo's standing-work session: every render_spec after the first card failed with the generic business-service error. The Agents API stores results as {_meta:null, content, structuredContent:null}; CallToolResultSchema rejects _meta:null, so restorePresentationTools threw 'Unrecognized native presentation result' and conversation history lost isError (the app reported 0 failed cards while native items showed failures).",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "MCP CallToolResultSchema from @modelcontextprotocol/core",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools#tool-result",
+          "result": "Kept as the only parser; null top-level fields are read as absent before parsing, in one shared nativeToolResult used by both readers."
+        }
+      ],
+      "ownership": "Application: nativeToolResult in generative-ui.ts; conversations.ts imports it instead of parsing separately.",
+      "replacementImpact": "Cards after the first in a session work again; failed aicafe tool calls show as failed in history. No schema, tool or contract change.",
+      "authorization": "Owner's message of Dec 12 asking to fix present/render_spec without breaking paths.",
+      "evidence": [
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Restore test now uses the stored shape with _meta:null; it fails without the fix."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "A stored isError render_spec result with _meta:null is reported failed; fails without the fix."
+        }
+      ],
+      "changes": [
+        {
+          "id": "external-interface:application:@modelcontextprotocol/core",
+          "before": "ff27c2def060982a7cad956c94ee887a7313cfec4d4247f9edb2eb8bf4f472c9",
+          "after": "6c220df9974c1e4ce629e9ca22e77ed7838fdafe40ceca7980ec4e54575fcc74"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df",
+          "after": "e83323861a4476297aef16a3b14280046db513cacd43075ef2afc8254c5cec08"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-owner-app-spec-cjs-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: dev/verification/owner-app.spec.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "b85c7f6f1d9e8e0489ee8d4c2be3ef187e7e8bfd7aa34614a1f08fda1cb7335d",
+          "after": "857ce70b04c346394d5f19a8bf2d437e8ac53928a525148adf81ff2a91ad669d"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "21b476e53d6396ad8edabacb6dc75e822f0c99fbfe8c5af47f7c74eb5787f0df",
+          "after": "e83323861a4476297aef16a3b14280046db513cacd43075ef2afc8254c5cec08"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-conversations-test-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/conversations.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "6f150c76b6a505a6c81e51fd5f201287e4eca6ba211ecc3f5edbc9a5b882f994",
+          "after": "d6f1cd8cd99c8cc90c753b784bf8ac61b9886085fa57b5fac81f697182e7b02e"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-conversations-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/conversations.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "7cfd6be7ec48547b8a515ebeff5078cc8052915e170367661c6692970fcebc18",
+          "after": "563b03066adb1c5fd9ebdcc2924c35ecfe7802b44de3e2347740543431c030ba"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-generative-ui-test-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/generative-ui.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/generative-ui.test.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/generative-ui.test.ts",
+          "before": "740deda40d53025709a637cc51a582ab1ee48b089685317ec2302e22da1ef65d",
+          "after": "533fb9939f7034ef0837ef4ad82d8b7c48e42b0c9b348c2b3825cb0b34bf6561"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-generative-ui-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/generative-ui.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "3ad2c09756cab738cf9deaa4b811ec1fa80a2e9eea364059b6967b51d0de54af",
+          "after": "0ee599664101523a6a596079c84cede2e2f104964931c85ba1d2689c55faf690"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-http-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/workforce-http.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "13a97f2d67053ec50b986ef100f327104663f23274905893cc9dacc750945869",
+          "after": "f55ab22baae146515e1a6e0eaf65fa0cecf67c2dde8850101022f8b6b9baf1a3"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0928f6b5cc19caa7fbcbcf04cbe6573b191b1fe7c67328082993e1d173f7d6b5",
+          "after": "be15c633298f6a3c9029eab36f3df2af8722e268216799f4896dfb4f7fca6731"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workspace-contract-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/workspace-contract.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workspace-contract.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "a6d0eb6a72f5e5e9970ebbdadf77f3b8f92a5e893661f32f5c74fc0e45095333",
+          "after": "c08371f9e9ac570d0c363c62b0a02c08e9d01b29f48f727e50e34ba129377aa2"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "07af6f02d0d0513f132fa7a054ed5577d31082bf606df891e80dcb785fd4a10d",
+          "after": "c4fcea7ca73e4a5d7b0629570413c95463d7244a238ab03c3c86e197d5d8e6e4"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-workforce-store-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/business/workforce-store.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "c7183d6f6651367536166d5377519e546e812d2e2bde8483024d6cdac6c8473e",
+          "after": "b841687ba71dd5f88b183cda30415d61d196f2e443fceb47d1b89c9fd1fd7489"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/integration/business-mcp.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "46c266035f7ab407bf82f59fccf0547b86bc8e9a3945d50a9f3aa34a36d35513",
+          "after": "0e0931bcf55152298aed83626bc440cd9969992e5f76f138a21f3d6c786b1a21"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-hosted-computer-tsx-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/hosted-computer.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/hosted-computer.tsx",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "d81c2f41c6471f3f6728b8e833087e3bc3e0ccf5dec53198a7cddef28e5e9761",
+          "after": "ae318f0da246052aaaf8e1d7f175424446abc70fdc67f102e1698acf75673fb5"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-team-test-tsx-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/team.test.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/team.test.tsx",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/team.test.tsx",
+          "before": null,
+          "after": "d323bd1f56a36fd957d312bd1928fec860cbeb50ce70543d61388e11284016ff"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-team-tsx-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/team.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "4c249befb2f17d5316a8376fc8dbf5ba19db90af98b5c71318d15d8f13ec802a",
+          "after": "7305eadb918e0e4f10c785e1591aa310688f94fcecd8611e7bb8529d351b6e7f"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-work-tsx-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/work.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "d1c55aff0d0a45a417492d6e09832704895862288a54887c5c04c186113e4841",
+          "after": "01de7d2acb9510ae9002916d6cb5c3a2f398c0224cf0b8302db4bec7d6842c9c"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-workspace-data-tsx-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/workspace-data.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.tsx",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "9fdab332577dcad54ff16a26bf7073e56fa85276c2036d887454c1a789733156",
+          "after": "439fd537af298fd1f2a1d895516d9a5e4d0c3384b1388e1b94e8010e93b0ae53"
+        }
+      ]
+    },
+    {
+      "id": "nm-tests-business-intelligence-evidence-test-mjs-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: tests/business-intelligence/evidence.test.mjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests, docs and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels, Toast read output schema and token findings, one card path, saved tool result reading); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "tests/business-intelligence/evidence.test.mjs",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:tests/business-intelligence/evidence.test.mjs",
+          "before": "632d184a8f97faf2e720977020effb92e4a2d63e20a9a5b67c288048a07bab4d",
+          "after": "a3c778c8a2879505c25daee89a7f8702906facf479aa13c24ccf71ce33ce2d45"
+        }
+      ]
     }
   ]
 }

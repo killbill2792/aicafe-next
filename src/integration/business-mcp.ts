@@ -4,23 +4,38 @@ import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
-import { presentTool, createPresentationTools, restorePresentationTools } from "../application/generative-ui";
+import { createPresentationTools, restorePresentationTools } from "../application/generative-ui";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
 
 
-/** The vocabulary schema as the MCP SDK takes it; the SDK publishes it back as JSON Schema with its recursion intact. */
-const presentSchema = z.fromJSONSchema(presentTool.parameters as Parameters<typeof z.fromJSONSchema>[0]);
 
 export type ToastLiveInput = {
   restaurantId: string;
   entityId?: string;
   query?: Record<string, unknown>;
 };
+/** The native MCP output schema of every live Toast read: the provider body unchanged under payload, with the
+ * continuation the model needs to read further pages. A declared result shape lets the managed harness compose
+ * these reads in its programmatic tool calling runtime rather than one model step per page. */
+export const toastReadResult = z.object({
+  source: z.literal("Live Toast API"),
+  operation: z.string().describe("The Toast endpoint that was read"),
+  restaurantId: z.string(),
+  retrievedAt: z.string().describe("When this page was retrieved (ISO 8601)"),
+  status: z.number().int().optional().describe("Provider HTTP status"),
+  nextPageToken: z.string().nullable().describe("Pass unchanged as pageToken to read the next page; null on the last page"),
+  nextPageQuery: z.record(z.string(), z.string()).nullable().describe("Query for the next page, from the provider Link rel=next; null on the last page"),
+  hasMore: z.boolean().describe("Whether another page follows"),
+  paginationMode: z.enum(["fixed-page-link", "page-token"]).nullable(),
+  payload: z.unknown().describe("The official Toast response body for this operation, unchanged"),
+});
+export type ToastReadResult = z.infer<typeof toastReadResult>;
+
 export type ToastLiveTools = {
   locations: () => Promise<unknown>;
-  read: (operation: string, input: ToastLiveInput) => Promise<unknown>;
+  read: (operation: string, input: ToastLiveInput) => Promise<ToastReadResult>;
 };
 
 export async function connectLiveToast(businessId: string): Promise<ToastLiveTools> {
@@ -171,7 +186,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
         const [,config]=toSdkTool(generated,{fromJsonSchema: schema=>fromJsonSchema<Record<string,unknown>>(schema as Parameters<typeof fromJsonSchema>[0])});
         const {outputSchema: _providerBodySchema,...nativeConfig}=config;
         server.registerTool(toastReadToolName(operation.endpoint), {
-          ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},
+          ...nativeConfig, description:generated.description+toastResponseDescription(operation), outputSchema:toastReadResult, annotations:{readOnlyHint:true},
         },args=>result(()=>toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>)),true));
       }else{
         if(!TOAST_KITCHEN_SPEC_GAPS.has(operation.endpoint))throw new Error("Missing official Toast definition: "+operation.endpoint);
@@ -179,7 +194,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
         server.registerTool(toastReadToolName(operation.endpoint), {
           description:"Read live, read-only Toast "+operation.endpoint+" for a verified restaurant."+toastResponseDescription(operation),
           inputSchema:z.object({restaurantId:z.uuid(),...(entity?{entityId:z.uuid()}:{}),query:z.record(z.string(),z.string()).optional()}),
-          annotations:{readOnlyHint:true},
+          outputSchema:toastReadResult, annotations:{readOnlyHint:true},
         },input=>result(()=>toast.read(operation.endpoint,input as ToastLiveInput),true));
       }
     }
@@ -187,7 +202,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
-      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). Optional subject, ranked lexical search, exact linked source reference and effective time. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
+      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked lexical search, exact linked source reference and effective time. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
       inputSchema: cafeKnowledgeQuery,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
@@ -219,13 +234,6 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     inputSchema: z.object({ employeeId: z.uuid(), requestId: z.uuid(), message: z.string().min(1), replyTo: z.uuid().optional(), delivery: z.enum(["now","when_idle"]).default("now") }),
     annotations: { destructiveHint: false },
   }, ({ employeeId, requestId, message, replyTo, delivery }) => result(() => tools.messageCoworker(employeeId, requestId, message, replyTo, delivery)));
-  // Assistant UI's generative UI `present` tool: the schema comes from the owner client's component vocabulary,
-  // so whatever the employee composes, the owner's client can render.
-  server.registerTool(presentTool.name, {
-    description: presentTool.description,
-    inputSchema: presentSchema,
-    annotations: { readOnlyHint: true },
-  }, () => ({ content: [{ type: "text", text: "Shown to the owner." }] }));
   // Managed Sessions retain the native tool arguments and results. The MCP
   // server never executes widget JavaScript or requests another AI model.
   const presentations = createPresentationTools();

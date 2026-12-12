@@ -217,6 +217,10 @@ export function routineView(state: Pick<State, "catalog" | "routineGaps" | "rout
 
 /** Business overview projection, not a second transcript. Preserve only the native
  * items used by Home decisions, profile documents and the standing-work title. */
+/** A card an employee showed the owner: `render_spec`, or a saved call of the retired `present` tool. */
+const presentedCard = (item: ConversationHistory["items"][number]) =>
+  item.type === "mcp_call" && item.server_label === "aicafe" && (item.name === "render_spec" || item.name === "present");
+
 export function workspaceEvidence(history: ConversationHistory): ConversationHistory {
   const first = history.items.find(item => item.type === "message" && item.role === "assistant"
     && item.phase !== "commentary" && item.status !== "in_progress"
@@ -227,7 +231,7 @@ export function workspaceEvidence(history: ConversationHistory): ConversationHis
     // Owner messages and owner-request calls are the evidence for the owner-request rule.
     items: history.items.filter(item => item === first || ownerMessage(item)
       || item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)
-      || item.type === "mcp_call" && item.server_label === "aicafe" && item.name === "present"),
+      || presentedCard(item)),
   };
 }
 /**
@@ -246,7 +250,7 @@ export class LiveReconciler {
     const settled = history.status + "|" + (history.activeTurnId ?? "") + "|" + (history.latestTurn?.status ?? "") + "|" + (history.approvals ?? []).map((approval) => approval.id).join(",") + "|" + history.items
       .filter((item) => item.status !== "in_progress" && (
         (item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)) || ownerMessage(item) ||
-        (item.type === "mcp_call" && item.server_label === "aicafe" && item.name === "present") ||
+        presentedCard(item) ||
         (item.type === "message" && item.phase === "final_answer")
       ))
       .map((item) => item.type === "function_call" && item.output !== undefined ? item.id + ":answered" : item.id).join(",") + "|" + history.artifacts.map(file => file.id).join(",");

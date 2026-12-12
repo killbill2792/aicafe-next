@@ -32,7 +32,9 @@ describe("business MCP over the official HTTP transport", () => {
       },
       toast: {
         locations: async () => ({ locations: [{ restaurant_guid: "00000000-0000-4000-8000-000000000001" }] }),
-        read: async (operation, input) => ({ source: "Live Toast API", operation, input, payload: [{ guid: "fixture-order" }] }),
+        read: async (operation, input) => ({ source: "Live Toast API", operation, restaurantId: input.restaurantId,
+          retrievedAt: "2026-12-12T00:00:00.000Z", status: 200, nextPageToken: null, nextPageQuery: null, hasMore: false,
+          paginationMode: null, payload: [{ guid: "fixture-order" }] }),
       },
       query, profile,
       coworkers: async () => [], messageCoworker: async () => ({ status: "delivered" }),
@@ -48,7 +50,7 @@ describe("business MCP over the official HTTP transport", () => {
       await client.connect(transport);
       const { tools: listed } = await client.listTools();
       expect(listed.map(({ name }) => name)).toEqual(expect.arrayContaining([
-        "employee_profile", "message_coworker", "present",
+        "employee_profile", "message_coworker", "render_spec",
       ]));
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
       await expect(client.callTool({
@@ -66,6 +68,8 @@ describe("business MCP over the official HTTP transport", () => {
       expect(bulkDefinition.inputSchema.required).toContain("Toast-Restaurant-External-ID");
       expect(bulkDefinition.inputSchema.properties).toHaveProperty("businessDate");
       expect(menuDefinition.description).toContain("Toast-Next-Page-Token");
+      // A declared result shape, including continuation, lets the managed harness compose reads in code.
+      expect(bulkDefinition.outputSchema?.required).toEqual(expect.arrayContaining(["payload", "hasMore", "nextPageQuery", "nextPageToken"]));
       const toastTools = names.filter(name => name.startsWith("toast_"));
       expect(toastTools).toHaveLength(TOAST_LIVE_READ_OPERATIONS.length + 1);
       expect(new Set(toastTools).size).toBe(toastTools.length);
@@ -74,7 +78,8 @@ describe("business MCP over the official HTTP transport", () => {
       const locationText = (locationResult.content as Array<{ type: string; text: string }>)[0].text;
       expect(JSON.parse(locationText)).not.toHaveProperty("operations");
       expect(await client.callTool({name:orderTool,arguments:{"Toast-Restaurant-External-ID":"00000000-0000-4000-8000-000000000001"}}))
-        .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}]});
+        .toMatchObject({content:[{type:"text",text:expect.stringContaining("fixture-order")}],
+          structuredContent:{payload:[{guid:"fixture-order"}],hasMore:false}});
       expect(query).not.toHaveBeenCalled();
       for (const name of ["employee_lessons", "remember_lesson", "revise_lesson"]) {
         expect(listed.map(tool => tool.name)).not.toContain(name);
@@ -93,16 +98,8 @@ describe("business MCP over the official HTTP transport", () => {
         expect(JSON.stringify(failure)).toContain("Retryability:");
         expect(JSON.stringify(failure)).not.toMatch(/secret-role|private-host|continue independent work|Do not repeat|before retrying/i);
       }
-      // `present` publishes Assistant UI's generative UI vocabulary, with its recursive children intact.
-      const present = listed.find(({ name }) => name === "present")!;
-      const schema = JSON.stringify(present.inputSchema);
-      for (const component of ["Card", "Chart", "Table", "Form", "Button", "Document"]) expect(schema).toContain(`"${component}"`);
-      expect(schema).toContain("$ref");
-      const tree = { _type: "Card", title: "This week", children: [
-        { _type: "Fact", label: "Net sales", value: "$2,370" },
-        { _type: "Chart", variant: "bar", data: [{ label: "Mon", value: 4 }, { label: "Tue", value: 6 }] },
-      ] };
-      expect(await client.callTool({ name: "present", arguments: tree })).toMatchObject({ content: [{ type: "text", text: "Shown to the owner." }] });
+      // One card path: Generative Frame spec mode over the same vocabulary. The duplicate `present` tool is retired.
+      expect(listed.map(({ name }) => name)).not.toContain("present");
       // Exercise the real MCP transport, not a scripted browser-only widget event.
       // The model sees upstream tool descriptions and the exact native executor output.
       const native = createPresentationTools();

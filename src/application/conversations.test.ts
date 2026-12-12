@@ -270,7 +270,10 @@ it("preserves native execution items and keeps provider-only fields private", as
         yield { ...item, id: "search", type: "web_search_call", action: { type: "search", query: "private context" } };
         yield { ...item, id: "db", type: "mcp_call", server_label: "aicafe", name: "query_business",
           arguments: '{"sql":"select count(*) from orders"}',
-          output: { content: [{ type: "text", text: '[{"count":4}]' }] } };
+          output: { _meta: null, content: [{ type: "text", text: '[{"count":4}]' }], structuredContent: null } };
+        // The Agents API stores absent optional result fields as null.
+        yield { ...item, id: "card", type: "mcp_call", server_label: "aicafe", name: "render_spec", arguments: "{}",
+          output: { _meta: null, content: [{ type: "text", text: "The business service could not complete this operation." }], isError: true, structuredContent: null } };
         yield { ...item, id: "outside", type: "mcp_call", server_label: "unverified", name: "external",
           arguments: { authorization: "private" }, output: { content: [{ type: "text", text: "private" }] } };
         yield { ...item, id: "spawn", type: "create_subagent_call", agent_id: "root",
@@ -291,6 +294,7 @@ it("preserves native execution items and keeps provider-only fields private", as
     { ...item, id: "search", type: "web_search_call", action: { type: "search", query: "private context" } },
     { ...item, id: "db", type: "mcp_call", name: "query_business", server_label: "aicafe",
       arguments: { sql: "select count(*) from orders" }, output: [{ count: 4 }], failed: false },
+    { ...item, id: "card", type: "mcp_call", name: "render_spec", failed: true },
     { ...item, id: "outside", type: "mcp_call", name: "external", server_label: "unverified" },
     { ...item, id: "spawn", type: "create_subagent_call", content: [{ type: "output_text", text: "Check deliveries." }] },
     { ...item, id: "wait", type: "wait_for_subagents_call", recipient_agent_ids: ["delegate"] },

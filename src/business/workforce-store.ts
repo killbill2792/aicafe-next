@@ -95,6 +95,9 @@ export type ColleagueMessage = {
 };
 const requestKeys = (request: WorkRequest) => [request.businessId, request.kind, request.requesterId, request.id];
 
+/** An advisory lock key: exclusive by default, or shared with other `{ shared }` holders of the same key. */
+export type LockKey = string | { shared: string };
+
 export class Membership {
   constructor(private readonly url: string, private readonly key: string, private readonly defaultBusinessId?: string) {}
 
@@ -151,27 +154,36 @@ export class WorkforceStore {
     await Promise.all([this.pool.end(), this.lockPool.end()]);
   }
 
-  /** Runs `run` holding PostgreSQL session advisory locks on `id`. Pass `held`, the connection of an
-   * enclosing lock, to take a nested lock on that same session: advisory locks are re-entrant per session,
-   * so nesting needs no second pinned connection (the managed session pool holds one per instance). */
-  async lock<T>(id: string | readonly string[], run: (connection: PoolClient) => Promise<T>, held?: PoolClient): Promise<T | undefined> {
+  /** Runs `run` holding PostgreSQL session advisory locks on `id`. A `{ shared }` key is taken with
+   * PostgreSQL's shared advisory lock: any number of shared holders run together and only an exclusive
+   * holder of the same key excludes them. Pass `held`, the connection of an enclosing lock, to take a
+   * nested lock on that same session: advisory locks are re-entrant per session, so nesting needs no
+   * second pinned connection (the managed session pool holds one per instance). */
+  async lock<T>(id: LockKey | readonly LockKey[], run: (connection: PoolClient) => Promise<T>, held?: PoolClient): Promise<T | undefined> {
     // Session advisory locks must never travel through transaction pooling.
     const connection = held ?? await this.lockPool.connect();
-    const keys = [...new Set((typeof id === "string" ? [id] : id).map((value) => value.toLowerCase()))].sort()
-      .map((key) => `aicafe-workforce:${key}`);
-    const acquired: string[] = [];
+    const requested = new Map<string, boolean>();
+    for (const value of Array.isArray(id) ? id : [id as LockKey]) {
+      const key = `aicafe-workforce:${(typeof value === "string" ? value : value.shared).toLowerCase()}`;
+      // Exclusive wins when the same key is asked for both ways.
+      requested.set(key, (requested.get(key) ?? true) && typeof value !== "string");
+    }
+    const keys = [...requested].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    const acquired: Array<[string, boolean]> = [];
     try {
-      for (const key of keys) {
-        const lock = await connection.query<{ acquired: boolean }>(
-          "select pg_try_advisory_lock(hashtextextended($1, 0)) as acquired", [key]);
+      for (const [key, shared] of keys) {
+        const lock = await connection.query<{ acquired: boolean }>(shared
+          ? "select pg_try_advisory_lock_shared(hashtextextended($1, 0)) as acquired"
+          : "select pg_try_advisory_lock(hashtextextended($1, 0)) as acquired", [key]);
         if (!lock.rows[0].acquired) return;
-        acquired.push(key);
+        acquired.push([key, shared]);
       }
       return await run(connection);
     } finally {
       if (held) {
         // Release only this nesting level; the enclosing lock still holds its own keys.
-        for (const key of acquired.reverse()) await held.query("select pg_advisory_unlock(hashtextextended($1, 0))", [key]);
+        for (const [key, shared] of acquired.reverse()) await held.query(shared
+          ? "select pg_advisory_unlock_shared(hashtextextended($1, 0))" : "select pg_advisory_unlock(hashtextextended($1, 0))", [key]);
       } else {
         // Release native session locks before returning; socket close alone can leave a short
         // race before PostgreSQL observes disconnect. Destroy the connection as a fallback.
@@ -608,9 +620,12 @@ export class WorkforceStore {
     await this.knowledgeScope(businessId, connection);
     const rows = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
       `with applicable as (
+        -- The revision in effect now. Without an explicit asOf, an entry not yet in effect (an announced
+        -- change) is returned as its latest upcoming revision, effective_from in the future, so it can be
+        -- planned for; an upcoming revision never displaces the one in effect.
         select distinct on (id) * from aicafe_workforce.cafe_knowledge
-        where business_id=$1 and effective_from <= coalesce($2::timestamptz,transaction_timestamp())
-        order by id,revision desc
+        where business_id=$1 and ($2::timestamptz is null or effective_from <= $2::timestamptz)
+        order by id,(effective_from <= coalesce($2::timestamptz,transaction_timestamp())) desc,revision desc
       ), active as (
         select *,subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') ||
           ' ' || jsonb_path_query_array(links, '$[*].relation')::text as document

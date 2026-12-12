@@ -1,4 +1,47 @@
-# Issue #21 — production token-usage investigation (Dec 8, 2026)
+# Issue #21 — production token-usage investigation
+
+## Dec 12, 2026 production measurement (supersedes the open questions below)
+
+Read-only inventory of all 145 production sessions since Dec 2 through the native `sessions.list` / `sessions.turns.list` usage fields (temporary read-only preview probe, removed after use). One model: `gpt-6-luna`.
+
+| Bucket | Sessions | Input tokens | of which cached | Output |
+|---|---:|---:|---:|---:|
+| Standing work ("Ongoing work") | 16 | 108.4M (60%) | 100.2M | 1.02M |
+| Owner conversations | 81 | 55.6M | 51.3M | 0.53M |
+| Colleague (peer) sessions | 18 | 6.8M | 6.1M | 0.09M |
+| Acceptance/test sessions | 30 | 10.0M | 8.7M | 0.23M |
+| **Total** | 145 | **180.8M** | **166.4M (92%)** | **1.87M** |
+
+What one model step costs and what multiplies it:
+
+- **Floor.** A fresh one-step answer (Luna, no tools) used **17,437 input tokens**, 0 cached. The 88 MCP tool definitions (171k characters) are not all sent eagerly; the floor is instructions plus the native tool surface.
+- **Steps per turn.** Every step re-reads the whole session. Owner chats used 6–41 steps (168k–1.7M tokens). Standing-work turns used **45–115 steps** (0.7M–6.3M tokens each).
+- **Context per step in standing work.** Every routine run and colleague message for an employee lands in one long-lived standing session, so each step re-reads prior runs: **35k–204k tokens per step**, until native compaction.
+- **Page-by-page Toast reads.** The most expensive turn (Leo, 6.3M tokens, 115 steps) was a colleague message that made **73 `toast_orders_v2_ordersbulk` calls**, one model step per page.
+
+Why programmatic tool calling did not absorb those loops: it is enabled by default on saved agents ([OpenAI PTC guide](https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling)), but the guide says to keep a tool direct when its return shape is not known in advance, and to return structured data with an output schema. None of the 71 generated Toast tools declared an output schema. **Change in this PR:** every live Toast read tool declares the MCP `outputSchema` of the envelope the server already returns (payload unchanged, `hasMore`, `nextPageQuery`, `nextPageToken`). No instruction, cap or custom router was added.
+
+Open, not changed here: standing routines run in `existing_session`. OpenAI documents `new_session` for independent work and `existing_session` for follow-up that needs previous findings ([automations](https://developers.openai.com/api/docs/guides/agents-api/sessions/automations)). Recall now comes from memory, cafe knowledge and the auto-loaded working context, so a fresh session per independent run would start each run at the floor instead of 35k–204k per step. That changes owner-request, colleague-reply and pause lifecycles wired to the standing session and needs its own change and live test.
+
+### Cards: why render_spec failed and present was the fallback (fixed on PR #104)
+
+- Leo's standing session: the first `render_spec` card succeeded; every later one failed with the generic business-service error, and the agent fell back to `present` (15 of 17 `present` calls were in standing sessions).
+- Root cause: the Agents API stores tool results as `{_meta: null, content, structuredContent: null}`. `CallToolResultSchema` rejects `_meta: null`, so the history replay that restores card state threw "Unrecognized native presentation result". The same parse in conversation history dropped `isError`, which is why the app reported 0 failed cards.
+- Fix: one shared `nativeToolResult` reads null top-level fields as absent. Replaying Leo's real calls locally, every failed call now validates except one with genuinely bad input, which the tool explains how to fix. `present` is retired: new sessions list only `render_spec`, and old `present` cards still render.
+
+### Toast pages: pagination works, large pages are cut off
+
+- Pages advance (1, 2, 3 seen), so the earlier pagination fix holds.
+- Large results (menus, ordersBulk at 100 orders, about 200KB of Toast data) are stored nested inside `content.text` and cut at 65,535 characters, with `structuredContent` null. The agent then re-reads the same day and page (Dec 4 about 8 times). That re-reading is the main repeat-cost loop.
+- Our result carries the Toast data twice (text plus structuredContent), so a 200KB page becomes about 406KB.
+- Some calls failed because `page` and `pageSize` were sent as strings.
+- Next step: after the outputSchema change is live, re-run a week-of-orders question and inspect stored results before changing result size or page size.
+
+### Compaction and session growth
+
+- The Agents API compacts history automatically as context fills. It exposes no threshold and no manual trigger. Automations offer `new_session` for independent work, and that is the native way to stop standing routines re-reading 35k–200k tokens per step.
+
+## Dec 8, 2026 investigation
 
 **Status: implementation in PR #53; exact-head CI, independent review and production token measurement remain open.** This report began as an evidence checkpoint. The implementation below is on the PR branch only; it is not merged, and no production saving is claimed until the same read-only inventory question is measured after merge.
 

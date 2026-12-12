@@ -42,7 +42,7 @@ export function BrowserRequest({ approval, employee, enabled, answer }: {
     <ApprovalCard state={accepted ? "done" : "request"} title="Website access" subtitle={request.origin}
       description={request.reason ?? "Your employee needs to open this website to continue."}
       details={[{ label: "Requested by", value: employee }]} icon={<Monitor size={16} />}
-      allowOnceLabel="Add" denyLabel="Dismiss" statusLabel="Your choice was received."
+      allowOnceLabel="Allow" denyLabel="Don’t allow" statusLabel="Your choice was received."
       onAllowOnce={canAnswer ? () => void send({ type: "browser_origin_access", decision: "approve" }) : undefined}
       onDeny={canAnswer ? () => void send({ type: "browser_origin_access", decision: "deny" }) : undefined} />
     {error && <p role="alert">{error}</p>}

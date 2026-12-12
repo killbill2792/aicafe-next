@@ -1,10 +1,10 @@
+import type { ConversationSummary } from "./workspace-contract";
 import { z } from "zod";
-import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import type { Owner, ColleagueReceipt } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
-import { presentTool } from "./generative-ui";
+import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { colleaguePrefix, openOwnerRequests, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
@@ -92,13 +92,13 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
       // Other providers' content stays with the provider.
       if (server_label !== "aicafe") return { ...native, name, server_label, failed: item.error != null };
       const args = object(parsed(item.arguments));
-      const legacy = server_label === "aicafe" && name === presentTool.name && legacyPresentation.safeParse(args);
+      const legacy = server_label === "aicafe" && name === retiredPresentTool && legacyPresentation.safeParse(args);
       if (legacy && legacy.success) {
         return { id: item.id, type: "message", role: "assistant", turn_id: item.turn_id, phase: "final_answer", status: "completed",
           content: [{ type: "output_text", text: legacy.data.fallback }] };
       }
       const raw = parsed(item.output);
-      const response = CallToolResultSchema.safeParse(raw);
+      const response = nativeToolResult(raw);
       const output = response.success ? response.data : undefined;
       const text = output?.content.filter((part) => part.type === "text");
       const failed = item.error != null || output?.isError === true;
@@ -191,6 +191,23 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
   });
 }
 
+
+// A conversation's open requests change only with new session activity (a new request, the owner's answer or
+// a later owner message), so a listed conversation whose last activity is unchanged reuses its last reading.
+// Only conversations the authorized catalog lists are looked up; the catalog's own authority check still runs.
+const requestReadings = new Map<string, { at: string; requests: OwnerPrompt[] }>();
+async function catalogRequests(conversation: ConversationSummary, read: () => Promise<OwnerPrompt[] | undefined>) {
+  const at = `${conversation.status}:${conversation.lastActiveAt}`;
+  const known = requestReadings.get(conversation.id);
+  if (known?.at === at && conversation.lastActiveAt) return known.requests;
+  const requests = await read();
+  requestReadings.delete(conversation.id);
+  if (requests && conversation.lastActiveAt) {
+    requestReadings.set(conversation.id, { at, requests });
+    if (requestReadings.size > 5000) requestReadings.delete(requestReadings.keys().next().value!);
+  }
+  return requests;
+}
 
 /** Open owner requests from the end of saved history, stopping at the owner's latest chat message:
  * anything before it is closed by the owner-request rule (docs/owner-requests.md). */
@@ -559,7 +576,7 @@ export async function managedConversationRequest(request: Request, path: string[
       const params = new URL(request.url).searchParams;
       if (!params.has("after") && !params.has("limit")) {
         const conversations = await workforce.conversations(owner, request.signal,
-          conversation => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal));
+          conversation => catalogRequests(conversation, () => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal)));
         return json({ conversations });
       }
       const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });
