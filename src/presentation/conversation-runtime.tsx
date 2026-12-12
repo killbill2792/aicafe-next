@@ -120,30 +120,24 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
     runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }),
   });
 
-  const config = conversationConfig(account, view.name === "thread" ? view.id : "none", [
-    { title: "What needs me?", label: "A quick status", prompt: "What needs my attention right now?" },
-    { title: "This week", label: "How it's going", prompt: "How is this week going so far?" },
-    { title: "What you've learned", label: "Anything I should know", prompt: "What have you learned recently that I should know about?" },
-  ]);
+  const config = AuiConfig({
+    unstable_interactables: unstable_Interactables(),
+    tools: Tools({ toolkit: generativeToolkit, mcpApp: McpAppRenderer({
+      host: McpAppsRemoteHost({url:conversationEndpoint(view.name==="thread"?view.id:"none")+"/mcp-apps",fetch:(input,init)=>account.fetch(String(input),init)}),
+      loadingFallback:<p role="status">Loading app…</p>,
+      forPart:part=>({errorFallback:<div role="status">The app is unavailable. Its saved result remains below.<pre>{JSON.stringify(part.result,null,2)}</pre></div>}),
+    }) }),
+    suggestions: Suggestions([
+      { title: "What needs me?", label: "A quick status", prompt: "What needs my attention right now?" },
+      { title: "This week", label: "How it's going", prompt: "How is this week going so far?" },
+      { title: "What you've learned", label: "Anything I should know", prompt: "What have you learned recently that I should know about?" },
+    ]),
+  });
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
       <ConversationSelection homeEmployee={homeEmployee} chooseEmployee={chooseEmployee}>{children}</ConversationSelection>
     </AssistantRuntimeProvider>
   );
-}
-
-/** The one Assistant UI configuration every conversation view renders with: the same cards,
- * MCP apps and interactables, whoever is signed in. */
-export function conversationConfig(account: Account, conversationId: string, suggestions: Parameters<typeof Suggestions>[0] = []) {
-  return AuiConfig({
-    unstable_interactables: unstable_Interactables(),
-    tools: Tools({ toolkit: generativeToolkit, mcpApp: McpAppRenderer({
-      host: McpAppsRemoteHost({url:conversationEndpoint(conversationId)+"/mcp-apps",fetch:(input,init)=>account.fetch(String(input),init)}),
-      loadingFallback:<p role="status">Loading app…</p>,
-      forPart:part=>({errorFallback:<div role="status">The app is unavailable. Its saved result remains below.<pre>{JSON.stringify(part.result,null,2)}</pre></div>}),
-    }) }),
-    suggestions: Suggestions(suggestions),
-  });
 }
 
 /** Select the employee from the native thread metadata, not a second thread fetch. */

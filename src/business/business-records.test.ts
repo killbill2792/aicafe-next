@@ -187,6 +187,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261211000000_cafe_knowledge_learning_state.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261212000000_cafe_knowledge_source_kind.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261213000000_google_send_grants.sql", import.meta.url), "utf8"));
+    // Supabase Auth's user table, as the staff directory reads it.
+    await admin.query("create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}')");
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261214000000_staff_screen.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261215000000_staff_messages.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -2757,6 +2761,24 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await resume()).toMatchObject({id:automation.id,status:"active",target:{instructions:"Original default reminder"}});
     expect(automation.metadata.aicafe_request_digest).toBe(originalDigest);
     expect({creates,resumes,scopeUpdates}).toEqual({creates:1,resumes:1,scopeUpdates:2});
+  });
+
+  it("keeps each staff member's plain-text chat once per message, in order, within their café", async () => {
+    const staff = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    await admin.query("insert into auth.users (id,email,raw_user_meta_data) values ($1,'sam@example.test','{\"full_name\":\"Sam\"}')", [staff]);
+    await admin.query("insert into public.memberships values ($1,$2,'staff',false)", [businessId, staff]);
+    expect(await store.staffDelegate(staff)).toEqual({ business_id: businessId, owner_id: owner.userId });
+    expect(await store.staffMembers(businessId)).toEqual([{ user_id: staff, name: "Sam" }]);
+    expect(await store.staffMembers(otherBusiness)).toEqual([]);
+    const first = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", reply = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    expect(await store.addStaffMessage(businessId, staff, { id: first, author: "staff", body: "2 cartons of oat milk left", employee_session_id: null })).toBe(true);
+    // The same id is a retry of the same message, never a second or different one.
+    expect(await store.addStaffMessage(businessId, staff, { id: first, author: "staff", body: "2 cartons of oat milk left", employee_session_id: null })).toBe(true);
+    expect(await store.addStaffMessage(businessId, staff, { id: first, author: "staff", body: "Something else", employee_session_id: null })).toBe(false);
+    expect(await store.addStaffMessage(businessId, staff, { id: reply, author: "manager", body: "Thanks Sam, noted.", employee_session_id: "sess_work" })).toBe(true);
+    expect((await store.staffMessages(businessId, staff)).map(m => [m.id, m.author, m.body, m.employee_session_id])).toEqual([
+      [first, "staff", "2 cartons of oat milk left", null], [reply, "manager", "Thanks Sam, noted.", "sess_work"]]);
+    expect(await store.staffMessages(otherBusiness, staff)).toEqual([]);
   });
 
   it("delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation", async () => {

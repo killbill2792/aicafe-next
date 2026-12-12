@@ -139,6 +139,8 @@ const missing = () => new AccessError(404, "Employee or conversation unavailable
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
 const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIError
   && !!error.status && [400, 401, 403, 404, 422, 429].includes(error.status);
+// The source of a staff member's message in the colleague queue: a person, not a session.
+const staffSource = "staff:";
 const delegatedOwner = (employee: Employee): Owner => ({ businessId: employee.business_id, userId: employee.authorized_by });
 const scope = (employee: Employee) => ({ business_id: employee.business_id, employee_id: employee.id });
 const presentationRequest = z.object({ kind: z.enum(["work", "conversation", "peer"]), requesterId: z.uuid(), id: z.uuid() });
@@ -843,6 +845,34 @@ export class Workforce {
     return true;
   }
 
+  /** A staff member's text to the general manager: saved in their chat, then delivered to her
+   * like a colleague message, through the same queue and native input. */
+  async messageFromStaff(owner: Owner, staff: { id: string; name: string }, id: string, body: string) {
+    const managerId = generalManagerId(owner);
+    if (!await this.store.addStaffMessage(owner.businessId, staff.id, { id, author: "staff", body, employee_session_id: null })) throw conflict();
+    // Reply to the session that last texted this person, otherwise to her standing work.
+    const replying = (await this.store.staffMessages(owner.businessId, staff.id)).findLast(m => m.author === "manager" && m.employee_session_id)?.employee_session_id;
+    const request: WorkRequest = { businessId: owner.businessId, kind: "message", requesterId: staff.id, id };
+    const digest = this.digest(JSON.stringify([staffSource + staff.id, managerId, body]));
+    const reserved = await this.store.lock([staff.id, managerId], connection => this.store.transaction(connection, async () => {
+      const prior = await this.store.workRequest(connection, request);
+      if (prior) { if (prior.input_digest !== digest) throw conflict(); return prior.message_status; }
+      const ownerVersion = await this.ownerVersion(connection, owner);
+      const manager = await this.dispatchEmployee(connection, owner, managerId);
+      const destination = replying ?? manager.work_session_id;
+      if (!destination) throw new AccessError(409, "Luna isn't available right now. Try again soon.");
+      const input = colleaguePrefix + JSON.stringify({ from: { id: staff.id, name: staff.name, role: "Staff member" }, messageId: id, message: body });
+      const message: ColleagueMessage = { businessId: owner.businessId, ownerId: owner.userId, senderId: staff.id, recipientId: managerId,
+        requestId: id, sourceSessionId: staffSource + staff.id, targetSessionId: destination, senderVersion: "staff",
+        recipientVersion: manager.row_version, ownerVersion, input, delivery: "now", digest };
+      if (!await this.store.reserveColleagueMessage(connection, message)) throw conflict();
+      return "queued" as const;
+    }));
+    if (!reserved) throw new AccessError(409, "Luna is busy for a moment. Send it again.");
+    if (reserved === "queued" || reserved === "submitted")
+      await this.reconcileColleagueMessages({ businessId: owner.businessId, senderId: staff.id, requestId: id });
+  }
+
   /** One native input delivery boundary. Never create a session or routine to
    * transport a colleague message. PGMQ owns pending delivery and lease recovery. */
   async reconcileColleagueMessages(filter: Parameters<WorkforceStore["claimColleagueMessages"]>[0] = {}) {
@@ -872,11 +902,17 @@ export class Workforce {
           if (["delivered","rejected","uncertain"].includes(receipt.message_status??"")) {
             await this.store.finishColleagueMessage(connection,lease,false); return;
           }
+          // A staff member's text has no source session: the sender is a current staff member of this café.
+          const fromStaff = m.sourceSessionId.startsWith(staffSource);
           const authorize = async () => {
             if (await this.ownerVersion(connection,owner)!==m.ownerVersion) throw missing();
-            const sender = await this.dispatchEmployee(connection,owner,m.senderId);
+            if (fromStaff) {
+              const delegate = await this.store.staffDelegate(m.senderId);
+              if (delegate?.business_id!==owner.businessId || delegate.owner_id!==owner.userId) throw missing();
+            }
+            const sender = fromStaff ? undefined : await this.dispatchEmployee(connection,owner,m.senderId);
             const recipient = await this.dispatchEmployee(connection,owner,m.recipientId);
-            if (sender.row_version!==m.senderVersion || recipient.row_version!==m.recipientVersion) throw missing();
+            if ((sender && sender.row_version!==m.senderVersion) || recipient.row_version!==m.recipientVersion) throw missing();
             return {sender,recipient};
           };
           try {
@@ -884,11 +920,13 @@ export class Workforce {
             let target = await this.agents.session(m.targetSessionId);
             this.verifyNativeSession(owner,recipient,target);
             if (target.metadata.kind==="conversation" && target.metadata.requester!==owner.userId) throw missing();
-            const source = await this.agents.session(m.sourceSessionId);
-            this.verifyNativeSession(owner,sender,source);
-            // Standing work renews its session after each run: a message sent from an earlier
-            // run of the sender's own work is still the sender's (verifyNativeSession above).
-            if (source.metadata.kind==="conversation" && source.metadata.requester!==owner.userId) throw missing();
+            if (sender) {
+              const source = await this.agents.session(m.sourceSessionId);
+              this.verifyNativeSession(owner,sender,source);
+              // Standing work renews its session after each run: a message sent from an earlier
+              // run of the sender's own work is still the sender's (verifyNativeSession above).
+              if (source.metadata.kind==="conversation" && source.metadata.requester!==owner.userId) throw missing();
+            }
             if (receipt.message_first_attempt_at) {
               // 202 confirms acceptance, not durable completion. Confirm the
               // exact saved native input, not an unrelated root-turn result.
@@ -3028,9 +3066,13 @@ export class Workforce {
         }),
       },
       coworkers: () => withCurrent(async (employee, connection) => {
-        return (await this.store.employees(delegatedOwner(employee), connection))
+        const owner = delegatedOwner(employee);
+        const peers = (await this.store.employees(owner, connection))
           .filter((peer) => peer.id !== employee.id && ready(peer) && !!peer.work_session_id)
           .map(employeeDisplay);
+        // Staff are people on the staff screen; the general manager is the one who texts them.
+        if (employee.id !== generalManagerId(owner)) return peers;
+        return [...peers, ...(await this.store.staffMembers(owner.businessId)).map(member => ({ id: member.user_id, name: member.name, role: "Staff member" }))];
       }),
       messageCoworker: async (employeeId, requestId, body, replyTo, delivery) => {
         const binding = presentation;
@@ -3048,6 +3090,14 @@ export class Workforce {
         if (source.metadata.request !== binding.id || source.metadata.requester !== binding.requesterId ||
             source.metadata.kind !== binding.kind || (binding.kind === "work" && sender.work_session_id !== source.id))
           throw new ToolFailure("The source session is unavailable.");
+        // A staff member gets the text in their staff chat; their reply comes back to this session.
+        const staff = (await this.store.staffMembers(owner.businessId)).find(member => member.user_id.toLowerCase() === target);
+        if (staff) {
+          if (sender.id !== generalManagerId(owner)) throw new ToolFailure("Staff are reached through the general manager. Message her instead.");
+          if (!await this.store.addStaffMessage(owner.businessId, staff.user_id, { id: requestId.toLowerCase(), author: "manager", body, employee_session_id: source.id }))
+            throw new ToolFailure("This request ID already holds a different message. Use a new UUID.");
+          return { messageId: requestId.toLowerCase(), status: "delivered", employeeId: target };
+        }
         const request: WorkRequest = { businessId: owner.businessId, kind: "message", requesterId: sender.id, id: requestId.toLowerCase() };
         const digest = this.digest(JSON.stringify([source.id,target,body,replyTo?.toLowerCase()??null,delivery]));
         try {

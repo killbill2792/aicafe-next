@@ -4,7 +4,6 @@ import type { Owner, ColleagueReceipt } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
-import { staffAccess, type StaffAccess } from "./staff-http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { colleaguePrefix, openOwnerRequests, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
@@ -170,13 +169,13 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
       const receipt=receipts.find(r=>r.direction==="incoming"&&r.status==="delivered"&&r.nativeItemId===item.id&&
         r.messageId===envelope.messageId&&r.senderId===object(envelope.from)?.id);
       if(receipt&&typeof envelope.message==="string") return {...item,colleague:{messageId:receipt.messageId,
-        senderId:receipt.senderId,senderName:receipt.senderName,recipientId:receipt.recipientId,recipientName:receipt.recipientName,
+        senderId:receipt.senderId,senderName:receipt.senderName??String(object(envelope.from)?.name??"Staff member"),recipientId:receipt.recipientId,recipientName:receipt.recipientName,
         message:envelope.message,status:receipt.status,...(typeof envelope.replyTo==="string"?{replyTo:envelope.replyTo}:{})}};
     }
     const args=outgoingColleague(item);
     if(item.type==="mcp_call"&&args&&typeof args.message==="string"&&typeof args.requestId==="string"&&typeof args.employeeId==="string") {
       const receipt=receipts.find(r=>r.direction==="outgoing"&&r.messageId===String(args.requestId).toLowerCase()&&r.recipientId===String(args.employeeId).toLowerCase());
-      if(receipt) return {...item,colleague:{messageId:receipt.messageId,senderId:receipt.senderId,senderName:receipt.senderName,
+      if(receipt) return {...item,colleague:{messageId:receipt.messageId,senderId:receipt.senderId,senderName:receipt.senderName??"",
         recipientId:receipt.recipientId,recipientName:receipt.recipientName,message:args.message,status:receipt.status,
         ...(typeof args.replyTo==="string"?{replyTo:args.replyTo}:{})}};
     }
@@ -422,7 +421,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
       function reauthorize() {
         checking ??= (async () => {
           try {
-            const { owner: current } = await conversationAccess(request);
+            const { owner: current } = await authorized(request);
             if (current.userId !== owner.userId || current.businessId !== owner.businessId) {
               throw new AccessError(403, "This conversation is unavailable.");
             }
@@ -568,26 +567,10 @@ function artifactResponse(file: Response, deliver: EvidenceDelivery) {
   });
 }
 
-/** The owner, or a staff member of the café reaching their one chat with the general manager. */
-async function conversationAccess(request: Request): Promise<{ owner: Owner; workforce: Workforce; staff?: StaffAccess }> {
-  try { const { owner, workforce } = await authorized(request); return { owner, workforce }; }
-  catch (error) {
-    if (!(error instanceof AccessError) || error.status !== 403) throw error;
-    const staff = await staffAccess(request);
-    if (!staff) throw error;
-    return { workforce: staff.workforce, owner: staff.owner, staff };
-  }
-}
-
-// Staff read their chat and write messages and card state; owner decisions stay with the owner.
-const staffOperations = new Set(["GET:", "GET:events", "GET:feedback", "GET:widget-interactions", "POST:", "POST:widget-interactions"]);
-
 export async function managedConversationRequest(request: Request, path: string[]) {
   try {
-    const { owner, workforce, staff } = await conversationAccess(request);
+    const { owner, workforce } = await authorized(request);
     const [id, operation, artifact, ...rest] = path;
-    if (staff && (!id || id !== staff.sessionId || !staffOperations.has(request.method + ":" + (operation ?? ""))))
-      throw new AccessError(404, "Conversation unavailable.");
     if (rest.length || (artifact && operation !== "artifacts")) throw new AccessError(404, "Conversation unavailable.");
     if (!id && request.method === "GET") {
       const params = new URL(request.url).searchParams;
@@ -712,7 +695,7 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = submittedInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid message.");
-      await workforce.submitConversation(owner, employee.id, session.id, decoded.data.content, decoded.data.key, ...(!staff && decoded.data.documentTool ? [decoded.data.documentTool] as const : []));
+      await workforce.submitConversation(owner, employee.id, session.id, decoded.data.content, decoded.data.key, ...(decoded.data.documentTool ? [decoded.data.documentTool] as const : []));
       return new Response(null, { status: 202, headers: noCache });
     }
     throw new AccessError(404, "Conversation unavailable.");

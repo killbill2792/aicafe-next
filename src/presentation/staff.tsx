@@ -1,40 +1,66 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AssistantRuntimeProvider, MessageNotSentError } from "@assistant-ui/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AssistantRuntimeProvider, MessageNotSentError, useExternalStoreRuntime, type AppendMessage, type ThreadMessageLike } from "@assistant-ui/react";
 import { Thread } from "./assistant-ui/elements/thread.aui";
-import { conversationConfig } from "./conversation-runtime";
-import { useManagedConversation } from "./managed-conversation-adapter";
 import { NavContext, type Nav } from "./ui";
 import { useWorkspace } from "./workspace-data";
 import type { Account } from "./workspace-data";
-import type { ConversationInput } from "../application/conversation-contract";
 
-type StaffChat = { name: string; id: string | null };
+type ChatMessage = { id: string; author: "staff" | "manager"; body: string; at: string };
+type StaffChat = { name: string; messages: ChatMessage[] };
 
-/** The staff screen: the owner's own conversation view (same Assistant UI runtime, thread,
- * composer and cards), on the one chat this staff member has with the general manager. */
+const asThread = (message: ChatMessage): ThreadMessageLike => ({ id: message.id, role: message.author === "staff" ? "user" : "assistant",
+  content: message.body, createdAt: new Date(message.at) });
+
+/** The staff screen: a plain-text chat with the general manager on Assistant UI's own external
+ * store runtime and the same Thread. Only the two people's messages are here. */
 export function StaffScreen({ account, initial }: { account: Account; initial: StaffChat }) {
-  const [id, setId] = useState(initial.id);
+  const [messages, setMessages] = useState(initial.messages);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const start = async (content: ConversationInput["content"]) => {
-    const response = await account.fetch("/api/staff", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: crypto.randomUUID(), content }) });
-    if (!response.ok) throw new MessageNotSentError("That message didn't send. Try again.");
-    setId(((await response.json()) as { id: string }).id);
+  const live = useRef(true);
+  const refresh = useCallback(async () => {
+    const response = await account.fetch("/api/staff").catch(() => null);
+    if (live.current && response?.ok) setMessages(((await response.json()) as StaffChat).messages);
+  }, [account]);
+  useEffect(() => {
+    live.current = true;
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, waiting ? 4000 : 15000);
+    return () => { live.current = false; clearInterval(timer); };
+  }, [refresh, waiting]);
+  // Luna's reply ends the wait; she may also not need to answer, so the wait is bounded.
+  useEffect(() => {
+    if (!waiting) return;
+    const sent = messages.findIndex(message => message.id === waiting);
+    if (sent >= 0 && messages.slice(sent + 1).some(message => message.author === "manager")) setWaiting(null);
+    const stop = setTimeout(() => setWaiting(null), 120000);
+    return () => clearTimeout(stop);
+  }, [messages, waiting]);
+  const onNew = async (message: AppendMessage) => {
+    const text = message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n").trim();
+    if (!text) return;
+    const id = crypto.randomUUID();
+    setNotice(null);
+    setMessages(current => [...current, { id, author: "staff", body: text, at: new Date().toISOString() }]);
+    const response = await account.fetch("/api/staff", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, text }) });
+    if (!response.ok) {
+      setMessages(current => current.filter(item => item.id !== id));
+      throw new MessageNotSentError("That message didn't send. Try again.");
+    }
+    setWaiting(id);
   };
-  const managed = useManagedConversation(id, account.fetch, { start });
-  // Cards that open owner panels (documents, the computer) have none here; messages still show.
-  const nav: Nav = useMemo(() => ({ view: { name: "thread", id: id ?? "" }, go: () => undefined, panel: null,
+  const runtime = useExternalStoreRuntime({ messages, convertMessage: asThread, isRunning: !!waiting, onNew });
+  const nav: Nav = useMemo(() => ({ view: { name: "thread", id: "staff" }, go: () => undefined, panel: null,
     openPanel: () => undefined, toast: setNotice, openSettings: () => undefined, openSearch: () => undefined,
-    family: account.preferences.avatarFamily ?? "pantry" }), [id, account]);
+    family: account.preferences.avatarFamily ?? "pantry" }), [account]);
   return (
     <NavContext.Provider value={nav}>
-      <AssistantRuntimeProvider runtime={managed.runtime} config={conversationConfig(account, id ?? "none")}>
+      <AssistantRuntimeProvider runtime={runtime}>
         <main className="staff-screen">
           <header className="staff-head"><b>Luna · General Manager</b><button className="link" onClick={() => void account.signOut()}>Sign out</button></header>
           <Thread components={{ composerPlaceholder: "Message Luna", composerLabel: "Message Luna",
-            WelcomeContent: <p className="staff-empty">Hi {initial.name}. Message Luna about shifts, stock or anything on the floor. The owner sees this chat too.</p>,
+            WelcomeContent: <p className="staff-empty">Hi {initial.name}. Message Luna about shifts, stock or anything on the floor.</p>,
             BeforeComposer: notice ? <p className="form-error" role="alert">{notice}</p> : undefined,
           }} />
         </main>
@@ -77,6 +103,13 @@ export function StaffSection() {
     catch (error) { setFailure(error instanceof Error ? error.message : "That invite didn't send."); }
     finally { setBusy(false); }
   }
+  const [open, setOpen] = useState<{ id: string; messages: ChatMessage[] | null } | null>(null);
+  async function read(id: string) {
+    if (open?.id === id) { setOpen(null); return; }
+    setOpen({ id, messages: null });
+    const found = await data.request<{ messages: ChatMessage[] }>("/api/workforce/staff/" + id).catch(() => ({ messages: [] }));
+    setOpen(current => current?.id === id ? { id, messages: found.messages } : current);
+  }
   async function remove(id: string) {
     await data.request("/api/workforce/staff/" + id, { method: "DELETE" }).catch(() => undefined);
     await load();
@@ -84,11 +117,19 @@ export function StaffSection() {
   return (
     <section className="staff-section">
       <h2>Staff</h2>
-      <p>Staff sign in to chat with Luna. You see their chats in Luna&apos;s conversations.</p>
+      <p>Staff sign in to chat with Luna, and Luna texts them when she needs something. Open a chat to read it.</p>
       <ul className="row-list">{(staff ?? []).map(member => (
-        <li key={member.id} className="lrow" style={{ gridTemplateColumns: "minmax(0,1fr) auto" }}>
-          <span className="tt"><b style={{ fontWeight: 600 }}>{member.name ?? member.email}</b><small>{member.email}</small></span>
-          <button className="btn sm ghost" onClick={() => void remove(member.id)}>Remove</button>
+        <li key={member.id}>
+          <div className="lrow" style={{ gridTemplateColumns: "minmax(0,1fr) auto auto" }}>
+            <span className="tt"><b style={{ fontWeight: 600 }}>{member.name ?? member.email}</b><small>{member.email}</small></span>
+            <button className="btn sm ghost" aria-expanded={open?.id === member.id} onClick={() => void read(member.id)}>Chat</button>
+            <button className="btn sm ghost" onClick={() => void remove(member.id)}>Remove</button>
+          </div>
+          {open?.id === member.id && (open.messages === null ? <p className="staff-empty">Loading…</p>
+            : !open.messages.length ? <p className="staff-empty">No messages yet.</p>
+            : <ol className="staff-chat">{open.messages.map(message => (
+              <li key={message.id} className={message.author}><b>{message.author === "staff" ? (member.name ?? "Staff") : "Luna"}</b> {message.body}</li>
+            ))}</ol>)}
         </li>
       ))}</ul>
       <form className="staff-invite" onSubmit={add}>
