@@ -4,14 +4,12 @@ import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
-import { presentTool, createPresentationTools, restorePresentationTools } from "../application/generative-ui";
+import { createPresentationTools, restorePresentationTools } from "../application/generative-ui";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
 
 
-/** The vocabulary schema as the MCP SDK takes it; the SDK publishes it back as JSON Schema with its recursion intact. */
-const presentSchema = z.fromJSONSchema(presentTool.parameters as Parameters<typeof z.fromJSONSchema>[0]);
 
 export type ToastLiveInput = {
   restaurantId: string;
@@ -236,13 +234,6 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     inputSchema: z.object({ employeeId: z.uuid(), requestId: z.uuid(), message: z.string().min(1), replyTo: z.uuid().optional(), delivery: z.enum(["now","when_idle"]).default("now") }),
     annotations: { destructiveHint: false },
   }, ({ employeeId, requestId, message, replyTo, delivery }) => result(() => tools.messageCoworker(employeeId, requestId, message, replyTo, delivery)));
-  // Assistant UI's generative UI `present` tool: the schema comes from the owner client's component vocabulary,
-  // so whatever the employee composes, the owner's client can render.
-  server.registerTool(presentTool.name, {
-    description: presentTool.description,
-    inputSchema: presentSchema,
-    annotations: { readOnlyHint: true },
-  }, () => ({ content: [{ type: "text", text: "Shown to the owner." }] }));
   // Managed Sessions retain the native tool arguments and results. The MCP
   // server never executes widget JavaScript or requests another AI model.
   const presentations = createPresentationTools();

@@ -1,11 +1,10 @@
 import type { ConversationSummary } from "./workspace-contract";
 import { z } from "zod";
-import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import type { Owner, ColleagueReceipt } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
-import { presentTool } from "./generative-ui";
+import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { colleaguePrefix, openOwnerRequests, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
@@ -93,13 +92,13 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
       // Other providers' content stays with the provider.
       if (server_label !== "aicafe") return { ...native, name, server_label, failed: item.error != null };
       const args = object(parsed(item.arguments));
-      const legacy = server_label === "aicafe" && name === presentTool.name && legacyPresentation.safeParse(args);
+      const legacy = server_label === "aicafe" && name === retiredPresentTool && legacyPresentation.safeParse(args);
       if (legacy && legacy.success) {
         return { id: item.id, type: "message", role: "assistant", turn_id: item.turn_id, phase: "final_answer", status: "completed",
           content: [{ type: "output_text", text: legacy.data.fallback }] };
       }
       const raw = parsed(item.output);
-      const response = CallToolResultSchema.safeParse(raw);
+      const response = nativeToolResult(raw);
       const output = response.success ? response.data : undefined;
       const text = output?.content.filter((part) => part.type === "text");
       const failed = item.error != null || output?.isError === true;

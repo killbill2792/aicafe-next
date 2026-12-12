@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { ownerQuestions } from "./conversation-contract";
 import { toJSONSchema } from "assistant-stream";
-import {
-  JSONGenerativeUI, defaultGenerativeUILibrary, type GenerativeUILibrary,
-} from "@assistant-ui/generative-ui/react";
+import { defaultGenerativeUILibrary, type GenerativeUILibrary } from "@assistant-ui/generative-ui/react";
 
 /**
  * The component vocabulary employees present to the owner: Assistant UI's default generative UI library, plus a
@@ -27,11 +25,9 @@ export const employeeComponentSchemas = {
   Document: { ...documentComponent, render: () => null },
 } satisfies GenerativeUILibrary;
 
-const tools = new JSONGenerativeUI({ library: employeeComponentSchemas });
-const present = tools.present();
-
-/** The `present` tool's contract, served by the business MCP server: show a composed UI and continue. */
-export const presentTool = { name: "present", description: present.description ?? "", parameters: present.parameters };
+/** Employees compose cards with Generative Frame spec mode (`render_spec`) over this vocabulary. The earlier
+ * `present` tool drew the same components a second way and is retired; saved `present` calls still render. */
+export const retiredPresentTool = "present";
 
 /** The `prompt_user` tool, a native async function tool: ask the owner in the conversation and keep working. Its
  * questions use Assistant UI's question shape (`ownerQuestions`), and the owner's answer returns as the call's
@@ -97,6 +93,15 @@ export async function presentationInstructions() {
  * executors on saved, completed calls. No JS runs here and no model is called.
  * A render_spec validation error can still have advanced its native spec, so
  * replay its actual arguments even when the executor's result has ok:false. */
+/** Read a saved MCP tool result from a native session item. The Agents API
+ * stores absent optional fields of the result as null (`_meta: null`); the MCP
+ * schema reads those fields as absent, never as invalid. */
+export function nativeToolResult(raw: unknown) {
+  const envelope = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== null)) : raw;
+  return CallToolResultSchema.safeParse(envelope);
+}
+
 export async function restorePresentationTools(items: AsyncIterable<AgentSessionItem>) {
   const tools = createPresentationTools();
   for await (const item of items) {
@@ -104,7 +109,7 @@ export async function restorePresentationTools(items: AsyncIterable<AgentSession
         item.status !== "completed" || item.error != null || item.output == null) continue;
     if (item.name !== "show_widget" && item.name !== "edit_widget" && item.name !== "render_spec") continue;
     const raw = typeof item.output === "string" ? JSON.parse(item.output) : item.output;
-    const envelope = CallToolResultSchema.safeParse(raw);
+    const envelope = nativeToolResult(raw);
     if (envelope.success && envelope.data.isError) continue;
     const saved = envelope.success
       ? envelope.data.structuredContent ?? JSON.parse(envelope.data.content.filter(part => part.type === "text").map(part => part.text).join(""))

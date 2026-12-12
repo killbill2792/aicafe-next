@@ -50,7 +50,7 @@ describe("business MCP over the official HTTP transport", () => {
       await client.connect(transport);
       const { tools: listed } = await client.listTools();
       expect(listed.map(({ name }) => name)).toEqual(expect.arrayContaining([
-        "employee_profile", "message_coworker", "present",
+        "employee_profile", "message_coworker", "render_spec",
       ]));
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
       await expect(client.callTool({
@@ -98,16 +98,8 @@ describe("business MCP over the official HTTP transport", () => {
         expect(JSON.stringify(failure)).toContain("Retryability:");
         expect(JSON.stringify(failure)).not.toMatch(/secret-role|private-host|continue independent work|Do not repeat|before retrying/i);
       }
-      // `present` publishes Assistant UI's generative UI vocabulary, with its recursive children intact.
-      const present = listed.find(({ name }) => name === "present")!;
-      const schema = JSON.stringify(present.inputSchema);
-      for (const component of ["Card", "Chart", "Table", "Form", "Button", "Document"]) expect(schema).toContain(`"${component}"`);
-      expect(schema).toContain("$ref");
-      const tree = { _type: "Card", title: "This week", children: [
-        { _type: "Fact", label: "Net sales", value: "$2,370" },
-        { _type: "Chart", variant: "bar", data: [{ label: "Mon", value: 4 }, { label: "Tue", value: 6 }] },
-      ] };
-      expect(await client.callTool({ name: "present", arguments: tree })).toMatchObject({ content: [{ type: "text", text: "Shown to the owner." }] });
+      // One card path: Generative Frame spec mode over the same vocabulary. The duplicate `present` tool is retired.
+      expect(listed.map(({ name }) => name)).not.toContain("present");
       // Exercise the real MCP transport, not a scripted browser-only widget event.
       // The model sees upstream tool descriptions and the exact native executor output.
       const native = createPresentationTools();

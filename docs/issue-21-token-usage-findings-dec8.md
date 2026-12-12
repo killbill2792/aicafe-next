@@ -23,6 +23,24 @@ Why programmatic tool calling did not absorb those loops: it is enabled by defau
 
 Open, not changed here: standing routines run in `existing_session`. OpenAI documents `new_session` for independent work and `existing_session` for follow-up that needs previous findings ([automations](https://developers.openai.com/api/docs/guides/agents-api/sessions/automations)). Recall now comes from memory, cafe knowledge and the auto-loaded working context, so a fresh session per independent run would start each run at the floor instead of 35k–204k per step. That changes owner-request, colleague-reply and pause lifecycles wired to the standing session and needs its own change and live test.
 
+### Cards: why render_spec failed and present was the fallback (fixed on PR #104)
+
+- Leo's standing session: the first `render_spec` card succeeded; every later one failed with the generic business-service error, and the agent fell back to `present` (15 of 17 `present` calls were in standing sessions).
+- Root cause: the Agents API stores tool results as `{_meta: null, content, structuredContent: null}`. `CallToolResultSchema` rejects `_meta: null`, so the history replay that restores card state threw "Unrecognized native presentation result". The same parse in conversation history dropped `isError`, which is why the app reported 0 failed cards.
+- Fix: one shared `nativeToolResult` reads null top-level fields as absent. Replaying Leo's real calls locally, every failed call now validates except one with genuinely bad input, which the tool explains how to fix. `present` is retired: new sessions list only `render_spec`, and old `present` cards still render.
+
+### Toast pages: pagination works, large pages are cut off
+
+- Pages advance (1, 2, 3 seen), so the earlier pagination fix holds.
+- Large results (menus, ordersBulk at 100 orders, about 200KB of Toast data) are stored nested inside `content.text` and cut at 65,535 characters, with `structuredContent` null. The agent then re-reads the same day and page (Dec 4 about 8 times). That re-reading is the main repeat-cost loop.
+- Our result carries the Toast data twice (text plus structuredContent), so a 200KB page becomes about 406KB.
+- Some calls failed because `page` and `pageSize` were sent as strings.
+- Next step: after the outputSchema change is live, re-run a week-of-orders question and inspect stored results before changing result size or page size.
+
+### Compaction and session growth
+
+- The Agents API compacts history automatically as context fills. It exposes no threshold and no manual trigger. Automations offer `new_session` for independent work, and that is the native way to stop standing routines re-reading 35k–200k tokens per step.
+
 ## Dec 8, 2026 investigation
 
 **Status: implementation in PR #53; exact-head CI, independent review and production token measurement remain open.** This report began as an evidence checkpoint. The implementation below is on the PR branch only; it is not merged, and no production saving is claimed until the same read-only inventory question is measured after merge.

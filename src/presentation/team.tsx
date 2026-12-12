@@ -22,16 +22,33 @@ function activity(data: ReturnType<typeof useWorkspace>, e: EmployeeSummary) {
 export { activity as employeeActivity };
 
 
-/** The `Document` nodes an employee presented, wherever they sit in the composed tree. */
-function documentsIn(node: unknown): Array<{ title: string; byline?: string; markdown: string }> {
+type PresentedDocument = { title: string; byline?: string; markdown: string };
+const presentedDocument = (props: Record<string, unknown>): PresentedDocument[] => typeof props.markdown === "string"
+  ? [{ title: typeof props.title === "string" && props.title ? props.title : "Document", markdown: props.markdown,
+      ...(typeof props.byline === "string" ? { byline: props.byline } : {}) }]
+  : [];
+
+/** The `Document` nodes in a saved `present` tree (retired tool; older conversations keep them). */
+function documentsIn(node: unknown): PresentedDocument[] {
   if (Array.isArray(node)) return node.flatMap(documentsIn);
   if (!node || typeof node !== "object") return [];
   const value = node as Record<string, unknown>;
-  const own = (value._type ?? value.$type) === "Document" && typeof value.markdown === "string"
-    ? [{ title: typeof value.title === "string" && value.title ? value.title : "Document", markdown: value.markdown,
-        ...(typeof value.byline === "string" ? { byline: value.byline } : {}) }]
-    : [];
+  const own = (value._type ?? value.$type) === "Document" ? presentedDocument(value) : [];
   return [...own, ...documentsIn(value.children)];
+}
+
+/** The `Document` elements of a `render_spec` call's flat spec. */
+function specDocuments(args: unknown): PresentedDocument[] {
+  const elements = (args as { spec?: { elements?: unknown } } | undefined)?.spec?.elements;
+  if (!elements || typeof elements !== "object") return [];
+  return Object.values(elements as Record<string, { type?: unknown; props?: unknown }>).flatMap(element =>
+    element?.type === "Document" && element.props && typeof element.props === "object" ? presentedDocument(element.props as Record<string, unknown>) : []);
+}
+
+/** Documents an employee showed the owner, from either card format. */
+export function presentedDocuments(item: { type: string; server_label?: string | null; name?: string | null; arguments?: unknown }): PresentedDocument[] {
+  if (item.type !== "mcp_call" || item.server_label !== "aicafe" || !item.arguments) return [];
+  return item.name === "render_spec" ? specDocuments(item.arguments) : item.name === "present" ? documentsIn(item.arguments) : [];
 }
 
 export function Team() {
@@ -160,9 +177,9 @@ export function Profile({ id }: { id: string }) {
   const { certainty: routineCertainty, routines } = data.routinesOf(id);
   const files = conversations.flatMap((c) => {
     const history = data.histories[c.id]?.history;
-    const docs = (history?.items ?? []).flatMap((i) => i.type === "mcp_call" && i.server_label === "aicafe" && i.name === "present" && i.arguments ? documentsIn(i.arguments).map((doc, n) => ({
+    const docs = (history?.items ?? []).flatMap((i) => presentedDocuments(i).map((doc, n) => ({
       key: i.id + ":" + n, title: doc.title, detail: data.titleOf(c), open: () => nav.openPanel({ kind: "document", ...doc }),
-    })) : []);
+    })));
     const artifacts = (history?.artifacts ?? []).map((a) => ({ key: c.id + ":" + a.id, title: a.name, detail: [data.titleOf(c), a.createdAt ? new Date(a.createdAt*1000).toLocaleString() : undefined, (a.size/1024).toFixed(1)+" KB", a.id.slice(-8)].filter(Boolean).join(" · "), open: () => nav.openPanel({kind:"file", conversationId:c.id, artifactId:a.id, name:a.name}) }));
     return [...docs, ...artifacts];
   });
