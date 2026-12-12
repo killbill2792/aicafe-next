@@ -17156,35 +17156,67 @@
       ]
     },
     {
-      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec12-wrongid",
-      "title": "Wrong colleague ID message and Toast page evidence: docs/issue-21-token-usage-findings-dec8.md",
-      "owner": "development",
-      "disposition": "non-material",
-      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "id": "colleague-reply-returns-dec12-wrongid",
+      "title": "message_coworker tells the sender that a colleague's reply returns to its session",
+      "owner": "business",
+      "necessity": "Live Dec 12: after messaging Leo, Luna created a routine to check whether he had replied; it ran for 285k input tokens and both of her turns spent steps creating, listing and deleting it. Leo's reply already returns to her session and starts her next turn; the description stated where a reply goes only for the replier.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Existing colleague-message queue and native steering, unchanged (a reply with replyTo reaches the originating session)",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools",
+          "result": "Kept unchanged; the MCP tool description now states the existing behavior to the sender."
+        }
+      ],
+      "ownership": "Business MCP message_coworker tool description.",
+      "replacementImpact": "One sentence added to an existing tool description; no transport, queue or authorization change.",
+      "authorization": "Owner's Dec 12 request to find and fix the remaining token issues.",
       "evidence": [
         {
           "path": "docs/issue-21-token-usage-findings-dec8.md",
-          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+          "observation": "Traced relay: recheck routine 285k tokens; turn 2 deleted it and listed routines (11k-character result)."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "da7cc55bc538c11555f38b9306d8bf1639e712ba09ead5c5c960f2094a237246",
+          "after": "eb1d171acb4426ad75a0774a8ce6b7f81b0fa90e25a74ad155cb52a91b0b879f"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec12-wrongid",
+      "title": "Colleague ID message, reply wording and Toast page evidence: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; message_coworker tells the sender that a reply returns to its session; docs record the Dec 12 live evidence on Toast page reads and relay cost. No runtime dependency, authority, service, protocol or contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Live Dec 12: mistyped ID failed as 'grant is inactive'; Luna scheduled a reply recheck (285k tokens); direct 100-order reads cut, code reads exact."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
           "before": "7350a8ae3d64829116042c7982c1f93bed2bda9689de0857c6af792caecc579f",
-          "after": "192e983f8cf47f37bb1d9956f21a5288917dce91fb5ac53fd01e809d51b09790"
+          "after": "36ef97eafc4a41d3943b6d5a8d2afa123e765037e46d3cee1fad953e540f1431"
         }
       ]
     },
     {
       "id": "nm-docs-toast-live-pagination-investigation-md-architecture-proposal-dec12-wrongid",
-      "title": "Wrong colleague ID message and Toast page evidence: docs/toast-live-pagination-investigation.md",
+      "title": "Colleague ID message, reply wording and Toast page evidence: docs/toast-live-pagination-investigation.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; message_coworker tells the sender that a reply returns to its session; docs record the Dec 12 live evidence on Toast page reads and relay cost. No runtime dependency, authority, service, protocol or contract change of its own.",
       "evidence": [
         {
           "path": "docs/toast-live-pagination-investigation.md",
-          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+          "observation": "Live Dec 12: mistyped ID failed as 'grant is inactive'; Luna scheduled a reply recheck (285k tokens); direct 100-order reads cut, code reads exact."
         }
       ],
       "changes": [
@@ -17197,34 +17229,34 @@
     },
     {
       "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec12-wrongid",
-      "title": "Wrong colleague ID message and Toast page evidence: docs/issue-21-token-usage-findings-dec8.md",
+      "title": "Colleague ID message, reply wording and Toast page evidence: docs/issue-21-token-usage-findings-dec8.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; message_coworker tells the sender that a reply returns to its session; docs record the Dec 12 live evidence on Toast page reads and relay cost. No runtime dependency, authority, service, protocol or contract change of its own.",
       "evidence": [
         {
           "path": "docs/issue-21-token-usage-findings-dec8.md",
-          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+          "observation": "Live Dec 12: mistyped ID failed as 'grant is inactive'; Luna scheduled a reply recheck (285k tokens); direct 100-order reads cut, code reads exact."
         }
       ],
       "changes": [
         {
           "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
           "before": "7350a8ae3d64829116042c7982c1f93bed2bda9689de0857c6af792caecc579f",
-          "after": "192e983f8cf47f37bb1d9956f21a5288917dce91fb5ac53fd01e809d51b09790"
+          "after": "36ef97eafc4a41d3943b6d5a8d2afa123e765037e46d3cee1fad953e540f1431"
         }
       ]
     },
     {
       "id": "nm-docs-toast-live-pagination-investigation-md-artifact-dec12-wrongid",
-      "title": "Wrong colleague ID message and Toast page evidence: docs/toast-live-pagination-investigation.md",
+      "title": "Colleague ID message, reply wording and Toast page evidence: docs/toast-live-pagination-investigation.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; message_coworker tells the sender that a reply returns to its session; docs record the Dec 12 live evidence on Toast page reads and relay cost. No runtime dependency, authority, service, protocol or contract change of its own.",
       "evidence": [
         {
           "path": "docs/toast-live-pagination-investigation.md",
-          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+          "observation": "Live Dec 12: mistyped ID failed as 'grant is inactive'; Luna scheduled a reply recheck (285k tokens); direct 100-order reads cut, code reads exact."
         }
       ],
       "changes": [
@@ -17237,14 +17269,14 @@
     },
     {
       "id": "nm-src-application-workforce-ts-artifact-dec12-wrongid",
-      "title": "Wrong colleague ID message and Toast page evidence: src/application/workforce.ts",
+      "title": "Colleague ID message, reply wording and Toast page evidence: src/application/workforce.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; message_coworker tells the sender that a reply returns to its session; docs record the Dec 12 live evidence on Toast page reads and relay cost. No runtime dependency, authority, service, protocol or contract change of its own.",
       "evidence": [
         {
           "path": "src/application/workforce.ts",
-          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+          "observation": "Live Dec 12: mistyped ID failed as 'grant is inactive'; Luna scheduled a reply recheck (285k tokens); direct 100-order reads cut, code reads exact."
         }
       ],
       "changes": [
@@ -17257,14 +17289,14 @@
     },
     {
       "id": "nm-src-business-business-records-test-ts-artifact-dec12-wrongid",
-      "title": "Wrong colleague ID message and Toast page evidence: src/business/business-records.test.ts",
+      "title": "Colleague ID message, reply wording and Toast page evidence: src/business/business-records.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; message_coworker tells the sender that a reply returns to its session; docs record the Dec 12 live evidence on Toast page reads and relay cost. No runtime dependency, authority, service, protocol or contract change of its own.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+          "observation": "Live Dec 12: mistyped ID failed as 'grant is inactive'; Luna scheduled a reply recheck (285k tokens); direct 100-order reads cut, code reads exact."
         }
       ],
       "changes": [
@@ -17272,6 +17304,46 @@
           "id": "artifact:src/business/business-records.test.ts",
           "before": "fdd252659069f6792af015744c4174ae97bb01cb1b567d6f22b23767a0333315",
           "after": "e17e8d9d9eafff61c91ce4c1358466e88186a549d6ed9da334e492005165d5c5"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec12-wrongid",
+      "title": "Colleague ID message, reply wording and Toast page evidence: src/integration/business-mcp.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; message_coworker tells the sender that a reply returns to its session; docs record the Dec 12 live evidence on Toast page reads and relay cost. No runtime dependency, authority, service, protocol or contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Live Dec 12: mistyped ID failed as 'grant is inactive'; Luna scheduled a reply recheck (285k tokens); direct 100-order reads cut, code reads exact."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "3321aaca3639d87d4fb296b85d5c0c5c35a9394f34f2fd083157480b331291b0",
+          "after": "b167e2f0230d340cf5c39d8fbe148d470c7c9942e3dbbdf52ff88b42471c4423"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec12-wrongid",
+      "title": "Colleague ID message, reply wording and Toast page evidence: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; message_coworker tells the sender that a reply returns to its session; docs record the Dec 12 live evidence on Toast page reads and relay cost. No runtime dependency, authority, service, protocol or contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Live Dec 12: mistyped ID failed as 'grant is inactive'; Luna scheduled a reply recheck (285k tokens); direct 100-order reads cut, code reads exact."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "e416eeb9a0c5c3041b86ebe6ee9bac9adab09c1597d6134ca9bf5db0bc9b04ca",
+          "after": "76b2bc7da8d5c0352dff99cb7397dc48aa612b9fb45f35061d034ef9a44cb8b8"
         }
       ]
     }
