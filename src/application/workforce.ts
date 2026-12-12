@@ -336,6 +336,8 @@ export class Workforce {
   private async dispatchEmployee(connection: WorkforceConnection, owner: Owner, id: string) {
     await this.verifyOwner(connection, owner);
     const employee = await this.store.employee(owner, id, connection, true);
+    // A wrong ID is not an inactive grant: say which, so the caller corrects the ID instead of investigating access.
+    if (!employee) throw new AccessError(404, "No employee has this ID.");
     if (!ready(employee)) throw new AccessError(409, "This employee's grant is inactive.");
     return employee;
   }
