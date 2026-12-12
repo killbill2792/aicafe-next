@@ -17963,6 +17963,183 @@
           "after": "bd7f9e2d6bf63a1eaf13f5d464b1c0f282aaf05ac318430b322b2067098c2658"
         }
       ]
+    },
+    {
+      "id": "toast-direct-read-notice-dec13",
+      "title": "Large Toast results state at their start that a direct read is partial",
+      "owner": "business",
+      "necessity": "Live Dec 12: with a description sentence asking for code (#111), Leo still read the same cut order pages up to five times (615k input tokens). Measured Dec 13: a 50-order page is ~530,000 characters, so no page size fits a direct read; a 50-order cap tried live still returned cut pages.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Per-tool allowed_callers ['programmatic'] (Programmatic Tool Calling)",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling",
+          "result": "Responses API only; the Agents API leaves the direct-or-code choice to the model, so the fact goes where the model reads it."
+        },
+        {
+          "name": "Toast ordersBulk pageSize",
+          "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
+          "result": "Rejected after a live test: orders are ~10,000 characters each, so even 50 per page is cut; page size stays the provider's."
+        }
+      ],
+      "ownership": "Business MCP Toast read results and paged tool descriptions.",
+      "replacementImpact": "Replaces the #111 description sentence with a directRead field placed first in Toast results over 60,000 characters; no payload, pagination, authorization or transport change.",
+      "authorization": "Owner's Dec 13 request to fix the repeated Toast page reads at the root, reusing existing paths.",
+      "evidence": [
+        {
+          "path": "docs/toast-live-pagination-investigation.md",
+          "observation": "Dec 13: 50-order pages 527,877-570,480 characters; orders 6,033-24,524."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "9b43e90e5b6da24ba859ea312eb2c802d26304159beefbda4ecd74aeb7df054b",
+          "after": "eb1d171acb4426ad75a0774a8ce6b7f81b0fa90e25a74ad155cb52a91b0b879f"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec13-directread",
+      "title": "Direct-read notice in large Toast results: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "36ef97eafc4a41d3943b6d5a8d2afa123e765037e46d3cee1fad953e540f1431",
+          "after": "44ad06e2ac8304cb5f6b03b8565d2b750aa99438b51d1e5dc9ccb4ef6b28c221"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-toast-live-pagination-investigation-md-architecture-proposal-dec13-directread",
+      "title": "Direct-read notice in large Toast results: docs/toast-live-pagination-investigation.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "docs/toast-live-pagination-investigation.md",
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/toast-live-pagination-investigation.md",
+          "before": "bcef0c6861952b8e87f0a6de58d19e6b425f69866c05a884d4e40cb9dde30315",
+          "after": "5a4026d47d68fda9d951d67d88aade04283daa6ff2ac691842d94c52e5251658"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "36ef97eafc4a41d3943b6d5a8d2afa123e765037e46d3cee1fad953e540f1431",
+          "after": "44ad06e2ac8304cb5f6b03b8565d2b750aa99438b51d1e5dc9ccb4ef6b28c221"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-toast-live-pagination-investigation-md-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: docs/toast-live-pagination-investigation.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "docs/toast-live-pagination-investigation.md",
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/toast-live-pagination-investigation.md",
+          "before": "bcef0c6861952b8e87f0a6de58d19e6b425f69866c05a884d4e40cb9dde30315",
+          "after": "5a4026d47d68fda9d951d67d88aade04283daa6ff2ac691842d94c52e5251658"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: src/integration/business-mcp.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "3c2f6499af5185aeeaa11df129753e5bf54c7a7e40989ca8962396c86b086a96",
+          "after": "5324f6ab0a4e6746fe17ddef15949c5713d02f49fb33057388d2fcb4c63da9d2"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "a10cfb821d55e3155eac5352b8cfee3900e5b7a68649471198e8d96f05bed702",
+          "after": "76b2bc7da8d5c0352dff99cb7397dc48aa612b9fb45f35061d034ef9a44cb8b8"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-pos-toast-live-read-server-ts-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: src/integration/pos/toast/live-read.server.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/integration/pos/toast/live-read.server.ts",
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "f6c04f29428f0f8b024ca257be764d6e51cc2ee2dba03ff3b2b64ef6cfd30afb",
+          "after": "ee8b39ddfc465343ec4a5b0462de7d604978a4a48d2062a721d1e2bba2c97605"
+        }
+      ]
     }
   ]
 }

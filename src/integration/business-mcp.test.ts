@@ -55,10 +55,8 @@ describe("business MCP over the official HTTP transport", () => {
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
       // A reply returns to the sender on its own; the sender is told so and schedules no check for it.
       expect(listed.find(({ name }) => name === "message_coworker")!.description).toContain("needs no scheduled check");
-      // A direct result keeps only its start and end; paged Toast reads say so, so totals come from a program.
-      const orders = listed.find(({ name }) => name === "toast_orders_v2_ordersbulk")!.description!;
-      expect(orders).toContain("read the pages from a program");
-      expect(listed.find(({ name }) => name === "toast_restaurants_v1_restaurants")?.description ?? "").not.toContain("read the pages from a program");
+      // The partial-read notice lives in large results themselves, not in tool descriptions.
+      expect(listed.find(({ name }) => name === "toast_orders_v2_ordersbulk")!.description!).not.toContain("read the pages from a program");
       await expect(client.callTool({
         name: "query_business", arguments: { sql: "select * from restricted_replica_fixture" },
       })).rejects.toThrow(/Tool query_business not found/);
@@ -343,7 +341,9 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   rotateOnRead=true;
   expect(await callToast(alderTools,orderOperation,order)).toEqual({error:expect.stringContaining("authorization_changed")});
   expect(providerRequests.slice(3)).toEqual([path]);
-  expect(await callToast(alderTools,orderOperation,order)).toMatchObject({source:"Live Toast API"});
+  const orderDetail=await callToast(alderTools,orderOperation,order);
+  expect(orderDetail).toMatchObject({source:"Live Toast API"});
+  expect(orderDetail).not.toHaveProperty("directRead");
 
   const bulkInput:ToastLiveInput={
     restaurantId,query:{businessDate:"20261201",page:"1",pageSize:"100"},
@@ -353,6 +353,9 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   const bulkFirst=JSON.parse(bulkFirstWire.content[0].text) as {
     nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
   };
+  // A page larger than a direct call shows says so first, where a direct read still sees it.
+  expect(Object.keys(bulkFirst)[0]).toBe("directRead");
+  expect((bulkFirst as unknown as {directRead:string}).directRead).toMatch(/^This result is \d+ characters\..*reading the pages from a program\.$/);
   expect(bulkFirst).toMatchObject({
     nextPageQuery:{businessDate:"20261201",page:"2",pageSize:"100"},
     nextPageToken:null,hasMore:true,
