@@ -17346,6 +17346,46 @@
           "after": "76b2bc7da8d5c0352dff99cb7397dc48aa612b9fb45f35061d034ef9a44cb8b8"
         }
       ]
+    },
+    {
+      "id": "nm-src-presentation-rich-test-tsx-artifact-dec12-cardmd",
+      "title": "Card Markdown rendered with the conversation renderer: src/presentation/rich.test.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Uses the generative UI library's documented Markdown override point with the app's existing conversation Markdown renderer; no new component, schema, dependency or runtime path.",
+      "evidence": [
+        {
+          "path": "src/presentation/rich.test.tsx",
+          "observation": "Live Dec 12: Alex's and Leo's cards showed **Caption** and **Cash control:** as raw text; the library renders Markdown as-is unless overridden."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "ef5c34fcfe40bcf6a5696517c011099020a04af2f110a7861688fd468317f743",
+          "after": "b0e59d0d372d9a7962f584583e3392d1f71f613d36f78276d2579736307e1cba"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-rich-tsx-artifact-dec12-cardmd",
+      "title": "Card Markdown rendered with the conversation renderer: src/presentation/rich.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Uses the generative UI library's documented Markdown override point with the app's existing conversation Markdown renderer; no new component, schema, dependency or runtime path.",
+      "evidence": [
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Live Dec 12: Alex's and Leo's cards showed **Caption** and **Cash control:** as raw text; the library renders Markdown as-is unless overridden."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "ce3348b30af2f582ef4b2eeda3123fef79615012fbb6a34d986af35939baa6e3",
+          "after": "13d70aa261dcdd910a3faa9e7a6514c768af6ca9febbb3d2d92617a759105155"
+        }
+      ]
     }
   ]
 }
