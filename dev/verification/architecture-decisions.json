@@ -18352,7 +18352,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "a0fc5a16ed4fe2cef06c12765ed032f56af9057c3cca9c841ce826793a53b9dd",
-          "after": "0fd7a5ceccadd7b0e3b2735f5b25265d53a3aa792d084e20c5673440408be759"
+          "after": "caed207f0fcafd4203bb09049e6f03d5e2c142721406207ddf55f19c156e6616"
         }
       ]
     },
@@ -18392,7 +18392,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "2f2d47984f060f1dfcad05013dc801a8e90fee15764c19defe1b93e2e3ccedcc",
-          "after": "43d9a8d5050e2bab260af98a069bde7285bcf8cb4eddf3c354c49b7c94a60cde"
+          "after": "4fef3d30dd084f3c7e19e796c58bbcd6d28fac029f568da26952defec7206d88"
         }
       ]
     },
@@ -18412,7 +18412,7 @@
         {
           "id": "artifact:src/presentation/staff.tsx",
           "before": null,
-          "after": "0421bc733fd3c60fe6e0928fd6181f4e96635932164d08b5358a6766ddc07375"
+          "after": "f3782a2a6bbefc0ff94aa9e98f2416f9ac189b6c1139c83b8ac18a79d75ea91c"
         }
       ]
     },
@@ -18532,7 +18532,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "9be75719c3ca824adf84e7a88e8d79b50002d6f088a29ca0ea68f17830f9807d",
-          "after": "2364766febc168365d5739b8727a0899d7b9d246063158fb6f5c1cb7ed5a09af"
+          "after": "1dca5fae2ec1a731d70300a898633a650d4e5b1e2981b1c4f06f7306973278d0"
         }
       ]
     }

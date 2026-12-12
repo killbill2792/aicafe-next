@@ -814,7 +814,8 @@ fieldset.plain:disabled{opacity:.6}
 .staff-msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink, #fff); white-space: pre-wrap; }
 .staff-empty, .staff-typing { color: var(--muted); font-size: 14px; }
 .staff-compose { display: flex; gap: 8px; align-items: flex-end; padding: 12px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
-.staff-compose textarea { flex: 1; resize: none; }
+.staff-compose textarea { flex: 1 1 0; min-width: 0; resize: none; }
+.staff-compose .form-error { flex-basis: 100%; }
 .staff-section { margin-top: 28px; }
 .staff-invite { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .staff-invite .input { flex: 1; min-width: 160px; }
