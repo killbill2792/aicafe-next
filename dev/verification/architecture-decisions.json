@@ -17386,6 +17386,46 @@
           "after": "13d70aa261dcdd910a3faa9e7a6514c768af6ca9febbb3d2d92617a759105155"
         }
       ]
+    },
+    {
+      "id": "nm-docs-product-outcomes-strategy-md-architecture-proposal-dec12-strategy",
+      "title": "Product outcomes strategy draft: docs/product-outcomes-strategy.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Proposal document for owner review; changes no runtime path, dependency, authority, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "docs/product-outcomes-strategy.md",
+          "observation": "Status line marks it a proposal; nothing in it is built."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/product-outcomes-strategy.md",
+          "before": null,
+          "after": "0ea91425b622c005dc795e464646bd27a63042b58910d5f7622516abd6cda2b4"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-product-outcomes-strategy-md-artifact-dec12-strategy",
+      "title": "Product outcomes strategy draft: docs/product-outcomes-strategy.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Proposal document for owner review; changes no runtime path, dependency, authority, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "docs/product-outcomes-strategy.md",
+          "observation": "Status line marks it a proposal; nothing in it is built."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/product-outcomes-strategy.md",
+          "before": null,
+          "after": "0ea91425b622c005dc795e464646bd27a63042b58910d5f7622516abd6cda2b4"
+        }
+      ]
     }
   ]
 }
