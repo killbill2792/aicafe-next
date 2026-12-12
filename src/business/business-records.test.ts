@@ -265,7 +265,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         const turnsMatch = /^\/v1\/agents\/sessions\/([^/]+)\/turns$/.exec(path);
         if (method === "GET" && turnsMatch) return Response.json({ data: finishedRuns.has(turnsMatch[1]) ? [{ id: "turn-" + turnsMatch[1], status: "completed" }] : [], has_more: false });
-        const invocationsMatch = /^\/v1\/agents\/automations\/(standing-\d+)\/invocations$/.exec(path);
+        const invocationsMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|followup))\/invocations$/.exec(path);
         if (method === "GET" && invocationsMatch) return Response.json({ data: deliveredTo.has(invocationsMatch[1]) ? [{ id: "delivery-" + invocationsMatch[1],
           automation_id: invocationsMatch[1], status: "completed", created_at: 1796518800, scheduled_at: 1796518800, session_id: deliveredTo.get(invocationsMatch[1]), source: { type: "automation" } }] : [], has_more: false });
         const routine = () => ({
@@ -289,11 +289,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           standing.set(auto.id, auto);
           return Response.json(auto);
         }
-        const standingMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|leftover))(?:\/(pause|resume))?$/.exec(path);
+        const standingMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|leftover|followup))(?:\/(pause|resume))?$/.exec(path);
         if (standingMatch) {
           const auto = standing.get(standingMatch[1]);
           if (!auto) return Response.json({error:{message:"not found"}},{status:404});
           if (method === "POST" && standingMatch[2]) auto.status = standingMatch[2] === "pause" ? "paused" : "active";
+          // As OpenAI does: a one-time routine that already ran cannot be updated.
+          if (method === "POST" && !standingMatch[2] && auto.status === "completed")
+            return Response.json({error:{message:"The one-time scheduled invocation already exists; create another automation",type:"conflict_error"}},{status:409});
           if (method === "POST" && !standingMatch[2]) Object.assign(auto, body);
           if (method === "DELETE") { standing.delete(auto.id); return Response.json({ id: auto.id, deleted: true }); }
           return Response.json(auto);
@@ -514,7 +517,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions).toHaveLength(beforeDelegationTransition + 1);
     // Each finished run hands over to a fresh idle session; the routines move with it.
     const run = successor.id;
-    const runRoutines = [...standing.values()].filter(auto => auto.target.session_id === run);
+    // A one-time follow-up that already ran stays with the finished run.
+    standing.set("standing-followup", { id: "standing-followup", name: "One-time follow-up", status: "completed", type: "once", expression: "2026-12-12T16:00:00Z", timezone: "UTC",
+      target: { type: "existing_session", session_id: run, instructions: "Recheck" }, metadata: {} });
+    const runRoutines = [...standing.values()].filter(auto => auto.target.session_id === run && auto.status !== "completed");
     await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
     expect(sessions).toHaveLength(beforeDelegationTransition + 1); // nothing has run yet
     finishedRuns.add(run);
@@ -526,14 +532,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(inputs.get(fresh.id)).toBeUndefined(); // created idle: no turn until the next job
     expect([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => auto.id).sort())
       .toEqual(runRoutines.map(auto => auto.id).sort());
-    expect([...standing.values()].some(auto => auto.target.session_id === run)).toBe(false);
+    expect([...standing.values()].filter(auto => auto.target.session_id === run).map(auto => auto.id)).toEqual(["standing-followup"]);
     expect([...standing.values()].filter(auto => auto.name === "Standing responsibilities" && auto.target.session_id === fresh.id)
       .map(auto => auto.target.instructions)).toEqual([expect.stringMatching(/asked of the owner once/)]);
     expect(sessions.find(s => s.id === run)!.metadata.title).toBe("Standing responsibilities");
     // Activation keeps the moved standing routines: no duplicate, no recreation.
-    const routineCount = standing.size;
+    // (Activation's existing cleanup deletes the used-up one-time routine left on the finished run.)
+    const live = () => [...standing.values()].filter(auto => auto.status !== "completed").map(auto => auto.id).sort();
+    const routinesBefore = live();
     expect((await workforce.changeState(principal, ids[1], "active")).work_session_id).toBe(fresh.id);
-    expect(standing.size).toBe(routineCount);
+    expect(live()).toEqual(routinesBefore);
     // A repeated idle event from the finished run changes nothing more.
     await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
     expect(sessions).toHaveLength(beforeDelegationTransition + 2);

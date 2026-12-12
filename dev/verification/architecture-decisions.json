@@ -16982,6 +16982,46 @@
           "after": "035961da8fa4342b809164048f07535cbb2599e327ece9071b671f8879138af9"
         }
       ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec12-onetime",
+      "title": "Fix for the per-run work session handover: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Production fix: the per-run handover leaves a one-time routine that already ran (status completed) on the finished run, because OpenAI answers 409 to updating it; test fixture reproduces that refusal; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Reproduced live: automations.update on a completed one-time routine returned 409 'The one-time scheduled invocation already exists'; a paused routine moved."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "c2d25abf47490138ff49ee39ab4239fdb895642f5925e073f7e22b40481afa9f",
+          "after": "7a7a7bc3b453940b92859864c92e87497881aa4b9cf9fb9d7e93c1fc96460353"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec12-onetime",
+      "title": "Fix for the per-run work session handover: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Production fix: the per-run handover leaves a one-time routine that already ran (status completed) on the finished run, because OpenAI answers 409 to updating it; test fixture reproduces that refusal; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Reproduced live: automations.update on a completed one-time routine returned 409 'The one-time scheduled invocation already exists'; a paused routine moved."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "a61e96107fa312f2d07dbb27d004f0f0f9575f55c0d64f3a94b1c7049de544d4",
+          "after": "fdd252659069f6792af015744c4174ae97bb01cb1b567d6f22b23767a0333315"
+        }
+      ]
     }
   ]
 }
