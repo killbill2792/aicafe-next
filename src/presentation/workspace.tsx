@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffScreen, useStaffCheck } from "./staff";
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant-ui/elements/canvas-split";
@@ -54,8 +55,16 @@ function useTheme(): [Theme, (t: Theme) => void] {
 /** The owner experience: sign-in, then the conversational workspace. */
 export function Workspace({ session, auth }: { session: OwnerSession; auth: AuthActions }) {
   const themeState = useTheme();
-  if (session.status === "signed-in") return <WorkspaceProvider account={session.account}><Shell themeState={themeState} /></WorkspaceProvider>;
+  if (session.status === "signed-in") return <SignedIn account={session.account} themeState={themeState} />;
   return <SignIn session={session} auth={auth} />;
+}
+
+/** Staff accounts get the staff screen; owners get the workspace. */
+function SignedIn({ account, themeState }: { account: Account; themeState: ReturnType<typeof useTheme> }) {
+  const staff = useStaffCheck(account);
+  if (!staff.checked) return <main className="auth-screen"><div className="skeleton" style={{ height: 140, width: 320 }} /></main>;
+  if (staff.chat) return <StaffScreen account={account} initial={staff.chat} />;
+  return <WorkspaceProvider account={account}><Shell themeState={themeState} /></WorkspaceProvider>;
 }
 
 function SignIn({ session, auth }: { session: OwnerSession; auth: AuthActions }) {

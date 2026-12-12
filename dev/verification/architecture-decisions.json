@@ -18140,6 +18140,401 @@
           "after": "ee8b39ddfc465343ec4a5b0462de7d604978a4a48d2062a721d1e2bba2c97605"
         }
       ]
+    },
+    {
+      "id": "staff-screen-dec13",
+      "title": "Staff screen: staff sign in and chat with the general manager in one ordinary owner conversation",
+      "owner": "application",
+      "necessity": "The owner asked (Dec 12-13) for a minimal staff screen: staff talk only with the general manager, the owner sees the same chat, and no new engine or extra token use. Employees had no way to reach staff.",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "managed-sessions-and-history",
+        "conversation-presentation",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Supabase Auth invite by email",
+          "reference": "https://supabase.com/docs/reference/javascript/auth-admin-inviteuserbyemail",
+          "result": "Used for staff accounts; a staff membership role scopes them."
+        },
+        {
+          "name": "Existing OpenAI Agents conversation sessions",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Used: a staff member's messages run as an ordinary conversation with the general manager under the owner's delegation; history, sending and the owner's chat list are reused unchanged."
+        }
+      ],
+      "ownership": "Staff route (/api/staff), owner staff list (/api/workforce/staff), staff membership role, delegate function and staff-to-conversation mapping.",
+      "replacementImpact": "Additive: a staff role, one mapping table, one security-definer lookup, two small routes and a minimal page; no change to owner flows, sessions, tools or tokens.",
+      "authorization": "Owner's Dec 13 request to build the minimal staff screen reusing existing paths.",
+      "evidence": [
+        {
+          "path": "src/application/staff-http.test.ts",
+          "observation": "Non-staff refused; first message creates the one GM conversation; later messages continue it."
+        }
+      ],
+      "changes": [
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "7e63d08a18505f50e55aba8bb3b4d22a778aa33cb65a751dca0cc6ab2639c480",
+          "after": "1c0c0f8d38c082636343d5c3218b45068cec48270a029a63ef9a889f3c36f056"
+        },
+        {
+          "id": "endpoint:app/api/staff/route.ts",
+          "before": null,
+          "after": "563884e930e3e30d57109ff9ea6b9e73d71f8b147044e15bf7b6792d556575e0"
+        },
+        {
+          "id": "external-interface:application:@supabase/supabase-js",
+          "before": "01568a440af7ebc9dfabaf28690622170804072e4f810f3c7ed3eaa1b7b7edd4",
+          "after": "12f8a32d5e7bbcf77d0add7bf9303533cb30a24536de699e8e36a0647c0f112b"
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "5662e190cda9309e9535a62ad7a6a7175d6fbf9e04a7556b36a4ff9f4ab97be8",
+          "after": "1fb08cf7f9d08f76445acd4770f089e418b60e53cf8a479483cea54b905d4369"
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "836eaddfe090ea481446adf9bd99b8526043c66b470cfc44758b317a37c769b6",
+          "after": "5dccf272cb47c976edbf18b7b378d0971e84a390badfd1d49f35831a7100bab7"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "0eeb8915a2f21bf4a76af9f9756880e7c0acf884007785f71129f9cda2181ce2",
+          "after": "605348288240544643473bf16f88b6d41de72139e097e52b1d2e76504a29f018"
+        },
+        {
+          "id": "native-capability-candidate:src/application/staff-http.ts",
+          "before": null,
+          "after": "2ad1140f38e647ff7bcc2184ded55eff68c4fd85dfaaf833af15e5cdf26f1e47"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "0a1518d35162d2fd08caf5b6036e75f0f952ca2b113ae1bce3a2e73d431d65d8",
+          "after": "5f3619a66238e4cba6daf1c338ede3ca4b492b03f6e6c62285b6210d87c8d99d"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "eb3324cac8e70c9e2248e12181498fd3913cc09fd2b781aa856346e0d6bdd356",
+          "after": "7b19f26cab75e56920cc3283d6e5d7ba2ac950ef4fa2c5cee0dd4cb1b170e842"
+        },
+        {
+          "id": "runtime-env:application:NEXT_PUBLIC_SUPABASE_URL",
+          "before": "c5386a81d65e2938740bb212c503dfe513d2ec638139a584ac8c67e276958097",
+          "after": "16c1517658dd053ad1ff9b1b8b38fb2d31b309d276dd03edb5d3e65347116804"
+        },
+        {
+          "id": "runtime-env:application:SUPABASE_SERVICE_ROLE",
+          "before": null,
+          "after": "726e369504bf7bea80ce529fbe06def512a82f30533773af924ae5c91753f6ad"
+        },
+        {
+          "id": "transport:src/application/staff-http.test.ts",
+          "before": null,
+          "after": "46c13524b2d5e079beb9ff7d16d069e7fb35011da60c969cacbd5dcf7b94e4bc"
+        },
+        {
+          "id": "transport:src/application/staff-http.ts",
+          "before": null,
+          "after": "43fea168a0e11fb876905d11656f521308bb859404eb8ab0f7f3b8184545afe4"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "7c45fe6a31382f8c73dc1730e535ed8fefa79773604153b3b8c7b80c85b581c3",
+          "after": "3cc81db9e3f4f4b7dc2334cfb87c6b3cc0ea88ba31a449d178582ae892847a69"
+        },
+        {
+          "id": "transport:src/presentation/staff.tsx",
+          "before": null,
+          "after": "ebb8d650082792789c4820c035a3c63a42c1db70ce97baf099e067ea503c8436"
+        },
+        {
+          "id": "wire-format:src/presentation/staff.tsx",
+          "before": null,
+          "after": "03da34350eae3f70ece85d094a8dd12bd066aba3d96d8d80c3dd94a80ccb9d82"
+        }
+      ]
+    },
+    {
+      "id": "nm-app-api-staff-route-ts-artifact-dec13-staff",
+      "title": "Staff screen: app/api/staff/route.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "app/api/staff/route.ts",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/api/staff/route.ts",
+          "before": null,
+          "after": "91ce97d4f939d8de7873a30e3beaf841b1ed6ff3c3eb87c71f566a4056a67220"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-staff-http-test-ts-artifact-dec13-staff",
+      "title": "Staff screen: src/application/staff-http.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/application/staff-http.test.ts",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/staff-http.test.ts",
+          "before": null,
+          "after": "1e8ffcc238ad97d3d86b0789b7fd40107ae0308c6f1ae30cd4157ac6dd3bebd8"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-staff-http-ts-artifact-dec13-staff",
+      "title": "Staff screen: src/application/staff-http.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/application/staff-http.ts",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/staff-http.ts",
+          "before": null,
+          "after": "ccdf4ae8f730f2dc46acf1a663b98f0701822821625d516cca0670a927cb9111"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-http-ts-artifact-dec13-staff",
+      "title": "Staff screen: src/application/workforce-http.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "f55ab22baae146515e1a6e0eaf65fa0cecf67c2dde8850101022f8b6b9baf1a3",
+          "after": "78a100ca62be8e634062ab8edb133e34674682a43f8fe3d2fa27c4723672ce47"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec13-staff",
+      "title": "Staff screen: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "a0fc5a16ed4fe2cef06c12765ed032f56af9057c3cca9c841ce826793a53b9dd",
+          "after": "0fd7a5ceccadd7b0e3b2735f5b25265d53a3aa792d084e20c5673440408be759"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-workforce-store-ts-artifact-dec13-staff",
+      "title": "Staff screen: src/business/workforce-store.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "b9bf662870a6517f24758991dc5f540e6b92e8946e9f220f8c5dbc113ec4dbf6",
+          "after": "419b2977fb77b299b93a2610a077ca138e6837bc9d0099d34719d23e833c1ec8"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-design-system-css-artifact-dec13-staff",
+      "title": "Staff screen: src/presentation/design/system.css",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "2f2d47984f060f1dfcad05013dc801a8e90fee15764c19defe1b93e2e3ccedcc",
+          "after": "43d9a8d5050e2bab260af98a069bde7285bcf8cb4eddf3c354c49b7c94a60cde"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-staff-tsx-artifact-dec13-staff",
+      "title": "Staff screen: src/presentation/staff.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/presentation/staff.tsx",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/staff.tsx",
+          "before": null,
+          "after": "0421bc733fd3c60fe6e0928fd6181f4e96635932164d08b5358a6766ddc07375"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-team-tsx-artifact-dec13-staff",
+      "title": "Staff screen: src/presentation/team.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "7305eadb918e0e4f10c785e1591aa310688f94fcecd8611e7bb8529d351b6e7f",
+          "after": "734cf42bc4ac1d8de96ada012847d552c6e2aae7764f6b4ef37bcd983ffd85c9"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-workspace-tsx-artifact-dec13-staff",
+      "title": "Staff screen: src/presentation/workspace.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/presentation/workspace.tsx",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "844619954f97b5f57476b82bad2c5bc708b99eb99878ec215a8682767078ca24",
+          "after": "cae816c03ce969c7845315e61beb91755a2b3b9604fed2f9e516971982f78b36"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261214000000_staff_screen-sql-artifact-dec13-staff",
+      "title": "Staff screen: supabase/migrations/20261214000000_staff_screen.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261214000000_staff_screen.sql",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261214000000_staff_screen.sql",
+          "before": null,
+          "after": "50b2bbd4360c0e2008dd6a3b757a120f5ca5714fa43bd295196c2f591350fbb9"
+        }
+      ]
+    },
+    {
+      "id": "nm-app-api-staff-route-ts-framework-entrypoint-dec13-staff",
+      "title": "Staff screen: app/api/staff/route.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "app/api/staff/route.ts",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "framework-entrypoint:app/api/staff/route.ts",
+          "before": null,
+          "after": "fde6acab6b7bab779088093f7d080e9fa13a573b58d4dc30ed916c5f4026e334"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261214000000_staff_screen-sql-service-or-data-config-dec13-staff",
+      "title": "Staff screen: supabase/migrations/20261214000000_staff_screen.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261214000000_staff_screen.sql",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "service-or-data-config:supabase/migrations/20261214000000_staff_screen.sql",
+          "before": null,
+          "after": "50b2bbd4360c0e2008dd6a3b757a120f5ca5714fa43bd295196c2f591350fbb9"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-design-system-css-unclassified-artifact-dec13-staff",
+      "title": "Staff screen: src/presentation/design/system.css",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Supports the recorded material decision staff-screen-dec13; no further dependency, authority, service, protocol or contract change.",
+      "evidence": [
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Owner request Dec 13 for a minimal staff screen."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "9be75719c3ca824adf84e7a88e8d79b50002d6f088a29ca0ea68f17830f9807d",
+          "after": "2364766febc168365d5739b8727a0899d7b9d246063158fb6f5c1cb7ed5a09af"
+        }
+      ]
     }
   ]
 }

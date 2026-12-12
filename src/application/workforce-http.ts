@@ -3,6 +3,7 @@ import { routine } from "./routines";
 import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-mcp";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
+import { ownerStaffRequest } from "./staff-http";
 import { AccessError, employeeDisplay, type Workforce } from "./workforce";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation, HostedInputFile } from "../ai/managed-agents";
@@ -132,6 +133,7 @@ export async function workforceRequest(request: Request, path: string[]) {
         return json(employeeSummary(await workforce.provision(owner, id, requestProfile)), 201);
       }
     }
+    if (id === "staff" && !child) return await ownerStaffRequest(request, owner, operation);
     if (id === "initialize" && !operation && request.method === "POST") {
       await workforce.initializeStarterWorkforce(owner);
       return new Response(null, { status: 204, headers: noCache });

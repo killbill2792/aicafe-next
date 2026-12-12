@@ -191,6 +191,11 @@ const threadSummary = (session: AgentSession, employee: Employee): ConversationT
 // Stable RFC 9562 UUIDv5 for persisted identity/receipt keys, never authentication.
 // Preserve the exact historical namespace bytes and UTF-8 name; changing the
 // UUID version or input could duplicate employees, credentials or routines.
+/** The general manager every staff member talks with (the starter roster's first employee). */
+export function generalManagerId(owner: Owner) {
+  return starterId(owner, "general_manager");
+}
+
 function starterId(owner: Owner, key: string) {
   return uuidv5(`aicafe:starter:${owner.userId.toLowerCase()}:${key}`, Buffer.from(owner.businessId.replaceAll("-", ""), "hex"));
 }
