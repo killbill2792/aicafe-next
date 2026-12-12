@@ -17965,10 +17965,10 @@
       ]
     },
     {
-      "id": "orders-page-direct-read-dec13",
-      "title": "Toast order pages hold at most 50 orders so a direct read arrives whole",
+      "id": "toast-direct-read-notice-dec13",
+      "title": "Large Toast results state at their start that a direct read is partial",
       "owner": "business",
-      "necessity": "Live Dec 12: with a description asking for code, Leo still read Dec 10's first ordersBulk page directly five times and the second three times (615k input tokens), because each direct read of a 100-order page is cut at about 65k characters. The description-only fix (#111) did not change the model's choice.",
+      "necessity": "Live Dec 12: with a description sentence asking for code (#111), Leo still read the same cut order pages up to five times (615k input tokens). Measured Dec 13: a 50-order page is ~530,000 characters, so no page size fits a direct read; a 50-order cap tried live still returned cut pages.",
       "capabilities": [
         "business-mcp"
       ],
@@ -17976,188 +17976,168 @@
         {
           "name": "Per-tool allowed_callers ['programmatic'] (Programmatic Tool Calling)",
           "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling",
-          "result": "Responses API only; the Agents API leaves the direct-or-code choice to the model, so direct reads must be complete on their own."
+          "result": "Responses API only; the Agents API leaves the direct-or-code choice to the model, so the fact goes where the model reads it."
         },
         {
-          "name": "Toast ordersBulk pageSize parameter",
+          "name": "Toast ordersBulk pageSize",
           "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
-          "result": "Used: the provider's own pageSize (1-100) is capped at 50 and defaulted to 50; Link rel=next keeps it, so the single native continuation path is unchanged."
+          "result": "Rejected after a live test: orders are ~10,000 characters each, so even 50 per page is cut; page size stays the provider's."
         }
       ],
-      "ownership": "Business MCP Toast ordersBulk request parameters and paged tool descriptions.",
-      "replacementImpact": "Replaces the #111 partial-read sentence on ordersBulk (kept for token-paged tools whose page size is provider-fixed); page size over 50 is refused with a clear message; no payload, authorization or transport change.",
+      "ownership": "Business MCP Toast read results and paged tool descriptions.",
+      "replacementImpact": "Replaces the #111 description sentence with a directRead field placed first in Toast results over 60,000 characters; no payload, pagination, authorization or transport change.",
       "authorization": "Owner's Dec 13 request to fix the repeated Toast page reads at the root, reusing existing paths.",
       "evidence": [
         {
           "path": "docs/toast-live-pagination-investigation.md",
-          "observation": "Dec 13 correction: real orders about 800 characters each; 50 per page about 40k characters."
+          "observation": "Dec 13: 50-order pages 527,877-570,480 characters; orders 6,033-24,524."
         }
       ],
       "changes": [
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "9b43e90e5b6da24ba859ea312eb2c802d26304159beefbda4ecd74aeb7df054b",
-          "after": "f99ad1a9e3b51570b9c3f3f14c2d6f75dadd30892eb9d37ac36187a32721b24d"
+          "after": "eb1d171acb4426ad75a0774a8ce6b7f81b0fa90e25a74ad155cb52a91b0b879f"
         }
       ]
     },
     {
-      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec13-orderpage",
-      "title": "Order pages sized for direct reads: docs/issue-21-token-usage-findings-dec8.md",
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec13-directread",
+      "title": "Direct-read notice in large Toast results: docs/issue-21-token-usage-findings-dec8.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Supports the recorded material decision orders-page-direct-read-dec13 (ordersBulk pageSize capped at 50, docs and tests aligned); no further dependency, authority, service, protocol or contract change.",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
       "evidence": [
         {
           "path": "docs/issue-21-token-usage-findings-dec8.md",
-          "observation": "Live Dec 12: repeated direct reads of cut 100-order pages."
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
           "before": "36ef97eafc4a41d3943b6d5a8d2afa123e765037e46d3cee1fad953e540f1431",
-          "after": "e5f5c37f2691348f988c897a5e0d5307aabedbecd689ab59beff3e39e6eb98fa"
+          "after": "44ad06e2ac8304cb5f6b03b8565d2b750aa99438b51d1e5dc9ccb4ef6b28c221"
         }
       ]
     },
     {
-      "id": "nm-docs-toast-live-pagination-investigation-md-architecture-proposal-dec13-orderpage",
-      "title": "Order pages sized for direct reads: docs/toast-live-pagination-investigation.md",
+      "id": "nm-docs-toast-live-pagination-investigation-md-architecture-proposal-dec13-directread",
+      "title": "Direct-read notice in large Toast results: docs/toast-live-pagination-investigation.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Supports the recorded material decision orders-page-direct-read-dec13 (ordersBulk pageSize capped at 50, docs and tests aligned); no further dependency, authority, service, protocol or contract change.",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
       "evidence": [
         {
           "path": "docs/toast-live-pagination-investigation.md",
-          "observation": "Live Dec 12: repeated direct reads of cut 100-order pages."
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/toast-live-pagination-investigation.md",
           "before": "bcef0c6861952b8e87f0a6de58d19e6b425f69866c05a884d4e40cb9dde30315",
-          "after": "a9426c2bd2a1462abbaefa2809c6b7a4cac4b814eaaa1b0c81d8c0f177ee6171"
+          "after": "5a4026d47d68fda9d951d67d88aade04283daa6ff2ac691842d94c52e5251658"
         }
       ]
     },
     {
-      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec13-orderpage",
-      "title": "Order pages sized for direct reads: docs/issue-21-token-usage-findings-dec8.md",
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: docs/issue-21-token-usage-findings-dec8.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Supports the recorded material decision orders-page-direct-read-dec13 (ordersBulk pageSize capped at 50, docs and tests aligned); no further dependency, authority, service, protocol or contract change.",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
       "evidence": [
         {
           "path": "docs/issue-21-token-usage-findings-dec8.md",
-          "observation": "Live Dec 12: repeated direct reads of cut 100-order pages."
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
         }
       ],
       "changes": [
         {
           "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
           "before": "36ef97eafc4a41d3943b6d5a8d2afa123e765037e46d3cee1fad953e540f1431",
-          "after": "e5f5c37f2691348f988c897a5e0d5307aabedbecd689ab59beff3e39e6eb98fa"
+          "after": "44ad06e2ac8304cb5f6b03b8565d2b750aa99438b51d1e5dc9ccb4ef6b28c221"
         }
       ]
     },
     {
-      "id": "nm-docs-toast-live-pagination-investigation-md-artifact-dec13-orderpage",
-      "title": "Order pages sized for direct reads: docs/toast-live-pagination-investigation.md",
+      "id": "nm-docs-toast-live-pagination-investigation-md-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: docs/toast-live-pagination-investigation.md",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Supports the recorded material decision orders-page-direct-read-dec13 (ordersBulk pageSize capped at 50, docs and tests aligned); no further dependency, authority, service, protocol or contract change.",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
       "evidence": [
         {
           "path": "docs/toast-live-pagination-investigation.md",
-          "observation": "Live Dec 12: repeated direct reads of cut 100-order pages."
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
         }
       ],
       "changes": [
         {
           "id": "artifact:docs/toast-live-pagination-investigation.md",
           "before": "bcef0c6861952b8e87f0a6de58d19e6b425f69866c05a884d4e40cb9dde30315",
-          "after": "a9426c2bd2a1462abbaefa2809c6b7a4cac4b814eaaa1b0c81d8c0f177ee6171"
+          "after": "5a4026d47d68fda9d951d67d88aade04283daa6ff2ac691842d94c52e5251658"
         }
       ]
     },
     {
-      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec13-orderpage",
-      "title": "Order pages sized for direct reads: src/integration/business-mcp.test.ts",
+      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: src/integration/business-mcp.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Supports the recorded material decision orders-page-direct-read-dec13 (ordersBulk pageSize capped at 50, docs and tests aligned); no further dependency, authority, service, protocol or contract change.",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
       "evidence": [
         {
           "path": "src/integration/business-mcp.test.ts",
-          "observation": "Live Dec 12: repeated direct reads of cut 100-order pages."
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "3c2f6499af5185aeeaa11df129753e5bf54c7a7e40989ca8962396c86b086a96",
-          "after": "f5946bda40361c05cf19b5ed18aa0ba46e0ec7272c2e43f7acaac8bac346686b"
+          "after": "5324f6ab0a4e6746fe17ddef15949c5713d02f49fb33057388d2fcb4c63da9d2"
         }
       ]
     },
     {
-      "id": "nm-src-integration-business-mcp-ts-artifact-dec13-orderpage",
-      "title": "Order pages sized for direct reads: src/integration/business-mcp.ts",
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: src/integration/business-mcp.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Supports the recorded material decision orders-page-direct-read-dec13 (ordersBulk pageSize capped at 50, docs and tests aligned); no further dependency, authority, service, protocol or contract change.",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
       "evidence": [
         {
           "path": "src/integration/business-mcp.ts",
-          "observation": "Live Dec 12: repeated direct reads of cut 100-order pages."
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "a10cfb821d55e3155eac5352b8cfee3900e5b7a68649471198e8d96f05bed702",
-          "after": "79bf49f33b0cd071d78913d1ff50a8a06d7f9fd3589e66f655cf3fa06029888d"
+          "after": "76b2bc7da8d5c0352dff99cb7397dc48aa612b9fb45f35061d034ef9a44cb8b8"
         }
       ]
     },
     {
-      "id": "nm-src-integration-pos-toast-live-read-server-ts-artifact-dec13-orderpage",
-      "title": "Order pages sized for direct reads: src/integration/pos/toast/live-read.server.ts",
+      "id": "nm-src-integration-pos-toast-live-read-server-ts-artifact-dec13-directread",
+      "title": "Direct-read notice in large Toast results: src/integration/pos/toast/live-read.server.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Supports the recorded material decision orders-page-direct-read-dec13 (ordersBulk pageSize capped at 50, docs and tests aligned); no further dependency, authority, service, protocol or contract change.",
+      "rationale": "Supports the recorded material decision toast-direct-read-notice-dec13; docs and tests aligned; no further dependency, authority, service, protocol or contract change.",
       "evidence": [
         {
           "path": "src/integration/pos/toast/live-read.server.ts",
-          "observation": "Live Dec 12: repeated direct reads of cut 100-order pages."
+          "observation": "Live Dec 12-13: repeated direct reads of cut order pages."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/integration/pos/toast/live-read.server.ts",
           "before": "f6c04f29428f0f8b024ca257be764d6e51cc2ee2dba03ff3b2b64ef6cfd30afb",
-          "after": "2d5de609b7dcc38120ca97554d4028b34860bfc983d6540ee2da88c0da20b8f7"
-        }
-      ]
-    },
-    {
-      "id": "nm-src-integration-pos-toast-live-read-test-ts-artifact-dec13-orderpage",
-      "title": "Order pages sized for direct reads: src/integration/pos/toast/live-read.test.ts",
-      "owner": "development",
-      "disposition": "non-material",
-      "rationale": "Supports the recorded material decision orders-page-direct-read-dec13 (ordersBulk pageSize capped at 50, docs and tests aligned); no further dependency, authority, service, protocol or contract change.",
-      "evidence": [
-        {
-          "path": "src/integration/pos/toast/live-read.test.ts",
-          "observation": "Live Dec 12: repeated direct reads of cut 100-order pages."
-        }
-      ],
-      "changes": [
-        {
-          "id": "artifact:src/integration/pos/toast/live-read.test.ts",
-          "before": "f42fbfef6fadce0922a1b913dd8cccb693d44ad19e8c12f5226f104a490b79f8",
-          "after": "93dd8a64a79c7e5df7db6ce20b0cf92b9c20d884926ce332ae5a4ae4e2dcd1e5"
+          "after": "ee8b39ddfc465343ec4a5b0462de7d604978a4a48d2062a721d1e2bba2c97605"
         }
       ]
     }

@@ -22,10 +22,10 @@ function connectionPermissions(endpoint:string) {
 const kitchenQueryNames = new Set(["businessDate","startDate","endDate","modifiedStartDate","modifiedEndDate","page","pageSize","pageToken","lastModified","includeArchived","includeDeleted","includeMissedBreaks","timeEntryIds"]);
 
 
-// OpenAI shows a model only the start and end of a direct tool result over about 65,000 characters.
-// Real orders serialize to about 800 characters, so 50 orders keep each page whole when read directly
-// (docs/toast-live-pagination-investigation.md, Dec 12/13 evidence).
-export const ORDERS_PAGE_SIZE=50;
+// OpenAI shows a model only the start and end of a direct tool result over about 65,000 characters,
+// while code in a program receives it whole. Toast orders are ~10,000 characters each, so most order
+// pages exceed it; the result says so where the model reads it (docs/toast-live-pagination-investigation.md).
+const DIRECT_READ_LIMIT=60_000;
 
 // Provider request semantics transcribed from Toast's published operation
 // reference. Describes transport, not business calculations or agent workflow.
@@ -43,12 +43,6 @@ export function toastReadPath(operationName:string,input:ToastLiveInput) {
     path=path.replace(/\{[^}]+\}/,input.entityId);
   }else if(input.entityId)throw new ToolFailure("This Toast operation does not use an entity GUID.");
   if(path.includes("{"))throw new ToolFailure("The requested Toast operation is unavailable.");
-  if(operation.endpoint==="orders/v2/ordersBulk"){
-    const size=input.query?.pageSize;
-    if(size!==undefined&&Number(size)>ORDERS_PAGE_SIZE)
-      throw new ToolFailure("ordersBulk pageSize is at most "+ORDERS_PAGE_SIZE+" so each page arrives whole; omit it or follow nextPageQuery.");
-    if(size===undefined)input={...input,query:{...input.query,pageSize:String(ORDERS_PAGE_SIZE)}};
-  }
   const generated=TOAST_GENERATED_TOOLS[operation.endpoint];
   if(generated){
     const args:Record<string,unknown>={};
@@ -122,12 +116,16 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
         });
         if(before!==await client.assertSourceAccess(input.restaurantId,...permissions))
           throw new ToolFailure("The Toast connection authorization changed.");
-        return {source:"Live Toast API",operation:operation.endpoint,restaurantId:input.restaurantId,
+        const retained=retainProviderPayload(payload);
+        const size=JSON.stringify(retained).length;
+        return {...(size>DIRECT_READ_LIMIT?{directRead:"This result is "+size+" characters. A direct call shows only its first and last "+
+            "~32,000, so most records are missing from it. Count, total or list these records by reading the pages from a program."}:{}),
+          source:"Live Toast API",operation:operation.endpoint,restaurantId:input.restaurantId,
           retrievedAt:new Date().toISOString(),status:meta?.status,
           nextPageToken:meta?.nextPageToken??null,nextPageQuery:meta?.nextPageQuery??null,
           hasMore:Boolean(meta?.nextPageToken||meta?.nextPageQuery),
           paginationMode:operation.page?(operation.endpoint==="orders/v2/ordersBulk"?"fixed-page-link":"page-token"):null,
-          payload:retainProviderPayload(payload)};
+          payload:retained};
       }catch(error){
         if(error instanceof ToastApiError){
           if(error.category==="pagination_invalidated")

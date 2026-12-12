@@ -145,9 +145,8 @@ async function result(work: () => Promise<unknown>) {
 function toastResponseDescription(operation: ToastReadOperation) {
   const pagination = operation.page
     ? operation.endpoint === "orders/v2/ordersBulk"
-      ? " Pages hold at most 50 orders. Follow nextPageQuery from the provider Link rel=next response exactly; absence means terminal."
-      // Token pages have a provider-fixed size; OpenAI shows only the start and end of a direct result over ~65k characters.
-      : " Follow nextPageToken unchanged as pageToken (query.pageToken for Kitchen); absence means terminal. Toast-Next-Page-Token is the provider header. A large page shows only its start and end when read directly; to count or total records, read the pages from a program."
+      ? " Follow nextPageQuery from the provider Link rel=next response exactly; absence means terminal."
+      : " Follow nextPageToken unchanged as pageToken (query.pageToken for Kitchen); absence means terminal. Toast-Next-Page-Token is the provider header."
     : "";
   return " Original provider fields are returned under payload with native continuation metadata."+pagination+" Official Toast reference: "+operation.doc+".";
 }
