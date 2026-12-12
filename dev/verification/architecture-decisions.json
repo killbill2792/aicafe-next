@@ -18545,6 +18545,26 @@
           "after": "004b5a54ea706f1e17e744694d9abc8cba51ccca71f4c8201aae7ec755d5b2fb"
         }
       ]
+    },
+    {
+      "id": "nm-src-business-test-workforce-fixture-sql-artifact-dec13-staff",
+      "title": "Staff screen: test fixture memberships matches production",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "The test fixture's public.memberships gains the created_at column production already has, so the staff migration's owner ordering runs in CI as in production; no runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "src/business/test/workforce-fixture.sql",
+          "observation": "Production public.memberships has created_at timestamptz not null default now(); CI failed with 'column m.created_at does not exist'."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/test/workforce-fixture.sql",
+          "before": "a4de3c7b932b87e5584bb314ae8f55f18d4dbf97a0dceea1cc1083407f282673",
+          "after": "b5aaa0a60eabfbe0d07945cca64e2d94b8b4874b9ee8a5960cb2f32664d763ca"
+        }
+      ]
     }
   ]
 }
