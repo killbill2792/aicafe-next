@@ -53,6 +53,8 @@ describe("business MCP over the official HTTP transport", () => {
         "employee_profile", "message_coworker", "render_spec",
       ]));
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
+      // A reply returns to the sender on its own; the sender is told so and schedules no check for it.
+      expect(listed.find(({ name }) => name === "message_coworker")!.description).toContain("needs no scheduled check");
       await expect(client.callTool({
         name: "query_business", arguments: { sql: "select * from restricted_replica_fixture" },
       })).rejects.toThrow(/Tool query_business not found/);

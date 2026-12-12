@@ -53,6 +53,16 @@ Three live tests on Leo, Dec 12, settle the 65 KB question. Each was traced item
 - **No connector change for page size.** Shrinking pages would push every order through the model's context; code reading keeps raw orders out of it. Pagination stays the single native path.
 - **Leo's 1.33M run was detours, not pages.** 34 model steps: a colleague message to a mistyped employee ID failed with "This employee's grant is inactive" (now "No employee has this ID."), a busy lock answered "awaiting authorization" (fixed in #107), then four history searches, a routine list, a new recheck routine and an owner card. Each step re-reads the run's context (instructions, tools and earlier items).
 
+### Dec 12: what a relayed question costs, and why
+
+Direct questions to an employee now cost 120k–220k input tokens. Questions the owner routes through Luna to a colleague cost 650k–840k. Traced (Luna, "average ticket from Leo"):
+
+- Turn 1 (370k): list colleagues, message Leo, a history search, then **create a routine to check whether Leo replied**.
+- That recheck routine ran on its own session (285k): history and notes searches looking for the reply.
+- Turn 2 (469k), started by Leo's reply arriving: delete the recheck routine, list routines (an 11k-character result), then answer.
+
+Leo's reply already returns to Luna's session as a new message and starts her next turn, but `message_coworker` told only the replier where a reply goes, not the sender. Its description now also says the reply arrives in the sender's session and needs no scheduled check.
+
 ### Cards: why render_spec failed and present was the fallback (fixed on PR #104)
 
 - Leo's standing session: the first `render_spec` card succeeded; every later one failed with the generic business-service error, and the agent fell back to `present` (15 of 17 `present` calls were in standing sessions).
