@@ -131,14 +131,9 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     generated("render_spec",{title:"fixture_bound_result",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/label",value:"Updated native bound result"})},{ok:true,title:"fixture_bound_result",version:4,elementCount:1,issues:[],feedback:""}),
     text("assistant","Fixture native presentation revised.")
   ];
-  // Google's Gmail server drafts but never sends: an approved draft is saved to the owner's Gmail.
-  if (answer?.approval && answer.tool === "create_draft") {
-    return answer.approval === "approve"
-      ? [{ ...generated("create_draft", { to: ["supplier@example.test"], subject: "Meeting tomorrow", body: "Hi,\n\nWe can meet at 8 pm tomorrow. I'll share the Zoom link soon.\n\nThanks", includeSignature: true },
-          { content: [{ type: "text", text: "Draft created" }], structuredContent: { id: "r-fixture", threadId: "t-fixture", viewUrl: "https://mail.google.com/mail/u/0/#drafts?compose=r-fixture" } }), server_label: "google_gmail" },
-        text("assistant", "Saved in your Gmail drafts.")]
-      : [text("assistant", "Discarded. Nothing was saved to Gmail.")];
-  }
+  // An email the employee proposes is sent only by the owner's Send; Discard drops it.
+  if (answer?.output?.status === "discarded") return [text("assistant", "Discarded. Nothing was sent.")];
+  if (answer?.output?.status === "sent") return [text("assistant", "Sent from your Gmail.")];
   // The owner's answer to a native approval request, as the employee reads it.
   if (answer?.approval) {
     return [text("assistant", answer.approval === "approve"
@@ -171,9 +166,9 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     return [text("assistant", "Reorder 9 liters of oat milk.")];
   }
   if (input === "Email supplier@example.test that we can meet at 8 pm tomorrow.") {
-    // HTML only, as Google's create_draft allows: the card reads it as text and runs nothing in it.
-    return [approve({ server_label: "google_gmail", name: "create_draft", message: "Allow create_draft?", arguments: { to: ["supplier@example.test"], subject: "Meeting tomorrow",
-      htmlBody: "<p>Hi,</p><p>We can meet at <b>8 pm tomorrow</b>. I'll share the Zoom link soon.</p><script>window.fixtureDraftRan=true</script><p>Thanks</p>", includeSignature: true } })];
+    if (!session.tools.some(tool => tool.type === "function" && tool.name === "send_email" && tool.async)) throw new Error("Expected the async owner email request");
+    return [text("assistant", "Here's the email for you to send."), document("send_email", { to: ["supplier@example.test"], subject: "Meeting tomorrow",
+      body: "Hi,\n\nWe can meet at 8 pm tomorrow. I'll share the Zoom link soon.\n\nThanks" })];
   }
   // Recorded native approval for an authorized business handoff, not memory.
   if (input === "Ask a colleague to review Saturday staffing.") {

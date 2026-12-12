@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, routineRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
+import { openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -105,7 +105,7 @@ type DecisionEvidence = Pick<ConversationHistory, "items"> & Partial<Conversatio
 export function pendingItems(conversationId: string, employeeId: string, history: DecisionEvidence | undefined): PendingItem[] {
   const open = history ? openOwnerRequests(history) : [];
   const prompts = open.flatMap((call): PendingItem[] => call.name === "prompt_user" ? [{ kind: "prompt", conversationId, employeeId, call }] : []);
-  const approvals = [...(history?.approvals ?? []), ...open.flatMap(call => { const approval = routineRequestApproval(call); return approval ? [approval] : []; })]
+  const approvals = [...(history?.approvals ?? []), ...open.flatMap(call => { const approval = ownerRequestApproval(call); return approval ? [approval] : []; })]
     .map((approval): PendingItem => ({ kind: "approval", conversationId, employeeId, approval }));
   return [...prompts, ...approvals];
 }

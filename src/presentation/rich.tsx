@@ -132,12 +132,14 @@ const inCard = "max-w-none gap-2 rounded-none border-0 bg-transparent p-0 dark:b
 /** An owner response in flight: its controls lock while it is sent, and a failed send says so and unlocks them. */
 function useOwnerResponse(respondToApproval: ToolPart["respondToApproval"]) {
   const [sending, setSending] = useState<boolean>();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const respond = (approved: boolean) => {
-    setSending(approved); setFailed(false);
-    respondToApproval({ approved }).then(() => undefined, () => { setSending(undefined); setFailed(true); });
+    setSending(approved); setFailed(undefined);
+    respondToApproval({ approved }).then(() => undefined, (reason: unknown) => {
+      setSending(undefined); setFailed(reason instanceof Error && reason.message ? reason.message : "That wasn't sent. Try again.");
+    });
   };
-  return { sending, respond, error: failed ? <p role="alert" className="owner-error">That wasn&apos;t sent. Try again.</p> : null };
+  return { sending, respond, error: failed ? <p role="alert" className="owner-error">{failed}</p> : null };
 }
 
 /** The one-line record of a settled native approval or question. */
@@ -280,62 +282,29 @@ function ComputerActivityLink() {
   return <button type="button" className="chip-btn" disabled={!id} onClick={() => { if (id) openPanel({ kind: "computer", conversationId: id }); }}><Monitor size={16} />View computer activity</button>;
 }
 
-/** A Gmail draft, shown with the upstream approval card. Google's Gmail server drafts but never sends, so the
- * card's next step is the owner's: open it in Gmail and send it there. */
-/** An HTML-only draft read as text with the browser's own inert parser (nothing in it runs or renders);
- * the text is shown as React text. Block ends become line breaks. */
-function htmlText(html: string) {
-  if (typeof DOMParser === "undefined") return undefined;
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  doc.querySelectorAll("script, style, template").forEach(node => node.remove());
-  doc.querySelectorAll("br").forEach(node => node.replaceWith("\n"));
-  doc.querySelectorAll("p, div, li, tr, h1, h2, h3, h4, h5, h6").forEach(node => node.append("\n"));
-  return (doc.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
-}
-
-const EmailDraft: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ toolName, args, result, artifact, approval, respondToApproval, isError }) => {
-  const draft = (args ?? {}) as { draftId?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; htmlBody?: string; attachments?: { filename?: string | null }[] };
-  // Google's update_draft merges: a non-empty field replaces the draft's, an omitted or empty one keeps it,
-  // except attachments, which are replaced by what is sent. So an update shows only its changes to the named draft.
-  const update = toolName.endsWith("/update_draft");
-  // Only Google's saved draft confirms it: an accepted approval or a call without a result does not.
-  // Saved history may not keep Gmail's reply, and with it any Gmail-side failure, so that stays unconfirmed.
-  const saved = result && typeof result === "object" ? result as { id?: string; viewUrl?: string } : undefined;
-  const waiting = !!approval && approval.approved === undefined && !approval.resolution;
+/** An email the employee proposes, sent from the owner's Gmail only by their Send (docs/owner-requests.md).
+ * Shown with the upstream approval card; settled, it folds to one line with what happened to it. */
+const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval }) => {
+  const email = (args ?? {}) as { to?: string[]; cc?: string[]; subject?: string; body?: string };
+  const output = (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
+    { status?: string; reason?: string } | null | undefined;
   const { sending, respond, error } = useOwnerResponse(respondToApproval);
-  const list = (value?: string[]) => (value ?? []).join(", ");
-  const body = draft.body || (draft.htmlBody ? htmlText(draft.htmlBody) : undefined);
-  const files = (draft.attachments ?? []).map(file => file.filename ?? "file").join(", ");
-  const fields = [["To", list(draft.to)], ["Cc", list(draft.cc)], ["Bcc", list(draft.bcc)]] as [string, string][];
-  const details = [...(update && draft.subject ? [["Subject", draft.subject]] : []), ...fields,
-    ["Attached", update && !files ? "Existing attachments are removed" : files],
-    ...(update ? [["Unchanged", [...(draft.subject ? [] : ["Subject"]), ...fields.filter(([, value]) => !value).map(([label]) => label),
-      ...(body ? [] : ["Message"])].join(", ")]] : [])]
-    .filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
-  const title = update ? "Changes to a Gmail draft" : draft.subject || "(no subject)";
-  const confirmed = !!(saved?.id || saved?.viewUrl);
-  // Finished without Google's saved draft: nothing confirms it was saved.
-  const unconfirmed = !waiting && !isError && approval?.approved !== false && !confirmed
-    && (result !== undefined || artifact === "native_result_unavailable");
-  const settled: Settled | undefined = waiting || (result === undefined && !unconfirmed && approval?.approved !== false && !isError) ? undefined
-    : approval?.approved === false ? { outcome: "refused", line: "Gmail draft discarded · " + title }
-    : isError ? { outcome: "refused", line: "Not saved to Gmail · " + title }
-    // Saved history may drop Gmail's reply, and with it a Gmail-side failure: say so rather than claim it saved.
-    : unconfirmed ? { outcome: "closed", line: "Gmail draft · " + title + " · check your Gmail drafts" }
-    : { outcome: "done", line: "Saved to Gmail drafts · " + title };
-  const state = waiting && sending === undefined ? "request" : !settled ? "running"
-    : settled.outcome === "done" ? "done" : settled.outcome === "closed" ? "request" : "denied";
-  // Sending is the owner's next step, so it stays in view when the card folds.
-  const open = saved?.viewUrl?.startsWith("https://mail.google.com/") ? saved.viewUrl
-    : unconfirmed ? "https://mail.google.com/mail/u/0/#drafts" : undefined;
-  return <OwnerCard ask={waiting ? "wants to save an email draft" : "drafted an email"} settled={settled}
-    after={open && <a className="chip-btn email-open" href={open} target="_blank" rel="noreferrer">{unconfirmed ? "Check Gmail drafts" : "Open in Gmail to send"}</a>}>
+  const list = (value?: string[]) => (Array.isArray(value) ? value : []).join(", ");
+  const subject = email.subject || "(no subject)";
+  const details = [["To", list(email.to)], ["Cc", list(email.cc)]].filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
+  const waiting = !!approval && approval.approved === undefined && approval.resolution === undefined;
+  const settled: Settled | undefined = waiting ? undefined
+    : output?.status === "sent" ? { outcome: "done", line: `Email sent · ${subject} · ${list(email.to)}` }
+    : output?.status === "discarded" || approval?.approved === false ? { outcome: "refused", line: "Email discarded · " + subject }
+    : output?.status === "rejected" ? { outcome: "refused", line: "Email not sent · " + subject + (output.reason ? " · " + output.reason : "") }
+    : approval?.approved ? undefined
+    : { outcome: "closed", line: "Email closed without a decision · " + subject };
+  const state = waiting && sending === undefined ? "request" : !settled ? "running" : settled.outcome === "done" ? "done" : "denied";
+  return <OwnerCard ask="wants to send an email" settled={settled}>
     <div className="aui-kit email-draft">
-      <ApprovalCard className={inCard} state={state} title={title}
-        subtitle={update ? `Draft ${draft.draftId ?? "(not named)"}` : "Email draft"} details={details}
-        description={body} icon={<Mail size={16} />}
-        allowOnceLabel={update ? "Save changes to the draft" : "Save to Gmail drafts"} denyLabel="Discard"
-        statusLabel={settled ? settled.line.split(" · ")[0] : sending === false ? "Discarding" : "Saving"}
+      <ApprovalCard className={inCard} state={state} title={subject} subtitle="From your Gmail" details={details}
+        description={email.body} icon={<Mail size={16} />} allowOnceLabel="Send" denyLabel="Discard"
+        statusLabel={settled ? settled.line.split(" · ")[0] : sending === false ? "Discarding" : "Sending"}
         onAllowOnce={waiting ? () => respond(true) : undefined} onDeny={waiting ? () => respond(false) : undefined} />
     </div>
     {error}
@@ -366,6 +335,5 @@ export const generativeToolkit = defineToolkit({
   present: presentEntry,
   prompt_user: { type: "backend", display: "standalone", render: OwnerQuestion },
   request_routine: { type: "backend", display: "standalone", render: RoutineRequest },
-  "google_gmail/create_draft": { type: "backend", display: "standalone", render: EmailDraft },
-  "google_gmail/update_draft": { type: "backend", display: "standalone", render: EmailDraft },
+  send_email: { type: "backend", display: "standalone", render: EmailRequest },
 });

@@ -30,7 +30,7 @@ the question stays in the chat until the person deals with it.
 ## How it looks
 
 Every owner request is a **card in the conversation**: a question, a routine to add, an approval for an action
-(a Gmail draft, a message to a colleague, any MCP tool) and a sign-in. It is never a step inside the
+(an email to send, a message to a colleague, any MCP tool) and a sign-in. It is never a step inside the
 "N tool calls" working-steps group, and the owner never has to open a tool to see or answer it.
 
 **One layout for every open card** (`OwnerCard` in `src/presentation/rich.tsx`), top to bottom with one 8px gap:
@@ -40,17 +40,17 @@ then the actions.
 
 **Settled, every card folds to one line** saying what happened, which opens to the full card (Radix `Collapsible`,
 already in the app): "✓ Second opener on Tuesday and Wednesday · Approve it for four weeks", "✓ Routine added ·
-Monday oat milk check · Mondays at 8:00 AM PST", "✓ Saved to Gmail drafts · Meeting tomorrow", "✕ Dismissed · …",
-"Closed without an answer · …". A next step the owner still has (Gmail's **Open in Gmail to send**) stays in view.
+Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tomorrow · supplier@example.com", "✕ Dismissed · …",
+"Closed without an answer · …".
 
 | Request | Card while it waits | Line once settled |
 | --- | --- | --- |
 | Question (`prompt_user`) | The employee's `title` and `details` rows, then Assistant UI's question card: each question in words, its choices, one answer box (when it takes typed words), **Send** and **Dismiss**. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
 | Routine (`request_routine`) | The routine's name, its schedule in words with its time zone, **Add routine** and **Dismiss**. The employee's instructions are not shown. | Routine added, dismissed, not added (with Google's or the server's reason) or closed. |
-| Gmail draft | The draft (To, Subject, message). Waiting for approval: **Save to Gmail drafts** or **Discard**. | Saved to Gmail drafts with **Open in Gmail to send**; when saved history did not keep Gmail's reply it says "check your Gmail drafts" with a neutral mark and **Check Gmail drafts**, claiming neither outcome. |
+| Email (`send_email`) | The email (subject, From your Gmail, To, Cc, message), **Send** and **Discard**. | Email sent (with the recipients), discarded, not sent (with Gmail's or the server's reason) or closed. |
 | Other approvals | `ToolFallback.Approval` (Allow or Deny, the action's words). | Approved, dismissed or closed. |
 
-While a routine or Gmail answer is being sent its buttons lock; if the send fails the card says so and unlocks them.
+While a routine or email answer is being sent its buttons lock; if the send fails the card says so and unlocks them.
 On Home, a failed answer is re-raised to the question card, which unlocks its controls to try again.
 
 A reply that follows the owner's answer is the employee answering the owner, not starting on their own: an answer
@@ -111,3 +111,16 @@ follow-ups. Recurring creation is no longer part of it, because it needs the own
 `tool_search`. The base coordination instruction in `src/application/workforce.ts` still names it, exactly as it
 names `message_coworker` for colleagues. Production evidence, Dec 11: with no name in the rule, no employee called it
 in natural tests; they messaged colleagues or assumed an owner decision (a raise amount).
+
+## Sending email
+
+Google's Gmail MCP server has no send tool, and OpenAI's Vault never returns a stored token, so neither can send
+when the owner presses **Send**. `send_email` is therefore an owner request like `request_routine` (async, owner
+chats only): the employee proposes the email and the server sends it with Gmail's own `users.messages.send` only
+after the owner's Send. The one Google connection grants `gmail.send` (replacing `gmail.compose`); when granted, its
+refresh token is kept encrypted (`TOKEN_ENCRYPTION_KEY`, AES-256-GCM) in `google_send_grants`, used only to send,
+deleted and revoked at Google on disconnect. A `work_requests` receipt of kind `email` makes each request send at most
+once; a send whose outcome Gmail did not confirm (including transport loss, HTTP 408 and 5xx after dispatch) keeps its receipt so it is never sent twice. Refresh failures before dispatch and definitive send refusals remain retryable.
+The send reuses the existing native Vault connection identity and connected/current owner version under the Google account lock; the stored grant must match the Vault account and send scope. The effect runs inside a current owner-authority transaction. Retained cleanup credentials never authorize sending while disconnecting. Gmail quota and rate limits say "try again later";
+only an authorization failure asks the owner to reconnect. The tool sets no limits of its own on recipients, subject or message. Until the owner
+reconnects Google to grant sending, Connections says "reconnect to send email" and Send explains why it cannot send.

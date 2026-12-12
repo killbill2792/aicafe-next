@@ -73,7 +73,7 @@ const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
   value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,
   JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null];
 
-export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message"; requesterId: string; id: string };
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
   requester_id: string;
@@ -693,4 +693,32 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+
+  /** The owner's encrypted Google send grant (supabase/migrations/20261213000000_google_send_grants.sql). */
+  private async sendScope(businessId: string, connection: WorkforceConnection) {
+    await connection.query("select set_config('aicafe.send_business',$1,true)", [businessId]);
+  }
+
+  async googleSendGrant(businessId: string, userId: string, connection: WorkforceConnection) {
+    await this.sendScope(businessId, connection);
+    return (await connection.query<{ google_sub: string; email: string; refresh_token_enc: string }>(
+      `select google_sub,email,refresh_token_enc from aicafe_workforce.google_send_grants where business_id=$1 and user_id=$2`,
+      [businessId, userId])).rows[0];
+  }
+
+  async saveGoogleSendGrant(businessId: string, userId: string, grant: { googleSub: string; email: string; refreshTokenEnc: string }, connection: WorkforceConnection) {
+    await this.sendScope(businessId, connection);
+    await connection.query(
+      `insert into aicafe_workforce.google_send_grants (business_id,user_id,google_sub,email,refresh_token_enc) values ($1,$2,$3,$4,$5)
+       on conflict (business_id,user_id) do update set google_sub=excluded.google_sub,email=excluded.email,
+         refresh_token_enc=excluded.refresh_token_enc,recorded_at=now()`,
+      [businessId, userId, grant.googleSub, grant.email, grant.refreshTokenEnc]);
+  }
+
+  async deleteGoogleSendGrant(businessId: string, userId: string, connection: WorkforceConnection) {
+    await this.sendScope(businessId, connection);
+    return (await connection.query<{ refresh_token_enc: string }>(
+      `delete from aicafe_workforce.google_send_grants where business_id=$1 and user_id=$2 returning refresh_token_enc`,
+      [businessId, userId])).rows[0];
+  }
 }

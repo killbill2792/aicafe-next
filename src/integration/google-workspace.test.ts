@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { googleDraftTools, googleDraftView, googleScopes, googleTools, googleCredentialParams, googleSessionTool, startGoogleConsent, exchangeGoogleConsent } from "./google-workspace";
+import { canSendEmail, googleRawEmail, googleScopes, googleTools, googleCredentialParams, googleSessionTool, revokeGoogleGrant, sendGoogleEmail, startGoogleConsent, exchangeGoogleConsent } from "./google-workspace";
 
 const config = { clientId: "test-client", clientSecret: "test-secret", redirectUri: "https://cafe.test/google" };
 const metadata = {
@@ -66,8 +66,8 @@ describe("single Google account native MCP grant", () => {
       expect(JSON.stringify(tool)).not.toContain("test-secret");
       expect(JSON.stringify(tool)).not.toContain("test-access");
       expect(JSON.stringify(tool)).not.toContain("test-refresh");
-      // The only write is a Gmail draft; nothing sends, deletes, edits files or shares.
-      expect(tool.allowed_tools?.every(name => googleDraftTools.includes(name) || !/create|update|send|delete|trash|write|edit|share|label|filter|spam/.test(name))).toBe(true);
+      // No employee tool writes to Google: sending is the owner's Send press (sendGoogleEmail).
+      expect(tool.allowed_tools?.every(name => !/create|update|send|delete|trash|write|edit|share|label|filter|spam|draft/.test(name))).toBe(true);
       expect(tool.allowed_tools?.some(name => name.includes("send"))).toBe(false);
     }
   });
@@ -76,11 +76,14 @@ describe("single Google account native MCP grant", () => {
     const grant = await exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer, provider({ ...token, scope: partial.join(" ") }));
     expect(googleTools(grant.scopes).map(x => x.service)).toEqual(["drive", "calendar", "sheets", "docs"]);
     expect(googleTools(grant.scopes).find(x => x.service === "calendar")?.names).toEqual(["list_calendars"]);
-    // Reading mail and drafting mail are separate Google permissions; an owner may grant either.
-    const readOnly = googleScopes.filter(x => !x.endsWith("gmail.compose"));
-    expect(googleTools(readOnly).find(x => x.service === "gmail")?.names).toEqual(["search_threads", "get_thread", "get_message"]);
-    const draftOnly = googleScopes.filter(x => !x.endsWith("gmail.readonly"));
-    expect(googleTools(draftOnly).find(x => x.service === "gmail")?.names).toEqual(["create_draft", "update_draft", "list_drafts", "get_draft"]);
+    // Reading mail and sending mail are separate Google permissions; sending gives no employee tool.
+    expect(googleTools(googleScopes).find(x => x.service === "gmail")?.names).toEqual(["search_threads", "get_thread", "get_message"]);
+    expect(canSendEmail(googleScopes)).toBe(true);
+    expect(canSendEmail(googleScopes.filter(x => !x.endsWith("gmail.send")))).toBe(false);
+    // A connection made when drafting was offered may still report gmail.compose; it is not kept or used.
+    const legacy = await exchangeGoogleConsent(config, "single-use-code", "native-verifier", metadata.issuer,
+      provider({ ...token, scope: token.scope + " https://www.googleapis.com/auth/gmail.compose" }));
+    expect(legacy.scopes.some(x => x.endsWith("gmail.compose"))).toBe(false);
   });
   it.each([
     { ...token, scope: "" },
@@ -109,10 +112,68 @@ describe("single Google account native MCP grant", () => {
   });
 });
 
-describe("Gmail drafts the owner sends", () => {
-  it("shows attachment names, never their encoded content", () => {
-    expect(googleDraftView({ to: ["a@example.test"], attachments: [{ filename: "invoice.pdf", content: "JVBERi0x" }] }))
-      .toEqual({ to: ["a@example.test"], attachments: [{ filename: "invoice.pdf" }] });
-    expect(googleDraftView(undefined)).toBeUndefined();
+describe("Gmail email the owner sends", () => {
+  const email = { to: ["a@example.test", "b@example.test"], cc: ["c@example.test"], subject: "Menü for Friday", body: "Hi,\n\nSee you at 8.\n\nThanks" };
+  it("builds one plain-text message with every header and the body intact", () => {
+    const raw = Buffer.from(googleRawEmail(email), "base64url").toString();
+    expect(raw).toContain("To: a@example.test, b@example.test\r\n");
+    expect(raw).toContain("Cc: c@example.test\r\n");
+    expect(raw).toContain("Subject: =?UTF-8?B?" + Buffer.from("Menü for Friday").toString("base64") + "?=\r\n");
+    expect(Buffer.from(raw.split("\r\n\r\n")[1]!.replace(/\r\n/g, ""), "base64").toString()).toBe(email.body);
+    // A header value cannot add headers.
+    const injected = Buffer.from(googleRawEmail({ ...email, cc: [], subject: "Hi\r\nBcc: x@example.test" }), "base64url").toString();
+    expect(injected).not.toMatch(/^Bcc:/m);
+    expect(injected).not.toContain("Cc:");
+  });
+  it("sends with a fresh access token and Gmail's messages.send, and never leaks provider replies", async () => {
+    const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => String(url).startsWith("https://oauth2")
+      ? Response.json({ access_token: "fresh-access", scope: googleScopes.join(" ") })
+      : (expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer fresh-access"), Response.json({ id: "m-1" })));
+    await expect(sendGoogleEmail(config, "kept-refresh", email, fetchFn)).resolves.toEqual({ id: "m-1" });
+    expect(String(fetchFn.mock.calls[1]![0])).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+    expect(JSON.parse(String(fetchFn.mock.calls[1]![1]!.body))).toEqual({ raw: googleRawEmail(email) });
+    // A revoked grant: nothing sent, the owner is asked to reconnect.
+    const revoked = vi.fn(async () => Response.json({ error: "invalid_grant", error_description: "private-detail" }, { status: 400 }));
+    await expect(sendGoogleEmail(config, "kept-refresh", email, revoked)).rejects.toMatchObject({ stage: "refresh", revoked: true, uncertain: false });
+    // A grant without sending is refused before anything reaches Gmail.
+    const narrow = vi.fn(async () => Response.json({ access_token: "a", scope: "openid" }));
+    await expect(sendGoogleEmail(config, "kept-refresh", email, narrow)).rejects.toMatchObject({ revoked: true });
+    expect(narrow).toHaveBeenCalledTimes(1);
+    // Gmail's own refusal is definite; a lost connection may have sent.
+    const refused = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" })).mockResolvedValueOnce(Response.json({ error: { message: "private" } }, { status: 400 }));
+    await expect(sendGoogleEmail(config, "kept-refresh", email, refused)).rejects.toMatchObject({ stage: "send", uncertain: false, message: expect.not.stringContaining("private") });
+    // Gmail's quota and rate limits are not a lost authorization: no reconnect, nothing sent.
+    for (const limit of [Response.json({ error: { code: 403, errors: [{ reason: "dailyLimitExceeded" }] } }, { status: 403 }),
+      Response.json({ error: { code: 403, details: [{ reason: "RATE_LIMIT_EXCEEDED" }], errors: [{ reason: "userRateLimitExceeded" }] } }, { status: 403 }),
+      new Response(null, { status: 429 })]) {
+      const limited = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" })).mockResolvedValueOnce(limit);
+      await expect(sendGoogleEmail(config, "kept-refresh", email, limited)).rejects.toMatchObject({ stage: "send", revoked: false, uncertain: false, limited: true,
+        message: expect.stringContaining("limiting") });
+    }
+    // A 403 for insufficient permission is a lost authorization.
+    const forbidden = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" }))
+      .mockResolvedValueOnce(Response.json({ error: { code: 403, errors: [{ reason: "insufficientPermissions" }] } }, { status: 403 }));
+    await expect(sendGoogleEmail(config, "kept-refresh", email, forbidden)).rejects.toMatchObject({ revoked: true, limited: false });
+    const lost = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" })).mockRejectedValueOnce(new Error("reset"));
+    await expect(sendGoogleEmail(config, "kept-refresh", email, lost)).rejects.toMatchObject({ stage: "send", uncertain: true });
+    for (const status of [408, 500, 502, 503, 504]) {
+      const ambiguous = vi.fn().mockResolvedValueOnce(Response.json({ access_token: "a" }))
+        .mockResolvedValueOnce(new Response(null, { status }));
+      await expect(sendGoogleEmail(config, "kept-refresh", email, ambiguous)).rejects.toMatchObject({
+        stage: "send", uncertain: true, revoked: false, limited: false, message: expect.stringContaining("did not confirm"),
+      });
+      expect(ambiguous).toHaveBeenCalledTimes(2);
+      // A server error during refresh, before the effect, is safe to retry.
+      const refreshFailure = vi.fn().mockResolvedValueOnce(new Response(null, { status }));
+      await expect(sendGoogleEmail(config, "kept-refresh", email, refreshFailure)).rejects.toMatchObject({
+        stage: "refresh", uncertain: false,
+      });
+      expect(refreshFailure).toHaveBeenCalledTimes(1);
+    }
+  });
+  it("revokes the grant at Google", async () => {
+    const fetchFn = vi.fn(async () => new Response(null, { status: 200 }));
+    await expect(revokeGoogleGrant("kept-refresh", fetchFn)).resolves.toBe(true);
+    expect(String((fetchFn.mock.calls[0] as unknown[])[0])).toBe("https://oauth2.googleapis.com/revoke");
   });
 });

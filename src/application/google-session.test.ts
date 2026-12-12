@@ -116,3 +116,14 @@ it("uses one native session update for Google Vault and encrypted Composio heade
   expect(native.id).toBe("native-session");
   expect(native.agent.tools.filter((t:any)=>t.type==="memory"||t.type==="history")).toHaveLength(2);
 });
+
+it("offers send_email in owner chats only, without limits of its own on recipients, subject or message", async () => {
+  const { emailFunctions, parseEmailRequest } = await import("./email");
+  expect(emailFunctions({ kind: "work" })).toEqual([]);
+  expect(emailFunctions({ kind: "conversation" })).toMatchObject([{ name: "send_email", async: true }]);
+  const many = Array.from({ length: 40 }, (_, i) => "guest" + i + "@example.test");
+  const long = parseEmailRequest(JSON.stringify({ to: many, cc: many, subject: "S".repeat(1000), body: "B".repeat(50_000) }));
+  expect(long?.success).toBe(true);
+  // An email still needs someone to send to, a subject and a message.
+  expect(parseEmailRequest(JSON.stringify({ to: [], subject: "Hi", body: "Hello" }))?.success).toBe(false);
+});

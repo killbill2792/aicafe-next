@@ -78,6 +78,8 @@ export type GoogleConnectionSummary = {
   state: "unavailable" | "disconnected" | "connecting" | "connected" | "disconnecting" | "needs-reconnect";
   account?: string;
   services: Array<"gmail" | "drive" | "calendar" | "sheets" | "docs">;
+  /** Google granted sending and AI Cafe keeps the grant, so the owner's Send on an email card sends from Gmail. */
+  sends?: boolean;
   /** Native account grant confirmed; an active turn may need to finish before its tool list changes. */
   sessionsPending?: boolean;
 };

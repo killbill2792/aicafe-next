@@ -210,6 +210,17 @@ it("projects an open routine request once as an Add or Dismiss decision, and clo
   expect(JSON.stringify(decided)).not.toContain("approval:routine:turn:call");
 });
 
+it("projects an open email request once as a Send or Discard decision, and closes it with its result", () => {
+  const email = { to: ["a@example.test"], subject: "Menu", body: "Hi" };
+  const item: ConversationItem = { id:"email-item",type:"function_call",name:"send_email",call_id:"call",turn_id:"turn",status:"completed",arguments:email };
+  const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
+  expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
+    {type:"tool-call",toolCallId:"approval:email:turn:call",toolName:"send_email",args:email,approval:{id:"email:turn:call",prompt:"Send the email “Menu”"}}
+  ]);
+  const sent = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"sent"}} as ConversationItem]});
+  expect(JSON.stringify(sent)).not.toContain("approval:email:turn:call");
+});
+
 it("round-trips composer quotes, images and text files through native input", () => {
   const file = '<attachment name="stock &amp; counts.csv">\nsku,qty\n</attachment>';
   const content = conversationInput({
