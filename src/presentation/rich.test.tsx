@@ -21,6 +21,14 @@ it("draws a composed tree with Assistant UI's vocabulary", () => {
   expect(html).toContain(">Milk<");
 });
 
+it("renders a Markdown part's emphasis instead of printing its source", () => {
+  const html = renderToStaticMarkup(<div data-aui="root">{renderGenerativeUI(
+    { _type: "Markdown", value: "**Caption**\n\nA little pause in the middle of the city." }, ownerComponentLibrary, { status: "done" })}</div>);
+  expect(html).toContain("<strong");
+  expect(html).toContain("Caption");
+  expect(html).not.toContain("**Caption**");
+});
+
 it("opens a presented document beside the conversation", () => {
   const openPanel = vi.fn();
   const html = renderToStaticMarkup(
