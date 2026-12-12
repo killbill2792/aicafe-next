@@ -148,7 +148,12 @@ function toastResponseDescription(operation: ToastReadOperation) {
       ? " Follow nextPageQuery from the provider Link rel=next response exactly; absence means terminal."
       : " Follow nextPageToken unchanged as pageToken (query.pageToken for Kitchen); absence means terminal. Toast-Next-Page-Token is the provider header."
     : "";
-  return " Original provider fields are returned under payload with native continuation metadata."+pagination+" Official Toast reference: "+operation.doc+".";
+  // OpenAI keeps only the start and end of a large result returned directly to the model, while code
+  // in a program receives it whole (docs/toast-live-pagination-investigation.md, Dec 12 evidence).
+  const size = operation.page
+    ? " A full page is often larger than a direct call shows: a direct result keeps only its start and end. To count, total or compare records, read the pages from a program and return what you need."
+    : "";
+  return " Original provider fields are returned under payload with native continuation metadata."+pagination+size+" Official Toast reference: "+operation.doc+".";
 }
 
 function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknown>):ToastLiveInput {

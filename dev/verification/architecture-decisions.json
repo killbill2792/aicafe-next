@@ -17726,6 +17726,143 @@
           "after": "e448d28ab5746635365316f0b6d06c1bddd374925cfad75c3932d56ea799f1b3"
         }
       ]
+    },
+    {
+      "id": "paged-toast-direct-result-dec12-snapshot",
+      "title": "Paged Toast read tools state that a direct result keeps only its start and end",
+      "owner": "business",
+      "necessity": "Live Dec 12: asked how yesterday went, Leo made about 40 direct ordersBulk calls (917k input tokens), re-reading some pages up to four times, and reported totals as 'fully paginated' although each direct result over ~65k characters keeps only its start and end. The model did not know a direct read is partial; code in a program receives the whole page.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Per-tool allowed_callers ['programmatic'] (Programmatic Tool Calling)",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling",
+          "result": "Documented for the Responses API only; the installed Agents API types and pages have no allowed_callers, and Agents API PTC is on by default with routing left to the model. The tool description states the existing behavior instead."
+        },
+        {
+          "name": "Smaller Toast pages",
+          "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
+          "result": "Rejected: pagination stays the provider's single path; code reads are complete at any page size."
+        }
+      ],
+      "ownership": "Business MCP Toast read tool descriptions for paged operations.",
+      "replacementImpact": "One sentence added to paged Toast read tool descriptions; no transport, payload, pagination or authorization change.",
+      "authorization": "Owner's Dec 12 request to fix the root cause of repeated cost and accuracy issues without dual paths.",
+      "evidence": [
+        {
+          "path": "docs/toast-live-pagination-investigation.md",
+          "observation": "Dec 12 production: direct reads keep the first and last ~32k characters; code reads matched the oracle."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "eb1d171acb4426ad75a0774a8ce6b7f81b0fa90e25a74ad155cb52a91b0b879f",
+          "after": "9b43e90e5b6da24ba859ea312eb2c802d26304159beefbda4ecd74aeb7df054b"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec12-snapshot",
+      "title": "Direct-read description and snapshot storage: lib/luna/workforce/native-skills.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "States existing provider behavior in paged Toast tool descriptions and names the existing shared café knowledge as where the daily snapshot is recorded; no new path, dependency or contract.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Live Dec 12: Leo recorded the snapshot in personal notes and read ~40 pages directly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "ab1bad82cac9e1dd1f5f2d3c9b3852c79f177808a336e1264850b0d356f7ae9a",
+          "after": "970c1a3615c038d6b42c2902a84304720ffc4e9a22b4a477f9badd824920599f"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-general-management-references-cafe-programs-md-artifact-dec12-snapshot",
+      "title": "Direct-read description and snapshot storage: skills/workforce/cafe-general-management/references/cafe-programs.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "States existing provider behavior in paged Toast tool descriptions and names the existing shared café knowledge as where the daily snapshot is recorded; no new path, dependency or contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "observation": "Live Dec 12: Leo recorded the snapshot in personal notes and read ~40 pages directly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "before": "36b30224cbfa706bbcb78ec019e9a224835a24a4eeb6801338c06763f2dc3afe",
+          "after": "c607ba2c45fe41b0a089d6551254ba5755e521e0db24e1398a68253373a839a5"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec12-snapshot",
+      "title": "Direct-read description and snapshot storage: src/integration/business-mcp.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "States existing provider behavior in paged Toast tool descriptions and names the existing shared café knowledge as where the daily snapshot is recorded; no new path, dependency or contract.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Live Dec 12: Leo recorded the snapshot in personal notes and read ~40 pages directly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "b167e2f0230d340cf5c39d8fbe148d470c7c9942e3dbbdf52ff88b42471c4423",
+          "after": "3c2f6499af5185aeeaa11df129753e5bf54c7a7e40989ca8962396c86b086a96"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec12-snapshot",
+      "title": "Direct-read description and snapshot storage: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "States existing provider behavior in paged Toast tool descriptions and names the existing shared café knowledge as where the daily snapshot is recorded; no new path, dependency or contract.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Live Dec 12: Leo recorded the snapshot in personal notes and read ~40 pages directly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "76b2bc7da8d5c0352dff99cb7397dc48aa612b9fb45f35061d034ef9a44cb8b8",
+          "after": "a10cfb821d55e3155eac5352b8cfee3900e5b7a68649471198e8d96f05bed702"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-general-management-references-cafe-programs-md-unclassified-artifact-dec12-snapshot",
+      "title": "Direct-read description and snapshot storage: skills/workforce/cafe-general-management/references/cafe-programs.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "States existing provider behavior in paged Toast tool descriptions and names the existing shared café knowledge as where the daily snapshot is recorded; no new path, dependency or contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "observation": "Live Dec 12: Leo recorded the snapshot in personal notes and read ~40 pages directly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "before": "5874d9b431e3b2b6733deb169abe268cfbbf6fac0e570d55c69bf03a85eabbef",
+          "after": "1247fff47a467e349185f65d1f83a27c0bbb29cfd9924371830bf64f01f6b781"
+        }
+      ]
     }
   ]
 }
