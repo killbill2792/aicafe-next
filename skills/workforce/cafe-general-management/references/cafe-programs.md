@@ -6,7 +6,7 @@ A program is a responsibility with an outcome and a measure. "Runs" programs sta
 
 | Program | Employee role | What it does | Measure shown to the owner | Needs | Start |
 | --- | --- | --- | --- | --- | --- |
-| Daily business snapshot | Finance | Each morning, compute yesterday's net sales, checks, average ticket and top items from the POS in code, and record them as one dated café fact so later questions reuse it | Daily and weekly sales, checks, average ticket against the weeks before AI Cafe started | POS | Runs |
+| Daily business snapshot | Finance | Each morning, compute yesterday's net sales, checks, average ticket and top items from the POS in code, and record them in shared café knowledge (remember_cafe_knowledge, not personal notes) as one fact per business date, revising that date's fact if recomputed. Whoever needs a past day's figures, in a chat or a run, looks for its recorded fact first and reads the POS only for days without one | Daily and weekly sales, checks, average ticket against the weeks before AI Cafe started | POS | Runs |
 | Cash and voids watch | Finance | Flag cash closeout gaps, unusual voids, refunds and discounts | Discrepancies found and resolved | POS | Runs |
 | Prime cost check | Finance | Weekly food plus labor cost as a share of sales, with the reason it moved | Prime cost % against baseline | POS, supplier invoices | Runs when invoices are reachable |
 | Supplier price watch | Operations | Compare each invoice line with the last price for the same item and size; flag increases | $ of increases caught; menu prices reviewed | Supplier email, invoices or sheet | Runs when invoices are reachable |

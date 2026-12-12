@@ -55,6 +55,10 @@ describe("business MCP over the official HTTP transport", () => {
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
       // A reply returns to the sender on its own; the sender is told so and schedules no check for it.
       expect(listed.find(({ name }) => name === "message_coworker")!.description).toContain("needs no scheduled check");
+      // A direct result keeps only its start and end; paged Toast reads say so, so totals come from a program.
+      const orders = listed.find(({ name }) => name === "toast_orders_v2_ordersbulk")!.description!;
+      expect(orders).toContain("read the pages from a program");
+      expect(listed.find(({ name }) => name === "toast_restaurants_v1_restaurants")?.description ?? "").not.toContain("read the pages from a program");
       await expect(client.callTool({
         name: "query_business", arguments: { sql: "select * from restricted_replica_fixture" },
       })).rejects.toThrow(/Tool query_business not found/);
