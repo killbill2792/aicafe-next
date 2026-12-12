@@ -133,7 +133,7 @@ export async function workforceRequest(request: Request, path: string[]) {
         return json(employeeSummary(await workforce.provision(owner, id, requestProfile)), 201);
       }
     }
-    if (id === "staff" && !child) return await ownerStaffRequest(request, owner, operation);
+    if (id === "staff" && !child) return await ownerStaffRequest(request, owner, workforce.store, operation);
     if (id === "initialize" && !operation && request.method === "POST") {
       await workforce.initializeStarterWorkforce(owner);
       return new Response(null, { status: 204, headers: noCache });

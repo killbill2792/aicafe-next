@@ -8,7 +8,7 @@ export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Reco
 export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
 export type Owner = { userId: string; businessId: string };
 export type ColleagueReceipt = {
-  messageId: string; senderId: string; senderName: string; recipientId: string; recipientName: string;
+  messageId: string; senderId: string; senderName: string | null; recipientId: string; recipientName: string;
   nativeItemId: string | null; direction: "incoming" | "outgoing";
   status: "queued" | "submitted" | "delivered" | "rejected" | "uncertain";
 };
@@ -88,6 +88,7 @@ type WorkReceipt = {
   message_first_attempt_at: Date | null;
 };
 export type MessageStatus = "queued" | "submitted" | "delivered" | "rejected" | "uncertain";
+export type StaffMessage = { id: string; author: "staff" | "manager"; body: string; employee_session_id: string | null; created_at: string };
 export type ColleagueMessage = {
   businessId: string; ownerId: string; senderId: string; recipientId: string; requestId: string;
   sourceSessionId: string; targetSessionId: string; senderVersion: string; recipientVersion: string; ownerVersion: string;
@@ -456,9 +457,9 @@ export class WorkforceStore {
         case when r.message_source_session_id=$4 and r.requester_id=$3 then 'outgoing' else 'incoming' end as direction,
         r.message_status as status
        from aicafe_workforce.work_requests r
-       join aicafe_workforce.employees sender on sender.id=r.requester_id and sender.business_id=r.business_id and sender.authorized_by=$2
+       left join aicafe_workforce.employees sender on sender.id=r.requester_id and sender.business_id=r.business_id and sender.authorized_by=$2
        join aicafe_workforce.employees recipient on recipient.id=r.recipient_id and recipient.business_id=r.business_id and recipient.authorized_by=$2
-       where r.business_id=$1 and r.kind='message' and
+       where r.business_id=$1 and r.kind='message' and (sender.id is not null or r.message_source_session_id like 'staff:%') and
          ((r.requester_id=$3 and r.message_source_session_id=$4 and r.request_id::text=any($5::text[]))
            or (r.recipient_id=$3 and r.message_target_session_id=$4 and r.message_status='delivered' and r.native_id=any($6::text[])))`,
       [owner.businessId,owner.userId,employeeId,sessionId,outgoing,incoming])).rows;
@@ -733,16 +734,35 @@ export class WorkforceStore {
       "select business_id, owner_id from aicafe_workforce.staff_delegate($1)", [userId])).rows[0];
   }
 
-  /** Each staff member's single conversation with the general manager. */
-  async staffConversation(businessId: string, userId: string, sessionId?: string) {
+  /** The café's staff and their names (supabase/migrations/20261215000000_staff_messages.sql). */
+  async staffMembers(businessId: string) {
+    return (await this.pool.query<{ user_id: string; name: string }>(
+      "select user_id, name from aicafe_workforce.staff_members($1)", [businessId])).rows;
+  }
+
+  /** One staff member's plain-text chat with the general manager, oldest first. */
+  async staffMessages(businessId: string, staffUserId: string) {
     return this.withConnection(connection => this.transaction(connection, async () => {
       await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
-      if (sessionId) await connection.query(
-        `insert into aicafe_workforce.staff_conversations (business_id,user_id,session_id) values ($1,$2,$3)
-         on conflict (business_id,user_id) do nothing`, [businessId, userId, sessionId]);
-      return (await connection.query<{ session_id: string }>(
-        "select session_id from aicafe_workforce.staff_conversations where business_id=$1 and user_id=$2",
-        [businessId, userId])).rows[0]?.session_id;
+      return (await connection.query<StaffMessage>(
+        `select id, author, body, employee_session_id, created_at from (select * from aicafe_workforce.staff_messages
+         where business_id=$1 and staff_user_id=$2 order by created_at desc limit 200) recent order by created_at`,
+        [businessId, staffUserId])).rows;
+    }));
+  }
+
+  /** Record a staff chat message once per id; false when that id already holds a different message. */
+  async addStaffMessage(businessId: string, staffUserId: string, message: Pick<StaffMessage, "id" | "author" | "body" | "employee_session_id">) {
+    return this.withConnection(connection => this.transaction(connection, async () => {
+      await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
+      await connection.query(
+        `insert into aicafe_workforce.staff_messages (business_id,staff_user_id,id,author,body,employee_session_id)
+         values ($1,$2,$3,$4,$5,$6) on conflict do nothing`,
+        [businessId, staffUserId, message.id, message.author, message.body, message.employee_session_id]);
+      const saved = (await connection.query<StaffMessage>(
+        "select author, body from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
+        [businessId, staffUserId, message.id])).rows[0];
+      return saved?.author === message.author && saved.body === message.body;
     }));
   }
 

@@ -18565,6 +18565,390 @@
           "after": "b5aaa0a60eabfbe0d07945cca64e2d94b8b4874b9ee8a5960cb2f32664d763ca"
         }
       ]
+    },
+    {
+      "id": "staff-chat-dec13",
+      "title": "Staff chat: plain text between staff and the general manager through colleague messaging",
+      "owner": "application",
+      "necessity": "The owner corrected the Dec 13 staff screen: staff must see only their texts with the general manager, never her work, colleagues, emails or the owner's questions, and the general manager texts staff only when she needs something from them. A staff chat that was an owner conversation showed all of that.",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "managed-sessions-and-history",
+        "conversation-presentation",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Existing native colleague messaging (PGMQ queue and session input steering)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Used: a staff text is a colleague message whose sender is a staff member; the general manager's message_coworker reaches staff. No second delivery path."
+        },
+        {
+          "name": "Assistant UI external store runtime",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Used for the staff screen over the plain message list, with the same Thread component."
+        },
+        {
+          "name": "Supabase Auth users",
+          "reference": "https://supabase.com/docs/guides/auth/managing-user-data",
+          "result": "Staff names for the general manager's colleague list come from auth.users through a security-definer function."
+        }
+      ],
+      "ownership": "Staff message table and directory function, staff branch of colleague delivery, staff target of message_coworker, staff and owner chat routes, staff screen.",
+      "replacementImpact": "Replaces the staff-as-owner-conversation path from PR #114: staff access to owner conversation routes, the staff-to-conversation table and the shared-config extraction are removed.",
+      "authorization": "Owner's Dec 13 instruction: staff chat is a simple text channel; owner questions and work stay hidden from staff.",
+      "evidence": [
+        {
+          "path": "src/application/staff-http.test.ts",
+          "observation": "Staff see only the two people's messages; a staff text goes to the general manager; the owner reads only their own staff."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Staff messages are kept once per id, in order, within their café; colleague messaging regression passes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "1c0c0f8d38c082636343d5c3218b45068cec48270a029a63ef9a889f3c36f056",
+          "after": "69f29d5fc9ed66cf2afb2e42e370b76332812a4e99e8476b1cb9f27ae927e7f8"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "f61f61d99773a71d9a46a9c2216deab28180b2851751b0a89dc1290d83d79618",
+          "after": "d1775514950ed4b7ea8137f63d42d4fd65f3081183df199ac043784b273e1670"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/staff.tsx",
+          "before": null,
+          "after": "718ffe6d2c907d7b8519a559066c94223b7cb45876caf01587918cdeff7525f8"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "5f3619a66238e4cba6daf1c338ede3ca4b492b03f6e6c62285b6210d87c8d99d",
+          "after": "4681d3d4b02f887859d9445ef2059b852b9aa951db3db1207df5ec5a74e7e530"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "eb1d171acb4426ad75a0774a8ce6b7f81b0fa90e25a74ad155cb52a91b0b879f",
+          "after": "064da444c69f878ed349459a4e60e6e8f9c5d8f5f084d420be8af65c90b489e3"
+        },
+        {
+          "id": "transport:src/application/staff-http.test.ts",
+          "before": "e909bd74f9451f6ce96823feffa67e999d3376b7bc54f1b247c444c1a799cc5e",
+          "after": "e7f8f6368e46efd7101b48f1aac7e1f918c148e74fc8c7c6a94e19e2e6b27a8a"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "3cc81db9e3f4f4b7dc2334cfb87c6b3cc0ea88ba31a449d178582ae892847a69",
+          "after": "c0dc9ef8aac8afb0181f9b1aac56579db04827429bd86fb3d0436a690aadd34d"
+        },
+        {
+          "id": "transport:src/presentation/staff.tsx",
+          "before": "76241290c51ac742b9d5247956c178f9444631bc0d492b10faf531b42851a1b9",
+          "after": "2db8ad8606c0a8c4947b531f89285babea355388bbfd898f263e7c9bebefbade"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-conversations-test-ts-artifact-dec13-staffchat",
+      "title": "Staff chat: src/application/conversations.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "5483fb8ef0ee5fcfa029c2588fdfb878e752db6b7013039d3ad7b575e0be7de2",
+          "after": "d6f1cd8cd99c8cc90c753b784bf8ac61b9886085fa57b5fac81f697182e7b02e"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-conversations-ts-artifact-dec13-staffchat",
+      "title": "Staff chat: src/application/conversations.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "75998edbff7a2f718395b9e3ed3878fdb2d6c281369c75cdee0ff699a4038891",
+          "after": "daf8b6ad8c20a368e17bc27460127c97329282c904b944aec9ef8b31494e87fe"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-staff-http-test-ts-artifact-dec13-staffchat",
+      "title": "Staff chat: src/application/staff-http.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/application/staff-http.test.ts",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/staff-http.test.ts",
+          "before": "23c8d1d728b936a3dd5a619f331f0330c49d6434e662b33f2273d38c304c2091",
+          "after": "2e2f058f1503ed9c4a6216451764e2e8317d6173d6fafdc429bd0ab35a07813a"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-staff-http-ts-artifact-dec13-staffchat",
+      "title": "Staff chat: src/application/staff-http.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/application/staff-http.ts",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/staff-http.ts",
+          "before": "600d32e0b445b452068182a97ddab8a61ab53648a6365d2d9221607cfc56c238",
+          "after": "d5e13a2c80e1c0ee952d657826b09e965f06a7aa1f3b3e8340c8a284446b899b"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-http-ts-artifact-dec13-staffchat",
+      "title": "Staff chat: src/application/workforce-http.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "78a100ca62be8e634062ab8edb133e34674682a43f8fe3d2fa27c4723672ce47",
+          "after": "3d47928c075b63e6943296e06157625c416a5f962d44be0b4fbf8daa8c8a41fb"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec13-staffchat",
+      "title": "Staff chat: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "caed207f0fcafd4203bb09049e6f03d5e2c142721406207ddf55f19c156e6616",
+          "after": "ba5180cbd9e8fda0a0925a5e569c3608abca09c3c383959d3747465e32763246"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec13-staffchat",
+      "title": "Staff chat: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "e17e8d9d9eafff61c91ce4c1358466e88186a549d6ed9da334e492005165d5c5",
+          "after": "895917add3418aa7c85e0cbf07be5abecc09e55202b92323d956d134ff59ab06"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-workforce-store-ts-artifact-dec13-staffchat",
+      "title": "Staff chat: src/business/workforce-store.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "419b2977fb77b299b93a2610a077ca138e6837bc9d0099d34719d23e833c1ec8",
+          "after": "9edb748c5983713f4841a5fba1476d355db45529dbe914d00c3b0315ace5b39c"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec13-staffchat",
+      "title": "Staff chat: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "76b2bc7da8d5c0352dff99cb7397dc48aa612b9fb45f35061d034ef9a44cb8b8",
+          "after": "7a511c56ea7dcbbad818c59acc7ac7b05e7195e9dcc9396f9cd48d9e7c186d15"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-conversation-runtime-tsx-artifact-dec13-staffchat",
+      "title": "Staff chat: src/presentation/conversation-runtime.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/conversation-runtime.tsx",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "67d7e29dd3e8efc6f2fbb34719705a53feb2197b403e376d99018c817b452a53",
+          "after": "3804a88b3c869c178b59829c6b1f3137739e510146bcc0a2cac8fe85ea95088b"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-design-system-css-artifact-dec13-staffchat",
+      "title": "Staff chat: src/presentation/design/system.css",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "d1be778c50ea651c3f06fd4987a8416cfd4b021aa869ca24b467805c8f402113",
+          "after": "adf559f1901a9ca9ef4057df55ac5d79164b27c58c83f4f166f5b7a42fb2ad46"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-staff-tsx-artifact-dec13-staffchat",
+      "title": "Staff chat: src/presentation/staff.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/staff.tsx",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/staff.tsx",
+          "before": "7b4ded39a59195099b3dd2eac7f590f0d8e2879361c5240cf7fdc272671edefe",
+          "after": "15540de6e9bb64f9bfaedce70cca8d1c075ac6e972f017e73af7e01d0b27e470"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261215000000_staff_messages-sql-artifact-dec13-staffchat",
+      "title": "Staff chat: supabase/migrations/20261215000000_staff_messages.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261215000000_staff_messages.sql",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261215000000_staff_messages.sql",
+          "before": null,
+          "after": "4b1c24c42e5787cf2b91ca93c1502fd1099bda89fd9fe2c8a641b459e9e67a16"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261215000000_staff_messages-sql-service-or-data-config-dec13-staffchat",
+      "title": "Staff chat: supabase/migrations/20261215000000_staff_messages.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "supabase/migrations/20261215000000_staff_messages.sql",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "service-or-data-config:supabase/migrations/20261215000000_staff_messages.sql",
+          "before": null,
+          "after": "4b1c24c42e5787cf2b91ca93c1502fd1099bda89fd9fe2c8a641b459e9e67a16"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-design-system-css-unclassified-artifact-dec13-staffchat",
+      "title": "Staff chat: src/presentation/design/system.css",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of replacing the staff-as-owner-conversation path with plain staff texts on existing colleague messaging; covered by the staff-chat-dec13 decision. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Staff chat shows only staff and general manager texts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "004b5a54ea706f1e17e744694d9abc8cba51ccca71f4c8201aae7ec755d5b2fb",
+          "after": "61ce6948a494ae17721674172a765836e390459c4f9242cb4860020f47525d67"
+        }
+      ]
     }
   ]
 }

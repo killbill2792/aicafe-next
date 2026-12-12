@@ -1,50 +1,36 @@
 import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
-import type { Owner } from "../business/workforce-store";
-import { bearer, conversationInputParts, failure, json } from "./http";
-import { AccessError, configuredWorkforce, generalManagerId } from "./workforce";
+import type { Owner, StaffMessage, WorkforceStore } from "../business/workforce-store";
+import { bearer, failure, json } from "./http";
+import { AccessError, configuredWorkforce } from "./workforce";
 
-type Content = z.infer<typeof conversationInputParts>;
-export type StaffAccess = Awaited<ReturnType<typeof staffAccess>> & {};
-
-/** A signed-in staff member, the café owner they work for, and their one chat with the general
- * manager. That chat is an ordinary owner conversation, so the owner sees it in their list. */
-export async function staffAccess(request: Request) {
+/** A signed-in staff member and the café owner they work for. */
+async function staffAccess(request: Request) {
   const { membership, workforce } = configuredWorkforce();
   const user = await membership.user(bearer(request));
   if (!user) throw new AccessError(401, "Sign in to continue.");
   const delegate = await workforce.store.staffDelegate(user.id);
   if (!delegate) return null;
   const owner: Owner = { userId: delegate.owner_id, businessId: delegate.business_id };
-  const name = String(user.user_metadata?.full_name || user.email || "Staff member");
-  const sessionId = await workforce.store.staffConversation(owner.businessId, user.id);
-  // The first message tells the general manager who is writing; the chat stays theirs after that.
-  const label = (content: Content): Content => {
-    const first = content.findIndex(part => part.type === "input_text");
-    const prefix = name + " (staff, via the staff screen): ";
-    return first < 0 ? [{ type: "input_text", text: prefix.trim() }, ...content]
-      : content.map((part, index) => index === first && part.type === "input_text" ? { ...part, text: prefix + part.text } : part);
-  };
-  return { workforce, owner, user, name, sessionId, label };
+  return { workforce, owner, id: user.id, name: String(user.user_metadata?.full_name || user.email || "Staff member") };
 }
 
-const start = z.object({ key: z.uuid(), content: conversationInputParts });
+/** What a chat shows: who wrote each message and its text, nothing of anyone's work. */
+const chat = (messages: StaffMessage[]) => messages.map(({ id, author, body, created_at }) => ({ id, author, body, at: created_at }));
+const send = z.object({ id: z.uuid(), text: z.string().trim().min(1).max(4000) });
 
-/** Which chat is this staff member's; the first message starts it. Everything after that
- * goes through the same conversation endpoints as the owner's chats. */
+/** The staff screen: a staff member's plain-text chat with the general manager. */
 export async function staffRequest(request: Request) {
   try {
     const staff = await staffAccess(request);
     if (!staff) throw new AccessError(403, "This account is not on a café's staff.");
-    if (request.method === "GET") return json({ name: staff.name, id: staff.sessionId });
+    if (request.method === "GET")
+      return json({ name: staff.name, messages: chat(await staff.workforce.store.staffMessages(staff.owner.businessId, staff.id)) });
     if (request.method !== "POST") throw new AccessError(405, "Send a message.");
-    if (staff.sessionId) return json({ id: staff.sessionId });
-    const parsed = start.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) throw new AccessError(400, "Send a valid message.");
-    const session = await staff.workforce.createConversation(staff.owner, generalManagerId(staff.owner),
-      staff.label(parsed.data.content), "Staff · " + staff.name, false, parsed.data.key);
-    await staff.workforce.store.staffConversation(staff.owner.businessId, staff.user.id, session.id);
-    return json({ id: session.id }, 201);
+    const parsed = send.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) throw new AccessError(400, "Write a message.");
+    await staff.workforce.messageFromStaff(staff.owner, { id: staff.id, name: staff.name }, parsed.data.id.toLowerCase(), parsed.data.text);
+    return new Response(null, { status: 202 });
   } catch (error) {
     return failure(error);
   }
@@ -58,8 +44,14 @@ function adminAuth() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-/** The owner's staff list: native Supabase Auth invites and a staff membership row. */
-export async function ownerStaffRequest(request: Request, owner: Owner, userId?: string) {
+/** The owner's staff list: native Supabase Auth invites and a staff membership row; each
+ * staff member's chat with the general manager is readable here. */
+export async function ownerStaffRequest(request: Request, owner: Owner, store: WorkforceStore, userId?: string) {
+  if (request.method === "GET" && userId) {
+    if (!z.uuid().safeParse(userId).success || !(await store.staffMembers(owner.businessId)).some(member => member.user_id === userId))
+      throw new AccessError(404, "Staff member unavailable.");
+    return json({ messages: chat(await store.staffMessages(owner.businessId, userId)) });
+  }
   const admin = adminAuth();
   if (request.method === "GET" && !userId) {
     const { data, error } = await admin.from("memberships").select("user_id").eq("business_id", owner.businessId).eq("role", "staff");
