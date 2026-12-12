@@ -17765,46 +17765,6 @@
       ]
     },
     {
-      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec12-snapshot",
-      "title": "Direct-read description and snapshot storage: lib/luna/workforce/native-skills.test.ts",
-      "owner": "development",
-      "disposition": "non-material",
-      "rationale": "States existing provider behavior in paged Toast tool descriptions and names the existing shared café knowledge as where the daily snapshot is recorded; no new path, dependency or contract.",
-      "evidence": [
-        {
-          "path": "lib/luna/workforce/native-skills.test.ts",
-          "observation": "Live Dec 12: Leo recorded the snapshot in personal notes and read ~40 pages directly."
-        }
-      ],
-      "changes": [
-        {
-          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
-          "before": "ab1bad82cac9e1dd1f5f2d3c9b3852c79f177808a336e1264850b0d356f7ae9a",
-          "after": "970c1a3615c038d6b42c2902a84304720ffc4e9a22b4a477f9badd824920599f"
-        }
-      ]
-    },
-    {
-      "id": "nm-skills-workforce-cafe-general-management-references-cafe-programs-md-artifact-dec12-snapshot",
-      "title": "Direct-read description and snapshot storage: skills/workforce/cafe-general-management/references/cafe-programs.md",
-      "owner": "development",
-      "disposition": "non-material",
-      "rationale": "States existing provider behavior in paged Toast tool descriptions and names the existing shared café knowledge as where the daily snapshot is recorded; no new path, dependency or contract.",
-      "evidence": [
-        {
-          "path": "skills/workforce/cafe-general-management/references/cafe-programs.md",
-          "observation": "Live Dec 12: Leo recorded the snapshot in personal notes and read ~40 pages directly."
-        }
-      ],
-      "changes": [
-        {
-          "id": "artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
-          "before": "36b30224cbfa706bbcb78ec019e9a224835a24a4eeb6801338c06763f2dc3afe",
-          "after": "c607ba2c45fe41b0a089d6551254ba5755e521e0db24e1398a68253373a839a5"
-        }
-      ]
-    },
-    {
       "id": "nm-src-integration-business-mcp-test-ts-artifact-dec12-snapshot",
       "title": "Direct-read description and snapshot storage: src/integration/business-mcp.test.ts",
       "owner": "development",
@@ -17845,22 +17805,102 @@
       ]
     },
     {
-      "id": "nm-skills-workforce-cafe-general-management-references-cafe-programs-md-unclassified-artifact-dec12-snapshot",
-      "title": "Direct-read description and snapshot storage: skills/workforce/cafe-general-management/references/cafe-programs.md",
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec12-snaprule",
+      "title": "Snapshot rule in always-loaded finance guidance: lib/luna/workforce/native-skills.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "States existing provider behavior in paged Toast tool descriptions and names the existing shared café knowledge as where the daily snapshot is recorded; no new path, dependency or contract.",
+      "rationale": "The rule to record a business day's figures as a shared café fact moves from an on-demand reference into the finance guidance that every session already loads, and the reference row points to it, so one statement remains; no runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Live runs, Dec 12: Leo never searched the programs reference and did not record the snapshot."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "ab1bad82cac9e1dd1f5f2d3c9b3852c79f177808a336e1264850b0d356f7ae9a",
+          "after": "2d12a6d85f5aaa07e009a106c7b45329cc817778e9bc871b6059ebc98ee19d80"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-finance-SKILL-md-artifact-dec12-snaprule",
+      "title": "Snapshot rule in always-loaded finance guidance: skills/workforce/cafe-finance/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "The rule to record a business day's figures as a shared café fact moves from an on-demand reference into the finance guidance that every session already loads, and the reference row points to it, so one statement remains; no runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-finance/SKILL.md",
+          "observation": "Live runs, Dec 12: Leo never searched the programs reference and did not record the snapshot."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "fea88a28f66fe287ade0c3382fe666bf926023f535b915ff868ca4308e02ce2b",
+          "after": "3fe325c791d91ffb04487e5a73b3b84dabc2ebd32b91d486ff7a604fee9d5894"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-general-management-references-cafe-programs-md-artifact-dec12-snaprule",
+      "title": "Snapshot rule in always-loaded finance guidance: skills/workforce/cafe-general-management/references/cafe-programs.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "The rule to record a business day's figures as a shared café fact moves from an on-demand reference into the finance guidance that every session already loads, and the reference row points to it, so one statement remains; no runtime dependency, authority, service, protocol or public contract change.",
       "evidence": [
         {
           "path": "skills/workforce/cafe-general-management/references/cafe-programs.md",
-          "observation": "Live Dec 12: Leo recorded the snapshot in personal notes and read ~40 pages directly."
+          "observation": "Live runs, Dec 12: Leo never searched the programs reference and did not record the snapshot."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "before": "36b30224cbfa706bbcb78ec019e9a224835a24a4eeb6801338c06763f2dc3afe",
+          "after": "3d3ed7ea7dd528ccda80637d2471cc37d9053b1c8d935903c508cecf3a6fb3b3"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-finance-SKILL-md-unclassified-artifact-dec12-snaprule",
+      "title": "Snapshot rule in always-loaded finance guidance: skills/workforce/cafe-finance/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "The rule to record a business day's figures as a shared café fact moves from an on-demand reference into the finance guidance that every session already loads, and the reference row points to it, so one statement remains; no runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-finance/SKILL.md",
+          "observation": "Live runs, Dec 12: Leo never searched the programs reference and did not record the snapshot."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "94020afb82f667b69e0f0ec1593fcb32c0827502d49db5b86bc96830ed567091",
+          "after": "9baa0a27523172e382fabd6156275df8e0b267c3e58885d6db4e0c39cb476a5b"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-general-management-references-cafe-programs-md-unclassified-artifact-dec12-snaprule",
+      "title": "Snapshot rule in always-loaded finance guidance: skills/workforce/cafe-general-management/references/cafe-programs.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "The rule to record a business day's figures as a shared café fact moves from an on-demand reference into the finance guidance that every session already loads, and the reference row points to it, so one statement remains; no runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "observation": "Live runs, Dec 12: Leo never searched the programs reference and did not record the snapshot."
         }
       ],
       "changes": [
         {
           "id": "unclassified-artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
           "before": "5874d9b431e3b2b6733deb169abe268cfbbf6fac0e570d55c69bf03a85eabbef",
-          "after": "1247fff47a467e349185f65d1f83a27c0bbb29cfd9924371830bf64f01f6b781"
+          "after": "bd7f9e2d6bf63a1eaf13f5d464b1c0f282aaf05ac318430b322b2067098c2658"
         }
       ]
     }
